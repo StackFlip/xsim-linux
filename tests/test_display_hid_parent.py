@@ -126,3 +126,61 @@ if(c>1)execv(v[0],a);
                 finally:
                     if child.poll() is None:child.kill();child.wait()
                     child.stdout.close()
+
+    def test_parent_operation_exact_command_four_slots_and_selected_pair(self):
+        import hashlib,json
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache',prefix='parent-r16-') as d:
+            p=Path(d);src=p/'fixture.c';exe=p/'fixture'
+            media=p/'RuntimeRoot/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox'
+            media.parent.mkdir(parents=True);media.write_bytes(bytes(7230720)+bytes(range(256)))
+            src.write_text(r'''#include <signal.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <fcntl.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <pthread.h>
+#include <sys/wait.h>
+long rd(int,char*,long,long);void invoke(int*,char*);
+int spawn(int *p,char *s){*p=fork();if(!*p){sleep(1);_exit(0);}return 0;}
+__asm__(".text\n.global rd\nrd:\nmov %rcx,%r10\nmov $17,%rax\n.global read_site\nread_site:\nsyscall\nret\n.global invoke\ninvoke:\npush %rbp\nmov %rsp,%rbp\n.global spawn_call\nspawn_call:\ncall spawn\n.global spawn_return\nspawn_return:\nnop\nleave\nret\n");
+volatile sig_atomic_t rt,tr;void h(int s){if(s==SIGTRAP)tr++;else rt++;}
+void *worker(void*x){return 0;}
+int main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);
+signal(SIGRTMIN+1,h);signal(SIGTRAP,h);sleep(2);pthread_t t;pthread_create(&t,0,worker,0);pthread_join(t,0);
+raise(SIGRTMIN+1);raise(SIGTRAP);dprintf(1,"HANDLERS %d %d\n",rt,tr);
+char b[256];int fd=open(v[1],O_RDONLY),wrong=open(v[0],O_RDONLY);
+rd(wrong,b,256,7230720);rd(-1,b,256,7230720);rd(fd,b,255,7230720);rd(fd,b,256,0);
+rd(fd,b,256,7230720);rd(fd,b,256,7230720);int child;invoke(&child,"synthetic-child");waitpid(child,0,0);*(volatile int*)0=1;}
+''')
+            subprocess.run(['cc','-g','-no-pie','-pthread',str(src),'-o',str(exe)],check=True)
+            child=subprocess.Popen([str(exe),str(media)],stdout=subprocess.PIPE)
+            try:
+                syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if len(l.split())==3}
+                command=m.parent_operation_command(child.pid,0,syms['read_site'])
+                self.assertNotIn('p.arm_main(',str(command))
+                command=[x.replace('p.arm_spawn(94596,94601)', 'p.arm_spawn('+str(syms['spawn_call'])+','+str(syms['spawn_return'])+')') for x in command]
+                setup='p.SUFFIX='+repr(str(exe))+';p.DIGEST='+repr(hashlib.sha256(exe.read_bytes()).hexdigest())+';p.READ_SUFFIX=p.SUFFIX;p.READ_SHA=p.DIGEST;'
+                command=[x.replace('p.arm_spawn(',setup+'p.arm_spawn(') for x in command]
+                r=subprocess.run(command,capture_output=True,text=True,timeout=20)
+                print(r.stdout,r.stderr,flush=True)
+                self.assertEqual(r.returncode,0,r.stderr)
+                def rows(kind):return [json.loads(l.split(' ',1)[1]) for l in r.stdout.splitlines() if l.startswith(kind+' ')]
+                self.assertEqual(len(rows('PARENT_READ_ENTRY')),1)
+                returned=rows('PARENT_READ_RETURN');self.assertEqual(len(returned),1)
+                self.assertEqual(returned[0]['result'],256);self.assertEqual(returned[0]['buffer_hex'],bytes(range(256)).hex())
+                caller=rows('PARENT_CALLER_RETURN');self.assertEqual(len(caller),1)
+                self.assertEqual(caller[0]['rsp'],returned[0]['entry']['rsp']+8)
+                self.assertEqual(caller[0]['entry']['thread'],returned[0]['entry']['thread'])
+                self.assertEqual(rows('PARENT_READ_ARMED')[0]['maximum'],4)
+                self.assertEqual(rows('PARENT_SLOT_REUSE')[0]['active'],3)
+                self.assertEqual(rows('PARENT_READ_REMOVED')[0]['active'],2)
+                self.assertEqual(rows('PARENT_READ_FINAL')[0]['pending'],None)
+                spawned=rows('PARENT_SPAWN_RETURN');self.assertEqual(len(spawned),1);self.assertEqual(spawned[0]['result'],0)
+                self.assertGreater(spawned[0]['child'],0)
+                self.assertIn('New Thread',r.stdout);self.assertIn('exited',r.stdout)
+                self.assertIn('HANDLERS 1 1',child.stdout.read().decode())
+                self.assertEqual(child.wait(timeout=5),-11)
+            finally:
+                if child.poll() is None:child.kill();child.wait()
+                child.stdout.close()

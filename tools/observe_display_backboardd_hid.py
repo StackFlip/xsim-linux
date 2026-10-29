@@ -206,6 +206,77 @@ def arm_loader(gdb, address, proof, emit, read, reg, post_read=False):
     return finish
 
 
+PARENT_DYLD_SHA='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
+MEDIA_SUFFIX='/RuntimeRoot/System/Library/Frameworks/MediaToolbox.framework/MediaToolbox'
+
+def parent_read_selected(syscall,path,offset,count):
+    return syscall==17 and path.endswith(MEDIA_SUFFIX) and offset==7230720 and count==256
+
+def arm_parent_read(address,proof,emit,read,reg):
+    """One selected pair; two slots, with syscall-return reused for caller."""
+    import gdb
+    import struct
+    pid=gdb.selected_inferior().pid
+    pending=None;completed=False;caller_done=False;hooks=[]
+    def descriptor(fd):
+        path=Path(f'/proc/{pid}/fd/{fd}');st=path.stat()
+        with path.open('rb') as f:
+            digest=hashlib.file_digest(f,'sha256').hexdigest()
+            f.seek(7230720);sample=f.read(256)
+            assert (os.fstat(f.fileno()).st_ino,os.fstat(f.fileno()).st_dev)==(st.st_ino,st.st_dev)
+        assert (path.stat().st_ino,path.stat().st_dev)==(st.st_ino,st.st_dev)
+        return dict(path=os.readlink(path),inode=st.st_ino,device=st.st_dev,sha256=digest,sample_hex=sample.hex())
+    class Hook(gdb.Breakpoint):
+        def __init__(self,pc,phase):
+            self.phase=phase
+            super().__init__('*'+hex(pc),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+        def stop(self):
+            nonlocal pending,completed,caller_done
+            tid=list(gdb.selected_thread().ptid)
+            if self.phase=='entry':
+                if pending or completed:return False
+                try:path=os.readlink(f'/proc/{pid}/fd/{reg("rdi")}')
+                except OSError:return False
+                if not parent_read_selected(reg('rax'),path,reg('r10'),reg('rdx')):return False
+                rsp=reg('rsp');pc=struct.unpack('<Q',read(rsp,8))[0];call=read(pc-5,5)
+                if call[0]!=0xe8:raise RuntimeError('selected caller is not direct E8')
+                target=pc+struct.unpack('<i',call[1:])[0]
+                if target not in (address-7,address-10):raise RuntimeError('selected direct target mismatch')
+                stub=read(target,address-target)
+                if stub not in (bytes.fromhex('8b4424084989ca'),bytes.fromhex('4989ca48c7c011000000')):raise RuntimeError('selected syscall wrapper mismatch')
+                pending=dict(thread=tid,rsp=rsp,fd=reg('rdi'),buffer=reg('rsi'),saved_return=pc,
+                    registers={r:reg(r) for r in ('rax','rdi','rsi','rdx','r10','r8','r9')},
+                    descriptor=descriptor(reg('rdi')),instruction=proof(address),caller=proof(pc-5),
+                    return_proof=proof(pc),call_hex=call.hex(),direct_target=target,target_proof=proof(target),stub_hex=stub.hex(),
+                    birth=Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19],namespace=os.readlink(f'/proc/{pid}/ns/pid'))
+                emit('PARENT_READ_ENTRY',**pending)
+            elif pending and tid==pending['thread']:
+                expected=pending['rsp']+(8 if self.phase=='caller' else 0)
+                if reg('rsp')!=expected:raise RuntimeError('selected return stack mismatch')
+                if self.phase=='return':
+                    fresh=descriptor(pending['fd'])
+                    if fresh!=pending['descriptor']:raise RuntimeError('selected descriptor changed')
+                    result=reg('rax');result=result-(1<<64) if result>=1<<63 else result
+                    emit('PARENT_READ_RETURN',entry=pending,result=result,descriptor=fresh,
+                        buffer_hex=read(pending['buffer'],min(max(result,0),256)).hex(),instruction=proof(address+2))
+                    completed=True
+                    hooks[0].enabled=False;self.enabled=False
+                    hooks.append(Hook(pending['saved_return'],'caller'))
+                    emit('PARENT_SLOT_REUSE',active=3,maximum=4)
+                else:
+                    emit('PARENT_CALLER_RETURN',entry=pending,result=reg('rax'),rsp=reg('rsp'),proof=proof(reg('rip')))
+                    caller_done=True;pending=None;self.enabled=False
+                    emit('PARENT_READ_REMOVED',active=2,maximum=4)
+            return False
+    hooks.extend([Hook(address,'entry'),Hook(address+2,'return')])
+    emit('PARENT_READ_ARMED',instruction=proof(address),active=4,maximum=4)
+    def finish():
+        emit('PARENT_READ_FINAL',completed=completed,caller_done=caller_done,pending=pending)
+        for hook in hooks:
+            if hook.is_valid():hook.delete()
+    return finish
+
+
 def watch_initialization(ready):
     """Arm before parent launch; mapping polling cannot exclude an earlier main."""
     Path(ready).write_text('watching\n')
@@ -231,13 +302,16 @@ def proxy_join(rows):
     return None
 
 
-def watch_proxy(ready, post_read=False):
+def watch_proxy(ready, post_read=False, parent_operation=False):
     import signal
     from observe_display_hid_parent import proxy_command
     Path(ready).write_text('watching\n');end=time.monotonic()+410
     while time.monotonic()<end:
         joined=proxy_join(census())
         if joined:
+            if parent_operation:
+                print('PROXY_FIRST_OBSERVED '+json.dumps(dict(joined,monotonic=time.monotonic())),flush=True)
+                return 0
             row=joined['proxy'];pid=row['pid'];token=os.pidfd_open(pid)
             try:
                 assert Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19]==row['birth']
@@ -265,8 +339,8 @@ def watch_proxy(ready, post_read=False):
 
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
-    if args.proxy_watch:raise SystemExit(watch_proxy(args.proxy_watch,args.post_read))
+    a=argparse.ArgumentParser();a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    if args.proxy_watch:raise SystemExit(watch_proxy(args.proxy_watch,args.post_read,args.parent_operation))
     if args.initialization_watch:raise SystemExit(watch_initialization(args.initialization_watch))
     if args.initialization:raise SystemExit(initialize(args.pid,args.birth))
     if args.parent_watch:

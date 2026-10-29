@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original launchd_sim returns 0 from spawning the backboardd proxy, but no original backboardd executable or startup is observed; registrar endpoint-find has no return before SIGALRM.
-Evidence: .cache/evidence/display-backboardd-hid-post-read-20261029-r15/report.md
-Next: Measure the selected parent MediaToolbox read/caller return and its ordering to cleanup, first proxy observation and original spawn, without assuming causal precedence.
+Evidence: .cache/evidence/display-backboardd-hid-parent-operation-20261029-r16/report.md
+Next: Test fresh genuine registration before startup parent stop/attachment, then attribute original backboardd initialization/startup on the unchanged composition.
 
 ## R15 review clarification, 2026-10-29
 
@@ -653,5 +653,30 @@ frozen sources, alias, read-only mounts and absent originals/tracers/sockets.
 No backboardd startup, input or acceptance proof follows. Shared gate row is
 left for coordinator reconciliation under the no-shared-docs instruction.
 No staging, commits, provider stops or delegation; saved routing/stops hold.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Selected parent operation, 2026-10-29 round16
+
+Evidence: `.cache/evidence/display-backboardd-hid-parent-operation-20261029-r16/report.md`.
+Distinct R16 stops1/3 after bounded absence: no selected MediaToolbox pread
+entry/return/caller, parent spawn hook event or proxy observation/join. Four-slot
+parent observer arms54959.719428195; cleanup55321.271985694; final55443.877189079
+has no selected pending pair. An operation begun before arming remains uncovered;
+no blocking, latency, birth ordering or causal precedence is inferred. R15's
+clock correction governs; R15 remains stopped1/3 and R14 exhausted3/3.
+
+Strict38/16 exact inputs passes before attachment, including real selected ABI,
+one pair/caller, four slots, signals/fault, spawn and interrupted-pair unit checks.
+First qualification's wrapper assumption is corrected and requalified before
+launch. Parent LC_MAIN watch is omitted. SIGINT is not an immediate stop proof;
+GDB later stops on cleanup SIGTERM, emits final and detaches. Cleanup's different
+libboringssl snapshot is not a paired return or substituted selected operation.
+Independent final verification passes unchanged6816/6831, ten hashes, power,
+inhibitor, frozen sources, alias, mounts and idle originals/tracers/sockets.
+Unregister1/unload0 and zombies remain separate from clean shutdown. No acceptance,
+backend or shared gate change. Only six granted paths change; coordinator stages
+and commits. Next covers attach-time pending state or earlier selected arming
+within unchanged lifetimes, bounds and four slots. No further launch is started.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

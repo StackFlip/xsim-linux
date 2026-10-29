@@ -72,3 +72,49 @@ class Lifecycle(unittest.TestCase):
                         attempt=root/('attempt'+str(i+1));attempt.mkdir();m.reserve_original(attempt)
                     attempt=root/'attempt4';attempt.mkdir()
                     with self.assertRaisesRegex(RuntimeError,'three-original'):m.reserve_original(attempt)
+
+    def test_r16_selection_and_distinct_budget(self):
+        import observe_display_backboardd_hid as observer
+        import tempfile
+        path='/original'+observer.MEDIA_SUFFIX
+        self.assertTrue(observer.parent_read_selected(17,path,7230720,256))
+        for args in [(0,path,7230720,256),(17,path+'x',7230720,256),(17,path,0,256),(17,path,7230720,255)]:
+            self.assertFalse(observer.parent_read_selected(*args))
+        self.assertEqual(m.topic_paths(False,True),('display-backboardd-hid-parent-operation-20261029-r16','parent-operation-r16-attempt'))
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for mode in [(False,False),(True,False),(False,True)]:
+                topic=root/m.topic_paths(*mode)[0];topic.mkdir()
+                for i in range(3):
+                    attempt=topic/('attempt'+str(i+1));attempt.mkdir();m.reserve_original(attempt)
+                fourth=topic/'attempt4';fourth.mkdir()
+                with self.assertRaisesRegex(RuntimeError,'three-original'):m.reserve_original(fourth)
+
+    def test_r16_interrupted_pair_and_stack_refusal(self):
+        import observe_display_backboardd_hid as observer
+        import types,os,struct,tempfile
+        from unittest.mock import patch
+        hooks=[];events=[];regs=dict(rax=17,rdi=0,rsi=4096,rdx=256,r10=7230720,r8=0,r9=0,rsp=8192)
+        class Hook:
+            def __init__(self,*a,**k):self.enabled=True;hooks.append(self)
+            def is_valid(self):return True
+            def delete(self):self.enabled=False
+        fake=types.SimpleNamespace(Breakpoint=Hook,BP_HARDWARE_BREAKPOINT=1,selected_inferior=lambda:types.SimpleNamespace(pid=os.getpid()),selected_thread=lambda:types.SimpleNamespace(ptid=(1,1,0)))
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/observer.MEDIA_SUFFIX.lstrip('/');path.parent.mkdir(parents=True);path.write_bytes(bytes(7230976))
+            with path.open('rb') as f,patch.dict(sys.modules,gdb=fake):
+                regs['rdi']=f.fileno()
+                def read(a,n):
+                    if a==8192:return struct.pack('<Q',100)
+                    if a==95:return b'\xe8'+struct.pack('<i',200-7-100)
+                    if a==193:return bytes.fromhex('8b4424084989ca')
+                    return bytes(n)
+                finish=observer.arm_parent_read(200,lambda a:dict(address=a),lambda kind,**row:events.append((kind,row)),read,lambda r:regs[r])
+                hooks[0].stop()
+                regs['rsp']+=1
+                with self.assertRaisesRegex(RuntimeError,'stack mismatch'):hooks[1].stop()
+                finish()
+                final=events[-1][1]
+                self.assertFalse(final['completed']);self.assertIsNotNone(final['pending'])
+                self.assertEqual(final['pending']['registers']['r10'],7230720)
+                self.assertFalse(any(h.enabled for h in hooks))

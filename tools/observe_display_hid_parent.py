@@ -34,7 +34,7 @@ def arm_spawn(call, returned):
                 if count>=4:return False
                 if tid in pending:raise RuntimeError('overlapping spawn call')
                 pid=gdb.selected_inferior().pid
-                row=dict(thread=tid,rsp=reg('rsp'),output=reg('rdi'),path_address=reg('rsi'),proof=proof(call),
+                row=dict(monotonic=time.monotonic(),thread=tid,rsp=reg('rsp'),output=reg('rdi'),path_address=reg('rsi'),proof=proof(call),
                          birth=Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19],namespace=os.readlink(f'/proc/{pid}/ns/pid'))
                 row['path']=gdb.parse_and_eval('(char*)'+str(row['path_address'])).string().split('\0',1)[0]
                 pending[tid]=row
@@ -43,7 +43,7 @@ def arm_spawn(call, returned):
                 row=pending.pop(tid)
                 if reg('rsp')!=row['rsp']:raise RuntimeError('spawn return stack mismatch')
                 result=reg('rax')&0xffffffff
-                child=struct.unpack('<i',bytes(gdb.selected_inferior().read_memory(row['output'],4)))[0]
+                child=struct.unpack('<i',bytes(gdb.selected_inferior().read_memory(row['output'],4)))[0] if result==0 else None
                 proc=Path('/proc')/str(child)
                 identity=None
                 if result==0:
@@ -51,7 +51,7 @@ def arm_spawn(call, returned):
                         identity=dict(pid=child,stat=(proc/'stat').read_text(),status=(proc/'status').read_text(),
                                       namespace=os.readlink(proc/'ns/pid'),argv=(proc/'cmdline').read_bytes().decode().split('\0'),maps=(proc/'maps').read_text())
                     except OSError as ex:identity=dict(pid=child,error=str(ex))
-                gdb.write('PARENT_SPAWN_RETURN '+json.dumps(dict(entry=row,proof=proof(returned),result=result,child=child,identity=identity))+'\n')
+                gdb.write('PARENT_SPAWN_RETURN '+json.dumps(dict(monotonic=time.monotonic(),entry=row,proof=proof(returned),result=result,child=child,identity=identity))+'\n')
                 count+=1
             return False
     Spawn(call,'call');Spawn(returned,'return')
@@ -106,9 +106,20 @@ def arm_main(address):
             return False
     Main('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT)
 
-def resume():
+def resume(parent_operation=None):
     """Keep hardware traps private; deliver stopped user traps explicitly."""
     import gdb
+    finish=lambda:None
+    if parent_operation is not None:
+        from observe_display_backboardd_hid import arm_parent_read,PARENT_DYLD_SHA
+        pid=gdb.selected_inferior().pid
+        def proof(pc):
+            return checked_image_site(pid,Path(f'/proc/{pid}/maps').read_text(),globals().get('READ_SUFFIX','/usr/lib/dyld'),pc,globals().get('READ_SHA',PARENT_DYLD_SHA),
+                lambda a,n:gdb.selected_inferior().read_memory(a,n))
+        def emit(kind,**row):
+            gdb.write(kind+' '+json.dumps(dict(pid=pid,monotonic=time.monotonic(),**row))+'\n');gdb.flush()
+        finish=arm_parent_read(parent_operation,proof,emit,
+            lambda a,n:bytes(gdb.selected_inferior().read_memory(a,n)),lambda r:int(gdb.parse_and_eval('$'+r)))
     stopped=[]
     def stop(event): stopped.append(event)
     gdb.events.stop.connect(stop)
@@ -123,7 +134,9 @@ def resume():
             if code>0: raise RuntimeError('unexpected non-user SIGTRAP stop: '+str(code))
             gdb.write('PARENT_USER_TRAP '+json.dumps(dict(code=code))+'\n')
             action='signal SIGTRAP'
-    finally: gdb.events.stop.disconnect(stop)
+    finally:
+        finish()
+        gdb.events.stop.disconnect(stop)
 
 def gdb_command(pid,entry=None):
     return ['gdb','-q','-nx','-batch','-iex','add-auto-load-safe-path /usr/lib/x86_64-linux-gnu/libthread_db.so.1','-p',str(pid),'-ex','set pagination off',
@@ -132,8 +145,14 @@ def gdb_command(pid,entry=None):
             *(['-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.arm_main("+repr(entry)+");p.arm_spawn("+repr(entry-0xffc3+0x17184)+","+repr(entry-0xffc3+0x17189)+")"] if entry is not None else []),'-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.resume()",'-ex','info registers','-ex','thread apply all bt 24',
             '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.fault_snapshot()",'-ex','info proc mappings','-ex','detach']
 
-def watch(ready, loader=False):
-    ready.write_text('watching\n')
+def parent_operation_command(pid,base,syscall):
+    command=gdb_command(pid,base+0xffc3)
+    command=[x.replace('p.arm_main('+repr(base+0xffc3)+');','') for x in command]
+    return [x.replace('p.resume()', 'p.resume(parent_operation='+repr(syscall)+')') for x in command]
+
+
+def watch(ready, loader=False, parent_operation=False):
+    ready.write_text('watching\n'+json.dumps(dict(monotonic=time.monotonic(),mode='parent-operation' if parent_operation else 'historical',pid=os.getpid()))+'\n')
     until=time.monotonic()+40
     while time.monotonic()<until:
         for row in census():
@@ -161,6 +180,15 @@ def watch(ready, loader=False):
                 if loader:
                     from observe_display_hid_loader import gdb_command as command
                 else:command=gdb_command
+                if parent_operation:
+                    from observe_display_backboardd_hid import PARENT_DYLD_SHA
+                    dl=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith('/usr/lib/dyld') and 'x' in l.split()[1])
+                    syscall=int(dl[0].split('-')[0],16)+960329-int(dl[2],16)
+                    with (p/'mem').open('rb',buffering=0) as mem:
+                        def read(a,n):mem.seek(a);return mem.read(n)
+                        checked_image_site(pid,maps,'/usr/lib/dyld',syscall,PARENT_DYLD_SHA,read)
+                        assert read(syscall,3)==bytes.fromhex('0f05c3')
+                    return subprocess.call(parent_operation_command(pid,address,syscall))
                 return subprocess.call(command(pid,entry))
             finally:
                 try:signal.pidfd_send_signal(fd,signal.SIGCONT)
@@ -247,5 +275,5 @@ def proxy_resume(loader=None, post_read=False):
 
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--ready',type=Path,required=True);a.add_argument('--loader',action='store_true');args=a.parse_args()
-    raise SystemExit(watch(args.ready,args.loader))
+    a=argparse.ArgumentParser();a.add_argument('--ready',type=Path,required=True);a.add_argument('--parent-operation',action='store_true');a.add_argument('--loader',action='store_true');args=a.parse_args()
+    raise SystemExit(watch(args.ready,args.loader,args.parent_operation))
