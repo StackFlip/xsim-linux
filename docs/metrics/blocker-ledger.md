@@ -29,11 +29,13 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed kernel `b9ab82e`,
+The [current inventory](current-blockers.md) includes committed kernel `bc7f30d`,
 display `2166b3e` and auxiliary `6a66dd6` on 2026-10-29, from metrics checkpoint
-`24e85cb`. Kernel r6 authenticates queue ownership and enqueue, with no observed
-final copy-out. No distinct new obstacle or numerical clear follows. Returned kernel
-dequeue r7 stays queued; live display r6 and auxiliary r6 stay excluded.
+`a011b91`. Kernel r7 measures membership, add0 and a zero-size receive selecting
+the pending lookup while leaving it queued. This is an observation checkpoint,
+with no original-process advancement, distinct new obstacle or numerical clear.
+Separately committed auxiliary `1f1ed47` is queued next; live kernel r8, display r6
+and auxiliary r7 stay excluded.
 Packed-layout contract `30ae81a` is read-only preparation with no installed repair.
 The balance remains 75 new, 63 cleared and 12 remaining; it is not the number of
 index rows or tree nodes. October 29 still adds one and clears one. Historical
@@ -1532,6 +1534,97 @@ hashes and the committed progress note, excluding WIP. Next measured trigger is
 current queue/receive-set membership and actual dequeue, before handler selection
 or any backend change. Stops return to the coordinator under CLAUDE.md with the
 saved GLM small-task restriction through2026-11-02T10:00Z.
+
+### Kernel zero-size receive r7, 2026-10-29
+
+Offline refresh from `a011b91` integrates committed `bc7f30d` only. Display
+`2166b3e` and auxiliary `6a66dd6` retain their scopes. Separately committed
+auxiliary `1f1ed47` is queued next; live kernel r8/display r6/auxiliary r7 are
+excluded. Contract `30ae81a` remains offline and uninstalled. This observation
+checkpoint establishes no original-process advancement, blocker clear or new
+obstacle. Counts stay75 new/63 cleared/12 remaining, October29 one new/one clear,
+18 daily rows, and0/4 GUI acceptance checks.
+
+Corrected run2 helper Linux118/birth2772114, audit27/version46, task0x7f308c03a5c0,
+local2563/index10/generation3/right1 joins object0x7f308c035cd0. Receiver task
+0x7f308c00b0d0 authenticates host `/sbin/launchd` Linux38/birth2767578,
+audit1/version2, via Process/dtape back-pointer; receive6151 is index24/gen7/right3.
+Helper188/server196 packet bodies match after24/32-byte headers. Copy-in/send
+return0, with pending kmsg0x6141658d3190 on queue0x7f308c035cf8.
+
+Fresh waitq full ID262146 resolves through index2/generation1 to a valid leaf
+with matching ID and set0x6141658cc8e8/wqset_id262146. Host launchd port-set
+right1799/index7/gen7/type8 names enclosing ipc_pset0x6141658cc8c0. Executed
+ipc_mqueue_add on that pair returns0; membership after return matches. No matching
+remove is observed. Initial404/418 copy-out controls use a different host set5123,
+leaf262145; they do not deliver this pending request.
+
+Actual ipc_mqueue_receive_on_thread on set0x6141658cc8e8 has option0x104,
+max_size0, timeout0, interruptible1 and thread0x7f308c00ca08. Nested selector
+executes on the pending queue with that set and saves0x10004004,
+MACH_RCV_TOO_LARGE, msize188, receiver_name6151, seqno0, kmsgNULL. The snapshot
+after selection retains msgcount1/seqno0 and the same head0x6141658d3190.
+The selector returns void; raw RAX is retained separately, not a function result.
+Outer wait_result10 is THREAD_NOT_WAITING with the same saved state. A second
+receive returns10 with saved0x10004003/MACH_RCV_TIMED_OUT; stale union bytes are
+not delivery. This is executed selection without removal, not an inferred
+membership or a delivered handler.
+
+Final capture detaches without observer errors after140.094 seconds:193 receive
+and55 select pairs,57 copy-in/send pairs and56 copy-out pairs. No copy-out matches
+the pending lookup after enqueue. Helper SIGALRM ends unchanged command exit1
+after124.546 seconds. Handler entry/return, lsd birth, message704, original parent
+advancement attributable to lookup, CSI/VolumeID/FSNode receiving and backend
+cause remain unproved. Filtered run2 covers authenticated host launchd set
+receives and their selectors; no exhaustive direct-port or alternate-API absence
+is claimed. Missing ordinary copy-out is not proof about every handler/backend.
+
+Run1 separately records membership/add/zero-size selection, but hits its2000-event
+ceiling after34.864 seconds, records an observer error and detaches. Its short
+interval is not the final140-second interval. Replay narrows receive logging and
+adds a snapshot after selection; no runner staging defect or runner correction
+was measured. Only two original attempts occurred. Each has its own successful
+suite-v1 17-test pre-attach qualification, exercising add/remove, receive/select,
+copy-out, distinct Linux/audit PIDs, SIGRTMIN+1, breakpoint trap and fault.
+12 normal staged integration checks pass separately, per the coordinator's
+committed round close. Report/finalization no-hook/commit-pending fields describe
+the earlier handoff. Compilation/affected whitespace pass; no repeated broad
+discovery or green full-suite claim follows.
+
+Both transactions and both independent stopped readbacks pass, preserving ten
+provider hashes/modes/owners, accepted prefix marker, absent temporary dependency
+and stopped owner. All five r6 returned hashes/report and both predecessor
+restorations verify. No atime/ctime restoration is claimed. Each original-pins
+receipt records DMG `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`,
+launchd_sim `8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3`,
+lsd `c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1`,
+and frozen snapshot `8f06def6b2bdbfe612063700327814ac25fd4976fbeefa5f92789c5ac7bd0053`.
+Server SHA is `71be144d94ad318d0a9167bdf69cdc5b3eb127f19dbf24df2478601fe74459da`.
+No fresh enumeration runs; retained-13 is not replaced by earlier46-row successes.
+Candidate8f06def6 stays receiving-unqualified. R6's initial PID attribution limit,
+r5 staging/direct-loader failures, r4 missing crash output/failed600-second
+discovery, r3 mapped-provider hashing gap, initial timestamp gaps, earlier
+qualifications/restorations/full-suite failures, private/extended/attachment/
+restart and host-stat routing exclusions remain in the preceding history.
+
+Candidate retained source supplies ipc/ipc_mqueue.c:1087-1168,1301-1350,
+mach/message.h:848,866,1090, kern/kern_types.h:81 and kern/ltable.c:103-112,
+kern/ltable.h:65-112. Installed debug layouts supply offsets. Read-only user XNU
+`osfmk/ipc/ipc_mqueue.c:1118-1134` independently returns from its large-message
+branch before removal; its different layout is not asserted as candidate input.
+
+Sources: committed `bc7f30d:docs/filesystem-identity-progress.md`,
+[report](../../.cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/report.md),
+[finalization](../../.cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/finalization.json),
+[event summary](../../.cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/large/event-summary.json),
+[qualification1](../../.cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/large/qualified1.json),
+[qualification2](../../.cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/large/qualified2.json)
+and [committed staged-check record](../coordination-2026-10-29.md).
+Returned source/test/note hashes match `bc7f30d`; mutable r8 source is excluded.
+Next measured trigger is the zero-size caller, host launchd event receipt and
+subsequent message-sized receive route before helper SIGALRM. No backend repair
+is justified yet. Saved stops and GLM small-task-only restriction through
+2026-11-02T10:00Z remain unchanged. Refresh commit remains pending coordinator.
 
 ### Retained qualification and integration history
 
