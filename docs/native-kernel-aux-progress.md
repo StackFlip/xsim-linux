@@ -1,7 +1,46 @@
 ## Status
 Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-lsd-current-operation-20261029-r3/report.md
+Evidence: .cache/evidence/native-lsd-receive-owner-20261029-r4/report.md
 Next: After measured original main entry, identify the caller owning lsd's current receive and measure userContainerURL through its real request, response and caller return within unchanged bounds.
+
+
+## Bounded receive ownership capture, 2026-10-29
+
+Evidence: `.cache/evidence/native-lsd-receive-owner-20261029-r4/report.md`.
+Three original runs and one namespace preparation refusal are retained. First
+original parent executes main and activation; helper spawn0/wait0/status0 precede
+a raw ProcessLookupError before lsd attachment. After owned namespace recovery,
+original lsd148/birth2358281 executes LC_MAIN0x100000718 with matching thread
+birth. At163.353seconds the sole lsd debugger attaches; its36.212second interval
+ends with an observer OverflowError before any transport event is retained.
+The raw detach and completion refusal remain. No caller ownership, pending
+request, userContainerURL request/reply/external return or volume result follows.
+Historical Blocker remains unchanged. No backend defect or acceptance is claimed.
+
+The observer now stages current transport capture at executed main, then yields
+the existing four-site user-container/volume sequence. Task stat births and raw
+mapped frame candidates remain explicit; no unwind interpretation is trusted.
+A zero-return frame candidate guard is corrected and regression tested. The
+final corrected-source replay has helper exit1 at122.135seconds without public
+spawn/wait return or lsd attach. Its new transport path remains unmeasured.
+All helper, continuation and cleanup limits stay unchanged. No fourth original
+run occurs. Source1/source2 pass137 focused checks each; final source3 passes138,
+zero skips, including ordinary signal/trap/fault qualification before use. All594
+files per frozen generation and six returned allowed code/test hashes verify.
+No broad discovery or full-suite claim.
+
+Fresh full DMG, ten-provider, snapshot and exact server authentication pass.
+va1p/provider65425a4d/serverb8940fae are reused. All four transaction restorations,
+both recovery equality checks and separate final provider/device/exposure/account
+comparison with quiet tracer-free census pass. Auxiliary ends stopped137.
+Full mutable-prefix equality is not claimed. R1/R2/R3 remain unchanged. Only the
+user-container observer, its test and this note change; no shared observer,
+provider/backend, other owner, shared gate/metric, index, staging, commit, push
+or delegate operation occurs. Commit pending coordinator; saved provider stops
+and GLM restriction remain. Next retain the corrected post-main transport entry
+and authenticate its actual original caller before interpreting the request.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Warm original lsd main execution, 2026-10-29
 

@@ -69,6 +69,13 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             self.assertEqual(len(entry['lifetime']),4)
             self.assertEqual(record['user_pending'],[])
             self.assertIn('backtrace',record['final_user_wait'])
+            task=next(t for t in record['final_user_wait']['tasks'] if t['tid']==child.pid)
+            self.assertIn('stat',task)
+            self.assertEqual(task['stat'].split(')')[-1].split()[19],record['events'][0]['lifetime'][3])
+            self.assertTrue(entry['frame_pointers']['candidates'])
+            self.assertTrue(entry['frame_pointers']['candidates'][0]['return_mapping'])
+            self.assertTrue(entry['frames']['candidates'])
+            self.assertIn('unvalidated',entry['frames']['interpretation'])
             self.assertIn('detached',record['detach'].lower())
             child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV)
         finally:
@@ -83,6 +90,10 @@ class StagingTests(__import__('unittest').TestCase):
         original=json.loads(Path('/mnt/DATA/xsim-linux-cache/native-launchctl-start-reply-20261029-r1/run/attempt3/volume-config.json').read_text())
         config=configure(original,Path('/mnt/DATA/xsim-linux-cache/native-lsd-volume-attributes-20261028-r1/build-attempt1/provider/libsystem_kernel.dylib'))
         self.assertEqual(config['initial'],['user_entry'])
+        for name in ('readiness_rpc_entry','readiness_rpc_return'):
+            self.assertFalse(config['stages'][name]['selected_only'])
+            self.assertFalse(config['stages'][name]['once'])
+            self.assertIn(name,config['stages']['user_entry']['remove'])
         entry=config['stages']['user_entry']
         self.assertEqual(len(entry['add']+entry['static_add']),4)
         for role in ('user_rpc_entry','user_rpc_return'):
@@ -104,6 +115,16 @@ class StagingTests(__import__('unittest').TestCase):
             config=stage_readiness(original,image)
         self.assertEqual(config['stages']['lsd_entry']['vm'],0x100001234)
         self.assertEqual(config['initial'],['lsd_entry'])
-        self.assertEqual(config['stages']['lsd_entry']['static_add'],['user_entry'])
+        self.assertEqual(config['stages']['lsd_entry']['static_add'],['user_entry','readiness_rpc_entry','readiness_rpc_return'])
         self.assertEqual(config['stages']['user_entry']['image'],'user_core_services')
         self.assertEqual(config['images']['user_core_services']['image'],'/System/Library/Frameworks/CoreServices.framework/CoreServices')
+
+    def test_raw_zero_return_candidate_does_not_read_negative_address(self):
+        from tools.observe_native_user_container import HELPERS
+        from types import SimpleNamespace
+        ns=dict(pathlib=SimpleNamespace(Path=lambda p:SimpleNamespace(read_text=lambda:'1000-2000 rw-p 0000 00:00 0')),pid=1,
+                memory=lambda a,n:bytes(n),opaque=lambda a,n:(_ for _ in ()).throw(AssertionError('unexpected instruction read')))
+        exec(HELPERS,ns)
+        result=ns['user_chain'](dict(rbp=0x1100,rsp=0x1000))
+        self.assertEqual(result['candidates'][0]['return_pc'],0)
+        self.assertIsNone(result['candidates'][0]['preceding_bytes'])
