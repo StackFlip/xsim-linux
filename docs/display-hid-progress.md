@@ -1,7 +1,14 @@
 ## Status
 Blocker: Original backboardd logs main-display setup but produces no startup-complete diagnostic within 240 seconds after registration with the parent and early backboardd observers withheld.
 Evidence: .cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/report.md
-Next: Qualify a shared-deadline PC-first snapshot with durable failure output and a proven attached-timeout detach path before another post-marker original observation.
+Next: Qualify the complete container-dispatched fresh-marker path with bounded authentication, remote cancellation and live-detach verification before another original capture.
+
+## Coordinator PC-first host preparation checkpoint, 2026-10-30
+
+The [R23 review](../.cache/evidence/display-backboardd-hid-deadline-pc-first-20261030-r23/coordinator-review.json) accepts preparation only and returns original readiness:false. Final exact65/18 passes; host production-function success0.489778s and attached-timeout live detach2.131531s retain their real fixture scope. They omit complete container dispatch, fresh-marker acquisition and original-sized image work, and do not establish a measured worst-case reserve. Original attempts remain zero, R22 stays closed1/3 and no measured Blocker/count/acceptance changes.
+
+The absolute deadline propagates but synchronous image/cursor/fsync/process/reap work is only checked before/after; ordinary census commands/two-second sleeps and local-docker cancellation do not prove full remote timing or termination. The next concrete qualification exercises the same production interface on a real owned-container ELF with original-scale data, supervises those phases, verifies remote observer/debugger identity/reap and live all-task detach, and reports overruns as failure. It separately checks original-cleanup ownership before any conditional original; a synthetic cleanup cannot qualify original teardown. Source/failed-qualification/export-loss, inherited red-suite/forced-cleanup/ownership and idle-versus-natural-shutdown limits remain. Original note/report preimages are retained under `.cache/large/coordinator-hid-r23-preimage-20261030/`.
+
 
 ## Coordinator late-marker failure checkpoint, 2026-10-30
 
@@ -897,5 +904,28 @@ Unregister1/unload0 and zombies remain separate from clean shutdown. No acceptan
 backend or shared gate change. Only six granted paths change; coordinator stages
 and commits. Next covers attach-time pending state or earlier selected arming
 within unchanged lifetimes, bounds and four slots. No further launch is started.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Shared-deadline PC-first preparation, 2026-10-30 round 23
+
+Evidence: `.cache/evidence/display-backboardd-hid-deadline-pc-first-20261030-r23/report.md`.
+The four-path preparation adds a shared absolute deadline, durable raw/phase and
+failure receipts, PC-first per-thread streaming, and live same-birth/all-task
+verification. Optional symbol/unwind/frame hashing is omitted; canonical image
+and fresh marker/cursor/descriptor gates remain. No debugger is preloaded.
+Strict65/18 passes with zero skips/unused inputs, actual attached-ready/raw-output
+timeout, pending RT/trap, live detach and counts3/3/final SIGSEGV. Failed cursor
+buffering and .5s reserve preparations remain; final reserve is1s. Host function
+success verifies live detach in.489778s and timeout in2.131531s. These exclude
+container dispatch, fresh-marker acquisition and original-scale image work;
+marker-to-live-detach readiness remains unproved. Synchronous authentication and
+filesystem operations are not preemptible. No original launches (0/3), no replay,
+Blocker/gate/metrics change, Qt/input, provider mutation, staging or commit.
+Independent before/final owner checks and17 configuration hashes pass on retained
+6816/6831. R22 stays closed1/3; all older qualification/cleanup limits remain.
+Next qualifies the exact container-dispatched fresh-marker path and its measured
+reserve within the existing deadline, including the synchronous phase limit.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

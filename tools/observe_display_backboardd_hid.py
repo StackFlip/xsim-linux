@@ -85,7 +85,7 @@ class MarkerCursor:
     """An open prelaunch cursor; never accepts a replacement or rewritten prefix."""
     def __init__(self,path,attempt):
         self.path=Path(path);self.attempt=attempt
-        self.stream=self.path.open('rb');self.stat=os.fstat(self.stream.fileno())
+        self.stream=self.path.open('rb',buffering=0);self.stat=os.fstat(self.stream.fileno())
         self.prefix=self.stream.read();self.offset=len(self.prefix)
     def suffix(self,attempt):
         if attempt!=self.attempt:raise RuntimeError('wrong attempt')
@@ -136,96 +136,136 @@ def descriptor_routes(pid,cursor):
 
 def marker_gate(cursor,attempt,expected,suffix,digest):
     import re
-    proof=present_image(expected,suffix,digest)
     receipt=cursor.suffix(attempt)
     raw=bytes.fromhex(receipt['raw_hex'])
     pattern=rb'backboardd\['+expected['nspid'][-1].encode()+rb'(?::|\])[^\n]*StartWindowServer: main display info:'
     if not re.search(pattern,raw):return None
-    receipt.update(lifetime=expected,image=proof,descriptors=descriptor_routes(expected['pid'],cursor),
+    proof=present_image(expected,suffix,digest)
+    descriptors=descriptor_routes(expected['pid'],cursor)
+    if not any(r.get('matches_log') for r in descriptors):raise RuntimeError('marker descriptor route absent')
+    receipt.update(lifetime=expected,image=proof,descriptors=descriptors,
                    attribution_limit='Descriptor routing does not prove historical writer or logging-frame execution.')
     present_image(expected,suffix,digest)
     return receipt
 
-def snapshot_frames():
-    """GDB entry: one stopped all-thread sample, no breakpoints or continue loop."""
-    import gdb
-    pid=gdb.selected_inferior().pid
-    maps=(Path('/proc')/str(pid)/'maps').read_text();rows=[];images={}
-    for thread in gdb.selected_inferior().threads():
-        thread.switch();frames=[];frame=gdb.newest_frame()
-        for _ in range(12):
-            if frame is None:break
-            try:
-                pc=int(frame.pc());row=dict(pc=pc,name=frame.name(),unwind_limit='Unwound PCs are not paired call/return observations.')
-                line=next((l for l in maps.splitlines() if int(l.split('-')[0],16)<=pc<int(l.split('-')[1].split()[0],16)),None)
-                if line:
-                    row['mapping']=line;row['mapping_offset']=pc-int(line.split('-')[0],16)
-                    fields=line.split(maxsplit=5)
-                    if len(fields)==6 and fields[5].startswith('/'):
-                        from observer_mapped_image import checked_image_site
-                        image=Path('/proc')/str(pid)/'root'/fields[5].lstrip('/')
-                        try:
-                            if str(image) not in images:
-                                data=image.read_bytes();images[str(image)]=(data,hashlib.sha256(data).hexdigest())
-                            data,digest=images[str(image)]
-                            row['image']=checked_image_site(pid,maps,fields[5],pc,digest,lambda a,n:gdb.selected_inferior().read_memory(a,n))
-                            row['preceding_bytes']=bytes(gdb.selected_inferior().read_memory(pc-8,8)).hex()
-                            row['preceding_bytes_limit']='Raw preceding bytes; a call instruction requires immutable disassembly confirmation.'
-                            try:
-                                import struct
-                                from xsim.macho import MachO
-                                macho=MachO(data);slice_offset=0
-                                if data[:4]==bytes.fromhex('cafebabe'):
-                                    for i in range(struct.unpack_from('>I',data,4)[0]):
-                                        cpu,_,off,_,_=struct.unpack_from('>5I',data,8+20*i)
-                                        if cpu==0x01000007:slice_offset=off;break
-                                offset=row['image']['file_offset']-slice_offset
-                                segment=next(seg for seg in macho.segments if seg.file_offset<=offset<seg.file_offset+seg.file_size)
-                                row['vm_address']=segment.address+offset-segment.file_offset
-                                row['vm_offset']=row['vm_address']-min(seg.address for seg in macho.segments if seg.file_size)
-                            except Exception as ex:row['vm_limit']=str(ex)
-                        except Exception as ex:row['image_limit']=str(ex)
-                frames.append(row);frame=frame.older()
-            except Exception as ex:
-                frames.append(dict(error=str(ex)));break
-        registers={}
-        for name in ('rip','rsp','rbp','rax','rdi','rsi','rdx','rcx','r8','r9','r10','r11','r12','r13','r14','r15','eflags'):
-            try:registers[name]=int(gdb.newest_frame().read_register(name))
-            except Exception as ex:registers[name]=str(ex)
-        rows.append(dict(ptid=thread.ptid,registers=registers,frames=frames))
-    gdb.write('POST_MARKER_SNAPSHOT '+json.dumps(rows)+'\n')
+def clock_identity():
+    return dict(boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+                time_namespace=os.readlink('/proc/self/ns/time'),
+                offsets=Path('/proc/self/timens_offsets').read_text().split())
 
-def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20):
-    gate=marker_gate(cursor,attempt,expected,suffix,digest)
-    if gate is None:raise RuntimeError('fresh same-PID marker absent')
-    pid=expected['pid'];token=os.pidfd_open(pid)
+
+def snapshot_pcs(deadline, hold=False):
+    """GDB entry. Raw data only; no names, unwind, parse or backing-file hash."""
+    import gdb
+    def emit(kind, value):
+        gdb.write(kind+' '+json.dumps(value)+'\n');gdb.flush()
+    emit('ATTACHED_READY',dict(pid=gdb.selected_inferior().pid,monotonic=time.monotonic()))
+    maps=(Path('/proc')/str(gdb.selected_inferior().pid)/'maps').read_text()
+    for thread in gdb.selected_inferior().threads():
+        if time.monotonic()>=deadline:raise TimeoutError('raw sample deadline')
+        thread.switch();registers={}
+        for name in ('rip','rsp','rbp'):
+            registers[name]=int(gdb.parse_and_eval('$'+name))
+        row=dict(ptid=thread.ptid,registers=registers,monotonic=time.monotonic(),
+                 image_proof='unknown; raw PC selects no API or full stack')
+        for name,size in (('rip',32),('rsp',128),('rbp',32)):
+            address=registers[name]
+            row[name+'_mapping']=next((l for l in maps.splitlines() if int(l.split('-')[0],16)<=address<int(l.split('-')[1].split()[0],16)),None)
+            try:row[name+'_bytes']=bytes(gdb.selected_inferior().read_memory(address,size)).hex()
+            except Exception as ex:row[name+'_error']=str(ex)
+        emit('RAW_PC',row)
+    emit('RAW_SAMPLE_COMPLETE',dict(monotonic=time.monotonic()))
+    # Synthetic timeout qualification only: entered after attached-ready and raw flush.
+    if hold:
+        while time.monotonic()<deadline+1:time.sleep(.01)
+
+
+def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
+                         deadline=None,clock=None,evidence=None,reserve=1.0,hold=False,
+                         on_stream=None):
+    """One absolute deadline includes authentication, GDB and live verification.
+
+    Files, rather than pipes, retain bytes even if a postcheck raises. Optional
+    immutable offline frame proof is omitted; original-image authentication stays.
+    reserve is a qualification input, not an assertion of measured readiness.
+    """
+    import math
+    started=time.monotonic()
+    if deadline is None:deadline=started+timeout  # host fixture API only
+    if evidence is None:raise ValueError('durable evidence directory required')
+    evidence=Path(evidence);evidence.mkdir(parents=True,exist_ok=False)
+    receipt=dict(started=started,deadline=deadline,reserve=reserve,phases=[],success=False)
+    def persist():
+        with (evidence/'result.json').open('w') as out:
+            json.dump(receipt,out);out.flush();os.fsync(out.fileno())
+    def phase(name):
+        row=dict(phase=name,monotonic=time.monotonic());receipt['phases'].append(row)
+        with (evidence/'phases.jsonl').open('a') as out:
+            out.write(json.dumps(row)+'\n');out.flush();os.fsync(out.fileno())
+        persist()
+    def remaining(reserved=0):
+        left=deadline-time.monotonic()-reserved
+        if left<=0:raise TimeoutError('shared deadline exhausted')
+        return left
+    token=None;proc=None
     try:
-        present_image(expected,suffix,digest)
-        command=['gdb','-q','-nx','-batch','-p',str(pid),'-ex','set pagination off',
+        phase('gate-start')
+        if not math.isfinite(deadline) or not math.isfinite(reserve) or reserve<=0:raise ValueError('invalid deadline/reserve')
+        if clock is not None:
+            local_clock=clock_identity()
+            if any(clock.get(k)!=local_clock[k] for k in ('boot','offsets')):raise RuntimeError('shared clock mismatch')
+            receipt['clock']=dict(controller=clock,observer=local_clock)
+        remaining(reserve)
+        gate=marker_gate(cursor,attempt,expected,suffix,digest)
+        if gate is None:raise RuntimeError('fresh same-PID marker absent')
+        receipt['gate']=gate;phase('gate-complete');remaining(reserve)
+        token=os.pidfd_open(expected['pid'])
+        present_image(expected,suffix,digest);remaining(reserve)
+        sample_deadline=min(deadline,started+timeout)-reserve
+        command=['gdb','-q','-nx','-batch','-ex','set pagination off',
+                 '-ex','set auto-load off','-ex','set debuginfod enabled off',
+                 '-ex','set auto-solib-add off',
                  '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP nostop noprint pass',
-                 '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");sys.path.insert(0,"+repr(str(Path(__file__).resolve().parents[1]))+");import observe_display_backboardd_hid as h;h.snapshot_frames()",'-ex','detach']
-        start=time.monotonic()
-        timed_out=False
-        try:result=subprocess.run(command,capture_output=True,text=True,timeout=timeout)
-        except subprocess.TimeoutExpired as ex:
-            # subprocess.run kills and reaps GDB before raising; verify the same
-            # lifetime and every remaining task below, and retain partial output.
-            timed_out=True
-            decode=lambda value:value.decode(errors='replace') if isinstance(value,bytes) else (value or '')
-            result=subprocess.CompletedProcess(command,124,decode(ex.stdout),decode(ex.stderr))
-        after=present_image(expected,suffix,digest)
+                 '-ex','attach '+str(expected['pid']),
+                 '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_backboardd_hid as h;h.snapshot_pcs("+repr(sample_deadline)+",hold="+repr(hold)+")",'-ex','detach']
+        receipt['command']=command;phase('dispatch')
+        with (evidence/'raw.stdout').open('wb',buffering=0) as out,(evidence/'raw.stderr').open('wb',buffering=0) as err:
+            proc=subprocess.Popen(command,stdout=out,stderr=err)
+            receipt['timed_out']=False
+            while proc.poll() is None:
+                if on_stream is not None:on_stream(evidence,proc)
+                if time.monotonic()>=sample_deadline:
+                    receipt['timed_out']=True;proc.kill();break
+                time.sleep(min(.005,max(.0001,sample_deadline-time.monotonic())))
+            proc.wait(timeout=remaining());os.fsync(out.fileno());os.fsync(err.fileno())
+        receipt.update(exit_code=124 if receipt['timed_out'] else proc.returncode,
+                       stdout=(evidence/'raw.stdout').read_text(errors='replace'),
+                       stderr=(evidence/'raw.stderr').read_text(errors='replace'))
+        phase('debugger-exited')  # durable captured bytes BEFORE any postcheck
+        remaining()
+        if process_lifetime(expected['pid'])!=expected:raise RuntimeError('live birth changed before task census')
         tasks=[]
-        for task in (Path('/proc')/str(pid)/'task').iterdir():
+        for task in (Path('/proc')/str(expected['pid'])/'task').iterdir():
+            remaining()
             status=(task/'status').read_text();tracer=next(l.split()[1] for l in status.splitlines() if l.startswith('TracerPid:'))
-            if tracer!='0':raise RuntimeError('snapshot task remains traced')
             tasks.append(dict(tid=int(task.name),tracer=tracer))
-        cursor.suffix(attempt)
-        receipt=dict(gate=gate,after=after,command=command,timed_out=timed_out,exit_code=result.returncode,stdout=result.stdout,stderr=result.stderr,
-                     elapsed_seconds=time.monotonic()-start,untraced_tasks=tasks,descriptors_after=descriptor_routes(pid,cursor))
-        if result.returncode or 'POST_MARKER_SNAPSHOT ' not in result.stdout or 'detached' not in result.stdout.lower():
-            raise RuntimeError('snapshot failed: '+json.dumps(receipt))
-        return receipt
-    finally:os.close(token)
+            receipt['untraced_tasks']=tasks;persist()
+            if tracer!='0':raise RuntimeError('snapshot task remains traced')
+        if not tasks:raise RuntimeError('empty live task census')
+        if process_lifetime(expected['pid'])!=expected:raise RuntimeError('live birth changed after task census')
+        receipt['after']=present_image(expected,suffix,digest)
+        cursor.suffix(attempt);remaining();phase('live-detach-verified')
+        if receipt['exit_code'] or 'RAW_SAMPLE_COMPLETE ' not in receipt['stdout'] or 'detached' not in receipt['stdout'].lower():raise RuntimeError('snapshot incomplete')
+        receipt['success']=True;persist();return receipt
+    except Exception as ex:
+        receipt['error']=str(ex);phase('failure')
+        raise RuntimeError('snapshot failed: '+json.dumps(receipt)) from ex
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()  # emergency cleanup is recorded, never called live detach
+            receipt['emergency_kill']=True;persist()
+        if token is not None:os.close(token)
+
 
 def arm(sites):
     """Runs in GDB. Hardware breakpoints preserve Apple text bytes."""
@@ -575,11 +615,19 @@ if __name__=='__main__':
     a=argparse.ArgumentParser();a.add_argument('--post-marker-request',type=Path);a.add_argument('--selected-header',action='store_true');a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
     if args.post_marker_request:
         request=json.loads(args.post_marker_request.read_text())
-        cursor=MarkerCursor(request['log'],request['attempt'])
-        cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
-        if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):raise RuntimeError('marker log replaced before authentication')
-        try:print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],'/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA,request['timeout'])))
-        finally:cursor.close()
+        cursor=None
+        try:
+            cursor=MarkerCursor(request['log'],request['attempt'])
+            cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
+            if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):raise RuntimeError('marker log replaced before authentication')
+            print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],'/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'])))
+        except Exception as ex:
+            directory=Path(request['evidence']);directory.mkdir(parents=True,exist_ok=True)
+            with (directory/'request-failure.json').open('x') as out:
+                json.dump(dict(error=str(ex),monotonic=time.monotonic()),out);out.flush();os.fsync(out.fileno())
+            raise
+        finally:
+            if cursor is not None:cursor.close()
         raise SystemExit(0)
     if args.proxy_watch:raise SystemExit(watch_proxy(args.proxy_watch,args.post_read,args.parent_operation))
     if args.initialization_watch:raise SystemExit(watch_initialization(args.initialization_watch,args.selected_header))

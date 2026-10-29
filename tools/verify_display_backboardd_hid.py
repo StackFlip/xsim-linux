@@ -70,7 +70,7 @@ def current_lifetimes(baseline):
     return json.loads(subprocess.check_output(D+['python3','/workspace/tools/run_display_hid_aux.py','identity','--baseline',path],text=True))
 
 def topic_paths(post_read, parent_operation=False, registration_first=False, selected_header=False, startup_first=False, parent_withheld=False, post_marker=False):
-    if post_marker:return ('display-backboardd-hid-post-marker-operation-20261030-r22','post-marker-r22-attempt')
+    if post_marker:return ('display-backboardd-hid-deadline-pc-first-20261030-r23','deadline-pc-first-r23-attempt')
     if parent_withheld:return ('display-backboardd-hid-parent-withheld-20261029-r20','parent-withheld-r20-attempt')
     if startup_first:return ('display-backboardd-hid-startup-first-20261029-r19','startup-first-r19-attempt')
     if selected_header:return ('display-backboardd-hid-selected-header-20261029-r18','selected-header-r18-attempt')
@@ -105,6 +105,28 @@ def post_marker_qualification_inputs():
     inputs['dependencies'].append(ROOT/'tools/disk_floor.py')
     inputs['tests'].append(ROOT/'tests/test_disk_floor.py')
     return inputs
+
+
+def deadline_record(name,command,deadline):
+    """Durable dispatch output; controller never resets the capture clock."""
+    start=time.monotonic();timed_out=False
+    outpath=E/(name+'.stdout');errpath=E/(name+'.stderr')
+    with outpath.open('xb',buffering=0) as out,errpath.open('xb',buffering=0) as err:
+        left=deadline-time.monotonic()
+        if left<=0:
+            save(name,dict(command=command,exit_code=None,error='dispatch deadline exhausted'))
+            raise TimeoutError('dispatch deadline exhausted')
+        proc=subprocess.Popen(command,stdout=out,stderr=err)
+        try:code=proc.wait(timeout=left)
+        except subprocess.TimeoutExpired:
+            timed_out=True;proc.kill();code=proc.wait()
+        os.fsync(out.fileno());os.fsync(err.fileno())
+    text=outpath.read_text(errors='replace')
+    save(name,dict(command=command,exit_code=code,timed_out=timed_out,
+                   stdout=text,stderr=errpath.read_text(errors='replace'),
+                   elapsed_seconds=time.monotonic()-start,deadline=deadline))
+    if timed_out or code:raise RuntimeError(name+' failed; durable output retained')
+    return text
 
 
 def main():
@@ -267,12 +289,12 @@ def main():
                     ids=next(l.split()[1:] for l in candidate['status'].splitlines() if l.startswith('NSpid:'))
                     if re.search(rb'backboardd\['+ids[-1].encode()+rb'(?::|\])[^\n]*StartWindowServer: main display info:',bytes.fromhex(suffix['raw_hex'])):
                         # Read exact cmdline and lifetime in the target namespace; census argv is display-only.
-                        lifetime=json.loads(record('marker-lifetime',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');from observe_display_backboardd_hid import process_lifetime;print(json.dumps(process_lifetime(int(sys.argv[1]))))",str(candidate['pid'])]))
+                        lifetime=json.loads(deadline_record('marker-lifetime',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');from observe_display_backboardd_hid import process_lifetime;print(json.dumps(process_lifetime(int(sys.argv[1]))))",str(candidate['pid'])],end))
                         if any(lifetime[k]!=candidate[k] for k in ('pid','birth','namespace')) or lifetime['nspid']!=ids:raise RuntimeError('marker census lifetime changed')
-                        request=dict(log=str(startup_log),attempt=E.name,lifetime=lifetime,device=marker_cursor.stat.st_dev,inode=marker_cursor.stat.st_ino,offset=marker_cursor.offset,prefix_hex=marker_cursor.prefix.hex(),timeout=min(20,end-time.monotonic()))
-                        if request['timeout']<=0:raise RuntimeError('post-marker window exhausted')
+                        request=dict(log=str(startup_log),attempt=E.name,lifetime=lifetime,device=marker_cursor.stat.st_dev,inode=marker_cursor.stat.st_ino,offset=marker_cursor.offset,prefix_hex=marker_cursor.prefix.hex(),deadline=end,clock=__import__('observe_display_backboardd_hid').clock_identity(),evidence='/workspace/'+str((E/'post-marker-durable').relative_to(ROOT)),reserve=1.0)
+                        if end-time.monotonic()<=request['reserve']:raise RuntimeError('post-marker window exhausted')
                         save('post-marker-request',request)
-                        result=json.loads(record('post-marker-snapshot',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'post-marker-request.json').relative_to(ROOT))]))
+                        result=json.loads(deadline_record('post-marker-snapshot',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'post-marker-request.json').relative_to(ROOT))],end))
                         save('post-marker-result',result)
                         save('measurement',dict(post_marker=True,acceptance=[False]*4));return
             log=startup_log

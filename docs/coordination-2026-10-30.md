@@ -1,5 +1,12 @@
 # Coordination, 2026-10-30
 
+## HID R23 host deadline preparation checkpoint
+
+After kernela583b1b on2026-10-30, root accepts [HID R23 review](../.cache/evidence/display-backboardd-hid-deadline-pc-first-20261030-r23/coordinator-review.json) for source preparation only:65tests/18used inputs and host0.490s/2.132s timings do not cover full container fresh-marker acquisition or original-scale synchronous authentication. Original readiness stays false, zero originals and R22closed1/3 remain. The next exact four-path grant qualifies the complete owned-container synthetic production dispatch, supervised I/O/deadline/remote cancellation/live-detach and original cleanup ownership before conditional original observation; no extended240s grace or early attachment.
+
+Kernel R28 is dispatched to bind selected client wire boundaries to receiver occurrences under unchanged bounds. Root narrowed the request to transaction attribution first; continuous right-allocation history is not a prerequisite and unobserved lifetime remains a limit. Auxiliary R24 consumes the verified38-node library corpus for the empirical48-object baseline after remaining concrete seal corrections. All three technical streams remain Codex, with no GUI or receiving advance asserted.
+
+
 ## Kernel R27 original entry join checkpoint
 
 After auxiliary6376c5c on2026-10-30, root accepted [kernel R27 review](../.cache/evidence/filesystem-identity-selected-notify-20261030-r27/coordinator-review.json): original selected ID1023 API and nested transport entries join by caller/ABI/thread/stack/parent occurrence, but both remain pending at detach. R27 closes2/3 with exact44/all14 qualifications and independent stopped restorations; local occurrence38 and wire RPC38 stay distinct. Later numeric-PID reply0 proves no transaction or API completion. No805/receiving/GUI clear is asserted.

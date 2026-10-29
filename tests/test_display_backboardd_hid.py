@@ -353,32 +353,95 @@ printf("HANDLERS %d %d\n",rt,tr);fflush(stdout);*(volatile int*)0=1;
                         if b'synthetic' in log.read_bytes():break
                         time.sleep(.01)
                     expected=h.process_lifetime(proc.pid);suffix=str(exe);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
-                    for wrong in (dict(expected,birth='0'),dict(expected,namespace='pid:[0]'),dict(expected,nspid=['0']),dict(expected,argv='00'),dict(expected,pid=os.getpid())):
+                    for wrong in (dict(expected,birth='0'),dict(expected,namespace='pid:[0]'),dict(expected,argv='00'),dict(expected,pid=os.getpid())):
                         with self.assertRaises((RuntimeError,ValueError,StopIteration)):h.marker_gate(cursor,'attempt1',wrong,suffix,digest)
                     with self.assertRaises(ValueError):h.marker_gate(cursor,'attempt1',expected,suffix,'0'*64)
                     with self.assertRaisesRegex(RuntimeError,'wrong attempt'):h.marker_gate(cursor,'attempt2',expected,suffix,digest)
+                    self.assertIsNone(h.marker_gate(cursor,'attempt1',dict(expected,nspid=['0']),suffix,digest))
                     gate=h.marker_gate(cursor,'attempt1',expected,suffix,digest)
                     self.assertTrue(any(r.get('matches_log') and r['fd']==2 for r in gate['descriptors']))
                     stale=h.MarkerCursor(log,'attempt1')
-                    self.assertIsNone(h.marker_gate(stale,'attempt1',expected,suffix,digest));stale.close()
-                    with self.assertRaisesRegex(RuntimeError,'snapshot failed') as timeout_failure:
-                        h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,timeout=.000001)
-                    partial=json.loads(str(timeout_failure.exception).split('snapshot failed: ',1)[1])
-                    self.assertTrue(partial['timed_out']);self.assertEqual(partial['exit_code'],124)
-                    self.assertTrue(all(r['tracer']=='0' for r in partial['untraced_tasks']))
-                    result=h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest)
-                    frames=json.loads(next(l.split(' ',1)[1] for l in result['stdout'].splitlines() if l.startswith('POST_MARKER_SNAPSHOT ')))
+                    self.assertIsNone(h.marker_gate(stale,'attempt1',expected,suffix,digest))
+                    with self.assertRaisesRegex(RuntimeError,'fresh same-PID marker absent'):
+                        h.post_marker_snapshot(stale,'attempt1',expected,suffix,digest,evidence=p/'no-marker')
+                    self.assertNotIn('command',json.loads((p/'no-marker/result.json').read_text()));stale.close()
+                    duplicate=p/'unrouted';duplicate.write_bytes(log.read_bytes()[:cursor.offset])
+                    other=h.MarkerCursor(duplicate,'attempt1')
+                    with duplicate.open('ab') as f:f.write(log.read_bytes()[cursor.offset:])
+                    with self.assertRaisesRegex(RuntimeError,'descriptor route absent'):h.marker_gate(other,'attempt1',expected,suffix,digest)
+                    other.close()
+                    original=log.read_bytes()
+                    log.write_bytes(b'X'+original[1:])
+                    with self.assertRaisesRegex(RuntimeError,'prefix rewritten'):h.marker_gate(cursor,'attempt1',expected,suffix,digest)
+                    log.write_bytes(original+b'x'*1048577)
+                    with self.assertRaisesRegex(RuntimeError,'exceeds bound'):h.marker_gate(cursor,'attempt1',expected,suffix,digest)
+                    log.write_bytes(original)
+                    with self.assertRaisesRegex(RuntimeError,'shared deadline exhausted'):
+                        h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
+                            deadline=time.monotonic()-.01,evidence=p/'expired')
+                    self.assertNotIn('command',json.loads((p/'expired/result.json').read_text()))
+                    with self.assertRaisesRegex(RuntimeError,'shared clock mismatch'):
+                        h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
+                            clock={},evidence=p/'clock-refusal')
+                    result=h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
+                        deadline=time.monotonic()+2.817838347,clock=h.clock_identity(),evidence=p/'success')
+                    frames=[json.loads(l.split(' ',1)[1]) for l in result['stdout'].splitlines() if l.startswith('RAW_PC ')]
                     self.assertGreaterEqual(len(frames),2);self.assertGreaterEqual(len(result['untraced_tasks']),2)
                     self.assertTrue(all(r['tracer']=='0' for r in result['untraced_tasks']))
-                    self.assertTrue(all(r['registers']['rip'] for r in frames))
+                    self.assertTrue(all(r['registers']['rip'] and r['registers']['rsp'] for r in frames))
+                    sent=[]
+                    def pending(evidence,debugger):
+                        raw=(evidence/'raw.stdout').read_text()
+                        if 'RAW_SAMPLE_COMPLETE ' in raw and not sent:
+                            self.assertIn('ATTACHED_READY ',raw)
+                            statuses=[(t/'status').read_text() for t in (Path('/proc')/str(proc.pid)/'task').iterdir()]
+                            self.assertTrue(all('TracerPid:\t'+str(debugger.pid) in st for st in statuses))
+                            os.kill(proc.pid,signal.SIGRTMIN+1);os.kill(proc.pid,signal.SIGTRAP);sent.append(True)
+                    with self.assertRaisesRegex(RuntimeError,'snapshot incomplete') as timeout_failure:
+                        h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
+                            deadline=time.monotonic()+2.817838347,hold=True,evidence=p/'attached-timeout',on_stream=pending)
+                    partial=json.loads((p/'attached-timeout/result.json').read_text())
+                    self.assertTrue(sent);self.assertTrue(partial['timed_out'])
+                    self.assertIn('ATTACHED_READY ',partial['stdout']);self.assertIn('RAW_PC ',partial['stdout'])
+                    self.assertTrue(all(r['tracer']=='0' for r in partial['untraced_tasks']))
+                    self.assertTrue(any(r['phase']=='live-detach-verified' for r in partial['phases']))
+                    changed=[]
+                    def fail_postcheck(evidence,debugger):
+                        if 'RAW_SAMPLE_COMPLETE ' in (evidence/'raw.stdout').read_text() and not changed:
+                            log.rename(p/'rotated');log.write_text('replacement');changed.append(True)
+                    with self.assertRaisesRegex(RuntimeError,'rotated'):
+                        h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
+                            deadline=time.monotonic()+4,reserve=1.5,hold=True,evidence=p/'postcheck-refusal',on_stream=fail_postcheck)
+                    self.assertIn('RAW_PC ',(p/'postcheck-refusal/raw.stdout').read_text())
+                    self.assertIn('rotated',json.loads((p/'postcheck-refusal/result.json').read_text())['error'])
+                    log.unlink();(p/'rotated').rename(log)
                     log.rename(p/'old');log.write_text('replacement')
                     with self.assertRaisesRegex(RuntimeError,'rotated'):h.marker_gate(cursor,'attempt1',expected,suffix,digest)
                     log.unlink();(p/'old').rename(log)
                     log.write_bytes(b'')
                     with self.assertRaisesRegex(RuntimeError,'truncated'):h.marker_gate(cursor,'attempt1',expected,suffix,digest)
                     release.touch();out=proc.communicate(timeout=10)[0]
-                    self.assertEqual(proc.returncode,-signal.SIGSEGV);self.assertIn(b'HANDLERS 2 2',out)
+                    (p/'fixture.stdout').write_bytes(out)
+                    (p/'fixture-exit.json').write_text(json.dumps(dict(exit_code=proc.returncode)))
+                    self.assertEqual(proc.returncode,-signal.SIGSEGV);self.assertIn(b'HANDLERS 3 3',out)
                 finally:
+                    if os.environ.get('HID_QUALIFICATION_EVIDENCE'):
+                        import shutil
+                        shutil.copytree(p,Path(os.environ['HID_QUALIFICATION_EVIDENCE'])/p.name)
                     cursor.close()
                     if proc.poll() is None:proc.kill();proc.wait()
                     proc.stdout.close()
+
+
+class DeadlineDispatch(unittest.TestCase):
+    def test_actual_dispatch_nonempty_timeout_and_success(self):
+        import tempfile,time
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as directory:
+            root=Path(directory)
+            with patch.object(m,'E',root),patch.object(m.owner,'E',root):
+                self.assertIn('sentinel',m.deadline_record('success',[sys.executable,'-c',"print('sentinel',flush=True)"],time.monotonic()+2))
+                with self.assertRaisesRegex(RuntimeError,'durable output retained'):
+                    m.deadline_record('timeout',[sys.executable,'-c',"import time;print('sentinel',flush=True);time.sleep(5)"],time.monotonic()+.5)
+                self.assertIn('sentinel',(root/'timeout.stdout').read_text())
+                with self.assertRaises(TimeoutError):m.deadline_record('expired',[sys.executable,'-c',"raise Exception('must not launch')"],time.monotonic()-.1)
