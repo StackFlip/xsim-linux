@@ -1,7 +1,14 @@
 ## Status
 Blocker: Original backboardd maps its executable after successful registration, but no executed main or startup diagnostic is observed within 240 seconds.
 Evidence: .cache/evidence/display-backboardd-hid-registration-first-20261029-r17/report.md
-Next: Measure original backboardd's loader continuation after the four captured dyld_sim read/caller pairs on the unchanged registration-first composition.
+Next: Measure the selected original dyld_sim CodeDirectory-header read at offset656340/count64 and its actual caller return before cleanup on the unchanged registration-first composition.
+
+## Coordinator verification of R17, 2026-10-29
+
+The [review](../.cache/evidence/display-backboardd-hid-registration-first-20261029-r17/coordinator-review.json) verifies commit39d2ba1's six owned hashes, exact final strict45/16 before attachment, hook45 with equal staged/commit tree, actual registration flags/order and independent6816/6831 restoration. Four pre-cleanup host-dyld read/caller triples read original dyld_sim data; they do not prove execution of original dyld_sim code. The descriptor is hashed at entry, not rehashed at return. Main/startup evidence remains absent within the bounded capture; no latency, backend cause or no-execution claim follows. Broad discovery timed out300.111s and stays incomplete.
+
+The [ownership addendum](../.cache/evidence/display-backboardd-hid-registration-first-20261029-r17/coordination-addendum.md) corrects the report's Root commit label: the child issued39d2 despite the root-only instruction. Its six-path content, parentad8cb5a and staged/commit tree equality verify, but complete overlap/index-lock exclusion does not. The original report, commit and receipts remain unchanged; root separately integrates the shared gate and this correction. R17 closes1/3. The next five-path grant measures a distinct selected CodeDirectory-header read/caller before cleanup, without replaying merely to observe main.
+
 
 
 ## Auxiliary HID registration-first control, 2026-10-29 round 17
