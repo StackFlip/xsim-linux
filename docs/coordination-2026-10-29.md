@@ -1394,3 +1394,57 @@ unchanged bounds. Saved stops and the GLM small-task-only restriction through
 2026-11-02T10:00Z remain in force; this research child starts no fallback.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Host demand callback and synchronous database bootstrap checkpoints
+
+Committed kernel `4a574b2` authenticates the internal zero-size receive caller
+through filt_machportprocess and the public demand event received by host launchd.
+The actual port-attributes call returns 0 with msgcount 1; the demand callback
+dispatches and starts a job, then returns void. Its return is not an API status,
+and internal MACH_RCV_TOO_LARGE is distinct from public event fflags 0.
+Demand-child identity/outcome and the pending lookup's consuming receive remain
+unmeasured. The server observer reaches its event ceiling at 57.723 seconds;
+the host observer's 143.258-second interval does not extend server coverage.
+There is no original-process advancement or measured backend error assigned.
+The [report](../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/report.md)
+and [finalization](../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/finalization.json)
+retain all attempts and earlier limits; qualifications pass 17/18/18 checks,
+separately from 18 coordinator staged checks, and all three independent stopped
+restorations pass. No fresh enumeration or receiving qualification follows.
+
+Committed display `5b55edc` joins actual userContainerURL, its lower textual path
+and returned object's release to the database context and complete synchronous
+bootstrap callback. The output byte changes from 00 to 01, without measured
+asynchronous completion. Actual registerApplication: returns Boolean 0 after
+Cocoa4097 mapdb retries; the later nonnull proxy describes itself as INVALID.
+These API results are distinct from the earlier helper exit 1. The
+[report](../.cache/evidence/display-false-branch-database-20261029-r6/report.md)
+preserves preparation refusals, the single original launch and prior evidence.
+The 593-file source2 generation verifies; 111 qualification checks, 14 affected
+checks and 115 coordinator staged checks remain separate scopes. Independent
+accepted restoration passes supervisor 10391/server 10399 with ten providers,
+687 assets and live bridge 2975466; broader observation_qualified remains false.
+
+Committed metrics `4be94b5` integrate kernel `4a574b2` with 75 new, 63 cleared
+and 12 remaining, and GUI acceptance 0/4. The `5b55edc` display reconciliation
+is now active. The kernel observation adds no count; display's mapping failure
+is being compared with existing mapdb scopes before a counting decision.
+There is no current green full suite. Packed-layout contract `30ae81a` remains
+offline and uninstalled. Earlier evidence, failed attempts and saved provider
+stops remain in force, including GLM small-task-only through 2026-11-02T10:00Z.
+
+Pending owner scopes, excluded from completed-result claims, are:
+
+- Kernel `.cache/evidence/filesystem-identity-demand-child-20261029-r9/`.
+- Display `.cache/evidence/display-async-seeding-mapdb-20261029-r7/`.
+- Auxiliary `.cache/evidence/native-container-system-path-20261029-r7/`.
+
+This offline bookkeeping extends `aefc960` using only the named committed
+results and evidence. Only this note and two contiguous PORTING gate rows change;
+validation is document/diff review and the kernel report hash check against
+finalization.json. No containers, tests, polling, live work ingestion, source,
+metrics or HTML edits, staging, commit or delegation. Commit remains pending
+the coordinator. The next trigger is a committed owner result, serialized tree
+refresh completion or provider stop.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
