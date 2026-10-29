@@ -113,30 +113,50 @@ def initialize(pid,birth):
         os.close(token)
 
 
-def arm_loader(gdb, address, proof, emit, read, reg):
+def arm_loader(gdb, address, proof, emit, read, reg, post_read=False):
     """Four reads at one authenticated syscall site; no syscall-wide tracing."""
     import struct
     pid=gdb.selected_inferior().pid
     assert read(address,3)==b'\x0f\x05\xc3'
-    pending={}; completed=0; hooks=[]; other={}; other_count=0
+    pending={}; completed=0; hooks=[]; other={}; other_count=0; caller_count=0; post_armed=False; post_pending=None; post_done=False
     class Return(gdb.Breakpoint):
         def __init__(self,pc,entry):
             self.entry=entry
             super().__init__('*'+hex(pc),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
         def stop(self):
+            nonlocal caller_count, post_armed
             entry=self.entry
             if list(gdb.selected_thread().ptid)!=entry['thread'] or reg('rsp')!=entry['rsp']+8:return False
             emit('LOADER_CALLER_RETURN',entry=entry,proof=proof(reg('rip')),result=reg('rax'),rsp=reg('rsp'))
             self.enabled=False
+            caller_count+=1
+            if post_read and caller_count==4:
+                post_armed=True
+                emit('LOADER_POST_ARMED',thread=entry['thread'],rsp=reg('rsp'),caller_returns=caller_count,limit=1)
             return False
     class Read(gdb.Breakpoint):
         def __init__(self,pc,phase):
             self.phase=phase
             super().__init__('*'+hex(pc),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
         def stop(self):
-            nonlocal completed, other_count
+            nonlocal completed, other_count, post_pending, post_done
             tid=gdb.selected_thread().ptid[1]
             if self.phase=='entry':
+                if post_armed and not post_done:
+                    if post_pending is not None:raise RuntimeError('overlapping post-read operation')
+                    pc=struct.unpack('<Q',read(reg('rsp'),8))[0]
+                    post_pending=dict(thread=list(gdb.selected_thread().ptid),rsp=reg('rsp'),syscall=reg('rax'),
+                        instruction=proof(address),caller=proof(pc-5),return_proof=proof(pc),
+                        registers={r:reg(r) for r in ('rdi','rsi','rdx','r10','r8','r9')})
+                    if post_pending['syscall'] in (0,1,3,17,18):
+                        fd=reg('rdi');path=Path(f'/proc/{pid}/fd/{fd}')
+                        try:
+                            st=path.stat()
+                            post_pending['descriptor']=dict(path=os.readlink(path),inode=st.st_ino,device=st.st_dev,
+                                fdinfo=Path(f'/proc/{pid}/fdinfo/{fd}').read_text())
+                        except OSError as ex:post_pending['descriptor_error']=str(ex)
+                    emit('LOADER_POST_ENTRY',**post_pending)
+                    return False
                 if reg('rax')!=17:
                     if other_count<4:
                         row=dict(thread=list(gdb.selected_thread().ptid),rsp=reg('rsp'),syscall=reg('rax'),instruction=proof(address),registers={r:reg(r) for r in ('rdi','rsi','rdx','r10','r8','r9')})
@@ -162,6 +182,12 @@ def arm_loader(gdb, address, proof, emit, read, reg):
                 del hooks[2:]
                 hooks.append(Return(pc,row));pending[tid]=row
                 emit('LOADER_READ_ENTRY',**row)
+            elif post_pending is not None:
+                if list(gdb.selected_thread().ptid)!=post_pending['thread'] or reg('rsp')!=post_pending['rsp']:
+                    raise RuntimeError('post-read return identity mismatch')
+                emit('LOADER_POST_RETURN',entry=post_pending,result=reg('rax'),instruction=proof(address+2))
+                post_pending=None;post_done=True
+                hooks[0].enabled=False;hooks[1].enabled=False
             elif tid in other:
                 row=other.pop(tid)
                 if reg('rsp')!=row['rsp']:raise RuntimeError('shared syscall return stack mismatch')
@@ -169,11 +195,15 @@ def arm_loader(gdb, address, proof, emit, read, reg):
             elif tid in pending:
                 row=pending.pop(tid);completed+=1
                 emit('LOADER_READ_RETURN',entry=row,result=reg('rax'),instruction=proof(address+2),buffer_hex=read(row['buffer'],min(max(reg('rax'),0),256)).hex())
-                if completed>=4:
+                if completed>=4 and not post_read:
                     hooks[0].enabled=False;hooks[1].enabled=False
             return False
     hooks.extend([Read(address,'entry'),Read(address+2,'return')])
-    emit('LOADER_ARMED',instruction=proof(address),limit=4)
+    emit('LOADER_ARMED',instruction=proof(address),limit=4,post_read=post_read)
+    def finish():
+        emit('LOADER_FINAL',reads=completed,caller_returns=caller_count,post_armed=post_armed,
+             post_done=post_done,unmatched_post=post_pending,unmatched_reads=list(pending.values()),unmatched_other=list(other.values()))
+    return finish
 
 
 def watch_initialization(ready):
@@ -201,7 +231,7 @@ def proxy_join(rows):
     return None
 
 
-def watch_proxy(ready):
+def watch_proxy(ready, post_read=False):
     import signal
     from observe_display_hid_parent import proxy_command
     Path(ready).write_text('watching\n');end=time.monotonic()+410
@@ -224,8 +254,8 @@ def watch_proxy(ready):
                 image=Path(f'/proc/{pid}/root')/line[5].lstrip('/')
                 assert hashlib.sha256(image.read_bytes()).hexdigest()=='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
                 loader=int(line[0].split('-')[0],16)+960329-int(line[2],16)
-                print('PROXY_JOIN '+json.dumps(current),flush=True)
-                return subprocess.call(proxy_command(pid,loader))
+                print('PROXY_JOIN '+json.dumps(dict(current,monotonic=time.monotonic(),pidfd=token,before_stop=joined)),flush=True)
+                return subprocess.call(proxy_command(pid,loader,post_read))
             finally:
                 try:signal.pidfd_send_signal(token,signal.SIGCONT)
                 except ProcessLookupError:pass
@@ -235,8 +265,8 @@ def watch_proxy(ready):
 
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
-    if args.proxy_watch:raise SystemExit(watch_proxy(args.proxy_watch))
+    a=argparse.ArgumentParser();a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    if args.proxy_watch:raise SystemExit(watch_proxy(args.proxy_watch,args.post_read))
     if args.initialization_watch:raise SystemExit(watch_initialization(args.initialization_watch))
     if args.initialization:raise SystemExit(initialize(args.pid,args.birth))
     if args.parent_watch:

@@ -54,3 +54,21 @@ class Lifecycle(unittest.TestCase):
         self.assertIsNone(proxy_join([dict(parent,namespace='pid:[2]'),proxy]))
         self.assertIsNone(proxy_join([parent,dict(proxy,argv='xpcproxy_sim com.apple.logd')]))
         self.assertIsNone(proxy_join([parent,dict(proxy,maps='')]))
+
+    def test_r15_topic_and_phase_isolation(self):
+        import tempfile,json
+        from unittest.mock import patch
+        self.assertEqual(m.topic_paths(False),('display-backboardd-hid-proxy-exec-20261029-r14','proxy-exec-r14-attempt'))
+        self.assertEqual(m.topic_paths(True),('display-backboardd-hid-post-read-20261029-r15','post-read-r15-attempt'))
+        with tempfile.TemporaryDirectory() as d:
+            with patch.object(m,'E',Path(d)):
+                for phase in ('registration','post-registration','cleanup'):m.phase_marker(phase)
+                rows=[json.loads(l) for l in (Path(d)/'controller-phases.jsonl').read_text().splitlines()]
+                self.assertEqual([r['phase'] for r in rows],['registration','post-registration','cleanup'])
+                self.assertEqual(sorted(r['monotonic'] for r in rows),[r['monotonic'] for r in rows])
+                for topic in (False,True):
+                    root=Path(d)/m.topic_paths(topic)[0];root.mkdir()
+                    for i in range(3):
+                        attempt=root/('attempt'+str(i+1));attempt.mkdir();m.reserve_original(attempt)
+                    attempt=root/'attempt4';attempt.mkdir()
+                    with self.assertRaisesRegex(RuntimeError,'three-original'):m.reserve_original(attempt)

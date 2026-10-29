@@ -169,14 +169,15 @@ def watch(ready, loader=False):
         time.sleep(.001)
     raise TimeoutError('original mapped launchd_sim not observed')
 
-def proxy_command(pid, loader=None):
+def proxy_command(pid, loader=None, post_read=False):
     command=gdb_command(pid)
+    command[1:1]=['-ex','handle SIGSEGV stop print pass','-ex','catch signal SIGSEGV']
     idx=command.index('catch syscall exit_group')
     command[idx:idx]=['catch syscall execve execveat','-ex','catch exec','-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.EXEC_CATCH=gdb.breakpoints()[-1].number",'-ex']
-    return [x.replace('p.resume()', 'p.proxy_resume('+repr(loader)+')') for x in command]
+    return [x.replace('p.resume()', 'p.proxy_resume('+repr(loader)+', post_read='+repr(post_read)+')') for x in command]
 
 
-def proxy_resume(loader=None):
+def proxy_resume(loader=None, post_read=False):
     """Bounded exec syscall pairs; ordinary RT/trap delivery stays explicit."""
     import gdb
     import hashlib
@@ -192,7 +193,7 @@ def proxy_resume(loader=None):
         return checked_image_site(pid,maps,line[5],pc,hashlib.sha256(path.read_bytes()).hexdigest(),read)
     def emit(kind,**row):
         gdb.write(kind+' '+json.dumps(dict(pid=pid,monotonic=time.monotonic(),**row))+'\n');gdb.flush()
-    if loader is not None:arm_loader(gdb,loader,proof,emit,read,reg)
+    finish=arm_loader(gdb,loader,proof,emit,read,reg,post_read) if loader is not None else lambda:None
     events=[];pending={};completed=0
     def stop(event):events.append(event)
     gdb.events.stop.connect(stop)
@@ -239,7 +240,10 @@ def proxy_resume(loader=None):
                 emit('PROXY_EXEC_RETURN',entry=row,result=reg('rax'),proof=proof(reg('rip')))
             else:
                 emit('PROXY_EXEC_UNPAIRED',syscall=syscall,result=reg('rax'),proof=proof(reg('rip')));break
-    finally:gdb.events.stop.disconnect(stop)
+    finally:
+        finish()
+        if pending:emit('PROXY_EXEC_INTERRUPTED',pending=list(pending.values()))
+        gdb.events.stop.disconnect(stop)
 
 
 if __name__=='__main__':

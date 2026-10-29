@@ -1,7 +1,54 @@
 ## Status
 Blocker: Original launchd_sim returns 0 from spawning the backboardd proxy, but no original backboardd executable or startup is observed; registrar endpoint-find has no return before SIGALRM.
-Evidence: .cache/evidence/display-backboardd-hid-proxy-exec-20261029-r14/report.md
-Next: Measure the fresh backboardd-labelled proxy's operation after loading dyld_sim before cleanup, preserving missing original backboardd main and enclosing endpoint-find return.
+Evidence: .cache/evidence/display-backboardd-hid-post-read-20261029-r15/report.md
+Next: Measure the selected parent MediaToolbox read/caller return and its ordering to cleanup, first proxy observation and original spawn, without assuming causal precedence.
+
+## R15 review clarification, 2026-10-29
+
+The [review](../.cache/evidence/display-backboardd-hid-post-read-20261029-r15/coordinator-review.json)
+qualifies the original report's birth-order wording: the proxy is first observed
+and joined after cleanup, while birth ordering lacks retained tick/clock
+calibration and remains unproved. Preserve the original report and manifests.
+The following pread64 returns64, but its receipt has no fresh descriptor hash,
+output sample or actual caller-return event; the four preceding pairs have
+entry descriptor hashes and bounded output-prefix joins, not return-time rehash.
+This correction changes no runtime evidence or acceptance result. The next
+selected parent read comes from a cleanup snapshot, not an established cause
+of proxy creation or an operation proven to precede it.
+
+## Auxiliary HID post-read, 2026-10-29 round 15
+
+Evidence: `.cache/evidence/display-backboardd-hid-post-read-20261029-r15/report.md`.
+One attempt stops1/3 with bounded absence of a pre-cleanup proxy join/operation.
+Cleanup53656.455543 precedes proxy25301/birth5367552 joining original mapped
+parent24242/birth5329010 at53675.821869. NSpid25301/2250, PPid24242,
+namespace4026534025 and before/after-stop mapping joins are retained. Four
+host-dyld syscall17 reads/caller returns complete before the new one-operation
+hook arms. The next shared-stub operation is syscall17, fd3, offset656340,
+count64/actual64 at53677.985691–53678.008562, with mapped instruction/caller
+bytes, thread/RSP and descriptor inode758713/device189 joining original
+dyld_sim. Every event is cleanup-time; no exec or original backboardd LC_MAIN,
+natural startup, HID or acceptance claim follows. Blocker remains unchanged.
+
+Strict35/16 passes on exact frozen inputs; synthetic controls include syscall39,
+four reads/callers, exactly one following operation, failed/successful exec,
+RT/trap and terminal fault. Two failed preparation controls remain; explicit
+proxy SIGSEGV catch passes final controls. Historical normal-exit parent GDB133
+exception and global-suite limitations remain separate. No staging/private-index
+or full-discovery claim. R14 closed3/3/all708 hashes, R8's158 and older witnesses
+remain. Only the six granted files change; frozen dependencies are unchanged.
+
+Independent before/final idle checks pass on required6816/6831 lifetimes,
+ten installed hashes/provider6477baad, power/inhibitor, alias, read-only mounts,
+frozen sources and absent originals/tracers/sockets. Five disk floors pass,
+including before unload. Registrar1/125.792662s, enclosing endpoint-find missing
+before SIGALRM, unregister1/unload0, terminal GDB errors and zombies remain.
+Outer425.575930s/inner424.853516s includes cleanup; bounds120/130/160/240/410
+are unchanged. No next attempt, backend change, metric or acceptance change.
+Coordinator owns staging/commit and shared gate reconciliation. Next measures
+the original parent operation preceding late proxy creation before cleanup.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Auxiliary HID proxy loader, 2026-10-29 round 14
 

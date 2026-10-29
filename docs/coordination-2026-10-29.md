@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## HID r15 post-read checkpoint with clock correction, 2026-10-29
+
+The [R15 review](../.cache/evidence/display-backboardd-hid-post-read-20261029-r15/coordinator-review.json) is ready with a bounded correction: proxy25301/birth5367552 is first joined after cleanup; birth ordering is unproved without retained tick/clock calibration. Original report/manifests stay unchanged, with [root correction](../.cache/evidence/display-backboardd-hid-post-read-20261029-r15/coordinator-clock-correction.json). Four host-dyld read/caller pairs and a following pread64(fd3,offset656340,64/64) are cleanup-time; the latter lacks fresh descriptor hash/output sample and actual caller-return proof. No original Apple proxy/dyld_sim/backboardd execution, exec/main/startup/HID or backend/timing diagnosis follows. R15 is stopped1/3, not exhausted. Strict35/16, failed preparations, inherited normal-exit GDB133, cleanup/idle and polling limits remain.
+
+Root grants the [R16 brief](../.cache/evidence/display-backboardd-hid-post-read-20261029-r15/next-owned-brief.md)'s parent-operation mode, distinct topic, phase/readiness receipts and four-slot lifecycle within the same six source/test/note paths. It selects the MediaToolbox read from a real cleanup snapshot, seeking its actual return/caller and ordering to spawn/cleanup/first proxy observation, without assuming cause or immediate precedence. LC_MAIN hardware watch is omitted in that mode to keep the four-slot bound; no frozen loader/helper/provider scope extension is granted. This distinct parent question is not an R15 replay or a reset of its unused budget.
+
+Kernel R22 has returned a final404 forwarding/reply705/store result and is under read-only verification, with805 incomplete. Display R15 is reviewed and awaiting its separate commit; normal-Claude auxiliary R18 remains dispatched under the one-brief exception. Last committed metrics5261c18 retain75/63/12 andGUI0/4; normal Opus's fixed R21/audit reconciliation excludes these uncommitted results.
+
+
 ## Retained Demand terminal signature and deferred fix proposal, 2026-10-29
 
 The [read-only audit](../.cache/evidence/coordinator-kernel-demand-exit-race-20261029/report.md) of `63fb7dd`'s retained failed staged28 and the earlier failed32 finds a matching terminal-lifetime signature: second-child exit_group37, parent exit_group0, child exit notification, then unavailable registers attributed to parent context. The exact callback/register-read instruction remains unproved; selected GDB identity does not establish a live stopped thread. Source hashes match retained provenance, but failed32 has no independent success-only qualification JSON, so “exact same failure” is stronger than the audit establishes. Original retry records remain unchanged; identical normal staged tree39fd53c100bbccdbad32a18fa80d406583f472a4 across failed28/passed28 is separately established.

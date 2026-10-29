@@ -80,7 +80,7 @@ int main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);
 if(c>2){*(volatile int*)0=1;return 9;}
 prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);sleep(2);
 raise(SIGRTMIN+1);raise(SIGTRAP);dprintf(1,"HANDLERS %d %d\n",rt,tr);
-other();char b[4];int fd=open(v[0],O_RDONLY);rd(fd,b,4,0);close(fd);
+other();char b[4];int fd=open(v[0],O_RDONLY);for(int i=0;i<4;i++)rd(fd,b,4,0);other();other();close(fd);
 char *a[]={"fixture","exec","after",0};execv("/nonexistent-xsim-r14",a);
 dprintf(1,"EXEC_ERROR %d\n",errno);
 if(c>1)execv(v[0],a);
@@ -91,7 +91,7 @@ if(c>1)execv(v[0],a);
                 child=subprocess.Popen([str(exe)]+(['exec'] if success else []),stdout=subprocess.PIPE)
                 try:
                     address=int(next(l.split()[0] for l in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if l.endswith(' T read_site')),16)
-                    r=subprocess.run(m.proxy_command(child.pid,address),capture_output=True,text=True,timeout=20)
+                    r=subprocess.run(m.proxy_command(child.pid,address,post_read=True),capture_output=True,text=True,timeout=20)
                     print(r.stdout,r.stderr,flush=True)
                     self.assertEqual(r.returncode,0,r.stderr)
                     entries=[json.loads(l.split(' ',1)[1]) for l in r.stdout.splitlines() if l.startswith('PROXY_EXEC_ENTRY ')]
@@ -106,10 +106,19 @@ if(c>1)execv(v[0],a);
                     self.assertEqual(len(other),1)
                     self.assertEqual(other[0]['entry']['syscall'],39)
                     self.assertEqual(other[0]['result'],child.pid)
-                    self.assertEqual(len(reads),1)
+                    self.assertEqual(len(reads),4)
                     self.assertEqual(reads[0]['result'],4)
                     self.assertEqual(reads[0]['buffer_hex'],exe.read_bytes()[:4].hex())
-                    self.assertIn('LOADER_CALLER_RETURN ',r.stdout)
+                    callers=[json.loads(l.split(' ',1)[1]) for l in r.stdout.splitlines() if l.startswith('LOADER_CALLER_RETURN ')]
+                    self.assertEqual(len(callers),4)
+                    post=[json.loads(l.split(' ',1)[1]) for l in r.stdout.splitlines() if l.startswith('LOADER_POST_RETURN ')]
+                    self.assertEqual(len(post),1)
+                    self.assertEqual(post[0]['entry']['syscall'],39)
+                    self.assertEqual(post[0]['result'],child.pid)
+                    self.assertEqual(post[0]['entry']['thread'],callers[-1]['entry']['thread'])
+                    self.assertGreater(post[0]['monotonic'],callers[-1]['monotonic'])
+                    self.assertIn('LOADER_POST_ARMED ',r.stdout)
+                    self.assertIn('"post_done": true',r.stdout)
                     self.assertIn('PROXY_EXEC_SUCCESS ' if success else 'SIGSEGV',r.stdout)
                     output=child.stdout.read().decode()
                     self.assertIn('HANDLERS 1 1',output);self.assertIn('EXEC_ERROR 2',output)
