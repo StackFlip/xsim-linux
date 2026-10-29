@@ -9,7 +9,7 @@ from xsim.macho import MachO
 class InterposeTests(unittest.TestCase):
     def test_host_disabled_and_simulator_canonical_objects(self):
         with tempfile.TemporaryDirectory(dir=DATA) as work:
-            for name,define,expected in [('host','XSIM_DISABLE_PUBLIC_INTERPOSE',0),('sim','XSIM_SIMULATOR_PUBLIC',144),('host-enabled','UNUSED',256)]:
+            for name,define,expected in [('host','XSIM_DISABLE_PUBLIC_INTERPOSE',0),('sim','XSIM_SIMULATOR_PUBLIC',144),('host-enabled','UNUSED',256),('host-enumeration','XSIM_ENUMERATION_PUBLIC_ONLY',64)]:
                 output=Path(work)/(name+'.o')
                 subprocess.run(['clang-19','--target=x86_64-apple-macos11.0','-std=c11','-ffreestanding','-fPIC','-O2','-Wall','-Wextra','-Werror','-D'+define,'-c',str(ROOT/'native/filesystem_api_interpose.c'),'-o',str(output)],check=True,capture_output=True)
                 image=MachO.open(output)

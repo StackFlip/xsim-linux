@@ -47,3 +47,33 @@ class EvidenceRunnerTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):runner.durable_json(p,dict(value=2))
         with patch.object(runner,'record',return_value=1):
             with self.assertRaises(RuntimeError):runner.checked_reverse('failed',['umount','/owned'])
+
+    def test_replacement_transaction_restores_existing_and_removes_new_targets(self):
+        import os
+        with tempfile.TemporaryDirectory(dir=runner.DATA.parent) as work:
+            root=Path(work);old=root/'old';new=root/'new';source=root/'candidate'
+            old.write_bytes(b'accepted');old.chmod(0o640);source.write_bytes(b'candidate')
+            baseline=old.stat()
+            rows=runner.backup_targets({old:source,new:source},root/'backup')
+            self.assertTrue((root/'backup/baseline.json').exists())
+            old.write_bytes(source.read_bytes());new.write_bytes(source.read_bytes())
+            runner.restore_targets(root/'backup')
+            self.assertEqual(old.read_bytes(),b'accepted');self.assertFalse(new.exists())
+            self.assertEqual(old.stat().st_mode,baseline.st_mode)
+            self.assertEqual(old.stat().st_mtime_ns,baseline.st_mtime_ns)
+            (root/'backup/0').write_bytes(b'corrupt')
+            with self.assertRaises(RuntimeError):runner.restore_targets(root/'backup')
+
+    def test_launch_data_is_confined_and_matches_existing_producer(self):
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            root=Path(work)
+            warning,parent=runner.prepare_launch_data(root,root/'prefix','org.test.launchd_sim')
+            self.assertEqual(warning.read_bytes(),b'')
+            self.assertEqual(warning.stat().st_mode&0o777,0o644)
+            self.assertEqual(parent.stat().st_mode&0o777,0o700)
+            with self.assertRaises(ValueError):runner.prepare_launch_data(root,root.parent/'other','test')
+            with self.assertRaises(ValueError):runner.prepare_launch_data(root,root/'prefix','../other')
+
+    def test_prefix_socket_length_refuses_before_install(self):
+        runner.validate_prefix_length(Path('/mnt/DATA/xsim-linux-cache/fir2/prefix'))
+        with self.assertRaises(ValueError):runner.validate_prefix_length(Path('/mnt/DATA/xsim-linux-cache/filesystem-identity-recipient-route-20261029-r2/route2/prefix'))

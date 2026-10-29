@@ -18,24 +18,33 @@ struct tuple {void *replacement,*original;};
  __attribute__((used,section("__DATA,__interpose"))) \
  static const struct tuple pair_##name={(void *)xsim_identity_public_##name,(void *)original_##name};
 #endif
+#if defined(XSIM_ENUMERATION_PUBLIC_ONLY) && !defined(XSIM_SIMULATOR_PUBLIC)
+#define EMIT_STAT_TUPLE(name)
+#else
+#define EMIT_STAT_TUPLE(name) EMIT_TUPLE(name)
+#endif
+#define WRAP_STAT(name,decl,body) \
+ extern int original_##name decl __asm__("_" #name); \
+ int xsim_identity_public_##name decl {return public_result(body);} \
+ EMIT_STAT_TUPLE(name)
 #define WRAP(name,decl,body) \
  extern int original_##name decl __asm__("_" #name); \
  int xsim_identity_public_##name decl {return public_result(body);} \
  EMIT_TUPLE(name)
-WRAP(stat,(const char *p,void *b),xsim_identity_statat(-2,p,b,0,LEGACY_ABI))
-WRAP(lstat,(const char *p,void *b),xsim_identity_statat(-2,p,b,0x20,LEGACY_ABI))
-WRAP(fstat,(int f,void *b),xsim_identity_fstat(f,b,LEGACY_ABI))
-WRAP(fstatat,(int f,const char *p,void *b,int flags),xsim_identity_statat(f,p,b,flags,LEGACY_ABI))
-WRAP(statfs,(const char *p,void *b),xsim_identity_statfs(p,b,LEGACY_ABI))
-WRAP(fstatfs,(int f,void *b),xsim_identity_fstatfs(f,b,LEGACY_ABI))
+WRAP_STAT(stat,(const char *p,void *b),xsim_identity_statat(-2,p,b,0,LEGACY_ABI))
+WRAP_STAT(lstat,(const char *p,void *b),xsim_identity_statat(-2,p,b,0x20,LEGACY_ABI))
+WRAP_STAT(fstat,(int f,void *b),xsim_identity_fstat(f,b,LEGACY_ABI))
+WRAP_STAT(fstatat,(int f,const char *p,void *b,int flags),xsim_identity_statat(f,p,b,flags,LEGACY_ABI))
+WRAP_STAT(statfs,(const char *p,void *b),xsim_identity_statfs(p,b,LEGACY_ABI))
+WRAP_STAT(fstatfs,(int f,void *b),xsim_identity_fstatfs(f,b,LEGACY_ABI))
 WRAP(getfsstat,(void *b,int n,int flags),xsim_identity_getfsstat(b,(size_t)n,flags,LEGACY_ABI))
 #ifndef XSIM_SIMULATOR_PUBLIC
-WRAP(stat64,(const char *p,void *b),xsim_identity_statat(-2,p,b,0,1))
-WRAP(lstat64,(const char *p,void *b),xsim_identity_statat(-2,p,b,0x20,1))
-WRAP(fstat64,(int f,void *b),xsim_identity_fstat(f,b,1))
-WRAP(fstatat64,(int f,const char *p,void *b,int flags),xsim_identity_statat(f,p,b,flags,1))
-WRAP(statfs64,(const char *p,void *b),xsim_identity_statfs(p,b,1))
-WRAP(fstatfs64,(int f,void *b),xsim_identity_fstatfs(f,b,1))
+WRAP_STAT(stat64,(const char *p,void *b),xsim_identity_statat(-2,p,b,0,1))
+WRAP_STAT(lstat64,(const char *p,void *b),xsim_identity_statat(-2,p,b,0x20,1))
+WRAP_STAT(fstat64,(int f,void *b),xsim_identity_fstat(f,b,1))
+WRAP_STAT(fstatat64,(int f,const char *p,void *b,int flags),xsim_identity_statat(f,p,b,flags,1))
+WRAP_STAT(statfs64,(const char *p,void *b),xsim_identity_statfs(p,b,1))
+WRAP_STAT(fstatfs64,(int f,void *b),xsim_identity_fstatfs(f,b,1))
 WRAP(getfsstat64,(void *b,int n,int flags),xsim_identity_getfsstat(b,(size_t)n,flags,1))
 #endif
 /* The known CSI public metadata route. */

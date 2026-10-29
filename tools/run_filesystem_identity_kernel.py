@@ -12,7 +12,8 @@ from pathlib import Path
 import subprocess
 import time
 
-DATA = Path('/mnt/DATA/xsim-linux-cache/filesystem-identity-recipient-route-20261029-r1')
+DATA = Path('/mnt/DATA/xsim-linux-cache/filesystem-identity-recipient-route-20261029-r2')
+LARGE = Path('/mnt/DATA/xsim-linux-cache')
 CONTAINER = 'xsim-native'
 
 
@@ -137,7 +138,7 @@ def direct_in_server_namespace(label="run5",server_name="server-r3"):
 
 def independent_restoration():
     from tools.build_filesystem_identity import BASE,sha
-    system=Path('/usr/libexec/darling');overlay=DATA.parent/'ios26-sandbox-v54-r1-overlay'
+    system=Path('/usr/libexec/darling');overlay=LARGE/'ios26-sandbox-v54-r1-overlay'
     paths={'darlingserver':Path('/usr/bin/darlingserver'),'mldr':system/'usr/libexec/darling/mldr','dyld':system/'usr/lib/dyld','host-launchd':system/'sbin/launchd'}
     for name in ['libsystem_kernel.dylib','libsystem_pthread.dylib','libsystem_platform.dylib','libxsim_kernel.dylib']:paths[name]=system/'usr/lib/system'/name
     paths['libsystem_sim_kernel.dylib']=overlay/'usr/lib/system/libsystem_sim_kernel.dylib'
@@ -157,7 +158,7 @@ def independent_restoration():
     if live:raise RuntimeError('owned lifetime remains live')
     mounts=Path('/proc/self/mountinfo').read_text()
     if any(' '+str(DATA)+'/' in line for line in mounts.splitlines()):raise RuntimeError('task mount remains')
-    marker=(DATA.parent/'native-sandbox-v54-r1-prefix/.init.pid').read_text()
+    marker=(LARGE/'native-sandbox-v54-r1-prefix/.init.pid').read_text()
     if marker!=before['prefix_marker']:raise RuntimeError('accepted prefix marker changed')
     if (system/'usr/lib/system/libxsim_kernel_base.dylib').exists():raise RuntimeError('new installed dependency remains')
     result=dict(passed=True,providers=providers,accepted_prefix_marker_unchanged=True,live=live,zombies=zombies,mountinfo=mounts,metadata_limit='first attempt did not serialize initial timestamps; byte, mode, owner and final round timestamp restoration are independently distinguished')
@@ -199,14 +200,14 @@ def attachment_preflight(directory):
     authenticate_inner(DATA/'owner-namespace.json')
     from tools.build_filesystem_identity import BASE,sha,verify_snapshot
     verify_snapshot(BASE)
-    system=Path('/usr/libexec/darling');overlay=DATA.parent/'ios26-sandbox-v54-r1-overlay'
+    system=Path('/usr/libexec/darling');overlay=LARGE/'ios26-sandbox-v54-r1-overlay'
     paths={'darlingserver':Path('/usr/bin/darlingserver'),'mldr':system/'usr/libexec/darling/mldr','dyld':system/'usr/lib/dyld','host-launchd':system/'sbin/launchd'}
     for name in ['libsystem_kernel.dylib','libsystem_pthread.dylib','libsystem_platform.dylib','libxsim_kernel.dylib']:paths[name]=system/'usr/lib/system'/name
     paths['libsystem_sim_kernel.dylib']=overlay/'usr/lib/system/libsystem_sim_kernel.dylib'
     paths['libxsim_kernel_sim.dylib']=overlay/'usr/lib/system/libxsim_kernel.dylib'
     before={name:sha(path) for name,path in paths.items()}
     if before!=json.loads((BASE/'snapshot.json').read_text())['production_sha256']:raise RuntimeError('baseline providers mismatch')
-    marker=DATA.parent/'native-sandbox-v54-r1-prefix/.init.pid'
+    marker=LARGE/'native-sandbox-v54-r1-prefix/.init.pid'
     prefix=marker.read_bytes()
     def metadata():
         return {name:dict(sha256=sha(path),mode=path.stat().st_mode,uid=path.stat().st_uid,gid=path.stat().st_gid,mtime_ns=path.stat().st_mtime_ns) for name,path in paths.items()}
@@ -286,4 +287,210 @@ def verify_stopped_owner():
         else:
             expected=baseline['providers'][name]
             if actual[name]['sha256']!=expected['sha256'] or actual[name]['mode']!=expected['mode']&0o7777 or any(actual[name][k]!=expected[k] for k in ['uid','gid']):raise RuntimeError('stopped provider mismatch: '+name)
-    durable_json(DATA/'independent-stopped-verification.json',dict(passed=True,providers=actual,owner_stopped=True,no_install_performed=True,timestamp_limit='Historical initial timestamp gap remains; stopped archive readback does not claim atime or ctime restoration.'))
+    removed_dependencies=[]
+    backups=DATA/'backups/baseline.json'
+    if backups.exists():
+        for row in json.loads(backups.read_text()):
+            if row['exists']:continue
+            label='stopped-absent-'+Path(row['path']).name
+            rc=record(label,['docker','cp',OWNER_ID+':'+row['path'],'-'])
+            error=(DATA/label/'stderr').read_text()
+            if rc!=1 or 'Could not find the file' not in error:raise RuntimeError('new dependency absence unverified')
+            removed_dependencies.append(row['path'])
+    durable_json(DATA/'independent-stopped-verification.json',dict(passed=True,providers=actual,removed_dependencies=removed_dependencies,owner_stopped=True,no_install_performed=not backups.exists(),timestamp_limit='Historical initial timestamp gap remains; stopped archive readback does not claim atime or ctime restoration.'))
+
+PRECEDING=LARGE/'filesystem-identity-recipient-route-20261029-r1'
+CANDIDATE=PRECEDING/'diagnostic-provider-r2'
+RUN_PREFIX=None
+CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
+
+def replacement_paths(candidate=None):
+    candidate=CANDIDATE if candidate is None else candidate
+    system=Path('/usr/libexec/darling')
+    paths={'darlingserver':Path('/usr/bin/darlingserver'),'dyld':system/'usr/lib/dyld',
+           'mldr':system/'usr/libexec/darling/mldr','host-launchd':system/'sbin/launchd'}
+    for name in ['libsystem_kernel.dylib','libsystem_pthread.dylib','libsystem_platform.dylib','libxsim_kernel.dylib','libxsim_kernel_base.dylib']:
+        paths[name]=system/'usr/lib/system'/name
+    return {p:candidate/n for n,p in paths.items()}
+
+def backup_targets(replacements, directory):
+    """Serialize every target and metadata before the first replacement."""
+    import shutil
+    directory.mkdir()
+    rows=[]
+    for i,path in enumerate(replacements):
+        if path.is_symlink():raise RuntimeError('installed target is a symlink')
+        row=dict(path=str(path),backup=str(directory/str(i)),exists=path.exists())
+        if row['exists']:
+            st=path.stat()
+            row.update(sha256=hashlib.sha256(path.read_bytes()).hexdigest(),mode=st.st_mode,uid=st.st_uid,gid=st.st_gid,atime_ns=st.st_atime_ns,mtime_ns=st.st_mtime_ns)
+            shutil.copyfile(path,row['backup'])
+            with open(row['backup'],'rb') as stream:os.fsync(stream.fileno())
+        rows.append(row)
+    durable_json(directory/'baseline.json',rows)
+    return rows
+
+def restore_targets(directory):
+    import shutil
+    for row in json.loads((directory/'baseline.json').read_text()):
+        path=Path(row['path'])
+        if not row['exists']:path.unlink(missing_ok=True);continue
+        backup=Path(row['backup'])
+        if hashlib.sha256(backup.read_bytes()).hexdigest()!=row['sha256']:raise RuntimeError('backup changed')
+        shutil.copyfile(backup,path);os.chmod(path,row['mode']);os.chown(path,row['uid'],row['gid'])
+        os.utime(path,ns=(row['atime_ns'],row['mtime_ns']))
+        st=path.stat()
+        if hashlib.sha256(path.read_bytes()).hexdigest()!=row['sha256'] or (st.st_mode,st.st_uid,st.st_gid,st.st_mtime_ns)!=(row['mode'],row['uid'],row['gid'],row['mtime_ns']):raise RuntimeError('restore mismatch')
+
+def recipient_inner(action):
+    import shutil
+    import plistlib
+    from tools.build_filesystem_identity import sha,verify_snapshot
+    authenticate_inner(DATA/(action+'-namespace.json'))
+    if action=='restore':
+        # Container restart destroys all candidate PID and mount namespaces.
+        from tools.run_bootstrap_lsd_user_container import census
+        if any(p['comm'] in ['darlingserver','mldr'] and p['state'] not in ['Z','X'] for p in census()):raise RuntimeError('live candidate during restoration')
+        restore_targets(DATA/'backups')
+        durable_json(DATA/'restored.json',dict(passed=True,mountinfo=Path('/proc/self/mountinfo').read_text()))
+        return
+    if sha(CANDIDATE/'snapshot.json')!=CANDIDATE_PIN:raise RuntimeError('candidate pin changed')
+    verify_snapshot(CANDIDATE)
+    # Authenticate all accepted bytes before touching any provider.
+    import tools.run_filesystem_identity_kernel as self_module
+    attachment_preflight(DATA)
+    from tools.run_bootstrap_lsd_user_container import census
+    if any(p["comm"] in ["darlingserver","mldr"] and p["state"] not in ["Z","X"] for p in census()):raise RuntimeError("entry contains live owner processes")
+    validate_prefix_length(RUN_PREFIX or DATA/"prefix")
+    replacements=replacement_paths()
+    backup_targets(replacements,DATA/'backups')
+    for target,source in replacements.items():
+        shutil.copyfile(source,target)
+        if target.name in ['darlingserver','mldr','dyld','launchd']:target.chmod(0o755)
+    durable_json(DATA/'installed.json',{str(p):sha(p) for p in replacements})
+    prefix=RUN_PREFIX or DATA/'prefix'
+    checked_reverse('clone-prefix',['cp','-a','--reflink=always',str(LARGE/'native-sandbox-v54-r1-prefix'),str(prefix)])
+    marker=prefix/'.init.pid'
+    if marker.exists():marker.rename(prefix/'.init.pid.preceding')
+    runtime=DATA/'runtime';runtime.mkdir()
+    checked_reverse('runtime-mount',[str(LARGE/'apfs-fuse/build/apfs-fuse'),'-o','ro','/runtime-image.dmg',str(runtime)])
+    rt=runtime/'root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
+    deadline=time.monotonic()+20
+    while not (rt/'sbin/launchd_sim').exists():
+        if time.monotonic()>deadline:raise RuntimeError('runtime mount not ready')
+        time.sleep(.1)
+    durable_json(DATA/'original-pins.json',dict(image_sha256=sha('/runtime-image.dmg'),launchd_sim=sha(rt/'sbin/launchd_sim'),lsd=sha(rt/'usr/libexec/lsd'),provider_snapshot_sha256=sha(CANDIDATE/'snapshot.json')))
+    from tools.prepare_native_overlay import prepare
+    prepare(rt,DATA/'overlay',rt,CANDIDATE/'libxsim_kernel_sim.dylib',CANDIDATE/'libsystem_sim_kernel.dylib')
+    shutil.copyfile(CANDIDATE/'libxsim_kernel_base_sim.dylib',DATA/'overlay/usr/lib/system/libxsim_kernel_base.dylib')
+    prepared=LARGE/'bootstrap-volume-attributes-receiving-20261028-r1/prepared'
+    # Only authored configuration and an empty owned device tree are cloned.
+    old=str(prepared)
+    def relocate(value):
+        if isinstance(value,str):return value.replace(old,str(DATA)).replace('/ios-mount-root',str(runtime)).replace(str(LARGE/'bv1p'),str(prefix))
+        if isinstance(value,list):return [relocate(v) for v in value]
+        if isinstance(value,dict):return {k:relocate(v) for k,v in value.items()}
+        return value
+    configuration=DATA/'configuration';configuration.mkdir()
+    hashes={}
+    for source in (prepared/'configuration').rglob('*'):
+        if not source.is_file():continue
+        if source.suffix not in ['.plist','.json']:continue
+        hashes[str(source)]=sha(source)
+        dest=configuration/source.relative_to(prepared/'configuration');dest.parent.mkdir(parents=True,exist_ok=True)
+        dest.write_bytes(plistlib.dumps(relocate(plistlib.loads(source.read_bytes())),sort_keys=False) if source.suffix=='.plist' else json.dumps(relocate(json.loads(source.read_text())),indent=2).encode())
+    durable_json(DATA/'launch-inputs.json',hashes)
+    for name in ['tmp','Library/Logs','var/run']:(DATA/'device/data'/name).mkdir(parents=True,exist_ok=True)
+    prepare_launch_data(DATA,prefix,'org.xsim.device.cf147007-324f-4105-8197-3b6723d1e046.launchd_sim')
+    env=['env','DPREFIX='+str(prefix),'DSERVER_LOG_LEVEL=debug']
+    record('candidate-start',env+['timeout','--kill-after=3','30','darling','shell','/usr/bin/id'],40)
+    from tools.run_bootstrap_lsd_user_container import census
+    servers=[p for p in census() if p['comm']=='darlingserver' and p['state'] not in ['Z','X']]
+    if len(servers)!=1 or servers[0]['argv'][1]!=str(prefix):raise RuntimeError('candidate server identity absent')
+    proc=Path('/proc')/str(servers[0]['pid'])
+    if sha(proc/'exe')!=sha(CANDIDATE/'darlingserver'):raise RuntimeError('server executable mismatch')
+    durable_json(DATA/'server-identity.json',dict(process=servers[0],sha256=sha(proc/'exe'),mountinfo=(proc/'mountinfo').read_text()))
+    ns=['nsenter','--target',proc.name,'--mount','--']
+    before=(proc/'mountinfo').read_text()
+    if any(line.split()[4]=='/ios-mount' for line in before.splitlines()):raise RuntimeError('protected runtime alias')
+    durable_json(DATA/'server-before-alias.json',dict(mountinfo=before))
+    checked_reverse('server-runtime-alias',ns+['mount','--bind',str(runtime),'/ios-mount'])
+    try:
+        record('server-component',ns+direct_loader_command(DATA/'probe/identity-probe',None,prefix)+['/Volumes/SystemRoot'+str(runtime)],40)
+        caller=env+['timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
+        record('load-original-parent',caller+['load','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
+        record('parent-list',caller+['list'],75)
+        spec=json.loads((prepared/'run-spec.json').read_text())
+        if sha(spec['helper'])!=spec['helper_sha256'] or sha(spec['numeric_wrapper'])!=spec['numeric_wrapper_sha256']:raise RuntimeError('helper pin changed')
+        command=relocate(spec['exact_command'])
+        command=[v.replace(str(LARGE/'bootstrap-container-manager-startup-20261027-r1/capture/caller'),str(DATA/'caller')) for v in command]
+        (DATA/'caller').mkdir()
+        record('original-request',command,150)
+        # Record current original process identity and each thread's syscall,
+        # without ptrace or a signal-changing observer.
+        samples=[]
+        for _ in range(12):
+            originals=[]
+            for p in census():
+                try:
+                    maps=Path('/proc',str(p['pid']),'maps').read_text()
+                    if '/RuntimeRoot/' not in maps:continue
+                    threads={}
+                    for t in Path('/proc',str(p['pid']),'task').iterdir():
+                        threads[t.name]={n:(t/n).read_text() for n in ['syscall','wchan']}
+                    originals.append(dict(process=p,maps=maps,threads=threads))
+                except (FileNotFoundError,ProcessLookupError):continue
+            samples.append(dict(unix=time.time(),originals=originals));time.sleep(1)
+        durable_json(DATA/'original-samples.json',samples)
+        record('unload-original-parent',caller+['unload','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
+    finally:
+        checked_reverse('server-alias-reverse',ns+['umount','/ios-mount'])
+        if (proc/'mountinfo').read_text()!=before:raise RuntimeError('server alias reversal mismatch')
+        durable_json(DATA/'server-namespace-restored.json',dict(passed=True))
+        log=prefix/'private/var/log/dserver.log'
+        if log.exists():shutil.copyfile(log,DATA/'dserver.log')
+    record('candidate-shutdown',env+['timeout','--kill-after=3','30','darling','shutdown'],40)
+
+
+def recipient_round():
+    def inspect():return json.loads(subprocess.check_output(['docker','inspect',OWNER_ID]))[0]
+    entry=inspect();validate_owner(entry,False)
+    if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
+    durable_json(DATA/'controller-entry.json',entry)
+    def inner_code(action):
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.recipient_inner('+repr(action)+')'
+    def start(action):
+        checked_reverse(action+'-start',['docker','start',OWNER_ID])
+        validate_owner(inspect(),True)
+        ns=json.loads(subprocess.check_output(['docker','exec','--user','root',OWNER_ID,'python3','-c','import os,json;print(json.dumps({k:os.readlink("/proc/self/ns/"+k) for k in ["pid","mnt"]}))']))
+        durable_json(DATA/(action+'-namespace.json'),dict(container_id=OWNER_ID,**ns))
+        if action=='measure':durable_json(DATA/'owner-namespace.json',dict(container_id=OWNER_ID,**ns))
+    try:
+        start('measure')
+        record('recipient-measure',['docker','exec','--user','root','-w','/workspace',OWNER_ID,'python3','-c',inner_code('measure')],900)
+    finally:
+        checked_reverse('measure-stop',['docker','stop','--time','15',OWNER_ID],35)
+        validate_owner(inspect(),False)
+        if (DATA/'backups/baseline.json').exists():
+            try:
+                start('restore')
+                checked_reverse('recipient-restore',['docker','exec','--user','root','-w','/workspace',OWNER_ID,'python3','-c',inner_code('restore')])
+            finally:checked_reverse('restore-stop',['docker','stop','--time','15',OWNER_ID],35)
+        verify_stopped_owner()
+        durable_json(DATA/'controller-final.json',inspect())
+
+
+def prepare_launch_data(root,prefix,label):
+    """Create the standard device and parent log paths in this candidate only."""
+    if '/' in label or label in ['', '.', '..']:raise ValueError('invalid parent label')
+    if not prefix.resolve().is_relative_to(root.resolve()) and prefix not in [LARGE/'fir4p',LARGE/'fir5p']:raise ValueError('prefix outside owned run')
+    from tools.prepare_simulator_bootstrap import prepare_device_data
+    warning=prepare_device_data(root/'device/data')
+    parent=prefix/'private/var/tmp'/label
+    parent.mkdir(parents=True,mode=0o700,exist_ok=True)
+    return warning,parent
+
+
+def validate_prefix_length(prefix):
+    for suffix in ['.darlingserver.sock','var/run/shellspawn.sock']:
+        if len(os.fsencode(prefix/suffix))>=108:raise ValueError('owned prefix exceeds Unix socket pathname limit')

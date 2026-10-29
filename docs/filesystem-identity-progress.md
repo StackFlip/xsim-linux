@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's direct startup completes its initial task_self_trap call and then reaches the bounded timeout before a selected URL filesystem request is observed; host public stat still bypasses the mapped identity.
-Evidence: .cache/evidence/native-filesystem-identity-20261029-r1/report.md
-Next: Complete host and private routing qualification and the supported enumeration domain before bootstrap performs the same-URL mount selection, VolumeID and FSNode receiving test.
+Blocker: Original launchd_sim has no observed lsd child after the bootstrap spawn request; its main thread waits for a signal while another initialization worker is running.
+Evidence: .cache/evidence/filesystem-identity-recipient-route-20261029-r2/report.md
+Next: Qualify an all-thread capture of launchd_sim initialization and bootstrap request completion, then measure the same URL through CSI mount selection, VolumeID and FSNode with the narrow public route.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -114,5 +114,43 @@ Next preparation must measure complete count/fill under the actual recipient
 server credentials and namespace, then execute c063 public/alias bindings and
 qualify a reversible recipient install before original launchd_sim/lsd receiving.
 No delegate, staging, index mutation, commit or push occurred. Commit pending.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Public enumeration route measured, 2026-10-29 continuation
+
+Evidence: `.cache/evidence/filesystem-identity-recipient-route-20261029-r2/report.md`.
+The retained recipient-derived server71be144d and operation88 were verified and
+reused. No server rebuild or v54 downgrade occurred. Host public routing is now
+an explicit opt-in limited to getfsstat/getfsstat64 and getattrlist/getattrlistat;
+its builder requires the measured complete-table prerequisite. The broad stat
+interposition diagnostic prevented host shellspawn publication and is retained
+as a failed variant. Excluded stat/private/extended APIs are not qualified.
+
+The final narrow live component returns46 count/fill/public getmntinfo64 rows.
+Its packed12-byte FSID record and table filesystem rows agree on [1,91493].
+This is authored URL/API execution, not original CSI selected-row consumption.
+Frozen candidate8f06def6 remains receiving-unqualified and was not installed in
+bootstrap. The accepted native prefix/providers are restored and stopped.
+
+Five transactions retain every failure: first original launchd SIGILL at reported
+RIP0x1000426ba, two socket/path setup failures without original launch, the broad
+host-startup failure, and the final narrow original run. The final original
+launchd_sim65/start2222215 completes bootstrap check-in and the helper issues its
+spawn request, then exits1 after121.442s without an observed lsd child. Main65 is
+sampled in Linux rt_sigsuspend, workers81/87 in recvmsg, worker82 running and
+worker88 in rt_sigsuspend. The actual initialization caller/request remains
+unmeasured. No CSI, VolumeID, FSNode, registration or acceptance gate advances.
+
+Focused returned-source checks pass56 executions with14 lifecycle skips. Full
+discovery was interrupted after1039.778s and has no green result. Separate
+signal-observer discovery reproduces3 failures in4 tests expecting map_files
+rather than the /proc/PID/root hash-source fallback. Those unrelated sources
+are outside this brief's edit allowlist. All restoration checks pass, including
+final independent removal of the added base dependency. The historical initial
+timestamp gap remains; a companion receipt corrects the first four reused
+verifiers' misleading no-install label. No source or evidence generation is
+silently replaced. No delegate, staging, index mutation, commit or push.
+Commit remains pending coordinator review.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

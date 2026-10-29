@@ -140,7 +140,12 @@ def prepare(output):
     (output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
     return source,manifest
 
-def build_adapter(output,server_source):
+def build_adapter(output,server_source,public=False,table_evidence=None):
+    if public:
+        if table_evidence is None:raise ValueError('public routing requires measured complete table')
+        receipt=json.loads((table_evidence/'server-component/receipt.json').read_text())
+        result=(table_evidence/'server-component/stdout').read_text()
+        if receipt['exit_code'] or 'mapped_count=46 mapped_fill=46' not in result:raise ValueError('complete recipient table absent')
     from xsim.macho import MachO
     from tools.build_watchports import build_objects
     from tools.patch_darling_kernel import set_platform
@@ -170,13 +175,13 @@ def build_adapter(output,server_source):
         run(['llvm-install-name-tool-19','-id','/usr/lib/system/libxsim_kernel_base.dylib',str(base)])
         if platform=='sim':set_platform(base,1)
         obj=output/('interpose-'+platform+'.o')
-        run(['clang-19',*flags,*(['-DXSIM_SIMULATOR_PUBLIC'] if platform=='sim' else ['-DXSIM_DISABLE_PUBLIC_INTERPOSE']),'-c',str(source/'filesystem_api_interpose.c'),'-o',str(obj)])
+        run(['clang-19',*flags,*(['-DXSIM_SIMULATOR_PUBLIC'] if platform=='sim' else (['-DXSIM_ENUMERATION_PUBLIC_ONLY'] if public else ['-DXSIM_DISABLE_PUBLIC_INTERPOSE'])),'-c',str(source/'filesystem_api_interpose.c'),'-o',str(obj)])
         library=output/('libxsim_kernel'+('_sim' if platform=='sim' else '')+'.dylib')
         run(['ld64.lld','-dylib','-arch','x86_64','-platform_version','macos','11.0','11.0','-syslibroot',str(sysroot),'-L'+str(sysroot/'usr/lib/system'),'-L'+str(sysroot/'usr/lib'),'-lsystem_kernel','-lsystem_c','-lsystem_platform','-lsystem_malloc','-ldyld','-reexport_library',str(base),'-install_name','/usr/lib/system/libxsim_kernel.dylib','-o',str(library),*objects,str(obj)])
         if platform=='sim':
             set_platform(library,7)
             set_platform(base,7)
-    manifest=dict(commands=commands,source_sha256={p.name:sha(p) for p in source.iterdir()},object_sha256={str(p.relative_to(output)):sha(p) for p in output.rglob('*.o')},base_snapshot_sha256=sha(RECIPIENT/'snapshot.json'),host_kernel_sha256=sha(RECIPIENT/'libsystem_kernel.dylib'),scope='descriptor-backed FUSE and explicit statmount superblock registry; enumeration refuses unsupported, inaccessible or covered rows; host public interposition disabled; Simulator canonical public interposition unqualified; private dispatch not installed; receiving incomplete',toolchain={name:dict(path=str(Path(shutil.which(name)).resolve()),sha256=sha(Path(shutil.which(name)).resolve()),version=subprocess.check_output([name,"--version"],text=True)) for name in ['clang-19','ld64.lld','llvm-install-name-tool-19']},link_inputs={str(p):sha(p) for p in [sysroot/'usr/lib/system'/('lib'+name+'.dylib') for name in ['system_kernel','system_c','system_platform','system_malloc'] ]})
+    manifest=dict(commands=commands,source_sha256={p.name:sha(p) for p in source.iterdir()},object_sha256={str(p.relative_to(output)):sha(p) for p in output.rglob('*.o')},base_snapshot_sha256=sha(RECIPIENT/'snapshot.json'),host_kernel_sha256=sha(RECIPIENT/'libsystem_kernel.dylib'),public_routing=public, table_evidence=str(table_evidence) if public else None,scope='descriptor-backed registry; whole-table refusal on unsupported/inaccessible/covered attachments; public routing opt-in requires measured complete table; private dispatch and original receiving incomplete',toolchain={name:dict(path=str(Path(shutil.which(name)).resolve()),sha256=sha(Path(shutil.which(name)).resolve()),version=subprocess.check_output([name,"--version"],text=True)) for name in ['clang-19','ld64.lld','llvm-install-name-tool-19']},link_inputs={str(p):sha(p) for p in [sysroot/'usr/lib/system'/('lib'+name+'.dylib') for name in ['system_kernel','system_c','system_platform','system_malloc'] ]})
     (output/'adapter-build.json').write_text(json.dumps(manifest,indent=2)+'\n')
 
 def main():
@@ -194,11 +199,11 @@ def main():
 if __name__=='__main__':main()
 
 
-def build_probe(adapter):
+def build_probe(adapter, public=False, enumeration_only=False):
     source=adapter/'filesystem_identity_fixture.c'
     shutil.copyfile(ROOT/'tests/filesystem_identity_fixture.c',source)
     obj=adapter/'identity-probe.o'
-    commands=[['clang++-19','--target=x86_64-apple-macos11.0','-x','c++','-std=c++17','-DXSIM_CLIENT_MAIN','-DXSIM_HOST_DIRECT_ONLY','-fno-stack-protector','-c',str(source),'-o',str(obj)]]
+    commands=[['clang++-19','--target=x86_64-apple-macos11.0','-x','c++','-std=c++17','-DXSIM_CLIENT_MAIN',*(['-DXSIM_EXPECT_ENUMERATION'] if enumeration_only else ['-DXSIM_EXPECT_PUBLIC'] if public else ['-DXSIM_HOST_DIRECT_ONLY']),'-fno-stack-protector','-c',str(source),'-o',str(obj)]]
     sysroot=ROOT/'.cache/darling-root/usr/libexec/darling'
     commands.append(['ld64.lld','-arch','x86_64','-platform_version','macos','11.0','11.0','-syslibroot',str(sysroot),'-L'+str(adapter),'-L'+str(sysroot/'usr/lib/system'),'-L'+str(sysroot/'usr/lib'),'-lxsim_kernel','-lSystem','-o',str(adapter/'identity-probe'),str(obj)])
     for command in commands:subprocess.run(command,check=True)
@@ -266,3 +271,27 @@ def freeze_recipient_preparation(destination, paired):
     for p in [destination,*destination.rglob('*')]:p.chmod(0o555 if p.is_dir() else 0o444)
     verify_snapshot(destination)
     return dict(path=str(destination),snapshot_sha256=sha(destination/'snapshot.json'),qualified_for_receiving=False)
+
+
+def freeze_public_variant(destination, adapter, measured):
+    """Retain the paired server and replace only the newly built adapters."""
+    predecessor=DATA.parent/'filesystem-identity-recipient-route-20261029-r1/diagnostic-provider-r2'
+    if destination.exists():raise ValueError('fresh variant required')
+    receipt=json.loads((measured/'server-component/receipt.json').read_text())
+    text=(measured/'server-component/stdout').read_text()
+    if receipt['exit_code'] or 'mapped_count=46 mapped_fill=46' not in text:raise ValueError('measured complete table prerequisite absent')
+    verify_snapshot(predecessor)
+    shutil.copytree(predecessor,destination,copy_function=shutil.copyfile)
+    for p in [destination,*destination.rglob('*')]:
+        if p.is_dir():p.chmod(0o755)
+    for name in ['libxsim_kernel.dylib','libxsim_kernel_sim.dylib','libxsim_kernel_base.dylib','libxsim_kernel_base_sim.dylib']:
+        shutil.copyfile(adapter/name,destination/name)
+    shutil.copytree(adapter,destination/'public-route-build')
+    limits=['Actual preceding server namespace count/fill returned all 46 rows before public routing was enabled.',
+            'Public/alias binding and original URL/CSI/VolumeID/FSNode receiving remain pending for this variant.',
+            'Private and extended dispatch remain outside coverage. No GUI acceptance. Do not install in another owner.']
+    (destination/'RECEIVING.md').write_text('\n'.join(limits)+'\n')
+    manifest=dict(kind='recipient paired public-route candidate',qualified_for_receiving=False,predecessor_snapshot_sha256=sha(predecessor/'snapshot.json'),measured_prerequisite_sha256=sha(measured/'server-component/receipt.json'),limits=limits,files={str(p.relative_to(destination)):sha(p) for p in sorted(destination.rglob('*')) if p.is_file() and p!=destination/'snapshot.json'})
+    (destination/'snapshot.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    for p in [destination,*destination.rglob('*')]:p.chmod(0o555 if p.is_dir() else 0o444)
+    return sha(destination/'snapshot.json')
