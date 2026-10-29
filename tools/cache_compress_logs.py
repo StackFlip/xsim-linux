@@ -12,7 +12,9 @@ A log is cold when it was last modified more than --idle-minutes ago (default
 log do not change; only the space it occupies does. Running darlingservers
 append to their own log, so a log inside a prefix named on a visible
 `darlingserver <prefix>` command line, or touched inside the idle window, is
-left alone. Defragmentation breaks reflink sharing, so when compsize is available
+left alone. --include-running lifts the first rule: rewriting a log the server
+is appending to is safe for the data, the rewrite just competes with the
+server for the disk and the newest bytes may stay uncompressed. Defragmentation breaks reflink sharing, so when compsize is available
 and the process is root its report on the planned files is saved first.
 
 The receipt directory gets plan.tsv (bytes, mtime, action, path), results.tsv
@@ -128,6 +130,9 @@ def main(argv=None):
                         help='override the compression command (space separated); for tests')
     parser.add_argument('--proc', default='/proc', type=Path,
                         help='proc filesystem scanned for running darlingserver prefixes; for tests')
+    parser.add_argument('--include-running', action='store_true',
+                        help='also compress logs under prefixes with a running darlingserver; '
+                             'safe for the data, but the appending server still competes for the disk')
     args = parser.parse_args(argv)
 
     cache_root = Path(args.cache_root)
@@ -138,8 +143,10 @@ def main(argv=None):
 
     server_prefixes = running_server_prefixes(args.proc)
     for prefix in sorted(server_prefixes):
-        print(f"running darlingserver on {prefix}; its logs are skipped")
-    rows = plan(cache_root, time.time(), args.idle_minutes, args.min_bytes, args.exclude, server_prefixes)
+        print(f"running darlingserver on {prefix}; its logs are "
+              + ('included (--include-running)' if args.include_running else 'skipped'))
+    rows = plan(cache_root, time.time(), args.idle_minutes, args.min_bytes, args.exclude,
+                frozenset() if args.include_running else server_prefixes)
     cache_inventory.write_tsv(receipt_dir / 'plan.tsv',
                               [(size, datetime.datetime.fromtimestamp(mtime).isoformat(timespec='seconds'),
                                 action, path) for size, mtime, action, path in rows])
@@ -155,6 +162,7 @@ def main(argv=None):
 
     summary = {'cache_root': str(cache_root), 'command': command, 'execute': args.execute,
                'idle_minutes': args.idle_minutes, 'min_bytes': args.min_bytes, 'exclude': args.exclude,
+               'include_running': args.include_running, 'running_server_prefixes': sorted(map(str, server_prefixes)),
                'planned_files': len(planned), 'planned_apparent_bytes': sum(row[0] for row in planned),
                'skipped': skipped, 'euid': os.geteuid()}
     if not args.execute:

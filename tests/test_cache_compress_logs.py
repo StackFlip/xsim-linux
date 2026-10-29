@@ -81,6 +81,26 @@ class CacheCompressLogsTests(unittest.TestCase):
             self.assertEqual(actions['cold-prefix/private/var/log/dserver.log'], 'skip:server-running')
             self.assertEqual(actions['kept-prefix/private/var/log/dserver.log.1'], 'compress')
 
+    def test_include_running_lifts_only_the_server_rule(self):
+        with tempfile.TemporaryDirectory(prefix='cache-compress-test-') as directory:
+            base = pathlib.Path(directory)
+            cache, proc, receipt = base / 'cache', base / 'proc', base / 'receipt'
+            cache.mkdir()
+            make_cache(cache, time.time())
+            (proc / '17').mkdir(parents=True)
+            (proc / '17' / 'cmdline').write_bytes(b'darlingserver\0' + str(cache / 'cold-prefix').encode() + b'\0')
+            code, out = self.run_main(['--cache-root', str(cache), '--receipt-dir', str(receipt),
+                                       '--min-bytes', str(MIB), '--proc', str(proc), '--include-running'])
+            self.assertEqual(code, 0, out)
+            self.assertIn('included (--include-running)', out)
+            self.assertIn('3 logs to compress', out)
+            actions = {row[3]: row[2] for row in
+                       (line.split('\t') for line in (receipt / 'plan.tsv').read_text().splitlines())}
+            self.assertEqual(actions['cold-prefix/private/var/log/dserver.log'], 'compress')
+            self.assertEqual(actions['live-prefix/private/var/log/dserver.log'], 'skip:live')
+            summary = json.loads((receipt / 'summary.json').read_text())
+            self.assertEqual(summary['running_server_prefixes'], [str(cache / 'cold-prefix')])
+
     def test_plan_only_touches_nothing_and_writes_receipt(self):
         with tempfile.TemporaryDirectory(prefix='cache-compress-test-') as directory:
             base = pathlib.Path(directory)
