@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original launchd_sim has no authenticated bootstrap callback joined to the helper's pending request, and the helper terminates on SIGALRM before an lsd child appears.
-Evidence: .cache/evidence/filesystem-identity-bootstrap-request-20261029-r4/report.md
-Next: Capture the helper's first bootstrap send and authenticate its caller chain, destination and original launchd_sim handler entry and return.
+Evidence: .cache/evidence/filesystem-identity-helper-first-send-20261029-r5/report.md
+Next: Authenticate the receiver of the helper's destination port for bootstrap lookup404, then join the actual handler entry and return before the unreached spawn request.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -211,5 +211,42 @@ failed preparations and original windows remain in fresh DATA evidence; r3's two
 attempts and mapped-provider hashing gap are preserved. Final restoration and independent stopped readback pass for all ten providers,
 the accepted marker and absent added dependency; xsim-native is stopped. No staging, commit or
 push; commit pending coordinator. Other-owner work is untouched.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Helper first send, 2026-10-29 continuation
+
+Evidence: `.cache/evidence/filesystem-identity-helper-first-send-20261029-r5/report.md`.
+The final qualified observer attaches to owned shellspawn before the unchanged
+Darling request, follows its child and authenticates helper105 at main entry
+before send. It captures two credential calls, lookup404 to helper-local port1799
+with reply504/raw1099, request418 returning port4867, and lookup404 to4867 with
+the same service label. This last call has no observed return before SIGALRM.
+Host liblaunch b5cc4b46, host libdyld0fb6eb43, original liblaunch_sim fc04f193,
+helper and c063 provider caller sites authenticate through mapped backing hashes
+and live bytes. Unconfigured startup callers and invalid final frames remain
+explicitly unqualified. No message704, actual launchd MIG handler entry/return,
+lsd child, selected filesystem request or receiving acceptance is observed.
+
+All three transactions remain. run1 fails helper launch command construction and
+its parent observer fails after switching the selected thread inside an event.
+run2 is a direct-loader control with a null inherited bootstrap destination; its
+invalid-destination result cannot reproduce r4. run3 preserves the real command
+and reaches the pending lookup. The final observer qualifies16 affected checks,
+including synthetic fork following, first send, ordinary signals, fault and timed
+detach. Compilation and diff checks pass. No broad/full-suite discovery repeats.
+All three unstaged component probes fail127 because their per-run authored probe
+was not staged. There is no fresh enumeration success; the retained complete
+result remains r4's minus13, with no omitted row. The r4 missing crash-output gap
+and600-second failed discovery remain. Same frozen candidate8f06def6 and fir5p;
+no rebuild, new prefix, provider snapshot edit, backend change or Apple edit.
+
+All three restoration receipts and independent stopped readbacks pass for ten
+providers, the accepted marker and absent added dependency; xsim-native is stopped.
+The final parent records255 transport pairs and real detach, without a helper
+request join. Final helper command exits1 after126.923seconds and GDB reports
+SIGALRM termination, with no original function return. Commit remains pending coordinator. Only
+seven allowlisted files are returned unstaged. Other-owner and shared sources
+remain untouched. No delegate or fallback; the saved GLM restriction remains.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

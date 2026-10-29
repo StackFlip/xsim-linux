@@ -439,12 +439,10 @@ def recipient_inner(action):
                 except BaseException:
                     stop.set();births.result();raise
                 durable_json(DATA/'request-staging-boundary.json',dict(unix=time.time(),observer_armed=True,command=command))
-                helper_observer=pool.submit(observe_bootstrap_helper,spec['helper'],spec['helper_sha256'])
-                request=pool.submit(record,'original-request',command,150)
+                request=pool.submit(launch_bootstrap_helper,spec,command,prefix,ns,rt)
                 try:
                     request.result()
                     observer.result()
-                    helper_observer.result()
                 finally:
                     stop.set();births.result()
         elif PARENT_QUALIFICATION:
@@ -625,25 +623,24 @@ def bootstrap_maps_ready(maps):
     return all(any(l.endswith(suffix) and 'x' in l.split()[1] for l in maps.splitlines()) for suffix in required)
 
 
-def observe_bootstrap_helper(helper,pin):
-    from tools.observe_filesystem_identity_bootstrap import configure
-    deadline=time.monotonic()+20
-    while True:
-        targets=[]
-        for proc in Path('/proc').iterdir():
-            if not proc.name.isdigit():continue
-            try:
-                maps=(proc/'maps').read_text()
-                if any(l.endswith('/bootstrap-runtime-launch') and 'x' in l.split()[1] for l in maps.splitlines()) and any(l.endswith('/usr/lib/system/libsystem_kernel.dylib') and 'x' in l.split()[1] for l in maps.splitlines()):targets.append(proc)
-            except (FileNotFoundError,ProcessLookupError):continue
-        if len(targets)>1:raise RuntimeError('ambiguous actual helper')
-        if targets:break
-        if time.monotonic()>deadline:
-            durable_json(DATA/'helper-staging-limit.json',dict(observed=False,unix=time.time()));return
-        time.sleep(.01)
+def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
+    """Trace from Linux loader entry; never poll an already running helper."""
+    from tools.build_filesystem_identity import sha
+    observer=Path('/workspace/tools/observe_filesystem_identity_helper.py')
+    receipt=json.loads(Path(BOOTSTRAP_QUALIFICATION).read_text())
+    if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():raise RuntimeError('helper launch qualification mismatch')
     directory=DATA/'bootstrap-helper';directory.mkdir()
-    config=configure(int(targets[0].name),directory,helper)
-    if not any(v['sha256']==pin for v in config['images'].values()):raise RuntimeError('helper pin mismatch')
-    config['seconds']=125
-    durable_json(directory/'config.json',config)
-    return record('bootstrap-helper-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x','/workspace/tools/observe_filesystem_identity_bootstrap.py'],140)
+    from tools.run_bootstrap_lsd_user_container import census
+    targets=[p for p in census() if p['argv'] and p['argv'][0]=='/usr/libexec/shellspawn' and p['state'] not in ['Z','X']]
+    if len(targets)!=1:raise RuntimeError('one owned shellspawn required')
+    proc=Path('/proc',str(targets[0]['pid']))
+    config=dict(helper=spec['helper'],sha256=spec['helper_sha256'],directory=str(directory),mapped_suffix='/bootstrap-runtime-launch',library_paths=[str(runtime/'usr/lib/system/host/liblaunch_sim.dylib')],attach=True)
+    durable_json(directory/'launch-config.json',config)
+    durable_json(directory/'shellspawn-boundary.json',dict(process=targets[0],stat=(proc/'stat').read_text(),maps=(proc/'maps').read_text()))
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        observation=pool.submit(record,'helper-launch-observer',['env','XSIM_HELPER_LAUNCH='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],150)
+        wait_observer_ready(directory/'launch-ready',observation,10)
+        result=record('original-request',command,150)
+        observation.result()
+        return result

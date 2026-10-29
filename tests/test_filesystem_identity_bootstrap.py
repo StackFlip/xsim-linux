@@ -22,7 +22,7 @@ class BootstrapObserverTests(unittest.TestCase):
     def test_transport_callback_and_signal_fault(self):
         self.qualify(timed=False)
 
-    def qualify(self,timed):
+    def qualify(self,timed,launched=False):
         with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
             out=Path(d);src=out/'fixture.c';binary=out/'fixture'
             src.write_text(r'''
@@ -45,14 +45,31 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
             subprocess.run(['gcc','-g','-O0','-no-pie','-fno-omit-frame-pointer',str(src),'-o',str(binary)],check=True,capture_output=True)
             symbols={r.split()[2]:int(r.split()[0],16) for r in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(r.split())==3}
             ready=out/'ready';go=out/'go'
-            p=subprocess.Popen([str(binary),str(ready),str(go)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            p=subprocess.Popen([str(binary),str(ready),str(go)],stdout=subprocess.PIPE,stderr=subprocess.PIPE) if not launched else None
+            if launched=='attach':
+                launcher=out/'launcher';launchsrc=out/'launcher.c'
+                launchsrc.write_text('#include <sys/prctl.h>\n#include <sys/wait.h>\n#include <unistd.h>\nint main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);while(access(v[1],F_OK))usleep(1000);if(!fork()){execv(v[2],v+2);_exit(9);}int s;wait(&s);return 0;}')
+                subprocess.run(['gcc',str(launchsrc),'-o',str(launcher)],check=True,capture_output=True)
+                p=subprocess.Popen([str(launcher),str(out/'staging-go'),str(binary),str(ready),str(go)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+
             try:
                 deadline=time.monotonic()+5
-                while not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
-                self.assertTrue(ready.exists())
-                raw=Path('/proc',str(p.pid),'stat').read_text();pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-                config=dict(pid=p.pid,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},sites=[dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call')])
-                result=subprocess.run(['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(ROOT/'tools/observe_filesystem_identity_bootstrap.py')],env={**os.environ,'XSIM_BOOTSTRAP_CONFIG':json.dumps(config)},capture_output=True,text=True,timeout=20)
+                while not launched and not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
+                self.assertTrue(launched or ready.exists())
+                raw=Path('/proc',str(p.pid),'stat').read_text() if p else '() '+'0 '*20;pin=hashlib.sha256(binary.read_bytes()).hexdigest()
+                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},sites=[dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call')])
+                if launched:
+                    # No target polling or attach: GDB owns the process before main.
+                    config['fixture_go']=str(go)
+                    launch=dict(helper=str(binary),sha256=pin,directory=d,mapped_suffix=str(binary),fixture_vm=symbols['main'],fixture_config=config)
+                    args=['--args',str(binary),str(ready),str(go)]
+                    if launched=='attach':
+                        launch.update(attach=True,staging_go=str(out/'staging-go'));args=['-p',str(p.pid)]
+                    result=subprocess.run(['gdb','-q','-nx','-batch','-x',str(ROOT/'tools/observe_filesystem_identity_helper.py')]+args,env={**os.environ,'XSIM_HELPER_LAUNCH':json.dumps(launch)},capture_output=True,text=True,timeout=20)
+                    boundary=json.loads((out/'launch-boundary.json').read_text())
+                    self.assertTrue(boundary['before_helper_entry'])
+                else:
+                    result=subprocess.run(['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(ROOT/'tools/observe_filesystem_identity_bootstrap.py')],env={**os.environ,'XSIM_BOOTSTRAP_CONFIG':json.dumps(config)},capture_output=True,text=True,timeout=20)
                 self.assertEqual(result.returncode,0,result.stderr)
                 rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
                 self.assertFalse([r for r in rows if r['kind']=='error'],result.stdout+result.stderr+str(rows))
@@ -66,7 +83,9 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 entry=next(r for r in rows if r['kind']=='transport_entry')['entry']
                 self.assertEqual(entry['packet']['id'],1023)
                 self.assertEqual([r['signal'] for r in rows if r['kind']=='signal'],[5,11])
-                stdout,stderr=p.communicate(timeout=5)
-                self.assertEqual(p.returncode,-11,stderr);self.assertIn(b'handled=3',stdout)
+                if p:
+                    stdout,stderr=p.communicate(timeout=5)
+                    self.assertEqual(p.returncode,0 if launched=='attach' else -11,stderr);self.assertIn(b'handled=3',stdout)
+                else:self.assertIn('handled=3',result.stdout)
             finally:
-                if p.poll() is None:p.kill();p.wait()
+                if p and p.poll() is None:p.kill();p.wait()

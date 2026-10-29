@@ -31,6 +31,11 @@ def configure(pid, directory, helper=None):
     parent=next(l.split(maxsplit=5)[5] for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
     image=Path(helper) if helper else Path('/proc',str(pid),'root')/parent.lstrip('/')
     images[parent]=dict(sha256=hashlib.sha256(image.read_bytes()).hexdigest(),aliases=[str(image)])
+    for line in maps.splitlines():
+        row=line.split(maxsplit=5)
+        if len(row)!=6 or 'x' not in row[1] or not any(token in row[5] for token in ('/liblaunch', '/libdyld')):continue
+        backing=Path('/proc',str(pid),'root')/row[5].lstrip('/')
+        images[row[5]]=dict(sha256=hashlib.sha256(backing.read_bytes()).hexdigest(),aliases=[str(backing)])
     raw=Path('/proc',str(pid),'stat').read_text()
     return dict(pid=pid,starttime=raw[raw.rindex(')')+2:].split()[19],sites=sites,images=images,directory=str(directory),seconds=145)
 
@@ -76,6 +81,18 @@ def run():
                 if 0<length<=65536:ool.append(dict(address=ptr,size=length,hex=memory(ptr,length).hex()))
                 offset+=16
         return dict(address=a,capacity=n,bits=bits,size=size,remote=remote,local=local,id=mid,hex=raw.hex(),ool=ool)
+    def caller_chain():
+        frames=[];fp=reg('rbp')
+        for _ in range(48):
+            try:
+                nxt,pc=struct.unpack('<QQ',memory(fp,16))
+                try:proof=auth(pc)
+                except Exception as error:proof=dict(error=str(error))
+                frames.append(dict(fp=fp,return_pc=pc,authentication=proof))
+                if not fp<nxt<fp+1048576:break
+                fp=nxt
+            except (gdb.error,OverflowError):break
+        return frames
     def snapshot():
         rows=[]
         for thread in inf.threads():
@@ -107,7 +124,7 @@ def run():
                     except Exception as e:caller_auth=dict(error=str(e),address=caller)
                     entry=dict(options=reg('rsi'),send=reg('rdx'),receive=reg('rcx'),port=reg('r8'),buffer=word(rsp+16) or reg('rdi'),caller=caller,caller_auth=caller_auth,rsp=rsp)
                     entry['packet']=packet(reg('rdi'),entry['send']) if entry['options']&1 else None
-                    pending[key]=entry;emit('transport_entry',entry=entry)
+                    pending[key]=entry;emit('transport_entry',entry=entry,frames=caller_chain())
                     BP(caller,'transport_return',(key,rsp+8))
                 elif kind=='transport_return':
                     entry=pending.pop(key,None)
