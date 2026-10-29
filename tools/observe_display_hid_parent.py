@@ -61,7 +61,7 @@ def gdb_command(pid,entry=None):
             *(['-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.arm_main("+repr(entry)+")"] if entry is not None else []),'-ex','signal SIGCONT','-ex','info registers','-ex','thread apply all bt 24',
             '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.fault_snapshot()",'-ex','info proc mappings','-ex','detach']
 
-def watch(ready):
+def watch(ready, loader=False):
     ready.write_text('watching\n')
     until=time.monotonic()+40
     while time.monotonic()<until:
@@ -87,7 +87,10 @@ def watch(ready):
                 print(json.dumps(row),flush=True)
                 entry=main_address(p/'root'/line.split(maxsplit=5)[5].lstrip('/'),address)
                 print('PARENT_ENTRY '+json.dumps(dict(address=entry)),flush=True)
-                return subprocess.call(gdb_command(pid,entry))
+                if loader:
+                    from observe_display_hid_loader import gdb_command as command
+                else:command=gdb_command
+                return subprocess.call(command(pid,entry))
             finally:
                 try:signal.pidfd_send_signal(fd,signal.SIGCONT)
                 except ProcessLookupError:pass
@@ -96,5 +99,5 @@ def watch(ready):
     raise TimeoutError('original mapped launchd_sim not observed')
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--ready',type=Path,required=True);args=a.parse_args()
-    raise SystemExit(watch(args.ready))
+    a=argparse.ArgumentParser();a.add_argument('--ready',type=Path,required=True);a.add_argument('--loader',action='store_true');args=a.parse_args()
+    raise SystemExit(watch(args.ready,args.loader))

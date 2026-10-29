@@ -67,16 +67,19 @@ def reserve_original(evidence):
 
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--parent-only',action='store_true');parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
-    E=ROOT/'.cache/evidence/display-backboardd-hid-alias-20261029-r3'/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(A/('alias-r3-attempt'+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    E=ROOT/('.cache/evidence/display-backboardd-hid-loader-20261029-r4' if options.loader else '.cache/evidence/display-backboardd-hid-alias-20261029-r3')/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
+    record('previous-logs',D+['tar','-cf',str(A/(('loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
     if not C.exists():raise RuntimeError('existing owner configuration required; setup forbidden')
     m=json.loads((C/'manifest.json').read_text())
     labels=[];streams=[];processes=[];registered=loaded=False;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
     launch=g(BR/'launchctl-context');inject=lambda names:':'.join(g(BR/n) for n in names)
     rv=g(B/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-host-rendezvous');client=g(O/'usr/lib/system/host/liblaunch_sim.dylib')
     def start(name,cmd,env=None):
-        out=(E/(name+'.stdout')).open('x');err=(E/(name+'.stderr')).open('x');streams.extend([out,err]);p=subprocess.Popen(cmd,stdout=out,stderr=err,env=env);processes.append(p);save(name+'-start',dict(command=cmd,pid=p.pid,unix_time=time.time()));return p
+        output=E/(name+'.stdout')
+        if options.loader and name=='parent-observer':
+            destination=A/('loader-r4-attempt'+str(options.attempt)+'-'+name+'.stdout');output.symlink_to(destination);output=destination
+        out=output.open('x');err=(E/(name+'.stderr')).open('x');streams.extend([out,err]);p=subprocess.Popen(cmd,stdout=out,stderr=err,env=env);processes.append(p);save(name+'-start',dict(command=cmd,pid=p.pid,unix_time=time.time()));return p
     try:
         assert not census('originals-before')
         record('mount-alias',D+['python3','/workspace/tools/run_display_hid_aux.py','alias','--original-sha',sha(B/'host-runtime-mount'/owner.SUFFIX/'usr/lib/system/libsystem_sim_kernel.dylib')]+(['--replace-owned-receipt',str(options.replace_owned_receipt)] if options.replace_owned_receipt else []))
@@ -99,7 +102,7 @@ def main():
         record('configuration-root-owner',D+['chown','-R','root:root',str(C),str(A/'device')])
         record('device-user-owner',D+['chown','-R','1000:1000',str(A/'device/data')])
         record('configuration-safe-mode',D+['chmod','-R','go-w',str(C)])
-        ready=E/'parent-ready';parent_observer=start('parent-observer',D+['python3','/workspace/tools/observe_display_hid_parent.py','--ready','/workspace/'+str(ready.relative_to(ROOT))])
+        ready=E/'parent-ready';parent_observer=start('parent-observer',D+['python3','/workspace/tools/observe_display_hid_parent.py','--ready','/workspace/'+str(ready.relative_to(ROOT))]+(['--loader'] if options.loader else []))
         wait_text(ready,'watching',10)
         reserve_original(E)
         record('status-before-original',['python3',str(ROOT/'tools/status.py')])
@@ -109,7 +112,12 @@ def main():
             parent_observer.wait(timeout=45)
             save('parent-observer-exit',dict(exit_code=parent_observer.returncode))
             return
-        registered=True;record('register-parent',G+['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'register-parent',client,m['parent_service']])
+        registrar=G+ ['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'register-parent',client,m['parent_service']]
+        if options.loader:
+            registrar_ready=E/'registrar-ready'
+            start('registrar-observer',D+['python3','/workspace/tools/observe_display_hid_loader.py','--output',str(A/('loader-r4-attempt'+str(options.attempt)+'-registrar.strace')),'--ready','/workspace/'+str(registrar_ready.relative_to(ROOT))])
+            wait_text(registrar_ready,'watching',10)
+        registered=True;record('register-parent',registrar)
         end=time.monotonic()+240;bb=None
         while time.monotonic()<end:
             rows=census('census-'+str(time.monotonic_ns()))

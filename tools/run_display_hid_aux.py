@@ -133,10 +133,10 @@ def mount_alias(expected, replace_receipt=None):
         assert sha(image)==expected
     print(json.dumps(dict(alias=result,views=views)))
 
-def verify_idle():
+def verify_idle(evidence=None):
     global E
     old=ROOT/'.cache/evidence/display-backboardd-hid-parent-20261029-r2'
-    E=ROOT/'.cache/evidence/display-backboardd-hid-alias-20261029-r3'
+    E=evidence or ROOT/'.cache/evidence/display-backboardd-hid-alias-20261029-r3'
     prior=json.loads((old/'provider-final-verification.json').read_text())
     actual=compare_installed(prior['installed'],record('final-installed-hashes',D+['sha256sum',*prior['installed']]))
     save('provider-final-verification',dict(passed=True,installed=actual,snapshot_sha256=sha(PROVIDER/'snapshot.json')))
@@ -155,7 +155,7 @@ def verify_idle():
     before_power=json.loads((old/'power-process.json').read_text())['stdout'].splitlines()[0]
     assert power_process.splitlines()[0].rsplit(')',1)[1].split()[19]==before_power.rsplit(')',1)[1].split()[19]
     assert 'ActiveState=active' in power_state
-    record('owned-logs-archive',D+['tar','-cf',str(A/'alias-r3-final-logs.tar'),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'])
+    record('owned-logs-archive',D+['tar','-cf',str(A/(E.name+'-final-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'])
     record('power-inhibitor',['systemd-inhibit','--list','--no-pager'])
     frozen_inputs=[B/'display-host-bridge-installable-v3',B/'display-hid-touch-property-host-handoff-20261024-sol-r1',B/'native-iokit-power-v68-provider-r1']
     save('input-power-frozen',[frozen(p) for p in frozen_inputs])
@@ -169,5 +169,5 @@ def verify_idle():
     save('owner-verification',dict(server_and_host_birth_namespace_unchanged=True,no_tracers=True,original_launches=len(list(E.glob("attempt*/original-reserved.json"))),acceptance=[False]*4))
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['setup','verify','alias']);parser.add_argument('--original-sha');parser.add_argument('--replace-owned-receipt',type=Path);args=parser.parse_args()
-    setup() if args.action=='setup' else mount_alias(args.original_sha,args.replace_owned_receipt) if args.action=='alias' else verify_idle()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['setup','verify','alias']);parser.add_argument('--original-sha');parser.add_argument('--evidence',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);args=parser.parse_args()
+    setup() if args.action=='setup' else mount_alias(args.original_sha,args.replace_owned_receipt) if args.action=='alias' else verify_idle(args.evidence)

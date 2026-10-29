@@ -1,5 +1,36 @@
 # Coordination, 2026-10-29
 
+## HID paired loader reads and registrar alarm boundary
+
+HID r4 retains74564 completed pread entry/return pairs across two original
+attempts, with descriptor path/inode, backing-file hashes, offsets, returned
+bytes and timing. The parent continues through original runtime images, without
+a measured load error or main-entry breakpoint hit. Per-read debugger, hashing
+and stack work contribute overhead; the recorded intervals are not disk latency
+or proof of a deadlock. See the
+[report](../.cache/evidence/display-backboardd-hid-loader-20261029-r4/report.md)
+and [artifacts](../.cache/evidence/display-backboardd-hid-loader-20261029-r4/artifacts.json).
+
+The directly authenticated registrar sends request38's RPC envelope to its
+owned server socket, then waits in recvmsg for119.901653 seconds. SIGALRM
+interrupts that wait; the handler resets the signal and kills its process group.
+The outer command's exit1 is not an Apple library return, service reply or errno1.
+The underlying pointed-to Mach message and Apple consuming caller remain
+unmeasured. Static protocol-source naming is not complete installed-source proof.
+
+Six returned files,108 evidence hashes and six large artifacts verify. Both
+pre-attach qualifications pass14 checks; the earlier attach-readiness failure
+and trace-coverage correction remain recorded. Full discovery times out at
+600.109935 seconds without a final count or completion, so no full-suite pass
+is claimed. Independent ten-provider/server/host/power/input verification and
+cleanup pass; no original mappings or tracers remain. Backboardd startup and
+pointer consumption remain unproved. The next capture must reduce parent
+tracing overhead and join request38's actual message and caller.
+
+This result queues after the active Opus batch and the newly committed auxiliary
+and kernel checkpoints. The confirmed75/63/12 and four false acceptance checks
+remain unchanged pending reconciliation.
+
 ## Auxiliary outer return and kernel child identity committed
 
 Auxiliary `85ed83f` commits the outer URL/path/file-existence joins below;

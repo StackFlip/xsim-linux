@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim has no captured main-entry hit before its parent-registration helper exits 1 after 121 seconds while the parent is still in host dyld.
-Evidence: .cache/evidence/display-backboardd-hid-alias-20261029-r3/
-Next: Measure the original parent's loader file reads and the registration helper's consuming failure on the retained relative runtime alias.
+Blocker: Original launchd_sim continues reading libswiftCore in host dyld while its registrar is killed by SIGALRM after waiting 119.9 seconds for a server reply.
+Evidence: .cache/evidence/display-backboardd-hid-loader-20261029-r4/
+Next: Capture the registrar's pending Mach-message payload and consuming call, then measure the parent's continuation to main with less loader tracing overhead.
 
 ## Auxiliary HID owner, 2026-10-29
 
@@ -196,5 +196,69 @@ The relative alias remains solely in this owner's container. Old round 2 evidenc
 hashes match, and all logs/archives remain. No original backboardd startup, Qt
 pointer event, production receiver or HID consumer is proved. All four acceptance
 checks remain false. Commit pending for the coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Loader and registrar capture, 2026-10-29 round 4
+
+Evidence: `.cache/evidence/display-backboardd-hid-loader-20261029-r4/`.
+Two original attempts retain the relative alias, existing prefix, provider
+8249ce4f, server2545, host launchd2560 and power bridge. Each load follows a
+passing disk floor. No provider installation or Apple byte change occurs.
+R3's 170 manifested evidence files still match, including the absolute-alias
+abort and relative-alias contrast. R3 pre-attach counts 10/10/11/12 remain
+separate from its coordinator's normal staged 12-test hook result.
+
+Both r4 pre-attach qualifications pass 14 tests without skips. The second adds
+an actual direct strace attachment after a synthetic readiness handshake,
+passes SIGRTMIN+1 and SIGTRAP, observes pread bytes and then SIGSEGV. An earlier
+offline attachment test raced the fixture's ptrace authorization and failed;
+no original attachment used that failing version. Exact qualified hashes and
+read-only source copies are in `qualified-source.json` and qualification2.
+
+Parent5213 records 31,807 paired preads; parent5497 records 42,757 pairs and one
+entry interrupted during controller cleanup. Every completed pair retains the
+same descriptor device/inode/path/hash before and after, requested count,
+explicit offset, actual returned count, byte prefix and SHA-256 of returned
+bytes. FD0 is reused across dyld_sim, libSystem.B, libobjc.A and libswiftCore.
+Mapped inode/device matches exist for the latter three; dyld_sim's first read
+precedes its mapping and is not called mapped proof. The backing-file hash and 16 mapped
+header bytes of launchd_sim remain the separate parent observer proof.
+The incomplete unwinder does not establish a complete loader caller chain.
+
+Offsets advance through libswiftCore, with median resume-to-return durations
+0.563 ms and 0.405 ms in the two instrumented runs. These are debugger stop
+lifetimes, include tracing overhead and are not unobserved storage latency.
+Main's hardware breakpoint never hits. No loader failure is established.
+Cleanup SIGINT and the unmatched final entry are controller interruptions.
+
+Attempt1 traces the darling client, which does not inherit the server-spawned
+registrar. Its limitation is preserved. Attempt2 authenticates registrar5512,
+birth3641990, namespace pid:[4026534301], frozen helper SHA acc4be9299ae4b758697c82ac9389e525f139bc0e92421e68456f67e6694f920,
+and attaches directly. A 56-byte request38 to its private server socket is
+followed by recvmsg lasting119.901653 seconds. Kernel SIGALRM interrupts it
+with ERESTARTSYS. The handler later resets SIGALRM to default, calls
+kill(0,SIGALRM), and the registrar dies from SIGALRM. The outer command exits1
+in124.238841 seconds. There is no received service reply, original library
+return, errno1 or service error to infer. Request38's message payload and
+Apple consuming caller remain unmeasured. The checked source's alarm(120) is
+consistent with the measured signal, but its source alone is not runtime proof.
+
+Independent final verification passes all ten installed hashes, retained
+server/host birth and namespace, no tracers or original mappings, active power
+birth/unit/socket/inhibitor, frozen input and power source checks, and absence
+of private frame/input sockets. Both controllers terminate Qt/Xvfb. Their three host-job removal commands
+return 1 with No such file or directory; final process inventories contain none
+of the three host-service binaries. Zombies remain recorded, so clean original shutdown is
+not claimed. Backboardd startup, production pointer delivery and original HID
+consumption remain unmeasured; all four acceptance checks remain false.
+
+Full unittest discovery ran for 600.109935 seconds before its controller timeout.
+It reported no failure before stopping; full-suite completion remains unverified.
+The current focused qualification passes 14/14.
+
+No staging or commit. Return to the coordinator for the pending Mach-message
+consumer and parent-main continuation; saved provider routing and stops hold.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
