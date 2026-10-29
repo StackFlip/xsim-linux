@@ -30,17 +30,15 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes committed kernel `f24bb3d`,
-display `5b55edc` and auxiliary `27cbbf2` on 2026-10-29, from metrics checkpoint
-`0a3b714`. Kernel r9 measures the per-user demand children's pre-exec exit3
-branch; its backing account lookup remains held without a distinct count.
-Auxiliary r7 measures the system-container path/copy/URL initializer return;
-display r6 measures synchronous bootstrap and false registration with Cocoa4097 held.
-No original process advancement or clear follows from this kernel checkpoint.
-Committed display `ce6e239` is queued next; live kernel r10, display r8 and auxiliary r8
-stay excluded; packed-layout contract
-`30ae81a` remains offline/uninstalled. Counts stay75 new,63 cleared,12 remaining;
-October29 adds one and clears one across18 daily rows. GUI acceptance stays0/4.
-See [the r9 decision](#kernel-demand-child-r9-2026-10-29) for distinctness and limits.
+display `ce6e239` and auxiliary `27cbbf2` on 2026-10-29, from metrics checkpoint
+`093685a`. Kernel r9 measures demand-child pre-exec exit3; the backing account
+lookup remains held. Auxiliary r7 measures system-container path/copy/URL return.
+Display r7 measures the asynchronous worker returning with incomplete seeding;
+the lower enumeration cause and causal mapdb endpoint join remain unmeasured.
+Live kernel r10, display r8 and auxiliary r8 stay excluded; contract `30ae81a`
+remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across
+18 daily rows. October 29 adds one and clears one; GUI acceptance stays 0/4.
+See [the display r7 decision](#display-async-seeding-mapdb-r7-2026-10-29).
 
 ## 2026-10-12 (cleared 0, new 1)
 New: host endpoint registration into live launchd_sim (11ee568)
@@ -1380,6 +1378,57 @@ as6a66dd6. Kernel r6 is integrated below. The auxiliary measured trigger is a qu
 request, complete response and actual external return in one lifetime within
 unchanged bounds, preserving these caller witnesses. Stops return to coordinator
 under CLAUDE.md with the saved GLM restriction through2026-11-02T10:00Z.
+
+### Display async seeding mapdb r7, 2026-10-29
+
+Offline reconciliation from metrics `093685a` integrates committed display
+`ce6e239` only. Kernel `f24bb3d` and auxiliary `27cbbf2` remain pinned. Live
+kernel r10/display r8/auxiliary r8 and uninstalled contract `30ae81a` are excluded.
+The entry HTML SHA-256 is
+`58c4c2e98915fa670bd32e12f9bf34b6e7d75426658fef7f25cc85ed1bb5db84`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Committed ce6e239 authenticates original lsd11015/birth3055168 dispatch at CoreServices+0xb7a46 with queue140362046795136, block140737486256800, invoke134392331008800, builder140362046797968 and flags0900. Output01 at dispatch is preparation. Copied block134391450853088 executes at+0xb7b20 on worker11194/birth3097628, distinct from main11015/birth3055168, retaining invoke/builder/flags. Enumeration entry0x50f37 with nil argument/flags9 returns Boolean0 at0x510ac to consumer0xb7bb3 with matching entry/return caller, block and builder. syncWrite0xb7c58 retains synchronous context140360973053696 and completion00; callback0xb7d2b has nil error and the same context/builder. Tailcall0xb7d47 executes setSeedingComplete:NO; syncWrite returns0xb7c5d, group leave0xb7cb1 and complete worker return0xb7cce match the original caller. The worker finishes with incomplete seeding. Lower enumeration cause and causal mapdb endpoint join remain unmeasured. Registration Boolean0/Cocoa4097/INVALID proxy repeats; pid124 log text is not Linux/audit endpoint authentication. Helper exit1 is separate.
+
+No distinct new blocker or clear without a joined producer. Hold the lower enumeration failure against the counted80ebb11 FULLPATH options rejection, earlier held Cocoa256/POSIX45 directory enumeration, registration-43/Cocoa260/POSIX2, SpringBoard r41 context-lock/mapdb reply and r48/r49/r51 carrier readiness/merge/service launch without its selected consuming receive. No identity equality, distinct lower cause or endpoint authentication follows from matching log errors. Preserve6370606 consumption, zero FSID/retained-13, FILEID/PARENTID and both bv1p receiving scopes. Balance75/63/12,18 daily rows,October29 one new/one clear,GUI0/4 unchanged.
+
+The prior r6 statement that asynchronous completion was unmeasured is historical.
+R7 measures the worker's complete return with incomplete seeding. Nil callback
+error and the earlier output01 do not establish successful enumeration or seeding.
+The false enumeration operation is joined across dispatch/copy/worker/consumer;
+its internal producer and the client mapping failure are not causally joined.
+Pid124 in the error text cannot be equated with Linux lsd11015 or an audit identity.
+
+Eight returned allowed/report hashes verify, seven source/note hashes against git ce6e239 and the report against its raw receipt;593 frozen source files verify.111 frozen pre-attach checks and14 affected checks pass separately from preserved115 coordinator staged checks and predecessor115 private-index checks; no new hook/full-suite run. Fixture preparation, two entry-auth refusals and missing-cache qualification refusal precede one original launch. Controller failure null, broader qualification false, observer cleanup errors empty, backend128MiB capped. Five staging reversals pass; managed service-removal errors remain recorded separately. Automatic and independent restoration pass accepted11396/birth3103661, server11404/birth3103673, ten providers/687 assets and bridge2975466/birth2197502.
+
+The run receipt records exit0 and 936.5876443249981 seconds. The raw operation
+log SHA-256 is `9d8b690bd46e9e5f222ffe6246dba66d8d96815ef3e15a8d342a317435ac6df1`;
+all fourteen join assertions verify against retained raw state. Original
+CoreServices SHA-256 is `f5c71c6e76b7564fac5342fb7be146862975ee07694aac8bd2c32f0f3e5207be`;
+provider snapshot is `202ba9754324eb33ec12ad76b59a994734e4a03e500c5e856c48ff92f5cd9806`.
+No Apple/provider changes or installed repair follow. The frozen source and
+qualification receipts, rather than live display r8, define this scope.
+
+Evidence: `.cache/evidence/display-async-seeding-mapdb-20261029-r7/`
+(`report.md`, `returned-hashes.json`, `database-operation-join.json`,
+`allattempts.json`, `source-manifest.json`, `qualification.json`,
+`predecessor-pins.json`, `predecessor-qualification-verified.json`,
+`run2-command.json`, `run2-host.json`, `lsd-authentication.json`,
+`installed-lineage.json`, `lifecycle-summary.json`, `registration-log.stdout`,
+`observer-cleanup.json`, `managed-cleanup.json`, `restoration.json`,
+`final-verification.json`, `independent-restoration.json`,
+`independent-final-verification.json`). Linked original2 receipts preserve
+command/environment, original image authentication, capped backend log and
+restoration checks. The report is untracked evidence pinned by returned-hashes;
+seven source/note paths are verified directly against git `ce6e239`.
+
+All 100 nodes and their inferred/stale markers and prior history remain.
+Source hashes are refreshed after the ledger/index edits. Offline validation
+covers raw and committed joins, links/anchors, dates/arithmetic/chart equality,
+JavaScript, rooted DAG and all 100 hovercards; it makes no browser/layout claim.
+The final HTML digest belongs only in the research report/coordinator commit.
+Saved stops and the GLM restriction through 2026-11-02T10:00Z remain binding.
+Next authenticate the lower enumeration operation producing Boolean0 and join its producer/consumer to the actual mapdb endpoint before reconsidering held identities or counts.
 
 ### Display false branch database r6, 2026-10-29
 

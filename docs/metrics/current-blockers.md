@@ -1,7 +1,8 @@
 # Current blocker index
 
-This index includes committed kernel `f24bb3d`, display `5b55edc` and auxiliary
-`27cbbf2`, from metrics checkpoint `0a3b714` on 2026-10-29. Committed display `ce6e239` is queued next; live kernel r10, display r8 and auxiliary r8 are excluded.
+This index includes committed kernel `f24bb3d`, display `ce6e239` and auxiliary
+`27cbbf2`, from metrics checkpoint `093685a` on 2026-10-29. Live kernel r10,
+display r8 and auxiliary r8 are excluded.
 Read [PORTING](../PORTING.md) for ownership and the
 [four acceptance checks](../PORTING.md#acceptance-evidence-still-needed).
 All four GUI acceptance checks remain false. The confirmed ledger balance is
@@ -13,8 +14,8 @@ Older daily balances remain unchanged.
 
 Current work follows zero FSID/null VolumeID on bootstrap, the host launchd
 demand child and subsequent message-sized receive route on kernel,
-the next consumer of the constructed system-container URL before userContainerURL on auxiliary, and the asynchronous seeding/mapdb operation after synchronous database bootstrap
-returns on display. Packed-layout research is offline preparation, with no installed repair.
+the next consumer of the constructed system-container URL before userContainerURL on auxiliary, and the lower bundle-enumeration operation after its asynchronous worker returns
+with incomplete seeding on display. Packed-layout research is offline preparation, with no installed repair.
 These are separate measurement scopes, not four new bugs. The FILEID/PARENTID
 original receiving scope and two later bv1p preparation failures remain visible
 below; no later primary-path success is used to clear them.
@@ -32,13 +33,12 @@ return/refused clean detach; actual return/checked detach. Three independent
 restorations, both restart equalities and separate account/exposure comparisons
 pass; auxiliary ends stopped137. No full mutable-prefix or complete R5 DATA-tree
 equality is claimed. [Evidence and limits](blocker-ledger.md#auxiliary-system-container-path-r7-2026-10-29).
-Display `5b55edc` verifies the593-file source2 generation and eight returned
-hashes against the committed tree. Its111 pre-attach,14 affected and115 child
-private-index hook checks are distinct from the coordinator's115 normal staged
-checks. Preparation refusals precede one original launch. Failure null and
-broader qualification false remain separate; backend retention is capped.
-Automatic and independent accepted10391/server10399 restoration pass with ten
-providers,687 assets and bridge2975466 live. [Evidence and limits](blocker-ledger.md#display-false-branch-database-r6-2026-10-29).
+Display `ce6e239` verifies eight allowed/report hashes and 593 frozen source
+files. Its 111 pre-attach and 14 affected checks are separate from preserved
+115 coordinator staged checks. Preparation refusals precede one original launch.
+Controller failure is null; broader qualification is false; backend log is capped.
+Automatic and independent accepted11396/server11404 restoration passes ten
+providers, 687 assets and bridge2975466. [Evidence and limits](blocker-ledger.md#display-async-seeding-mapdb-r7-2026-10-29).
 
 No current green full suite follows. The completed immutable `44acdea` scope
 retains 1160 tests, four failures and zero errors/skips. Later targeted passes do
@@ -55,7 +55,7 @@ Saved provider stops and the GLM small-task restriction until 2026-11-02T10:00Z 
 | Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
 | Original lsd's primary runtime mount has zero FSID, so VolumeID is null and FSNode returns a missing-value error. | Bootstrap `84570a8` retains the selected-URL zero-FSID result. Committed `f24bb3d` authenticates ten UID 1000 demand children exiting 3 on the failed account-lookup branch before intended exec. The actual getpwuid return/backing lookup, consuming receive and lsd advancement remain unmeasured. The lower cause stays held, with no new count, clear or original Apple advance. Next measure the actual account lookup before a compatible repair. [Evidence, distinctness rationale and limits](blocker-ledger.md#kernel-demand-child-r9-2026-10-29). Count this obstacle once across owners. |
 | Auxiliary lsd constructs a system-container URL, then remains receive-only before userContainerURL. | `27cbbf2` measures original lsd127/birth2988271 calling _container_system_path_for_identifier at0xc0f99/return0xc0f9e for com.apple.lsd, with a nonnull167-byte path. Copy0xc0fbd/0xc0fc2 returns167 and initializer0xc0feb/0xc0ff1 returns nonnull140236402254128 with matching births/stack. The outer bracket contains34 transport returns; the path-bearing reply preserves all4284 declared bytes/full16384-byte buffer, with no service-status decode. Final210 entries/209 returns retain one main-thread receive-only operation. Next URL consumer, userContainerURL entry/complete operation/external return, volume result and backend cause remain unmeasured. No distinct new obstacle or clear. [Evidence and limits](blocker-ledger.md#auxiliary-system-container-path-r7-2026-10-29). |
-| Display lsd directory enumeration still hits the installed packed-invalid rejection; original registration returns false after mapdb retries. | `80ebb11` retains the counted FULLPATH rejection. Committed `5b55edc` measures userContainerURL's lower container/path and exact object release, the same database context through setup/lookup/bootstrap, thread-context creation and builder callback. createAndSeedLocalDatabase: changes output00 to01; synchronous bootstrap returns void. Static01 precedes asynchronous dispatch; async completion is unmeasured. Original registerApplication: returns Boolean0 after Cocoa4097 mapdb retries; later nonnull proxy is INVALID. Helper exit1 is separate. Mapping failure remains held against existing mapdb/registration scopes without a joined producer or distinct count;4097 alone diagnoses no backend. No new obstacle or clear. Next joins the asynchronous seeding/mapdb operation to that client failure. [Evidence and counting rationale](blocker-ledger.md#display-false-branch-database-r6-2026-10-29). `6370606` consumption, prior errors/receiving and offline uninstalled contract `30ae81a` remain preserved. |
+| Display lsd bundle enumeration returns false; its asynchronous worker returns with incomplete seeding. | `ce6e239` authenticates dispatch/copy identity and worker11194/birth3097628 distinct from main. Enumeration0x50f37/0x510ac returns Boolean0 to consumer0xb7bb3. syncWrite retains context/builder, nil callback error and setSeedingComplete:NO, then group leave and worker return. Output01 at dispatch is preparation. Lower enumeration cause and causal mapdb endpoint join remain unmeasured; pid124 log text authenticates no Linux/audit endpoint. Registration false/Cocoa4097/INVALID proxy repeats. Compare existing enumeration/directory/mapdb holds without a joined producer: no new obstacle or clear. Counted `80ebb11` FULLPATH rejection, `6370606` consumption and all receiving scopes remain. Next measure the lower enumeration producer and endpoint join. [Full rationale and limits](blocker-ledger.md#display-async-seeding-mapdb-r7-2026-10-29). |
 | Historical resource-identifier FILEID/PARENTID receiving is still unverified. | `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md` (`53d26ff`) measures the exact common0x06000000 rejection and resource false/null. `.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md` (`6f13efe`) implements and tests corrected packing, but the original request's corrected response and external resource return remain unmeasured. Preserve this newly counted October 28 obstacle; the distinct October 26 volume-URL clear and later VolumeID observations do not clear it. Add exact original request/response/consumer evidence to a justified receiving window. |
 | Primary runtime MountInfoPrepare passes; two later bv1p-path preparations still fail. | `.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md` (`a5513df`) measures raw/public0, the conservative 140-byte record and primary preparation true. Two later requests name bv1p, return -1 and leave preparation false. They remain unresolved receiving scopes with no proved distinct lower cause, so they add no duplicate blocker. Auxiliary's selected host-runtime path exposure is preparation; its own volume receiving still lacks an original consumer result. |
 
