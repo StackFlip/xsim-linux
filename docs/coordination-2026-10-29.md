@@ -1,5 +1,13 @@
 # Coordination, 2026-10-29
 
+## Retained full-suite classification and next contract check, 2026-10-29
+
+Display `9ebeb0b` preserves a completed red discovery run:1684 tests,44 failure entries (including subtests),16 skips,exit1. The [read-only classification](../.cache/evidence/coordinator-display-r12-suite-classification-20261029/report.md) and [pinned evidence](../.cache/evidence/coordinator-display-r12-suite-classification-20261029/classification.json) compare an earlier completed1504/44/2 host run with the same44 names/assertion conditions and matching relevant test/fixture bytes. No directly demonstrated r12-caused regression follows; complete executed-input/environment equivalence and exclusion of an additional contribution remain unproved. This does not establish a green suite or authorize assertion relaxation.
+
+The older1160/4 baseline uses `44acdea` plus two explicit overrides and `XSIM_OBSERVER_TEST_CONTAINER=xsim-bootstrap`; it is a different population/route. Subtracting4 from44 proves no regression count. Failure groups are27 SIGSEGV status mismatches,3 map_files-path assertions,4 getter arming counts,1 env-command execution,1 fanotify PID,1 stopped-container dependency,2 SIGALRM status mismatches,4 SIGTRAP status mismatches and1 SIGILL status mismatch. These recorded patterns are not yet causal explanations.
+
+The next bounded read-only check compares one retained CADisplay command/identity output with observer_fixture.py route construction and the -11-versus139 assertion, including actual PID/parent identity; it runs no test/probe or assertion change. The four live owner streams remain separate from this fixture audit. Metrics `d948f92` and the queued aux/display reconciliation retain75/63/12 andGUI0/4.
+
 ## Display r12 constructor and service insertion checkpoint, 2026-10-29
 
 Metrics `d948f92` integrate `[cca1509,3cc307a]`, retaining75/63/12 andGUI0/4,3228 result pins/185historical pins/101nodes. Auxiliary `c2e754a` is committed and auxiliaryr16 is dispatched; kernelr19/HIDr12 are independent dispatched scopes. This display result and auxiliaryr15 remain queued for the next reconciliation. The separate read-only classifier is auditing retained full-suite44 failures without rerunning discovery or assuming baseline merely from file ownership.
