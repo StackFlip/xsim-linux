@@ -30,8 +30,12 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes committed kernel `2bc9eaf`,
-display `ce6e239` and auxiliary `9447687` on 2026-10-29, from metrics checkpoint
-`ee16edf`. Kernel r11 stages the authenticated configured xsim UID/GID 1000 guest
+display `ce6e239`, auxiliary `9447687` and HID auxiliary `c5c5340` on 2026-10-29,
+from metrics checkpoint `b769ddb`. HID r1 creates the private `xsim-display-aux`
+domain; three original launchd_sim executions stop before backboardd startup,
+with the frozen registrar's original host endpoint lookup returning -308 and
+registration 1102; no exit cause, live mapped parent, backboardd startup or Qt
+pointer is measured. Kernel r11 stages the authenticated configured xsim UID/GID 1000 guest
 account in fir5p and measures original host launchd's demand child receiving a
 matching nonnull getpwuid(1000) record in all three attempts, then entering
 posix_spawn; completed exec, check-in and the pending helper lookup's consuming
@@ -40,13 +44,13 @@ capture. Auxiliary r8 measures original lsd consuming the constructed URL,
 appending a component and creating that directory with Boolean 1; the corrected
 outer caller and userContainerURL remain unmeasured. Display r7 measures the
 asynchronous worker returning with incomplete seeding; the lower enumeration
-cause and causal mapdb endpoint join remain unmeasured. Committed HID auxiliary
-`c5c5340` is queued for a separate refresh; committed auxiliary r9 `433b7b8`,
-display r8 `b46688c` and HID r2 `c0fb0c7` are queued separately. Live kernel
-r12, auxiliary r10, display r9 and HID r3 stay excluded.
+cause and causal mapdb endpoint join remain unmeasured. Committed auxiliary r9 `433b7b8`, display r8 `b46688c`, HID r2 `c0fb0c7`,
+kernel r12 `47c0d0c` and HID r3 `b0cc0ab` are queued for reconciliation
+in that order. Live kernel r13, auxiliary r10, display r9 and HID r4 stay excluded.
 Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across
 18 daily rows. October 29 adds one and clears one; GUI acceptance stays 0/4.
-See [the kernel r11 decision](#kernel-account-provisioning-r11-2026-10-29),
+See [the HID r1 decision](#hid-auxiliary-parent-startup-r1-2026-10-29),
+[the kernel r11 decision](#kernel-account-provisioning-r11-2026-10-29),
 [the auxiliary r8 decision](#auxiliary-url-consumer-r8-2026-10-29) and
 [the kernel r10 decision](#kernel-account-lookup-r10-2026-10-29).
 
@@ -2901,3 +2905,113 @@ the queued lookup's consuming request/reply/return. The next metrics refresh
 takes HID auxiliary r1 (`c5c5340`), then auxiliary r9 and display r8 in commit
 order. Saved provider stops and the GLM small-task restriction until
 2026-11-02T10:00Z persist.
+
+## HID auxiliary parent startup r1, 2026-10-29
+
+Offline reconciliation from metrics `b769ddb` integrates committed HID auxiliary
+`c5c5340` only. Kernel `2bc9eaf`, display `ce6e239` and auxiliary `9447687`
+remain the other integrated scopes. Committed auxiliary r9 `433b7b8`, display r8
+`b46688c`, HID r2 `c0fb0c7`, kernel r12 `47c0d0c` and HID r3 `b0cc0ab`
+are queued for reconciliation in that order;
+`c0fb0c7` is committed and its newer report is not read into this scope. Live
+kernel r13, auxiliary r10, display r9 and HID r4 are excluded. The entry HTML
+SHA-256 is `4ba6b1d03d36cded068194d2c6427611c5f0e6e9f61a8e2e0265846f2ade4e47`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/display-backboardd-hid-20261029-r1/{report.md,artifacts.json,provider-final-verification.json,snapshots.json,qualification-r6.json,retained-identities.json,retained-original-images.json,measured-original-execs.json}`
+and the root and `attempt{2,3,4,5}/` receipts. Source, ownership and the progress
+note are pinned to git `c5c5340`, not the live HID r4 tree.
+
+Owner setup. R1 creates the fourth owner, `xsim-display-aux`, with private
+`display-hid-aux-r1-prefix`, `display-hid-aux-r1-overlay`,
+`display-hid-aux-r1-server` and power unit
+`xsim-display-hid-aux-r1-power.service` under `/mnt/DATA/xsim-linux-cache`. It
+installs from the existing coherent frozen snapshot
+8249ce4f5a3f36af1fabf53d6089df72e56df580ab1fc1c2863ab9d5d5300da0 with paired
+server f6a7f7d9a220e52e5dadd3044ddb7700d9039adffd0c7ebc13c5a3b07096de02; no
+mutable build is an installation source. Setup's missing-Python and
+non-executable installed-server failures are preserved; mode corrections change
+no bytes. Protected `xsim-display`, its prefix/server, bridge2975466 and sockets
+receive no commands.
+
+Measured result. The root controller (18.33 seconds) and `attempt2/` (17.41
+seconds) stop at `launchctl load` before any Apple execution: "Dubious
+permissions" refuses the generated parent plist, first for host ownership, then
+for group write. These are our authored staging, not original-process results.
+`attempt3/`, `attempt4/` and `attempt5/` each record native exec expansion of the
+original trampoline (twice) and launchd_sim with return0: nine
+`measured-original-execs.json` lines for Darling PIDs 112/115, 157/161 and
+197/201. In each, the frozen registrar (`bootstrap-host-rendezvous-numeric-v53-v2`,
+c8330269) obtains the real managed-host bootstrap, IOSurface.Remote,
+SimFramebufferServer and IndigoHIDRegistrationPort rights, verifies Darwin
+EUID1000 by proc bytes and audit, then the original liblaunch_sim client returns
+-308 from original_find_before and 1102 from original_register for
+`com.apple.CoreSimulator.host.bootstrap_port`. Register-parent exits1 after
+5.992, 6.357 and 5.949 seconds; the controllers return after 24.06, 24.80 and
+25.21 seconds. The parent is gone before the post-failure census. Device-data
+UID1000 staging in attempts4/5 does not change the result. These are exact
+registration results, not a diagnosed parent exit.
+
+Limits. No parent exit cause, live mapped parent authentication, backboardd
+startup, Qt XTEST pointer down/up, receiver identity or HID callback/consumer
+join is measured in this scope. The final parent watcher never matches a
+lifetime and never attaches GDB; its argv-name predicate is an observer
+limitation, not a cause. Disk hashes in `retained-original-images.json`
+(backboardd f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f,
+launchd_sim 8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3,
+trampoline 793d78bfdb8897256fc6161227af4d1de2e194a431082fa96d7eba0192b7e5c3) are
+not mapped-image proof. The DMG digest
+e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29 is inherited,
+not freshly measured. Retained mldr zombies 2969/3169/3358 carry raw status134
+in `retained-identities.json`; r1 joins none of them to launchd_sim's exit
+operation, so no exit cause is claimed here.
+
+Retained state. Private server2545 and host launchd2560 stay live, with every
+per-thread TracerPid0; the power unit stays active with its own socket and
+inhibitor. Qt/Xvfb are terminated, the three host jobs removed and the private
+frame/input sockets unlinked. Four zombies remain (initial failed Darling child
+2488 and the three mldr children above); the late passive watcher is stopped
+explicitly. This is not clean-original-shutdown proof. All four GUI acceptance
+flags remain false.
+
+Verification. Nine owned files in `artifacts.json` hash-match git `c5c5340`; the
+report (95ca92dc5072bd910781d06c5c55b8cd7947983550c47ea2ac957e77c73a04cf) and
+`final-logs.tar` (8a8dc411cf727e4d091555ad146cccc728ba99f129d745dd8c04407d41463747)
+still match. The two server logs in `artifacts.json` are live and have grown;
+their recorded hashes are point-in-time values and are not required to match
+current bytes. `snapshots.json` lists seven read-only handoffs (coherent
+8249ce4f, installable bridge v3 db26af07, padding addon v2 300c98f1, CA identity
+v2 f006273a, touch-property b50f3f30, rendezvous v53-v2 c8330269, power v68
+8f2a2150); each manifest hash and every payload hash verify with no write bit.
+All ten installed hashes in `retained-provider-hashes.json` equal
+`provider-final-verification.json` and the coherent snapshot's payloads.
+Qualification r6 passes seven checks (0 failures/errors/skips, 3.446 seconds)
+and is the only one whose observer, dependency and test inputs all match
+`c5c5340`; it starts before the final original run. The initial qualification
+refused at two checks because declared dependencies were not exercised; r2-r5
+cover earlier source generations. These seven pre-attach checks are distinct from
+the coordinator's four normal staged checks. No full suite or staged hook ran in
+the child.
+
+Count decision: zero new and zero cleared. The registrar outcome is the existing
+host endpoint registration and bootstrap setup class: host endpoint registration
+into live launchd_sim (new October 12, cleared October 13 at `af1d8a0`) and host
+lookup 1102 (cleared October 13 at `7acf687`), whose display host-initializer
+variant was counted October 28 and cleared October 29. Here the registration
+target is a parent that is already gone, on a newly created private composition,
+so no failing registration backend or lower producer is joined and no cleared
+class is reopened. The parent's exit is unexplained in r1: without a measured
+exit operation it names no distinct obstacle. Nothing reaches original
+backboardd, so this is not a new HID delivery bug. Configuration refusals,
+the watcher predicate and setup repairs count nothing. Preserve zero FSID,
+retained -13, FILEID/PARENTID, both bv1p receiving holds, the kernel r10
+eleven-versus-ten correction and the r11 timeout130 correction. Counts remain
+75 new, 63 cleared, 12 remaining across 18 daily rows; October 29 has one new and
+one clear, GUI 0/4.
+
+Next for this owner: measure original launchd_sim's exit operation immediately
+after exec without an argv-name predicate, then resume Qt pointer down/up into
+authenticated original backboardd. The next metrics refreshes take auxiliary r9
+`433b7b8`, display r8 `b46688c`, HID r2 `c0fb0c7`, kernel r12 `47c0d0c`
+and HID r3 `b0cc0ab`. Saved provider stops and
+the GLM small-task restriction until 2026-11-02T10:00Z persist.
