@@ -1,5 +1,27 @@
 # Coordination, 2026-10-29
 
+## GLM usage preference before the morning peak
+
+The user reports the Z.ai reset at 18:00 UTC+8, which is 10:00 UTC and
+12:00 UTC+2 today. They prefer avoiding GLM during 08:00–12:00 UTC+2
+(06:00–10:00 UTC), unless necessary. This changes provider-use preferences;
+it does not pause Codex work or extend any former shutdown instruction.
+
+The current display GLM child receives steering to preserve its current result
+and finish existing owned cleanup before peak where feasible, rather than
+start another long capture. If already active cleanup necessarily crosses
+the boundary, finish the minimum safe preservation/restoration and report why.
+No new GLM dispatch is planned before the window ends, except necessary
+preservation. Codex keeps gpt-6.1-sol/high/priority, and provider/filter stops
+remain in force. No automatic restart or usage-window schedule is created.
+
+The screenshot is user-supplied usage context, not a fresh account query.
+It shows 44% of the five-hour limit and 87% of the weekly limit used.
+Exact attachment provenance, times and the delivered steering receipt are under
+`.cache/evidence/coordinator-glm-peak-preference-20261029-r1/`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Shared filesystem identity implementation is now justified
 
 Bootstrap's bounded stat-route result commits as 84570a8 after 102 selected
