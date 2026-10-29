@@ -164,6 +164,9 @@ def config(service, root=ROOT):
     if service == 'lsd' and os.environ.get("XSIM_DISPLAY_DIRECTORY_ERROR"):
         from tools.observe_display_directory_error import extend_config
         c = extend_config(c, image)
+    if service == "lsd" and os.environ.get("XSIM_DISPLAY_GETATTRLIST_BACKEND"):
+        from tools.observe_display_getattrlist_backend import extend_config
+        c = extend_config(c)
     c.update(max_events=128)
     return c
 

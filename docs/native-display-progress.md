@@ -1,7 +1,47 @@
 ## Status
-Blocker: Original lsd's enumeration of its var/db/lsd directory returns nil after _filtered_getattrlist returns minus one with errno45 and the error producer returns Cocoa-domain code256; the backend reason and later registration remain unmeasured.
-Evidence: .cache/evidence/display-directory-error-producer-20261029-r3/report.md
-Next: Join the observed path, attrlist and options to the actual getattrlist backend error producer, then capture the next registration request and result.
+Blocker: Original lsd's directory enumeration returns nil because the installed getattrlist adapter rejects packed invalid attributes with errno45 before copying output; app registration still has no measured return.
+Evidence: .cache/evidence/display-getattrlist-backend-20261029-r4/report.md
+Next: Measure the database-bootstrap request after systemContainerURL returns and the app-registration result, while the kernel owner qualifies the measured packed-attribute backend demand.
+
+## Executed getattrlist backend and next original request, 2026-10-29
+
+One qualified original run on unchanged202ba975/display-l10-prefix joins
+lsd8088/birth2568751's exact directory path,24-byte attributes, capacity1084
+and options41 to the installed adapter. Original isJazz0 skips the filter's
+fork-mask rewrite. The tailcall preserves the arguments, reaches public
+getattrlist, then xsim_sys_getattrlist and xsim_sys_getattrlistat with dirfd
+minus2. The actual attribute read copies24 identical bytes. The FULLPATH route
+rejects options0x29 against its supported mask0x25 because of bit0x8,
+FSOPT_PACK_INVAL_ATTRS. Adapter and raw public return are minus45 with TSD
+errno still2; the original caller receives minus one with errno45 from the
+same slot. All1084 output bytes remain unchanged. The private legacy route
+does not execute. Frozen installed mapped bytes, rather than current main or
+a candidate provider, authenticate each selected site. No backend repair.
+
+The original error producer again creates Cocoa-domain code256 for the same
+URL/POSIX45 failure, and the exact error reaches nil directory contents and
+the post-log site. After the nonnull autoreleasePoolPush result, the next
+actual request is systemContainerURL at CoreServices+0x1706a5; it returns
+nonnull at+0x1706ab. The object's contents and later database bootstrap remain
+unmeasured. The original client log records registration API entry but no
+return; its helper exit1 predates lsd's capture and is not a registration result.
+Commit6370606 and all earlier error/restoration evidence remain preserved.
+
+The frozen591-file generation passes109 selected checks before attach.
+The new primary-route fixture preserves ordinary signal, breakpoint trap and
+final fault. Prelaunch refusals and an incomplete export are retained; only
+original3 launches originals. No full discovery. Authenticated controller
+SIGTERM ends the narrow capture through existing cleanup, with failure null,
+observation_qualified false, five staging reversals and candidate ECHILD.
+The128MiB backend bound is unchanged. Automatic and independent restoration
+pass accepted supervisor8381/birth2598272, server8389/birth2598286, ten providers,
+687 assets and owner/Mach/input/bridge/quiet-census checks. Bridge2975466 remains
+live with its inhibitor. No shared gate, metric or acceptance change.
+
+Evidence: `.cache/evidence/display-getattrlist-backend-20261029-r4/report.md`.
+Commit pending coordinator. Saved provider stops and GLM small-task-only
+through2026-11-02T10:00Z remain in force.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Directory URL and original error producer, 2026-10-29
 

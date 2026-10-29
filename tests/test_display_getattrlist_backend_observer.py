@@ -1,0 +1,79 @@
+"""Qualify directory stage transitions and every added expression on host life."""
+import hashlib
+import json
+from pathlib import Path
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+from tools.observe_display_directory_error import extend_config as directory_config
+from tools.observe_display_getattrlist_backend import extend_config
+from tools.observe_display_container_error import render
+
+ORDER=['directory_request','directory_conversion','directory_converted','directory_lower',
+       'filter_branch','filter_tail','public_entry','adapter_entry','adapter_at','attribute_copy',
+       'option_filter','adapter_return','public_return','directory_lower_return','directory_producer','directory_error_create',
+       'directory_error_created','directory_produced','directory_result','error_domain','error_code',
+       'after_log','directory_next','directory_next_result','next_request','next_result']
+
+class DirectoryTests(unittest.TestCase):
+    def configuration(self):
+        c=dict(images={},stages=dict(directory_request=dict(capture={},static_add=[]),directory_result=dict(capture={}),after_log=dict(capture={})))
+        return extend_config(directory_config(c,lambda p:dict(image=p)))
+
+    def test_four_sites_on_measured_failure_route(self):
+        c=self.configuration();active={'directory_request','prefs_sync','prefs_create','prefs_lookup'}
+        for name in ORDER:
+            self.assertIn(name,active)
+            s=c['stages'][name];active.difference_update(s.get('remove',[]))
+            if s.get('once',True):active.discard(name)
+            active.update(s.get('static_add',[]));self.assertLessEqual(len(active),4,name)
+
+    def test_exact_expressions_with_signals_trap_and_fault(self):
+        c=self.configuration()
+        # Execute exact capture expressions. Runtime symbol slots are two real
+        # pointer cells placed at the observer's RIP-relative displacements.
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+            d=Path(tmp)
+            assembly=['.text','.global capture','capture:','push %rbp','mov %rsp,%rbp','sub $16384,%rsp']
+            for i,n in enumerate(ORDER):
+                assembly += ['lea data(%rip),%rdi','lea data(%rip),%rsi','lea data(%rip),%rdx','lea data(%rip),%rax','lea data(%rip),%rbx','lea data(%rip),%r9','lea data(%rip),%r12','mov $32,%ecx','mov $32,%r8d','mov $32,%r9d','.global s%d'%i,'s%d: nop'%i]
+                if n in ('directory_producer','directory_error_create','filter_branch'):
+                    displacement={'directory_producer':0x337d8-0x211ac,'directory_error_create':0x337c0-0x15077,'filter_branch':0x37cc8-0x261a0}[n]
+                    assembly+=['jmp skip%d'%i,'.org s%d+%d'%(i,displacement),'.quad slot','skip%d:'%i]
+            assembly+=['leave','ret','.global legacy_site','legacy_site: nop','.data','slot: .quad data','data: .zero 4096']
+            (d/'a.S').write_text('\n'.join(assembly)+'\n')
+            (d/'a.c').write_text(r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int n;void h(int s){n++;}extern void capture(void);
+int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);fclose(fopen(v[1],"w"));while(access(v[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");capture();printf("handled=%d\n",n);fflush(stdout);*(volatile int*)0=1;}
+''')
+            subprocess.run(['cc','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],check=True,capture_output=True)
+            syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'a')],text=True).splitlines() if len(l.split())==3}
+            c.update(image=str(d/'a'),sha256=hashlib.sha256((d/'a').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['directory_request'],release_path=str(d/'go'),images={})
+            for i,n in enumerate(ORDER):
+                c['stages'][n].pop('image',None);c['stages'][n]['vm']=syms['s%d'%i]
+            c['stages']['legacy_call'].pop('image',None)
+            c['stages']['legacy_call']['vm']=syms['legacy_site']
+            c['stages']['next_result']['finish']=False
+            c['stages']['next_result']['once']=False
+            c['stages']['directory_request']['capture']=dict(path='rdx',error_out='r9',birth='thread_birth()')
+            c['stages']['directory_result']['capture']=dict(value='rax',birth='thread_birth()')
+            (d/'gdb').write_text(render(c))
+            child=subprocess.Popen([str(d/'a'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            try:
+                end=time.monotonic()+5
+                while not (d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+                r=subprocess.run(['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'gdb')],capture_output=True,text=True,timeout=15)
+                row=json.loads(next(l.split(' ',1)[1] for l in r.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+                self.assertIsNone(row['error'],r.stdout+r.stderr)
+                self.assertEqual([e['kind'] for e in row['events'] if e['kind']!='fault_delivery'],ORDER)
+                self.assertEqual(row['outcome'],'fault');self.assertEqual(len(row['traps']),1)
+                out,_=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(out,'handled=2\n')
+            finally:
+                if child.poll() is None:child.kill()
+                child.communicate()
