@@ -30,14 +30,15 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes committed kernel `4a574b2`,
-display `5b55edc` and auxiliary `1f1ed47` on 2026-10-29, from metrics checkpoint
-`4be94b5`. Kernel r8 authenticates the public demand event and successful void
-callback's job-start route, without consuming the pending lookup. This is an
-observation checkpoint, with no original-process advancement, distinct new
-obstacle or numerical clear. Auxiliary r6 retains its executed libxpc scope.
-Display r6 measures synchronous bootstrap and false registration, without clearing
-the installed rejection; mapping distinctness stays held. Live kernel r9, display r7
-and auxiliary r7 stay excluded.
+display `5b55edc` and auxiliary `27cbbf2` on 2026-10-29, from metrics checkpoint
+`55bda1e`. Kernel r8 authenticates the public demand event and successful void
+callback's job-start route, without consuming the pending lookup. Auxiliary r7
+measures the system-container path, its copy and the URL initializer's nonnull
+return; the next URL consumer remains unmeasured. These component observations
+add no distinct obstacle or numerical clear. Display r6 measures synchronous
+bootstrap and false registration, without clearing the installed rejection;
+mapping distinctness stays held. Committed kernel `f24bb3d` is queued next;
+live kernel r10, display r7 and auxiliary r8 stay excluded.
 Packed-layout contract `30ae81a` is read-only preparation with no installed repair.
 The balance remains 75 new, 63 cleared and 12 remaining; it is not the number of
 index rows or tree nodes. October 29 still adds one and clears one. Historical
@@ -2451,3 +2452,50 @@ stays **Unverified** and queued. Both failed controller attempts are retained;
 the separate settled restoration passes. See
 `.cache/evidence/bootstrap-backboardd-unote-20261028-r1/report.json`.
 No count changes or original-operation passage follow from this replay.
+
+## Auxiliary system-container path r7, 2026-10-29
+
+Committed `27cbbf2` supersedes the current auxiliary r6 boundary, preserving its
+historical scope above. Evidence is
+`.cache/evidence/native-container-system-path-20261029-r7/report.md`,
+`final-verification.json`, `returned-hashes.json`, `frozen-source-manifests.json`
+and `data/attempt3-{system-path-operation,original-witness}.json` in that directory.
+Original lsd127/birth2988271 executes CoreServices call0xc0f99/return0xc0f9e,
+_container_system_path_for_identifier for com.apple.lsd. It returns a nonnull
+167-byte path ending B7037FE9-CCA8-45C9-A4E1-75B7712FA774. Actual copy
+call0xc0fbd/return0xc0fc2 returns167 with the same path. URL initializer
+call0xc0feb/return0xc0ff1 consumes that path and returns nonnull140236402254128.
+All call/return births and stacks match; the object's raw128 bytes are retained,
+without decoding NSURL internals. The outer bracket contains34 transport returns.
+The path-bearing reply retains all4284 declared bytes and its full16384-byte
+buffer. Service status is undecoded. Final210 entries/209 returns retain one
+main-thread receive-only operation. XNU `osfmk/ipc/mach_msg.c:834` and `:865`
+distinguish send and receive options. No userContainerURL entry, complete operation
+or external return, volume receiving result or backend cause follows.
+
+Exactly three original attempts remain. Attempt1 attaches late and executes zero
+sites, then passes checked detach. Attempt2 records the path and copy but loses
+the initializer return when its optional diagnostic raises "Selected thread is
+running"; raw detach and the refusal of clean completion remain. Attempt3 retains
+the actual initializer return and passes checked detach with TracerPid0. R6's
+SIGFPE remains unassigned. There is no fourth replay or broad parent trace.
+Source1 has one fixture error among142 checks; the real synthetic execution passes.
+Source2 passes142 and source3 passes143 with zero skips before original use.
+The coordinator's89 normal staged checks are a separate committed qualification.
+Three594-source frozen maps in `frozen-source-manifests.json` verify. Older
+execution maps have611 entries including17 incidental Python cache files; they
+are not594-source maps. Six returned hashes match committed `27cbbf2` and source3;
+report and committed note hashes verify. All three independent restorations,
+both restart equalities and separate provider/device/exposure/account equalities
+pass. Auxiliary ends stopped137. These checks claim neither full mutable-prefix
+nor complete R5 DATA-tree equality. Original image, DMG, provider65425a4d and
+serverb8940fae provenance remain pinned; existing va1p is reused.
+
+This component result adds no distinct obstacle or clear. Counts remain75 new,
+63 cleared,12 remaining across18 daily rows; October29 has one new and one clear.
+GUI acceptance stays0/4. Next authenticate the constructed URL object's actual
+consumer and its next complete operation before userContainerURL. Kernel `4a574b2`
+and display `5b55edc`, counted packed-invalid rejection and held Cocoa4097 mapping
+failure remain. Live kernel r9/display r7/auxiliary r8 are excluded; contract
+`30ae81a` stays offline/uninstalled. All receiving holds, saved provider stops and
+the GLM small-task restriction until2026-11-02T10:00Z remain.
