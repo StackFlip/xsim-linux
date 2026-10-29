@@ -1,12 +1,11 @@
 # Current blocker index
 
-This index includes committed display `c70a61a` and HID auxiliary `330fe3c`
-(`xsim-display-aux`), from metrics checkpoint `5735a39` on 2026-10-29, reconciling
-display r10 and HID r8 in commit order; kernel r15 `8675e6c` and auxiliary r12
-`a96f29a` stay those owners' latest integrated scopes. At `330fe3c` on 2026-10-29, the
-returned kernel r16 and auxiliary r13 results are under review without a commit, and
-the later HID r9 and display r11 rounds have no commit; all four, and uncommitted
-working-tree source, are excluded. None adds a count or acceptance claim here.
+This index includes committed kernel `22bfa6c` and auxiliary `bca8dca`
+(`xsim-native-aux`), from metrics checkpoint `a142e8e` on 2026-10-29, reconciling
+kernel r16 and auxiliary r13 in commit order; display r10 `c70a61a` and HID r8
+`330fe3c` stay those owners' latest integrated scopes. This fixed scope ends at
+`bca8dca`, committed 2026-10-29; any owner result committed after it, and uncommitted
+working-tree source, are outside it. None adds a count or acceptance claim here.
 Read [PORTING](../PORTING.md) for ownership and the
 [four acceptance checks](../PORTING.md#acceptance-evidence-still-needed).
 All four GUI acceptance checks remain false. The confirmed ledger balance is
@@ -16,12 +15,12 @@ one and clears one. [The ledger](blocker-ledger.md#display-getattrlist-backend-r
 explains the newly resolved options-rejection identity and retained holds.
 Older daily balances remain unchanged.
 
-Current work follows zero FSID/null VolumeID on bootstrap; on kernel, an
-authenticated trampoline pending in recvmsg after request704 (r15), behind the farther
-final404 queue selection and launchctl recvmsg wait (r14); on auxiliary, the
-unmeasured system-path request and the operation after fileExistsAtPath: before
-userContainerURL, with r12 stopped before any original by a missing export
-dependency; on display, an installd bootstrap pipe that returns0 with an internal
+Current work follows zero FSID/null VolumeID on bootstrap; on kernel, a trampoline
+whose receive-only call completes normally (reply0, recvmsg8) and exits0 while
+helper704 stays queued on a separate receive right with no consumer (r16), behind the
+farther final404 queue selection and launchctl recvmsg wait (r14); on auxiliary, the
+operation after the measured system-container exchange and defaultManager caller
+return, before userContainerURL (r13); on display, an installd bootstrap pipe that returns0 with an internal
 reply error3, so the lookup returns3/port0 and Foundation4099 leaves seeding
 incomplete, with the server namespace producer unmeasured; and on HID auxiliary, an
 original launchd_sim whose registrar now registers its endpoint (register0) after
@@ -52,6 +51,20 @@ stdout receipt disagrees with its retained46-byte stream; r11's two host-unreada
 outputs stay unrevalidated. Stopped137.
 [Evidence and count decision](blocker-ledger.md#auxiliary-export-dependency-refusal-r12-2026-10-29).
 
+Kernel r16 `22bfa6c`: pre-attach29/29/29 each precede their own original attempt.
+The failed offline qualification3 survives only as `qualified3.stdout`/`.stderr`; the
+`qualified3.json` named by finalization is absent. The coordinator's normal staged29
+(tree552931c6) is a separate scope. Run1's source comparison is a later revision
+check. Callback timing assigns no overhead or timeout; three stopped restorations pass.
+[Evidence and count decision](blocker-ledger.md#kernel-trampoline-rpc-completion-r16-2026-10-29).
+
+Auxiliary r13 `bca8dca`: qualification2 passes155 before both originals; qualification1
+(exit2) is retained. The coordinator hook was documentation-only. Candidate-start and
+r12 cleanup stdout disagree with their receipts; the full1936-output rescan was
+interrupted after100 targeted streams verified; host-unreadable outputs keep their
+limits. Stopped137.
+[Evidence and count decision](blocker-ledger.md#auxiliary-pointed-system-container-exchange-r13-2026-10-29).
+
 Display r10 `c70a61a`: both114-check preparations pass before attach; original1 launches
 no lsd and original2 is the sole capture (host exit0,1005.448 s). The coordinator's
 normal staged118 is a separate scope. Broader observation stays false; two independent
@@ -73,8 +86,9 @@ qualifies. Independent idle checks during r7 authenticate server6816/host6831;
 lost2545/2560 lifetimes stay history.
 [Evidence and count decision](blocker-ledger.md#hid-auxiliary-multithread-qualification-refusal-r7-2026-10-29).
 
-Earlier display r8-r9, auxiliary r9-r11, kernel r12-r14 and HID r1-r7 qualification
-scopes stay in their ledger sections.
+Earlier display r8-r9, auxiliary r9-r12, kernel r12-r15 and HID r1-r7 qualification
+scopes stay in their ledger sections; the kernel `8675e6c` and auxiliary `a96f29a`
+entries above are retained history.
 
 No current green full suite follows. The completed baseline, `44acdea` plus two
 explicit validation overrides, retains 1160 tests, four named failures and zero
@@ -92,8 +106,8 @@ Saved provider stops and the GLM small-task restriction until 2026-11-02T10:00Z 
 | Dependency | Owner, evidence and next action |
 | --- | --- |
 | Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
-| Original lsd's primary runtime mount has zero FSID, so VolumeID is null and FSNode returns a missing-value error. | Bootstrap `84570a8` retains the selected-URL zero-FSID result. Committed `060a7a6` (r14) stays the farthest kernel witness: host launchd43 selects the exact queue for the helper's final post-spawn lookup404 (saved state0x10004004, msize188, null kmsg) with no copy-out, reply or helper return, and guest48 (Linux176/parent68) later maps original launchctl and waits in recvmsg; 705 and original lsd are unproved. Committed `8675e6c` (r15) attaches in attempt2 to the authenticated704 destination, trampoline73/birth3962088/guest25, already pending in recvmsg on fd1023; raw-512/-38/-512 are interrupted syscall states, not a normal receive, and its preceding request and reply owner are uncaptured. Attempt1's selector missed the trampoline argv. No normal reply, final404 replay, 705 or lsd follows; observer latency is unmeasured, so no backend is assigned. R12's705/child48 and r13's guest50/47 → Linux173/177 identities remain separate witnesses. No count or clear. Next capture the trampoline's preceding request and server reply owner with only the needed hooks, then replay final404 and the launchctl continuation toward705. [r15](blocker-ledger.md#kernel-trampoline-receive-wait-r15-2026-10-29); [r14](blocker-ledger.md#kernel-post-spawn-queue-selection-r14-2026-10-29); [r13](blocker-ledger.md#kernel-spawn-child-identity-r13-2026-10-29). Count this obstacle once across owners. |
-| Auxiliary lsd returns systemContainerURL and finds its path, but the next operation toward userContainerURL is unobserved. | `85ed83f` (r10) remains the frontier: original lsd147/birth3515947 returns the systemContainerURL object at0x16ffa1 and its exact path reaches fileExistsAtPath:, which returns Boolean1. `9b92ed2` (r11) is an incomplete, earlier capture with zero checked detach passes. Committed `a96f29a` (r12) launches no original: the frozen594-file export lacked `tools/disk_floor.py`, so the guard exits2 before candidate-start; corrected source2/596 qualifies155 checks unused. No distinct new obstacle or clear. Next run the corrected export into the system-container bracket, capture the pointed-to request/response and follow the operation after fileExistsAtPath:. [r12](blocker-ledger.md#auxiliary-export-dependency-refusal-r12-2026-10-29); [r11](blocker-ledger.md#auxiliary-incomplete-pointed-request-r11-2026-10-29); [r10](blocker-ledger.md#auxiliary-system-container-return-r10-2026-10-29). |
+| Original lsd's primary runtime mount has zero FSID, so VolumeID is null and FSNode returns a missing-value error. | Bootstrap `84570a8` retains the selected-URL zero-FSID result. Committed `060a7a6` (r14) stays the farthest kernel witness: host launchd43 selects the exact queue for the helper's final post-spawn lookup404 (saved state0x10004004, msize188, null kmsg) with no copy-out, reply or helper return, and guest48 (Linux176/parent68) later maps original launchctl and waits in recvmsg; 705 and original lsd are unproved. Committed `8675e6c` (r15) attaches in attempt2 to the authenticated704 destination, trampoline73/birth3962088/guest25, already pending in recvmsg on fd1023; raw-512/-38/-512 are interrupted syscall states, not a normal receive, and its preceding request and reply owner are uncaptured. Attempt1's selector missed the trampoline argv. No normal reply, final404 replay, 705 or lsd follows; observer latency is unmeasured, so no backend is assigned. Committed `22bfa6c` (r16) joins attempt3's trampoline Linux86/birth4171510/guest25 receive-only call38 (local receive-name2563) to server reply0 after27.553 s, a normal fd1023 recvmsg of8 bytes (call38/result0), a following send whose40-byte body matches the server entry, and exit0 before teardown. Helper704 stays queued on receive-right4867 in the trampoline's space; names2563/4867 in different spaces are not interchangeable, and no initial send, public API return, 704 consumption, helper return, final404, 705 or lsd is captured. R12's705/child48 and r13's guest50/47 → Linux173/177 identities remain separate witnesses. No count or clear. Next authenticate who creates or transfers right4867 and who should consume704, then capture that receive and the original caller continuation; final404 and launchctl stay later transactions. [r16](blocker-ledger.md#kernel-trampoline-rpc-completion-r16-2026-10-29); [r15](blocker-ledger.md#kernel-trampoline-receive-wait-r15-2026-10-29); [r14](blocker-ledger.md#kernel-post-spawn-queue-selection-r14-2026-10-29); [r13](blocker-ledger.md#kernel-spawn-child-identity-r13-2026-10-29). Count this obstacle once across owners. |
+| Auxiliary lsd completes the system-container exchange and the defaultManager caller return, but the following userContainerURL operation is unobserved. | Committed `bca8dca` (r13) authenticates original lsd139/birth4174038 after qualification2/155: pointed send24 captures the complete292-byte request (com.apple.lsd, destination10243/local2563) and receive27 returns0 with a complete4284-byte message carrying the system path at offset384 of its16384-byte buffer, joined as separate send and receive operations in one system-path operation. The outer URL's path feeds fileExistsAtPath: (Boolean1) and the post-exists and defaultManager caller-side call/return pairs execute; no method-body entry, defaults branch, userContainerURL or registration completion is measured, and pending sequence148 stays unassigned. Stdout discrepancies, unreadable outputs and the interrupted full rescan stay limits. Earlier, `85ed83f` (r10) was the frontier: original lsd147/birth3515947 returns the systemContainerURL object at0x16ffa1 and its exact path reaches fileExistsAtPath:, which returns Boolean1. `9b92ed2` (r11) is an incomplete, earlier capture with zero checked detach passes. Committed `a96f29a` (r12) launches no original: the frozen594-file export lacked `tools/disk_floor.py`, so the guard exits2 before candidate-start; corrected source2/596 qualifies155 checks unused. No distinct new obstacle or clear. Next follow lsd after the defaultManager return and pending transport to the next branch and actual userContainerURL call. [r13](blocker-ledger.md#auxiliary-pointed-system-container-exchange-r13-2026-10-29); [r12](blocker-ledger.md#auxiliary-export-dependency-refusal-r12-2026-10-29); [r11](blocker-ledger.md#auxiliary-incomplete-pointed-request-r11-2026-10-29); [r10](blocker-ledger.md#auxiliary-system-container-return-r10-2026-10-29). |
 | Display lsd's installation-daemon bootstrap pipe returns0 with an internal reply error3, so the lookup returns3 without a port; the resulting Foundation error4099 makes enumeration return false and leaves seeding incomplete. | `c70a61a` (r10) authenticates original lsd17363/birth4096252: the same com.apple.mobile.installd request (type2, handle1000, lookup-handle0) passes routine804 into the bootstrap pipe, which returns0 with internal reply137266635754800; the executed `error` getter returns3 and libxpc releases that reply, then outer consumers return3 with nil reply-out and the lookup returns3/port0, so nil outer reply is not transport failure. The same connection/request joins Foundation's NSCocoaErrorDomain/4099 constructor, callback, store, scan01 to00, enumeration Boolean0 and setSeedingComplete:NO, as r9 (`dcda070`) first measured. The server namespace lookup writing error3, its peer, the exact3-to4099 instruction, byref forwarding and the mapdb Cocoa4097 endpoint join are unmeasured; only128 request bytes are sampled. Narrower diagnosis of the held enumeration failure: no new obstacle or clear. Counted `80ebb11` FULLPATH rejection stays open; `6370606` and receiving scopes remain. Next authenticate the receiving bootstrap server and namespace lookup producing this request's error3. [r10](blocker-ledger.md#display-installation-pipe-internal-reply-r10-2026-10-29); [r9](blocker-ledger.md#display-installation-error-lookup-r9-2026-10-29); [r8](blocker-ledger.md#display-installation-registration-error-r8-2026-10-29). |
 | Auxiliary HID's original launchd_sim registers its endpoint, but the parent's continuation to main and backboardd startup is unmeasured. | `330fe3c` (r8) passes strict26 qualification (rt4/trap4, no expectedFailure) before one original attempt: registrar7417's two160-byte Mach702 requests reach server ipc_kmsg_copyout entries (first destination audit257 = trampoline7430, second audit253 = parent7402/birth4122925), and the registrar exits0 in106.841 s with find-before3/register0/find-after0, without r5's alarm120. No copyout return, Apple handler or transfer mechanism is inferred. A targeted SIGINT samples the parent in host dyld at a Network.framework pread (rax256/count256/offset12236288), an intentional bound, not storage latency or loader failure; LC_MAIN does not hit before detach. Controller254 is our bound; label-removal1 and zombies remain. Independent idle checks reauthenticate server6816/host6831 without proving functionality; r6's lost2545/2560 lifetimes and r7's refusal (`0e4b885`) stay history. The registrar wait was held, never counted, inside the host endpoint registration class cleared October13, so its passage clears nothing; no count. Next measure the parent's continuation and main entry after the pread, then backboardd startup. [r8](blocker-ledger.md#hid-auxiliary-qualified-registration-r8-2026-10-29); [r7](blocker-ledger.md#hid-auxiliary-multithread-qualification-refusal-r7-2026-10-29); [r5](blocker-ledger.md#hid-auxiliary-registrar-message702-r5-2026-10-29). |
 | Historical resource-identifier FILEID/PARENTID receiving is still unverified. | `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md` (`53d26ff`) measures the exact common0x06000000 rejection and resource false/null. `.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md` (`6f13efe`) implements and tests corrected packing, but the original request's corrected response and external resource return remain unmeasured. Preserve this newly counted October 28 obstacle; the distinct October 26 volume-URL clear and later VolumeID observations do not clear it. Add exact original request/response/consumer evidence to a justified receiving window. |

@@ -29,27 +29,29 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed display `c70a61a`
-(r10) and HID auxiliary `330fe3c` (r8) on 2026-10-29, from metrics checkpoint
-`5735a39`. Display r10 resolves r9's open distinction: original lsd's installd
-bootstrap pipe returns0 with an internal reply whose executed error getter returns3,
-then the outer lookup returns3/port0 and the same request reaches Foundation4099 and
-incomplete seeding; the server namespace producer, exact3-to4099 translation, byref
-forwarding and mapdb Cocoa4097 endpoint join stay unmeasured. HID r8 passes strict26
-qualification before one original: both Mach702 requests reach server copyout entries
-and the registrar's find-before3/register0/find-after0 succeeds; parent main,
-backboardd startup and HID delivery stay unmeasured. Kernel r15 `8675e6c` and
-auxiliary r12 `a96f29a` stay those owners' latest integrated scopes. At `330fe3c` on
-2026-10-29, the returned kernel r16 and auxiliary r13 results are under review
-without a commit, and the later HID r9 and display r11 rounds have no commit; all four,
-and uncommitted working-tree source, stay excluded. The read-only
+The [current inventory](current-blockers.md) includes committed kernel `22bfa6c`
+(r16) and auxiliary `bca8dca` (r13) on 2026-10-29, from metrics checkpoint
+`a142e8e`. Kernel r16 joins the trampoline's receive-only call38 (local
+receive-name2563) to reply0, a normal8-byte recvmsg (call38/result0), a following
+send/reply and exit0 before teardown; helper704 stays queued on the separate
+receive-right4867, with no initial send, public API return or704 consumption
+captured, and r14's final404 selection stays the farther witness. Auxiliary r13
+captures original lsd's complete292-byte pointed request and4284-byte response,
+the outer URL/path/fileExistsAtPath: chain and the defaultManager caller-side
+return; method body, userContainerURL and registration completion stay unmeasured.
+Display r10 `c70a61a` and HID r8 `330fe3c` stay those owners' latest integrated
+scopes. This fixed scope ends at `bca8dca`, committed 2026-10-29; any owner result
+committed after it, and uncommitted working-tree source, are outside it. The read-only
 [full-suite classification](../../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
 still names the four baseline failures and adds no full-suite claim.
 Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12
 remaining across 18 daily rows. October 29 adds one and clears one; GUI acceptance
 stays 0/4. See the decisions for
-[display r10](#display-installation-pipe-internal-reply-r10-2026-10-29) and
-[HID r8](#hid-auxiliary-qualified-registration-r8-2026-10-29); earlier scopes are in
+[kernel r16](#kernel-trampoline-rpc-completion-r16-2026-10-29) and
+[auxiliary r13](#auxiliary-pointed-system-container-exchange-r13-2026-10-29); earlier
+scopes are in
+[display r10](#display-installation-pipe-internal-reply-r10-2026-10-29),
+[HID r8](#hid-auxiliary-qualified-registration-r8-2026-10-29),
 [display r9](#display-installation-error-lookup-r9-2026-10-29),
 [kernel r15](#kernel-trampoline-receive-wait-r15-2026-10-29),
 [auxiliary r12](#auxiliary-export-dependency-refusal-r12-2026-10-29),
@@ -3938,6 +3940,130 @@ counted, inside the host endpoint registration class that cleared October13
 (`af1d8a0`), so its passage here is no numerical clear. The bounded pread is our
 sampling bound, not a failing operation, so nothing new. Next measure the parent's
 continuation and main entry after the pread, then backboardd startup.
+
+Across both sections: zero new and zero cleared; counts remain75 new,63 cleared,
+12 remaining across18 daily rows; October29 has one new and one clear, GUI0/4.
+Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p receiving holds, the r10
+eleven-versus-ten and r11 timeout130 corrections, the full-suite baseline correction,
+and every prior hold. Saved provider stops and the GLM small-task restriction
+until2026-11-02T10:00Z persist.
+
+## Kernel trampoline RPC completion r16, 2026-10-29
+
+Offline reconciliation from metrics `a142e8e` integrates two committed results in
+commit order, one section each: kernel r16 `22bfa6c` (this section) and auxiliary r13
+`bca8dca`. Their fixed scope ends at `bca8dca`, committed 2026-10-29; any owner result
+committed after it, and uncommitted working-tree source, are outside this
+reconciliation. The entry HTML SHA-256
+`a1646d941c6af5627c8af2a0c33166da8957dd484b30e51f399b63071f720548` is preserved
+read-only at `.cache/large/coordinator-blocker-entry-a142e8e/entry.html`, with receipt
+`.cache/evidence/coordinator-blocker-kernel-aux-20261029-r1/entry-receipt.json`. This
+is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/filesystem-identity-trampoline-rpc-owner-20261029-r16/{report.md,rpc-join.json,coordinator-review.json,coordination-addendum.md,finalization.json,artifact-hashes.json,coordinator-staged-hook.json}`.
+Six owned sources and the progress note are pinned to git `22bfa6c`.
+
+Measured, three original attempts on xsim-native (fir5p, snapshot8f06def6, server
+71be144d, DMG e27aaecf). Attempt1 (outer exit0/387.701 s, request exit1/128.781 s)
+starts server observation after parent load and misses the outstanding RPC entry.
+Attempt2 captures an unreplied call38 wait on local name4867 in a different lifetime,
+then misses host-observer readiness before any helper launch (inner exit1/384.394 s;
+busy-alias unmount32 retained). Attempt3 (outer exit0/376.317 s, request exit1/
+127.037 s) joins server RPC entry50 and reply175 by call, body, server thread and
+trampoline Linux86/birth4171510/guest25 in pid:[4026534230]: a receive-only call38
+mach_msg_overwrite (options0x03000006, send0, rcv324, receive-name2563) replies0 after
+27.553402 s. The client's fd1023 recvmsg then returns8 bytes, `2600000000000000`
+(call38/result0), a normal Linux return unlike r15's raw-512/-38 states. The following
+56-byte sendmsg matches all40 body bytes of server entry176 (send40, option1), reply177
+and a second recvmsg8 follow, and exit_group(0)/demand_exit0 lands at
+1793291127.364117, before helper timeout and not a teardown-only reply.
+
+Limits. The initial client send predates attachment; only its server entry is captured.
+No public Mach API return, received Mach header/dispatch or full caller chain is
+validated. Helper704 (event173) is a separate transaction: helper124's send-right2563
+and the trampoline's receive-right4867 resolve one port/queue (root0, no nodes,
+msgcount1 after send0), while the trampoline's completed receive-name2563 is a
+different name in its own IPC space with no object resolution. Local numbers across
+spaces are not interchangeable; no704 consumption, copyout804, helper return, final404,
+705 or lsd birth follows. R14's final404 queue selection and authenticated launchctl
+wait, its earlier equal-body404, r12's705/child48 and r13's fresh50/47 stay farther,
+separate witnesses. Selection-to-attach0.956472 s, server callbacks20.289009 s over
+21543 stops and receiver callbacks0.013094 s exclude trap/scheduling/resume costs, so
+no observer overhead, timeout cause or backend is assigned. Candidate-start wrappers
+exit124 despite printed uid0 and are not launch evidence.
+
+Qualification and hashes. Pre-attach suite-v1 passes29/29/29 (qualified1,2,3b), each
+before its own attempt. The failed offline qualification3 (one stale host-observer
+assertion) survives as `large/qualified3.stdout` and `.stderr`; the `large/qualified3.json`
+named by `finalization.json` is absent and is not a fourth original attempt.
+`run1-source-verification.json` is a later comparison against the run2 revision: its
+qualified column and the reconstructed attempt1 patch match qualified1, not a
+contemporaneous run1 rehash. The coordinator's normal staged hook ran29 tests on staged
+tree 552931c6 (exit0, 41.401 s), a separate scope from the pre-attach suites, r15's
+27/28 and the coordinator's earlier staged25; its stderr also carries a synthetic exit7
+receipt line, and its stdout/stderr hashes verify. Six staged files and the note match
+git `22bfa6c`, the review and integration; all154 artifact hashes,14 disk-floor receipts
+and three stopped provider/account restorations verify. No full discovery ran.
+
+Count decision: zero new and zero cleared. The new Status wording names a queued request
+inside the zero-FSID path, counted once across owners, without a failing operation, so
+it is a narrower diagnosis, not a distinct obstacle. R15's pending receive was never
+counted, so its normal completion clears nothing, and nothing passes705. Next
+authenticate who creates or transfers right4867 and who should consume704, then
+capture that receive and the original caller continuation before any backend change.
+
+## Auxiliary pointed system-container exchange r13, 2026-10-29
+
+Second of the two results. Evidence:
+`.cache/evidence/native-pointed-container-request-20261029-r13/{report.md,measured-joins.json,coordinator-review.json,coordination-addendum.md,final-verification.json,scoped-output-hashes.json,unreadable-output-retrieval.json,coordinator-staged-hook.json}`.
+The progress note is pinned to git `bca8dca`; the four owned source/test files are
+unchanged from `a96f29a`.
+
+Measured, two original attempts on xsim-native-aux (va1p, provider65425a4d, server
+b8940fae, DMG e27aaecf), both after the corrected596-file export passes qualification2
+(155 tests, zero failures/errors/skips; qualification1's three synthetic failures and
+exit2 are retained). Attempt1 has no lsd attachment (helper exit1/122.058 s; controller
+exit0/208.033 s is transaction completion, not an lsd pass). Attempt2 authenticates
+original lsd139/birth4174038 (image c80519c2, CoreServices f5c71c6e,26 site
+validations,148 transport entries/147 returns, bounded, error null). Pointed send24
+captures the complete292-byte inner request (SHA-256 bc6f1858, com.apple.lsd,
+destination10243/local2563, options1049137) inside the distinct96-byte MIG716207
+envelope; receive27 (options117457422, receive16384, port2563) returns0 with a
+complete4284-byte message, ID536870912 (SHA-256 ae282e80), which is exactly the prefix
+of its16384-byte buffer (SHA-256 13362949) and carries the system path at offset384.
+Twenty-seven joins tie both to one system-path operation as separate send and receive
+operations, not one mach_msg transaction. The outer systemContainerURL returns nonnull
+at0x16ffa1, its exact path feeds fileExistsAtPath: (Boolean1 in AL at0x170005), and
+the post-exists call/return (0x17000b/0x170011) and defaultManager caller-side
+call/return (0x1700c7/0x1700cd, nonnull) execute.
+
+Limits. No method-body entry is independently sampled; no defaults branch,
+userContainerURL or user entry executes, and registration completion refuses
+(`observer did not finish registration`). Pending sequence148 (options3, send44,
+receive128, port1539) has no owner and is not assigned to userContainerURL or a backend.
+No service status is decoded. Detach passes only detach, with TracerPid0 checked on
+every task (139,167-170). Attempt2's `candidate-start.stdout` hashes 935170b3 against
+its receipt's ac352e0f, and r12's cleanup stdout keeps its empty-receipt versus
+46-byte mismatch; both contain `semaphore_timedwait failed (internally): -111` and
+their timing/cause stays unproved. R13's two host-unreadable load-139-2 outputs are
+hashed only through read-only retrieval copies; r11's two historical unreadable outputs
+stay unrevalidated. The recorded1936-output manifest is not freshly rescanned: the
+review's whole rehash was interrupted under host I/O contention, after it verified100
+targeted immediate streams with only the candidate-start mismatch.
+
+Verification. The note matches git `bca8dca` and the review; all four owned source/test
+files equal `a96f29a` and the returned hashes; six predecessor pins, the three binary
+exports, the raw-copied joins and17 command receipts verify, and six immediate disk
+guards pass. The coordinator's staged hook was documentation-only (exit0, 0.666 s, no
+tests), a separate scope from qualification2/155 and r12's used148, unused155 and
+staged23. Independent restorations and stopped exited137 states pass for both attempts.
+
+Count decision: zero new and zero cleared. The pointed request was unobserved, never a
+counted failure, and userContainerURL is still unmeasured, so nothing clears; no
+failing operation is measured, so nothing new. R10's outer URL/path/Boolean1
+(`85ed83f`) stays its own proof, and the userContainerURL and volume-receiving holds
+stay. Next follow lsd after the defaultManager return and pending transport to the next
+branch and the actual userContainerURL call within unchanged bounds.
 
 Across both sections: zero new and zero cleared; counts remain75 new,63 cleared,
 12 remaining across18 daily rows; October29 has one new and one clear, GUI0/4.
