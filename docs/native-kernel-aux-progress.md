@@ -4,6 +4,26 @@ Evidence: .cache/evidence/native-post-default-manager-20261029-r15/report.md
 Next: Authenticate the next caller/return after the null directory-contents result within unchanged bounds, preserving the unassigned pending transport and inherited URL owner metadata mismatch.
 
 
+## Retained watcher timing semantics, 2026-10-29
+
+The [read-only audit](../.cache/evidence/coordinator-aux-r18-retained-timing-20261029/report.md)
+and [raw-clock timeline](../.cache/evidence/coordinator-aux-r18-retained-timing-20261029/timeline.json)
+qualify the R18 preservation wording at `1eab603`. Ready is emitted before the
+first scan, and the authenticated original lsd breakpoint is armed but records
+zero events. The retained started_unix value is debugger-wrapper start before
+Popen, not measured attachment completion; ARMED has no timestamp. The
+ready-to-wrapper interval includes target creation/loading and unmeasured
+observer work, so neither attachment latency nor its cause is established.
+Process start ticks are lifetime identity, without retained conversion to Unix
+time; sequential maps/census observations do not timestamp exec or first mapping.
+
+A future phase-accounting proposal pairs realtime/monotonic stamps from first
+matching map through authenticated arming; no new barrier, polling change or
+bound increase is justified here. No code/test/runtime or Blocker/metrics change
+follows, R15 remains the frontier, and the exact filtered brief and routing hold
+stay unchanged. Original preservation reports and receipts remain unedited.
+
+
 ## Stopped R18 transaction preserved and restored, 2026-10-29
 
 Evidence: `.cache/evidence/native-post-directory-null-20261029-r18/preservation/report.md`.

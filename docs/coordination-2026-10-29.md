@@ -1,5 +1,12 @@
 # Coordination, 2026-10-29
 
+## Auxiliary read-only timing audit and bounded interpretation, 2026-10-29
+
+At `1eab603`, the preservation checkpoint retains a zero-event authenticated lsd capture. The [timing audit](../.cache/evidence/coordinator-aux-r18-retained-timing-20261029/report.md) and [timeline](../.cache/evidence/coordinator-aux-r18-retained-timing-20261029/timeline.json) distinguish ready-before-scan from target detection and debugger arming. started_unix is measured before debugger Popen, not attachment completion; ARMED lacks a timestamp. The recorded ready-to-wrapper span includes target creation/loading, while process ticks and realtime/monotonic scopes lack cross-domain calibration. No attachment-delay cause, loader bottleneck, prior entry or blocking backend is assigned.
+
+Root hash-verifies every consulted input listed in timeline.json plus both returned outputs. The future proposal is timestamped phase accounting from matching-map observation through authenticated arming, not an implemented barrier/polling/bound change. R15 frontier,75/63/12,GUI0/4 and the unchanged auxiliary filter hold remain. Kernel r21/display r15/HID r14 continue; the sole normal Opus metrics child remains scoped throughddf0367. No tests, live probes or new owner round occur in this audit/integration.
+
+
 ## Auxiliary r18 filtered transaction checkpoint and route hold, 2026-10-29
 
 The original Codex attempt's first controller exits0 after336.951318s. Original parent69/birth5173836 executes program_entry/activation pair; the late lsd157/birth5199022 attachment records zero events, bounded/error-null and explicit detach. Parent eight-task and lsd one-task same-birth TracerPid0 checks pass, as do scoped restoration and independent provider/device/exposure/account comparisons; final owner state is exited/Runningfalse/Pid0/137. Preservation starts no original run, replay or probe. R15 directory-contents null remains the frontier; immediate retain0x17014c/return0x170151, NSError/backend/userContainerURL and registration remain unmeasured.
