@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## Four owner continuations and serialized refresh checkpoint, 2026-10-29
+
+HID `81f34cb` passes34 normal shared staged checks; strict34/16 and final private-index staged34 retain their separate scope. HID r15 is dispatched with the explicit new topic/phase/one-post-read behavior extension within the same six source/test/note files, retaining the prepared bounds and exact qualification requirement. Original backboardd exec/startup/HID remain unproved; the committed R14 result authenticates cleanup-time host-loader reads only.
+
+As of this dispatch checkpoint, kernel r21, display r15, user-approved normal-Claude auxiliary r18 (at most2 remaining attempts), and Codex HID r15 are dispatched on the four distinct owners. Exact launch metadata is under `.cache/evidence/coordinator-four-owner-continuations-20261029-r1/{kernel-r21-dispatch.json,display-r15-dispatch.json,auxiliary-r18-claude-dispatch.json,hid-r15-dispatch.json}`. No further Claude exception or GLM override is inferred.
+
+Metrics `3972021` retain75/63/12,18rows,GUI0/4,4690 result pins/249 history. The sole new Opus refresh is fixed to1eab603/23e1fe4/de01f86/81f34cb and explicitly fastMode:false; its launch receipt is `normal-opus-aux-preservation-hid-loader-dispatch.json` in the same coordinator evidence directory. Later owner results and WIP remain excluded until their own commits/reconciliation.
+
+
 ## HID r14 cleanup-time loader receipt and next operation, 2026-10-29
 
 Metrics `3972021` integrates7899ecb/7a20ab7/3b95147/ddf0367 with75/63/12,GUI0/4,4690 result pins/249 history; cached HTML SHA30df56ae3db680ae8835f624d02877ac92b1cc7e338831e5e5a05d246cd181b4. Auxiliary r18 resumes on normal Claude under the one-brief exception `de01f86`, with one prior attempt used and at most2 remaining; metadata explicitly fastMode:false. Kernel r21 and display r15 continue.
