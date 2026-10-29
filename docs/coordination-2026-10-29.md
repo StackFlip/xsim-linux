@@ -1,5 +1,26 @@
 # Coordination, 2026-10-29
 
+## Display r10 internal reply error; metrics checkpoint, 2026-10-29
+
+Metrics `5735a39` integrate `[dcda070,8675e6c,a96f29a,0e4b885]` with75/63/12 andGUI0/4 unchanged,2289 result pins and117historical pins. HIDr8 original registration0 is reviewed but its normal staged hook failed a test baseline path outside the staged ROOT; exact failed receipts and held documents are preserved in its evidence. A test-only portability correction is dispatched; runtime evidence is not altered or counted as a successful commit.
+
+Display r10 is ready for scoped integration of the two source paths and exact hashes in coordinator-review.json against dcda070. Native-display-progress is unchanged and remains r9; the coordinator must update its Status and dated result, plus the existing PORTING row, without clearing metrics or acceptance checks.
+
+Suggested Status:
+Blocker: Original lsd receives installation namespace lookup reply error 3, then Foundation error 4099 and incomplete seeding; the server-side lookup producing the reply remains unmeasured.
+Evidence: .cache/evidence/display-installation-pipe-result-20261029-r10/report.md
+Next: Authenticate the bootstrap receiver and namespace lookup producing this exact installation request's internal reply error 3.
+
+Original lsd17363/birth4096252 yields125 events and132 mapped instruction/image validations;24 joins independently check against raw gdb output. Same Foundation connection140666796526896 creates XPC140665454359312 and selects com.apple.mobile.installd/type2/handle1000/lookup-handle0/flags0. Executed setters authenticate request140667870483088 through routine804, pipe call/entry/pack and wire exchange. Pipe return0 supplies reply137266635754800; the executed int64 getter for `error` returns3 and the release receives that exact reply with saved3. Outer reply remains nil; endpoint lookup returns3/port0. The caller frames and ABI remain attached to these events.
+
+The actual registration proxy/completion joins the Foundation NSCocoaErrorDomain/4099 constructor and returned error140667870276496 through callback, store, record and final scan. Callback/store cell01->00, enumeration/consumer false and setSeedingComplete:NO precede worker return. Constructor/asynchronous caller chains are retained; the exact instruction translating3 to4099 and initial stack-byref forwarding are unmeasured. Built-in scan/save succeed. No decoding of3 or protocol-integer identity equivalence, authenticated server peer, mapdb Cocoa4097 endpoint/causal join, FULLPATH/Cocoa256/POSIX45 clear, repair or acceptance follows. Wire sampling retains128 bytes of the176-byte request; the108-byte reply header is sampled, without claiming a complete decoded exchange. XNU header field reference is /home/sal/repo/apple-oss-distributions/xnu/osfmk/mach/message.h:596-603 (remote/local/id at599/600/602).
+
+All five returned hashes and594 read-only frozen files match. Both pre-attach receipts pass114 checks with36 used inputs and matching hashes; the existing affected receipt passes3 tests including ordinary signals, trap, separate worker and fault. This review executes none. Retain original1 acquire1/no original, sole original2 host0/1005.448s and scoped controller stop,29 discovery refusals, later lsd birth/tracer revalidation refusal, broader observation_qualified:false, three managed removal errors and candidate cleanup deadline miss despite eventual ECHILD. Backend capture is capped/truncated128MiB. Both independent refusals remain: reused final-mach directory overwrote command outputs but preserved original command-result; isolated preparation omitted socket link.
+
+Automatic and corrected independent3 restoration pass accepted17765/birth4152016 and server17774/birth4152051, ten providers/687 assets, inputs, Mach/input and quiet census. Retained bridge3620498/birth3907814 is independently verified with matching executable, socket and inhibitor59.ref; r10 continuity does not restore r9's lost2975466 lifetime. Accepted425701eb/candidate202ba975 and owned prefixes are unchanged. No other owner's work is included. Preserve saved provider stops and existing dispatch restrictions. Only the coordinator stages and commits; this review changes no shared docs, source, index or commit.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## HID r7 qualification checkpoint, 2026-10-29
 
 Auxiliary preparation is committed as `a96f29a`, with23 normal staged checks; r13 is dispatched from its corrected export via `.cache/evidence/coordinator-four-owner-continuations-20261029-r1/aux-r13-dispatch.json`. Metrics `d348fa4` retain75/63/12 andGUI0/4; display `dcda070`, kernel `8675e6c` and later auxiliary/HID preparation checkpoints are queued for reconciliation.

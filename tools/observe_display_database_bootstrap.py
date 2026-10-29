@@ -205,4 +205,44 @@ def extend_config(c):
             connection='rbx', object='opaque(rbx,320)'))
     s['container_callback']['remove'] += ['installation_endpoint_lookup','installation_endpoint_request','installation_endpoint_response','installation_endpoint_result']
     s['container_callback']['remove'] += ['installation_error_constructor','installation_error_constructed']
+    # Authenticate dictionary namespaces by executed setters, independently of
+    # protocol routine IDs. Retire the outer connection watch during this scope.
+    s['installation_endpoint_lookup'].update(static_add=['lookup_type'], remove=['installation_connected'])
+    for name, vm, following in (
+        ('lookup_type',0x38b6,'lookup_handle'),
+        ('lookup_handle',0x38c8,'lookup_lookup_handle'),
+        ('lookup_lookup_handle',0x38de,'lookup_flags'),
+        ('lookup_flags',0x38f0,'lookup_name'),
+        ('lookup_name',0x3902,'installation_endpoint_request')):
+        xpc_stage(name,vm,dict(request='rdi',key='string(rsi)',
+            value='string(rdx)' if name=='lookup_name' else 'rdx'),[following],remember=True)
+    s['installation_endpoint_request']['static_add']=['bootstrap_pipe_call']
+    xpc_stage('bootstrap_pipe_call',0x32db,
+        dict(pipe='rdi',pipe_object='opaque(rdi,64)',routine='rsi',request='rdx',
+             reply_out='rcx',flags='r8',caller='return_chain(rbp)'),
+        ['bootstrap_pipe_entry','bootstrap_pipe_return'],remember=True)
+    xpc_stage('bootstrap_pipe_entry',0x23670,
+        dict(pipe='rdi',routine='rsi',request='rdx',reply_out='rcx',flags='r8',caller='word(rsp)'),
+        ['bootstrap_pack'],remember=True)
+    xpc_stage('bootstrap_pack',0x2371b,
+        dict(pipe='rdi',routine='rsi',request='rdx',reply_port='rcx',pack_flags='r8',direction='r9'),
+        ['bootstrap_wire_call'],remember=True)
+    xpc_stage('bootstrap_wire_call',0x237ef,
+        dict(serializer='rdi',header='rsi',header_bytes='opaque(rsi,128)',options='rdx',length='rcx',reply_port='r8'),
+        ['bootstrap_wire_return'],remember=True)
+    xpc_stage('bootstrap_wire_return',0x237f4,
+        dict(result='rax & 0xffffffff',header='saved["bootstrap_wire_call"]["header"]',
+             header_bytes='opaque(saved["bootstrap_wire_call"]["header"],128)'),remember=True)
+    xpc_stage('bootstrap_pipe_return',0x32e0,
+        dict(result='rax & 0xffffffff',reply='word(saved["bootstrap_pipe_call"]["reply_out"])',
+             reply_object='opaque(word(saved["bootstrap_pipe_call"]["reply_out"]),512)'),
+        ['bootstrap_error_extract','bootstrap_reply_release','installation_endpoint_response'],remember=True,
+        remove=['bootstrap_pipe_entry','bootstrap_pack','bootstrap_wire_call','bootstrap_wire_return'])
+    xpc_stage('bootstrap_error_extract',0x3314,
+        dict(reply='rdi',key='string(rsi)'),['bootstrap_error_extracted'],remember=True)
+    xpc_stage('bootstrap_error_extracted',0x3319,dict(error='rax'),remember=True)
+    xpc_stage('bootstrap_reply_release',0x332a,
+        dict(reply='rdi',error='r14',reply_object='opaque(rdi,512)'),remember=True)
+    s['installation_endpoint_response']['remove']=['bootstrap_error_extract','bootstrap_error_extracted','bootstrap_reply_release']
+    s['installation_endpoint_result']['static_add']=['installation_connected']
     return c

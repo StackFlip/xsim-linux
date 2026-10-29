@@ -1,7 +1,28 @@
 ## Status
-Blocker: Original lsd's installation-daemon lookup returns 3 without a port, followed by Foundation error 4099 and incomplete seeding; the lower request/reply producer remains unmeasured.
-Evidence: .cache/evidence/display-installation-error-backend-20261029-r9/report.md
-Next: Trace original libxpc routine 804 into its bootstrap pipe exchange and reply-error extraction for com.apple.mobile.installd with lookup type 2, handle 1000 and lookup-handle 0.
+Blocker: Original lsd's installation-daemon bootstrap pipe returns 0 with internal reply error 3 and no port, followed by Foundation error 4099 and incomplete seeding; the server namespace lookup producing the error remains unmeasured.
+Evidence: .cache/evidence/display-installation-pipe-result-20261029-r10/report.md
+Next: Authenticate the request's receiving process and namespace lookup, then join the backend return and error-field emission to the same client reply.
+
+## Installation bootstrap pipe and internal reply error, 2026-10-29
+
+Original lsd17363/birth4096252 executes the com.apple.mobile.installd request
+with type2/handle1000/lookup-handle0/flags0. The bootstrap pipe returns0 with
+a nonnull internal reply; the original error getter returns3 and libxpc
+releases that same reply. Outer lookup returns3/port0. The same-request chain
+reaches the Foundation4099 constructor/completion and incomplete seeding.
+The [report](../.cache/evidence/display-installation-pipe-result-20261029-r10/report.md)
+and [read-only review](../.cache/evidence/display-installation-pipe-result-20261029-r10/coordinator-review.json)
+retain125 events,132 validations and24 joins.
+
+Both114-check preparations remain separate from coordinator staged tests.
+The server namespace/error producer, exact3-to4099 translation and initial
+byref forwarding remain unmeasured; wire buffers are sampled partially.
+All preparation, attachment and cleanup failures remain retained, including
+the candidate cleanup deadline and broader observation_qualified:false.
+Automatic and corrected independent restoration authenticate accepted
+supervisor17765/server17774, ten providers/687 assets and retained bridge
+3620498/birth3907814/socket/inhibitor; older bridge2975466 remains a lost lifetime.
+No mapdb/FULLPATH, metric or GUI acceptance clear follows.
 
 ## Installation error constructor and failed endpoint lookup, 2026-10-29
 
