@@ -95,11 +95,13 @@ static int tsd_errno_value=2;
 static unsigned long tsd[4];
 __asm__(".text\n.global consume\nconsume:\npush %rbp\nmov %rsp,%rbp\npush %rbx\nmov %rdi,%rax\n.global stage_e\nstage_e:\nnop\nmov $2,%ebx\n1:\nmov (%rax),%ecx\n.global stage_f\nstage_f:\nnop\ndec %ebx\njnz 1b\n.global stage_h\nstage_h:\nnop\nlea 4(%rax),%rax\n.global stage_i\nstage_i:\nnop\n.global stage_j\nstage_j:\nnop\n.global stage_k\nstage_k:\nnop\nmov $0x77,%eax\npop %rbx\nleave\nret\n");
 extern long consume(void*);
+__attribute__((noinline)) static long leaf(void*p){return consume(p);}
+__attribute__((noinline)) static long deep(void*p,int n){long r=n?deep(p,n-1):leaf(p);__asm__ volatile("" : "+r"(r));return r;}
 int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
  tsd[1]=(unsigned long)&tsd_errno_value;syscall(SYS_arch_prctl,ARCH_SET_GS,tsd);
  int fd=shm_open(argv[3],O_CREAT|O_RDWR,0600);ftruncate(fd,16384);unsigned int*page=mmap(0,16384,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);close(fd);shm_unlink(argv[3]);page[0]=0x1234;page[1]=0x5678;
  FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");
- long r=consume(page);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d r=%lx\n",handled,r);fflush(stdout);*(volatile int*)0=1;}
+ long r=deep(page,48);__asm__ volatile(".global stage_l\nstage_l:\nnop");raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d r=%lx\n",handled,r);fflush(stdout);*(volatile int*)0=1;}
 """
 
 class ConsumerTests(unittest.TestCase):
@@ -111,7 +113,7 @@ class ConsumerTests(unittest.TestCase):
             v=lambda n:symbols['stage_'+n]
             stages=dict(
                 e=dict(vm=v('e'),capture=dict(birth='thread_birth()',mapping='mapping_row(rax)',shared='mapped_word(rax)',
-                       errno='tsd_errno()',chain='return_chain(rbp)',unreadable='mapped_word(1)',unmapped='mapping_row(1)'),static_add=['f','h']),
+                       receiver='rdi',selector='string(rsi)',path='rdx',path_head='opaque(rdx,128)',error_out='r9',error='word(rbp-0x198)',error_head='opaque(word(rbp-0x198),128)',errno='tsd_errno()',chain='return_chain(rbp)',unreadable='mapped_word(1)',unmapped='mapping_row(1)'),static_add=['f','h']),
                 f=dict(vm=v('f'),once=False,capture=dict(value='rcx & 0xffffffff')),
                 h=dict(vm=v('h'),remove=['f','absent'],static_add=['k'],next_stage="'i' if rax else 'j'"),
                 i=dict(vm=v('i'),once=False,capture=dict(entry='rax',word='mapped_word(rax)')),
@@ -119,7 +121,8 @@ class ConsumerTests(unittest.TestCase):
                 k=dict(vm=v('k'),remove=['i','j'],next_address='first_return_in(rbp)',add=['g']),
                 # A self-deleting final stop loses later trap/fault stops in GDB 17;
                 # the kept final site restores them, as the lsd stage does.
-                g=dict(once=False,capture=dict(value='rax',birth='thread_birth()',chain='return_chain(rbp)'),finish=finish))
+                g=dict(once=False,capture=dict(value='rax',birth='thread_birth()',chain='return_chain(rbp)'),static_add=['l']),
+                l=dict(vm=v('l'),once=False,remove=['g'],capture=dict(error='word(rbp-0x128)',contents='word(rbp-0x120)',birth='thread_birth()',chain='return_chain(rbp)'),finish=finish))
             c=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['e'],stages=stages,release_path=str(d/'go'))
             (d/'observer.gdb').write_text(observer.render(c))
             name='/xsim-consumer-%d'%time.monotonic_ns()
@@ -141,7 +144,7 @@ class ConsumerTests(unittest.TestCase):
             row,out,code,pid,image,symbols=self.run_consumer(finish)
             self.assertIsNone(row['error'],row)
             kinds=[e['kind'] for e in row['events'] if e['kind']!='fault_delivery']
-            self.assertEqual(kinds,['e','f','f','h','i','k','g'])
+            self.assertEqual(kinds,['e','f','f','h','i','k','g','l'])
             self.assertEqual([x['signal'] for x in row['events'] if x['kind']=='fault_delivery'],[] if finish else ['SIGSEGV'])
             e=next(x for x in row['events'] if x['kind']=='e')
             self.assertEqual(e['birth']['ptid'][1],pid);self.assertTrue(e['birth']['start_ticks'].isdigit())
@@ -151,6 +154,7 @@ class ConsumerTests(unittest.TestCase):
             self.assertEqual(e['errno']['value'],2)
             self.assertIn('error',e['unreadable']);self.assertIsNone(e['unmapped']['line'])
             self.assertTrue(e['chain'][0]['path'].endswith(image))
+            self.assertGreater(len(e['chain']),48)
             self.assertEqual([x['value'] for x in row['events'] if x['kind']=='f'],[0x1234,0x1234])
             i=next(x for x in row['events'] if x['kind']=='i');self.assertEqual(i['word']['bytes'],'78560000')
             g=next(x for x in row['events'] if x['kind']=='g');self.assertEqual(g['value'],0x77)
@@ -166,3 +170,16 @@ class ConsumerTests(unittest.TestCase):
         exec(GDB_HELPERS,ns)
         ns['return_chain']=lambda frame,limit=32:[dict(frame=frame,ret=1,path='/other')]
         with self.assertRaises(ValueError):ns['first_return_in'](16)
+
+    def test_deep_frame_bound_and_main_image_selection(self):
+        from tools.observe_display_preferences_exchange import GDB_HELPERS
+        import struct
+        ns=dict(struct=struct,CONFIG=dict(image='/main'))
+        exec(GDB_HELPERS,ns)
+        ns['mapped_read']=lambda a,n: struct.pack('<Q', (a+8 if a%16==8 else a+16))
+        ns['mapping_row']=lambda a: dict(line=True,low=0,offset=0,path='/main' if a==16*64 else '/other')
+        self.assertEqual(len(ns['return_chain'](16)),128)
+        self.assertEqual(ns['first_return_in'](16),16*64)
+        self.assertEqual(len(ns['return_chain'](16,32)),32)
+        for limit in (0,129):
+            with self.assertRaises(ValueError):ns['return_chain'](16,limit)

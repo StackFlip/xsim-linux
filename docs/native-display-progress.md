@@ -1,7 +1,40 @@
 ## Status
-Blocker: Original lsd maps the shared-memory name in cfprefsd's preferences reply and reads its entries as up to date, but the CoreServices caller sits more than 32 stack frames above, inside an os_log formatting path, so the next CoreServices step is unmeasured.
-Evidence: .cache/evidence/display-preferences-consumer-20261029-r1/report.md
-Next: Raise the bounded frame walk to name lsd's CoreServices caller of that os_log path and capture its return and next registration request.
+Blocker: Original lsd's directory enumeration returns nil with a nonnull error, then returns from formatting that error into CoreServices; the directory URL, error code and following registration remain unmeasured.
+Evidence: .cache/evidence/display-preferences-core-services-20261029-r2/report.md
+Next: Authenticate the failing directory URL and original error code and producer, then measure the next registration request and result.
+
+## CoreServices logging return and directory failure, 2026-10-29
+
+Two original runs preserve commit6370606's shared-memory consumption result.
+The qualified128-frame walk finds CoreServices at frame37. Original lsd5300/
+birth2152565 executes +0x1cb05d in LSServerMain.cold.3 after
+__os_log_error_impl. Actual RAX0xe0a306393565d33e is captured; the API returns
+void, so this is not a status code. The format reports a directory-contents error.
+
+The second run, lsd6211/birth2261796, captures the actual selector
+contentsOfDirectoryAtURL:includingPropertiesForKeys:options:error: at+0x170143,
+its nil return and error137321822316128 at+0x170149, then the preferences
+lookup inside error formatting, generation10, the logging return and the actual
+return into LSServerMain+0x1701bf. That site's contents slot stays nil and its
+error slot names exactly the same object. All selected stops have the same
+sampled main-thread birth. URL/error object heads are retained; their private
+layout, URL text and NSError code/domain are not guessed. The next registration
+request remains unmeasured. This directory failure supersedes the32-frame observer
+limit without claiming successful preferences application or GUI acceptance.
+
+Both frozen587-file generations pass105 selected checks before attach. Affected
+29 checks pass; rejected preparations never attach. Both controllers finish with
+failure null, observation_qualified false, bounded backend capture and reversed
+staging. Historical bridge39733 disappears for an unmeasured reason; the frozen
+bridge is relaunched as display owner2975466, and the accepted server is restarted
+to connect it. Intermediate failed restoration checks and corrected frozen import
+are retained. Final independent restoration passes supervisor6505/birth2292142,
+server6513/birth2292152, ten providers,687 assets, Mach/input/bridge and quiet
+census; bridge2975466 remains live with its inhibitor. No provider,
+shared gate or metric edit. Commit pending coordinator.
+
+Evidence: `.cache/evidence/display-preferences-core-services-20261029-r2/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Preferences reply consumption through shared memory, 2026-10-29
 

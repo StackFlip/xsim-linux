@@ -74,7 +74,8 @@ def mapped_word(address):
         result['mapping']=mapping_row(address); result['bytes']=mapped_read(address,4).hex()
     except Exception as error: result['error']=repr(error)
     return result
-def return_chain(frame, limit=32):
+def return_chain(frame, limit=128):
+    if not 1 <= limit <= 128: raise ValueError("frame limit outside 1..128")
     rows=[]
     try:
         for index in range(limit):

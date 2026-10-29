@@ -112,8 +112,11 @@ def config(service, root=ROOT):
             user_consumed=dict(capture=dict(value='rax',frames='opaque(rbp,256)')))
     if service == 'lsd':
         c['images'] = dict(xpc=image('usr/lib/system/libxpc.dylib'), cf=image('System/Library/Frameworks/CoreFoundation.framework/CoreFoundation'))
-        stages['system_caller'].update(remove=['user_entry'], static_add=['prefs_sync','prefs_create','prefs_lookup'])
+        stages['system_caller'].update(remove=['user_entry'], static_add=['prefs_sync','prefs_create','prefs_lookup','directory_request'])
         stages.update(
+            directory_request=dict(vm=0x170143,capture=dict(receiver='rdi',selector='string(rsi)',path='rdx',path_head='opaque(rdx,128)',error_out='r9',birth='thread_birth()'),static_add=['directory_result']),
+            directory_result=dict(vm=0x170149,capture=dict(value='rax',error='word(rbp-0x198)',error_head='opaque(word(rbp-0x198),128)',birth='thread_birth()')),
+            after_log=dict(vm=0x1701bf,once=False,remove=['consumer_return'],capture=dict(error='word(rbp-0x128)',contents='word(rbp-0x120)',birth='thread_birth()',chain='return_chain(rbp)'),finish=True),
             prefs_create=dict(image='xpc',vm=0xd558,once=False,
                 capture=dict(name='string(rdi)',flags='rdx',caller='word(rsp)',frames='opaque(rbp,384)')),
             prefs_sync=dict(image='xpc',vm=0xdd31,remember=True,
@@ -157,7 +160,7 @@ def config(service, root=ROOT):
                 next_address='first_return_in(rbp)',add=['consumer_return']),
             # Kept armed: this GDB stops intercepting traps/faults after a stop
             # deletes its own hardware site; finish detaches immediately.
-            consumer_return=dict(once=False,capture=dict(value='rax',frames='opaque(rbp,512)',birth='thread_birth()',chain='return_chain(rbp)'),finish=True))
+            consumer_return=dict(once=False,capture=dict(value='rax',frames='opaque(rbp,512)',birth='thread_birth()',chain='return_chain(rbp)'),static_add=['after_log']))
     c.update(max_events=128)
     return c
 
