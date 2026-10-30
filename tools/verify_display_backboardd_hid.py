@@ -60,7 +60,8 @@ def census(name):
     return json.loads(record(name,D+['python3','/workspace/tools/observe_display_backboardd_hid.py']))
 
 def reserve_original(evidence):
-    attempts={p.parent for pattern in ('attempt*/load-original.json','attempt*/original-reserved.json') for p in evidence.parent.glob(pattern)}
+    roots=[evidence.parent]+([evidence.parent.parent] if evidence.parent.name=='continuation' else [])
+    attempts={p.parent for root in roots for pattern in ('attempt*/load-original.json','attempt*/original-reserved.json') for p in root.glob(pattern)}
     if len(attempts)>=3:raise RuntimeError('three-original round limit reached')
     with (evidence/'original-reserved.json').open('x') as f:
         json.dump(dict(unix_time=time.time(),purpose='reserve before original launch, including interrupted controllers'),f)
@@ -70,7 +71,7 @@ def current_lifetimes(baseline):
     return json.loads(subprocess.check_output(D+['python3','/workspace/tools/run_display_hid_aux.py','identity','--baseline',path],text=True))
 
 def topic_paths(post_read, parent_operation=False, registration_first=False, selected_header=False, startup_first=False, parent_withheld=False, post_marker=False,startup_census=False,selected_hardware=False):
-    if selected_hardware:return ('coordinator-hid-post-main-live-operation-20261030-r40','post-main-live-r40-attempt')
+    if selected_hardware:return ('coordinator-hid-genuine-input-consumer-20261030-r41','genuine-input-r41-attempt')
     if startup_census:return ('display-backboardd-hid-syscall-state-20261030-r27','syscall-state-r27-attempt')
     if post_marker:return ('display-backboardd-hid-material-controls-20261030-r25','material-controls-r25-attempt')
     if parent_withheld:return ('display-backboardd-hid-parent-withheld-20261029-r20','parent-withheld-r20-attempt')
@@ -213,9 +214,131 @@ def continue_service_startup(deadline):
     return result
 
 
+
+def input_command(name,command,deadline,cleanup=False):
+    left=deadline-time.monotonic()
+    if left<=0 and not cleanup:raise TimeoutError('input absolute deadline exhausted')
+    start=time.monotonic()
+    r=subprocess.run(command,capture_output=True,text=True,timeout=max(.05,left) if not cleanup else 1)
+    save(name,dict(command=command,exit_code=r.returncode,stdout=r.stdout,stderr=r.stderr,started=start,elapsed_seconds=time.monotonic()-start))
+    if r.returncode:raise RuntimeError(name+' failed')
+    return r.stdout
+
+
+def prepare_qt_input(display,viewer,frame,deadline):
+    from observe_display_backboardd_hid import process_lifetime
+    run=lambda name,args:input_command(name,['env','DISPLAY='+display,'xdotool',*args],deadline)
+    # Send only the labelled transport fixture before querying its title.
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
+        sock.settimeout(max(.05,deadline-time.monotonic()));sock.connect(str(frame))
+        sock.sendall(struct.pack('<IIIIQIIIIQ',0x46535358,1,48,1,999,16,16,64,0x42475241,1024)+bytes((64,64,64,255))*256)
+    window=run('qt-window-search',['search','--sync','--all','--onlyvisible','--pid',str(viewer.pid),'--name','^IOSurface transport diagnostic$']).splitlines()[0]
+    if run('qt-window-owner',['getwindowpid',window]).strip()!=str(viewer.pid):raise RuntimeError('Qt window owner mismatch')
+    geometry=run('qt-geometry',['getwindowgeometry','--shell',window]);geo=dict(l.split('=',1) for l in geometry.splitlines())
+    w,h=int(geo['WIDTH']),int(geo['HEIGHT']);fit=min(w,h)
+    result=dict(window=window,viewer=process_lifetime(viewer.pid),display=display,x=(w-fit)//2+fit//4,y=(h-fit)//2+fit*3//4,fixture='Grey Linux transport fixture; not an Apple frame or iOS screen')
+    save('qt-input-geometry',result);return result
+
+
+def qt_pointer_click(geometry,deadline):
+    from observe_display_backboardd_hid import process_lifetime
+    viewer=geometry['viewer']
+    if process_lifetime(viewer['pid'])!=viewer:raise RuntimeError('Qt viewer birth changed')
+    run=lambda name,args,cleanup=False:input_command(name,['env','DISPLAY='+geometry['display'],'xdotool',*args],deadline,cleanup)
+    if run('qt-owner-before-input',['getwindowpid',geometry['window']]).strip()!=str(viewer['pid']):raise RuntimeError('Qt input window changed')
+    down=False;started=time.monotonic()
+    try:
+        run('qt-focus',['windowfocus','--sync',geometry['window']])
+        run('qt-move',['mousemove','--window',geometry['window'],str(geometry['x']),str(geometry['y'])])
+        down=True;run('qt-down',['mousedown','1'])
+        run('qt-up',['mouseup','1']);down=False
+        result=dict(started=started,finished=time.monotonic(),move=1,down=1,up=1,balanced=True,geometry=geometry)
+        save('qt-controlled-event',result);return result
+    finally:
+        if down:run('qt-emergency-up',['mouseup','1'],True)
+
+
+
+def authenticate_qt_peer(endpoint,geometry,deadline,name):
+    from observe_display_backboardd_hid import process_lifetime
+    viewer=geometry['viewer']
+    if process_lifetime(viewer['pid'])!=viewer:raise RuntimeError('endpoint Qt viewer identity changed')
+    text=input_command(name,['ss','-xnpH'],deadline)
+    inodes={str(row['inode']) for row in endpoint['connected']}
+    rows=[l for l in text.splitlines() if 'ESTAB' in l and 'pid='+str(viewer['pid'])+',' in l and inodes.intersection(l.split())]
+    if len(rows)!=1:raise RuntimeError('endpoint Qt/bridge socket peer not unique')
+    result=dict(viewer=viewer,peer_row=rows[0],bridge_inodes=sorted(inodes),input_socket=endpoint['input_socket'])
+    save(name+'-join',result);return result
+
+def run_input_consumer(request_path,ready,geometry,deadline,fixture=None):
+    """Qualified supervised hardware renderer and existing real Qt/XTEST route."""
+    import threading
+    from observe_display_backboardd_hid import process_lifetime
+    request=json.loads(request_path.read_text());expected=request['lifetime']
+    if not ready.get('ready') or ready['lifetime']!=expected:raise RuntimeError('consumer readiness identity mismatch')
+    endpoint=dict(ready['endpoint']);endpoint['qt_peer']=authenticate_qt_peer(endpoint,geometry,deadline-request['reserve'],'qt-peer-before-arm')
+    request.update(mode='selected-hardware',consumer_endpoint=endpoint,bridge_lifetime=endpoint['bridge'],deadline=deadline,
+        evidence=('/workspace/'+str((E/'consumer-capture').relative_to(ROOT))) if D else str(E/'consumer-capture'))
+    if fixture:request['selected_fixture']=fixture
+    path=E/'consumer-request.json';path.write_text(json.dumps(request))
+    remote=lambda p:'/workspace/'+str(p.relative_to(ROOT)) if D else str(p)
+    module='/workspace/tools' if D else str(ROOT/'tools')
+    outcomes=[];stop=threading.Event()
+    def inject_once():
+        try:
+            raw=E/'consumer-capture/raw.stdout'
+            while not stop.is_set() and time.monotonic()<deadline-request['reserve']:
+                if raw.exists():
+                    armed=[json.loads(l.split(' ',1)[1]) for l in raw.read_text(errors='replace').splitlines(keepends=True) if l.endswith('\n') and l.startswith('SELECTED_ARMED ') and '"consumer": true' in l]
+                    if armed:
+                        row=armed[0]
+                        if row['lifetime']!=expected or row['endpoint']!=endpoint or set(row['proofs'])!={'decode','service','dispatch'}:raise RuntimeError('consumer armed identity mismatch')
+                        code="import sys,json;sys.path.insert(0,sys.argv[1]);import observe_display_backboardd_hid as h;r=json.load(open(sys.argv[2]));b=r['input_log_before'];f=open(r['input_log'],'rb');s=__import__('os').fstat(f.fileno());assert (s.st_dev,s.st_ino)==(b['device'],b['inode']) and s.st_size>=b['offset'];f.seek(b['offset']);print(json.dumps(h.authenticate_input_endpoint(r['lifetime'],r,f.read().decode())))"
+                        fresh=json.loads(input_command('endpoint-before-input',D+['python3','-c',code,module,remote(path)],deadline-request['reserve']))
+                        if any(fresh[k]!=endpoint[k] for k in ('original','bridge','port','generation','input_socket')):raise RuntimeError('input endpoint changed after arm')
+                        authenticate_qt_peer(fresh,geometry,deadline-request['reserve'],'qt-peer-before-input')
+                        outcomes.append(qt_pointer_click(geometry,deadline-request['reserve']));return
+                stop.wait(.005)
+            raise TimeoutError('consumer arm absent before input deadline')
+        except BaseException as ex:outcomes.append(dict(error=repr(ex)))
+    thread=threading.Thread(target=inject_once);thread.start()
+    try:
+        capture=json.loads(deadline_record('consumer-observer',D+['python3',module+'/observe_display_backboardd_hid.py','--post-marker-request',remote(path),'--absolute-deadline',str(deadline)],deadline))
+        save('consumer-observer-result',capture)
+    finally:
+        stop.set();thread.join(timeout=2);save('input-thread-result',outcomes)
+        if thread.is_alive():raise RuntimeError('input thread failed to finish')
+    supervision=json.loads(path.with_suffix('.supervision.json').read_text())
+    if not supervision['group_reaped']:raise RuntimeError('consumer group not reaped')
+    if len(outcomes)!=1 or 'error' in outcomes[0]:raise RuntimeError('input execution failed: '+repr(outcomes))
+    hits=[json.loads(l.split(' ',1)[1]) for l in capture['stdout'].splitlines() if l.startswith('HID_SITE ')]
+    result=dict(endpoint=endpoint,event=outcomes[0],hits=hits,dispatch_hit=any(h['site']=='dispatch' for h in hits),
+        capture=capture,supervision=supervision,acceptance=[False]*4,
+        scope='authenticated site hits and raw arguments; no dispatch return or semaphore wake inferred')
+    save('input-consumer-result',result);return result
+
+
+def prepare_passive_input(candidate,context,deadline):
+    from observe_display_backboardd_hid import clock_identity
+    module='/workspace/tools' if D else str(ROOT/'tools')
+    lifetime=json.loads(deadline_record('passive-lifetime',D+['python3','-c',
+        "import sys,json;sys.path.insert(0,sys.argv[1]);from observe_display_backboardd_hid import process_lifetime;print(json.dumps(process_lifetime(int(sys.argv[2]))))",module,str(candidate['pid'])],deadline))
+    if any(lifetime[k]!=candidate[k] for k in ('pid','birth','namespace')):raise RuntimeError('passive census lifetime changed')
+    anchor=E/'passive-selection'
+    request=dict(passive_startup=True,lifetime=lifetime,attempt=E.name,startup_context=context,
+        deadline=deadline,reserve=1.,clock=clock_identity(),evidence='/workspace/'+str(anchor.relative_to(ROOT)) if D else str(anchor))
+    save('passive-input-request',request);return E/'passive-input-request.json'
+
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--selected-hardware',action='store_true');parser.add_argument('--startup-census',action='store_true');parser.add_argument('--post-marker',action='store_true');parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--startup-verifier',action='store_true');parser.add_argument('--startup-operation',action='store_true');parser.add_argument('--passive-input',action='store_true');parser.add_argument('--genuine-input',action='store_true');parser.add_argument('--selected-hardware',action='store_true');parser.add_argument('--startup-census',action='store_true');parser.add_argument('--post-marker',action='store_true');parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    if options.startup_verifier:options.startup_operation=True
+    if options.startup_operation:options.passive_input=True
+    if options.passive_input:
+        if options.attempt!=(2 if options.startup_verifier else 1):parser.error('passive-input is one original attempt; verifier continuation uses overall attempt2')
+        options.genuine_input=True
+    if options.genuine_input:
+        options.selected_hardware=True
     if options.selected_hardware:
         if options.startup_census or options.post_marker:parser.error('selected-hardware conflicts with point snapshot modes')
         options.startup_census=True
@@ -250,8 +373,13 @@ def main():
         validate_qualification(options.qualification)
         current_lifetimes(options.baseline)
     if options.registrar and options.loader:parser.error('--registrar uses reduced parent tracing; --loader conflicts')
-    E=ROOT/('.cache/evidence/'+topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[0] if options.initialization else '.cache/evidence/display-backboardd-hid-credential-selection-20261029-r10' if options.selection else '.cache/evidence/display-backboardd-hid-continuation-20261029-r9' if options.continuation else '.cache/evidence/display-backboardd-hid-receiver-20261029-r8' if options.receiver else '.cache/evidence/display-backboardd-hid-registrar-20261029-r5' if options.registrar else '.cache/evidence/display-backboardd-hid-loader-20261029-r4' if options.loader else '.cache/evidence/display-backboardd-hid-alias-20261029-r3')/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(A/((topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    E=ROOT/('.cache/evidence/'+topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[0] if options.initialization else '.cache/evidence/display-backboardd-hid-credential-selection-20261029-r10' if options.selection else '.cache/evidence/display-backboardd-hid-continuation-20261029-r9' if options.continuation else '.cache/evidence/display-backboardd-hid-receiver-20261029-r8' if options.receiver else '.cache/evidence/display-backboardd-hid-registrar-20261029-r5' if options.registrar else '.cache/evidence/display-backboardd-hid-loader-20261029-r4' if options.loader else '.cache/evidence/display-backboardd-hid-alias-20261029-r3')/('attempt'+str(options.attempt));
+    if options.genuine_input:E=ROOT/'.cache/evidence/coordinator-hid-genuine-input-consumer-20261030-r41/continuation'/('attempt'+str(options.attempt))
+    if options.passive_input:E=ROOT/'.cache/evidence/coordinator-hid-passive-input-20261030-r42'/('attempt'+str(options.attempt))
+    if options.startup_operation:E=ROOT/'.cache/evidence/coordinator-hid-startup-pending-call-20261030-r43'/('attempt'+str(options.attempt))
+    if options.startup_verifier:E=ROOT/'.cache/evidence/coordinator-hid-startup-pending-call-20261030-r43/continuation'/('attempt'+str(options.attempt))
+    E.mkdir(parents=True,exist_ok=False);owner.E=E
+    record('previous-logs',D+['tar','-cf',str(A/(('startup-operation-r43-attempt' if options.startup_operation else 'passive-input-r42-attempt' if options.passive_input else 'genuine-input-r41-attempt' if options.genuine_input else topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
     if not C.exists():raise RuntimeError('existing owner configuration required; setup forbidden')
     m=json.loads((C/'manifest.json').read_text())
     if options.registration_first:save('configuration-before',{str(p.relative_to(C)):dict(sha256=sha(p),hex=p.read_bytes().hex()) for p in C.rglob('*') if p.is_file()})
@@ -279,11 +407,16 @@ def main():
         end=time.monotonic()+15
         while not frame.exists():
             assert viewer.poll() is None and time.monotonic()<end;time.sleep(.1)
+        if options.genuine_input:input_geometry=prepare_qt_input(display,viewer,frame,time.monotonic()+15)
         base=['XSIM_HOST_BOOTSTRAP_CONTEXT=inherited','DYLD_FORCE_FLAT_NAMESPACE=1','DYLD_FRAMEWORK_PATH='+g(BR)]
         hosts={
             'surface':['DYLD_LIBRARY_PATH='+g(ADD),'DYLD_FRAMEWORK_PATH='+g(ADD)+':'+g(BR),'XSIM_HOST_XPC_STRING_WIRE=1','DYLD_INSERT_LIBRARIES='+inject(['XsimUlock.dylib','XsimXPCShmem.dylib','XsimXPCStringWire.dylib']),g(ADD/'iosurface-remote-server'),'--service','com.apple.IOSurface.Remote'],
             'sfb':['SIMULATOR_FRAMEBUFFER_FRAMEWORK=1','XSIM_SFB_TRACE_WIRE=1','DYLD_LIBRARY_PATH='+g(HAND),'DYLD_INSERT_LIBRARIES='+inject(['XsimLog.dylib','XsimWeakMap.dylib','XsimFence.dylib','XsimUlock.dylib']),g(B/'display-hid-touch-property-host-handoff-20261024-sol-r1/sfb-listener'),'com.apple.CoreSimulator.SimFramebufferServer',g(frame),'--runtime','--width','1170','--height','2532','--scale','3','--refresh-centihz','14388','--display-name','LCD','--apple-library',g(B/'apple-system26/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Frameworks/SimFramebuffer.framework/Versions/A/SimFramebuffer'),'--trace-origin','1'],
             'hid':['XSIM_INDIGO_TRACE_ORIGIN=1',g(BR/'indigo-input-bridge'),g(inp)]}
+        if options.genuine_input:
+            input_stat=(A/'hid.log').stat()
+            input_before=dict(device=input_stat.st_dev,inode=input_stat.st_ino,offset=input_stat.st_size)
+            save('input-log-before',input_before)
         for name,args in hosts.items():
             label='org.xsim.DisplayHIDAux.r1.'+name;labels.append(label)
             record('submit-'+name,G+[launch,'submit','-l',label,'-o',g(A/(name+'.log')),'-e',g(A/(name+'.log')),'--','/usr/bin/env',*base,*args])
@@ -316,7 +449,7 @@ def main():
             early_ready=E/'early-ready'
             start('initialization-early',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--initialization-watch','/workspace/'+str(early_ready.relative_to(ROOT))]+(['--selected-header'] if options.selected_header else []))
             wait_text(early_ready,'watching',10)
-        if options.initialization:
+        if options.initialization and not options.passive_input:
             proxy_ready=E/'proxy-ready'
             start('initialization-proxy',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--proxy-watch','/workspace/'+str(proxy_ready.relative_to(ROOT))]+(['--post-read'] if options.post_read else [])+(['--parent-operation'] if options.parent_operation or options.registration_first else []))
             wait_text(proxy_ready,'watching',10)
@@ -330,7 +463,7 @@ def main():
             save('parent-observer-exit',dict(exit_code=parent_observer.returncode))
             return
         registrar=G+ ['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'register-parent',client,m['parent_service']]
-        if options.loader or options.registrar:
+        if (options.loader or options.registrar) and not options.passive_input:
             registrar_ready=E/'registrar-ready'
             start('registrar-observer',D+['python3','/workspace/tools/'+('observe_display_hid_registrar.py' if options.registrar else 'observe_display_hid_loader.py'),'--output',str(A/((topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-registrar.trace')),'--ready','/workspace/'+str(registrar_ready.relative_to(ROOT))]+(['--selection'] if options.selection else []))
             wait_text(registrar_ready,'watching',10)
@@ -353,7 +486,7 @@ def main():
             early_selected=None
             while registration.poll() is None and time.monotonic()-registration_tick<160:
                 rows=census('during-registration-'+str(time.monotonic_ns()))
-                if options.selected_hardware and early_selected is None:
+                if options.selected_hardware and not options.passive_input and early_selected is None:
                     candidates=[r for r in rows if r['argv'].strip().endswith('/usr/libexec/backboardd')]
                     if candidates:
                         launch=dict(command=registrar,monotonic=registration_tick,
@@ -373,11 +506,31 @@ def main():
             registration_completed=time.monotonic()
         completed=phase_marker('post-registration',registration_completed)['monotonic']
         end=completed+240;bb=startup_witness;authenticated=set()
+        def readiness():
+            request_path=E/('passive-input-request.json' if options.passive_input else 'post-marker-request.json')
+            request=json.loads(request_path.read_text());request.update(input_log=str(A/'hid.log'),input_log_before=input_before,input_socket=str(inp),current_operation=options.startup_operation,verifier_profile=options.startup_verifier)
+            request_path.write_text(json.dumps(request))
+            result=json.loads(deadline_record('input-readiness',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;print(json.dumps(h.measure_input_readiness(sys.argv[1],float(sys.argv[2]))))",'/workspace/'+str(request_path.relative_to(ROOT)),str(end)],end))
+            save('input-readiness-result',result)
+            try:
+                if options.startup_operation:
+                    if result['final']['selection']['mappings'] or result['final']['selection']['registrations']:raise RuntimeError('HID readiness changed; absent-startup operation capture not applicable')
+                    request.update(mode='selected-hardware',evidence='/workspace/'+str((E/'current-operation').relative_to(ROOT)),deadline=end)
+                    save('current-operation-request',request)
+                    result=json.loads(deadline_record('current-operation',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'current-operation-request.json').relative_to(ROOT)),'--absolute-deadline',str(end)],end))
+                elif result.get('ready'):result=run_input_consumer(request_path,result,input_geometry,end)
+                save('measurement',result)
+            finally:
+                # Preserve host transport output on consumer failure as well.
+                stat=(A/'hid.log').stat()
+                if (stat.st_dev,stat.st_ino)!=(input_before['device'],input_before['inode']):raise RuntimeError('input transport log rotated')
+                with (A/'hid.log').open('rb') as log:log.seek(input_before['offset']);(E/'input-transport.raw').write_bytes(log.read())
         if options.registration_first:
             open_registration_gate(E,registrar,client,m['parent_service'],completed,None if options.parent_withheld else start_parent)
             if (options.post_marker or options.startup_census) and not (E/'registration-gate.json').exists():raise RuntimeError('post-marker registration refused')
             if options.parent_withheld:phase_marker('parent-observer-withheld')
             if options.selected_hardware and early_selected is not None:
+                if options.genuine_input:readiness();return
                 startup=continue_service_startup(deadline=end)
                 save('measurement',dict(early_selected=True,startup=startup,acceptance=[False]*4));return
         startup_log=A/'oslog/com.apple.backboardd.stderr.log'
@@ -393,7 +546,10 @@ def main():
                 if candidates:
                     context=dict(baseline=baseline,prefix=str(P),census_monotonic=time.monotonic(),
                                  registration_gate='/workspace/'+str((E/'registration-gate.json').relative_to(ROOT)))
+                    if options.passive_input:
+                        prepare_passive_input(candidates[0],context,end);readiness();return
                     dispatch_fresh_marker(marker_cursor,candidates[0],end,startup_context=context,selected_hardware=options.selected_hardware)
+                    if options.genuine_input:readiness();return
                     startup=continue_service_startup(deadline=end) if options.selected_hardware else None
                     save('measurement',dict(startup_census=True,startup=startup,acceptance=[False]*4));return
             if options.post_marker:
@@ -417,6 +573,8 @@ def main():
             elif candidates and log.exists() and 'startup complete' in log.read_bytes()[startup_before[1] if log.stat().st_ino==startup_before[0] else 0:].decode(errors='replace'):
                 bb=candidates[0];break
             time.sleep(min(.02,max(0,end-time.monotonic())) if (options.post_marker or options.startup_census) else 2)
+        if not bb and options.passive_input:
+            save('measurement',dict(pointer_generated=False,consumer_hit=False,missing='no original backboardd executable mapping selected before absolute deadline',deadline=end,acceptance=[False]*4));return
         if not bb:raise RuntimeError('original backboardd startup complete not observed within 240 seconds')
         if options.initialization and not options.startup_first:
             output=E/'initialization-early.stdout'
@@ -430,14 +588,7 @@ def main():
             save('measurement',dict(backboardd=bb,authenticated_births=sorted(authenticated),acceptance=[False]*4));return
         observer=start('observer',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--pid',str(bb['pid']),'--birth',bb['birth']])
         wait_text(E/'observer.stdout','HID_OBSERVER_ARMED')
-        window=record('qt-window-search',['env','DISPLAY='+display,'xdotool','search','--all','--onlyvisible','--pid',str(viewer.pid),'--name','^IOSurface transport diagnostic$']).splitlines()[0]
-        actual=record('qt-window-owner',['env','DISPLAY='+display,'xdotool','getwindowpid',window]).strip();assert actual==str(viewer.pid)
-        # An explicit Linux transport fixture establishes geometry, never an Apple frame.
-        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
-            sock.connect(str(frame));sock.sendall(struct.pack('<IIIIQIIIIQ',0x46535358,1,48,1,999,16,16,64,0x42475241,1024)+bytes((64,64,64,255))*256)
-        geometry=record('qt-geometry',['env','DISPLAY='+display,'xdotool','getwindowgeometry','--shell',window]);geo=dict(l.split('=',1) for l in geometry.splitlines());w,h=int(geo['WIDTH']),int(geo['HEIGHT']);fit=min(w,h)
-        for name,args in [('focus',['windowfocus','--sync',window]),('move',['mousemove','--window',window,str((w-fit)//2+fit//4),str((h-fit)//2+fit*3//4)]),('down',['mousedown','1']),('up',['mouseup','1'])]:
-            record('qt-'+name,['env','DISPLAY='+display,'xdotool',*args]);time.sleep(.3)
+        qt_pointer_click(prepare_qt_input(display,viewer,frame,end),end)
         time.sleep(5);save('after-input',census('after-input-census'))
         # Signal the owned GDB, whose detach leaves the original running.
         record('observer-interrupt',D+['pkill','-INT','-x','gdb']);observer.wait(timeout=20)

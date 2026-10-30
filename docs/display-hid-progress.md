@@ -1,7 +1,199 @@
 ## Status
-Blocker: Original backboardd is sampled waiting in recvmsg through a semaphore-wait caller path before startup completes, but no fresh main-display diagnostic places this sample after display initialization.
-Evidence: .cache/evidence/coordinator-hid-post-main-live-operation-20261030-r40/report.md
-Next: Join the sampled original main-thread semaphore wait to its request or observe a fresh main-display continuation before assigning a startup cause.
+Blocker: Original backboardd completes QuartzCore CodeDirectory verification, but genuine SimulatorHID input dispatch has not yet been measured after that return.
+Evidence: .cache/evidence/coordinator-hid-startup-pending-call-20261030-r43/continuation/report.md
+Next: Continue beyond the verified QuartzCore call and measure genuine HID mapping and registration before the scoped input dispatch.
+
+## R43 continuation — measured QuartzCore verifier return
+
+Evidence: `.cache/evidence/coordinator-hid-startup-pending-call-20261030-r43/continuation/report.md`.
+One fresh original117771/birth10259426/namespace10677 adopts an actual optimized
+verify_directory call at slot89/1370 with original input fd4, readonly runtime
+QuartzCore.framework/QuartzCore, inode285276/device189/size11187664. Actual request:
+file_start16384/blob_start5607888/blob_size62160, read_at pinned read_from_darling.
+Descriptor/request/metadata remain stable through both actual return boundaries;
+no whole input rehash. Byte-pinned fixed SP layout uses saved return at body+0x288,
+not RBP as a frame pointer, and validates direct caller plus all six saved registers.
+
+Initial live PC is preferred0x2cc637 in the inlined SHA-256 update. Actual ret
+102647.576398 and same-call caller102647.609455 both have RAX0; covered output5607888.
+Entry was not observed, so whole-call duration and throughput are not known.
+One CodeDirectory verifier result is measured; no full-signature, policy, startup,
+GUI or causal claim. Both HID prerequisites remain absent at initial selection/
+attachment. No input requested or sent. R43 original1's refusal remains intact.
+Overall R43 attempt2/3; one continuation original, no replay.
+
+Fresh strict93/all18 plus five production controls pass before original. Native
+fixture executes exact accepted optimized payload with real reads and independent
+fixture hashes: entry/caller/return, mid-hash and ret adoption, RT/trap/fault,
+wrong layout/site/callback rejection, pending timeout and live detach/reap. First
+strict93 tests OK refuses source drift for ret-adoption addition; final strict2
+passes on frozen final bytes. All18 final equality passes; no broad discovery.
+No modified crypto/validator/native/provider/Apple bytes, bypass or synthetic return.
+
+Capture102646.338953–102647.805760 ends on actual return before unchanged
+102835.215934 deadline (post-registration+240/reserve1), within4-site/lifecycle bounds.
+Controller0/117.121954s; independent accepted restoration0 verifies provider10/
+snapshot6477baad, config17 equality to original1, retained6816/6831, power3357922,
+mounts/alias/sockets and no live originals/tracers. Unregister0/unload0 precede four
+forced lifetime-checked original cleanups. Actual same-birth live detach and real
+parent/group waits pass; saved worker/supervisor/debugger births are absent in
+host/container views. All86 namespace GDB zombies remain unchanged, no additions.
+No retained restart/zombie kill, other-owner action, review/delegation, Git/index/
+staging/commit/push, shared PORTING/metrics or Claude. All four acceptance checks
+remain false. Verifier completion blocker is resolved for this QuartzCore call;
+later HID readiness/input remains unmeasured.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Actual startup operation, R43 — return coverage incomplete
+
+Evidence: `.cache/evidence/coordinator-hid-startup-pending-call-20261030-r43/report.md`.
+One fresh original115036/birth10065878/namespace10439 is passively selected with
+one untraced task and no HID executable mapping/fresh registration. One qualified
+capture samples actual PC0x7f0e00c5261e (host dyld preferred VM0x2cc61e/file0x28561e),
+orig_rax-1, inside the authored signature adapter's `verify_directory.constprop.0`
+inlined SHA-256 update. The full reconstructed adapter payload matches accepted
+dyld bytes exactly, including the live captured instruction bytes. This is active
+user-code computation, not a pending syscall or R41's semaphore-wait lifetime.
+No new main-entry hit/boot claim. Raw RBP cells32/80 are not valid return frames.
+Saved stack argument candidates match read_from_darling/context4/signature pointer;
+original file identity is unmeasured. No hashing latency, failed signature or backend
+cause is inferred from one PC sample.
+
+The syscall continuation guard refuses this optimized CPU frame; no return site
+is armed and no actual verifier return is measured. Capture/detach lasts0.392656s,
+ending100694.103990 with205.323s still available in the unchanged100899.427076
+absolute240/reserve1 window. Controller0/89.670051s is lifecycle success, not a
+completed return diagnosis. Return half remains incomplete; no arbitrary short
+watch is claimed, no blind replay or second original occurs. No input is generated.
+
+Final strict92/all18 plus five production controls pass before original. New real
+blocked-read fixtures cover matched continuation/whole-caller return, same-frame
+pending bound, RT/trap/fault/refusal/detach; initial fixture path collision is
+retained and corrected. Source freeze/final all18 equality pin executed bytes.
+No whole-suite discovery, generic unwinder or provider proposal. Bootstrap's
+other provider result is not imported. Offline byte-match compilation changes
+no native source/provider/Apple bytes.
+
+Independent accepted restoration0 verifies provider10/snapshot6477baad, config17
+byte equality to R42, retained6816/6831, power3357922, mounts/alias/sockets and no
+live originals/tracers. Unregister0/unload0 precede four forced lifetime-checked
+original cleanups. Actual same-live-birth detach and parent/group waits pass;
+three saved observer births are absent in host/container views. All86 historical
+namespace GDB zombies remain, zero additions. No owner restart or zombie kill,
+other-owner container operation, review/delegation, Git/index/staging/commit/push,
+shared PORTING/metrics or Claude. All four acceptance checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Passive startup input measurement, R42
+
+Evidence: `.cache/evidence/coordinator-hid-passive-input-20261030-r42/report.md`.
+The one setup change defers all debugger attachments until real mapping plus fresh
+Indigo registration. No main stop/resume, parent/registrar/proxy observer, unrelated
+PC sample or fresh main-entry claim. Passive selection authenticates the current
+original lifetime/namespace/argv/owned prefix/canonical image only, then reuses
+R41's complete endpoint/peer/port/image -> consumer hardware renderer -> single
+balanced Qt/XTEST input path when readiness is actually present.
+
+Strict91/all18 and five production controls pass before original launch. New
+material native composition forbids debugger launch/signals during readiness,
+checks actual TracerPid0 observations and later consumer attachment, then exercises
+click, signals, fault, timeout, identity/port/site refusal, emergency up and actual
+live detach/reap. Source freeze and final all18 equality pin the executed inputs.
+No whole-suite discovery or preparation failure this round.
+
+One original112038/birth9920233/namespace10178 is passively authenticated. All172
+samples99269.706052–99441.985897 have no SimulatorHID executable mapping, no matching
+fresh registration and current-task TracerPid0. Readiness ends99442.522644 before
+unchanged99443.475211 deadline (post-registration+240/reserve1). No debugger attaches,
+no click is sent and no consumer hit is claimed. Fresh original diagnostics have
+starting/workqueue only; transport has listener-ready only. No startup, GUI or
+observer-interference claim. R41/R37 main hits stay separate. One original, no retry.
+
+Controller0/316.489885s; independent accepted restoration0 verifies provider10/
+snapshot6477baad, config17 equality to R41, retained6816/6831, power3357922, mounts,
+alias/sockets and no live originals/tracers. Unregister0/unload0 precede four forced
+lifetime-checked original cleanups. No original debugger lifecycle is invented;
+qualification retains actual native detach/reap. All86 existing namespace GDB
+zombies remain with zero additions; no restart/zombie kill. No provider/native/
+Apple change, other-owner action, review/delegation, Git/index/staging/commit/push,
+shared PORTING/metrics or Claude. Frozen combined R41 source remains untouched.
+All four acceptance checks remain false. Blocker stays the absent actual original
+input prerequisites, despite the passive startup intervention change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## R41 continuation — measured prerequisite absence
+
+Evidence: `.cache/evidence/coordinator-hid-genuine-input-consumer-20261030-r41/continuation/report.md`.
+The previously missing operation is implemented: fresh registration/audit, pinned
+live bridge identity and actual Qt socket peer -> pinned live consumer hardware
+sites -> existing owned Qt/XTEST move/down/up with emergency-up cleanup. Structured
+consumer hits require exact image/site/lifetime proofs and retain raw arguments.
+No startup-complete marker is required; no generic provenance/server redesign.
+
+Final strict89/all18 passes, including the full authored native + real Qt/XTEST
+composition (success, signals, fault, timeout, wrong site, post-down refusal and
+balanced cleanup), then five production controls pass before the original.
+Earlier preparation failures and source scopes remain in evidence. Source2 frozen
+export and final all18 equality pin the executed inputs. No broad discovery.
+
+One new original, overall attempt2/3, PID109024/birth9800599, hits authenticated
+LC_MAIN98147.675309 and detaches/reaps98148.372793. After same-birth resume,
+97 samples98148.722230–98245.489890 all lack both the SimulatorHID executable mapping
+and a fresh Indigo registration. Readiness finishes98246.638283 before the existing
+98247.485458 deadline. No input is generated, host transport is unexercised, no
+consumer hit is claimed, and no third attempt starts. This is actual bounded
+prerequisite absence, not the prior incomplete-branch refusal or a wait failure.
+Configured original fresh-log suffix is empty; host transport has listener-ready
+only. Private grey Qt transport fixture is not an Apple frame/iOS screen.
+
+Controller0/325.996795s; independent accepted restoration0 verifies provider10/
+snapshot6477baad, config17 equality to attempt1, retained6816/6831, power3357922,
+mounts/alias/sockets and no live originals/tracers. Unregister0/unload0 precede
+four forced lifetime-checked original cleanups. Saved observer births are absent
+in host/container views; actual same-live-birth detach and parent waits remain
+distinct from namespace reaping. All85 old GDB zombies plus new108160 underPID1
+remain (86 total). No owner restart or zombie kill. No provider/native/Apple change,
+other-owner activity, review/delegation, Git/index/staging/commit/push, shared
+PORTING/metrics or Claude. All four acceptance checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Genuine input readiness, R41 — incomplete
+
+Evidence: `.cache/evidence/coordinator-hid-genuine-input-consumer-20261030-r41/report.md`.
+One fresh original105907/birth9643104/namespace9496 hits authenticated LC_MAIN,
+detaches and resumes. Early readiness samples lack the image/registration; the
+final sample at96663.447785,8.365s before the unchanged deadline, has a SimulatorHID
+mapping and fresh Indigo registration host9469/port2307/audit9496/generation14983.
+The fresh original log records Initialized Simulator HID System Manager and then
+AttentionAwareness, with no startup-complete. These are selection/diagnostic facts,
+not live site/port ownership, consumer-hit, input or GUI proof. The new branch
+refuses because endpoint authentication and qualified consumer arming are missing;
+controller1/291.373056s. No input or retry. This is an incomplete functional result,
+not an absence or pending-wait failure. Legacy Qt/XTEST production input is unused.
+
+Fresh strict88/all18 and all five production controls pass on final sources before
+the original. Two earlier qualification refusals and their source scopes remain.
+Independent settled owner verification and config17 equality with R40 pass;
+provider10/snapshot6477baad, prefix/overlay, retained6816/6831, power3357922,
+mounts/alias/sockets remain accepted. No live originals/tracers. Actual saved
+observer births are absent and parent waits/live detach pass, while namespace ps
+retains all84 prior GDB zombies plus new104996 underPID1 (85 total); full namespace
+reap remains unproved. Unregister0/unload0 precede forced lifetime-checked original
+cleanup. No retained restart/zombie kill, provider/native/Apple change, other-owner
+action, delegation, Git/index/staging/commit/push or shared PORTING/metrics edits.
+All four acceptance checks remain false. Next implements qualified consumer arming
+and endpoint ownership before the single balanced click; no functional success is claimed.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Detached main and current-operation sample, R40
 

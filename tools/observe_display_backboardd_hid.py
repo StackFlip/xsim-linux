@@ -191,6 +191,209 @@ def observe_service_startup(cursor, expected, deadline, reserve=1.0, capture=Non
                 marker='backboardd[current NSpid] line containing startup complete',
                 attribution_limit='Fresh diagnostic on configured log; descriptor routing does not prove historical writer or logging-frame execution.')
 
+
+def consumer_input_selection(maps, log, nspid, suffix='/SimulatorHID.framework/SimulatorHID'):
+    """Selection only. A mapped image or host registration never proves startup."""
+    import re
+    mappings=[line for line in maps.splitlines() if line.endswith(suffix) and 'x' in line.split()[1]]
+    registrations=[]
+    for line in log.splitlines():
+        if not line.startswith('Indigo registration provenance: '):continue
+        fields=dict(re.findall(r'(\w+)=([^ ]+)',line))
+        if fields.get('audit_available')=='1' and fields.get('audit_pid')==str(nspid):
+            registrations.append(fields)
+    missing=[]
+    if len(mappings)!=1:missing.append('genuine SimulatorHID executable mapping absent or ambiguous')
+    if not registrations:missing.append('fresh Indigo registration for this original process absent')
+    return dict(mappings=mappings,registrations=registrations,missing=missing,
+                input_authorized=False,scope='selection evidence; endpoint ownership and authenticated consumer arming still required before input')
+
+
+
+HID_SHA='0647ca27056a253aef4fe0e11b12b346199e064d5513f86944a20111b20e7713'
+BRIDGE_SHA='c14b8593ad69819cd6573144ce6d6909259f2f6a3766e2e34256d111d58e65c0'
+BRIDGE_PATH='/mnt/DATA/xsim-linux-cache/display-host-bridge-installable-v3/bridge/indigo-input-bridge'
+
+
+def authenticate_input_endpoint(expected,request,fresh):
+    """Join the installed bridge's registered send right to this live original.
+
+    The bridge's provenance describes its current received send right, not a
+    startup milestone. Its connected socket and exact installed image are checked.
+    """
+    import re,stat
+    if process_lifetime(expected['pid'])!=expected:raise RuntimeError('endpoint original lifetime changed')
+    image=request.get('synthetic_image')
+    if image:
+        bridge_path,bridge_sha=validate_synthetic_image(image)
+    else:bridge_path,bridge_sha=BRIDGE_PATH,BRIDGE_SHA
+    lines=[l for l in fresh.splitlines() if l.startswith('Indigo registration provenance: ')]
+    if len(lines)!=1:raise RuntimeError('endpoint registration not unique')
+    fields=dict(re.findall(r'(\w+)=([^ ]+)',lines[0]))
+    if fields.get('audit_available')!='1' or fields.get('audit_pid')!=expected['nspid'][-1]:
+        raise RuntimeError('endpoint audit identity mismatch')
+    port=int(fields['destination_port']);generation=int(fields['audit_generation'])
+    if not 0<port<0xffffffff or generation<=0:raise RuntimeError('endpoint invalid port/generation')
+    if f'Qt input socket connected after actual Indigo guest send-right registration: {port}' not in fresh.splitlines():
+        raise RuntimeError('endpoint send right/socket connection not confirmed')
+    candidates=[]
+    hint=request.get('bridge_lifetime')
+    paths=[Path('/proc',str(hint['pid']))] if hint else Path('/proc').iterdir()
+    for p in paths:
+        if not p.name.isdecimal():continue
+        try:
+            command=(p/'cmdline').read_bytes()
+            if bridge_path.encode() not in command:continue
+            life=process_lifetime(int(p.name))
+            if hint and life!=hint:raise RuntimeError('endpoint pinned bridge lifetime changed')
+            args=bytes.fromhex(life['argv']).split(b'\0')
+            if (life['namespace']==expected['namespace'] and life['nspid'][-1]==fields['host_pid']
+                and any(a.decode(errors='replace').endswith(bridge_path) for a in args)
+                and any(a.endswith(request['input_socket'].encode()) for a in args)):candidates.append(life)
+        except (OSError,RuntimeError,StopIteration):continue
+    if len(candidates)!=1:raise RuntimeError('endpoint live bridge identity not unique')
+    bridge=candidates[0];proof=present_image(bridge,bridge_path,bridge_sha)
+    socket_path=Path(request['input_socket'])
+    if not stat.S_ISSOCK(socket_path.stat().st_mode):raise RuntimeError('endpoint socket absent')
+    net=(Path('/proc')/str(bridge['pid'])/'net/unix').read_text()
+    connected=[]
+    for fd in (Path('/proc')/str(bridge['pid'])/'fd').iterdir():
+        try:target=os.readlink(fd)
+        except OSError:continue
+        if target.startswith('socket:['):
+            inode=target[8:-1]
+            for line in net.splitlines()[1:]:
+                parts=line.split()
+                if len(parts)>=7 and parts[6]==inode and parts[4]=='0001' and parts[5]=='03':
+                    connected.append(dict(fd=fd.name,inode=inode,row=line))
+    if not connected:raise RuntimeError('endpoint bridge has no connected Unix stream')
+    if process_lifetime(expected['pid'])!=expected or process_lifetime(bridge['pid'])!=bridge:
+        raise RuntimeError('endpoint birth changed during authentication')
+    return dict(original=expected,bridge=bridge,bridge_image=proof,port=port,generation=generation,
+                registration=fields,input_socket=str(socket_path),connected=connected,
+                transport_scope='registered bridge send right plus current connected input stream; dispatch must be observed separately')
+
+
+def consumer_watch(deadline,expected,endpoint,fixture=None):
+    """The legacy decode/service/dispatch hardware sites with authenticated hits."""
+    import gdb
+    from observer_mapped_image import checked_image_site
+    pid=gdb.selected_inferior().pid;read=gdb.selected_inferior().read_memory
+    def emit(kind,row):gdb.write(kind+' '+json.dumps(row)+'\n');gdb.flush()
+    def maps():return Path('/proc',str(pid),'maps').read_text()
+    if pid!=expected['pid'] or process_lifetime(pid)!=expected or endpoint['original']!=expected:
+        raise ValueError('consumer lifetime mismatch')
+    if process_lifetime(endpoint['bridge']['pid'])!=endpoint['bridge']:raise ValueError('consumer bridge birth changed')
+    suffix=fixture['path'] if fixture else '/SimulatorHID.framework/SimulatorHID'
+    digest=fixture['sha256'] if fixture else HID_SHA
+    rows=[l for l in maps().splitlines() if l.endswith(suffix) and 'x' in l.split()[1]]
+    if len(rows)!=1:raise ValueError('consumer executable mapping not unique')
+    base=int(rows[0].split('-')[0],16)
+    sites=fixture['consumer_sites'] if fixture else {k:base+v for k,v in SITES.items()}
+    if set(sites)!=set(SITES) or len(set(sites.values()))!=3:raise ValueError('consumer sites invalid')
+    def proof(pc):return checked_image_site(pid,maps(),suffix,pc,digest,read)
+    proofs={k:proof(v) for k,v in sites.items()};hits=[];hooks=[];counts={k:0 for k in sites}
+    class Site(gdb.Breakpoint):
+        def __init__(self,label,address):
+            self.label=label;super().__init__('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+        def stop(self):hits.append(self.label);return True
+    try:
+        for label,address in sites.items():hooks.append(Site(label,address))
+        emit('SELECTED_ARMED',dict(consumer=True,lifetime=expected,endpoint=endpoint,proofs=proofs,sites=sites,monotonic=time.monotonic(),maximum=4,active=3))
+        action='continue'
+        while time.monotonic()<deadline:
+            gdb.execute(action);action='continue'
+            if process_lifetime(pid)!=expected:raise ValueError('consumer live birth changed')
+            regs,errors=sample_registers(gdb.parse_and_eval)
+            if hits:
+                label=hits.pop(0)
+                if errors or regs['rip']!=sites[label] or proof(regs['rip'])!=proofs[label]:raise ValueError('consumer site proof changed')
+                counts[label]+=1
+                arguments={}
+                for name in ('rdi','rsi'):
+                    try:arguments[name]=bounded_read(read,maps(),regs[name],128).hex()
+                    except Exception as ex:arguments[name]=dict(unreadable=str(ex))
+                emit('HID_SITE',dict(site=label,lifetime=expected,proof=proofs[label],registers=regs,arguments=arguments,thread=list(gdb.selected_thread().ptid),monotonic=time.monotonic(),counts=counts.copy()))
+                continue
+            signo=int(gdb.parse_and_eval('$_siginfo.si_signo'));code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+            emit('SELECTED_SIGNAL',dict(signo=signo,code=code,monotonic=time.monotonic()))
+            if signo in (11,7):raise ValueError('consumer attached fault')
+            if signo==19:
+                emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,consumer=True,counts=counts,dispatch=counts['dispatch']>0));return
+            if signo==5 and code>0:raise ValueError('consumer unowned hardware trap')
+            if signo==5:action='signal SIGTRAP'
+        raise TimeoutError('consumer deadline')
+    finally:
+        for hook in hooks:
+            if hook.is_valid():hook.delete()
+
+
+def passive_input_tasks(expected):
+    """Read-only all-task tracer census; no stop, resume or debugger attachment."""
+    if process_lifetime(expected['pid'])!=expected:raise RuntimeError('passive input lifetime changed')
+    tasks=[]
+    for task in (Path('/proc')/str(expected['pid'])/'task').iterdir():
+        status=(task/'status').read_text()
+        tracer=next(l.split()[1] for l in status.splitlines() if l.startswith('TracerPid:'))
+        if tracer!='0':raise RuntimeError('passive input task is traced')
+        tasks.append(dict(tid=int(task.name),tracer=tracer))
+    if not tasks or process_lifetime(expected['pid'])!=expected:raise RuntimeError('passive input census birth changed')
+    return tasks
+
+def measure_input_readiness(path,deadline):
+    """Observe readiness after main, or passively without any startup intervention.
+
+    Uses the existing absolute window, with no receive sample or startup-log gate.
+    This refusal path never feeds an unidentified endpoint.
+    """
+    request=json.loads(Path(path).read_text());expected=request['lifetime']
+    directory=Path(request['evidence']).parent
+    passive=request.get('passive_startup',False);main=None;selection_proof=None
+    if not passive:
+        raw=(Path(request['evidence'])/'raw.stdout').read_text()
+        hits=[json.loads(l.split(' ',1)[1]) for l in raw.splitlines() if l.startswith('ORIGINAL_ENTRY_HIT ')]
+        if len(hits)!=1 or hits[0]['lifetime']!=expected:raise RuntimeError('authenticated same-process main absent')
+        main=hits[0]
+    if process_lifetime(expected['pid'])!=expected:raise RuntimeError('input original birth changed')
+    image=request.get('synthetic_image')
+    suffix,digest=validate_synthetic_image(image) if image else ('/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA)
+    if passive:
+        selection_proof=startup_census_gate(request['startup_context'],request['attempt'],expected,suffix,digest)
+        passive_input_tasks(expected)
+    present_image(expected,suffix,digest)
+    token=None if passive else os.pidfd_open(expected['pid']);started=time.monotonic();samples=[]
+    log=Path(request['input_log']);before=request['input_log_before']
+    try:
+        if not passive:signal.pidfd_send_signal(token,signal.SIGCONT)
+        while time.monotonic()<deadline-request['reserve']:
+            if process_lifetime(expected['pid'])!=expected:raise RuntimeError('input original lifetime changed')
+            stat=log.stat()
+            if (stat.st_dev,stat.st_ino)!=(before['device'],before['inode']) or stat.st_size<before['offset']:
+                raise RuntimeError('input log rotated or truncated')
+            with log.open('rb') as stream:stream.seek(before['offset']);fresh=stream.read()
+            maps=Path('/proc',str(expected['pid']),'maps').read_text()
+            selection=consumer_input_selection(maps,fresh.decode(errors='replace'),expected['nspid'][-1],suffix if image else '/SimulatorHID.framework/SimulatorHID')
+            sample=dict(monotonic=time.monotonic(),selection=selection)
+            if passive:sample['untraced_tasks']=passive_input_tasks(expected)
+            samples.append(sample)
+            (directory/'input-readiness-maps.txt').write_text(maps)
+            (directory/'input-readiness-log.raw').write_bytes(fresh)
+            with (directory/'input-readiness-samples.jsonl').open('a') as out:out.write(json.dumps(sample)+'\n')
+            if request.get('current_operation'):
+                return dict(ready=False,operation_capture_requested=True,lifetime=expected,passive_selection=selection_proof,started=started,finished=time.monotonic(),final=sample,deadline=deadline)
+            if not selection['missing']:
+                endpoint=authenticate_input_endpoint(expected,request,fresh.decode(errors='replace'))
+                return dict(ready=True,endpoint=endpoint,lifetime=expected,main=main,passive_selection=selection_proof,started=started,finished=time.monotonic(),sample_count=len(samples),final=sample,deadline=deadline)
+            time.sleep(min(1,max(0,deadline-request['reserve']-time.monotonic())))
+        if not samples:raise TimeoutError('no input readiness sample within absolute deadline')
+        present_image(expected,suffix,digest)
+        return dict(ready=False,started=started,finished=time.monotonic(),deadline=deadline,lifetime=expected,
+                    main=main,passive_selection=selection_proof,sample_count=len(samples),final=samples[-1],pointer_generated=False,
+                    consumer_hit=False,acceptance=[False]*4,
+                    result='input withheld because actual input prerequisites are missing; no pending-wait failure inferred')
+    finally:
+        if token is not None:os.close(token)
+
 def service_startup_request(path, deadline):
     request=json.loads(Path(path).read_text())
     cursor=MarkerCursor(request['log'],request['attempt'])
@@ -1033,6 +1236,305 @@ def selected_syscall(deadline,expected,fixture=None):
             if hook.is_valid():hook.delete()
 
 
+
+
+VERIFIER_FUNCTION_SHA='948f52023a0558795ad4f6275c4ad4bb7f93a0e6937aabd8dee9091e96a3f8e7'
+VERIFIER_PAYLOAD_SHA='8a939f0884f2c8b8429e1cff8ac48813761f6f86e82c0d708c152bb6da8e01ff'
+VERIFIER_OFFSETS=dict(entry=0x330,ready=0x350,epilogue=0x89d,ret=0x8b1,end=0x9c0,callback=0xbb0,hash=0x61e)
+
+
+def verifier_frame_base(pc,rsp,base):
+    """Only the byte-pinned optimized verifier's fixed SP layout; never RBP."""
+    off=pc-base
+    if 0x350<=off<=0x89d or 0x8b8<=off<0x9b9:return rsp
+    restored={0x8a4:0x258,0x8a7:0x258,0x8a8:0x260,0x8a9:0x268,0x8ab:0x270,0x8ad:0x278,0x8af:0x280,0x8b1:0x288}
+    if off in restored:return rsp-restored[off]
+    return None
+
+
+def verifier_watch(deadline,expected,fixture=None,absence=None):
+    """One byte-pinned verify_directory invocation, its input and real return."""
+    import gdb,struct,sys,stat
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from xsim.macho import MachO
+    from observer_mapped_image import checked_image_site
+    pid=gdb.selected_inferior().pid;read=gdb.selected_inferior().read_memory
+    def emit(kind,row):gdb.write(kind+' '+json.dumps(row)+'\n');gdb.flush()
+    def maps():return Path('/proc',str(pid),'maps').read_text()
+    def regs():
+        values,errors=sample_registers(gdb.parse_and_eval)
+        for name in ('rbx','r12','r13','r14','r15'):
+            try:values[name]=int(gdb.parse_and_eval('$'+name))
+            except Exception as ex:errors[name]=str(ex)
+        if errors:raise ValueError('verifier registers unavailable: '+repr(errors))
+        return values
+    if process_lifetime(pid)!=expected:raise ValueError('verifier lifetime mismatch')
+    if absence:
+        log=Path(absence['log']);before=absence['before'];st=log.stat()
+        if (st.st_dev,st.st_ino)!=(before['device'],before['inode']) or st.st_size<before['offset']:raise ValueError('verifier readiness log changed')
+        with log.open('rb') as stream:stream.seek(before['offset']);fresh=stream.read()
+        selection=consumer_input_selection(maps(),fresh.decode(errors='replace'),expected['nspid'][-1])
+        emit('CAPTURE_READINESS',dict(selection=selection,lifetime=expected,monotonic=time.monotonic()))
+        if selection['mappings'] or selection['registrations']:raise ValueError('verifier readiness absence changed')
+    elif fixture is None:raise ValueError('verifier original readiness proof missing')
+    if fixture:
+        if fixture.get('frame_allocation',0x258)!=0x258:raise ValueError('verifier wrong fixed layout')
+        payload=Path(fixture['payload']);data=payload.read_bytes();digest=hashlib.sha256(data).hexdigest()
+        if digest!=VERIFIER_PAYLOAD_SHA:raise ValueError('verifier payload pin mismatch')
+        suffix=str(payload);rows=[l for l in maps().splitlines() if l.endswith(suffix) and 'x' in l.split()[1]]
+        if len(rows)!=1:raise ValueError('verifier fixture mapping not unique')
+        base=int(rows[0].split('-')[0],16)
+        if fixture.get('entry_offset',0x330)!=0x330:raise ValueError('verifier wrong entry site')
+        callback=fixture['callback'];callback_suffix=fixture['path'];callback_sha=fixture['sha256']
+    else:
+        suffix='/dyld';rows=[l for l in maps().splitlines() if l.endswith(suffix) and 'x' in l.split()[1] and int(l.split()[2],16)==0x285000]
+        if len(rows)!=1:raise ValueError('verifier __XSIM mapping not unique')
+        row=rows[0].split(maxsplit=5);suffix=row[5];data=Path('/proc',str(pid),'root',suffix.lstrip('/')).read_bytes()
+        digest=hashlib.sha256(data).hexdigest()
+        if digest!=HOST_DYLD_SHA:raise ValueError('verifier host dyld pin mismatch')
+        image=MachO(data);segment=next(v for v in image.segments if v.name=='__XSIM')
+        if (segment.address,segment.file_offset)!=(0x2cc000,0x285000):raise ValueError('verifier segment layout mismatch')
+        base=int(row[0].split('-')[0],16)
+        callback=base+VERIFIER_OFFSETS['callback'];callback_suffix=suffix;callback_sha=digest
+    sites={k:base+v for k,v in VERIFIER_OFFSETS.items()}
+    def prove(pc):return checked_image_site(pid,maps(),suffix,pc,digest,read)
+    def stable(address,n):
+        raw=bounded_read(read,maps(),address,n)
+        if bounded_read(read,maps(),address,n)!=raw:raise ValueError('verifier changed memory cell')
+        return raw
+    if hashlib.sha256(stable(sites['entry'],0x690)).hexdigest()!=VERIFIER_FUNCTION_SHA:raise ValueError('verifier live optimized function mismatch')
+    prologue=bytes.fromhex('415741564155415455534881ec5802000048897c241048897424184889542420')
+    if stable(sites['entry'],len(prologue))!=prologue:raise ValueError('verifier live prologue mismatch')
+    if stable(sites['epilogue'],21)!=bytes.fromhex('4881c4580200004889d05b5d415c415d415e415fc3'):raise ValueError('verifier epilogue mismatch')
+    callback_proof=checked_image_site(pid,maps(),callback_suffix,callback,callback_sha,read)
+    initial_proofs={k:prove(sites[k]) for k in ('entry','ready','epilogue','ret')}
+    main=next(t for t in gdb.selected_inferior().threads() if t.ptid[1]==pid);main.switch()
+    invocation=None;entry_event=None;hits=[];hooks=[];ret_result=None
+    def input_object(body):
+        read_at,context,sig=struct.unpack('<QQQ',stable(body+0x10,24))
+        if read_at!=callback or context>0x7fffffff:raise ValueError('verifier callback/context ABI mismatch')
+        signature=stable(sig,24);file_start,blob_start,blob_size=struct.unpack('<qQQ',signature)
+        if file_start<0 or not 0<blob_size<=64<<20:raise ValueError('verifier signature request bounds')
+        descriptor=descriptor_object(pid,context,expected)
+        if descriptor['status']!='stable' or not stat.S_ISREG(descriptor['object']['mode']):raise ValueError('verifier regular input descriptor unavailable')
+        fd=Path('/proc',str(pid),'fd',str(context));st=fd.stat()
+        return dict(read_at=read_at,callback_proof=callback_proof,context=context,signature_pointer=sig,
+            signature_hex=signature.hex(),signature=dict(file_start=file_start,blob_start=blob_start,blob_size=blob_size),
+            descriptor=descriptor,metadata=dict(size=st.st_size,mtime_ns=st.st_mtime_ns,ctime_ns=st.st_ctime_ns),
+            scope='stable live descriptor and fixed-ABI signature request; no input-file rehash')
+    def progress(inv,now):
+        body=inv['body_sp'];raw=stable(body+0x28,0x30);sha=stable(body+0xe0,0x30)
+        try:pc_proof=prove(now['rip'])
+        except Exception as ex:pc_proof=dict(unavailable=str(ex),scope='current PC outside pinned verifier image')
+        return dict(pc_proof=pc_proof,monotonic=time.monotonic(),pc=now['rip'],pc_offset=now['rip']-base,registers=now,
+            locals_hex=raw.hex(),sha_hex=sha.hex(),slot=int.from_bytes(raw[:8],'little'),limit=int.from_bytes(raw[8:16],'little'),
+            slots=int.from_bytes(raw[16:20],'little'),page_exponent=int.from_bytes(raw[20:24],'little'),
+            sha_bytes=int.from_bytes(sha[32:40],'little'),sha_used=int.from_bytes(sha[40:44],'little'),
+            interpretation='initialized hash-loop cells' if 0x580<=now['rip']-base<0x892 else 'raw fixed-layout cells; initialization/phase not inferred')
+    def establish(now,entry_observed):
+        body=verifier_frame_base(now['rip'],now['rsp'],base)
+        if body is None:raise ValueError('verifier PC outside fixed-stack body coverage')
+        saved=stable(body+0x258,56);saved_values=struct.unpack('<7Q',saved);caller=saved_values[-1]
+        call=stable(caller-5,5)
+        if call[0]!=0xe8 or caller+struct.unpack_from('<i',call,1)[0]!=sites['entry']:raise ValueError('verifier saved caller is not a direct call to exact entry')
+        caller_proof=prove(caller);caller_call_proof=prove(caller-5)
+        inp=input_object(body);covered_pointer=int.from_bytes(stable(body+0x290,8),'little');stable(covered_pointer,8)
+        inv=dict(initial_pc_proof=prove(now['rip']),lifetime=expected,thread=list(gdb.selected_thread().ptid),body_sp=body,entry_sp=body+0x288,caller=caller,
+            saved_registers=dict(zip(('rbx','rbp','r12','r13','r14','r15'),saved_values[:6])),saved_hex=saved.hex(),
+            caller_proof=caller_proof,caller_call_proof=caller_call_proof,call_hex=call.hex(),input=inp,
+            covered_pointer=covered_pointer,entry_observed=entry_observed,started=time.monotonic())
+        if entry_event and (entry_event['registers']['rsp']!=inv['entry_sp'] or any(entry_event['registers'][k]!=v for k,v in inv['saved_registers'].items())):raise ValueError('verifier entry-to-body saved register mismatch')
+        if entry_event and (entry_event['registers']['rdi']!=inp['read_at'] or entry_event['registers']['rsi']!=inp['context'] or entry_event['registers']['rdx']!=inp['signature_pointer']):raise ValueError('verifier entry arguments do not match saved input')
+        inv['initial_progress']=progress(inv,now);return inv
+    def adopt_return(inv,now):
+        if now['rip']!=sites['ret']:return None
+        if now['rsp']!=inv['entry_sp'] or any(now[k]!=v for k,v in inv['saved_registers'].items()):raise ValueError('verifier adopted ret restoration mismatch')
+        emit('VERIFIER_RET',dict(registers=now,lifetime=expected,thread=inv['thread'],proof=prove(now['rip']),invocation=inv,
+            covered_hex=stable(inv['covered_pointer'],8).hex(),monotonic=time.monotonic(),adopted_ret=True))
+        return now['rax']
+    class Site(gdb.Breakpoint):
+        def __init__(self,key):self.key=key;super().__init__('*'+hex(sites[key]),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+        def stop(self):
+            if invocation is None and list(gdb.selected_thread().ptid)!=list(main.ptid):return False
+            if invocation and list(gdb.selected_thread().ptid)!=invocation['thread']:return False
+            hits.append(self.key);return True
+    def arm(keys):
+        for hook in hooks:
+            if hook.is_valid():hook.delete()
+        hooks.clear()
+        if len(keys)>4:raise ValueError('verifier hardware budget exceeded')
+        hooks.extend(Site(k) for k in keys)
+    try:
+        now=regs();body=verifier_frame_base(now['rip'],now['rsp'],base)
+        if body is not None:
+            invocation=establish(now,False);sites['caller']=invocation['caller'];ret_result=adopt_return(invocation,now);arm(['caller'] if ret_result is not None else ['ret','caller'])
+            emit('VERIFIER_CALL',invocation)
+        elif fixture and fixture.get('adopt_hash'):
+            arm(['hash'])
+        elif fixture and fixture.get('adopt_ret'):
+            arm(['ret'])
+        else:arm(['entry','ready','epilogue'])
+        emit('SELECTED_ARMED',dict(verifier=True,lifetime=expected,sites=sites,proofs=initial_proofs,monotonic=time.monotonic(),deadline=deadline,active=len(hooks),maximum=4))
+        action='continue'
+        while time.monotonic()<deadline:
+            hits.clear();gdb.execute(action);action='continue'
+            if process_lifetime(pid)!=expected:raise ValueError('verifier live birth changed')
+            now=regs()
+            if hits:
+                if len(hits)!=1:raise ValueError('verifier ambiguous hardware hit')
+                key=hits[0]
+                if now['rip']!=sites[key]:raise ValueError('verifier site mismatch')
+                if key=='entry':
+                    entry_event=dict(registers=now,thread=list(gdb.selected_thread().ptid),proof=prove(now['rip']),monotonic=time.monotonic())
+                    emit('VERIFIER_ENTRY',entry_event);continue
+                if invocation is None:
+                    invocation=establish(now,entry_event is not None);sites['caller']=invocation['caller'];ret_result=adopt_return(invocation,now);arm(['caller'] if ret_result is not None else ['ret','caller']);emit('VERIFIER_CALL',invocation);continue
+                inv=invocation
+                if list(gdb.selected_thread().ptid)!=inv['thread']:raise ValueError('verifier invocation thread changed')
+                if stable(inv['body_sp']+0x258,56).hex()!=inv['saved_hex']:raise ValueError('verifier saved return/register bytes changed')
+                if prove(inv['caller'])!=inv['caller_proof']:raise ValueError('verifier caller backing changed')
+                want_sp=inv['entry_sp']+(8 if key=='caller' else 0)
+                if now['rsp']!=want_sp or any(now[k]!=v for k,v in inv['saved_registers'].items()):raise ValueError('verifier actual register/SP restoration mismatch')
+                current_input=input_object(inv['body_sp'])
+                if current_input!=inv['input']:raise ValueError('verifier input object/request changed')
+                event=dict(registers=now,lifetime=expected,thread=inv['thread'],proof=prove(now['rip']),invocation=inv,
+                    covered_hex=stable(inv['covered_pointer'],8).hex(),monotonic=time.monotonic())
+                if key=='ret':
+                    ret_result=now['rax'];emit('VERIFIER_RET',event);arm(['caller']);continue
+                if key!='caller' or ret_result is None or now['rax']!=ret_result:raise ValueError('verifier caller before matched ret/result')
+                emit('VERIFIER_RETURN',event)
+                emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,verifier=True,returned=True,raw_result=ret_result));return
+            signo=int(gdb.parse_and_eval('$_siginfo.si_signo'));code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+            emit('SELECTED_SIGNAL',dict(signo=signo,code=code))
+            if signo in (11,7):raise ValueError('verifier attached fault')
+            if signo==19:
+                if invocation:
+                    inv=invocation
+                    next(t for t in gdb.selected_inferior().threads() if list(t.ptid)==inv['thread']).switch();now=regs()
+                    if stable(inv['body_sp']+0x258,56).hex()!=inv['saved_hex']:raise ValueError('pending verifier saved return changed')
+                    current_input=input_object(inv['body_sp'])
+                    if current_input!=inv['input']:raise ValueError('pending verifier input object changed')
+                    event=dict(invocation=inv,progress=progress(inv,now),current_input=current_input,monotonic=time.monotonic(),
+                        scope='same verifier return remains armed/unhit; raw current PC/progress, no stall or backend cause inferred')
+                    emit('VERIFIER_PENDING',event)
+                else:emit('VERIFIER_NOT_ENTERED',dict(registers=now,monotonic=time.monotonic(),scope='no current verifier invocation authenticated'))
+                emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,verifier=True,returned=False,pending=invocation is not None));return
+            if signo==5 and code>0:raise ValueError('verifier unowned hardware trap')
+            if signo==5:action='signal SIGTRAP'
+        raise TimeoutError('verifier deadline')
+    finally:
+        for hook in hooks:
+            if hook.is_valid():hook.delete()
+
+def startup_current_operation(deadline,expected,fixture=None,absence=None):
+    """One current syscall and its authenticated direct/saved continuations."""
+    import gdb,struct,sys
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from xsim.macho import MachO
+    from observer_mapped_image import checked_image_site
+    pid=gdb.selected_inferior().pid;read=gdb.selected_inferior().read_memory
+    def emit(kind,row):gdb.write(kind+' '+json.dumps(row)+'\n');gdb.flush()
+    def maps():return Path('/proc',str(pid),'maps').read_text()
+    readiness=None
+    if absence is not None:
+        log=Path(absence['log']);before=absence['before'];st=log.stat()
+        if (st.st_dev,st.st_ino)!=(before['device'],before['inode']) or st.st_size<before['offset']:raise ValueError('operation readiness log changed')
+        with log.open('rb') as stream:stream.seek(before['offset']);fresh=stream.read()
+        readiness=consumer_input_selection(maps(),fresh.decode(errors='replace'),expected['nspid'][-1])
+        emit('CAPTURE_READINESS',dict(selection=readiness,lifetime=expected,monotonic=time.monotonic()))
+        if readiness['mappings'] or readiness['registrations']:raise ValueError('operation absence condition changed before capture')
+    elif fixture is None:raise ValueError('original operation requires current readiness proof')
+    snapshot_pcs(deadline)
+    main=next(t for t in gdb.selected_inferior().threads() if t.ptid[1]==pid);main.switch()
+    if process_lifetime(pid)!=expected:raise ValueError('current-operation birth mismatch')
+    regs,errors=sample_registers(gdb.parse_and_eval)
+    if errors:raise ValueError('current-operation registers unavailable')
+    thread=list(main.ptid);current=maps()
+    line=next(l for l in current.splitlines() if int(l.split('-')[0],16)<=regs['rip']<int(l.split('-')[1].split()[0],16))
+    row=line.split(maxsplit=5);path=row[5];data=Path('/proc',str(pid),'root',path.lstrip('/')).read_bytes();digest=hashlib.sha256(data).hexdigest()
+    prove=lambda a:checked_image_site(pid,maps(),path,a,digest,read)
+    pc_proof=prove(regs['rip'])
+    number=regs['orig_rax'];names={0:'read',1:'write',7:'poll',17:'pread64',19:'readv',20:'writev',35:'nanosleep',44:'sendto',45:'recvfrom',46:'sendmsg',47:'recvmsg',202:'futex',257:'openat',271:'ppoll',281:'epoll_pwait'}
+    operation=dict(registers=regs,lifetime=expected,thread=thread,monotonic=time.monotonic(),pc_proof=pc_proof,
+        linux_call=dict(number=number,name=names.get(number,'unclassified'),arguments={k:regs[k] for k in ('rdi','rsi','rdx','r10','r8','r9')}),
+        recvmsg=recvmsg_metadata(regs,read,current,pid),readiness=readiness,entry_observed=False,
+        scope='actual stopped Linux register state; raw RAX restart state is not a completed return or errno')
+    if number in (0,1,17,19,20,47,257):operation['descriptor']=descriptor_object(pid,regs['rdi'],expected)
+    if number==257:operation['pathname']=stable_pathname(regs['rsi'],read,current)
+    hooks=[];hits=[];phase='continuation';attach=None;frame=None;outer=None;proofs={};sites={}
+    try:
+        if fixture:
+            if digest!=fixture['sha256'] or path!=fixture['path']:raise ValueError('current fixture image mismatch')
+            stub=fixture['stub'];callee=fixture['callee'];symbol='authored invoke'
+        else:
+            if digest not in (HOST_DYLD_SHA,'98906c79be0171ba5c5f10ed5462ec9083edc0c75898cd311e0d5fb364cc1d69'):
+                raise ValueError('current module is outside pinned syscall-stub coverage')
+            image=MachO(data);slice_offset=data.find(image.data)
+            if slice_offset<0:raise ValueError('current Mach-O slice absent')
+            offset=int(row[2],16)-slice_offset
+            seg=next(v for v in image.segments if v.file_offset<=offset<v.file_offset+v.file_size)
+            slide=int(row[0].split('-')[0],16)-(seg.address+offset-seg.file_offset)
+            stub=slide+image.symbols['_linux_syscall'];callee=None;symbol=None
+        if bytes(read(stub,10))!=bytes.fromhex('8b4424084989ca0f05c3'):raise ValueError('current syscall stub ABI differs')
+        attach=attach_continuation(regs,read,current,prove,{'return':0},stub)
+        operation['continuation']=attach
+        if attach['relation']=='unavailable':raise ValueError('current direct continuation unavailable')
+        sites['continuation']=attach['continuation'];proofs['continuation']=prove(sites['continuation'])
+        if not fixture:
+            vm=sites['continuation']-slide
+            address,symbol=max((v,k) for k,v in image.symbols.items() if v<=vm)
+            callee=slide+address
+        operation['selected_caller']=dict(symbol=symbol,address=callee,proof=prove(callee),
+            scope='pinned symbol containing authenticated saved continuation; not an executed unwind')
+        frame=bounded_read(read,current,regs['rbp'],16);saved_rbp,saved_pc=struct.unpack('<QQ',frame)
+        code=bounded_read(read,current,saved_pc-5,5)
+        if code[0]==0xe8 and saved_pc+struct.unpack_from('<i',code,1)[0]==callee:
+            outer=dict(address=saved_pc,rbp=saved_rbp,rsp=regs['rbp']+16,call_hex=code.hex(),frame_hex=frame.hex())
+            sites['caller']=saved_pc;proofs['caller']=prove(saved_pc)
+        else:operation['outer_unavailable']='saved frame does not have a direct CALL to selected caller symbol'
+    except Exception as ex:
+        operation['coverage_refusal']=str(ex)
+    emit('CURRENT_OPERATION',operation)
+    if 'continuation' not in sites:
+        emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,current_operation=True,continuation_observed=False));return
+    class Site(gdb.Breakpoint):
+        def __init__(self,key):self.key=key;super().__init__('*'+hex(sites[key]),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+        def stop(self):hits.append(self.key);return True
+    try:
+        hooks.append(Site('continuation'))
+        emit('SELECTED_ARMED',dict(current_operation=True,lifetime=expected,thread=thread,operation=operation,sites=sites,proofs=proofs,maximum=4,active=1,monotonic=time.monotonic(),deadline=deadline))
+        action='continue'
+        while time.monotonic()<deadline:
+            hits.clear();gdb.execute(action);action='continue'
+            if process_lifetime(pid)!=expected:raise ValueError('current-operation live birth changed')
+            now,err=sample_registers(gdb.parse_and_eval)
+            if hits:
+                if hits!=[phase] or list(gdb.selected_thread().ptid)!=thread or err:raise ValueError('current continuation thread/phase mismatch')
+                want_rsp=regs['rsp']+8 if phase=='continuation' else outer['rsp']
+                want_rbp=regs['rbp'] if phase=='continuation' else outer['rbp']
+                if now['rip']!=sites[phase] or now['rsp']!=want_rsp or now['rbp']!=want_rbp:raise ValueError('current continuation frame restoration mismatch')
+                if bounded_read(read,maps(),regs['rbp'],16)!=frame or prove(sites[phase])!=proofs[phase]:raise ValueError('current saved frame/site changed')
+                emit('CURRENT_'+phase.upper()+'_HIT',dict(registers=now,lifetime=expected,thread=thread,proof=proofs[phase],monotonic=time.monotonic(),operation=operation,scope='executed matched continuation; entry/duration before attachment unknown'))
+                if phase=='caller' or outer is None:
+                    emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,current_operation=True,continuation_observed=True,caller_observed=phase=='caller'));return
+                hooks[0].delete();phase='caller';hooks[:]=[Site(phase)];continue
+            signo=int(gdb.parse_and_eval('$_siginfo.si_signo'));code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+            emit('SELECTED_SIGNAL',dict(signo=signo,code=code))
+            if signo in (11,7):raise ValueError('current-operation attached fault')
+            if signo==19:
+                current_proof=None
+                try:current_proof=prove(now['rip'])
+                except Exception as ex:current_proof=dict(unavailable=str(ex))
+                same=(now['rsp']==regs['rsp'] and now['rbp']==regs['rbp'] and now['rip']==regs['rip'] and now['orig_rax']==number)
+                emit('CURRENT_PENDING',dict(operation=operation,phase=phase,registers=now,thread=list(gdb.selected_thread().ptid),proof=current_proof,same_initial_syscall_frame=same,monotonic=time.monotonic(),scope='selected continuation unhit at bound; backend cause and earlier duration unproved'))
+                emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,current_operation=True,continuation_observed=phase=='caller',pending=True));return
+            if signo==5 and code>0:raise ValueError('current-operation unowned hardware trap')
+            if signo==5:action='signal SIGTRAP'
+        raise TimeoutError('current-operation deadline')
+    finally:
+        for hook in hooks:
+            if hook.is_valid():hook.delete()
+
 def snapshot_pcs(deadline, hold=False):
     """GDB entry. Raw data only; no names, unwind, parse or backing-file hash."""
     import gdb
@@ -1082,7 +1584,7 @@ def snapshot_pcs(deadline, hold=False):
 
 def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                          deadline=None,clock=None,evidence=None,reserve=1.0,hold=False,
-                         on_stream=None,startup_context=None,selected=False,selected_fixture=None):
+                         on_stream=None,startup_context=None,selected=False,selected_fixture=None,consumer=None,current_operation=False,absence=None,verifier=False):
     """One absolute deadline includes authentication, GDB and live verification.
 
     Files, rather than pipes, retain bytes even if a postcheck raises. Optional
@@ -1134,7 +1636,7 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                  '-ex','set auto-solib-add off',
                  '-ex','handle SIG35 nostop noprint pass','-ex',('handle SIGTRAP stop print nopass' if selected else 'handle SIGTRAP nostop noprint pass'),
                  '-ex','attach '+str(expected['pid']),
-                 '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_backboardd_hid as h;"+("h.selected_syscall("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+")" if selected else "h.snapshot_pcs("+repr(sample_deadline)+",hold="+repr(hold)+")"),'-ex','detach']
+                 '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_backboardd_hid as h;"+("h.verifier_watch("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+",absence="+repr(absence)+")" if verifier else "h.startup_current_operation("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+",absence="+repr(absence)+")" if current_operation else "h.consumer_watch("+repr(sample_deadline)+","+repr(expected)+","+repr(consumer)+",fixture="+repr(selected_fixture)+")" if consumer is not None else "h.selected_syscall("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+")" if selected else "h.snapshot_pcs("+repr(sample_deadline)+",hold="+repr(hold)+")"),'-ex','detach']
         receipt['command']=command;phase('dispatch');remaining(reserve)
         with (evidence/'raw.stdout').open('wb',buffering=0) as out,(evidence/'raw.stderr').open('wb',buffering=0) as err:
             remaining(reserve)
@@ -1598,7 +2100,7 @@ def execute_marker_request(path, request=None):
             suffix,digest=validate_synthetic_image(image)
             if request.get('selected_fixture') and any(request['selected_fixture'].get(k)!=image[k] for k in ('path','sha256')):
                 raise ValueError('selected fixture image mismatch')
-        print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],suffix,digest,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'],hold=request.get('synthetic_hold',False) if image else False,startup_context=request['startup_context'] if mode in ('startup-census','selected-hardware') else None,selected=mode=='selected-hardware',selected_fixture=request.get('selected_fixture') if image else None)),flush=True)
+        print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],suffix,digest,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'],hold=request.get('synthetic_hold',False) if image else False,startup_context=request['startup_context'] if mode in ('startup-census','selected-hardware') else None,selected=mode=='selected-hardware',selected_fixture=request.get('selected_fixture') if image else None,consumer=request.get('consumer_endpoint'),current_operation=request.get('current_operation',False),absence=dict(log=request['input_log'],before=request['input_log_before']) if request.get('current_operation') else None,verifier=request.get('verifier_profile',False))),flush=True)
     except Exception as ex:
         directory=Path(request['evidence']);directory.mkdir(parents=True,exist_ok=True)
         with (directory/'request-failure.json').open('x') as out:

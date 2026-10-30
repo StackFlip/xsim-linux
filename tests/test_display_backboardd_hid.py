@@ -1374,3 +1374,367 @@ class LiveOperationTrigger(unittest.TestCase):
                 self.assertEqual(result['current_operation'],{'sampled':True})
                 capture.assert_called_once();self.assertEqual(capture.call_args.args[0],fresh)
                 self.assertFalse(result['matched']);cursor.close()
+
+
+class GenuineInputSelection(unittest.TestCase):
+    def test_selection_requires_original_mapping_and_matching_fresh_audit(self):
+        import observe_display_backboardd_hid as h
+        maps='1000-2000 r-xp 00000000 00:00 1 /runtime/SimulatorHID.framework/SimulatorHID'
+        log='Indigo registration provenance: host_pid=10 destination_port=90 audit_available=1 audit_pid=42 audit_generation=3'
+        self.assertEqual(h.consumer_input_selection(maps,log,42)['missing'],[])
+        for other_maps,other_log in [('',log),(maps,''),(maps,log.replace('pid=42','pid=43')),(maps,log.replace('available=1','available=0')),(maps+'\n'+maps,log)]:
+            result=h.consumer_input_selection(other_maps,other_log,42)
+            self.assertTrue(result['missing']);self.assertFalse(result['input_authorized'])
+
+    def test_native_process_mapping_absence_and_same_birth_refusal(self):
+        import subprocess,time,json,tempfile,os
+        import observe_display_backboardd_hid as h
+        from unittest.mock import patch
+        # A live native process supplies real /proc maps, birth and namespace.
+        proc=subprocess.Popen(['sleep','10'])
+        try:
+            until=time.monotonic()+2
+            while Path('/proc',str(proc.pid),'comm').read_text().strip()!='sleep' and time.monotonic()<until:time.sleep(.001)
+            lifetime=h.process_lifetime(proc.pid)
+            maps=Path('/proc',str(proc.pid),'maps').read_text()
+            self.assertEqual(len(h.consumer_input_selection(maps,'',lifetime['nspid'][-1])['missing']),2)
+            with tempfile.TemporaryDirectory() as d:
+                p=Path(d);capture=p/'capture';capture.mkdir()
+                request=dict(lifetime=dict(lifetime,birth='wrong'),evidence=str(capture))
+                (capture/'raw.stdout').write_text('ORIGINAL_ENTRY_HIT '+json.dumps(dict(lifetime=request['lifetime']))+'\n')
+                path=p/'request.json';path.write_text(json.dumps(request))
+                with patch.object(h.signal,'pidfd_send_signal') as send:
+                    with self.assertRaisesRegex(RuntimeError,'birth changed'):h.measure_input_readiness(path,time.monotonic()+2)
+                    send.assert_not_called()
+                request['lifetime']=lifetime;request.update(input_log=str(p/'hid.log'),reserve=.05)
+                log=p/'hid.log';log.write_text('historical registration is excluded\n');st=log.stat()
+                request['input_log_before']=dict(device=st.st_dev,inode=st.st_ino,offset=st.st_size)
+                (capture/'raw.stdout').write_text('ORIGINAL_ENTRY_HIT '+json.dumps(dict(lifetime=lifetime))+'\n')
+                path.write_text(json.dumps(request))
+                with patch.object(h,'present_image',return_value={}):
+                    result=h.measure_input_readiness(path,time.monotonic()+.15)
+                self.assertFalse(result['pointer_generated']);self.assertEqual(len(result['final']['selection']['missing']),2)
+                self.assertEqual((p/'input-readiness-log.raw').read_bytes(),b'')
+                with patch.object(h,'present_image',return_value={}):
+                    with self.assertRaises(TimeoutError):h.measure_input_readiness(path,time.monotonic()-.1)
+                request['input_log_before']['inode']+=1;path.write_text(json.dumps(request))
+                with patch.object(h,'present_image',return_value={}):
+                    with self.assertRaisesRegex(RuntimeError,'rotated'):h.measure_input_readiness(path,time.monotonic()+1)
+        finally:proc.terminate();proc.wait()
+
+
+INPUT_FIXTURE=r"""
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static volatile int rt,trap;
+void handler(int s){if(s==SIGTRAP)trap++;else rt++;}
+__attribute__((noinline)) void fixture_dispatch(void *p){asm volatile(""::"r"(p):"memory");}
+__attribute__((noinline)) void fixture_service(void *p){fixture_dispatch(p);}
+__attribute__((noinline)) void fixture_decode(void *p){fixture_service(p);}
+__attribute__((noinline)) void fixture_entry(void){asm volatile("":::"memory");}
+int main(int argc,char **argv){
+ prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+ signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+ printf("READY %d\n",getpid());fflush(stdout);
+ while(access(argv[2],F_OK))usleep(1000);
+ fixture_entry();
+ int fd=socket(AF_UNIX,SOCK_STREAM,0);struct sockaddr_un a={.sun_family=AF_UNIX};strcpy(a.sun_path,argv[1]);
+ if(connect(fd,(void*)&a,sizeof(a)))return 4;
+ printf("Indigo registration provenance: host_pid=%d destination_port=123 audit_available=1 audit_pid=%d audit_generation=1\n",getpid(),getpid());
+ printf("Qt input socket connected after actual Indigo guest send-right registration: 123\n");fflush(stdout);
+ unsigned char b[48];
+ while(1){int used=0;while(used<48){int n=read(fd,b+used,48-used);if(n<=0)return 0;used+=n;}
+ if(!strcmp(argv[3],"fault"))raise(SIGSEGV);
+ if(!strcmp(argv[3],"signals")&&!rt){raise(SIGRTMIN+1);raise(SIGTRAP);}
+ if(strcmp(argv[3],"timeout"))fixture_decode(b);
+ printf("NATIVE_PACKET type=%u state=%u signals=%d,%d\n",*(unsigned*)(b+12),*(unsigned*)(b+44),rt,trap);fflush(stdout);
+ }
+}
+"""
+
+class ComposedGenuineInput(unittest.TestCase):
+    def test_native_qt_endpoint_consumer_click_signals_fault_timeout_and_refusals(self,passive=False):
+        import tempfile,subprocess,os,time,json,hashlib,shutil
+        import observe_display_backboardd_hid as h
+        from unittest.mock import patch
+        root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+        with tempfile.TemporaryDirectory(dir=root,prefix='composed-passive-input-' if passive else 'composed-input-') as d:
+            area=Path(d);src=area/'fixture.c';exe=area/'fixture';src.write_text(INPUT_FIXTURE)
+            subprocess.run(['cc','-g','-O0','-no-pie','-o',str(exe),str(src)],check=True,capture_output=True);exe.chmod(0o555)
+            digest=hashlib.sha256(exe.read_bytes()).hexdigest();nm=subprocess.check_output(['nm','-n',str(exe)],text=True)
+            symbols={name:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' '+name)),16) for name in ('fixture_entry','fixture_decode','fixture_service','fixture_dispatch')}
+            image=dict(path=str(exe),sha256=digest,size=exe.stat().st_size)
+            (area/'fixture-pins.json').write_text(json.dumps(dict(source_sha256=hashlib.sha256(src.read_bytes()).hexdigest(),image=image,symbols=symbols,compile_command=['cc','-g','-O0','-no-pie','-o',str(exe),str(src)])))
+            fixture=dict(path=str(exe),sha256=digest,sites=dict(call=symbols['fixture_entry']),entry_only=True,deadline_stop=True,
+                consumer_sites={k:symbols['fixture_'+k] for k in h.SITES})
+            try:
+                for label in ('success','signals','timeout','fault','wrong-site','click-failure'):
+                    case=area/label;case.mkdir();frame=Path('/mnt/DATA/xsim-linux-cache')/(area.name+'-'+label+'-f');inp=Path('/mnt/DATA/xsim-linux-cache')/(area.name+'-'+label+'-i');release=case/'release';log=case/'input.log';log.touch()
+                    subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],check=True,capture_output=True)
+                    xerr=(case/'xvfb.stderr').open('w');xv=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','800x1000x24','-nolisten','tcp'],stdout=subprocess.PIPE,stderr=xerr,text=True)
+                    display=':'+xv.stdout.readline().strip();env=dict(os.environ,DISPLAY=display,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
+                    verr=(case/'viewer.stderr').open('w');viewer=subprocess.Popen([str(m.HAND/'xsim-display'),'--socket',str(frame),'--input-socket',str(inp),'--report',str(case/'frame.json'),'--timeout','60'],env=env,stdout=verr,stderr=verr)
+                    proc=None
+                    try:
+                        limit=time.monotonic()+5
+                        while not frame.exists() and time.monotonic()<limit:time.sleep(.01)
+                        with patch.object(m,'E',case),patch.object(m.owner,'E',case),patch.object(m,'D',[]):
+                            geometry=m.prepare_qt_input(display,viewer,frame,time.monotonic()+5)
+                            before=time.monotonic();birth_floor=int(float(Path('/proc/uptime').read_text().split()[0])*os.sysconf('SC_CLK_TCK'));time.sleep(.02)
+                            out=log.open('ab');proc=subprocess.Popen([str(exe),str(inp),str(release),label],stdout=out,stderr=out)
+                            until=time.monotonic()+5
+                            while 'READY' not in log.read_text() and time.monotonic()<until:time.sleep(.005)
+                            expected=h.process_lifetime(proc.pid);context=startup_fixture_context(case,label,birth_floor,expected['namespace']);context['baseline']['monotonic']=before
+                            st=log.stat();input_before=dict(device=st.st_dev,inode=st.st_ino,offset=st.st_size)
+                            def advance(ev,debugger):
+                                if (ev/'raw.stdout').exists() and 'SELECTED_ARMED ' in (ev/'raw.stdout').read_text():release.touch()
+                            if passive:
+                                request_path=m.prepare_passive_input(expected,context,time.monotonic()+5)
+                                request=json.loads(request_path.read_text())
+                            else:
+                                capture=h.post_marker_snapshot(None,label,expected,str(exe),digest,deadline=time.monotonic()+6,evidence=case/'main',startup_context=context,selected=True,selected_fixture=fixture,on_stream=advance)
+                                request_path=case/'main-request.json'
+                                request=dict(evidence=str(case/'main'),lifetime=expected,attempt=label,startup_context=context,clock=h.clock_identity(),reserve=1.)
+                            request.update(synthetic_image=image,input_log=str(log),input_log_before=input_before,input_socket=str(inp))
+                            request_path.write_text(json.dumps(request))
+                            if passive:
+                                import threading
+                                timer=threading.Timer(.15,release.touch);timer.start()
+                                with patch.object(h.subprocess,'Popen',side_effect=AssertionError('debugger before readiness')),patch.object(h.signal,'pidfd_send_signal',side_effect=AssertionError('signal during passive startup')):
+                                    ready=h.measure_input_readiness(request_path,time.monotonic()+5)
+                                timer.join()
+                                self.assertIsNone(ready['main']);self.assertTrue(ready['passive_selection'])
+                                self.assertFalse((case/'main').exists())
+                                observations=[json.loads(l) for l in (case/'input-readiness-samples.jsonl').read_text().splitlines()]
+                                self.assertGreaterEqual(len(observations),2)
+                                self.assertTrue(all(s['untraced_tasks'] and all(t['tracer']=='0' for t in s['untraced_tasks']) for s in observations))
+                            else:ready=h.measure_input_readiness(request_path,time.monotonic()+5)
+                            self.assertTrue(ready['ready']);self.assertEqual(ready['endpoint']['port'],123)
+                            if label=='success':
+                                fresh=log.read_text()[input_before['offset']:]
+                                for bad in (fresh.replace('audit_pid='+str(proc.pid),'audit_pid=0'),fresh.replace('destination_port=123','destination_port=0'),fresh.replace('registration: 123','registration: 124')):
+                                    with self.assertRaises(RuntimeError):h.authenticate_input_endpoint(expected,request,bad)
+                                changed=dict(expected,birth='0')
+                                with self.assertRaises(RuntimeError):h.authenticate_input_endpoint(changed,request,fresh)
+                            selected=dict(fixture)
+                            if label=='wrong-site':selected=dict(fixture,consumer_sites=dict(fixture['consumer_sites'],dispatch=1))
+                            deadline=time.monotonic()+8
+                            if label in ('fault','wrong-site','click-failure'):
+                                from contextlib import nullcontext
+                                original_command=m.input_command
+                                def refuse_up(name,*args,**kwargs):
+                                    if name=='qt-up':raise RuntimeError('authored post-down refusal')
+                                    return original_command(name,*args,**kwargs)
+                                with patch.object(m,'input_command',side_effect=refuse_up) if label=='click-failure' else nullcontext():
+                                    with self.assertRaises(RuntimeError):m.run_input_consumer(request_path,ready,geometry,deadline,selected)
+                                if label=='click-failure':
+                                    self.assertTrue((case/'qt-emergency-up.json').exists())
+                                    self.assertEqual(h.process_lifetime(proc.pid),expected)
+                                    os.kill(proc.pid,__import__('signal').SIGCONT)
+                                    until=time.monotonic()+2
+                                    while 'state=2' not in log.read_text() and time.monotonic()<until:time.sleep(.005)
+                                    self.assertIn('state=2',log.read_text())
+                                if label=='wrong-site':self.assertFalse((case/'qt-down.json').exists())
+                            else:
+                                result=m.run_input_consumer(request_path,ready,geometry,deadline,selected)
+                                self.assertEqual(result['dispatch_hit'],label!='timeout');self.assertTrue(result['event']['balanced'])
+                                if passive:self.assertGreater(result['capture']['started'],ready['finished'])
+                                self.assertIn('state=1',log.read_text());self.assertIn('state=2',log.read_text())
+                                if label=='signals':self.assertIn('signals=1,1',log.read_text());self.assertIn('"signo": 5',result['capture']['stdout'])
+                            if proc.poll() is None:
+                                for task in Path('/proc',str(proc.pid),'task').iterdir():self.assertIn('TracerPid:\t0', (task/'status').read_text())
+                            if label not in ('wrong-site','click-failure'):self.assertTrue((case/'qt-up.json').exists())
+                            self.assertTrue(json.loads((case/'consumer-request.supervision.json').read_text())['group_reaped'])
+                    finally:
+                        if proc is not None:
+                            if proc.poll() is None:proc.kill()
+                            proc.wait(timeout=5);out.close()
+                        for child in (viewer,xv):
+                            if child.poll() is None:child.terminate()
+                            child.wait(timeout=5)
+                        verr.close();xerr.close();xv.stdout.close();frame.unlink(missing_ok=True);inp.unlink(missing_ok=True)
+            finally:
+                if os.environ.get('HID_QUALIFICATION_EVIDENCE'):shutil.copytree(area,Path(os.environ['HID_QUALIFICATION_EVIDENCE'])/area.name)
+
+
+    def test_passive_startup_composed_input_signals_fault_timeout_and_refusals(self):
+        self.test_native_qt_endpoint_consumer_click_signals_fault_timeout_and_refusals(passive=True)
+
+    def test_passive_controller_replay_refuses_before_launch(self):
+        from unittest.mock import patch
+        with patch.object(sys,'argv',['verify','--passive-input','--attempt','2']),patch.object(m.subprocess,'Popen') as launch:
+            with self.assertRaises(SystemExit):m.main()
+            launch.assert_not_called()
+
+
+class StartupCurrentOperation(unittest.TestCase):
+    def test_actual_pending_read_continuations_signals_fault_and_refusal(self):
+        import tempfile,subprocess,hashlib,json,os,time,signal,shutil
+        import observe_display_backboardd_hid as h
+        root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+        with tempfile.TemporaryDirectory(dir=root,prefix='startup-operation-') as d:
+            area=Path(d);src=area/'fixture.c';exe=area/'fixture';src.write_text(SELECTED_FIXTURE)
+            subprocess.run(['cc','-g','-O0','-no-pie','-pthread','-o',str(exe),str(src)],check=True,capture_output=True);exe.chmod(0o555)
+            digest=hashlib.sha256(exe.read_bytes()).hexdigest();nm=subprocess.check_output(['nm','-n',str(exe)],text=True)
+            symbols={name:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' '+name)),16) for name in ('invoke','selected_entry')}
+            fixture=dict(path=str(exe),sha256=digest,stub=symbols['selected_entry']-7,callee=symbols['invoke'],deadline_stop=True)
+            (area/'pins.json').write_text(json.dumps(dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
+            try:
+                for label in ('returned','signals','pending','fault','refusal'):
+                    case=area/label;case.mkdir();release=case/'release';fault=case/'fault-trigger'
+                    subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],check=True,capture_output=True)
+                    before=time.monotonic();birth_floor=int(float(Path('/proc/uptime').read_text().split()[0])*os.sysconf('SC_CLK_TCK'));time.sleep(.02)
+                    with (case/'fixture.stdout').open('w') as out:
+                        proc=subprocess.Popen([str(exe),str(release),str(fault),'3','blocked'],stdout=out)
+                        try:
+                            until=time.monotonic()+5
+                            while 'BLOCKING' not in (case/'fixture.stdout').read_text() and time.monotonic()<until:time.sleep(.005)
+                            self.assertIn('BLOCKING',(case/'fixture.stdout').read_text());time.sleep(.03)
+                            life=h.process_lifetime(proc.pid);self.assertTrue(h.passive_input_tasks(life))
+                            context=startup_fixture_context(case,label,birth_floor,life['namespace']);context['baseline']['monotonic']=before
+                            selected=dict(fixture)
+                            if label=='refusal':selected['stub']+=1
+                            log=case/'input.log';log.write_text('Continuous Indigo registration listener ready\n');st=log.stat()
+                            absence=dict(log=str(log),before=dict(device=st.st_dev,inode=st.st_ino,offset=0))
+                            actions=[]
+                            def act(ev,debugger):
+                                raw=ev/'raw.stdout'
+                                if actions or not raw.exists() or 'SELECTED_ARMED ' not in raw.read_text():return
+                                actions.append(True)
+                                if label=='signals':os.kill(proc.pid,signal.SIGRTMIN+1);os.kill(proc.pid,signal.SIGTRAP)
+                                if label in ('returned','signals'):release.touch()
+                                if label=='fault':fault.touch()
+                            kwargs=dict(deadline=time.monotonic()+8,evidence=case/'capture',startup_context=context,selected=True,selected_fixture=selected,current_operation=True,absence=absence,on_stream=act)
+                            if label=='fault':
+                                with self.assertRaises(RuntimeError):h.post_marker_snapshot(None,label,life,str(exe),digest,**kwargs)
+                                raw=(case/'capture/raw.stdout').read_text();self.assertIn('"signo": 11',raw)
+                            else:
+                                result=h.post_marker_snapshot(None,label,life,str(exe),digest,**kwargs);raw=result['stdout']
+                                op=next(json.loads(l.split(' ',1)[1]) for l in raw.splitlines() if l.startswith('CURRENT_OPERATION '))
+                                self.assertEqual(op['linux_call']['number'],0);self.assertEqual(op['linux_call']['arguments']['rdx'],1)
+                                self.assertFalse(op['entry_observed'])
+                                if label=='refusal':self.assertIn('coverage_refusal',op);self.assertNotIn('SELECTED_ARMED ',raw)
+                                elif label=='pending':
+                                    pending=next(json.loads(l.split(' ',1)[1]) for l in raw.splitlines() if l.startswith('CURRENT_PENDING '));self.assertTrue(pending['same_initial_syscall_frame']);self.assertNotIn('CURRENT_CALLER_HIT ',raw)
+                                else:
+                                    self.assertIn('CURRENT_CONTINUATION_HIT ',raw);self.assertIn('CURRENT_CALLER_HIT ',raw)
+                                    if label=='signals':
+                                        self.assertIn('"signo": 5',raw)
+                                for task in Path('/proc',str(proc.pid),'task').iterdir():self.assertIn('TracerPid:\t0',(task/'status').read_text())
+                        finally:
+                            if proc.poll() is None:proc.kill()
+                            proc.wait(timeout=5)
+            finally:
+                if os.environ.get('HID_QUALIFICATION_EVIDENCE'):shutil.copytree(area,Path(os.environ['HID_QUALIFICATION_EVIDENCE'])/area.name)
+
+
+VERIFIER_NATIVE_FIXTURE=r"""
+#define _GNU_SOURCE
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+static char *finish,*mode;static long limit;static int rt,tr,once;
+struct sigreq{int64_t start;uintptr_t blob;size_t size;};
+void signal_handler(int n){if(n==SIGTRAP)tr++;else rt++;}
+__attribute__((noinline)) long native_read(void *ctx,void *buf,int n,int64_t off){
+ if(off<limit){
+  if(!strcmp(mode,"pending"))while(access(finish,F_OK))usleep(1000);
+  if(!strcmp(mode,"fault"))raise(SIGSEGV);
+  if(!strcmp(mode,"signals")&&!once++){raise(SIGRTMIN+1);raise(SIGTRAP);}
+ }
+ return pread((int)(intptr_t)ctx,buf,n,off);
+}
+int main(int argc,char **argv){
+ prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);setbuf(stdout,0);
+ signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);
+ finish=argv[4];mode=argv[5];limit=atol(argv[6]);
+ int p=open(argv[1],O_RDONLY);struct stat st;fstat(p,&st);
+ void *mem=mmap((void*)0x2cc000,65536,PROT_READ|PROT_EXEC,MAP_PRIVATE|MAP_FIXED_NOREPLACE,p,0);
+ if(mem==MAP_FAILED){perror("mmap payload");return 2;}close(p);
+ int fd=open(argv[2],O_RDONLY);fstat(fd,&st);struct sigreq sig={0,(uintptr_t)limit,(size_t)st.st_size-limit};
+ printf("READY %d FD %d\n",getpid(),fd);
+ while(access(argv[3],F_OK))usleep(1000);
+ long (*verify)(void*,void*,struct sigreq*)=(void*)0x2cc9c0;
+ long result=verify(native_read,(void*)(intptr_t)fd,&sig);
+ printf("RESULT %ld COVERED %ld SIGNALS %d %d\n",result,(long)sig.start,rt,tr);
+ while(1)pause();
+}
+"""
+
+class OptimizedVerifier(unittest.TestCase):
+    def test_real_exact_payload_entry_adoption_return_pending_and_refusals(self):
+        import tempfile,subprocess,time,os,json,hashlib,struct,shutil
+        import observe_display_backboardd_hid as h
+        root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+        with tempfile.TemporaryDirectory(dir=root,prefix='optimized-verifier-') as d:
+            area=Path(d);src=area/'fixture.c';exe=area/'fixture';payload=area/'payload.bin';src.write_text(VERIFIER_NATIVE_FIXTURE)
+            accepted=Path('/mnt/DATA/xsim-linux-cache/coordinator-hid-r43-static-analysis-20261030/payload.bin').read_bytes()
+            self.assertEqual(hashlib.sha256(accepted).hexdigest(),h.VERIFIER_PAYLOAD_SHA);payload.write_bytes(accepted);payload.chmod(0o444)
+            subprocess.run(['cc','-O2','-g','-no-pie','-o',str(exe),str(src)],check=True,capture_output=True);exe.chmod(0o555)
+            digest=hashlib.sha256(exe.read_bytes()).hexdigest();nm=subprocess.check_output(['nm','-n',str(exe)],text=True);callback=int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' native_read')),16)
+            fixture=dict(path=str(exe),sha256=digest,payload=str(payload),callback=callback,deadline_stop=True)
+            image_data=bytes(i%251 for i in range(8192));hashes=b''.join(hashlib.sha256(image_data[i:i+4096]).digest() for i in range(0,len(image_data),4096))
+            directory=bytearray(80+len(hashes));struct.pack_into('>9I',directory,0,0xfade0c02,len(directory),0x20400,0,80,64,0,len(hashes)//32,len(image_data));struct.pack_into('4B',directory,36,32,2,0,12);directory[64:72]=b'fixture\0';directory[80:]=hashes
+            blob=struct.pack('>5I',0xfade0cc0,20+len(directory),1,0,20)+directory
+            datafile=area/'signed-native-input';datafile.write_bytes(image_data+blob);datafile.chmod(0o444)
+            (area/'pins.json').write_text(json.dumps(dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest(),input_sha256=hashlib.sha256(datafile.read_bytes()).hexdigest(),payload_sha256=h.VERIFIER_PAYLOAD_SHA)))
+            try:
+                for label in ('entry','adopt-hash','adopt-ret','signals','pending','fault','wrong-layout','wrong-site','wrong-callback'):
+                    case=area/label;case.mkdir();start=case/'start';finish=case/'finish'
+                    subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],check=True,capture_output=True)
+                    before=time.monotonic();floor=int(float(Path('/proc/uptime').read_text().split()[0])*os.sysconf('SC_CLK_TCK'));time.sleep(.02)
+                    out=(case/'fixture.stdout').open('w');proc=subprocess.Popen([str(exe),str(payload),str(datafile),str(start),str(finish),label,str(len(image_data))],stdout=out,stderr=out)
+                    try:
+                        until=time.monotonic()+5
+                        while 'READY' not in (case/'fixture.stdout').read_text() and time.monotonic()<until:time.sleep(.005)
+                        self.assertIn('READY',(case/'fixture.stdout').read_text());life=h.process_lifetime(proc.pid)
+                        context=startup_fixture_context(case,label,floor,life['namespace']);context['baseline']['monotonic']=before
+                        selected=dict(fixture)
+                        if label=='adopt-hash':selected['adopt_hash']=True
+                        if label=='adopt-ret':selected['adopt_ret']=True
+                        if label=='wrong-layout':selected['frame_allocation']=0x250
+                        if label=='wrong-site':selected['entry_offset']=0x331
+                        if label=='wrong-callback':selected['callback']+=1
+                        started=[]
+                        def advance(ev,debugger):
+                            raw=ev/'raw.stdout'
+                            if not started and raw.exists() and 'SELECTED_ARMED ' in raw.read_text():started.append(True);start.touch()
+                        log=case/'input.log';log.write_text('Continuous Indigo registration listener ready\n');st=log.stat();absence=dict(log=str(log),before=dict(device=st.st_dev,inode=st.st_ino,offset=0))
+                        kwargs=dict(deadline=time.monotonic()+8,evidence=case/'capture',startup_context=context,selected=True,selected_fixture=selected,verifier=True,absence=absence,on_stream=advance)
+                        if label in ('fault','wrong-layout','wrong-site','wrong-callback'):
+                            with self.assertRaises(RuntimeError):h.post_marker_snapshot(None,label,life,str(exe),digest,**kwargs)
+                            raw=(case/'capture/raw.stdout').read_text()
+                            if label=='fault':self.assertIn('"signo": 11',raw)
+                            if label in ('wrong-layout','wrong-site'):self.assertNotIn('SELECTED_ARMED ',raw);self.assertFalse(start.exists())
+                        else:
+                            result=h.post_marker_snapshot(None,label,life,str(exe),digest,**kwargs);raw=result['stdout']
+                            inv=next(json.loads(l.split(' ',1)[1]) for l in raw.splitlines() if l.startswith('VERIFIER_CALL '))
+                            self.assertEqual(inv['input']['descriptor']['object']['link'],str(datafile));self.assertEqual(inv['input']['signature']['file_start'],0)
+                            self.assertEqual(inv['entry_observed'],label not in ('adopt-hash','adopt-ret'))
+                            self.assertEqual(inv['input']['metadata']['size'],len(image_data)+len(blob))
+                            if label=='pending':self.assertIn('VERIFIER_PENDING ',raw);self.assertNotIn('VERIFIER_RETURN ',raw)
+                            else:
+                                self.assertIn('VERIFIER_RET ',raw);self.assertIn('VERIFIER_RETURN ',raw)
+                                event=next(json.loads(l.split(' ',1)[1]) for l in raw.splitlines() if l.startswith('VERIFIER_RETURN '));self.assertEqual(event['registers']['rax'],0);self.assertEqual(int.from_bytes(bytes.fromhex(event['covered_hex']),'little'),len(image_data))
+                                until=time.monotonic()+1
+                                while 'RESULT' not in (case/'fixture.stdout').read_text() and time.monotonic()<until:time.sleep(.005)
+                                if label=='signals':self.assertIn('SIGNALS 1 1',(case/'fixture.stdout').read_text());self.assertIn('"signo": 5',raw)
+                            for task in Path('/proc',str(proc.pid),'task').iterdir():self.assertIn('TracerPid:\t0',(task/'status').read_text())
+                    finally:
+                        if proc.poll() is None:proc.kill()
+                        proc.wait(timeout=5);out.close()
+            finally:
+                if os.environ.get('HID_QUALIFICATION_EVIDENCE'):shutil.copytree(area,Path(os.environ['HID_QUALIFICATION_EVIDENCE'])/area.name)
