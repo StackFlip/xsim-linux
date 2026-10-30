@@ -6,6 +6,38 @@ Next: Measure the original backboardd continuation after its fresh main-display-
 
 
 
+## Selected window-server initialization boundary, R39
+
+Evidence: `.cache/evidence/coordinator-hid-post-display-init-20261030-r39/report.md`.
+Three fresh originals reach authenticated LC_MAIN, but none hits selected enclosing
+window-server initialization entry0x1000255f3 before the unchanged240/reserve1 bound.
+No whole-operation call/return or pending invocation is captured; the focused
+post-display question remains unanswered. Current final PCs and unsupported logs
+are not backend failure evidence. R38's main-display diagnostic remains separate.
+
+Final strict85/all18 and five production controls pass on frozen final sources.
+Material authored host cases exercise whole-call completion, pending continuation
+and attached fault; all earlier qualification/control refusals remain. No whole
+repository discovery repeats R38's interrupted red result. All three controllers
+and debuggers exit0, with original lifetimes/raw events/timings in the report.
+Existing hardware retirement, same-birth detach, supervised reap and short passive
+remainder resume precede unregister/unload0 and forced cleanup; no new deadline.
+
+Independent checks after each attempt and settled final verification pass
+provider10/snapshot6477baad, config17 equality without rewrite, retained6816/6831,
+power3357922, mounts, alias and sockets. Separate host/container queries prove47
+saved observer births absent; a separate namespace ps view retains82 zombie
+gdb rows and zero live gdb/strace rows, so namespace debugger reaping is incomplete.
+The two old original zombies and new original
+zombies under retained6831 remain explicitly excluded; no owner restart or kill,
+natural shutdown or complete namespace reap is claimed. Original cap3 is exhausted.
+Blocker stays unchanged; startup completion, callbacks, input and GUI remain unproved.
+Only four owner paths changed; no staging/commit/push, delegation, other-owner or
+shared PORTING/metrics change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Continued original service startup, R38
 
 Evidence: `.cache/evidence/coordinator-hid-service-startup-20261030-r38/report.md`.

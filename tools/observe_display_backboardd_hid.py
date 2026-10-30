@@ -655,7 +655,7 @@ def resolve_original_entry(data,mapping_start,mapping_offset):
 
 
 def original_entry_watch(deadline,expected,fixture=None):
-    """One current-image hardware entry site; no receive-chain instrumentation."""
+    """Authenticated main, then one enclosing window-server invocation and caller."""
     import gdb,struct,sys
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from xsim.macho import MachO
@@ -677,10 +677,13 @@ def original_entry_watch(deadline,expected,fixture=None):
         resolution=resolve_original_entry(data,int(row[0].split('-')[0],16),int(row[2],16))
         address=resolution['address']
     def proof():return checked_image_site(pid,maps(),suffix,address,digest,read)
-    initial=proof();hit=[]
+    initial=proof();hit=[];operation=None;hooks=[];phase="main";stopped_thread=None
+    follow=fixture is None or fixture.get("operation")
+    sites=(fixture.get("operation_sites") if fixture else dict(entry=resolution["slide"]+0x1000255f3,marker=resolution["slide"]+0x100025d96))
+    def site(pc):return checked_image_site(pid,maps(),suffix,pc,digest,read)
     class Entry(gdb.Breakpoint):
         def stop(self):hit.append(True);return True
-    hook=Entry('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+    hook=Entry('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True);hooks.append(hook)
     try:
         emit('SELECTED_ARMED',dict(route='original-entry',resolution=resolution,proof=initial,lifetime=expected,thread=list(gdb.selected_thread().ptid),monotonic=time.monotonic(),active=1,maximum=4,coverage='after this arming only; earlier execution and universal new-thread coverage unknown'))
         action='continue'
@@ -691,17 +694,60 @@ def original_entry_watch(deadline,expected,fixture=None):
             regs,errors=sample_registers(gdb.parse_and_eval)
             event=dict(registers=regs,errors=errors,lifetime=expected,thread=list(gdb.selected_thread().ptid),monotonic=time.monotonic())
             if hit:
+                hit.clear()
+                if operation and regs['rip']==operation['saved_caller']:
+                    if errors or event['thread']!=operation['thread'] or regs['rsp']!=operation['registers']['rsp']+8 or site(regs['rip'])!=operation['caller_proof']:raise ValueError('initialization return identity changed')
+                    emit('INITIALIZATION_RETURN',dict(event,operation=operation,proof=site(regs['rip']),result_scope='raw RAX; no status ABI inferred'))
+                    emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,original_entry=True,initialization_return=True));return
                 if errors or regs['rip']!=address or proof()!=initial:raise ValueError('entry hit proof changed')
-                emit('ORIGINAL_ENTRY_HIT',dict(event,proof=proof(),resolution=resolution))
-                emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,original_entry=True));return
+                if phase=='main':
+                    emit('ORIGINAL_ENTRY_HIT',dict(event,proof=proof(),resolution=resolution))
+                    if not follow:
+                        emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,original_entry=True));return
+                    phase='operation-entry';address=sites['entry']
+                elif phase=='operation-entry':
+                    operation=dict(event,saved_caller=int.from_bytes(read(regs['rsp'],8),'little'),entry_proof=proof(),marker=False)
+                    operation['caller_proof']=site(operation['saved_caller'])
+                    emit('INITIALIZATION_CALL',operation)
+                    phase='marker';address=sites['marker']
+                    # Saved caller is armed before resuming the operation.
+                    caller_hook=Entry('*'+hex(operation['saved_caller']),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True);hooks.append(caller_hook)
+                elif phase=='marker':
+                    if event['thread']!=operation['thread']:raise ValueError('initialization marker thread mismatch')
+                    operation['marker']=True
+                    emit('INITIALIZATION_DISPLAY_CONTINUATION',dict(event,proof=proof()))
+                    phase='return';address=operation['saved_caller']
+                else:raise ValueError('unexpected initialization phase')
+                hook.delete()
+                if phase=='return':hook=caller_hook
+                else:
+                    hook=Entry('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True);hooks.append(hook)
+                initial=proof()
+                continue
+            # The saved return may precede the optional diagnostic path.
             signo=int(gdb.parse_and_eval('$_siginfo.si_signo'));code=int(gdb.parse_and_eval('$_siginfo.si_code'))
             emit('SELECTED_SIGNAL',dict(signo=signo,code=code))
             if signo in (19,11,7):
+                stopped_thread=gdb.selected_thread()
+                if operation:
+                    for thread in gdb.selected_inferior().threads():
+                        if list(thread.ptid)==operation['thread']:thread.switch();break
+                    regs,errors=sample_registers(gdb.parse_and_eval)
+                    event.update(registers=regs,errors=errors,thread=list(gdb.selected_thread().ptid))
+                    frames=[];fp=regs['rbp']
+                    for unused in range(8):
+                        try:
+                            raw=bytes(read(fp,16));frames.append(dict(rbp=fp,hex=raw.hex()));nxt=int.from_bytes(raw[:8],'little')
+                            if nxt<=fp:break
+                            fp=nxt
+                        except Exception:break
+                    emit('INITIALIZATION_PENDING',dict(operation=operation,registers=regs,frames=frames,thread=list(gdb.selected_thread().ptid),monotonic=time.monotonic(),maps=maps(),scope='same invocation has no observed caller return; raw current frame chain, no backend failure inference'))
                 current=maps();line=next(l for l in current.splitlines() if int(l.split('-')[0],16)<=regs['rip']<int(l.split('-')[1].split()[0],16))
                 path=line.split(maxsplit=5)[5]
                 sha=hashlib.sha256(Path('/proc',str(pid),'root',path.lstrip('/')).read_bytes()).hexdigest()
                 site=checked_image_site(pid,current,path,regs['rip'],sha,read)
                 emit('ORIGINAL_LOADER_STOP',dict(event,signo=signo,proof=site,scope='current PC only; no completed operation or pre-arming absence claim'))
+                stopped_thread.switch()
                 if signo in (11,7):raise ValueError('entry attached fault')
                 emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,original_entry=False))
                 return
@@ -709,7 +755,9 @@ def original_entry_watch(deadline,expected,fixture=None):
             if signo==5:action='signal SIGTRAP'
         raise TimeoutError('entry deadline')
     finally:
-        if hook.is_valid():hook.delete()
+        if stopped_thread is not None and stopped_thread.is_valid():stopped_thread.switch()
+        for owned in hooks:
+            if owned.is_valid():owned.delete()
 
 
 def selected_syscall(deadline,expected,fixture=None):
