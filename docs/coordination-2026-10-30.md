@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary exact SubmitJob producer dependency; semantic observer scope extended
+
+On2026-10-30 after HID044f56c, root accepts [R35 note-only review](../.cache/evidence/native-production-request-seam-20261030-r35/coordinator-review.json): unchanged four code/test files qualify final146/all28 and owned seven methods/fifteen variants, including independently retained failed-consumption inputs/no-ack and detach/reap. First146/two errors remain unexplained and separate. Same-run raw state matches; restart raw and strict-semantic mounts differ, weaker topology/options comparison excludes IDs/device, R34 provider st_dev alone differs and exit137 is forced stop. Thirteen direct-unreadable consumer receipts join authenticated embedded copies, not a fresh direct read. Originals0 and R31 ENOENT remains farther; no acceptance or Blocker/count change.
+
+The exact missing producer is SubmitJob batch item -> accepted daemon job lifetime -> same-object runtime_fork/j->p -> independent Linux child birth/namespaces. Source lines are candidates, not installed-image ABI/site proof. Root [R36 grant](../.cache/evidence/coordinator-aux-semantic-request-producer-20261030-r36/grant.json) adds only the existing request observer/test to the five auxiliary paths and authorizes a qualified bounded controlled load with child held until CURRENT semantic witness and independent consumer validate. It does not demand a historical join before measuring that producer, permit a guessed descendant/unarmed guard bypass, or extend any deadline. Kernel R38 and HID R32 returned bounded incomplete results with fresh reviews dispatched; metrics592393b remain fixed throughca2c61f at75/63/12 andGUI0/4.
+
+
 ## HID successor/caller preparation preserved after strict wrapper refusal
 
 On2026-10-30 after auxiliaryc5790fc, root accepts [R31 preparation review](../.cache/evidence/display-backboardd-hid-compare-successor-return-20261030-r31/coordinator-review.json): four focused real held-call tests cover both jne successors and saved caller, but strict launcher exits2 because the wrapper preopened its reserved stdout/stderr. No strict tests, production controls or originals ran; all168 retained entries match and independent owner17-file/lifetime/provider checks pass. This is an invocation collision, not target behavior, a new observer bug or original progress; R30 remains farther and Blocker/count/GUI unchanged.

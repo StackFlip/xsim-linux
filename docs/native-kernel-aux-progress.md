@@ -1,7 +1,74 @@
 ## Status
 Blocker: Original lsd's directory enumeration returns null after its installed attribute adapter rejects packed invalid attributes with raw -45, errno45 and public -1; the error-object construction remains unmeasured.
 Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json
-Next: Resolve the owned child's strict backing-identity refusal with held-descriptor evidence, qualify the transfer, and bind the production load request before observing the original pre-open child.
+Next: Supply authenticated SubmitJob batch-item acceptance through the host daemon's job object and fork PID before binding the production pre-open child.
+
+## R35 request producer boundary and fresh material qualification, 2026-10-30
+
+Evidence: `.cache/evidence/native-production-request-seam-20261030-r35/report.json`.
+The production guard remains unconditional and originals remain0. No code or
+test change was needed to reproduce the exact missing interface: the historical
+runner calls `run('load-original', caller+['load', plist])` at
+`tools/run_native_lsd_resource_identifier.py:139`; its `run` returns only the
+command exit code at43. AFTER_START inventories parents before that invocation.
+The passive observer retains stack buffers explicitly marked entry-unproved;
+it does not decode/authenticate an actual load's accepted job or its fork PID.
+
+Read-only Darling references identify the narrow producer to add, rather than
+assuming a descendant: `support/launchctl.c:2877` inserts the SubmitJob jobs
+array, `src/ipc.c:425` calls job_import_bulk, `src/core.c:2379` dispatches its
+job objects, and `src/core.c:4436,4499` forks and assigns `j->p`. These are paths
+under `.cache/large/vibedarling/src/launchd`; exact hashes/excerpts are retained
+in interface-analysis.json. They are reference source, not authenticated dynamic
+call sites in the installed daemon. The absent fields are authenticated client
+birth/namespaces and connection/message order, selected batch item/Label and
+ProgramArguments, daemon acceptance/job-object lifetime and that object's fork
+result joined to Linux child birth/namespaces. Neither plist hash nor shell exit
+status supplies those associations. XNU's fork inheritance describes process
+state, not request identity (`bsd/kern/kern_fork.c:310` in the read-only clone).
+
+The minimal requested extension is the existing semantic request observer and
+its test, `tools/observe_native_launchctl_request.py` and
+`tests/test_native_launchctl_request_observer.py`, to produce that bounded,
+binary-authenticated SubmitJob-item-to-job-to-PID witness. The five granted
+files can consume a witness but their current lifecycle-only interface cannot
+produce it. This requires separate semantic observation, not an invented token
+or another authored next-fork fixture. No such extension was implemented here;
+request mismatch/ambiguity controls and production controller consumption remain
+unqualified, as do dedicated dynamic changed-inode/missing-or-ambiguous mount
+translation controls. No timer increase, helper/provider/Apple edit, new prefix,
+delegation, Git operation or shared-document change occurred.
+
+Fresh source qualification preserves the root R34 fixes without repeating them.
+Generation1 runs146 tests and fails two subcases: mapped-hash refusal times out
+at the existing5-second wait, and wrong-child cleanup reads incomplete JSON.
+Its streams and29 fixture directories remain separate; all29 final event logs
+are detached and have reaped receipts. A distinct unchanged-source generation2
+passes146 tests/zero skips/all28 used inputs in83.550203 seconds. Frozen all28
+hashes match that receipt. No cause for the transient failures is inferred.
+
+Actual in-container five-file hashes precede owner qualification. The existing
+owner namespaces pass7 methods in19.958 seconds: ChildOnlyControls'15 retained
+variants and4 controller tests, including the root empty-material/no-ack and
+retained-input corrections. Four material consumer tamper refusals retain exact
+supplied events/error/no-ack receipts separately from repaired successes. All15
+owner traces end detached/reaped; visible/missing/symlink retain held-entry
+progress, signals35/5 and separate post-detach SIGSEGV status. This is authored
+material qualification, not a production load contract. Private owner namespace
+setup remains historically unavailable/EPERM; this route uses existing ones.
+
+Independent compare-only checks preserve all provider bytes/metadata and
+protected trees before/after and after restart. Raw and strict semantic mounts
+match within the measured lifetime; both differ across restart. All41 mount
+rows and the full diff are retained; topology/options match when generated mount
+IDs and devices are omitted. Relative to R34, provider metadata differs only
+in overlay device75->77; hashes/mode/uid/gid/mtime/inode match. No restoration
+writes were made. Quiet/all-task tracer checks pass, and final stopped readback
+is Runningfalse/Pid0/ExitCode137. Atime is excluded, ctime irreversible; no
+universal equality or graceful shutdown claim follows. R31's original openat
+ENOENT and all Blocker/receiving/backend/count/display/GUI holds remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Root R34 authored owner checkpoint and consumption refusal corrections, 2026-10-30
