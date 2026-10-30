@@ -289,8 +289,10 @@ if pid==0:
  try:fd=os.open(sys.argv[1],os.O_RDONLY);os.close(fd)
  except OSError:pass
  ctypes.string_at(0)
-os.waitpid(pid,0)
+waited,status=os.waitpid(pid,0)
+print(json.dumps(dict(kind="post-detach-wait",pid=waited,status=status,ns=time.monotonic_ns())),flush=True)
 '''
+            if refusal=='exec-migration':intermediate="import threading,os; t=threading.Thread(target=lambda:os.execv('/bin/true',['/bin/true']));t.start();t.join()"
             if refusal=='early-exit':intermediate=intermediate.replace(' try:fd=os.open',' os._exit(9)\n try:fd=os.open')
             if refusal=='group-stop':intermediate=intermediate.replace(' try:fd=os.open',' os.kill(os.getpid(),signal.SIGSTOP)\n try:fd=os.open')
             parent='''import os,sys,ctypes,threading,queue,time,json
@@ -340,11 +342,17 @@ requests.put(None);t.join();os.waitpid(pid,0)
                 trace=DirectTrace([child.pid],d/'trace',os.fsencode(path),contract=contract,deadline=deadline)
                 request_ns=time.monotonic_ns();child.stdin.write('load\n');child.stdin.flush()
                 accepted=receive();self.assertEqual(accepted['kind'],'forked')
-                if refusal in ('exe_sha256','cmdline_hex','mount_namespace','mapped_files','early-exit','group-stop'):
+                if refusal in ('exe_sha256','cmdline_hex','mount_namespace','mapped_files','early-exit','group-stop','exec-migration'):
                     if refusal in ('early-exit','group-stop'):
                         milestone(trace.out/'selection-ready');consume_child_selection(trace,contract)
                     trace.child.wait(timeout=5)
                     with self.assertRaisesRegex(RuntimeError,'observer failed'):trace.finish()
+                    error=Path(str(trace.out)+'.stderr').read_text()
+                    expected_error={'exe_sha256':'exe_sha256 mismatch','cmdline_hex':'cmdline_hex mismatch',
+                        'mount_namespace':'mount_namespace mismatch','mapped_files':'mapping hash mismatch',
+                        'early-exit':'exited before open return','group-stop':'group stop refused',
+                        'exec-migration':'exec TID migration requires separate qualification'}
+                    if refusal in expected_error:self.assertIn(expected_error[refusal],error)
                     self.assertFalse(any(tasks_untraced(identity(child.pid))['tasks'].values()))
                     if refusal=='group-stop':
                         events=json.loads((trace.out/'events.json').read_text())
@@ -360,6 +368,24 @@ requests.put(None);t.join();os.waitpid(pid,0)
                     self.assertFalse(any(tasks_untraced(identity(child.pid))['tasks'].values()))
                     child.stdin.write('quit\n');child.stdin.flush();self.assertEqual(child.wait(timeout=5),0)
                     return
+                if refusal in ('wrong-child','wrong-birth','wrong-order','consumer-backing'):
+                    original=(trace.out/'events.json').read_text();events=json.loads(original)
+                    selection=next(e for e in events if e['kind']=='selection')
+                    if refusal=='wrong-child':selection['child']['tid']+=1000000
+                    if refusal=='wrong-birth':selection['child']['identity']['birth']='0'
+                    if refusal=='wrong-order':events.reverse()
+                    if refusal=='consumer-backing':next(iter(selection['mapped_files'].values()))['sha256']='0'*64
+                    (trace.out/'events.json').write_text(json.dumps(events))
+                    try:
+                        with self.assertRaises(RuntimeError):consume_child_selection(trace,contract)
+                        self.assertFalse((trace.out/'selection-consumed').exists())
+                        refused=[json.loads(p.read_text()) for p in trace.out.glob('consumer-attempt-*.json')]
+                        self.assertEqual(len(refused),1)
+                        self.assertEqual(refused[0]['outcome'],'rejected')
+                        self.assertEqual(json.loads(refused[0]['events_raw']),events)
+                        self.assertFalse(refused[0]['acknowledged'])
+                        self.assertTrue(refused[0]['error'])
+                    finally:(trace.out/'events.json').write_text(original)
                 selected=consume_child_selection(trace,contract)
                 milestone(trace.out/'entry-held')
                 self.assertEqual(tasks_untraced(identity(child.pid))['tasks'][str(child.pid)],0)
@@ -383,8 +409,12 @@ requests.put(None);t.join();os.waitpid(pid,0)
                 self.assertFalse(any(tasks_untraced(identity(child.pid))['tasks'].values()))
                 if variant=='symlink':self.assertTrue(any('symlink_hex' in r for r in result['context']['components']))
                 child.stdin.write('quit\n');child.stdin.flush();self.assertEqual(child.wait(timeout=5),0)
+                waited=receive();self.assertEqual(waited['kind'],'post-detach-wait')
+                self.assertTrue(os.WIFSIGNALED(waited['status']))
+                self.assertEqual(os.WTERMSIG(waited['status']),signal.SIGSEGV)
+                self.assertGreater(waited['ns'],result['monotonic_ns'])
                 retain=os.environ.get('XSIM_CHILD_FIXTURE_EVIDENCE')
-                if retain:
+                if retain and not refusal:
                     import shutil
                     target=Path(retain)/variant;target.mkdir(parents=True,exist_ok=False)
                     shutil.copytree(trace.out,target/'trace')
@@ -393,6 +423,8 @@ requests.put(None);t.join();os.waitpid(pid,0)
                 if trace and not trace.finished:
                     try:trace.finish()
                     except RuntimeError:pass
+                if trace:
+                    (d/'fixture-location.json').write_text(json.dumps(dict(trace=str(trace.out),refusal=refusal,variant=variant)))
                 if trace and (trace.out/'events.json').exists():
                     events=json.loads((trace.out/'events.json').read_text())
                     for event in events:
@@ -411,7 +443,7 @@ requests.put(None);t.join();os.waitpid(pid,0)
                 for stream in (child.stdin,child.stdout,child.stderr):stream.close()
 
     def test_live_mapping_namespace_and_missing_handshake_refusals(self):
-        for refusal in ('exe_sha256','cmdline_hex','mount_namespace','mapped_files','missing-handshake','early-exit','group-stop'):
+        for refusal in ('exe_sha256','cmdline_hex','mount_namespace','mapped_files','missing-handshake','early-exit','group-stop','exec-migration','wrong-child','wrong-birth','wrong-order','consumer-backing'):
             with self.subTest(refusal=refusal):self.run_fixture('visible',refusal)
 
     def test_contract_refusals_before_attach(self):
@@ -425,3 +457,12 @@ requests.put(None);t.join();os.waitpid(pid,0)
                     ChildOnlyOpenStop([target],Path(directory)/str(index),b'/selected',dict(valid,**{field:value}),deadline)
             with self.assertRaisesRegex(ValueError,'exhausted'):
                 ChildOnlyOpenStop([target],Path(directory)/'expired',b'/selected',valid,time.monotonic()-1)
+
+
+class ChildOnlyNamespaces(unittest.TestCase):
+    def test_child_transfer_in_private_user_mount_pid_namespaces(self):
+        env=dict(os.environ,PYTHONPATH=str(Path(__file__).resolve().parent)+os.pathsep+str(Path(__file__).resolve().parents[1]))
+        env.pop('XSIM_CHILD_FIXTURE_EVIDENCE',None)
+        result=subprocess.run(['unshare','-Urmpf','--mount-proc',sys.executable,'-B','-m','unittest',
+            'test_native_exec_path.ChildOnlyControls'],env=env,capture_output=True,timeout=60)
+        self.assertEqual(result.returncode,0,result.stderr.decode())

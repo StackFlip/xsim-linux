@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary authored owner transfer passes; actual request-to-child join next
+
+On2026-10-30 after metrics592393b, root accepts [R34 review/addendum](../.cache/evidence/native-child-backing-contract-20261030-r34/coordinator-review.json): final host144/all28 and owner three methods/fifteen variants with retained detach/reap, progress and post-detach SIGSEGV evidence. Measured device/inode/full held-fd hash and unique mount translation resolve the authored route's strict identity mismatch, separately from R33's missing tuples. Production loadrequest identity/order is still absent, originals0; owner private namespace EPERM/unqualified stays distinct from the final existing-namespace route. Independent compare-only accepted restoration passes; R31 ENOENT remains farther.
+
+Root closes small empty-contract and failed-consumption retention findings, preserving source5 and before/after tests. No ack follows a missing material contract or failed diagnostic publication; final source still needs fresh owner qualification. [R35 concrete production-contract grant](../.cache/evidence/coordinator-aux-production-child-contract-20261030-r35/brief.md) identifies/qualifies the actual request-to-preopen-child witness and controller consumption within five paths; conditional original only after material gates, otherwise exact absent interface and truthful guard. Kernel R38 is active after31f60a2/normal66; HID R31 preparation has a fresh review and zero originals after wrapper output-name refusal. Metrics592393b ends atca2c61f,75/63/12,19rows,GUI0/4 and excludes these later results.
+
+
 ## Kernel current-child authentication checkpoint and exact stopped-map diagnostic
 
 On2026-10-30 after HIDca2c61f, root accepts [R37 review/addendum](../.cache/evidence/filesystem-identity-bounded-child-auth-20261030-r37/coordinator-review.json): native ordered controls plus65/all14 precede one original; fresh child179/birth8036072/guest48 authenticates in99.068s, candidate/config0.147s, without diagnosing R36's phase costs. Stopped pre-send rejects whole-map inequality before publication; failed-read bytes were discarded, so no changed range or harmlessness is known. Selected child is independently live/untraced after detach, separately from later zombie server/lookup readbacks and forced stopped restoration. No Message-to-Call/TLS ownership, selected result/reply/retirement/805, backend, count or GUI result; R35 ingress remains farther.

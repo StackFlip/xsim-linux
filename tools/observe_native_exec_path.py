@@ -363,6 +363,74 @@ def child_identity(tid):
         exe_sha256=digest(p/'exe'),cmdline_hex=(p/'cmdline').read_bytes().hex())
 
 
+def require_material_backing(expected):
+    if not isinstance(expected,dict) or not expected:
+        raise ValueError('nonempty material backing contract required')
+
+
+def held_child_backing(tid, expected, emit):
+    """Hash the same open inode we validate, while the authenticated child is held."""
+    require_material_backing(expected)
+    before=child_identity(tid);root=Path('/proc',str(tid))
+    maps=(root/'maps').read_text();result={}
+    context=dict(child=before,links={},mountinfo={})
+    for name in ('root','cwd','ns/pid','ns/mnt','ns/user'):
+        try:context['links'][name]=os.readlink(root/name)
+        except OSError as error:context['links'][name]=dict(error=str(error))
+    for view in ('self',str(tid)):
+        context['mountinfo'][view]=Path('/proc',view,'mountinfo').read_text()
+    emit('backing-context',**context)
+    for path,pin in expected.items():
+        rows=[line for line in maps.splitlines() if len(line.split(None,5))==6 and line.split(None,5)[5]==path]
+        if not rows:raise RuntimeError('expected child mapping absent')
+        attempts=[];verified=None
+        for candidate in (root/'map_files'/rows[0].split()[0],root/'root'/path.lstrip('/')):
+            receipt=dict(candidate=str(candidate),rows=rows,expected_sha256=pin)
+            try:
+                with candidate.open('rb') as stream:
+                    fd=stream.fileno();stat=os.fstat(fd)
+                    def fields(st):
+                        return dict(device=st.st_dev,inode=st.st_ino,mode=st.st_mode,size=st.st_size,
+                                    mtime_ns=st.st_mtime_ns,ctime_ns=st.st_ctime_ns)
+                    receipt.update(fd_target=os.readlink('/proc/self/fd/%d'%fd),before=fields(stat),
+                        fdinfo=Path('/proc/self/fdinfo/%d'%fd).read_text())
+                    h=hashlib.sha256()
+                    for block in iter(lambda:stream.read(1024*1024),b''):h.update(block)
+                    receipt['sha256']=h.hexdigest();receipt['after']=fields(os.fstat(fd))
+                    receipt['child_after']=child_identity(tid)
+                    if receipt['before']!=receipt['after'] or before!=receipt['child_after']:
+                        raise RuntimeError('child backing lifetime changed')
+                    if h.hexdigest()!=pin:raise RuntimeError('expected child mapping hash mismatch')
+                    if any(int(row.split()[4])!=stat.st_ino for row in rows):
+                        raise RuntimeError('child mapping backing inode mismatch')
+                    device=(os.major(stat.st_dev),os.minor(stat.st_dev))
+                    map_devices={tuple(int(v,16) for v in row.split()[3].split(':')) for row in rows}
+                    if map_devices!={device}:
+                        mount_id=next((line.split()[1] for line in receipt['fdinfo'].splitlines() if line.startswith('mnt_id:')),None)
+                        joined={view:[line for line in raw.splitlines() if line.split()[0]==mount_id]
+                                for view,raw in context['mountinfo'].items()}
+                        receipt['mount_translation']=joined
+                        if any(len(lines)!=1 for lines in joined.values()):
+                            raise RuntimeError('backing mount translation absent or ambiguous')
+                        devices={tuple(map(int,lines[0].split()[2].split(':'))) for lines in joined.values()}
+                        if devices!=map_devices or len(devices)!=1:
+                            raise RuntimeError('backing mount device inconsistent')
+                        for lines in joined.values():
+                            mountpoint=lines[0].split()[4]
+                            if not Path(path).is_relative_to(mountpoint):
+                                raise RuntimeError('backing path outside descriptor mount')
+                    verified=dict(sha256=h.hexdigest(),rows=rows,descriptor=receipt)
+            except (OSError,RuntimeError) as error:
+                receipt['error']=str(error)
+            attempts.append(receipt);emit('backing-descriptor',path=path,**receipt)
+            if verified:break
+        if verified is None:raise RuntimeError('no verified child backing: '+repr(attempts))
+        result[path]=verified
+    if child_identity(tid)!=before or (root/'maps').read_text()!=maps:
+        raise RuntimeError('child backing mapping changed')
+    return result
+
+
 class ChildOnlyOpenStop(SelectedOpenStop):
     """Opt-in fork/exec/fork boundary contract; never scan parent syscalls.
 
@@ -376,10 +444,11 @@ class ChildOnlyOpenStop(SelectedOpenStop):
         if not 0<remaining<=60:raise ValueError('exhausted or invalid inherited deadline')
         super().__init__(targets,out,path,remaining)
         self.deadline=deadline
-        self.contract=contract;self.selected=None;self.parents={};self.execs={}
+        self.contract=contract;self.selected=None;self.parents={};self.execs={};self.fork_events={}
         if len(targets)!=1 or contract['parent']!=targets[0]:raise ValueError('handoff parent mismatch')
         if contract['path_hex']!=path.hex():raise ValueError('handoff path mismatch')
         if contract['deadline']!=deadline:raise ValueError('handoff deadline mismatch')
+        require_material_backing(contract.get('mapped_files'))
         self.emit('contract',contract=contract,deadline=deadline)
 
     def resume(self,tid,signo=0):
@@ -388,6 +457,7 @@ class ChildOnlyOpenStop(SelectedOpenStop):
         self.stopped.discard(tid);self.pending.pop(tid,None)
 
     def transfer(self,tid):
+        if self.fork_events.get(tid)!=1:return False
         parent=self.parents.get(tid)
         if parent not in self.execs:return False
         if self.parents.get(parent)!=self.targets[0]['pid']:return False
@@ -404,23 +474,7 @@ class ChildOnlyOpenStop(SelectedOpenStop):
         if self.execs[parent]['exe_sha256']!=expected['exe_sha256'] or self.execs[parent]['cmdline_hex']!=expected['cmdline_hex']:
             raise RuntimeError('intermediate exec mismatch')
         self.selected=tid
-        maps=Path('/proc',str(tid),'maps').read_text()
-        mapped={}
-        for path,pin in expected['mapped_files'].items():
-            rows=[l for l in maps.splitlines() if l.split(None,5)[-1]==path]
-            if not rows:raise RuntimeError('expected child mapping absent')
-            backing=Path('/proc',str(tid),'root')/path.lstrip('/')
-            actual=digest(backing)
-            if actual!=pin:raise RuntimeError('expected child mapping hash mismatch')
-            stat=backing.stat()
-            if not all(int(l.split()[4])==stat.st_ino and l.split()[3]=='%02x:%02x'%(os.major(stat.st_dev),os.minor(stat.st_dev)) for l in rows):
-                self.emit('child-backing-mismatch',tid=tid,child=witness,path=path,
-                    map_rows=rows,path_sha256=actual,expected_sha256=pin,
-                    path_stat=dict(device=stat.st_dev,major=os.major(stat.st_dev),minor=os.minor(stat.st_dev),
-                                   inode=stat.st_ino,mode=stat.st_mode,size=stat.st_size),
-                    scope='separate path hash/stat; no held-descriptor or mount-translation proof')
-                raise RuntimeError('child mapping backing identity mismatch')
-            mapped[path]=dict(sha256=actual,rows=rows)
+        mapped=held_child_backing(tid,expected['mapped_files'],self.emit)
         self.emit('selection',parent=self.targets[0],intermediate=self.execs[parent],mapped_files=mapped,
             child=witness,path_hex=self.path.hex(),deadline=self.deadline,
             fork_chain=[self.targets[0]['pid'],parent,tid])
@@ -449,11 +503,16 @@ class ChildOnlyOpenStop(SelectedOpenStop):
                 self.stopped.add(tid);sig=os.WSTOPSIG(status);event=status>>16
                 if event in (1,2,3):
                     child=ctypes.c_ulonglong();_ptrace(0x4201,tid,data=ctypes.addressof(child))
-                    self.live[child.value]=identity(child.value);self.parents[child.value]=tid
+                    self.live[child.value]=identity(child.value);self.parents[child.value]=tid;self.fork_events[child.value]=event
                     self.emit('descendant',tid=tid,child=self.live[child.value],event=event)
                 elif event==4:
                     old=ctypes.c_ulonglong();_ptrace(0x4201,tid,data=ctypes.addressof(old))
-                    if old.value!=tid:raise RuntimeError('exec TID migration requires separate qualification')
+                    if old.value!=tid:
+                        previous=self.live.pop(old.value,None)
+                        self.stopped.discard(old.value);self.pending.pop(old.value,None)
+                        self.live[tid]=identity(tid)
+                        self.emit('exec-migration-refused',old_tid=old.value,previous=previous,survivor=self.live[tid])
+                        raise RuntimeError('exec TID migration requires separate qualification')
                     self.execs[tid]=child_identity(tid);self.emit('exec',tid=tid,witness=self.execs[tid])
                 elif event==128:
                     if sig!=signal.SIGTRAP:raise RuntimeError('group stop refused')

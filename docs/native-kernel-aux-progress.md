@@ -4,6 +4,65 @@ Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-r
 Next: Resolve the owned child's strict backing-identity refusal with held-descriptor evidence, qualify the transfer, and bind the production load request before observing the original pre-open child.
 
 
+## Root R34 authored owner checkpoint and consumption refusal corrections, 2026-10-30
+
+The [review](../.cache/evidence/native-child-backing-contract-20261030-r34/coordinator-review.json) accepts host144/all28 and owned three methods/fifteen variants with retained detach/reap and separate post-detach fault status. Actual map00:56/inode158975392 and held-fd stat00:3a join through mount1851 -> mountinfo0:86 and full hash; this measured tuple replaces speculation, not historical missing R33 evidence. Final controls use existing owner namespaces; host private namespaces do not qualify unavailable owner unshare. Accepted bytes/metadata/trees/raw mounts/quiet state restore and owner stops, while production load-request-to-child join is still absent and originals remain0.
+
+Review finds absent/empty backing contracts skip material checks and rejected consumer validation loses diagnostics before repaired success. Root preserves source5, requires nonempty material pins at observer/backing/consumer boundaries, and retains each input/validation/error/no-ack receipt separately before acknowledgement, rechecking the deadline after publication. Two focused regressions reproduce these gaps and pass after; the first root test's missing import is a separate retained failure. Real tamper controls now assert retained refusal inputs. These prospective corrections require fresh final-source/owner qualification and do not establish production readiness; R31 openat ENOENT remains farther, measured Blocker/count/GUI unchanged.
+
+## R34 held backing and measured child-only owner transfer, 2026-10-30
+
+Evidence: `.cache/evidence/native-child-backing-contract-20261030-r34/report.json`.
+The original Blocker and all receiving/backend/count/display/GUI holds remain.
+The first owned diagnostic retains three strict refusals while each same-birth
+child is held: maps device00:56 versus descriptor stat00:3a, same inode158975392
+and full descriptor hash. Descriptor mount1851 joins uniquely to device0:86
+in both retained mount views. These are this round's actual tuples, not an
+inference from the earlier HID alias case. map_files access errors, raw rows,
+fd targets/fdinfo, before/after metadata, child identity and namespace/mountinfo
+are retained in the large-artifact diagnostic directories.
+
+The observer now requires inode and full hash from one descriptor and permits
+a differing stat device only through unique descriptor-mount records in both
+views matching every mapped row. The consumer independently repeats backing
+validation before acknowledging the held selection. Actual fork events alone
+can select a child; the migration control exposed erroneous thread-clone
+selection, now corrected. Exec TID migration remains unsupported, with an
+observed safe refusal and detach receipt, rather than accepted execution.
+
+The final owner ChildOnlyControls passes three tests, including visible,
+missing and symlink progression; returns are0/ENOENT/ENOENT. Authored parent
+acceptance and counted worker/client acknowledgement fall between held entry
+and return. RT35, real int3 and a separate post-detach child SIGSEGV wait
+status are checked. Wrong child/birth/order/backing, hash/namespace identity,
+early exit, group stop, absent handshake and exhausted inherited deadline
+controls remain distinct. All fifteen retained final owner trace directories
+end in detached and have observer reap receipts. Earlier failed generations
+are preserved. Nested owner namespaces remain unqualified: unshare refuses
+mounting /proc with Operation not permitted; the production route does not use
+that private namespace setup. Host namespace qualification is recorded separately
+in the final report. Qualification2's internal streams were accidentally
+overwritten by its wrapper; its refusal is preserved without count/cause claims.
+
+The concrete production join remains absent: AFTER_START parent inventory
+precedes load-original, and the passive request observer has no authenticated
+load-request token linking parent birth/namespace to intermediate exec and the
+selected pre-open fork. require_original_child_interface still refuses before
+startup/provider work. No original attempt or Apple image executed in this
+round. The next operation is to supply that production request/lifecycle join,
+not replay an original on an inferred descendant. Absolute deadlines were
+neither renewed nor increased.
+
+Independent compare-only provider bytes/metadata, protected trees, raw mounts
+and quiet/tracer state are recorded after owner measurement and again after
+read-only restart. Final stopped inspect and any comparison limits are in the
+report; no provider/protected-tree restoration writes were needed. Atime is
+excluded, ctime irreversible, and terminal evidence is scoped to retained
+receipts rather than a universal filesystem or graceful shutdown claim.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Root R33 partial preparation checkpoint and retained refusal, 2026-10-30
 
 The [review](../.cache/evidence/native-child-only-open-20261030-r33/coordinator-review.json) accepts143/all28 host checks and authored parent/client/worker progression while the selected child is held, separately from the owned-container three tests/six failing subcases. The owner stops before selection-ready at a strict backing-identity mismatch; missing-handshake, early-exit and group-stop controls are masked by that earlier refusal. Numeric backing tuples and positive owner trace directories were not retained, so neither a mount-device explanation nor those controls' success follows. Independent accepted bytes/metadata/trees/raw mounts/quiet state and stopped-owner checks pass; R31's actual openat ENOENT remains farther.

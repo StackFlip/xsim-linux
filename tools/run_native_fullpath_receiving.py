@@ -219,15 +219,52 @@ def guarded_run(run):
 
 
 def consume_child_selection(trace,contract):
+    """Retain each validation attempt before acknowledging a held child."""
+    import tempfile
+    attempt=dict(contract=contract,validation=[],monotonic=time.monotonic(),
+                 trace_directory=str(trace.out),tracer=getattr(trace,'tracer',None))
+    def retain():
+        attempt['acknowledged']=(trace.out/'selection-consumed').exists()
+        with tempfile.NamedTemporaryFile(mode='w',prefix='consumer-attempt-',suffix='.json',
+                                         dir=trace.out,delete=False) as stream:
+            json.dump(attempt,stream,indent=2);stream.write('\n')
+    try:
+        selection=_consume_child_selection(trace,contract,attempt)
+        attempt['outcome']='validated-before-ack';retain()
+        if time.monotonic()>=contract['deadline']:
+            raise RuntimeError('selection inherited deadline exhausted during receipt publication')
+        (trace.out/'selection-consumed').touch()
+        return selection
+    except BaseException as error:
+        attempt.update(outcome='rejected',error=str(error),error_class=type(error).__name__)
+        retain()
+        raise
+
+
+def _consume_child_selection(trace,contract,attempt):
     """Consume only a flushed, exact production observer selection record."""
     if not (trace.out/'selection-ready').exists():raise RuntimeError('selection not ready')
-    events=json.loads((trace.out/'events.json').read_text())
+    from tools.observe_native_exec_path import require_material_backing
+    require_material_backing(contract.get('mapped_files'))
+    raw=(trace.out/'events.json').read_text();attempt['events_raw']=raw
+    attempt['events_sha256']=hashlib.sha256(raw.encode()).hexdigest()
+    events=json.loads(raw)
     selection=next(e for e in reversed(events) if e['kind']=='selection')
+    attempt['selection']=selection
     if selection['parent']!=contract['parent'] or selection['path_hex']!=contract['path_hex']:
         raise RuntimeError('selection parent/path mismatch')
     if selection['deadline']!=contract['deadline'] or time.monotonic()>=selection['deadline']:
         raise RuntimeError('selection inherited deadline exhausted or changed')
-    from tools.observe_native_exec_path import child_identity
+    chain=selection['fork_chain']
+    if chain!=[contract['parent']['pid'],selection['intermediate']['tid'],selection['child']['tid']]:
+        raise RuntimeError('selection child chain mismatch')
+    kinds=[e['kind'] for e in events]
+    first=next((i for i,e in enumerate(events) if e['kind']=='descendant' and e['tid']==chain[0] and e['child']==selection['intermediate']['identity']),None)
+    middle=next((i for i,e in enumerate(events) if e['kind']=='exec' and e['witness']==selection['intermediate']),None)
+    last=next((i for i,e in enumerate(events) if e['kind']=='descendant' and e['tid']==chain[1] and e['child']==selection['child']['identity']),None)
+    if None in (first,middle,last) or not first<middle<last<kinds.index('selection')<kinds.index('selection-ready'):
+        raise RuntimeError('selection lifecycle ordering mismatch')
+    from tools.observe_native_exec_path import child_identity, held_child_backing, identity
     if child_identity(selection['child']['tid'])!=selection['child']:
         raise RuntimeError('selection child lifetime/namespace/mapping changed')
     status=Path('/proc',str(selection['child']['tid']),'status').read_text()
@@ -235,7 +272,18 @@ def consume_child_selection(trace,contract):
         raise RuntimeError('selection observer ownership changed')
     if not any(l.startswith('State:') and l.split()[1]=='t' for l in status.splitlines()):
         raise RuntimeError('selection child is not held')
-    (trace.out/'selection-consumed').touch()
+    if identity(trace.child.pid)!=trace.tracer:
+        raise RuntimeError('selection tracer lifetime changed')
+    validation=attempt['validation']
+    mapped=held_child_backing(selection['child']['tid'],contract['mapped_files'],
+                              lambda kind,**row:validation.append(dict(kind=kind,**row)))
+    for path,backing in mapped.items():
+        previous=selection['mapped_files'][path]
+        if any(backing[key]!=previous[key] for key in ('sha256','rows')) or backing['descriptor']['before']!=previous['descriptor']['before']:
+            raise RuntimeError('selection mapped backing changed')
+    if time.monotonic()>=contract['deadline']:
+        raise RuntimeError('selection inherited deadline exhausted during backing validation')
+    (trace.out/'consumer-backing.json').write_text(json.dumps(validation,indent=2)+'\n')
     return selection
 
 

@@ -340,3 +340,32 @@ class ChildHandoffControllerControls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeError,'not ready'):
                 r.consume_child_selection(SimpleNamespace(out=Path(directory)),{})
+
+    def test_empty_backing_contract_cannot_attach_or_acknowledge(self):
+        from types import SimpleNamespace
+        import os,time
+        from tools.observe_native_exec_path import ChildOnlyOpenStop,identity
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);target=identity(os.getpid());deadline=time.monotonic()+5
+            for index,pins in enumerate((None,{})):
+                contract=dict(parent=target,path_hex=b'/selected'.hex(),deadline=deadline)
+                if pins is not None:contract['mapped_files']=pins
+                with self.subTest(pins=pins),self.assertRaisesRegex(ValueError,'nonempty material backing'):
+                    ChildOnlyOpenStop([target],root/('observer'+str(index)),b'/selected',contract,deadline)
+                out=root/('consumer'+str(index));out.mkdir();(out/'selection-ready').touch()
+                with self.subTest(consumer=pins),self.assertRaisesRegex(ValueError,'nonempty material backing'):
+                    r.consume_child_selection(SimpleNamespace(out=out),contract)
+                self.assertFalse((out/'selection-consumed').exists())
+
+    def test_failed_consume_retains_exact_supplied_record_and_no_ack(self):
+        from types import SimpleNamespace
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            out=Path(directory);(out/'selection-ready').touch();raw='[]\n';(out/'events.json').write_text(raw)
+            contract=dict(mapped_files={'/authored':'0'*64})
+            with self.assertRaises(StopIteration):r.consume_child_selection(SimpleNamespace(out=out),contract)
+            files=list(out.glob('consumer-attempt-*.json'));self.assertEqual(len(files),1)
+            receipt=json.loads(files[0].read_text());self.assertEqual(receipt['outcome'],'rejected')
+            self.assertEqual(receipt['events_raw'],raw);self.assertEqual(receipt['contract'],contract)
+            self.assertEqual(receipt['error_class'],'StopIteration');self.assertFalse(receipt['acknowledged'])
+            self.assertFalse((out/'selection-consumed').exists())
