@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's getfsstat count rejects a runtime mount row whose opened descriptor has a different mount ID, returning stale-handle error 70 and public -1 before a table is produced.
-Evidence: `.cache/evidence/bootstrap-enumeration-count-error-20261030-r4/report.md`.
-Next: Kernel must assess enumeration of the covered runtime mount row without dropping rows; a successful table and VolumeID remain unproved.
+Blocker: Original lsd's file-resource-identifier lookup returns false with no value or error, and final bundle registration is beyond the observed event bound.
+Evidence: `.cache/evidence/bootstrap-covered-mount-repair-receiving-20261030-r5/report.md`.
+Next: Measure the file-resource-identifier producer and actual registration return on the unchanged receiving composition with a narrower observation window.
 
 ## Queued after current work
 
@@ -12,6 +12,53 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original consistent table and nonnull VolumeID, 2026-10-30
+
+Evidence is `.cache/evidence/bootstrap-covered-mount-repair-receiving-20261030-r5/report.md`.
+Frozen373d7d57 receives as87bb4885 on new owned bcr5p; only the host and Simulator
+descriptor adapters change. The view explicitly enumerates pathname-visible
+attachments, narrower than XNU mount-object enumeration. It remains experimental.
+Original lsd28414/birth9849547 returns signed/public47 for count and fill twice.
+The first101896 filled bytes exactly equal CSI's47-row storage, SHA d0b84725.
+Fresh selected bundle packed FSID[13,1700611636] matches row41; the actual getter
+reads that pair at /Volumes/SystemRoot/ios-mount-root and returns/stores13.
+Constructor13 returns AL1/nonzero0x81b54b36eef537ad; CF and FSNode _NSURLVolumeIDKey
+return the same value/AL1/error0. The value is unavailable as ordinary memory;
+its object type or tag is not independently decoded. No inferior function is called.
+A separate root-query table matches its fresh packed FSID[15,1700611636] in two
+visible aliases. No cross-query table or constructor join is inferred.
+
+The later NSURLFileResourceIdentifierKey request returns AL0/value0/error0.
+Its producer/errno and registration outcome are unsampled; no causal registration
+failure is assigned. Observation reaches the unchanged1024-event bound, error null,
+debugger0/actual detach/live TracerPid0; following-operation completion is false.
+The later explicit runtime bundle URL and all GUI acceptance remain unproved.
+No fourth dispatch follows; next measures that file-identifier/registration edge
+with a narrower window on unchanged87bb4885.
+
+Three dispatches contain two original lifetimes. Original1 proves47 count/fill,
+CSI byte equality and its own packed/table join, then preserves an observer
+scope/authentication refusal. Retiring the lower window at actual mount-attribute
+return passes fresh78 focused tests before the final original. Dispatch2 refuses
+transient accepted iokitd membership before install/original; its unattached
+observer is stopped through the existing stop request. Preparation-only cold-copy
+and legacy qualification timeouts remain recorded. A tested cold-copy path leaves
+historical log contents intact at source; a small frozen authentication fixture
+replaces repeated legacy historical-log hashing. Both real recipient/rollback
+manifests are independently authenticated. No broad-suite pass is claimed.
+
+Final settled24 and independent owner/Mach/bridge/closing checks pass on
+accepted28714/birth9912530. Provider bytes/modes/owners/companions/accounts,
+assets72/inventory22, bridge, protected FUSE identities and exact mount tables
+match entry. Ordinary image stream positions are excluded from fdinfo equality.
+Both original private unmounts succeed; candidates27492 and28282 remain Z with
+inaccessible namespace links, without reaping claims. Actual detach/proc0 and
+later independent ENOENT remain distinct. No active owned cold-copy processes
+remain. No provider/native/server repair, Apple edit, index/Git/commit/push or
+shared PORTING/metrics change. All four GUI acceptance checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original enumeration count error and errno propagation, 2026-10-30
 

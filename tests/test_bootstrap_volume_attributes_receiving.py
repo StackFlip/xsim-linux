@@ -2,9 +2,30 @@ import unittest
 from tools import receive_bootstrap_volume_attributes as r
 class ReceivingTests(unittest.TestCase):
     def test_complete_handoff_and_pair(self):
-        _,provider,rollback=r.authenticate()
-        self.assertEqual({n:provider['files'][n] for n in r.ADAPTERS},r.ADAPTERS)
-        self.assertNotEqual(provider['files']['libxsim_kernel.dylib'],rollback['files']['libxsim_kernel.dylib'])
+        import tempfile,json
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+            root=Path(d)/'handoff';root.mkdir()
+            for role in ('provider','rollback'):
+                directory=root/role;directory.mkdir()
+                for name in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib'):
+                    (directory/name).write_bytes((role+name).encode())
+                r.base.freeze(directory,{})
+            provider_pin=r.c.sha(root/'provider/snapshot.json');rollback_pin=r.c.sha(root/'rollback/snapshot.json')
+            adapters=json.loads((root/'provider/snapshot.json').read_text())['files']
+            (root/'receiving.json').write_text(json.dumps(dict(provider_snapshot_sha256=provider_pin,rollback_snapshot_sha256=rollback_pin,base_composition=rollback_pin,pair_identical=adapters)))
+            r.base.freeze(root,{})
+            for directory in (root,root/'provider',root/'rollback'):directory.chmod(0o555)
+            try:
+                with patch.object(r,'OUTER',r.c.sha(root/'snapshot.json')),patch.object(r,'PROVIDER',provider_pin),patch.object(r,'ROLLBACK',rollback_pin),patch.object(r,'ADAPTERS',adapters):
+                    _,provider,rollback=r.authenticate(root)
+                    self.assertEqual({n:provider['files'][n] for n in adapters},adapters)
+                    self.assertNotEqual(provider['files']['libxsim_kernel.dylib'],rollback['files']['libxsim_kernel.dylib'])
+                    payload=root/'provider/libxsim_kernel.dylib';payload.chmod(0o644);payload.write_bytes(b'drift');payload.chmod(0o444)
+                    with self.assertRaises(AssertionError):r.authenticate(root)
+            finally:
+                for directory in (root,root/'provider',root/'rollback'):directory.chmod(0o755)
     def test_wrong_composition_refused(self):
         with self.assertRaises((AssertionError,TypeError)):
             r.guard({'names':{'prefix':'/other'}})
@@ -152,3 +173,49 @@ class BindingRepairReceivingTests(unittest.TestCase):
                 r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
                 self.assertIn('--binding-repair',run.call_args.args[1])
                 self.assertIn('--table-producer',run.call_args.args[1])
+
+
+class CoveredReceivingTests(unittest.TestCase):
+    def test_new_pin_and_flag_precede_lifecycle(self):
+        from unittest.mock import patch
+        names=('DESCRIPTOR_ROOT','DESCRIPTOR_HANDOFF','OUT','PREPARED','PREFIX','PROVIDER','ADAPTERS')
+        saved={n:getattr(r,n) for n in names}
+        try:
+            with patch.object(r.sys,'argv',['receiver','--binding-repair','--covered-mounts','--table-producer']),patch.object(r.c,'run') as run:
+                r.binding_repair_mode()
+                with self.assertRaises(AssertionError):r.prepare_descriptor('0'*64)
+                run.assert_not_called()
+                self.assertEqual(r.PREFIX.name,'bcr5p')
+                self.assertEqual(r.DESCRIPTOR_HANDOFF.name,'snapshot')
+                self.assertEqual(r.DESCRIPTOR_HANDOFF.parent.name,'kernel-filesystem-visible-mounts-20261030-r44')
+        finally:
+            for n,v in saved.items():setattr(r,n,v)
+
+    def test_covered_flag_follows_controller_and_observer(self):
+        from unittest.mock import patch
+        with patch.object(r,'DEPENDENCIES',[]),patch.object(r.sys,'argv',['receiver','--descriptor-identity','--binding-repair','--covered-mounts','--table-producer']),patch.object(r.c,'container_action'),patch.object(r.c,'pinned_platform_state'),patch.object(r.c,'run') as run:
+            r.install_routing()
+            for target in (r.SELF,'/workspace/tools/observe_bootstrap_stat_route.py'):
+                r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
+                self.assertIn('--covered-mounts',run.call_args.args[1])
+
+
+class ColdPrefixCloneTests(unittest.TestCase):
+    def test_runtime_and_metadata_preserved_logs_remain_at_source(self):
+        import tempfile,subprocess,os
+        from pathlib import Path
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+            src=Path(d)/'source';dst=Path(d)/'destination'
+            (src/'private/var/log').mkdir(parents=True)
+            (src/'private/etc').mkdir()
+            (src/'private/var/log/dserver.log').write_bytes(b'cold evidence')
+            (src/'private/etc/passwd').write_bytes(b'accounts');(src/'private/etc/passwd').chmod(0o640)
+            (src/'private/etc/link').symlink_to('passwd')
+            command=r.cold_prefix_clone_command(src,dst)[len(r.c.DOCKER):]
+            subprocess.run(command,check=True,capture_output=True)
+            self.assertEqual((dst/'private/etc/passwd').read_bytes(),b'accounts')
+            self.assertEqual((dst/'private/etc/passwd').stat().st_mode & 0o777,0o640)
+            self.assertEqual(os.readlink(dst/'private/etc/link'),'passwd')
+            self.assertTrue((dst/'private/var/log').is_dir())
+            self.assertFalse((dst/'private/var/log/dserver.log').exists())
+            self.assertEqual((src/'private/var/log/dserver.log').read_bytes(),b'cold evidence')

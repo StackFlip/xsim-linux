@@ -30,6 +30,9 @@ def binding_repair_mode():
     global DESCRIPTOR_ROOT,DESCRIPTOR_HANDOFF
     DESCRIPTOR_ROOT=DATA/'bootstrap-filesystem-binding-repair-20261030-r3'
     DESCRIPTOR_HANDOFF=DATA/'kernel-bootstrap-filesystem-enumeration-20261030-r42/snapshot'
+    if '--covered-mounts' in sys.argv:
+        DESCRIPTOR_ROOT=DATA/'bootstrap-covered-mount-repair-receiving-20261030-r5'
+        DESCRIPTOR_HANDOFF=DATA/'kernel-filesystem-visible-mounts-20261030-r44/snapshot'
 
 def descriptor_mode(pin=None):
     """Select only the expressly authorized frozen experimental composition."""
@@ -37,7 +40,7 @@ def descriptor_mode(pin=None):
     OUT=DESCRIPTOR_ROOT/'artifacts';PREPARED=DESCRIPTOR_ROOT/'prepared'
     if '--table-producer' in sys.argv and '--binding-repair' not in sys.argv: OUT=DATA/'bootstrap-filesystem-table-producer-20261030-r2/artifacts'
     if '--count-error' in sys.argv: OUT=DATA/'bootstrap-enumeration-count-error-20261030-r4/artifacts'
-    PREFIX=DATA/('bfr3p' if '--binding-repair' in sys.argv else 'bdfip')
+    PREFIX=DATA/('bcr5p' if '--covered-mounts' in sys.argv else 'bfr3p' if '--binding-repair' in sys.argv else 'bdfip')
     receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
     if pin is None:pin=receiving['handoff']
     assert c.sha(DESCRIPTOR_HANDOFF/'snapshot.json')==pin
@@ -45,6 +48,10 @@ def descriptor_mode(pin=None):
     assert manifest['source_snapshot_sha256']=='8f06def6b2bdbfe612063700327814ac25fd4976fbeefa5f92789c5ac7bd0053'
     assert {str(p.relative_to(DESCRIPTOR_HANDOFF)) for p in DESCRIPTOR_HANDOFF.rglob('*') if p.is_file()}==set(manifest['files'])|{'snapshot.json'}
     assert all(c.sha(DESCRIPTOR_HANDOFF/n)==h for n,h in manifest['files'].items())
+    if '--covered-mounts' in sys.argv:
+        assert pin=='373d7d575bff5acccca276d306d253bf047fe5e64d5f5630ba418e4948567990'
+        import stat
+        assert all(stat.S_IMODE((DESCRIPTOR_HANDOFF/n).stat().st_mode)==int(mode,8) for n,mode in manifest['modes'].items())
     PROVIDER=pin if receiving is None else receiving['provider']
     for path in [DESCRIPTOR_HANDOFF,*DESCRIPTOR_HANDOFF.rglob('*')]:
         assert not path.is_symlink() and not path.stat().st_mode & 0o222,str(path)
@@ -52,29 +59,49 @@ def descriptor_mode(pin=None):
     ADAPTERS={n:manifest['files'][n] for n in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib','darlingserver')}
     return manifest
 
+def cold_prefix_clone_command(source,destination):
+    """Copy runtime state and metadata, leaving cold historical log contents."""
+    script="""import pathlib,subprocess,sys
+source,destination=sys.argv[1:]
+pathlib.Path(destination).mkdir()
+producer=subprocess.Popen(['tar','-C',source,'--exclude=./private/var/log/*','-cf','-','.'],stdout=subprocess.PIPE)
+consumer=subprocess.run(['tar','-C',destination,'-xpf','-'],stdin=producer.stdout)
+producer.stdout.close()
+assert producer.wait()==0 and consumer.returncode==0
+"""
+    return c.DOCKER+['python3','-c',script,str(source),str(destination)]
+
+
 def prepare_descriptor(pin):
     manifest=descriptor_mode(pin)
     resuming=PREPARED.exists()
     if resuming:assert not (PREPARED/'receiving.json').exists() and (OUT/('clone-'+PREFIX.name+'.json')).exists()
     else:assert not PREFIX.exists()
-    old=DATA/'bootstrap-volume-attributes-receiving-20261028-r1/prepared'
+    old=DATA/('bootstrap-filesystem-binding-repair-20261030-r3/prepared' if '--covered-mounts' in sys.argv else 'bootstrap-volume-attributes-receiving-20261028-r1/prepared')
+    source_prefix=DATA/('bfr3p' if '--covered-mounts' in sys.argv else 'bv1p')
     state=json.loads((old/'candidate-state.json').read_text())
     # Only frozen receiving bytes are eligible; all installed roles are explicit.
     for name in state['providers']:assert name in manifest['files']
     PREPARED.mkdir(parents=True,exist_ok=resuming);OUT.mkdir(parents=True,exist_ok=resuming)
     c.OUT=OUT
     def relocate(v):
-        if isinstance(v,str):return v.replace(str(old),str(PREPARED)).replace(str(DATA/'bv1p'),str(PREFIX))
+        if isinstance(v,str):return v.replace(str(old),str(PREPARED)).replace(str(source_prefix),str(PREFIX))
         if isinstance(v,list):return [relocate(x) for x in v]
         if isinstance(v,dict):return {k:relocate(x) for k,x in v.items()}
         return v
-    for src,dst in [(DATA/'bv1p',PREFIX),(DATA/'bv1p-bridge',Path(str(PREFIX)+'-bridge'))]:
-        if resuming:continue
-        c.run('clone-'+dst.name,c.DOCKER+['cp','-a','--reflink=always',str(src),str(dst)])
+    for src,dst in [(source_prefix,PREFIX),(Path(str(source_prefix)+'-bridge'),Path(str(PREFIX)+'-bridge'))]:
+        label='clone-'+dst.name
+        if resuming and dst.exists():
+            receipt=OUT/(label+'.json')
+            assert receipt.exists() and json.loads(receipt.read_text())['exit_code']==0,'incomplete clone must be preserved before retry'
+            continue
+        while (OUT/(label+'.json')).exists():label+='-retry'
+        command=cold_prefix_clone_command(src,dst) if '--covered-mounts' in sys.argv else c.DOCKER+['cp','-a','--reflink=always',str(src),str(dst)]
+        c.run(label,command)
     marker=PREFIX/'.init.pid'
     if marker.exists():marker.rename(PREFIX/'.init.pid.retained-copy')
     for name in ('overlay','configuration','device'):
-        if resuming and name!='device':continue
+        if resuming and name!='device' and (PREPARED/name).exists():continue
         if name=='device':
             if (PREPARED/name).exists():(PREPARED/name).rename(PREPARED/'device-retained-partial')
             c.run('clone-device-root',c.DOCKER+['cp','-a','--reflink=always',str(old/name),str(PREPARED/name)])
@@ -273,6 +300,7 @@ def install_routing():
         command=[(SELF if command[0]=='docker' else str(Path(__file__).resolve())) if str(v) in (str(c.ROOT/'tools/run_bootstrap_lsd_user_container.py'),'/workspace/tools/run_bootstrap_lsd_user_container.py',SELF) else v for v in command]
         if descriptor_active and SELF in command and '--descriptor-identity' not in command:command.append('--descriptor-identity')
         if '--table-producer' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--table-producer')
+        if '--covered-mounts' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--covered-mounts')
         if '--count-error' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--count-error')
         if '--binding-repair' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--binding-repair')
         return run(label,command,*args,**kwargs)
@@ -402,6 +430,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts')]
     return c.main()
 if __name__=='__main__':main()

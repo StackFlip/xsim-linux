@@ -134,7 +134,7 @@ int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,
         peak,_=previous.GetterStageTests().simulate(cfg['stages'],[(k,None) for k in seq],['resource_return','preparation_prepare_return','preparation_table'])
         self.assertLessEqual(peak,4)
 
-    def test_count_error_real_store_signals_detach(self, mismatch=False):
+    def test_count_error_real_store_signals_detach(self, mismatch=False, covered=None):
         from tools.observe_bootstrap_stat_route import count_error
         d=Path(tempfile.mkdtemp(prefix='count-error-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
         source=r'''#define _GNU_SOURCE
@@ -169,17 +169,36 @@ long producer(void *out,size_t bytes,int flags,int abi) {
  return fs_fd(14,&r,&packed);
 }
 '''
+        if covered:
+            source=source.replace('mov $-2,%eax','mov $-13,%eax').replace('mov $-70,%rax','mov $-13,%rax')
+            if covered=='positive':
+                source=source.replace('mov $-13,%eax','mov $0,%eax').replace('mov $-13,%rax','mov $2,%rax')
+                source=source.replace('int error_cell;','int error_cell; char table[4336];')
+                source=source.replace('long result=stub(0,0,2);','long result=stub(0,0,2);stub(table,sizeof(table),2);')
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
         symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
         cfg=self.config()
         from tools.observe_bootstrap_stat_route import table_producer
         table_producer(cfg);count_error(cfg)
+        if covered:
+            from unittest.mock import patch
+            from tools import receive_bootstrap_volume_attributes as receiver
+            from tools.observe_bootstrap_stat_route import covered_mounts
+            root=Path('/mnt/DATA/xsim-linux-cache/kernel-filesystem-visible-mounts-20261030-r44/snapshot')
+            with patch.object(receiver,'DESCRIPTOR_HANDOFF',root):covered_mounts(cfg)
         names=['enum_stub','enum_bound','enum_return']+[k for k in cfg['stages'] if k.startswith('count_')]
         stages={k:copy.deepcopy(cfg['stages'][k]) for k in names}
         for spec in stages.values():spec.pop('image',None);spec['selected_only']=False
         stages['enum_stub']['vm']=symbols['stub'];stages['count_linux']['vm']=symbols['linux_stub']
+        if covered:
+            stages['volume_producer']=dict(vm=symbols['error_fn'],capture={})
+            stages['parent1']=dict(vm=symbols['main'],capture={})
+            stages['parent2']=dict(vm=symbols['main']+1,capture={})
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['enum_stub'],stages=stages,release_path=str(d/'go'),helper_directory=str(HELPER.parent))
+        if covered:
+            config['covered_mounts']=True
+            config['initial']+=['volume_producer','parent1','parent2']
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:
@@ -192,20 +211,32 @@ long producer(void *out,size_t bytes,int flags,int abi) {
             r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
             self.assertIsNone(r['error'],p.stdout+p.stderr)
             rows={e['kind']:e for e in r['events']}
-            self.assertEqual(rows['count_entry']['args'][:4],[0,0,2,1])
-            self.assertEqual(rows['count_result']['signed_result'],-70)
-            if mismatch:
-                self.assertEqual(rows['count_linux']['number'],332)
-                self.assertEqual(rows['count_linux']['args'][0],14)
-                self.assertEqual(rows['count_linux_result']['result'],0)
-                raw=bytes.fromhex(rows['count_linux_result']['statx']['bytes'])
-                self.assertEqual(int.from_bytes(raw[144:152],'little'),1455)
+            self.assertEqual(next(x for x in r['events'] if x['kind']=='count_entry')['args'][:4],[0,0,2,1])
+            if covered=='positive':
+                results=[x for x in r['events'] if x['kind']=='enum_return']
+                self.assertEqual([x['signed_result'] for x in results],[2,2])
+                self.assertEqual(len(bytes.fromhex(results[1]['table']['bytes'])),4336)
+                self.assertNotIn('count_errno_store',rows)
+                self.assertEqual(r['outcome'],'fault')
+            elif covered:
+                self.assertEqual(rows['count_result']['signed_result'],-13)
+                self.assertEqual(rows['count_linux_result']['result'],-13)
+                self.assertEqual(rows['count_errno_written']['after']['bytes'],'0d000000')
+                self.assertEqual(rows['enum_return']['signed_result'],-1)
             else:
-                self.assertEqual(rows['count_linux']['path'],'/fixture/inaccessible')
-                self.assertEqual(rows['count_linux_result']['result'],-2)
-            self.assertEqual(rows['count_errno_store']['value'],70)
-            self.assertEqual(rows['count_errno_written']['after']['bytes'],'46000000')
-            self.assertEqual(rows['enum_return']['signed_result'],-1)
+                self.assertEqual(rows['count_result']['signed_result'],-70)
+                if mismatch:
+                    self.assertEqual(rows['count_linux']['number'],332)
+                    self.assertEqual(rows['count_linux']['args'][0],14)
+                    self.assertEqual(rows['count_linux_result']['result'],0)
+                    raw=bytes.fromhex(rows['count_linux_result']['statx']['bytes'])
+                    self.assertEqual(int.from_bytes(raw[144:152],'little'),1455)
+                else:
+                    self.assertEqual(rows['count_linux']['path'],'/fixture/inaccessible')
+                    self.assertEqual(rows['count_linux_result']['result'],-2)
+                self.assertEqual(rows['count_errno_store']['value'],70)
+                self.assertEqual(rows['count_errno_written']['after']['bytes'],'46000000')
+                self.assertEqual(rows['enum_return']['signed_result'],-1)
             self.assertTrue(r['detach']);self.assertEqual(len(r['traps']),1)
             self.assertIn('handled=2',child.communicate(timeout=5)[0])
         finally:
@@ -213,6 +244,24 @@ long producer(void *out,size_t bytes,int flags,int abi) {
 
     def test_count_error_frozen_mount_mismatch(self):
         self.test_count_error_real_store_signals_detach(mismatch=True)
+
+    def test_covered_mount_attribute_return_retires_lower_scope(self):
+        from unittest.mock import patch
+        from tools import receive_bootstrap_volume_attributes as receiver
+        from tools.observe_bootstrap_stat_route import table_producer,covered_mounts
+        cfg=self.config();table_producer(cfg)
+        root=Path('/mnt/DATA/xsim-linux-cache/kernel-filesystem-visible-mounts-20261030-r44/snapshot')
+        with patch.object(receiver,'DESCRIPTOR_HANDOFF',root):covered_mounts(cfg)
+        peak,armed=previous.GetterStageTests().simulate(cfg['stages'],[('preparation_mount_attributes_return',None)],['preparation_prepare_return','preparation_mount_attributes_return','lower_raw','lower_linux'])
+        self.assertLessEqual(peak,4)
+        self.assertNotIn('lower_linux',dict(armed)['preparation_mount_attributes_return'])
+        self.assertNotIn('lower_raw',dict(armed)['preparation_mount_attributes_return'])
+
+    def test_covered_count_failure(self):
+        self.test_count_error_real_store_signals_detach(covered='negative')
+
+    def test_covered_count_fill(self):
+        self.test_count_error_real_store_signals_detach(covered='positive')
 
     def test_count_error_four_sites(self):
         from tools.observe_bootstrap_stat_route import table_producer,count_error

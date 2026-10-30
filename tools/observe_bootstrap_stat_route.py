@@ -15,6 +15,13 @@ def render(config,source_root=None):
     script=script.replace(needle,insert+needle)
     script=script.replace("            if spec.get('select_thread'): selected_thread=tid","            if self.role=='enum_bound' and memory(r['rip'],2)==b'\\xff\\x25': spec=dict(spec,next_address='bound(rip)',add=['enum_bound'])\n            if spec.get('select_thread'): selected_thread=tid")
     script=script.replace('def memory(a, n):',"def bound(a):\n    raw=memory(a,6)\n    if raw[:2]!=b'\\xff\\x25': raise ValueError('expected RIP-relative import stub')\n    return word(a+6+int.from_bytes(raw[2:6],'little',signed=True))\ndef memory(a, n):")
+    if config.get('covered_mounts'):
+        target="            if spec.get('select_thread'): selected_thread=tid"
+        patch="""            if self.role=='count_entry' and 'count_result' in saved: spec=dict(spec,static_add=[])
+            if self.role=='count_result' and not (r['rax'] & 0x8000000000000000): spec=dict(spec,next_address="saved['enum_stub']['caller']",add=['enum_return'])
+            if self.role=='enum_return' and r['rax'] & 0x80000000: spec=dict(spec,static_add=[],finish=True)
+"""
+        script=script.replace(target,patch+target)
     return script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bound=bound,')
 
 
@@ -48,6 +55,7 @@ def configure(original,prepared):
     s['resource_return'].setdefault('remove',[]).extend(roles+['preparation_path','preparation_path_return'])
     if '--table-producer' in sys.argv: table_producer(config)
     if '--count-error' in sys.argv: count_error(config)
+    if '--covered-mounts' in sys.argv: covered_mounts(config)
     return config
 
 
@@ -110,6 +118,24 @@ def count_error(config):
     s['enum_return']['static_add']=[]
     s['enum_return']['finish']=True
     s['enum_return']['capture']['signed_result']='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+
+
+def covered_mounts(config):
+    """R44's byte-verified sites; retain full table/CSI chain after success."""
+    count_error(config)
+    config['covered_mounts']=True
+    s=config['stages']
+    s['count_linux']['vm']=0x80ae
+    # R44 adds a visibility statx in the count loop before fs_fd's statx.
+    s['count_linux']['capture']['row']="opaque(rbp-0x21c8,8) if word(rsp)==saved['count_entry']['registers']['rip']+0x1f0 else opaque(0)"
+    s['count_linux']['capture']['mount_path']="string(rbp-0x21c0) if word(rsp)==saved['count_entry']['registers']['rip']+0x1f0 else None"
+    s['count_linux_result']['capture']['row']="opaque(rbp-0x21c8,8) if saved['count_linux']['caller']==saved['count_entry']['registers']['rip']+0x2b1 else opaque(r14,8) if saved['count_linux']['caller']==saved['count_entry']['registers']['rip']+0xcff else opaque(0)"
+    s['count_linux_result']['capture']['mount_path']="string(rbp-0x21c0) if saved['count_linux']['caller']==saved['count_entry']['registers']['rip']+0x2b1 else string(r14+8) if saved['count_linux']['caller']==saved['count_entry']['registers']['rip']+0xcff else None"
+    # The mount getattrlist path returns directly from the authored adapter;
+    # retire its lower scope here before unrelated process traffic can hit it.
+    s['preparation_mount_attributes_return'].setdefault('remove',[]).extend(['lower_adapter','lower_raw','lower_linux','lower_linux_return','lower_cerror','lower_errno_global','lower_errno_tls','lower_errno_done'])
+    s['enum_return'].pop('finish',None)
+    s['enum_return']['static_add']=['enum_stub','volume_producer']
 
 
 def capture(output):
