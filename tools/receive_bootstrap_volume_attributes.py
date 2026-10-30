@@ -40,6 +40,7 @@ def descriptor_mode(pin=None):
     OUT=DESCRIPTOR_ROOT/'artifacts';PREPARED=DESCRIPTOR_ROOT/'prepared'
     if '--table-producer' in sys.argv and '--binding-repair' not in sys.argv: OUT=DATA/'bootstrap-filesystem-table-producer-20261030-r2/artifacts'
     if '--count-error' in sys.argv: OUT=DATA/'bootstrap-enumeration-count-error-20261030-r4/artifacts'
+    if '--file-resource' in sys.argv: OUT=DATA/'bootstrap-file-resource-identifier-20261030-r6/artifacts'
     PREFIX=DATA/('bcr5p' if '--covered-mounts' in sys.argv else 'bfr3p' if '--binding-repair' in sys.argv else 'bdfip')
     receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
     if pin is None:pin=receiving['handoff']
@@ -300,6 +301,7 @@ def install_routing():
         command=[(SELF if command[0]=='docker' else str(Path(__file__).resolve())) if str(v) in (str(c.ROOT/'tools/run_bootstrap_lsd_user_container.py'),'/workspace/tools/run_bootstrap_lsd_user_container.py',SELF) else v for v in command]
         if descriptor_active and SELF in command and '--descriptor-identity' not in command:command.append('--descriptor-identity')
         if '--table-producer' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--table-producer')
+        if '--file-resource' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--file-resource')
         if '--covered-mounts' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--covered-mounts')
         if '--count-error' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--count-error')
         if '--binding-repair' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--binding-repair')
@@ -430,6 +432,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts','--file-resource')]
     return c.main()
 if __name__=='__main__':main()

@@ -276,3 +276,90 @@ class Qualification(previous.Qualification):
         from unittest.mock import patch
         p=patch("tests.test_lsd_registration_observer.render",render)
         p.start();self.addCleanup(p.stop)
+
+class FileResourceTests(unittest.TestCase):
+    def test_property_producer_caller_and_scope_signals(self, raw_failure=False):
+        from tools.observe_bootstrap_stat_route import file_resource
+        d=Path(tempfile.mkdtemp(prefix='file-resource-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
+        source=r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int handled;
+static void handler(int s){handled++;}
+char node[512],selector[128]="getResourceValue:forKey:options:error:";
+struct key {long a,b;const char *text;} key={0,0,"NSURLFileResourceIdentifierKey"}, other={0,0,"UnrelatedKey"};
+struct attrs {uint16_t count,pad;uint32_t common,vol,dir,file,fork;} masks={5,0,0x80000220,0,0,0,0};
+struct state {uint64_t flags;char pad[120];uint64_t word80;char rest[128];} attributes={.flags=0,.word80=123};
+int selected_round; char packed[1024],path[128]="/fixture/file";
+extern int path_probe(void*,int,char*,long);
+extern int attr_probe(char*,void*,void*,long,int);
+extern int fileid_create(void*,void*,void*);
+extern int registration(void*,void*,void*,void*,long,void*);
+volatile long raw_status; int error_cell=2;
+__attribute__((noinline)) long open_probe(long nr,long fd,char *p,long flags,long mode,long a,long b){return raw_status?-95:14;}
+__attribute__((noinline)) long adapter(long fd,char*p,void*a,void*out,long n,int opts){open_probe(257,-100,p,0x280000,0,0,0);uint32_t *v=out;v[0]=32;v[1]=0x80000200;v[2]=v[3]=v[4]=v[5]=0;v[6]=13;v[7]=99;return raw_status;}
+__attribute__((noinline)) void parse_probe(void*a,char*p,void*m,void*b,void*c,void*d){__asm__ volatile("");}
+__attribute__((noinline)) int cf_api(void*url,void*k,void**out,void**error){
+ if(k==&key){selected_round++;snprintf(path,sizeof(path),"%s",selected_round==1?"/fixture/other":"/fixture/file");}
+ path_probe(url,1,path,sizeof(path));attr_probe(path,&masks,packed,32,0);
+ parse_probe(0,path,&masks,packed,0,&attributes);
+ void *v=0;int made=fileid_create(url,&attributes,&v);*out=v;return raw_status?0:1;
+}
+__asm__(".text\n.global registration\nregistration: push %rbp\nmov %rsp,%rbp\nsub $48,%rsp\nmov %rdi,-8(%rbp)\nmov %rsi,-16(%rbp)\nmov %rdx,-24(%rbp)\nmov %rcx,-32(%rbp)\nmov %r8,-40(%rbp)\nmov %r9,-48(%rbp)\nlea other(%rip),%rcx\ncall resource\nrepeat_target: mov -8(%rbp),%rdi\nmov -16(%rbp),%rsi\nmov -24(%rbp),%rdx\nmov -32(%rbp),%rcx\nmov -40(%rbp),%r8\nmov -48(%rbp),%r9\ncall resource\n.global target_return\ntarget_return: cmpl $2,selected_round(%rip)\njl repeat_target\nnop\n.global registration_result\nregistration_result: leave\nret\n.global resource\nresource: push %rbp\nmov %rsp,%rbp\npush %rbx\npush %r15\nsub $128,%rsp\nmov %rdx,-0x70(%rbp)\nmov %r9,-0x50(%rbp)\nmov %r8d,%r15d\nmovq $0,-0x58(%rbp)\nmovq $0,-0x60(%rbp)\nmov %rcx,%rsi\nlea -0x58(%rbp),%rdx\nmov %r9,%rcx\n.global cf_call\ncf_call: call cf_api\n.global cf_result\ncf_result: mov %al,%bl\n.global cf_failed_decision\ncf_failed_decision: test %bl,%bl\nje resource_false\n.global value_check\nvalue_check: mov -0x58(%rbp),%rax\ntest %rax,%rax\njne success\n.global error_decision\nerror_decision: cmpq $0,-0x50(%rbp)\nje resource_false\n.global resource_false\nresource_false: xor %eax,%eax\njmp done\nsuccess: mov -0x70(%rbp),%rdx\nmov %rax,(%rdx)\nmov $1,%eax\ndone: add $128,%rsp\npop %r15\npop %rbx\npop %rbp\nret\n.global path_probe\npath_probe: mov $1,%eax\n.global path_result\npath_result: ret\n.global attr_probe\nattr_probe: push %rbp\nmov %rsp,%rbp\npush %rbx\nsub $8,%rsp\nmov %r8,%r9\nmov %rcx,%r8\nmov %rdx,%rcx\nmov %rsi,%rdx\nmov %rdi,%rsi\nmov $-2,%rdi\ncall adapter\ntest %rax,%rax\njns attr_ok\nneg %eax\nmov %rax,%rbx\ncall error_fn\nmov %ebx,(%rax)\nmov $-1,%eax\nattr_ok: nop\n.global attr_result\nattr_result: add $8,%rsp\npop %rbx\npop %rbp\nret\n.global fileid_create\nfileid_create: xor %eax,%eax\ntestb $4,(%rsi)\nje create_end\nmovq $0,(%rdx)\nmov $1,%eax\ncreate_end: ret\nerror_fn: lea error_cell(%rip),%rax\nret\n.global unused_error\nunused_error: ret\n.global cerror_stub\ncerror_stub: ret\n");
+int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");void *out=0;int value=registration(node,selector,&out,&key,1,0);attr_probe(path,&masks,packed,32,0);printf("handled=%d result=%d out=%p\n",handled,value,out);fflush(stdout);*(volatile int*)0=1;}
+'''
+        if raw_failure:source=source.replace('volatile long raw_status;','volatile long raw_status=-45;')
+        (d/'fixture.c').write_text(source)
+        subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
+        sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        cfg=StatRouteTests().config();file_resource(cfg,Path('/mnt/DATA/xsim-linux-cache/bootstrap-covered-mount-repair-receiving-20261030-r5/prepared'))
+        mapping=dict(call='registration',resource_entry='resource',returned='registration_result',file_cf_call='cf_call',file_cf_return='cf_result',file_cf_failed_decision='cf_failed_decision',file_creator='fileid_create',preparation_path='path_probe',preparation_path_return='path_result',preparation_attributes='attr_probe',preparation_attributes_return='attr_result',preparation_parse='parse_probe',file_adapter='adapter',file_open='open_probe',lower_cerror='cerror_stub',file_value_check='value_check',file_error_decision='error_decision',file_false='resource_false',file_error_copy='unused_error',file_make_error='unused_error')
+        stages=cfg['stages']
+        for k,v in stages.items():
+            v.pop('image',None)
+            if k in mapping:v['vm']=sym[mapping[k]]
+        stages['file_cf_call']['next_address']=str(sym['cf_api'])
+        stages['file_cf_call']['capture']['binding']=str(sym['cf_api'])
+        stages['file_cf_call']['capture']['stub']='opaque(rip,5)'
+        stages['returned']['finish']=False
+        stages['returned']['static_add']=['fault_anchor']
+        stages['fault_anchor']=dict(vm=sym['main'],capture={})
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['call','resource_entry'],stages=stages,file_resource=True,file_resource_caller_vm=sym['target_return'],file_resource_target_path='/fixture/file',release_path=str(d/'go'),helper_directory=str(HELPER.parent),max_events=1024)
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            deadline=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue((d/'ready').exists())
+            p=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(p.stdout);(d/'gdb.stderr').write_text(p.stderr)
+            self.assertEqual(p.returncode,0,p.stderr)
+            r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+            self.assertIsNone(r['error'],p.stdout+p.stderr);self.assertEqual(r['outcome'],'fault');self.assertEqual(len(r['traps']),1)
+            rows={x['kind']:x for x in r['events']};kinds=[x['kind'] for x in r['events']]
+            self.assertEqual(kinds.count('file_cf_backend'),2);self.assertEqual(kinds.count('resource_entry'),2);self.assertEqual(kinds.count('file_adapter'),2);self.assertEqual(kinds.count('file_open'),2)
+            self.assertEqual(rows['file_creator']['flags'] & 4,0);self.assertEqual(rows['file_creator']['input_word_80'],123)
+            self.assertEqual(rows['file_creator_return']['result_bool'],0)
+            self.assertEqual(rows['file_cf_return']['result_bool'],0 if raw_failure else 1);self.assertEqual(rows['file_cf_return']['value']['address'],0)
+            if not raw_failure:self.assertEqual(rows['file_error_decision']['error_out'],0)
+            self.assertEqual(rows['file_cf_failed_decision']['branch_bool'],0 if raw_failure else 1)
+            self.assertEqual(rows['resource_return']['result_bool'],0);self.assertEqual(rows['resource_return']['entry_event']['error_out'],0)
+            request=rows['preparation_attributes_return']['response']['request'];raw=bytes.fromhex(rows['preparation_attributes_return']['response']['buffer_after']['bytes'])
+            self.assertEqual(request['attributes']['common'],0x80000220);self.assertEqual(int.from_bytes(raw[4:8],'little'),0x80000200)
+            self.assertEqual(rows['file_open_return']['signed_result'],-95 if raw_failure else 14)
+            self.assertEqual(rows['file_adapter_return']['signed_result'],-45 if raw_failure else 0);self.assertNotIn('file_make_error',rows)
+            if raw_failure:
+                self.assertEqual(rows['file_errno_store']['value'],45)
+                self.assertEqual(rows['file_errno_written']['after']['bytes'],'2d000000')
+                self.assertEqual(rows['preparation_attributes_return']['response']['raw_result_signed64'],4294967295)
+                self.assertEqual(rows['preparation_attributes_return']['public_signed32'],-1)
+            else:self.assertNotIn('file_errno_store',rows)
+            self.assertTrue(r['detach']);self.assertIn('handled=2 result=0',child.communicate(timeout=5)[0])
+        finally:
+            if child.poll() is None:child.kill();child.wait()
+
+    def test_real_errno_storage_path(self):
+        self.test_property_producer_caller_and_scope_signals(raw_failure=True)

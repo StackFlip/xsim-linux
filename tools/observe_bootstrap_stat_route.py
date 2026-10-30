@@ -22,11 +22,24 @@ def render(config,source_root=None):
             if self.role=='enum_return' and r['rax'] & 0x80000000: spec=dict(spec,static_add=[],finish=True)
 """
         script=script.replace(target,patch+target)
+    if config.get('file_resource'):
+        script=script.replace(needle,"            if self.role=='resource_entry' and (string(word(int(gdb.parse_and_eval('$rcx'))+16))!='NSURLFileResourceIdentifierKey' or word(int(gdb.parse_and_eval('$rsp')))-slide!=CONFIG['file_resource_caller_vm']): return False\n"+needle)
+        target="            if spec.get('select_thread'): selected_thread=tid"
+        script=script.replace(needle,"            if self.role=='file_open' and int(gdb.parse_and_eval('$rdi'))!=257: return False\n"+needle)
+        patch="""            if self.role=='resource_entry':
+                saved.pop('preparation_path_return',None)
+                saved.pop('file_errno_written',None)
+            if self.role=='resource_return' and saved.get('preparation_path_return',{}).get('path')!=CONFIG.get('file_resource_target_path'): spec=dict(spec,static_add=['call','resource_entry'])
+            if self.role=='file_adapter_return' and not (r['rax'] & 0x80000000): spec=dict(spec,add=[])
+            if self.role=='file_error_decision' and word(r['rbp']-0x50): spec=dict(spec,static_add=['file_make_error'])
+"""
+        script=script.replace(target,patch+target)
     return script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bound=bound,')
 
 
 def configure(original,prepared):
     config=base_configure(original,prepared);s=config['stages'];config['max_events']=1024
+    if '--file-resource' in sys.argv:return file_resource(config,prepared)
     def stage(vm,capture,**kw):
         return dict(vm=vm,image='provider',selected_only=True,capture=dict(instructions='opaque(rip,32)',**capture),**kw)
     s['url_entry']['static_add']=['preparation_path','stat_dispatch']
@@ -136,6 +149,64 @@ def covered_mounts(config):
     s['preparation_mount_attributes_return'].setdefault('remove',[]).extend(['lower_adapter','lower_raw','lower_linux','lower_linux_return','lower_cerror','lower_errno_global','lower_errno_tls','lower_errno_done'])
     s['enum_return'].pop('finish',None)
     s['enum_return']['static_add']=['enum_stub','volume_producer']
+
+
+def file_resource(config,prepared):
+    """One exact FSNode property invocation, its real producer and caller gate."""
+    from copy import deepcopy
+    from xsim.macho import MachO
+    old=config['stages']
+    s={k:deepcopy(old[k]) for k in ('call','resource_entry','resource_return','returned','preparation_path','preparation_path_return','preparation_attributes','preparation_attributes_return','preparation_parse')}
+    config.update(stages=s,initial=['call'],file_resource=True,file_resource_caller_vm=0xe686,file_resource_target_path='/private/preboot')
+    def site(vm,image,capture,**kw):
+        return dict(vm=vm,image=image,selected_only=True,capture=dict(instructions='opaque(rip,32)',**capture),**kw)
+    config['initial']=['call','resource_entry']
+    s['call']['static_add']=[]
+    s['call']['once']=False
+    s['call']['remember']=True
+    s['resource_entry']['remove']=['call']
+    s['resource_entry']['static_add']=['file_cf_call']
+    s['resource_entry']['capture']['outer_call']="saved['call']"
+    s['file_cf_call']=site(0xf857,None,dict(url='opaque(rdi,256)',key='opaque(rsi)',key_text='string(word(rsi+16))',value_out='rdx',error_out='rcx',local_value='opaque(rbp-0x58,8)',local_error='opaque(rbp-0x60,8)',binding='bound(slide+0x1ce3c6)',stub='opaque(slide+0x1ce3c6,6)'),remember=True,next_address='bound(slide+0x1ce3c6)',add=['file_cf_backend'],static_add=['file_cf_return'])
+    s['file_cf_call'].pop('image')
+    s['file_cf_backend']=dict(vm=0,selected_only=True,capture=dict(url='opaque(rdi)',key_text='string(word(rsi+16))',value_out='rdx',error_out='rcx',caller='word(rsp)',instructions='opaque(rip,64)'),static_add=['file_creator','preparation_path'])
+    s['file_cf_return']=site(0xf85c,None,dict(result_bool='rax & 0xff',entry="saved['file_cf_call']",value="opaque(word(saved['file_cf_call']['value_out']))",error="opaque(word(saved['file_cf_call']['error_out'])) if saved['file_cf_call']['error_out'] else opaque(0)",local_value='opaque(rbp-0x58,8)',local_error='opaque(rbp-0x60,8)'),remember=True,static_add=['file_value_check','file_false','file_cf_failed_decision'])
+    s['file_cf_return'].pop('image')
+    s['file_creator']=site(0x1875e,'csi',dict(url='opaque(rdi,256)',attributes='opaque(rsi,256)',flags='word(rsi)',input_word_80='word(rsi+0x80)',output='rdx',before='opaque(rdx,8)',caller='word(rsp)'),remember=True,next_address='word(rsp)',add=['file_creator_return'])
+    s['file_creator_return']=dict(vm=0,selected_only=True,capture=dict(result_bool='rax & 0xff',entry="saved['file_creator']",value="opaque(word(saved['file_creator']['output']))",output_bytes="opaque(saved['file_creator']['output'],8)"))
+    s['preparation_path']['remove']=[]
+    s['preparation_path_return']['remember']=True
+    s['preparation_attributes']['remove']=['file_creator','file_creator_return']
+    s['preparation_attributes']['static_add']=['preparation_attributes_return','file_adapter']
+    vm=MachO.open(Path(prepared)/'provider/libxsim_kernel_sim.dylib').symbols['_xsim_sys_getattrlistat']
+    s['file_adapter']=site(vm,'adapter',dict(request="attr_request('getattrlistat',r)",caller='word(rsp)'),remember=True,remove=['preparation_attributes_return'],next_address='word(rsp)',add=['file_adapter_return'],static_add=['file_open'])
+    linux_vm=MachO.open(Path(prepared)/'provider/libsystem_kernel.dylib').symbols['___linux_syscall']
+    s['file_open']=site(linux_vm,'provider',dict(number='rdi',args='[rsi,rdx,rcx,r8,r9,word(rsp+8)]',path='string(rdx)',caller='word(rsp)'),remember=True,next_address='word(rsp)',add=['file_open_return'])
+    s['file_open_return']=dict(vm=0,selected_only=True,capture=dict(signed_result='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff',entry="saved['file_open']"),static_add=['file_open'])
+    s['file_adapter_return']=dict(vm=0,selected_only=True,capture=dict(signed_result='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff',response="attr_result(saved['file_adapter']['request'],rax)"),remove=['file_open','file_open_return'],next_address='rip+15',add=['file_errno_store'],static_add=['preparation_attributes_return'])
+    s['file_errno_store']=dict(vm=0,selected_only=True,remember=True,capture=dict(pointer='rax',value='rbx & 0xffffffff',before='opaque(rax,4)',instructions='opaque(rip,16)'),next_address='rip+2',add=['file_errno_written'])
+    s['file_errno_written']=dict(vm=0,selected_only=True,remember=True,capture=dict(pointer="saved['file_errno_store']['pointer']",after="opaque(saved['file_errno_store']['pointer'],4)"))
+    lower=['file_adapter','file_adapter_return','file_open','file_open_return','file_errno_store','file_errno_written']
+    s['preparation_attributes_return']['capture'].update(public_signed32='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff',errno_store="saved['file_errno_written'] if 'file_errno_written' in saved else None")
+    s['preparation_attributes_return']['remove']=lower
+    s['preparation_attributes_return']['static_add']=['preparation_parse','file_creator']
+    s['preparation_attributes_return'].pop('next_address',None)
+    s['preparation_attributes_return'].pop('add',None)
+    s['preparation_parse']['static_add']=[]
+    s['file_value_check']=site(0xf8eb,None,dict(value='opaque(word(rbp-0x58))',option='r15 & 0xff',error_out='word(rbp-0x50)'),remove=['file_error_copy','file_cf_failed_decision'],static_add=['file_error_decision']);s['file_value_check'].pop('image')
+    s['file_error_decision']=site(0xf901,None,dict(error_out='word(rbp-0x50)',value='opaque(word(rbp-0x58))'));s['file_error_decision'].pop('image')
+    s['file_false']=site(0xf992,None,dict(value='opaque(word(rbp-0x58))',error_out='word(rbp-0x50)',option='r15 & 0xff'),remove=['file_value_check','file_error_decision','file_error_copy','file_cf_failed_decision','file_make_error','file_made_error']);s['file_false'].pop('image')
+    s['file_cf_failed_decision']=site(0xf892,None,dict(branch_bool='rbx & 0xff',error_out='word(rbp-0x50)',local_error='opaque(word(rbp-0x60))'));s['file_cf_failed_decision'].pop('image')
+    s['file_error_copy']=site(0xf979,None,dict(error='opaque(r14)',error_out='word(rbp-0x50)'));s['file_error_copy'].pop('image')
+    s['file_make_error']=site(0xf933,None,dict(domain='opaque(rdi)',code='rsi',user_info='opaque(rdx)',function='string(rcx)',source='string(r8)',line='r9'),next_address='rip+5',add=['file_made_error']);s['file_make_error'].pop('image')
+    s['file_made_error']=dict(vm=0,selected_only=True,capture=dict(error='opaque(rax)'))
+    focused=[k for k in s if k not in ('call','resource_entry','resource_return','returned')]
+    s['file_cf_return']['remove']=lower+['file_cf_backend','file_creator','file_creator_return','preparation_path','preparation_path_return','preparation_attributes','preparation_attributes_return','preparation_parse']
+    s['resource_return']['remove']=focused
+    s['resource_return']['static_add']=['returned']
+    s['resource_return'].pop('next_stage',None)
+    s['returned']['remove']=['resource_entry','resource_return',*focused]
+    return config
 
 
 def capture(output):

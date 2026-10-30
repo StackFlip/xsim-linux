@@ -219,3 +219,14 @@ class ColdPrefixCloneTests(unittest.TestCase):
             self.assertTrue((dst/'private/var/log').is_dir())
             self.assertFalse((dst/'private/var/log/dserver.log').exists())
             self.assertEqual((src/'private/var/log/dserver.log').read_bytes(),b'cold evidence')
+
+
+class FileResourceReceivingTests(unittest.TestCase):
+    def test_focused_flag_propagates_without_preparation(self):
+        from unittest.mock import patch
+        with patch.object(r,'DEPENDENCIES',[]),patch.object(r.sys,'argv',['receiver','--descriptor-identity','--binding-repair','--covered-mounts','--file-resource']),patch.object(r.c,'container_action'),patch.object(r.c,'pinned_platform_state'),patch.object(r.c,'run') as run:
+            r.install_routing()
+            for target in (r.SELF,'/workspace/tools/observe_bootstrap_stat_route.py'):
+                r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
+                self.assertIn('--file-resource',run.call_args.args[1])
+                self.assertNotIn('--prepare',run.call_args.args[1])

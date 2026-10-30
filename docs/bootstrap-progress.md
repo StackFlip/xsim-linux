@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's file-resource-identifier lookup returns false with no value or error, and final bundle registration is beyond the observed event bound.
-Evidence: `.cache/evidence/bootstrap-covered-mount-repair-receiving-20261030-r5/report.md`.
-Next: Measure the file-resource-identifier producer and actual registration return on the unchanged receiving composition with a narrower observation window.
+Blocker: Original lsd's file-resource-identifier lookup returns false after opening its prefix's /private/preboot fails with ENOENT, and registration later returns -10817 without a measured causal join.
+Evidence: `.cache/evidence/bootstrap-file-resource-identifier-20261030-r6/report.md`.
+Next: Hand the actual pathname-open failure to kernel and separately resolve the registration decision that returns -10817.
 
 ## Queued after current work
 
@@ -12,6 +12,50 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original file-resource-identifier producer and errno, 2026-10-30
+
+Evidence is `.cache/evidence/bootstrap-file-resource-identifier-20261030-r6/report.md`
+and `selected-property-producer-join.json` in that directory. Unchanged frozen
+373d7d57/composition87bb4885 reuses bcr5p; no provider bytes change or new prefix is created.
+The first original observes a successful '/' lookup at the same property/caller,
+then registration -10817. One freshly qualified continuation selects the actual
+'/private/preboot' invocation. Original lsd30098/birth10241736 executes mapped
+Simulator adapter02c00d0c's xsim_sys_getattrlistat with dirfd-2, capacity954,
+options0x25 and requested common0xd61f9e0d/volume0/directory5/file1/fork0x350.
+Its actual Linux openat257 targets bcr5p/private/preboot with dirfd-100,
+flags0x2a0000 and mode0, returning raw-2. The adapter returns-2; its executed
+errno store changes22 to2; public getattrlist returns signed-1. The failed954-byte
+buffer stays zero and supplies no valid returned attributes or packed offsets.
+
+CF returns AL0/null; FSNode tests its saved false result and returns AL0/null.
+Both actual error-output arguments are NULL, so the historical apparent
+"error0" is not an error-output slot containing no error. Internal error-object
+construction remains unsampled. No FileID/generation or unsupported-property
+decision is inferred; the candidate CSI createFileIDValue site does not execute.
+The direct registration continuation returns signed-10817; causality and the
+meaning of that status remain unmeasured. R5's VolumeID result is historical
+prerequisite evidence, with opaque type/tag still undecoded. Pathname-visible
+enumeration remains narrower than XNU mount-object enumeration.
+
+The adequate35-event capture completes following-operation with error null,
+debugger0, actual detach and live TracerPid0. Both originals exit0; both outer
+dispatches exit1 on immediate accepted launchctl membership refusals, preserved
+separately from later settled31/30 and independent restoration passes. Final
+owned observer/tools/tests match the fresh81-test pre-attachment qualification,
+including real RT/trap/fault/detach and retired lower scopes. No third original
+or broad test discovery follows.
+
+Final accepted30316/birth10264602 matches entry providers/modes/owners/accounts,
+companions, assets72/inventory22, exact mounts and protected FUSE identities.
+Bridge23307/birth73178/socket identity is unchanged. No originals or tracers
+remain; later independent ENOENT is separate from live observer TracerPid0.
+Candidates29259/29970 remain Z with inaccessible namespace links; namespace
+retirement is not reaping. No Apple/provider/native/server edit, other-owner
+action, index/staging/commit/push or shared PORTING/metrics change. All four GUI
+acceptance checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original consistent table and nonnull VolumeID, 2026-10-30
 
