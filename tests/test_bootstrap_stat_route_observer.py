@@ -134,6 +134,93 @@ int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,
         peak,_=previous.GetterStageTests().simulate(cfg['stages'],[(k,None) for k in seq],['resource_return','preparation_prepare_return','preparation_table'])
         self.assertLessEqual(peak,4)
 
+    def test_count_error_real_store_signals_detach(self, mismatch=False):
+        from tools.observe_bootstrap_stat_route import count_error
+        d=Path(tempfile.mkdtemp(prefix='count-error-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
+        source=r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int handled;
+static void handler(int s){handled++;}
+extern long stub(void*,long,int);
+int error_cell;
+__asm__(".text\n.global stub\nstub: jmp *binding(%rip)\n.data\nbinding: .quad bridge\nbinding2: .quad producer\n.text\n.global bridge\nbridge: push %rbp\nmov %rsp,%rbp\npush %rbx\npush %rax\nmovslq %esi,%rsi\nmov $1,%ecx\ncall producer_stub\n.global producer_result\nproducer_result: test %rax,%rax\njns success\nneg %eax\nmov %rax,%rbx\ncall error_fn\n.global errno_store\nerrno_store: mov %ebx,(%rax)\nmov $-1,%eax\nsuccess: add $8,%rsp\npop %rbx\npop %rbp\nret\n.org bridge+0x42\nproducer_stub: jmp *binding2(%rip)\n.global producer\nproducer: push %rbp\nmov %rsp,%rbp\nmov $257,%edi\nmov $-100,%rsi\nlea path(%rip),%rdx\nmov $0x280000,%ecx\nxor %r8d,%r8d\nxor %r9d,%r9d\npush $0\ncall linux_stub\nadd $8,%rsp\nmov $-70,%rax\npop %rbp\nret\n.global linux_stub\nlinux_stub: mov $-2,%eax\nret\nerror_fn: lea error_cell(%rip),%rax\nret\npath: .asciz \"/fixture/inaccessible\"\n");
+int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");long result=stub(0,0,2);printf("handled=%d result=%ld errno=%d\n",handled,result,error_cell);fflush(stdout);*(volatile int*)0=1;}
+'''
+        if mismatch:
+            # Execute the frozen producer's real fs_fd check for the measured
+            # covered-row case; the synthetic statx succeeds with another ID.
+            frozen=Path('/mnt/DATA/xsim-linux-cache/kernel-bootstrap-filesystem-enumeration-20261030-r42/snapshot/identity-build/source/filesystem_private_dispatch.c')
+            self.assertEqual(hashlib.sha256(frozen.read_bytes()).hexdigest(),'6cc46d65919259b7c3571d0d0f58adbb61e986f19a3191ff8d4f33faf4664aae')
+            start=source.index(r'\n.global producer\nproducer:')
+            end=source.index(r'\nerror_fn:',start)
+            source=source[:start]+source[end:]
+            source += '\n#define __linux_syscall linux_stub\n#define XSIM_UNEXPAND_POINTER_DELTA 0\n#define XSIM_ERRNO_POINTER_DELTA 0\n#define XSIM_ATFD_POINTER_DELTA 0\n#define XSIM_VCHROOT_POINTER_DELTA 0\n#include "'+str(frozen)+'"\n'
+            source += r'''
+int linux_stub(int nr,long a,long b,long c,long d,long e,long f) {
+ if(nr!=332 || a!=14 || c!=0x1100 || d!=0x1fff)return -38;
+ struct sx *st=(void *)e;st->mask=0x17ff;st->mount_id=1455;return 0;
+}
+int xsim_filesystem_identity(int fd,uint32_t pair[2]) {return -5;}
+long producer(void *out,size_t bytes,int flags,int abi) {
+ struct mount_row r={.id=1451};struct fs64_record packed;
+ return fs_fd(14,&r,&packed);
+}
+'''
+        (d/'fixture.c').write_text(source)
+        subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
+        symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        cfg=self.config()
+        from tools.observe_bootstrap_stat_route import table_producer
+        table_producer(cfg);count_error(cfg)
+        names=['enum_stub','enum_bound','enum_return']+[k for k in cfg['stages'] if k.startswith('count_')]
+        stages={k:copy.deepcopy(cfg['stages'][k]) for k in names}
+        for spec in stages.values():spec.pop('image',None);spec['selected_only']=False
+        stages['enum_stub']['vm']=symbols['stub'];stages['count_linux']['vm']=symbols['linux_stub']
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['enum_stub'],stages=stages,release_path=str(d/'go'),helper_directory=str(HELPER.parent))
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            deadline=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue((d/'ready').exists())
+            p=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(p.stdout);(d/'gdb.stderr').write_text(p.stderr)
+            self.assertEqual(p.returncode,0,p.stderr)
+            r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+            self.assertIsNone(r['error'],p.stdout+p.stderr)
+            rows={e['kind']:e for e in r['events']}
+            self.assertEqual(rows['count_entry']['args'][:4],[0,0,2,1])
+            self.assertEqual(rows['count_result']['signed_result'],-70)
+            if mismatch:
+                self.assertEqual(rows['count_linux']['number'],332)
+                self.assertEqual(rows['count_linux']['args'][0],14)
+                self.assertEqual(rows['count_linux_result']['result'],0)
+                raw=bytes.fromhex(rows['count_linux_result']['statx']['bytes'])
+                self.assertEqual(int.from_bytes(raw[144:152],'little'),1455)
+            else:
+                self.assertEqual(rows['count_linux']['path'],'/fixture/inaccessible')
+                self.assertEqual(rows['count_linux_result']['result'],-2)
+            self.assertEqual(rows['count_errno_store']['value'],70)
+            self.assertEqual(rows['count_errno_written']['after']['bytes'],'46000000')
+            self.assertEqual(rows['enum_return']['signed_result'],-1)
+            self.assertTrue(r['detach']);self.assertEqual(len(r['traps']),1)
+            self.assertIn('handled=2',child.communicate(timeout=5)[0])
+        finally:
+            if child.poll() is None:child.kill();child.wait()
+
+    def test_count_error_frozen_mount_mismatch(self):
+        self.test_count_error_real_store_signals_detach(mismatch=True)
+
+    def test_count_error_four_sites(self):
+        from tools.observe_bootstrap_stat_route import table_producer,count_error
+        cfg=self.config();table_producer(cfg);count_error(cfg)
+        seq=['preparation_table','enum_entry','enum_stub','enum_bound','count_entry','count_linux','count_linux_result','count_linux','count_linux_result','count_result','count_errno_store','count_errno_written','enum_return']
+        peak,_=previous.GetterStageTests().simulate(cfg['stages'],[(k,None) for k in seq],['resource_return','volume_producer','preparation_prepare_return','preparation_table'])
+        self.assertLessEqual(peak,4)
+
 class Qualification(previous.Qualification):
     def setUp(self):
         super().setUp()

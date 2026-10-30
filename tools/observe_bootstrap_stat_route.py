@@ -47,6 +47,7 @@ def configure(original,prepared):
     s['url_return'].setdefault('remove',[]).extend(roles)
     s['resource_return'].setdefault('remove',[]).extend(roles+['preparation_path','preparation_path_return'])
     if '--table-producer' in sys.argv: table_producer(config)
+    if '--count-error' in sys.argv: count_error(config)
     return config
 
 
@@ -78,6 +79,37 @@ def table_producer(config):
     s['enum_return']=dict(vm=0,selected_only=True,capture=dict(result='rax & 0xffffffff',entry="saved['enum_stub']",executed="saved['enum_bound']",table="opaque(saved['enum_stub']['buffer'],(rax & 0xffffffff)*2168) if saved['enum_stub']['buffer'] and 0 < rax < 1024 and rax*2168 <= saved['enum_stub']['capacity'] else opaque(0)"),static_add=['enum_stub'])
     s['preparation_table_return']['remove']=['enum_entry','enum_stub','enum_bound','enum_return']
     s['preparation_table_return']['static_add']+=['resource_return']
+
+
+def count_error(config):
+    """One count's real producer, scoped Linux calls, and executed errno store.
+
+    Pins belong to the R42 frozen Simulator adapter and bridge, not host roles.
+    The two consumer return sites remain armed; one lower call replaces its
+    entry site with its return site so the active hardware budget stays four.
+    """
+    s=config['stages']
+    from tools.receive_bootstrap_volume_attributes import DESCRIPTOR_HANDOFF,PREPARED
+    import hashlib
+    adapter=DESCRIPTOR_HANDOFF/'libxsim_kernel_sim.dylib'
+    config['images']['count_adapter']=dict(image=str(PREPARED/'overlay/usr/lib/system/libxsim_kernel.dylib'),sha256=hashlib.sha256(adapter.read_bytes()).hexdigest(),text_vm=0,fat_offset=0)
+    from xsim.macho import MachO
+    m=MachO.open(adapter)
+    def site(vm,image,capture,**kw):
+        return dict(vm=vm,image=image,selected_only=True,capture=dict(instructions='opaque(rip,32)',**capture),**kw)
+    # Retire getmntinfo entry: the actual stub already saves the public caller.
+    s['enum_bound'].update(next_address='bound(rip+0x42)',add=['count_entry'])
+    s['count_entry']=dict(vm=0,selected_only=True,remember=True,remove=['volume_producer'],capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',caller='word(rsp)',instructions='opaque(rip,64)'),next_address='word(rsp)',add=['count_result'],static_add=['count_linux'])
+    # The adapter's own Linux import is observed only during this one producer.
+    s['count_linux']=site(0x7dbe,'count_adapter',dict(number='rdi',args='[rsi,rdx,rcx,r8,r9,word(rsp+8)]',caller='word(rsp)',path='string(rdx) if rdi in (257,332) else None',row="opaque(rbp-0x20a8,8) if word(rsp)==saved['count_entry']['registers']['rip']+0x1db else opaque(0)",mount_path="string(rbp-0x20a0) if word(rsp)==saved['count_entry']['registers']['rip']+0x1db else None"),remember=True,next_address='word(rsp)',add=['count_linux_result'])
+    s['count_linux_result']=dict(vm=0,selected_only=True,capture=dict(result='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff',entry="saved['count_linux']",statx="opaque(saved['count_linux']['args'][4],256) if saved['count_linux']['number']==332 else opaque(0)",row="opaque(r14,8) if saved['count_linux']['caller']==saved['count_entry']['registers']['rip']+0xa0f else opaque(0)",mount_path="string(r14+8) if saved['count_linux']['caller']==saved['count_entry']['registers']['rip']+0xa0f else None"),static_add=['count_linux'])
+    s['count_result']=dict(vm=0,selected_only=True,remember=True,capture=dict(signed_result='(rax & 0xffffffffffffffff)-0x10000000000000000 if rax & 0x8000000000000000 else rax',entry="saved['count_entry']",instructions='opaque(rip,32)'),remove=['count_linux','count_linux_result'],next_address='rip+15',add=['count_errno_store'])
+    s['count_errno_store']=dict(vm=0,selected_only=True,remember=True,capture=dict(pointer='rax',value='rbx & 0xffffffff',before='opaque(rax,4)',instructions='opaque(rip,16)'),next_address='rip+2',add=['count_errno_written'])
+    s['count_errno_written']=dict(vm=0,selected_only=True,capture=dict(pointer="saved['count_errno_store']['pointer']",after="opaque(saved['count_errno_store']['pointer'],4)",instructions='opaque(rip,16)'),next_address="saved['enum_stub']['caller']",add=['enum_return'])
+    # First count only. No fill/constructor-chain recapture is needed.
+    s['enum_return']['static_add']=[]
+    s['enum_return']['finish']=True
+    s['enum_return']['capture']['signed_result']='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
 
 
 def capture(output):

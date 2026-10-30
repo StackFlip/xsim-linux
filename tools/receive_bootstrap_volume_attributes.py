@@ -36,6 +36,7 @@ def descriptor_mode(pin=None):
     global OUT,PREPARED,PREFIX,PROVIDER,ADAPTERS
     OUT=DESCRIPTOR_ROOT/'artifacts';PREPARED=DESCRIPTOR_ROOT/'prepared'
     if '--table-producer' in sys.argv and '--binding-repair' not in sys.argv: OUT=DATA/'bootstrap-filesystem-table-producer-20261030-r2/artifacts'
+    if '--count-error' in sys.argv: OUT=DATA/'bootstrap-enumeration-count-error-20261030-r4/artifacts'
     PREFIX=DATA/('bfr3p' if '--binding-repair' in sys.argv else 'bdfip')
     receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
     if pin is None:pin=receiving['handoff']
@@ -272,6 +273,7 @@ def install_routing():
         command=[(SELF if command[0]=='docker' else str(Path(__file__).resolve())) if str(v) in (str(c.ROOT/'tools/run_bootstrap_lsd_user_container.py'),'/workspace/tools/run_bootstrap_lsd_user_container.py',SELF) else v for v in command]
         if descriptor_active and SELF in command and '--descriptor-identity' not in command:command.append('--descriptor-identity')
         if '--table-producer' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--table-producer')
+        if '--count-error' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--count-error')
         if '--binding-repair' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--binding-repair')
         return run(label,command,*args,**kwargs)
     c.run=routed
@@ -400,6 +402,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error')]
     return c.main()
 if __name__=='__main__':main()

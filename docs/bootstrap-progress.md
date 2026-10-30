@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's newly bound getfsstat count returns -1, so CSI receives no mount table and VolumeID stays null before registration returns -43.
-Evidence: `.cache/evidence/bootstrap-filesystem-binding-repair-20261030-r3/report.md`.
-Next: Measure the new enumeration producer's actual count failure and error propagation before retrying runtime table and packed-ID consistency.
+Blocker: Original lsd's getfsstat count rejects a runtime mount row whose opened descriptor has a different mount ID, returning stale-handle error 70 and public -1 before a table is produced.
+Evidence: `.cache/evidence/bootstrap-enumeration-count-error-20261030-r4/report.md`.
+Next: Kernel must assess enumeration of the covered runtime mount row without dropping rows; a successful table and VolumeID remain unproved.
 
 ## Queued after current work
 
@@ -12,6 +12,37 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original enumeration count error and errno propagation, 2026-10-30
+
+Evidence is `.cache/evidence/bootstrap-enumeration-count-error-20261030-r4/report.md`.
+On unchanged259dbaa0/96a5d1fa and reused bfr3p, original lsd26370/birth9464826
+executes Simulator adaptere7062348's xsim_identity_getfsstat0x69c0 with
+[NULL,0,2,1]. Openat of the prefix's nested runtime26-mount returns fd14;
+statx succeeds with mask0x17ff/mount1455 while its actual enumeration row names
+1451. Frozen fs_fd's mount-ID equality guard returns-70. No negative Linux
+syscall is observed. The bridge's actual __error return/store changes errno2
+to70 and its public return is-1. CSI's historical internal70 is separate;
+this capture stops at the first count return, before fill or CSI consumption.
+
+Attempt1 retains a fifth-site observer refusal after authenticating producer
+entry, with actual detach and independent live TracerPid0; no return is claimed.
+Retiring the retained volume-constructor site passes fresh71 tests before the
+adequate second original run. Its389 events complete with debugger0/error null,
+following-operation and observer TracerPid0. The frozen producer's actual mount-ID
+check is additionally exercised by a real host fixture after the run; closing
+qualification passes72 tests and records the final test bytes. No third original is launched.
+
+Both rounds restore accepted providers and companions; immediate membership
+refusals remain recorded. Final settled31 and independent owner/Mach/bridge checks
+pass on accepted26587/birth9485813. Bytes/modes/owners/accounts/assets72/inventory22,
+protected FUSE identities and exact container mount tables match entry. Both
+private unmounts succeed. Candidates25489 and26245 remain Z without accessible
+mount namespaces; namespace retirement is not reaping. Observer TracerPid0 and
+later independent lsd ENOENT remain distinct. No provider/native/server repair,
+Apple edit, index/staging/commit/push, shared gate/metrics change or GUI acceptance.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Experimental enumeration binding receiving, 2026-10-30
 
