@@ -773,11 +773,11 @@ int pipefd[2],blocked=0;
 void handler(int s){if(s==SIGTRAP)tr++;else rt++;}
 void *worker(void *x){while(access(fault,F_OK)){if(blocked && !access(release,F_OK)){write(pipefd[1],"x",1);blocked=0;}usleep(1000);} *(volatile int*)0=1;return 0;}
 extern long invoke(long,long,long,long,long,long,long);
-__asm__(".text\n.global invoke,selected_call,selected_entry,selected_return,selected_branch,selected_target,selected_fallthrough\n"
-"invoke:\n push %rbp\n mov %rsp,%rbp\n sub $16,%rsp\n"
+__asm__(".text\n.global invoke,selected_call,selected_entry,selected_return,selected_branch,selected_target,selected_fallthrough,selected_length_branch,selected_length_short,selected_length_ok,selected_consumer,selected_consumed\n"
+"invoke:\n push %rbp\n mov %rsp,%rbp\n sub $48,%rsp\n mov %rsi,-24(%rbp)\n"
 "mov 16(%rbp),%eax\n mov %eax,(%rsp)\n"
 "selected_call: call selected_stub\n"
-"selected_return: mov %rax,-8(%rbp)\n cmpq $0,-8(%rbp)\nselected_branch: .byte 0x0f,0x8d\n .long selected_target-.-4\nselected_fallthrough: nop\n jmp selected_target\nselected_target: leave\n ret\n"
+"selected_return: mov %rax,-32(%rbp)\n cmpq $0,-32(%rbp)\nselected_branch: .byte 0x0f,0x8d\n .long selected_target-.-4\nselected_fallthrough: nop\n jmp selected_done\nselected_target: cmpq $8,-32(%rbp)\nselected_length_branch: .byte 0x0f,0x82\n .long selected_length_short-.-4\nselected_length_ok: mov -24(%rbp),%rax\n mov 16(%rax),%rax\n mov (%rax),%rax\n mov %rax,-40(%rbp)\n mov -40(%rbp),%rax\nselected_consumer: cmpl $0x052cca11,(%rax)\nselected_consumed: nop\n jmp selected_done\nselected_length_short: nop\nselected_done: mov -32(%rbp),%rax\n leave\n ret\n"
 "selected_stub: mov 8(%rsp),%eax\n mov %rcx,%r10\n"
 "selected_entry: syscall\n ret\n");
 int main(int n,char **v){
@@ -789,10 +789,10 @@ int main(int n,char **v){
  if(n>4){long r=invoke(-1,22,33,44,55,66,3);printf("EARLY %ld\n",r);}
  while(access(release,F_OK))usleep(1000);
  long r;
- if(atol(v[3])==47 || atol(v[3])==48){
+ if(atol(v[3])==47 || atol(v[3])==48 || atol(v[3])==49 || atol(v[3])==50){
   int sv[2];socketpair(AF_UNIX,SOCK_DGRAM,0,sv);char bytes[64]={0};struct iovec iov={bytes,sizeof(bytes)};struct msghdr msg={0};msg.msg_iov=&iov;msg.msg_iovlen=1;
   printf("ABI %zu %zu %zu %zu %zu\n",sizeof(msg),sizeof(iov),offsetof(struct msghdr,msg_iov),offsetof(struct msghdr,msg_iovlen),offsetof(struct msghdr,msg_flags));
-  write(sv[0],"abcdefghijkl",atol(v[3])==47?12:3);r=invoke(sv[1],(long)&msg,0,44,55,66,47);
+  write(sv[0],"abcdefghijkl",atol(v[3])==47?12:atol(v[3])==49?8:atol(v[3])==50?7:3);r=invoke(sv[1],(long)&msg,0,44,55,66,47);
  }else r=invoke(-1,22,33,44,55,66,atol(v[3]));
  printf("RESULT %ld SIGNALS %d %d\n",r,rt,tr);
  while(1)pause();
@@ -841,11 +841,11 @@ class SelectedHardware(unittest.TestCase):
             subprocess.run(['cc','-g','-O0','-no-pie','-pthread','-o',str(exe),str(src)],check=True,capture_output=True)
             exe.chmod(0o555);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
             nm=subprocess.check_output(['nm','-n',str(exe)],text=True)
-            sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+symbol)),16) for phase,symbol in [('call','call'),('entry','entry'),('return','return'),('branch','branch'),('target','target'),('fallthrough','fallthrough')]}
+            sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+symbol)),16) for phase,symbol in [('call','call'),('entry','entry'),('return','return'),('branch','branch'),('target','target'),('fallthrough','fallthrough')]+[(k,k) for k in h.HOST_CONSUMER_SITES]}
             fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
             (p/'pins.json').write_text(json.dumps(dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
             try:
-                for label,number in [('positive',39),('negative',3),('matched',47),('short',48),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39)]:
+                for label,number in [('positive',24),('negative',3),('matched',47),('short',48),('eight',49),('seven',50),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39)]:
                     case=p/label;case.mkdir();release=case/'release';fault=case/'fault-trigger'
                     floor=subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],capture_output=True,text=True)
                     (case/'disk.json').write_text(json.dumps(dict(exit_code=floor.returncode,stdout=floor.stdout,stderr=floor.stderr)))
@@ -886,17 +886,24 @@ class SelectedHardware(unittest.TestCase):
                                 result=json.loads((case/'capture/result.json').read_text())
                             self.assertTrue(action,result)
                             raw=(case/'capture/raw.stdout').read_text()
-                            if label in ('positive','negative','matched','short'):
+                            if label in ('positive','negative','matched','short','eight','seven'):
                                 events={k:json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('SELECTED_'+k.upper()+' '))) for k in ('call','entry','return')}
                                 r=events['entry']['registers']
-                                if label in ('matched','short'):
+                                if label in ('matched','short','eight','seven'):
                                     reply=events['return']['reply'];self.assertEqual(reply['status'],'short')
-                                    self.assertEqual(reply['chunks'][0]['raw_hex'],(b'abcdefghijkl' if label=='matched' else b'abc').hex())
+                                    self.assertEqual(reply['chunks'][0]['raw_hex'],b'abcdefghijkl'[:{'matched':12,'short':3,'eight':8,'seven':7}[label]].hex())
                                     self.assertIn('ABI 56 16 16 24 48',(case/'fixture.stdout').read_text())
                                     self.assertEqual(r['rax'],47)
                                 else:self.assertEqual([r[k] for k in ('rax','rdi','rsi','rdx','r10','r8','r9')],[number,-1,22,33,44,55,66])
-                                self.assertEqual(events['return']['registers']['rax'],proc.pid if label=='positive' else -9 if label=='negative' else 12 if label=='matched' else 3)
+                                self.assertEqual(events['return']['registers']['rax'],0 if label=='positive' else -9 if label=='negative' else {'matched':12,'short':3,'eight':8,'seven':7}[label])
                                 self.assertIn('SELECTED_BRANCH ',raw)
+                                if label in ('matched','short','eight','seven'):
+                                    self.assertIn('SELECTED_LENGTH_BRANCH ',raw)
+                                    self.assertIn('SELECTED_LENGTH_'+('OK' if label in ('matched','eight') else 'SHORT')+' ',raw)
+                                if label in ('matched','eight'):
+                                    operand=json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('SELECTED_CONSUMER ')))['operand']
+                                    self.assertEqual(operand['raw_hex'],b'abcd'.hex());self.assertEqual(operand['status'],'matched')
+                                    self.assertIn('SELECTED_CONSUMED ',raw)
                                 self.assertIn('SELECTED_'+('FALLTHROUGH' if label=='negative' else 'TARGET')+' ',raw)
                                 self.assertEqual(len(bytes.fromhex(events['entry']['entry_sp_hex'])),8)
                                 self.assertEqual(events['entry']['decoded_return'],sites['return'])
@@ -933,7 +940,7 @@ def qualify_selected_container(evidence):
     run('compile',['cc','-static','-no-pie','-g','-O0','-pthread','-o',str(exe),str(src)])
     exe.chmod(0o555);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
     nm=run('nm',['nm','-n',str(exe)]).stdout
-    sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+phase)),16) for phase in ('call','entry','return','branch','target','fallthrough')}
+    sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+phase)),16) for phase in ('call','entry','return','branch','target','fallthrough',*h.HOST_CONSUMER_SITES)}
     fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
     m.save('fixture-pins',dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest()))
     for label in ('success','signals','fault','timeout','client-loss'):
@@ -942,7 +949,7 @@ def qualify_selected_container(evidence):
         run('disk-floor',[sys.executable,str(m.ROOT/'tools/disk_floor.py')])
         before=time.monotonic();baseline=json.loads(run('baseline',m.D+['python3','-c',"import os,json;print(json.dumps(dict(namespace=os.readlink('/proc/self/ns/pid'),birth_floor=int(float(open('/proc/uptime').read().split()[0])*os.sysconf('SC_CLK_TCK')))))"]).stdout)
         time.sleep(.02)
-        out=(case/'fixture.stdout').open('w');proc=subprocess.Popen(m.D+[str(exe),str(release),str(fault),'39'],stdout=out)
+        out=(case/'fixture.stdout').open('w');proc=subprocess.Popen(m.D+[str(exe),str(release),str(fault),'24'],stdout=out)
         target=None;thread=None;stop=threading.Event();actions=[]
         try:
             limit=time.monotonic()+10
@@ -1025,3 +1032,24 @@ class SelectedReplyBounds(unittest.TestCase):
         self.assertEqual(h.selected_reply(entry,dict(entry,count=2),12,read,maps)['status'],'changed-pointers-counts-or-capacities')
         self.assertEqual(h.selected_reply(entry,entry,65,read,maps)['status'],'returned-exceeds-capacity')
         self.assertEqual(h.selected_reply(entry,entry,12,lambda a,n:b'',maps)['status'],'unavailable')
+
+
+class SelectedConsumerBounds(unittest.TestCase):
+    def test_operand_join_and_refusals(self):
+        import observe_display_backboardd_hid as h
+        import struct,copy
+        entry=dict(address=0x1000,iov=0x2000,count=1,iovecs=[dict(base=0x3000,capacity=48)])
+        msg=struct.pack('<QI4xQQQQi4x',0,0,0x2000,1,0,0,0)
+        memory={0x4000-24:struct.pack('<Q',0x1000),0x1000:msg,0x2000:struct.pack('<QQ',0x3000,48),0x3000:b'abcd'}
+        reads=[]
+        def read(a,n):reads.append((a,n));return memory[a][:n]
+        maps='1000-5000 rw-p 00000000 00:00 0 synthetic'
+        regs=dict(rbp=0x4000,rax=0x3000)
+        self.assertEqual(h.selected_operand(regs,entry,entry,12,read,maps)['raw_hex'],'61626364')
+        for count in (-1,0,3,None):
+            reads.clear();self.assertEqual(h.selected_operand(regs,entry,entry,count,read,maps)['status'],'boundary');self.assertNotIn((0x3000,4),reads)
+        for field,value in [('address',0x1008),('count',2),('iov',0x2010),('iovecs',[dict(base=0x3000,capacity=3)])]:
+            post=copy.deepcopy(entry);post[field]=value;reads.clear()
+            self.assertEqual(h.selected_operand(regs,entry,post,12,read,maps)['status'],'boundary');self.assertNotIn((0x3000,4),reads)
+        self.assertEqual(h.selected_operand(dict(regs,rax=0x3010),entry,entry,12,read,maps)['status'],'boundary')
+        self.assertEqual(h.selected_operand(regs,None,entry,12,read,maps)['status'],'boundary')

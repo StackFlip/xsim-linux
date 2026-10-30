@@ -1,7 +1,63 @@
 ## Status
-Blocker: Original backboardd's host receive-message call returns 12 raw bytes and takes its nonnegative branch, but the following header-consuming operation and main/startup remain unobserved.
-Evidence: .cache/evidence/display-backboardd-hid-receive-branch-20261030-r29/report.md
-Next: Qualify the next length-check successor and same-invocation header consumer without assigning meaning to the raw bytes.
+Blocker: Original backboardd compares its first four returned receive bytes, but the comparison's chosen branch and enclosing receive-hook return remain unobserved.
+Evidence: .cache/evidence/display-backboardd-hid-header-consumer-20261030-r30/report.md
+Next: Qualify the comparison successor and receive-hook return to an authenticated caller in the same invocation.
+
+## Actual length successor and first returned-byte compare, 2026-10-30 round 30
+
+R30 closes1/3 adequate with no replay. Original backboardd60465/birth7771880,
+NSpid6179/thread60465, executes fresh authenticated host dyld CALL0x105087,
+SYSCALL0xea749/RAX47, return0x10508c/RAX12, signed branch0x105095 and
+actual target0x1050a8. Next actual unsigned length branch0x1050ad reaches
+fallthrough0x1050b3. The four-byte compare at0x1050c6 and next stop0x1050cc
+are witnessed on the same thread/frame/lifetime. This proves the compare ran;
+the conditional jump at0x1050cc has not executed in the observation window.
+
+Exact frozen-host map names _dserver_rpc_hooks_receive_message at0x105050.
+Saved RSI at RBP-24 is the msghdr pointer, not the buffer pointer. Authenticated
+loads follow msghdr+16 to iovec and its first base. Current saved pointer
+0x7fffffdfd4d8 joins entry/post/current Linux msghdr56/iovec16. Actual consumer
+RAX0x7fffffdfd570 equals that first base/capacity48. Four operand bytes21000000
+fit actual return12 and entry/post/current capacities, with explicit cap4.
+Full returned raw12 is210000000000000003010000; no protocol/status/enum/rights
+meaning is assigned. The instruction compares to immediate0x052cca11. No matching
+source/build receipt for a named protocol enum is established; exact binary
+instruction and compiled host ABI contracts support only the bounded operand
+statement. Static return conversion and direct callers remain candidates;
+actual caller and higher receive-hook return are unmeasured. Stack context,
+entry-SP cell, registers, full ABI bytes and repeated mapped-image proofs remain.
+At most3 hardware sites are enabled; retiring/rearming never patches text.
+Legacy completion keys selected_return/branch_successor record completion/last
+phase, and do not establish the enclosing function return or an executed jne.
+
+Fresh qualification1 passes76 tests/all18 used inputs, zero failures/errors/skips
+in87.998537540s, before original launch. Read-only exports and source generations
+are retained. Real held-call multithread fixtures exercise both length successors
+at7/8 and raw3/12, actual four-byte operands, RTMIN+1/raised trap handlers1/1,
+hardware traps, genuine attached fault, timeout, cancellation/refusals and detach.
+Production container-controls1 separately passes success/signals/fault/timeout/
+client-loss; all surviving targets pass independent same-birth task detach and
+worker/supervisor reap. Fault exits139; surviving fixtures exit137 by forced
+cleanup. Client-loss completion margin0.069082817s is a measured example only,
+not a worst-case reserve. Preparation pycache permission failure and initial
+three-test console-only preparation remain distinct from final76/18. No broad
+suite rerun or R29 replay occurs; normal68 and R29 strict75/18 remain historical.
+
+Independent live one-task detach/group reap finishes registration+51.676106367s
+within240; controller exits0/117.736584723s within410. Existing120/130/160
+lifecycle limits and absolute deadline remain. Unregister0/unload0 and four
+lifetime-checked forced kills precede independent retained6816/3894010 and
+6831/3894019/provider10/configuration17/power3357922/3340533/inhibitor/mount/
+alias/socket verification. All63 saved observer births are absent in separate
+fresh container and host queries. Namespace warnings, one-task census, old
+zombies/exclusions and forced shutdown retain their limits. All required launch
+and cleanup disk floors pass. No main/startup/HID/GUI/backend/count/acceptance
+advance. XNU bsd/kern/kern_sig.c:1268-1269 is context only. Only the granted four
+tracked paths change, UNSTAGED; no Apple/provider/server/prefix/shared-doc edits,
+new composition/input/delegation/staging/commit/push. Claude technical remains held.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Executed receive branch and matched raw header, 2026-10-30 round 29
 

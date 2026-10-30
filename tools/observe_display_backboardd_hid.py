@@ -263,6 +263,7 @@ HOST_DYLD_SHA='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
 HOST_RECEIVE_SITES={'call':0x105087,'entry':0xea749,'return':0x10508c}
 
 HOST_BRANCH_SITES={'branch':0x105095,'fallthrough':0x10509b,'target':0x1050a8}
+HOST_CONSUMER_SITES=dict(length_branch=0x1050ad,length_short=0x1057b6,length_ok=0x1050b3,consumer=0x1050c6,consumed=0x1050cc)
 
 def selected_header(regs,read,maps):
     """Linux x86_64 msghdr/iovec ABI; raw bytes, four iovecs maximum."""
@@ -301,6 +302,28 @@ def selected_reply(entry,post,returned,read,maps):
     return row
 
 
+def selected_operand(regs,entry,post,returned,read,maps):
+    """Join saved msghdr to first iovec, then four-byte compare operand only."""
+    import struct
+    row=dict(width=4,limit=4,scope='raw cmpl operand; no protocol enum decode')
+    try:
+        raw=bounded_read(read,maps,regs['rbp']-24,8)
+        message=struct.unpack('<Q',raw)[0];row.update(saved_message_hex=raw.hex(),message=message)
+        if not entry or not post or 'unavailable' in entry or 'unavailable' in post:raise ValueError('metadata unavailable')
+        if message!=entry['address'] or message!=post['address']:raise ValueError('saved message pointer mismatch')
+        now=selected_header(dict(rsi=message),read,maps);row['current_msghdr']=now
+        if 'unavailable' in now:raise ValueError('current metadata unavailable')
+        if any(entry[k]!=post[k] or post[k]!=now[k] for k in ('address','iov','count','iovecs')):raise ValueError('changed pointers counts capacities')
+        if not entry['iovecs']:raise ValueError('no iovec')
+        base=entry['iovecs'][0]['base'];row['address']=base
+        if regs['rax']!=base:raise ValueError('actual RAX does not match first iovec base')
+        if returned is None or returned<4 or any(h['iovecs'][0]['capacity']<4 for h in (entry,post,now)):raise ValueError('operand outside returned extent or capacities')
+        if returned>sum(v['capacity'] for v in entry['iovecs']):raise ValueError('returned exceeds capacity')
+        row.update(raw_hex=bounded_read(read,maps,base,4).hex(),status='matched')
+    except Exception as ex:row.update(status='boundary',reason=str(ex))
+    return row
+
+
 class SelectedCall:
     """Only an observed call can establish entry ownership; attachment cannot."""
     def __init__(self,lifetime,sites):
@@ -331,6 +354,8 @@ class SelectedCall:
             if phase=='return' and self.last!='entry':raise ValueError('selected return order')
             if phase=='branch' and self.last!='return':raise ValueError('selected branch order')
             if phase in ('target','fallthrough') and self.last!='branch':raise ValueError('selected successor order')
+        required={'length_branch':'target','length_short':'length_branch','length_ok':'length_branch','consumer':'length_ok','consumed':'consumer'}
+        if phase in required and self.last!=required[phase]:raise ValueError('selected consumer order')
         self.last=phase
         return dict(**stack,phase=phase,registers=regs,thread=thread,lifetime=lifetime,
                     monotonic=time.monotonic(),scope='observed hardware site; interval includes debugger stops')
@@ -362,7 +387,7 @@ def selected_syscall(deadline,expected,fixture=None):
         image=MachO(data);offset=int(row[2],16)
         segment=next(s for s in image.segments if s.file_offset<=offset<s.file_offset+s.file_size)
         slide=int(row[0].split('-')[0],16)-(segment.address+offset-segment.file_offset)
-        sites={k:slide+v for k,v in {**HOST_RECEIVE_SITES,**HOST_BRANCH_SITES}.items()}
+        sites={k:slide+v for k,v in {**HOST_RECEIVE_SITES,**HOST_BRANCH_SITES,**HOST_CONSUMER_SITES}.items()}
         if image.file_offset(HOST_RECEIVE_SITES['call'])!=0x105087:raise ValueError('selected segment mismatch')
     read=gdb.selected_inferior().read_memory
     def proof(phase):
@@ -377,7 +402,7 @@ def selected_syscall(deadline,expected,fixture=None):
     if bytes(read(stub,10))!=bytes.fromhex('8b4424084989ca0f05c3'):
         raise ValueError('selected stub ABI mismatch')
     abi=dict(call_address=sites['call'],call_hex=call.hex(),stub_address=stub,stub_hex=bytes(read(stub,10)).hex())
-    displacement=0xf8 if fixture else 0xe0
+    displacement=0xe0
     boundary=bytes(read(sites['return'],15))
     if boundary[:9]!=bytes([0x48,0x89,0x45,displacement,0x48,0x83,0x7d,displacement,0]):
         raise ValueError('selected store/compare ABI mismatch')
@@ -385,7 +410,13 @@ def selected_syscall(deadline,expected,fixture=None):
     if jump[:2]!=bytes.fromhex('0f8d') or sites['branch']!=sites['return']+9 or sites['fallthrough']!=sites['branch']+6 or sites['target']!=sites['branch']+6+struct.unpack_from('<i',jump,2)[0]:
         raise ValueError('selected branch ABI mismatch')
     abi.update(boundary_hex=boundary.hex(),branch_hex=jump.hex())
-    state=SelectedCall(expected,sites);hits=[];hooks=[];entry_header=None;completed=False
+    length=bytes(read(sites['target'],11))
+    if length[:7]!=bytes.fromhex('48837de0080f82') or sites['length_branch']!=sites['target']+5 or sites['length_ok']!=sites['target']+11 or sites['length_short']!=sites['length_branch']+6+struct.unpack_from('<i',length,7)[0]:raise ValueError('selected length ABI mismatch')
+    chain=bytes(read(sites['length_ok'],25))
+    if chain!=bytes.fromhex('488b45e8488b4010488b00488945d8488b45d8813811ca2c050f85')[:25]:raise ValueError('selected consumer ABI mismatch')
+    if sites['consumer']!=sites['length_ok']+19 or sites['consumed']!=sites['consumer']+6:raise ValueError('selected consumer site mismatch')
+    abi.update(length_hex=length.hex(),consumer_chain_hex=chain.hex())
+    state=SelectedCall(expected,sites);hits=[];hooks=[];entry_header=None;post_header=None;returned=None;completed=False
     def staging():
         enabled=[h.phase for h in hooks if h.is_valid() and h.enabled]
         if len(enabled)>4:raise ValueError('hardware slot budget exceeded')
@@ -424,6 +455,14 @@ def selected_syscall(deadline,expected,fixture=None):
                     current=Path('/proc',str(pid),'maps').read_text()
                     event['msghdr']=selected_header(dict(rsi=state.entry['rsi']),read,current)
                     event['reply']=selected_reply(entry_header,event['msghdr'],regs['rax'],read,current)
+                    post_header=event['msghdr'];returned=regs['rax']
+                if phase in ('target','length_branch','length_ok','length_short','consumer','consumed'):
+                    current=Path('/proc',str(pid),'maps').read_text()
+                    event['stack_context']=dict(result_address=regs['rbp']-32,result_hex=bounded_read(read,current,regs['rbp']-32,8).hex(),saved_message_address=regs['rbp']-24,saved_message_hex=bounded_read(read,current,regs['rbp']-24,8).hex())
+                if phase in ('consumer','consumed'):
+                    event['operand']=selected_operand(regs,entry_header,post_header,returned,read,current)
+                    if phase=='consumer' and event['operand'].get('status')!='matched':
+                        emit('SELECTED_CONSUMER_BOUNDARY',event);completed=True;break
                 emit('SELECTED_'+phase.upper(),event)
                 if phase=='call':
                     by_phase['call'].enabled=False;by_phase['entry'].enabled=True;by_phase['return'].enabled=True
@@ -435,7 +474,22 @@ def selected_syscall(deadline,expected,fixture=None):
                 elif phase=='branch':
                     for hook in hooks:
                         if hook.phase=='branch':hook.delete()
-                elif phase in ('target','fallthrough'):
+                elif phase=='target':
+                    for hook in hooks:
+                        if hook.is_valid():hook.delete()
+                    hooks=[Hook(k) for k in ('length_branch','length_short','length_ok')]
+                elif phase=='length_branch':
+                    for hook in hooks:
+                        if hook.phase=='length_branch':hook.delete()
+                elif phase=='length_ok':
+                    for hook in hooks:
+                        if hook.is_valid():hook.delete()
+                    hooks=[Hook('consumer')]
+                elif phase=='consumer':
+                    for hook in hooks:
+                        if hook.is_valid():hook.delete()
+                    hooks=[Hook('consumed')]
+                elif phase in ('fallthrough','length_short','consumed'):
                     completed=True;break
                 staging()
             else:
