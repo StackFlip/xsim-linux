@@ -4,6 +4,58 @@ import tempfile
 import unittest
 from tools import run_filesystem_identity_kernel as runner
 class EvidenceRunnerTests(unittest.TestCase):
+    def test_direct_original_selects_real_image_observes_fault_and_detaches(self):
+        import hashlib,subprocess
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            root=Path(work);runtime=root/'RuntimeRoot';image=runtime/'usr/libexec/lsd'
+            image.parent.mkdir(parents=True)
+            source=root/'fixture.c';source.write_text(r'''
+#include <signal.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+#include <stdio.h>
+#include <string.h>
+volatile sig_atomic_t count;
+void handler(int s){count++;}
+int main(){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);alarm(20);
+/* Wait for the real observer, instead of faulting after a two-second race. */
+int tracer=0;char line[256];
+while(!tracer){FILE*f=fopen("/proc/self/status","r");if(!f)return 20;
+while(fgets(line,sizeof(line),f))if(!strncmp(line,"TracerPid:",10))sscanf(line+10,"%d",&tracer);
+fclose(f);if(!tracer)usleep(1000);}
+raise(SIGRTMIN+1);__asm__ volatile("int3");
+printf("handled=%d\n",count);fflush(stdout);*(volatile int*)0=1;}
+''')
+            subprocess.run(['gcc','-g','-O0','-fno-omit-frame-pointer',str(source),'-o',str(image)],check=True,capture_output=True)
+            observer=Path(runner.__file__).with_name('observe_filesystem_identity_parent.py')
+            receipt=root/'qualified.json';receipt.write_text(json.dumps(dict(successful=True,inputs=dict(observers={str(observer):hashlib.sha256(observer.read_bytes()).hexdigest()}))))
+            def census():
+                rows=[]
+                for p in Path('/proc').iterdir():
+                    if not p.name.isdigit():continue
+                    try:
+                        if p.joinpath('exe').resolve()!=image:continue
+                        raw=p.joinpath('stat').read_text()
+                        rows.append(dict(comm='mldr',pid=int(p.name),start=raw[raw.rindex(')')+2:].split()[19]))
+                    except (FileNotFoundError,ProcessLookupError,PermissionError):continue
+                return rows
+            with patch.object(runner,'DATA',root),patch.object(runner,'DIRECT_ORIGINAL_QUALIFICATION',receipt),patch.object(runner,'direct_loader_command',return_value=['env',str(image)]),patch.object(runner,'checked_reverse') as floor,patch('tools.run_bootstrap_lsd_user_container.census',side_effect=census):
+                runner.measure_direct_original(runtime,root/'prefix',[],['TEST_ENV=value'])
+            floor.assert_called_once()
+            selected=json.loads((root/'direct-original-selected.json').read_text())
+            self.assertEqual(selected['config']['image'],str(image))
+            self.assertEqual(json.loads((root/'direct-original/receipt.json').read_text())['exit_code'],-11)
+            self.assertIn('handled=2',(root/'direct-original/stdout').read_text())
+            output=(root/'direct-original-observer/stdout').read_text()
+            observer_receipt=json.loads((root/'direct-original-observer/receipt.json').read_text())
+            self.assertEqual(observer_receipt['exit_code'],0,repr(observer_receipt)+'\n'+output+'\n'+(root/'direct-original-observer/stderr').read_text())
+            state=json.loads(next(l.split(' ',1)[1] for l in output.splitlines() if l.startswith('XSIM_PARENT_RESULT ')))
+            self.assertEqual(state['signals'],['SIGTRAP','SIGSEGV'])
+            self.assertIn('detached',state['detach'])
+            self.assertEqual(json.loads((root/'direct-original-observer/receipt.json').read_text())['exit_code'],0)
+
     def test_live_disk_floor_nonzero_stops_controller(self):
         old=runner.DATA
         with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
@@ -109,6 +161,12 @@ class EvidenceRunnerTests(unittest.TestCase):
                 runner.prepare_run_prefix(prefix)
                 self.assertFalse(json.loads((root/'prefix-reuse.json').read_text())['new_prefix'])
                 with self.assertRaises(RuntimeError):runner.prepare_run_prefix(root/'other')
+            continuation=root/'continuation';continuation.mkdir()
+            with self.assertRaises(ValueError):runner.prepare_launch_data(continuation,prefix,'org.test.reused')
+            with patch.object(runner,'REUSE_RECEIPT',root),patch.object(runner,'DATA',continuation):
+                runner.prepare_run_prefix(prefix)
+                _,parent=runner.prepare_launch_data(continuation,prefix,'org.test.reused')
+                self.assertEqual(parent,prefix/'private/var/tmp/org.test.reused')
             with patch.object(runner,'REUSE_RECEIPT',None):
                 with self.assertRaises(RuntimeError):runner.prepare_run_prefix(prefix)
 

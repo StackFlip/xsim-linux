@@ -1,7 +1,136 @@
 ## Status
-Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-native-qualified-ingress-20261030-r35/report.md
-Next: Retain and authenticate the selected child’s changed mapping extent at stopped pre-send, then measure its Message-to-Call handoff and owned continuation result.
+Blocker: Original lsd receives NOT_CODESIGNED for its system-container query and throws an exception before any observed candidate filesystem enumeration.
+Evidence: .cache/evidence/kernel-filesystem-enumeration-binding-20261030-r42/continuation/report.md
+Next: Measure the code-sign identity rejection on the original system-container request before another enumeration attempt.
+
+## R42 controlled continuation classifies the earlier exception, 2026-10-30
+
+Evidence: `.cache/evidence/kernel-filesystem-enumeration-binding-20261030-r42/continuation/report.md`.
+Retained original logs/maps identify query error98/NOT_CODESIGNED, NSException
+from systemContainerURL, and the original unwind personality call at VM0x6c8f.
+The first run has no retained RAX/core; that gap remains. A second original on
+unchanged259dbaa0/reused prefix measures lsd136/birth9186196: captured exception
+reason contains NOT_CODESIGNED; executed personality target and stack slot are
+0x20019008070c10, matching pinned original dispatch CIE bytes. GDB stops before
+the call, exits0/105.906241s/errornull and actually detaches; immediate same-birth
+TracerPid0/CoreDumping1 follows. No count/fill/packed-FSID/VolumeID result exists.
+Helper1/123.167920s lacks wait completion despite spawn0/child46; later lsd is
+measured in that same full bounded window. Inner0/495.608480s, outer0/529.267049s.
+R42 now uses2/3 originals; no third unclassified replay and no provider correction.
+
+Exact updated fault/enum path qualification passes16 tests. Initial parent-test
+receipts classify debugger1/empty stdout/later proc ENOENT, with lost first raw
+stderr explicitly unavailable. An unchanged-source retained focused rerun passes;
+the fixture then replaces its two-second pre-attach race with actual tracer
+readiness and gains a diagnostic exit assertion before parsing. All original
+assertions remain; final two focused controller tests pass. No integration-ready
+or broad-suite claim follows. Full qualified/scoped hashes and raw controls are
+in the continuation evidence.
+
+Both controller and independent stopped restoration pass; Docker mounts match,
+owner ends stopped and immutable259dbaa0 is unchanged. Bootstrap's experimental
+receiving remains separate. No server/initializer/Apple/provider change, R40 or
+other-owner work, new authentication framework, delegation or Git/index action.
+The Blocker is refined to the measured system-container identity rejection.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Explicit enumeration binding candidate, 2026-10-30 r42
+
+Evidence: `.cache/evidence/kernel-filesystem-enumeration-binding-20261030-r42/report.md`.
+The complete frozen experimental snapshot is
+`/mnt/DATA/xsim-linux-cache/kernel-bootstrap-filesystem-enumeration-20261030-r42/snapshot`,
+manifest259dbaa06c80beb2cefa2fe47e68e17efa919e612710bfb406fa91a28cdc22c4.
+Only the authored Simulator bridge changes: explicit canonical getfsstat forwards
+to the existing descriptor-backed ABI1 producer, preserving public errno and all
+whole-table/unsupported/stale-epoch behavior. Server71be144d, basec0639e7f,
+companions and protocol86/87/88 retain their bytes. Fifteen focused tests pass,
+including actual bridge count/fill/error controls and real signal/trap/fault/detach.
+A separate18-test controller regression retains one historical parent-observer
+missing-result error; no broad suite pass follows.
+
+One full xsim-native original window uses a new owned prefix. Original lsd147/
+birth9074234 maps with the changed bridge; qualified GDB arms and validates its
+hook, then captures SIGSEGV before any enumeration event. Debugger0/errornull/
+actual detach and immediate same-birth TracerPid0/CoreDumping1 are retained.
+Helper spawn0/wait0 and original request0/109.314535s complete; inner0/306.592383s
+and outer0/348.840374s. No new count/fill/packed-FSID/VolumeID proof or registry
+defect follows. Bootstrap's original23140 zero-table/nonzero-packed failure is
+preserved exactly, with private347 unsampled and its later ENOENT distinguished
+from the observer's post-detach read0. Candidate remains qualified_for_receiving=false.
+
+Controller and second independent stopped restoration pass accepted providers,
+marker, added dependency removal and account readbacks; untouched fir5p accounts
+match their prior baseline. Entry/final Docker mounts match and owner ends stopped.
+No R41 direct command/parent snapshot timer, R40 observer/test work, other-owner
+action, broad suite, delegation or Git/index action. The measured Blocker now
+names the pre-enumeration original lsd fault; its operation remains unclassified.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+
+
+## Enumeration consistency original boundary, 2026-10-30 r41
+
+Evidence: `.cache/evidence/kernel-filesystem-enumeration-consistency-20261030-r41/report.md`.
+One original window on unchanged fir5p/8f06def6/server71be144d follows fresh
+final2 signal/trap/fault/detach controls and disk floor269.9GiB. Actual helper
+launch_sim_spawn0/child44 and launch_sim_waitpid0/status0 complete; this does
+not reproduce the historical wait failure. Qualified parent65/birth8818324
+snapshot exits0/detaches, with independent same-birth parent/server TracerPid0.
+Twelve later passive samples retain xpcproxy_sim147/birth8829166 for com.apple.lsd,
+one running thread and no lsd executable mapping. No failing operation, executed
+enumeration binding, table/packed join or provider defect is identified; no
+repair or new snapshot follows. The exact next child operation is unclassified.
+The current Blocker remains historical and unchanged because this bounded run
+captures neither a failing child-status operation nor original lsd enumeration.
+
+Initial evidence-directory/qualification and wrong account-profile preparation
+refusals remain; the latter is restored before the one original continuation.
+Controller and second independent stopped provider/marker/account readbacks pass;
+server alias table and Docker mount configuration restore, owner ends stopped.
+Source inputs/R40 remain unchanged; concurrent other-owner changes are retained
+without edit. No provider/observer/test source change, new prefix, broad suite,
+other-owner container, delegation or Git/index action. Bootstrap is independently
+measuring its producer on unchanged4d3/bdfip; kernel next scope is that executed
+binding or this demand child's next operation, not registry allocation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Earlier all-thread authentication preparation refuses hook cleanup, 2026-10-30 r40
+
+Evidence: `.cache/evidence/filesystem-identity-stopped-authentication-20261030-r40/report.md`.
+The opt-in bootstrap path now performs cheap current child/parent/birth/namespace/
+guest selection, then uses one GDB for all-thread stopped full authentication,
+configuration and subsequent hooks. Before/after thread censuses bind the reads;
+full three-image backing/device/inode/mount/hash/live samples and seven hook
+samples remain required. Live pre-attach maps are explicitly unverified. No new
+selection budget replaces the inherited130s; the initial stopped interval has
+its own5s bound within it. The existing whole-map refusal and root26-case
+rejection logging correction remain.
+
+Real host and xsim-native fixtures exercise a second thread continuously creating
+and removing maps, three executable backing files/seven sites, hash and cheap
+identity mismatches, blocked reads, cancellation and observer fault. Before hooks,
+the supervisor kills/reaps the blocked ptracer and verifies both live same-birth
+threads resumed with TracerPid0 in their original namespace. This is synthetic
+preparation, separate from parent normal70 and R39 original70.
+
+A material negative control after publication prevents qualification: a blocked
+GDB with an inserted synthetic software breakpoint is killed at the inherited
+fixture deadline. Both threads resume/detach, but bytecc remains where41 belonged.
+The supervisor retains `hooks_cleanup_verified=false` and refuses handoff. A
+responsive ptracer that can retire installed hooks while authentication is
+blocked, plus propagation of its cleanup barrier through the parent controller,
+is still required. This dispatch launches zero original Apple processes. The
+measured Blocker, all historical refusals/lost buffers, R35 farther ingress,
+transaction_join=false and all acceptance holds remain unchanged. Final-source
+checks and owner readbacks are recorded in the report; no full discovery claim.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Root R39 all-phase rejection retention and earlier stopped-auth seam, 2026-10-30

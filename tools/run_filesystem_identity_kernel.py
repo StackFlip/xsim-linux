@@ -317,8 +317,10 @@ CANDIDATE=PRECEDING/'diagnostic-provider-r2'
 RUN_PREFIX=None
 REUSE_RECEIPT=None
 PARENT_QUALIFICATION=None
+DIRECT_ORIGINAL_QUALIFICATION=None
 BOOTSTRAP_QUALIFICATION=None
 ACCOUNT_PROFILE=None
+ENUMERATION_QUALIFICATION=None
 CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
 
 def replacement_paths(candidate=None):
@@ -462,6 +464,11 @@ def recipient_inner(action):
     checked_reverse('server-runtime-alias',ns+['mount','--bind',str(runtime),'/ios-mount'])
     early_pool=None
     try:
+        if DIRECT_ORIGINAL_QUALIFICATION:
+            direct_spec=relocate(json.loads((prepared/'run-spec.json').read_text())['exact_command'])
+            environment=direct_spec[direct_spec.index('--')+1:]
+            measure_direct_original(rt,prefix,ns,environment)
+            return
         if BOOTSTRAP_QUALIFICATION:
             import concurrent.futures
             early_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1)
@@ -495,6 +502,13 @@ def recipient_inner(action):
                     observer.result()
                 finally:
                     stop.set();births.result()
+        elif ENUMERATION_QUALIFICATION:
+            import concurrent.futures
+            from tools.observe_filesystem_enumeration import capture
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                observation=pool.submit(capture,DATA,CANDIDATE,ENUMERATION_QUALIFICATION)
+                record('original-request',command,150)
+                observation.result()
         elif PARENT_QUALIFICATION:
             import concurrent.futures
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -531,7 +545,7 @@ def recipient_inner(action):
         durable_json(DATA/'server-namespace-restored.json',dict(passed=True))
         log=prefix/'private/var/log/dserver.log'
         if log.exists():capture_server_log(log,DATA/'dserver.log')
-    record('candidate-shutdown',env+['timeout','--kill-after=3','30','darling','shutdown'],40)
+        record('candidate-shutdown',env+['timeout','--kill-after=3','30','darling','shutdown'],40)
 
 
 def recipient_round():
@@ -540,7 +554,7 @@ def recipient_round():
     if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
     durable_json(DATA/'controller-entry.json',entry)
     def inner_code(action):
-        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.recipient_inner('+repr(action)+')'
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.recipient_inner('+repr(action)+')'
     def start(action):
         checked_reverse(action+'-start',['docker','start',OWNER_ID])
         validate_owner(inspect(),True)
@@ -565,7 +579,12 @@ def recipient_round():
 def prepare_launch_data(root,prefix,label):
     """Create the standard device and parent log paths in this candidate only."""
     if '/' in label or label in ['', '.', '..']:raise ValueError('invalid parent label')
-    if not prefix.resolve().is_relative_to(root.resolve()) and prefix not in [LARGE/'fir4p',LARGE/'fir5p']:raise ValueError('prefix outside owned run')
+    reuse=root/'prefix-reuse.json'
+    reused=False
+    if reuse.exists():
+        proof=json.loads(reuse.read_text())
+        reused=(proof.get('prefix')==str(prefix) and proof.get('snapshot')==CANDIDATE_PIN and proof.get('new_prefix') is False)
+    if not prefix.resolve().is_relative_to(root.resolve()) and prefix not in [LARGE/'fir4p',LARGE/'fir5p'] and not reused:raise ValueError('prefix outside owned run')
     from tools.prepare_simulator_bootstrap import prepare_device_data
     warning=prepare_device_data(root/'device/data')
     parent=prefix/'private/var/tmp'/label
@@ -614,6 +633,52 @@ def observe_pending_parent():
     config=dict(starttime=raw[raw.rindex(')')+2:].split()[19],image=paths.pop(),sha256=json.loads((DATA/'original-pins.json').read_text())['launchd_sim'],seconds=0)
     durable_json(DATA/'parent-observation-boundary.json',dict(config=config,stat=raw,maps=(proc/'maps').read_text(),request_issued=True,unix=time.time()))
     record('parent-current-operation',['env','XSIM_PARENT_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],30)
+
+
+def measure_direct_original(runtime,prefix,namespace,environment):
+    """Reuse the direct loader and qualified current-operation observer for lsd."""
+    import concurrent.futures
+    from tools.build_filesystem_identity import sha
+    from tools.run_bootstrap_lsd_user_container import census
+    observer=Path(__file__).with_name('observe_filesystem_identity_parent.py')
+    receipt=json.loads(Path(DIRECT_ORIGINAL_QUALIFICATION).read_text())
+    if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():
+        raise RuntimeError('direct original observer qualification mismatch')
+    image=runtime/'usr/libexec/lsd'
+    expected=sha(image)
+    command=direct_loader_command(image,DATA/'overlay',prefix)
+    command[1:1]=['DPREFIX='+str(prefix)]
+    command[-1:-1]=environment
+    checked_reverse('disk-floor-direct-original',['python3','/workspace/tools/disk_floor.py'])
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        original=pool.submit(record,'direct-original',namespace+command,30)
+        deadline=time.monotonic()+10
+        while time.monotonic()<deadline and not original.done():
+            targets=[]
+            for process in census():
+                if process['comm']!='mldr':continue
+                proc=Path('/proc')/str(process['pid'])
+                try:
+                    maps=(proc/'maps').read_text()
+                    paths={p[5] for l in maps.splitlines() if len(p:=l.split(maxsplit=5))==6
+                           and 'x' in p[1] and p[5].endswith('/RuntimeRoot/usr/libexec/lsd')}
+                    if paths:targets.append((process,proc,maps,paths))
+                except (FileNotFoundError,ProcessLookupError):continue
+            if len(targets)>1:raise RuntimeError('ambiguous direct original lsd')
+            if targets:
+                process,proc,maps,paths=targets[0]
+                if len(paths)!=1:raise RuntimeError('ambiguous direct original image')
+                config=dict(starttime=process['start'],image=paths.pop(),sha256=expected,seconds=4)
+                durable_json(DATA/'direct-original-selected.json',dict(process=process,maps=maps,config=config))
+                record('direct-original-observer',['env','XSIM_PARENT_CONFIG='+json.dumps(config),
+                    'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],10)
+                record('direct-original-after-observer',['cat',str(proc/'stat'),str(proc/'status')])
+                break
+            time.sleep(.05)
+        else:
+            durable_json(DATA/'direct-original-unselected.json',dict(original_done=original.done(),
+                reason='No executable lsd mapping selected within existing direct launch window'))
+        original.result()
 
 
 def wait_observer_ready(path,future,seconds):
