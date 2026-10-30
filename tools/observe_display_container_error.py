@@ -50,8 +50,8 @@ ROOT = Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runti
 
 def config(service, root=ROOT):
     if service=='springboard':
-        from tools.observe_display_ca_startup import producer_config
-        return producer_config()
+        from tools.observe_display_ca_startup import storage_config
+        return storage_config()
     def image(rel):
         return dict(image='/RuntimeRoot/'+rel, sha256=hashlib.sha256((root/rel).read_bytes()).hexdigest(), text_vm=0, fat_offset=16384)
     if service == 'bootstrap-domain':

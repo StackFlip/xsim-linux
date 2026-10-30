@@ -180,8 +180,8 @@ def ca_flags(): return int(gdb.parse_and_eval('$eflags'))
 
 
 def extend_transformer_renderer(script):
-    script=script.replace('def evaluate(expression, registers):',CPP_HELPERS+TRANSFORMER_HELPERS+'\ndef evaluate(expression, registers):')
-    script=script.replace('word=word, string=string,','ca_values=ca_values, ca_xmm=ca_xmm, ca_flags=ca_flags, ca_reg=ca_reg, ca_object=ca_object, ca_cpp=ca_cpp, word=word, string=string,')
+    script=script.replace('def evaluate(expression, registers):',STORAGE_HELPERS+CPP_HELPERS+TRANSFORMER_HELPERS+'\ndef evaluate(expression, registers):')
+    script=script.replace('word=word, string=string,','ca_values=ca_values, ca_xmm=ca_xmm, ca_flags=ca_flags, ca_reg=ca_reg, ca_object=ca_object, ca_cpp=ca_cpp, ca_getter_storage=ca_getter_storage, word=word, string=string,')
     script=script.replace("            if spec.get('select_thread'): selected_thread=tid", "            if spec.get('ca_filter') and not evaluate(spec['ca_filter'],r): return False\n            if spec.get('select_thread'): selected_thread=tid")
     return script.replace('def ca_values(address,count):',METADATA_HELPERS+'\ndef ca_values(address,count):')
 
@@ -250,6 +250,7 @@ CPP_HELPERS = r'''
 def ca_cpp(address):
     if not address: return dict(address=0)
     return dict(address=address,bytes=memory(address,0x2a8).hex(),
+        update_flag=memory(address+0x2a1,1)[0],mode_vector=list(struct.unpack('<3Q',memory(address+0x98,24))),
         bounds=memory(address+0x108,16).hex(),bounds_i32=list(struct.unpack('<4i',memory(address+0x108,16))),
         modes=memory(address+0x98,24).hex(),flags=memory(address+0x2a0,2).hex(),
         display_id=struct.unpack('<I',memory(address+0x68,4))[0],source=word(address+0x70))
@@ -295,4 +296,86 @@ def producer_config():
     ca('copy_source',0xe85f,dict(source='ca_cpp(r15)',destination='ca_cpp(r14)',source_join='r15 == saved["immutable_copy"]["cpp"]["address"]'),['copy_written'],selected_only=True,remember=True)
     ca('copy_written',0xe86f,dict(source='ca_cpp(r15)',destination='ca_cpp(r14)'),['copy_publish'],selected_only=True)
     ca('copy_publish',0xebe3,dict(cpp='rdx',value='ca_cpp(rdx)'),['producer_entry'],selected_only=True,remember=True)
+    return c
+
+# R28 begins at the current getter, rather than waiting for earlier constructors.
+STORAGE_HELPERS = r'''
+def ca_getter_storage(receiver):
+    metadata=ca_object(receiver)
+    fields=[ivar for cls in metadata.get('classes',[]) if cls['name']=='CADisplay'
+            for ivar in cls['ivars'] if ivar['name']=='_impl']
+    if len(fields)!=1 or fields[0]['offset']!=8 or fields[0]['size']!=8 or fields[0]['type']!='^v':
+        raise ValueError('CADisplay _impl field layout refused')
+    pointer=word(receiver+fields[0]['offset'])
+    return dict(receiver=receiver,ivar=fields[0],cpp=ca_cpp(pointer))
+'''
+
+
+def storage_config():
+    """Follow one live display's getter branch, storage read and consumer."""
+    c=metadata_config();s=c['stages']
+    keep=['producer_entry','modes_request','modes_result','modes_batch','native_bounds_request','native_bounds',
+          'published','transformer_entry','bounds_result']
+    keep += [p+'_'+r for p in ('modes','native') for r in ['implementation']+['dispatch_'+str(i) for i in range(4)]]
+    c['stages']={n:s[n] for n in keep};s=c['stages']
+    s['producer_entry']['capture']['storage']='ca_getter_storage(rdx)'
+    frame='rbp+8 == saved["producer_entry"]["registers"]["rsp"]'
+    s['modes_request']['ca_filter']='rdi == saved["producer_entry"]["display"] and '+frame
+    s['native_bounds_request']['ca_filter']='rsi == saved["producer_entry"]["display"] and '+frame
+    s['modes_batch']['static_add']=['native_bounds_request']
+    s['native_bounds_request']['capture'].update(mode='word(rbp-0xb8)',saved_scale='ca_values(rbp-0x100,1)')
+    s['native_bounds']['static_add']=['published']
+    s['transformer_entry'].update(static_add=['bounds_result'],ca_filter='rdx == saved["published"]["configuration"]')
+    s['bounds_result'].update(static_add=[],finish=True,once=False,
+        ca_filter='rbx == saved["published"]["configuration"] and word(rbp+8) == saved["transformer_entry"]["caller"]')
+    s['bounds_result']['capture'].update(object='opaque(rbx,192)',display='word(rbx+0xb0)',
+        display_match='word(rbx+0xb0) == saved["producer_entry"]["display"]')
+    def ca(name,vm,capture,following=(),**kw):
+        s[name]=dict(image='ca',vm=vm,selected_only=True,capture=dict(birth='thread_birth()',**capture),static_add=list(following),**kw)
+    for p,receiver,cpp,branch,call,returned,joined,following in [
+        ('modes','rbx','rsi',0xf6f8,0xf6fd,0xf702,0xf706,'modes_copy_request'),
+        ('native','rsi','r14',0xfbf5,0xfbfd,0xfc02,0xfc06,'native_storage_load')]:
+        request='modes_request' if p=='modes' else 'native_bounds_request'
+        result='modes_result' if p=='modes' else 'native_bounds'
+        caller='word(rbp+8) == saved["'+request+'"]["caller_return"]'
+        scoped=receiver+' == saved["producer_entry"]["display"] and '+caller
+        entry_receiver='rdi' if p=='modes' else 'rsi'
+        s[p+'_implementation']['capture']['storage']='ca_getter_storage('+entry_receiver+')'
+        s[p+'_implementation']['static_add']=[p+'_update_branch',result]
+        ca(p+'_update_branch',branch,dict(receiver=receiver,cpp=cpp,storage='ca_cpp('+cpp+')',
+            field='word('+receiver+'+8)',flags='ca_flags()',caller='word(rbp+8)'),
+            [p+'_update_call',p+'_update_join'],ca_filter=scoped,remember=True)
+        # At a taken update, retain only this call's return and concrete query sites.
+        call_receiver='rbx' if p=='modes' else 'r15'
+        ca(p+'_update_call',call,dict(receiver=call_receiver,cpp='rdi',before='ca_cpp(rdi)',
+            field='word('+call_receiver+'+8)',caller='word(rbp+8)',return_address='rip+5'),
+            [p+'_update_port',p+'_update_return'],remember=True,ca_filter=call_receiver+' == saved["producer_entry"]["display"] and '+caller,
+            remove=[p+'_update_join',result])
+        ca(p+'_update_port',0x11c6a,dict(cpp='r12',server='rax & 0xffffffff',display_id='r14 & 0xffffffff',source='word(r12+0x70)',caller='word(rbp+8)'),
+            [p+'_callback_request',p+'_rpc_request',p+'_null_server'],remember=True,
+            ca_filter='r12 == saved["'+p+'_update_call"]["cpp"] and word(rbp+8) == saved["'+p+'_update_call"]["return_address"]')
+        ca(p+'_callback_request',0x11cef,dict(source='rdi',function='word(rdi+0x10)',code='opaque(word(rdi+0x10),64)',output='rsi',before='opaque(rsi,0x360)'),
+            [p+'_callback_result'],remember=True,remove=[p+'_rpc_request',p+'_null_server'])
+        ca(p+'_callback_result',0x11cf2,dict(boolean='rax & 255',output='opaque(saved["'+p+'_callback_request"]["output"],0x360)'))
+        ca(p+'_rpc_request',0x11f0c,dict(message='rdi',options='rsi',send_size='rdx',receive_size='rcx',receive_port='r8',wire='opaque(rdi,0x364)'),
+            [p+'_rpc_result'],remember=True,remove=[p+'_callback_request',p+'_null_server'])
+        ca(p+'_rpc_result',0x11f11,dict(result='rax & 0xffffffff',wire='opaque(saved["'+p+'_rpc_request"]["message"],0x364)'))
+        ca(p+'_null_server',0x13c13,dict(cpp='r12',storage='ca_cpp(r12)',server='saved["'+p+'_update_port"]["server"]'),
+            remove=[p+'_callback_request',p+'_rpc_request'])
+        ca(p+'_update_return',returned,dict(receiver=call_receiver,current='ca_getter_storage('+call_receiver+')',caller='word(rbp+8)'),
+            [p+'_update_join',result],remember=True,ca_filter=call_receiver+' == saved["producer_entry"]["display"] and '+caller,
+            remove=[p+'_'+n for n in ['update_port','callback_request','callback_result','rpc_request','rpc_result','null_server']])
+        live_receiver='rbx' if p=='modes' else '(rsi if saved["native_update_branch"]["flags"] & 64 else r15)'
+        ca(p+'_update_join',joined,dict(receiver=live_receiver,cpp=cpp,field='word('+live_receiver+'+8)',storage='ca_cpp('+cpp+')',
+            branch_flags='saved["'+p+'_update_branch"]["flags"]',caller='word(rbp+8)'),[following],remember=True,
+            ca_filter=live_receiver+' == saved["producer_entry"]["display"] and '+caller,remove=[p+'_update_call'])
+    mode_scope='rbx == saved["producer_entry"]["display"] and word(rbp+8) == saved["modes_request"]["caller_return"]'
+    ca('modes_copy_request',0xf727,dict(receiver='rbx',cpp='rsi',storage='ca_cpp(rsi)',field='word(rbx+8)',output='rdi',source='opaque(rsi+0x98,96)',before='opaque(rdi,96)',caller='word(rbp+8)'),
+        ['modes_copy_result'],remember=True,ca_filter=mode_scope)
+    ca('modes_copy_result',0xf72c,dict(receiver='rbx',current='ca_getter_storage(rbx)',output='opaque(rbp-0x90,96)',
+        buffer_match='rbp-0x90 == saved["modes_copy_request"]["output"]',caller='word(rbp+8)'),ca_filter=mode_scope)
+    native_scope='word(rbp+8) == saved["native_bounds_request"]["caller_return"]'
+    ca('native_storage_load',0xfc12,dict(cpp='r14',storage='ca_cpp(r14)',rectangle='opaque(r14+0x108,16)',output='rbx',
+        pointer_match='r14 == saved["native_update_join"]["cpp"]',caller='word(rbp+8)'),['native_storage_loaded'],remember=True,ca_filter=native_scope)
+    ca('native_storage_loaded',0xfc1e,dict(cpp='r14',loaded='opaque(rbp-0x30,16)',rectangle='opaque(r14+0x108,16)',caller='word(rbp+8)'),ca_filter=native_scope)
     return c

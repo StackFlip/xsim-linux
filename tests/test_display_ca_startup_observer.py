@@ -520,3 +520,398 @@ buffer: .zero 896
      if debugger and debugger.poll() is None:debugger.kill();debugger.communicate()
      if child.poll() is None:child.kill()
      child.communicate()
+
+class GetterStorageTests(unittest.TestCase):
+ def test_live_dependency_readiness_storage_branches_updates_consumer_and_controls(self):
+  for mode in ('skip','positive','callback','rpc','both','switch','birth','image','detach'):
+   with self.subTest(mode=mode):self.capture(mode)
+
+ def capture(self,mode):
+  import signal,struct,sys
+  from tools.observe_display_ca_startup import storage_config
+  from tools import observe_display_container_error as observer
+  from tools.run_display_owned_server import identity
+  with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='getter-storage-') as tmp:
+   d=Path(tmp).resolve()
+   (d/'ca.S').write_text(r'''.text
+.global set_scenario
+set_scenario: mov %edi,scenario(%rip)
+ret
+.global mode_getter,marker_modes_implementation
+mode_getter:
+marker_modes_implementation:
+push %rbp
+mov %rsp,%rbp
+push %r15
+push %r14
+push %r13
+push %r12
+push %rbx
+sub $0x68,%rsp
+mov %rdi,%rbx
+mov 8(%rdi),%rsi
+testb $0x10,0x2a1(%rsi)
+.global marker_modes_update_branch
+marker_modes_update_branch: je modes_join
+mov %rsi,%rdi
+.global marker_modes_update_call
+marker_modes_update_call: call update_cpp
+.global marker_modes_update_return
+marker_modes_update_return: mov 8(%rbx),%rsi
+modes_join:
+.global marker_modes_update_join
+marker_modes_update_join: pxor %xmm0,%xmm0
+lea -0x90(%rbp),%rdi
+.global marker_modes_copy_request
+marker_modes_copy_request: call copy_modes
+.global marker_modes_copy_result
+marker_modes_copy_result: mov -0x88(%rbp),%rax
+sub -0x90(%rbp),%rax
+shr $3,%rax
+mov %rax,array(%rip)
+lea array(%rip),%rax
+add $0x68,%rsp
+pop %rbx
+pop %r12
+pop %r13
+pop %r14
+pop %r15
+leave
+ret
+copy_modes:
+add $0x98,%rsi
+mov $12,%ecx
+rep movsq
+ret
+.global bounds_getter,marker_native_implementation
+bounds_getter:
+marker_native_implementation:
+push %rbp
+mov %rsp,%rbp
+push %r15
+push %r14
+push %r12
+push %rbx
+sub $16,%rsp
+mov %rdi,%rbx
+mov 8(%rsi),%r14
+testb $0x10,0x2a1(%r14)
+.global marker_native_update_branch
+marker_native_update_branch: je native_join
+mov %rsi,%r15
+mov %r14,%rdi
+.global marker_native_update_call
+marker_native_update_call: call update_cpp
+.global marker_native_update_return
+marker_native_update_return: mov 8(%r15),%r14
+native_join:
+.global marker_native_update_join
+marker_native_update_join: lea 0x48(%r14),%r15
+# Model the lock call's volatile-register clobber; source must stay in r14.
+xor %esi,%esi
+.global marker_native_storage_load
+marker_native_storage_load: movups 0x108(%r14),%xmm0
+movaps %xmm0,-0x30(%rbp)
+.global marker_native_storage_loaded
+marker_native_storage_loaded: cvtdq2pd %xmm0,%xmm1
+pshufd $0xee,%xmm0,%xmm2
+cvtdq2pd %xmm2,%xmm2
+movups %xmm1,(%rbx)
+movups %xmm2,16(%rbx)
+mov %rbx,%rax
+add $16,%rsp
+pop %rbx
+pop %r12
+pop %r14
+pop %r15
+leave
+ret
+update_cpp:
+push %rbp
+mov %rsp,%rbp
+push %r12
+push %r14
+push %rbx
+sub $8,%rsp
+mov %rdi,%r12
+mov $1,%r14d
+call server_port
+.global marker_update_port
+marker_update_port: nop
+cmpl $1,scenario(%rip)
+jne rpc
+lea closure(%rip),%rdi
+lea wire(%rip),%rsi
+.global marker_callback_request
+marker_callback_request: call *16(%rdi)
+.global marker_callback_result
+marker_callback_result: nop
+jmp mutate
+rpc:
+lea wire(%rip),%rdi
+mov $3,%esi
+mov $36,%edx
+mov $868,%ecx
+mov $7,%r8d
+.global marker_rpc_request
+marker_rpc_request: call reply
+.global marker_rpc_result
+marker_rpc_result: nop
+mutate:
+cmp $4,scenario(%rip)
+je switch_pointer
+pxor %xmm0,%xmm0
+movups %xmm0,0x108(%r12)
+movups %xmm0,0x98(%r12)
+movq $0,0xa8(%r12)
+cmp $3,scenario(%rip)
+je return_update
+andb $0xef,0x2a1(%r12)
+jmp return_update
+switch_pointer:
+mov 0x50(%r12),%rax
+mov 0x78(%r12),%rdx
+mov %rdx,8(%rax)
+return_update:
+add $8,%rsp
+pop %rbx
+pop %r14
+pop %r12
+leave
+ret
+server_port: mov $7,%eax
+ret
+callback:
+movl $6,(%rsi)
+xor %eax,%eax
+ret
+reply:
+movl $1234,32(%rdi)
+mov $5,%eax
+ret
+.global marker_null_server
+marker_null_server: nop
+ret
+.data
+.align 8
+scenario: .long 0
+.align 8
+closure: .quad 0,0,callback
+wire: .zero 896
+array: .zero 256
+.section .note.GNU-stack,"",@progbits
+''')
+   (d/'main.S').write_text(r'''.text
+.global invoke
+invoke:
+lea configuration(%rip),%rdi
+lea init_selector(%rip),%rsi
+lea display(%rip),%rdx
+lea original(%rip),%rcx
+mov $1,%r8d
+jmp capture
+capture:
+.global marker_producer_entry
+marker_producer_entry: nop
+push %rbp
+mov %rsp,%rbp
+push %r15
+push %r14
+push %r13
+push %r12
+push %rbx
+sub $0x1d8,%rsp
+lea mode_object(%rip),%rax
+mov %rax,-0xb8(%rbp)
+movabs $0x3ff0000000000000,%rax
+mov %rax,-0x100(%rbp)
+lea display(%rip),%rdi
+lea modes_selector(%rip),%rsi
+lea dispatch_modes(%rip),%r15
+.global marker_modes_request
+marker_modes_request: call *%r15
+.global marker_modes_result
+marker_modes_result: nop
+mov (%rax),%rax
+.global marker_modes_batch
+marker_modes_batch: nop
+lea -0x1a0(%rbp),%rdi
+lea display(%rip),%rsi
+lea bounds_selector(%rip),%rdx
+.global marker_native_bounds_request
+marker_native_bounds_request: call dispatch_native
+.global marker_native_bounds
+marker_native_bounds: nop
+lea configuration(%rip),%r12
+movups -0x1a0(%rbp),%xmm0
+movups %xmm0,40(%r12)
+movups -0x190(%rbp),%xmm0
+movups %xmm0,56(%r12)
+.global marker_published
+marker_published: nop
+lea configuration(%rip),%rdx
+call transform
+add $0x1d8,%rsp
+pop %rbx
+pop %r12
+pop %r13
+pop %r14
+pop %r15
+leave
+ret
+dispatch_modes:
+mov (%rdi),%r10
+or $2,%r10
+mov mode_imp(%rip),%r11
+.global marker_modes_dispatch_3
+marker_modes_dispatch_3: jmp *%r11
+dispatch_native:
+mov (%rsi),%r10
+or $2,%r10
+mov native_imp(%rip),%r11
+.global marker_native_dispatch_3
+marker_native_dispatch_3: jmp *%r11
+.global marker_modes_dispatch_0,marker_modes_dispatch_1,marker_modes_dispatch_2
+marker_modes_dispatch_0: nop
+marker_modes_dispatch_1: nop
+marker_modes_dispatch_2: nop
+.global marker_native_dispatch_0,marker_native_dispatch_1,marker_native_dispatch_2
+marker_native_dispatch_0: nop
+marker_native_dispatch_1: nop
+marker_native_dispatch_2: nop
+ret
+transform:
+.global marker_transformer_entry
+marker_transformer_entry: nop
+push %rbp
+mov %rsp,%rbp
+sub $128,%rsp
+mov %rbx,-0x80(%rbp)
+mov %rdx,%rbx
+movups 40(%rbx),%xmm0
+movups %xmm0,-0x58(%rbp)
+movups 56(%rbx),%xmm0
+movups %xmm0,-0x48(%rbp)
+.global marker_bounds_result
+marker_bounds_result: nop
+mov -0x80(%rbp),%rbx
+leave
+ret
+.data
+init_selector: .asciz "_initWithImmutableDisplay:originalDisplay:assertIfInvalid:"
+modes_selector: .asciz "availableModes"
+bounds_selector: .asciz "bounds"
+mode_object: .zero 128
+.section .note.GNU-stack,"",@progbits
+''')
+   (d/'main.c').write_text(r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/prctl.h>
+#include <dlfcn.h>
+struct Class {void *isa,*super,*buckets,*mask;uintptr_t bits;};
+struct RO {uint32_t flags,start,size,reserved;void *layout;const char *name;void *methods,*protocols,*ivars;};
+struct Ivar {uint32_t *offset;const char *name,*type;uint32_t alignment,size;};
+struct List {uint32_t extent,count;struct Ivar item;};
+struct Obj {struct Class *isa;void *impl;char pad[240];};
+static uint32_t offset=8;static struct List ivars={32,1,{&offset,"_impl","^v",3,8}};
+static struct RO ro={.size=16,.name="CADisplay",.ivars=&ivars};static struct Class cls;
+unsigned char cpp[680] __attribute__((aligned(16))),new_cpp[680] __attribute__((aligned(16))),other_cpp[680];
+struct Obj display,original;unsigned char configuration[256] __attribute__((aligned(16)));
+void *mode_imp,*native_imp;static uint64_t entries[2]={111,222};static int handled;extern void invoke(void);
+static void h(int s){handled++;}static void mark(const char *p){fclose(fopen(p,"w"));}
+int main(int c,char **v){
+ prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);
+ cls.bits=(uintptr_t)&ro;display.isa=original.isa=&cls;display.impl=cpp;original.impl=other_cpp;
+ int scenario=atoi(v[5]);cpp[0x2a1]=scenario>=1&&scenario<=4?0x10:0x20;new_cpp[0x2a1]=0x20;
+ *(void**)(cpp+0x50)=&display;*(void**)(cpp+0x78)=new_cpp;
+ *(uint32_t*)(cpp+0x68)=1;*(uint32_t*)(new_cpp+0x68)=2;
+ if(scenario){int32_t rect[4]={0,0,40,80};memcpy(cpp+0x108,rect,16);void *vector[3]={entries,entries+2,entries+2};memcpy(cpp+0x98,vector,24);}
+ *(void**)(configuration+176)=&display;*(void**)(configuration+184)=&original;
+ int fd=open(v[1],O_RDONLY);struct stat st;fstat(fd,&st);void *mapping=mmap(0,st.st_size,PROT_READ,MAP_PRIVATE,fd,0);close(fd);mark(v[2]);
+ while(access(v[3],F_OK))usleep(1000);munmap(mapping,st.st_size);
+ void *lib=dlopen(v[1],RTLD_NOW);if(!lib){puts(dlerror());return 90;}
+ mode_imp=dlsym(lib,"mode_getter");native_imp=dlsym(lib,"bounds_getter");void (*set)(int)=dlsym(lib,"set_scenario");set(scenario);mark(v[4]);
+ while(access(v[6],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");invoke();printf("handled=%d\n",handled);fflush(stdout);
+ if(c>7)while(1)pause();*(volatile int*)0=1;
+}
+''')
+   for command in [['cc','-shared','-fPIC',str(d/'ca.S'),'-o',str(d/'ca.so')],['cc','-no-pie','-g','-O0',str(d/'main.c'),str(d/'main.S'),'-ldl','-o',str(d/'main')]]:
+    built=subprocess.run(command,capture_output=True,text=True);self.assertEqual(built.returncode,0,built.stderr)
+   symbols=lambda p:{l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(p)],text=True).splitlines() if len(l.split())==3}
+   main,ca=symbols(d/'main'),symbols(d/'ca.so');c=storage_config();c.update(image=str(d/'main'),sha256=hashlib.sha256((d/'main').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,release_path=str(d/'go'))
+   root_image={k:c[k] for k in ['image','sha256','text_vm','fat_offset']};ca_image=dict(image=str(d/'ca.so'),sha256=hashlib.sha256((d/'ca.so').read_bytes()).hexdigest(),text_vm=0,fat_offset=0)
+   c['images']=dict(sb=root_image,objc=root_image,ca=ca_image)
+   shared=['update_port','callback_request','callback_result','rpc_request','rpc_result','null_server']
+   for name,spec in c['stages'].items():
+    if 'vm' not in spec:continue
+    label=name
+    if spec.get('image')=='ca':
+     for prefix in ('modes_','native_'):
+      if name.startswith(prefix) and name[len(prefix):] in shared:label=name[len(prefix):]
+     spec['vm']=ca['marker_'+label]
+    else:spec['vm']=main['marker_'+name]
+   c['stages']['bounds_result']['finish']=False
+   scenario={'callback':1,'rpc':2,'both':3,'switch':4,'positive':5}.get(mode,0)
+   child=subprocess.Popen([str(d/'main'),str(d/'ca.so'),str(d/'mapped'),str(d/'load'),str(d/'loaded'),str(scenario),str(d/'go')]+(['stay'] if mode=='detach' else []),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+   controller=None
+   try:
+    end=time.monotonic()+5
+    while not(d/'mapped').exists() and time.monotonic()<end:time.sleep(.01)
+    actual=identity(child.pid);maps=Path('/proc',str(child.pid),'maps').read_text();self.assertFalse(observer.dependencies_mapped(c,maps))
+    rejected=d/'rejected';rejected.mkdir()
+    with self.assertRaisesRegex(ValueError,'dependency not yet mapped'):observer.attach(child.pid,rejected,5,actual['birth'],config_override=c)
+    self.assertIn(str(d/'ca.so'),(rejected/'pre-attachment-maps.txt').read_text());self.assertFalse((rejected/'gdb.stdout').exists())
+    (d/'load').touch();end=time.monotonic()+5
+    while not(d/'loaded').exists() and time.monotonic()<end:time.sleep(.01)
+    self.assertTrue(observer.dependencies_mapped(c,Path('/proc',str(child.pid),'maps').read_text()))
+    out=d/'observed';out.mkdir()
+    if mode=='image':c['images']['ca']['sha256']='0'*64
+    (out/'config.json').write_text(json.dumps(c));birth='-1' if mode=='birth' else actual['birth']
+    code='import json,sys;from pathlib import Path;from tools.observe_display_container_error import attach;attach(int(sys.argv[1]),sys.argv[2],15,sys.argv[3],config_override=json.loads(Path(sys.argv[4]).read_text()))'
+    controller=subprocess.Popen([sys.executable,'-B','-c',code,str(child.pid),str(out),birth,str(out/'config.json')],env=dict(os.environ,PYTHONPATH=str(ROOT)+':'+str(ROOT/'tools')),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    if mode=='detach':
+     end=time.monotonic()+10
+     while time.monotonic()<end:
+      p=out/'gdb.stdout'
+      if p.exists() and '"kind": "bounds_result"' in p.read_text():break
+      time.sleep(.01)
+     else:self.fail('storage consumer not reached before detach')
+     (d/'stop').touch()
+    stdout,stderr=controller.communicate(timeout=25)
+    if mode=='birth':
+     self.assertNotEqual(controller.returncode,0);self.assertIn('lifetime changed',stderr);self.assertFalse((out/'gdb.stdout').exists());return
+    raw=(out/'gdb.stdout').read_text();result=json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+    if mode=='image':
+     self.assertNotEqual(controller.returncode,0);self.assertIsNotNone(result['error']);self.assertIn('detached',result['detach']);return
+    self.assertEqual(controller.returncode,0,stdout+stderr+raw);self.assertIsNone(result['error'],raw)
+    rows={r['kind']:r for r in result['events']};self.assertLessEqual(len(result['events']),32)
+    self.assertTrue(rows['bounds_result']['display_match']);self.assertTrue(rows['transformer_entry']['producer_match']);self.assertEqual(rows['bounds_result']['configuration'],rows['published']['configuration'])
+    for prefix in ('modes','native'):
+     branch=rows[prefix+'_update_branch'];join=rows[prefix+'_update_join'];needed=prefix=='modes' and mode in ('callback','rpc','both','switch') or prefix=='native' and mode=='both'
+     self.assertEqual(bool(branch['flags']&64),not needed);self.assertEqual(bool(branch['storage']['update_flag']&16),needed)
+     self.assertEqual(branch['cpp'],branch['field']);self.assertEqual(join['cpp'],join['field']);self.assertEqual(join['receiver'],rows['producer_entry']['display'])
+     if needed:self.assertIn(prefix+'_update_call',rows);self.assertIn(prefix+'_update_return',rows)
+     else:self.assertNotIn(prefix+'_update_call',rows)
+    copied=rows['modes_copy_result'];self.assertTrue(copied['buffer_match']);vector=struct.unpack('<3Q',bytes.fromhex(copied['output']['bytes'])[:24]);self.assertEqual((vector[1]-vector[0])//8,2 if mode=='positive' else 0);self.assertEqual(rows['modes_batch']['count'],2 if mode=='positive' else 0)
+    self.assertTrue(rows['native_storage_load']['pointer_match']);self.assertEqual(rows['native_storage_load']['rectangle']['bytes'],rows['native_storage_loaded']['loaded']['bytes'])
+    expected=[0.,0.,40.,80.] if mode=='positive' else [0.]*4
+    self.assertEqual(struct.unpack('<4d',bytes.fromhex(rows['bounds_result']['bounds']['bytes'])),tuple(expected));self.assertEqual(rows['native_bounds']['bounds']['bytes'],rows['bounds_result']['bounds']['bytes'])
+    if mode=='switch':self.assertNotEqual(rows['modes_update_call']['cpp'],rows['modes_update_return']['current']['cpp']['address']);self.assertEqual(rows['modes_update_join']['cpp'],main['new_cpp'])
+    if mode in ('rpc','both'):self.assertEqual(rows['modes_rpc_result']['result'],5)
+    if mode=='callback':self.assertEqual(rows['modes_callback_result']['boolean'],0)
+    self.assertEqual(len(result['traps']),1);self.assertIn('detached',result['detach']);self.assertTrue(json.loads((out/'command.json').read_text())['echild'])
+    self.assertEqual(result['outcome'],'bounded' if mode=='detach' else 'fault')
+    if mode!='detach':
+     stdout,_=child.communicate(timeout=5);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(stdout,'handled=2\n')
+   finally:
+    if controller and controller.poll() is None:controller.kill();controller.communicate()
+    if child.poll() is None:child.kill()
+    child.communicate()
