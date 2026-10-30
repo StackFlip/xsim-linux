@@ -64,6 +64,18 @@ def linux_path(path):
     return result
 
 
+def visible_namespace():
+    """Measure every recorded path without translating namespace aliases."""
+    import re
+    before=Path('/proc/self/mountinfo').read_text()
+    records=[]
+    for row in mount_rows(before):
+        path=re.sub(r'\\([0-7]{3})',lambda m:chr(int(m[1],8)),row['path'])
+        records.append(dict(row=row,descriptor=linux_path(path)))
+    after=Path('/proc/self/mountinfo').read_text()
+    return dict(before=before,after=after,unchanged=before==after,records=records)
+
+
 def capture(paths):
     start=time.time(); rows=mount_rows(Path('/proc/self/mountinfo').read_text())
     selected=linux_path(paths[0]);device=selected['device']

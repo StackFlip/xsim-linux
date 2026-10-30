@@ -114,7 +114,7 @@ class FuseLifecycleTests(RegistryTests):
             print('daemon_abort_lower_errno='+str(result[0]))
         finally:os.close(fd)
 
-    def test_complete_table_refuses_covered_attachment(self):
+    def test_visible_domain_retains_direct_covered_attachment_guard(self):
         import ctypes as C
         binary=Path(self.work.name)/'producers.so'
         subprocess.run(['cc','-std=c11','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-DXSIM_TEST_IDENTITY',str(ROOT/'tests/getattrlist_common_fixture.c'),'-o',str(binary)],check=True,capture_output=True)
@@ -129,12 +129,18 @@ class FuseLifecycleTests(RegistryTests):
             subprocess.run(['mount','--bind',str(self.mounts[1]),str(target)],check=True,capture_output=True)
             try:
                 result=lib.xsim_identity_getfsstat(None,0,2,1)
-                self.assertLess(result,0)
+                lib.fixture_visible.argtypes=[C.c_char_p,C.c_char_p,C.c_ulonglong,C.c_ulonglong]
+                table=Path('/proc/self/mountinfo').read_text().encode()
                 lib.fixture_attachment.argtypes=[C.c_int,C.c_ulonglong];lib.fixture_attachment.restype=C.c_long
                 fd=os.open(target,os.O_PATH)
-                try:self.assertEqual(lib.fixture_attachment(fd,attachment),-70)
+                try:
+                    actual=int(re.search(r'mnt_id:\s*(\d+)',Path('/proc/self/fdinfo/'+str(fd)).read_text())[1])
+                    self.assertNotEqual(actual,attachment)
+                    self.assertEqual(lib.fixture_visible(table,os.fsencode(target.resolve()),attachment,actual),0)
+                    self.assertEqual(lib.fixture_visible(table,os.fsencode(target.resolve()),actual,actual),1)
+                    self.assertEqual(lib.fixture_attachment(fd,attachment),-70)
                 finally:os.close(fd)
-                print('covered_table_count_refusal='+str(result)+'; direct_attachment_guard=-70; earlier_rows_may_refuse_first')
+                print('visible_domain_covered_proof=0; actual_visible=1; table_result='+str(result)+'; direct_attachment_guard=-70')
             finally:subprocess.run(['umount',str(target)],check=True,capture_output=True)
         finally:subprocess.run(['umount',str(target)],check=True,capture_output=True)
 

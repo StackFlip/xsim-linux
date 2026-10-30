@@ -1,7 +1,42 @@
 ## Status
-Blocker: Original lsd resolves its system container, then reports operation-not-supported while fetching its var/db/lsd directory contents; that later filesystem operation is not diagnosed here.
-Evidence: .cache/evidence/kernel-system-container-identity-20261030-r43/report.md
-Next: Integrate the measured native validator staging correction and keep bootstrap's separate filesystem producer investigation separate.
+Blocker: Original lsd's getfsstat count returns public -1 on the corrected descriptor producer, before any fill table or packed-FSID consistency result.
+Evidence: .cache/evidence/kernel-filesystem-visible-mounts-20261030-r44/report.md
+Next: Join the signed count result and first failing lower operation on this frozen composition; retain real validation and whole-query refusals.
+
+## R44 pathname-visible mount enumeration, 2026-10-30
+
+Evidence: `.cache/evidence/kernel-filesystem-visible-mounts-20261030-r44/report.md`.
+The descriptor producer now excludes a covered attachment only when its opened
+path positively resolves to a different, uniquely identified row in the same
+stable mount table whose mountpoint covers that pathname. It retains reachable
+bind aliases, per-row descriptor identity guards and whole-query failures for
+failed opens, unsupported metadata and stale tables. No row identity or FSID is
+rewritten. Bootstrap's retained mount1451/mount1455 rows share the same pathname
+and FUSE device; its actual descriptor names1455. No bootstrap activity occurs.
+XNU enumerates mount objects directly (vfs_syscalls.c:4104-4182); this adapter's
+pathname-visible domain is explicitly narrower, not a claim to recover hidden
+mount objects through a pathname.
+
+Frozen complete candidate373d7d575bff5acccca276d306d253bf047fe5e64d5f5630ba418e4948567990
+is `/mnt/DATA/xsim-linux-cache/kernel-filesystem-visible-mounts-20261030-r44/snapshot`.
+Only two descriptor adapters change; bridge/server/base/companions retain their
+bytes. Rollback259dbaa0 remains immutable. Real stacked-FUSE coverage and the
+unchanged direct mismatch guard pass in a private mount namespace; focused29,
+final controller19 and fresh signal/trap/fault/detach qualification3 pass.
+
+One measured original lifetime, lsd202/birth9561275/guest85, executes31 public
+count calls with producer args[NULL,0,2,1], all public-1. There is no fill/table,
+packed-FSID/CSI/VolumeID result or receiving qualification. The signed producer
+return and errno were not sampled; do not substitute a guessed errno or claim
+that the independently measured host-analysis FUSE EACCES is the original lower
+failure. Original namespace has47 stable rows; each accessible row opens its
+own mount. The preserved validator settings record crypto0/valid1 and two real
+IDENTITY0 replies. Qualified debugger0/309.263s/errornull actually detaches,
+followed by same-birth TracerPid0. See the report for preparation failures,
+restoration receipts, exact bounds, pins and remaining limits.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## R43 original system-container identity succeeds, 2026-10-30
 

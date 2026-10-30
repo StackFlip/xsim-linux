@@ -465,6 +465,7 @@ def recipient_inner(action):
     checked_reverse('server-runtime-alias',ns+['mount','--bind',str(runtime),'/ios-mount'])
     early_pool=None
     try:
+        record('visible-namespace',ns+['python3','-c','import sys,json;sys.path.insert(0,"/workspace");from tools.inspect_runtime_mount_identity import visible_namespace;print(json.dumps(visible_namespace()))'],60)
         if DIRECT_ORIGINAL_QUALIFICATION:
             direct_spec=relocate(json.loads((prepared/'run-spec.json').read_text())['exact_command'])
             environment=direct_spec[direct_spec.index('--')+1:]

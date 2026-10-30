@@ -154,6 +154,26 @@ static int row(const char *start,const char *end,struct mount_row *r) {
  rc=decode(r->type,sizeof(r->type),token[dash+1],stop[dash+1]);if(rc)return rc;
  return decode(r->from,sizeof(r->from),token[dash+2],stop[dash+2]);
 }
+/* A pathname-visible table excludes an attachment only with positive proof:
+ * opening its recorded path reached a different mount in this same table,
+ * whose mountpoint covers that path. Failed opens are never omissions.
+ * This is narrower than XNU's global mount-object list. Bind aliases remain
+ * separate rows when each path still reaches its own attachment. */
+static int visible_row(const char *table,size_t n,const struct mount_row *r,uint64_t actual) {
+ if(actual==r->id)return 1;
+ int found=0,covered=0;
+ for(const char *p=table;p<table+n;) {
+  const char *end=p;while(end<table+n && *end!='\n')end++;
+  struct mount_row other;int rc=row(p,end,&other);if(rc)return rc;
+  if(other.id==actual) {
+   found++;size_t m=length(other.on),k=length(r->on);
+   covered=m<=k && equal(other.on,r->on,m) &&
+    (m==k || (m==1 && other.on[0]=='/') || r->on[m]=='/');
+  }
+  p=end<table+n?end+1:end;
+ }
+ return found==1 && covered?0:-70;
+}
 static int namespace_name(char *out,size_t capacity,const char *in,int convert) {
  char scratch[4120]={0};size_t n=length(in);if(n>=4096)return -63;
  for(size_t i=0;i<=n;i++)scratch[i]=in[i];
@@ -245,14 +265,19 @@ long xsim_identity_getfsstat(void *output,size_t bytes,int flags,int abi) {
   // Linux namespace lookup, without translating the already-Linux mount path.
   int fd=__linux_syscall(257,-100,(long)r.on,0x280000,0,0,0);
   if(fd<0){rc=translate(fd);break;}
-  rc=fs_fd(fd,&r,&records[index]);__linux_syscall(3,fd,0,0,0,0,0);
+  struct sx st={0};rc=sx(fd,&st);
+  int visible=rc?rc:(!(st.mask&0x1000)?-45:visible_row(table,n,&r,st.mount_id));
+  if(visible<0)rc=visible;
+  else if(visible)rc=fs_fd(fd,&r,&records[index]);
+  __linux_syscall(3,fd,0,0,0,0,0);
   if(rc)break;
-  index++;p=end<table+n?end+1:end;
+  if(visible)index++;
+  p=end<table+n?end+1:end;
  }
  if(!rc)rc=unchanged(table,n);
  free(table);
  // Unsupported rows fail the whole query, including count queries. No raw
- // IDs pass through and no rows disappear from a successful enumeration.
+ // IDs pass through; only positively covered rows are outside this domain.
  long result=rc?rc:pack_fs_table(output,bytes,records,index,abi);
  free(records);return result;
 }

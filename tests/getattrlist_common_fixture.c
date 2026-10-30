@@ -52,6 +52,11 @@ void fixture_identity_error(int value){identity_error=value;}
 #include "../native/filesystem.c"
 #ifdef XSIM_TEST_IDENTITY
 #include "../native/filesystem_private_dispatch.c"
+int fixture_visible(const char *table,const char *path,uint64_t expected,uint64_t actual) {
+    struct mount_row r={0};r.id=expected;
+    snprintf(r.on,sizeof(r.on),"%s",path);
+    return visible_row(table,strlen(table),&r,actual);
+}
 long fixture_attachment(int fd,uint64_t attachment) {
     struct mount_row row={0};struct fs64_record output={0};
     row.id=attachment;

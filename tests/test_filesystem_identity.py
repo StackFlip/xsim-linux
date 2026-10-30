@@ -84,6 +84,19 @@ class MappedProducerTests(unittest.TestCase):
         cls.lib.fixture_fs_table.restype=C.c_long
     @classmethod
     def tearDownClass(cls):cls.work.cleanup()
+    def test_visible_mount_domain_requires_positive_cover_and_preserves_aliases(self):
+        fn=self.lib.fixture_visible
+        fn.argtypes=[C.c_char_p,C.c_char_p,C.c_ulonglong,C.c_ulonglong]
+        table=b'7 1 1:2 / /target rw - fuse none rw\n8 7 1:3 / /target rw - fuse none rw\n9 1 1:2 / /alias rw - fuse none rw\n'
+        self.assertEqual(fn(table,b'/target',7,8),0)
+        self.assertEqual(fn(table,b'/target/hidden',7,8),0)
+        self.assertEqual(fn(table,b'/alias',9,9),1)
+        self.assertEqual(fn(table,b'/target',8,8),1)
+        self.assertEqual(fn(table,b'/target2',7,8),-70)
+        self.assertEqual(fn(table,b'/target',7,99),-70)
+        self.assertEqual(fn(table+table,b'/target',7,8),-70)
+        self.assertEqual(fn(b'invalid\n',b'/target',7,8),-5)
+
     def test_common_volume_and_stat_share_pair_without_rdev_rewrite(self):
         import struct
         from tests.test_getattrlist_common import Attrs

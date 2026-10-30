@@ -26,3 +26,16 @@ class Receipts(unittest.TestCase):
         self.assertIn('a={5,0,6,0,0,0,0}',m.DARWIN_SOURCE)
         for name in ('statfs','fstatfs','getfsstat','getattrlist'):
             self.assertIn(name+'(',m.DARWIN_SOURCE)
+
+
+class VisibleNamespaceTests(__import__('unittest').TestCase):
+    def test_records_all_paths_and_reports_epoch_change(self):
+        from unittest.mock import patch
+        from tools import inspect_runtime_mount_identity as m
+        table='7 1 1:2 / /target\\040space rw - fuse none rw\n8 7 1:3 / /target\\040space rw - fuse none rw\n'
+        with patch.object(m.Path,'read_text',side_effect=[table,table+'changed']),patch.object(m,'linux_path',return_value={'open_error':{'errno':13}}) as call:
+            result=m.visible_namespace()
+        self.assertFalse(result['unchanged'])
+        self.assertEqual(len(result['records']),2)
+        self.assertEqual([c.args[0] for c in call.call_args_list],['/target space','/target space'])
+        self.assertEqual(result['records'][0]['descriptor']['open_error']['errno'],13)
