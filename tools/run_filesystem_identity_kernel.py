@@ -321,6 +321,7 @@ DIRECT_ORIGINAL_QUALIFICATION=None
 BOOTSTRAP_QUALIFICATION=None
 ACCOUNT_PROFILE=None
 ENUMERATION_QUALIFICATION=None
+PROJECT_CACHE=True
 CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
 
 def replacement_paths(candidate=None):
@@ -373,6 +374,23 @@ def capture_server_log(source, target, limit=64*1024*1024):
     durable_json(Path(str(target)+'.extent.json'),dict(original_size=size,offset=start,length=size-start,complete=start==0))
 
 
+def project_owned_cache():
+    """Before starting Darling, project its cache nonrecursively and privately.
+
+    Runtime and prefix mounts are created afterwards in this view. The outer
+    owner stop destroys this projection before stopped-provider restoration.
+    Never unmount or remount the inherited host-analysis FUSE source.
+    """
+    checked_reverse('projection-entry',['cat','/proc/self/mountinfo'])
+    rows=[line.split(' - ')[0].split() for line in (DATA/'projection-entry/stdout').read_text().splitlines()]
+    cache=[r for r in rows if r[4]==str(LARGE)]
+    if len(cache)!=1 or any(x.startswith(('shared:','master:','propagate_from:')) for x in cache[0][6:]):
+        raise RuntimeError('cache projection requires one private inherited mount')
+    if any(r[4]=='/v' for r in rows):raise RuntimeError('cache projection must precede the prefix overlay')
+    checked_reverse('projection-cache',['mount','--bind',str(LARGE),str(LARGE)])
+    checked_reverse('projection-ready',['cat','/proc/self/mountinfo'])
+
+
 def recipient_inner(action):
     import shutil
     import plistlib
@@ -397,6 +415,7 @@ def recipient_inner(action):
     attachment_preflight(DATA)
     from tools.run_bootstrap_lsd_user_container import census
     if any(p["comm"] in ["darlingserver","mldr"] and p["state"] not in ["Z","X"] for p in census()):raise RuntimeError("entry contains live owner processes")
+    if PROJECT_CACHE:project_owned_cache()
     validate_prefix_length(RUN_PREFIX or DATA/"prefix")
     replacements=replacement_paths()
     backup_targets(replacements,DATA/'backups')
@@ -566,7 +585,7 @@ def recipient_round():
     if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
     durable_json(DATA/'controller-entry.json',entry)
     def inner_code(action):
-        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.recipient_inner('+repr(action)+')'
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.PROJECT_CACHE='+repr(PROJECT_CACHE)+';r.recipient_inner('+repr(action)+')'
     def start(action):
         checked_reverse(action+'-start',['docker','start',OWNER_ID])
         validate_owner(inspect(),True)

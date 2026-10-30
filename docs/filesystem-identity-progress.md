@@ -1,7 +1,51 @@
 ## Status
-Blocker: Original lsd's getfsstat count returns public -1 on the corrected descriptor producer, before any fill table or packed-FSID consistency result.
-Evidence: .cache/evidence/kernel-filesystem-visible-mounts-20261030-r44/report.md
-Next: Join the signed count result and first failing lower operation on this frozen composition; retain real validation and whole-query refusals.
+Blocker: Original lsd now returns a native filesystem count and fill table, but native CSI selection and packed filesystem-identity consumption remain unmeasured.
+Evidence: .cache/evidence/kernel-enumeration-first-lower-error-20261030-r45/report.md
+Next: Preserve the initial private cache projection and unchanged provider while joining native CSI consumption separately from bootstrap's receiving evidence.
+
+## R45 actual descriptor failure and native namespace staging repair, 2026-10-30
+
+Evidence: `.cache/evidence/kernel-enumeration-first-lower-error-20261030-r45/report.md`.
+Original lsd132/birth9690674/guest83 opens the inherited host-analysis FUSE path
+on fd14 successfully, then its actual descriptor statx returns-13 at adapter
+VM0x6c71. The same count returns signed-13, executes the real bridge errno13
+store and returns public-1. This is an executed join, not R44's census inference:
+that census's open_error wrapper also covers fstat failure. Mount-row1893 and
+the actual pathname are retained alongside the successful open and failed statx.
+
+The narrow correction makes one nonrecursive private cache bind in the owned
+container before starting Darling. Runtime and prefix mounts/sockets are then
+created normally in that view. It never unmounts, remounts or changes the host
+FUSE source, and keeps the pathname-visible domain, descriptor guards, kernel
+identities, signing policy and every lower error refusal. Initial staging is the
+default; PROJECT_CACHE=False retains explicit historical reproduction. Two late
+projection preparations failed shellspawn routing and selected no original lsd; both are recorded, stopped/restored, and their code is removed.
+
+With unchanged snapshot373d7d57 and reused fvm44b/prefix, original lsd140/
+birth9856570/guest87 returns signed/public count46 and public fill46, with99728
+actual packed table bytes. No count lower failure is recorded. Runtime aliases
+at rows40/45 carry the same table pair[12,1833958287]. There is no native CSI,
+packed-getattrlist, VolumeID or registration join; bootstrap's separate47-row
+CSI/VolumeID result cannot fill that native evidence gap. No provider is changed
+or newly frozen;373d7d57 and rollback259dbaa0 remain immutable.
+
+The exact observer qualifies composed count/fill, open/identity/guard refusals,
+RTMIN+1, breakpoint trap, fault and detach with5 tests; final controller21 pass.
+It authenticates02c00d0c sites, retires stages within4 and retains a bounded
+8-record lower tail within the existing128-event/360-second limits. First
+observer0/204.332s and repaired observer0/168.646s actually detach/errornull;
+immediate same-birth readbacks both have TracerPid0. Two actual lsd lifetimes
+and two pre-lsd staging failures are recorded, with no further originals.
+
+Server alias reversal passes and the owner stop destroys the initial projection.
+Controller and a second independent stopped readback pass10 accepted providers,
+prefix marker, added-dependency absence and3 accounts. Docker mount configuration
+matches; the protected host FUSE mount row is unchanged; xsim-native ends stopped.
+Historical timestamp and host-zombie/reaping limits remain. No other-owner,
+R40/auxiliary, Git/index/commit, PORTING/metrics or technical Claude work occurs.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## R44 pathname-visible mount enumeration, 2026-10-30
 

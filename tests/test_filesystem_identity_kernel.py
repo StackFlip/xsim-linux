@@ -243,3 +243,28 @@ class LookupOwnerTests(unittest.TestCase):
                 self.assertLessEqual(config['seconds']+30+10,145)
                 self.assertEqual(config['sites'],[dict(name='transport')])
             self.assertTrue((root/'lookup-owner/selection.json').exists())
+
+class CacheProjectionTests(unittest.TestCase):
+    def entry(self,root,extra='',shared=''):
+        (root/'projection-entry').mkdir()
+        (root/'projection-entry/stdout').write_text('7 1 0:3 / '+str(runner.LARGE)+' rw '+shared+' - btrfs none rw\n'+extra)
+    def test_initial_private_projection_is_nonrecursive(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as tmp:
+            root=Path(tmp);self.entry(root)
+            with patch.object(runner,'DATA',root),patch.object(runner,'checked_reverse') as call:runner.project_owned_cache()
+            self.assertEqual([c.args[1] for c in call.call_args_list],[['cat','/proc/self/mountinfo'],['mount','--bind',str(runner.LARGE),str(runner.LARGE)],['cat','/proc/self/mountinfo']])
+    def test_shared_projection_refused_before_mount(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as tmp:
+            root=Path(tmp);self.entry(root,shared='shared:5')
+            with patch.object(runner,'DATA',root),patch.object(runner,'checked_reverse') as call:
+                with self.assertRaisesRegex(RuntimeError,'private inherited mount'):runner.project_owned_cache()
+                self.assertEqual(call.call_count,1)
+    def test_late_projection_refused_before_mount(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as tmp:
+            root=Path(tmp);self.entry(root,extra='8 7 0:4 / /v rw - overlay none rw\n')
+            with patch.object(runner,'DATA',root),patch.object(runner,'checked_reverse') as call:
+                with self.assertRaisesRegex(RuntimeError,'precede the prefix overlay'):runner.project_owned_cache()
+                self.assertEqual(call.call_count,1)
