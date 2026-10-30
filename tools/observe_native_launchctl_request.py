@@ -310,6 +310,121 @@ INSTALLED_REQUEST_IMAGES = {
 }
 
 
+# Installed disassembly candidates, authenticated against the full images above.
+# These are additional static pins, never executed-site authorization.
+RECEIVE_ABI_SITES = {
+    'sbin/launchd': [
+        (0x100020e99, '488b7818', 'ipc_callback: RDI = conncb.conn at +0x18'),
+        (0x100020ea8, 'e8cdc60000', 'launchd_msg_recv: RDI launch_t, RSI callback, RDX conncb'),
+        (0x100020fd8, '48897df8488975f0', 'ipc_readmsg saves RDI decoded message, RSI conncb'),
+        (0x1000217b8, 'e87333feff', 'SubmitJob array dispatch: RDI selected batch'),
+    ],
+    'usr/lib/system/liblaunch.dylib': [
+        (0x2ddc, '83784000', 'launch_t.which at +0x40 selects fd +0x44 or +0x48'),
+        (0x2a56, '483b4110', 'launch_data array count at +0x10'),
+        (0x2a71, '488b4008', 'launch_data array pointer at +8; entries stride8'),
+        (0x5345, 'ffd0', 'decoded receive callback: RDI root, RSI conncb; return 0x5347'),
+    ],
+}
+
+
+def decode_launch_data(read, address):
+    """Bounded read-only decoder for the pinned x86_64 in-memory layout.
+
+    Caller must hold the process stopped and authenticate the installed ABI.
+    Returned values alone prove neither execution nor connection association.
+    Shared/cyclic nodes, duplicate keys and unsupported value types refuse.
+    """
+    seen = set()
+    budget = 65536
+
+    def exact(pointer, size):
+        nonlocal budget
+        if type(pointer) is not int or pointer <= 0 or not 0 < size <= budget:
+            raise ValueError('launch_data read extent/budget')
+        raw = read(pointer, size)
+        if len(raw) != size:
+            raise ValueError('launch_data short read')
+        budget -= size
+        return raw
+
+    def node(pointer, depth=0):
+        if depth > 16 or len(seen) >= 256 or pointer in seen:
+            raise ValueError('launch_data cycle/alias/depth/node bound')
+        seen.add(pointer)
+        kind, value, count = struct.unpack('<QQQ', exact(pointer, 24))
+        if kind in (1, 2):
+            if count > 128 or (kind == 1 and count % 2):
+                raise ValueError('launch_data array/dictionary extent')
+            pointers = struct.unpack('<'+'Q'*count, exact(value, count*8)) if count else ()
+            children = [node(p, depth+1) for p in pointers]
+            if kind == 2:
+                return children
+            result = {}
+            for key, item in zip(children[::2], children[1::2]):
+                if not isinstance(key, str) or not key or key in result:
+                    raise ValueError('launch_data duplicate/invalid dictionary key')
+                result[key] = item
+            return result
+        if kind == 7:
+            if count > 4096:
+                raise ValueError('launch_data string extent')
+            raw = exact(value, count+1)
+            if raw[-1:] != b'\0' or b'\0' in raw[:-1]:
+                raise ValueError('launch_data string termination')
+            return raw[:-1].decode('utf-8', errors='strict')
+        if kind == 6:
+            if value not in (0, 1):
+                raise ValueError('launch_data bool value')
+            return bool(value)
+        if kind == 4:
+            return struct.unpack('<q', struct.pack('<Q', value))[0]
+        raise ValueError('unsupported launch_data type '+str(kind))
+
+    return node(address)
+
+
+def select_submit_item(message, batch_index, item, plist_bytes):
+    """Exact decoded material comparison; deliberately emits no readiness/ack.
+
+    This may only be used after an independently executed connection/message join.
+    It cannot establish that join from plist bytes or Label equality.
+    """
+    import plistlib
+    def same(left, right):
+        if type(left) is not type(right):
+            return False
+        if isinstance(left, dict):
+            return (all(type(k) is str for k in left) and
+                    all(type(k) is str for k in right) and left.keys() == right.keys() and
+                    all(same(left[k], right[k]) for k in left))
+        if isinstance(left, list):
+            return len(left) == len(right) and all(same(a, b) for a, b in zip(left, right))
+        return left == right
+
+    batch = message.get('SubmitJob') if isinstance(message, dict) else None
+    if not isinstance(batch, list) or not batch or len(batch) > 64:
+        raise ValueError('SubmitJob batch extent/type')
+    if type(batch_index) is not int or not 0 <= batch_index < len(batch):
+        raise ValueError('SubmitJob selected index')
+    if not same(batch[batch_index], item) or sum(same(v, item) for v in batch) != 1:
+        raise ValueError('SubmitJob item mismatch/ambiguous batch')
+    if not isinstance(plist_bytes, bytes) or not 0 < len(plist_bytes) <= 65536:
+        raise ValueError('SubmitJob plist extent')
+    expected = plistlib.loads(plist_bytes)
+    if not same(expected, item) or not isinstance(item, dict):
+        raise ValueError('SubmitJob exact plist mismatch')
+    label, argv = item.get('Label'), item.get('ProgramArguments')
+    if not isinstance(label, str) or not label or not isinstance(argv, list) or not argv:
+        raise ValueError('SubmitJob Label/argv absent')
+    if any(not isinstance(v, str) or not v or '\0' in v for v in [label, *argv]):
+        raise ValueError('SubmitJob Label/argv malformed')
+    return dict(batch_index=batch_index, label=label, argv=argv,
+                plist_sha256=hashlib.sha256(plist_bytes).hexdigest(),
+                plist_hex=plist_bytes.hex(), association_proved=False,
+                production_ready=False, acknowledged=False)
+
+
 def authenticate_static_request_image(raw, digest, symbols, sites):
     """Check a full backing and exact unslid bytes; never infer execution/slide."""
     from xsim.macho import MachO
@@ -321,6 +436,8 @@ def authenticate_static_request_image(raw, digest, symbols, sites):
             raise ValueError('request symbol site mismatch: '+name)
     checked = []
     for address, encoded, abi in sites:
+        if not address or not isinstance(abi, str) or not abi.strip():
+            raise ValueError('nonempty request site/ABI pins required')
         expected = bytes.fromhex(encoded)
         if not 0 < len(expected) <= 64:
             raise ValueError('request site extent')
@@ -350,7 +467,7 @@ def semantic_request_preflight(root=Path('/usr/libexec/darling')):
             if not stat.S_ISREG(before.st_mode) or before.st_size > 16*1024*1024:
                 raise ValueError('request backing extent/type')
             raw = stream.read(16*1024*1024+1)
-            checked = authenticate_static_request_image(raw, digest, symbols, sites)
+            checked = authenticate_static_request_image(raw, digest, symbols, [*sites, *RECEIVE_ABI_SITES.get(relative, [])])
             after = os.fstat(stream.fileno())
         fields = ('st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns')
         if any(getattr(before,n) != getattr(after,n) for n in fields):
@@ -362,7 +479,7 @@ def semantic_request_preflight(root=Path('/usr/libexec/darling')):
         acknowledged=False, ptrace_attached=False, original_loads=0,
         unsupported_field='client.send.connection_message_sequence -> daemon.import.batch_item',
         interface='liblaunch _launchd_msg_send sendmsg@0x4055 -> host launchd _job_import_bulk@0x100004b30',
-        minimal_dependency='Executed-site observer and bounded launch_data/msghdr decoder associating the actual client socket/message with daemon ipc_callback and the selected import item; then allocation/retirement and fork-to-Linux lifetime tracking. Static bytes alone cannot provide this edge.')
+        minimal_dependency='Executed-site observer and bounded launch_data/msghdr decoder associating the actual client socket/message with daemon ipc_callback and the selected import item; at pinned daemon ipc_callback call0x100020ea8 (conncb+0x18), decoded callback liblaunch0x5345 (RDI root/RSI conncb), SubmitJob call0x1000217b8 and selected item0x100004ba9. The bounded in-memory decoder exists but no qualified no-text-patch executed-site/connection-framing producer supplies its inputs. Static bytes alone cannot provide this edge.')
 
 
 if __name__=='__main__':

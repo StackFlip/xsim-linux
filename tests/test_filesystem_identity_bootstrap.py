@@ -10,6 +10,122 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 
+def stopped_gdb_fixture(initial_path):
+    """Synthetic-only adapter: the production stop/auth gate reads real host maps."""
+    import gdb
+    from tools import observe_filesystem_identity_bootstrap as b
+    initial=json.loads(Path(initial_path).read_text());fixture=initial['fixture']
+    b.SELECTED_REQUIRED=fixture['pins']
+    b.configure_selected_child=lambda pid,directory,identity: fixture['config']
+    if fixture['case'] in ('blocked','cancelled'):
+        def blocked(*args,**kwargs):
+            Path(initial['directory'],'blocked').touch()
+            with open(fixture['fifo'],'rb') as stream:stream.read(1)
+        b.selected_required_identity=blocked
+    if fixture['case']=='observer-fault':
+        def fault(*args,**kwargs):
+            import signal
+            os.kill(os.getpid(),signal.SIGSEGV)
+        b.selected_required_identity=fault
+    b.stopped_authentication_config(initial)
+    if fixture['case']=='published-blocked':
+        gdb.execute('set breakpoint always-inserted on')
+        gdb.Breakpoint('*%d'%fixture['config']['sites'][0]['address'])
+        Path(initial['directory'],'blocked').touch()
+        with open(fixture['fifo'],'rb') as stream:stream.read(1)
+    gdb.execute('detach')
+
+
+class StoppedAuthenticationTests(unittest.TestCase):
+    def test_real_single_ptracer_all_threads_authentication_and_blocked_cleanup(self):
+        from tools import observe_filesystem_identity_bootstrap as b
+        base=Path(os.environ.get('XSIM_FIXTURE_CACHE','/mnt/DATA/xsim-linux-cache'))
+        out=Path(tempfile.mkdtemp(prefix='early-stopped-auth-',dir=base))
+        print('early stopped authentication evidence:',out,flush=True)
+        source=out/'fixture.c';binary=out/'fixture'
+        source.write_text(r'''
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <pthread.h>
+#include <signal.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <fcntl.h>
+void *mutate(void*x){for(;;){void*p=mmap(0,4096,PROT_READ,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);munmap(p,4096);usleep(50);}}
+int main(int n,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);pthread_t t;pthread_create(&t,0,mutate,0);
+void*p[3];for(int i=0;i<3;i++)p[i]=mmap(0,4096,PROT_READ|PROT_EXEC,MAP_PRIVATE,open(v[i+1],O_RDONLY),0);
+printf("%lx %lx %lx\n",(long)p[0],(long)p[1],(long)p[2]);fflush(stdout);getchar();return 0;}
+''')
+        subprocess.run(['cc','-pthread','-O0',str(source),'-o',str(binary)],capture_output=True,check=True)
+        for case in ('unchanged','hash-mismatch','child-birth','namespace','parent-birth','blocked','cancelled','observer-fault','published-blocked'):
+            with self.subTest(case=case):
+                folder=out/case;folder.mkdir();files=[folder/('image'+str(i)) for i in range(3)]
+                for i,f in enumerate(files):f.write_bytes(bytes([65+i])*8192)
+                subprocess.run(['python3',str(ROOT/'tools/disk_floor.py')],check=True,capture_output=True)
+                child=subprocess.Popen([str(binary),*map(str,files)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+                try:
+                    addresses=[int(a,16) for a in child.stdout.readline().split()]
+                    parent=b.selected_process(Path('/proc',str(os.getpid())),time.monotonic()+1)
+                    joined=dict(guest=child.pid,request=dict(thread=[os.getpid()],process_birth=parent['birth'],namespace=parent['namespace']))
+                    cheap=b.selected_candidate(Path('/proc',str(child.pid)),joined,time.monotonic()+1)
+                    if case=='child-birth':cheap['child']['birth']='wrong'
+                    if case=='namespace':cheap['child']['namespace']='pid:[wrong]'
+                    if case=='parent-birth':cheap['parent']['birth']='wrong'
+                    pins={'/'+f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
+                    if case=='hash-mismatch':pins['/image0']='0'*64
+                    sites=[dict(name='hook'+str(i),address=addresses[i%3]+64+i*16) for i in range(7)]
+                    config=dict(starttime=cheap['child']['birth'],sites=sites[:3],wire_sites=sites[3:])
+                    fifo=folder/'fifo';os.mkfifo(fifo)
+                    deadline=time.monotonic()+8;auth_deadline=min(deadline,time.monotonic()+5)
+                    initial=dict(directory=str(folder),cheap=cheap,deadline=deadline,authentication_deadline=auth_deadline,
+                                 fixture=dict(case=case,pins=pins,config=config,fifo=str(fifo)))
+                    path=folder/'initial.json';path.write_text(json.dumps(initial))
+                    command=['gdb','-q','-nx','-batch','-p',str(child.pid),'-ex',
+                             'python import sys; sys.path[:0]='+repr([str(ROOT),str(ROOT/'tests')])+'; from test_filesystem_identity_bootstrap import stopped_gdb_fixture; stopped_gdb_fixture('+repr(str(path))+')']
+                    if case in ('child-birth','namespace','parent-birth'):
+                        with self.assertRaisesRegex(ValueError,'lifetime changed'):
+                            b.supervise_stopped_authentication(command,cheap,folder,deadline,auth_deadline)
+                        self.assertFalse((folder/'selection.json').exists());continue
+                    if case=='published-blocked':
+                        with self.assertRaisesRegex(RuntimeError,'hook retirement unverified'):
+                            b.supervise_stopped_authentication(command,cheap,folder,deadline,auth_deadline)
+                        receipt=json.loads((folder/'stopped-supervisor.json').read_text())
+                        self.assertFalse(receipt['hooks_cleanup_verified'])
+                        with Path('/proc',str(child.pid),'mem').open('rb',buffering=0) as memory:
+                            memory.seek(sites[0]['address']);remaining=memory.read(1)
+                        (folder/'unretired-hook.json').write_text(json.dumps(dict(address=sites[0]['address'],actual=remaining.hex(),expected='41')))
+                        self.assertEqual(remaining,b'\xcc')
+                        continue
+                    if case=='cancelled':
+                        import threading,signal
+                        def cancel():
+                            until=time.monotonic()+4
+                            while not (folder/'blocked').exists() and time.monotonic()<until:time.sleep(.01)
+                            if (folder/'blocked').exists():os.kill(os.getpid(),signal.SIGTERM)
+                        canceller=threading.Thread(target=cancel);canceller.start()
+                        try:
+                            with self.assertRaisesRegex(InterruptedError,'cancelled'):
+                                b.supervise_stopped_authentication(command,cheap,folder,deadline,auth_deadline)
+                        finally:canceller.join()
+                        receipt=json.loads((folder/'stopped-supervisor.json').read_text())
+                    else:receipt=b.supervise_stopped_authentication(command,cheap,folder,deadline,auth_deadline)
+                    self.assertTrue(receipt['reaped']);self.assertGreaterEqual(len(receipt['detached']['tasks']),2)
+                    self.assertTrue(all(t['tracer']==0 and t['state'] not in ('t','T') for t in receipt['detached']['tasks']))
+                    if case=='unchanged':
+                        self.assertTrue((folder/'authentication-ready.json').exists(),(folder/'stderr').read_text())
+                        selection=json.loads((folder/'selection.json').read_text())
+                        self.assertEqual(len(selection['identity']['required_identity']['sites']),7)
+                        phases=[json.loads(l) for l in (folder/'phases.jsonl').read_text().splitlines()]
+                        self.assertEqual(phases[0]['phase'],'all-threads-stopped')
+                        self.assertTrue(all(t['state']=='t' for r in phases if r['phase']=='all-threads-stopped' for t in r['census']['tasks']))
+                    else:
+                        self.assertFalse((folder/'selection.json').exists())
+                        self.assertFalse((folder/'authentication-ready.json').exists())
+                    if case=='blocked':
+                        self.assertTrue((folder/'blocked').exists());self.assertEqual(receipt['reason'],'stopped authentication deadline')
+                finally:
+                    child.kill();child.wait();child.stdin.close();child.stdout.close()
+
 class BoundedSelectionTests(unittest.TestCase):
     def test_changed_maps_retains_the_rejecting_read_and_still_refuses(self):
         from unittest.mock import patch

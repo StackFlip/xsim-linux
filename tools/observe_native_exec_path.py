@@ -167,6 +167,35 @@ def _ptrace(request,pid,address=0,data=0):
     return result
 
 
+def decode_syscall_info(raw,size):
+    """Linux x86_64 ptrace_syscall_info; validate returned union extent first."""
+    if not 24<=size<=len(raw):raise RuntimeError('short or unsupported syscall info extent')
+    op=raw[0];required={1:80,2:33}.get(op)
+    if required is None:raise RuntimeError('syscall info unavailable op%d'%op)
+    if size<required:raise RuntimeError('short syscall info extent for op%d'%op)
+    arch=struct.unpack_from('<I',raw,4)[0]
+    if arch!=0xc000003e:raise RuntimeError('non-x86_64 syscall')
+    ip,sp=struct.unpack_from('<QQ',raw,8)
+    row=dict(op=op,arch=arch,ip=ip,sp=sp,returned_size=size,buffer_size=len(raw),raw_hex=bytes(raw[:size]).hex())
+    if op==1:
+        number,*args=struct.unpack_from('<7Q',raw,24);row.update(number=number,args=args)
+    else:
+        if raw[32] not in (0,1):raise RuntimeError('invalid syscall error flag')
+        row.update(result=struct.unpack_from('<q',raw,24)[0],is_error=raw[32])
+    return row
+
+
+def bounded_pathname(read,address,limit=4096):
+    """A short read is a complete path only if its NUL was actually observed."""
+    if address<=0 or not 0<limit<=4096:raise RuntimeError('invalid pathname pointer or bound')
+    raw=read(address,limit)
+    if len(raw)>limit:raise RuntimeError('pathname read exceeds bound')
+    end=raw.find(b'\0')
+    if end<0:raise RuntimeError('unterminated or short pathname read')
+    return dict(pointer=address,path_hex=raw[:end].hex(),raw_hex=raw[:end+1].hex(),
+                nul_observed=True,read_bytes=len(raw),limit=limit)
+
+
 def component_visibility(pid,path):
     """Resolve bounded components from a held process root using observer creds.
 
@@ -289,23 +318,23 @@ class SelectedOpenStop:
     def syscall(self,tid):
         value=ctypes.create_string_buffer(128)
         size=_ptrace(0x420e,tid,128,ctypes.addressof(value))
-        op=value.raw[0];arch=struct.unpack_from('I',value.raw,4)[0]
-        if arch!=0xc000003e:raise RuntimeError('non-x86_64 syscall')
-        ip=struct.unpack_from('Q',value.raw,8)[0]
+        info=decode_syscall_info(value.raw,size);op=info['op'];ip=info['ip']
         if op==1:
-            number,*args=struct.unpack_from('7Q',value.raw,24)
+            number=info['number'];args=info['args']
             if number not in (2,257):return
             address=args[0] if number==2 else args[1]
             with open('/proc/%d/mem'%tid,'rb',buffering=0) as mem:
-                path=os.pread(mem.fileno(),4096,address).split(b'\0',1)[0]
+                pathname=bounded_pathname(lambda pointer,count:os.pread(mem.fileno(),count,pointer),address)
+            path=bytes.fromhex(pathname['path_hex'])
             if path!=self.path:return
             if tid in self.calls:raise RuntimeError('selected entry order violation')
-            self.calls[tid]=dict(number=number,path_hex=path.hex(),dirfd=None if number==2 else ctypes.c_int(args[0]).value,
+            self.calls[tid]=dict(number=number,args=args,path_pointer=address,pathname=pathname,syscall_info=info,
+                path_hex=path.hex(),dirfd=None if number==2 else ctypes.c_int(args[0]).value,
                 flags=args[1] if number==2 else args[2],entry=stopped_context(tid,path,ip))
             self.emit('selected-entry',tid=tid,**self.calls[tid])
         elif op==2 and tid in self.calls:
-            call=self.calls.pop(tid);result=struct.unpack_from('q',value.raw,24)[0]
-            self.emit('selected-return',tid=tid,call=call,result=result,errno=-result if -4095<=result<0 else 0,
+            call=self.calls.pop(tid);result=info['result']
+            self.emit('selected-return',tid=tid,call=call,result=result,syscall_info=info,errno=-result if -4095<=result<0 else 0,
                 context=stopped_context(tid,self.path,ip));self.stop=True
         elif op not in (1,2):raise RuntimeError('syscall info unavailable size%d op%d'%(size,op))
 

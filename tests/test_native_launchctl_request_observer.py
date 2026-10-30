@@ -226,3 +226,85 @@ class StaticRequestPreflightTests(unittest.TestCase):
                 self.assertFalse(row[field])
             self.assertEqual(row['original_loads'],0)
             self.assertIn('connection_message_sequence',row['unsupported_field'])
+
+class SemanticMaterialDecoderTests(unittest.TestCase):
+    """Actual process memory, not a mocked reader or production association."""
+    def material(self, value):
+        import ctypes
+        storage=[]
+        def keep(raw):
+            b=ctypes.create_string_buffer(raw);storage.append(b)
+            return ctypes.addressof(b)
+        def node(v):
+            if isinstance(v, str):
+                raw=v.encode();kind,payload,count=7,keep(raw+b'\0'),len(raw)
+            elif isinstance(v, bool):kind,payload,count=6,int(v),0
+            elif isinstance(v, int):kind,payload,count=4,v & ((1<<64)-1),0
+            else:
+                children=[x for pair in v.items() for x in pair] if isinstance(v,dict) else v
+                pointers=[node(x) for x in children]
+                kind,payload,count=1 if isinstance(v,dict) else 2,keep(struct.pack('<'+'Q'*len(pointers),*pointers)),len(pointers)
+            return keep(struct.pack('<QQQ',kind,payload,count))
+        address=node(value)
+        return storage,address
+
+    def test_actual_memory_multibatch_and_exact_plist(self):
+        import plistlib
+        item={'Label':'org.xsim.edge.authored','ProgramArguments':['/bin/true','λ'],'RunAtLoad':False}
+        other={'Label':'other','ProgramArguments':['/bin/true']}
+        storage,pointer=self.material({'SubmitJob':[other,item]})
+        decoded=r.decode_launch_data(lambda a,n:r.memory(os.getpid(),a,n),pointer)
+        receipt=r.select_submit_item(decoded,1,item,plistlib.dumps(item))
+        self.assertEqual(decoded,{'SubmitJob':[other,item]})
+        self.assertEqual(receipt['batch_index'],1)
+        self.assertFalse(receipt['association_proved'])
+        self.assertFalse(receipt['production_ready'])
+        self.assertFalse(receipt['acknowledged'])
+        for message,index,selected,raw in [
+            (decoded,0,item,plistlib.dumps(item)),
+            ({'SubmitJob':[item,item]},1,item,plistlib.dumps(item)),
+            (decoded,2,item,plistlib.dumps(item)),
+            (decoded,True,item,plistlib.dumps(item)),
+            (decoded,1,item,plistlib.dumps(other)),
+            (decoded,1,item,b''),
+            ({},0,item,plistlib.dumps(item)),
+        ]:
+            with self.subTest(index=index,message=message),self.assertRaises(ValueError):
+                r.select_submit_item(message,index,selected,raw)
+
+    def test_real_memory_cycles_alias_bounds_and_short_reads(self):
+        import ctypes
+        for kind,value,count in [(1,0,3),(2,0,129),(7,0,4097),(6,2,0),(3,0,0)]:
+            storage=ctypes.create_string_buffer(struct.pack('<QQQ',kind,value,count))
+            with self.subTest(kind=kind),self.assertRaises(ValueError):
+                r.decode_launch_data(lambda a,n:r.memory(os.getpid(),a,n),ctypes.addressof(storage))
+        storage=ctypes.create_string_buffer(32)
+        a=ctypes.addressof(storage)
+        ctypes.memmove(a,struct.pack('<QQQQ',2,a+24,1,a),32)
+        with self.assertRaisesRegex(ValueError,'cycle'):
+            r.decode_launch_data(lambda a,n:r.memory(os.getpid(),a,n),a)
+        with self.assertRaisesRegex(ValueError,'short read'):
+            r.decode_launch_data(lambda a,n:bytes(n-1),a)
+        for pointer in (0,-1,True):
+            with self.assertRaises(ValueError):r.decode_launch_data(lambda a,n:bytes(n),pointer)
+
+    def test_duplicate_keys_and_string_termination(self):
+        import ctypes
+        storage,pointer=self.material(['same',1,'same',2])
+        ctypes.memmove(pointer,struct.pack('<Q',1),8)
+        with self.assertRaisesRegex(ValueError,'duplicate'):
+            r.decode_launch_data(lambda a,n:r.memory(os.getpid(),a,n),pointer)
+        storage,pointer=self.material('abc')
+        raw=r.memory(os.getpid(),pointer,24);_,payload,count=struct.unpack('<QQQ',raw)
+        ctypes.memmove(payload+count,b'x',1)
+        with self.assertRaisesRegex(ValueError,'termination'):
+            r.decode_launch_data(lambda a,n:r.memory(os.getpid(),a,n),pointer)
+
+    def test_bool_integer_plist_mismatch_refuses(self):
+        import plistlib
+        item={'Label':'typed','ProgramArguments':['/bin/true'],'RunAtLoad':False}
+        altered={**item,'RunAtLoad':0}
+        with self.assertRaisesRegex(ValueError,'exact plist mismatch'):
+            r.select_submit_item({'SubmitJob':[item]},0,item,plistlib.dumps(altered))
+        with self.assertRaisesRegex(ValueError,'item mismatch'):
+            r.select_submit_item({'SubmitJob':[altered]},0,item,plistlib.dumps(item))

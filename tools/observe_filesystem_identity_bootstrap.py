@@ -172,7 +172,9 @@ def run():
     sys.path.insert(0,'/workspace')
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from tools.observer_mapped_image import checked_image_site
-    c=bootstrap_config();out=Path(c['directory'])
+    c=bootstrap_config()
+    if c.get('stopped_authentication'):c=stopped_authentication_config(c)
+    out=Path(c['directory'])
     inf=gdb.selected_inferior();events=out/'events.jsonl'
     sources={str(Path(__file__).resolve()):hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     for name in ['observe_filesystem_identity_demand.py','observer_mapped_image.py']:
@@ -1060,8 +1062,8 @@ def selected_backing(stream, row, pid, deadline, reconciliation=None):
     return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns)
 
 
-def authenticate_selected(proc, joined, deadline, phase):
-    identity=selected_candidate(proc,joined,deadline);phase('cheap-identity',identity=identity)
+def authenticate_selected(proc, joined, deadline, phase, tracer=0, stopped=None):
+    identity=selected_candidate(proc,joined,deadline,tracer);phase('cheap-identity',identity=identity)
     def revalidate(stage):
         diagnostic_available=False
         def retain(diagnostic):
@@ -1069,7 +1071,9 @@ def authenticate_selected(proc, joined, deadline, phase):
             if diagnostic.get('identity_error') or diagnostic['selected_sha256']!=diagnostic['stopped_sha256']:
                 phase('revalidation-diagnostic',stage=stage,diagnostic=diagnostic)
                 diagnostic_available=True
-        try:revalidate_selected(identity,deadline=deadline,on_identity=retain)
+        try:
+            if stopped is not None:stopped()
+            revalidate_selected(identity,tracer=tracer,deadline=deadline,on_identity=retain)
         except (OSError,ValueError,KeyError,StopIteration) as error:
             phase('revalidation-refused',stage=stage,predicate=str(error),diagnostic_available=diagnostic_available)
             raise
@@ -1154,6 +1158,14 @@ def selection_worker(out, target, deadline):
                     if count>32:raise ValueError('selected authentication attempt cap')
                     phase('candidate-start',pid=int(proc.name),origin='current-proc')
                     try:
+                        if os.environ.get('XSIM_STOPPED_AUTH')=='1':
+                            cheap=selected_candidate(proc,joined,deadline)
+                            phase('pre-attach-maps',maps=selection_read(proc/'maps',1024*1024,deadline).decode(),
+                                  scope='live unverified buffer; observation permission only')
+                            if selected_candidate(proc,joined,deadline)!=cheap:raise ValueError('selected cheap lifetime changed')
+                            # Observation permission only; no image/configuration claim.
+                            (target/'worker-result.json').write_text(json.dumps(dict(selection=None,cheap=cheap))+'\n')
+                            phase('observation-permitted',identity=cheap);return
                         selection,config=authenticate_selected(proc,joined,deadline,phase)
                         selection_remaining(deadline)
                         (target/'worker-result.json').write_text(json.dumps(dict(selection=selection,config=config))+'\n')
@@ -1186,11 +1198,124 @@ def bounded_selection(out, target, deadline, worker=selection_worker):
     return json.loads(result.read_text()) if accepted else dict(selection=None)
 
 
+def selected_thread_census(identity, tracer, deadline, stopped=False):
+    """Read every current task twice; no missing/running/foreign traced task passes."""
+    proc=Path('/proc',str(identity['child']['pid']))
+    current=selected_candidate(proc,identity['joined'],deadline,tracer)
+    if current!={k:identity[k] for k in ('child','parent','joined')}:
+        raise ValueError('selected lifetime changed')
+    tasks=sorted((proc/'task').iterdir(),key=lambda p:int(p.name))
+    if not tasks or len(tasks)>4096:raise ValueError('selected task census cap or empty')
+    records=[]
+    for task in tasks:
+        raw=selection_read(task/'stat',8192,deadline).decode()
+        fields=raw[raw.rindex(')')+2:].split()
+        status=selection_read(task/'status',65536,deadline).decode()
+        values={l.split(':')[0]:l.split(':',1)[1].strip() for l in status.splitlines() if ':' in l}
+        record=dict(tid=int(task.name),birth=fields[19],state=fields[0],tracer=int(values['TracerPid']))
+        records.append(record)
+        if record['tracer']!=tracer:raise ValueError('selected task tracer mismatch')
+        if fields[0] in ('Z','X','x'):raise ValueError('selected task dead')
+        if stopped and fields[0]!='t':raise ValueError('selected task not ptrace stopped')
+        if tracer==0 and fields[0] in ('t','T'):raise ValueError('selected task not resumed')
+    if [p.name for p in tasks]!=[p.name for p in sorted((proc/'task').iterdir(),key=lambda p:int(p.name))]:
+        raise ValueError('selected task census changed')
+    if selected_candidate(proc,identity['joined'],deadline,tracer)!=current:
+        raise ValueError('selected lifetime changed during task census')
+    return dict(identity=current,tasks=records)
+
+
+def stopped_authentication_config(initial):
+    """Executed by the sole GDB before run() installs any hooks."""
+    import gdb
+    from tools.observe_filesystem_identity_receiver import publish_json_once
+    target=Path(initial['directory']);identity=initial['cheap']
+    deadline=initial['authentication_deadline'];proc=Path('/proc',str(identity['child']['pid']))
+    def phase(kind,**fields):
+        now=time.monotonic()
+        with (target/'phases.jsonl').open('a') as stream:
+            stream.write(json.dumps(dict(phase=kind,monotonic=now,remaining=deadline-now,**fields))+'\n');stream.flush()
+    phase.directory=target
+    def held():
+        if gdb.selected_inferior().pid!=int(proc.name):raise ValueError('selected inferior mismatch')
+        census=selected_thread_census(identity,os.getpid(),deadline,stopped=True)
+        threads=gdb.selected_inferior().threads()
+        if {t.ptid[1] for t in threads}!={t['tid'] for t in census['tasks']} or not all(t.is_stopped() for t in threads):
+            raise ValueError('GDB selected thread census mismatch')
+        phase('all-threads-stopped',census=census)
+    held()
+    selection,config=authenticate_selected(proc,identity['joined'],deadline,phase,tracer=os.getpid(),stopped=held)
+    held()
+    # Same GDB proceeds directly to run(); no detach/reattach gap.
+    publish_json_once(target/'selection.json',selection)
+    config.update(seconds=selection_remaining(initial['deadline']),
+                  selected_join=child_join_reference(selection,target/'selection.json'))
+    if initial.get('selected_backend'):config['selected_backend']=initial['selected_backend']
+    publish_json_once(target/'config.json',config)
+    publish_json_once(target/'authentication-ready.json',dict(tracer=os.getpid(),deadline=deadline))
+    return config
+
+
+def supervise_stopped_authentication(command, identity, target, deadline, authentication_deadline):
+    """The direct parent reaps the sole ptracer even if Python is blocked in read()."""
+    import signal
+    target=Path(target);process=None;reason=None;started=time.monotonic();forced_after_publication=False
+    def cancel(signum,frame):raise InterruptedError('stopped supervisor cancelled by signal '+str(signum))
+    handlers={s:signal.signal(s,cancel) for s in (signal.SIGTERM,signal.SIGINT)}
+    try:
+        selected_thread_census(identity,0,deadline)
+        with (target/'stdout').open('wb') as stdout,(target/'stderr').open('wb') as stderr:
+            process=subprocess.Popen(command,stdout=stdout,stderr=stderr)
+            while process.poll() is None:
+                bound=deadline if (target/'authentication-ready.json').exists() else min(deadline,authentication_deadline)
+                if time.monotonic()>=bound:
+                    reason='stopped authentication deadline' if bound==authentication_deadline else 'inherited deadline'
+                    break
+                time.sleep(min(.01,max(0,bound-time.monotonic())))
+    except BaseException as error:
+        reason=repr(error)
+        raise
+    finally:
+        # Cleanup cannot itself be cancelled halfway through detach/reap.
+        for s in handlers:signal.signal(s,signal.SIG_IGN)
+        if process is not None:
+            if process.poll() is None:
+                forced_after_publication=(target/'authentication-ready.json').exists()
+                process.kill()
+            process.wait(timeout=1)
+            receipt=dict(command=command,exit_code=process.returncode,pid=process.pid,reaped=True,
+                         reason=reason,elapsed=time.monotonic()-started,deadline=deadline,
+                         authentication_deadline=authentication_deadline)
+            receipt['hooks_cleanup_verified']=not forced_after_publication
+            # Barrier failure propagates: caller must not restore/handoff on failure.
+            try:receipt['detached']=selected_thread_census(identity,0,time.monotonic()+1)
+            except BaseException as error:
+                receipt['cleanup_error']=repr(error)
+                (target/'stopped-supervisor.json').write_text(json.dumps(receipt,indent=2)+'\n')
+                for s,handler in handlers.items():signal.signal(s,handler)
+                raise
+            (target/'stopped-supervisor.json').write_text(json.dumps(receipt,indent=2)+'\n')
+        for s,handler in handlers.items():signal.signal(s,handler)
+        if forced_after_publication:
+            raise RuntimeError('forced ptracer exit after authentication: hook retirement unverified; no handoff')
+    return receipt
+
+
 def observe_returned_child(directory):
     """One inherited deadline includes polling, reads, authentication and configuration."""
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     out=Path(directory);target=out/'returned-child';target.mkdir()
     started=time.monotonic();result=bounded_selection(out,target,started+130)
+    if 'cheap' in result:
+        from tools.observe_filesystem_identity_receiver import publish_json_once
+        deadline=started+130;authentication_deadline=min(deadline,time.monotonic()+5)
+        initial=dict(directory=str(target),cheap=result['cheap'],stopped_authentication=True,
+                     deadline=deadline,authentication_deadline=authentication_deadline)
+        if (out.parent/'selected-backend.json').exists():initial['selected_backend']=str(out.parent/'receiver')
+        publish_json_once(target/'stopped-initial.json',initial)
+        supervise_stopped_authentication(bootstrap_command(target/'stopped-initial.json',result['cheap']['child']['pid']),
+            result['cheap'],target,deadline,authentication_deadline)
+        return
     selection=result['selection']
     (target/'selection.json').write_text(json.dumps(selection,indent=2)+'\n')
     if selection is None:return

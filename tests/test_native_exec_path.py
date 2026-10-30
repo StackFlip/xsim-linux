@@ -133,6 +133,38 @@ ctypes.string_at(0)
                 if hasattr(controller,'EXEC_TRACE'):controller.EXEC_TRACE.finish()
                 child.kill();child.wait();child.stdout.close()
 
+class SyscallArgumentControls(unittest.TestCase):
+    def test_syscall_info_extents_before_decoding(self):
+        import struct
+        from tools.observe_native_exec_path import decode_syscall_info
+        raw=bytearray(128);struct.pack_into('<B3xIQQ',raw,0,1,0xc000003e,0x1234,0x5678)
+        struct.pack_into('<7Q',raw,24,257,0xffffffffffffff9c,0x1000,0,0,0,0)
+        info=decode_syscall_info(raw,80)
+        self.assertEqual(info['args'],[0xffffffffffffff9c,0x1000,0,0,0,0])
+        self.assertEqual(info['number'],257);self.assertEqual(len(bytes.fromhex(info['raw_hex'])),80)
+        for size in (0,23,24,79,129):
+            with self.subTest(size=size),self.assertRaisesRegex(RuntimeError,'extent'):decode_syscall_info(raw,size)
+        with self.assertRaisesRegex(RuntimeError,'extent'):decode_syscall_info(raw[:79],80)
+        raw[0]=2;struct.pack_into('<q',raw,24,-2);raw[32]=1
+        with self.assertRaisesRegex(RuntimeError,'extent'):decode_syscall_info(raw,32)
+        self.assertEqual(decode_syscall_info(raw,33)['result'],-2)
+        self.assertEqual(decode_syscall_info(raw,33)['is_error'],1)
+
+    def test_pathname_requires_actual_bounded_nul(self):
+        from tools.observe_native_exec_path import bounded_pathname
+        expected=b'/selected/path'
+        storage=ctypes.create_string_buffer(expected+b'\0')
+        with Path('/proc/self/mem').open('rb',buffering=0) as stream:
+            row=bounded_pathname(lambda address,size:os.pread(stream.fileno(),size,address),ctypes.addressof(storage),64)
+        self.assertEqual(bytes.fromhex(row['path_hex']),expected)
+        self.assertEqual(bytes.fromhex(row['raw_hex']),expected+b'\0')
+        self.assertEqual(row['pointer'],ctypes.addressof(storage))
+        for raw in (b'',expected,b'x'*64):
+            with self.subTest(raw=raw),self.assertRaisesRegex(RuntimeError,'unterminated|short'):
+                bounded_pathname(lambda address,size:raw,1,64)
+        with self.assertRaisesRegex(RuntimeError,'pointer'):bounded_pathname(lambda a,n:b'\0',0,64)
+
+
 class DirectStopControls(unittest.TestCase):
     def test_selected_missing_open_signals_fork_exec_fault_order_and_live_detach(self):
         from tools.observe_native_exec_path import DirectTrace
@@ -167,6 +199,12 @@ ctypes.string_at(0)
                 self.assertIn('exec',kinds);self.assertIn('descendant',kinds)
                 self.assertEqual([e['signal'] for e in events if e['kind']=='signal' and e['signal']!=signal.SIGCHLD],[signal.SIGRTMIN+1,signal.SIGTRAP])
                 event=next(e for e in events if e['kind']=='selected-return')
+                entry=next(e for e in events if e['kind']=='selected-entry')
+                self.assertEqual(len(entry['args']),6)
+                self.assertEqual(entry['path_pointer'],entry['args'][0 if entry['number']==2 else 1])
+                self.assertEqual(bytes.fromhex(entry['pathname']['raw_hex']),selected+b'\0')
+                self.assertGreaterEqual(entry['syscall_info']['returned_size'],80)
+                self.assertGreaterEqual(event['syscall_info']['returned_size'],33)
                 self.assertEqual(event['errno'],2)
                 self.assertEqual(event['context']['identity'],target)
                 self.assertEqual(event['context']['components'][-1]['errno'],2)

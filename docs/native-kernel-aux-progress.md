@@ -1,8 +1,59 @@
 ## Status
 Blocker: Original lsd's directory enumeration returns null after its installed attribute adapter rejects packed invalid attributes with raw -45, errno45 and public -1; the error-object construction remains unmeasured.
 Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json
-Next: Supply authenticated SubmitJob batch-item acceptance through the host daemon's job object and fork PID before binding the production pre-open child.
+Next: Qualify a no-text-patch executed-site producer joining the installed client's connection and message sequence to the receiving daemon's selected SubmitJob item before the separately held job/fork work.
 
+
+
+## R37 receiving ABI pins and bounded material decoder; execution incomplete, 2026-10-30
+
+Evidence: `.cache/evidence/native-executed-request-import-20261030-r37/report.json`.
+The requested executed client-send to daemon-import edge remains unmeasured.
+No semantic tracer, controlled authored load, original load, release or production
+acknowledgement ran. The original guard remains unconditional. This is preparation
+and an owned static refusal, not evidence that the installed ABI cannot be observed.
+
+Added exact installed receive candidates: daemon conncb.conn load at0x100020e99
+(+0x18), launchd_msg_recv call0x100020ea8, ipc_readmsg argument saves0x100020fd8,
+SubmitJob dispatch0x1000217b8, and liblaunch decoded callback0x5345/return0x5347.
+Full hashes, x86_64 slice/file offsets and instruction bytes authenticate in the
+owned final preflight; mapped slides and executed registers remain unproved.
+Reference source and retained disassembly supply candidates only.
+
+The new bounded in-memory launch_data decoder checks short reads, tree/node/depth/
+byte bounds, cycles/aliases, duplicate keys, string termination and supported
+value types. Real-memory authored controls decode multiple batch items, select an
+explicit index, bind exact plist bytes/hash/Label/argv and refuse ambiguity and
+boolean/integer confusion. Decoded material explicitly claims no association,
+readiness or acknowledgement. No wire msghdr/framing/partial-send/retry decoder,
+connection lifetime producer, or no-text-patch executed-site controller exists;
+connection mismatch and executed ABI/material controls remain unqualified.
+The smallest next producer must supply client send0x4055/return0x405a and daemon
+receive callback0x5345 plus selected item0x100004ba9 on one authenticated
+connection/message sequence. Job allocation/retirement/reuse/fork/PID stay held.
+
+Final host dependency-selected qualification passes170 tests, all29 inputs used,
+zero skips; the earlier169-test generation remains separately retained. An initial
+preliminary test edit failed2/errors2, summarized rather than preserved as exact
+streams; its full shell output remains in the thread. The first owned broader
+selection runs30 methods with one pre-fixture error because cc is absent, before
+that strace fixture launches. No compiler install or semantic attach follows.
+Final owned selection passes17 methods using the existing child-only/controller
+controls and static/real-memory material checks; it does not include the failed
+compiler-dependent strace fixture or qualify a semantic execution producer.
+
+All seven source hashes before final prose match actual owner readback; six code/
+test hashes remain final. Independent compare-only after/restart checks preserve
+provider bytes/mode/uid/gid/mtime/inode/device, protected trees and raw mounts,
+with quiet all-task census and no live/traced/zombie survivors. Owner stops with
+Runningfalse/PID0/Exit137. Atime is excluded and ctime irreversible; this is no
+graceful-shutdown claim. Historical R35 mount inequality, R34 device75->77,
+13 unreadable embedded receipts, prior failed generations and R31 openat ENOENT
+remain unchanged. fp28p/AUX48 is not installed or composed anew. No provider,
+Apple, native helper, other-owner/shared-doc, Git/index/stage/commit/push or
+delegation action occurs. Blocker, gates, counts and GUI acceptance stay unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Root R36 static producer checkpoint and exclusive refusal receipts, 2026-10-30
 
