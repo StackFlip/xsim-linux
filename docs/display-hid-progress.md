@@ -3,6 +3,45 @@ Blocker: Original backboardd compares its first four returned receive bytes, but
 Evidence: .cache/evidence/display-backboardd-hid-header-consumer-20261030-r30/report.md
 Next: Qualify the comparison successor and receive-hook return to an authenticated caller in the same invocation.
 
+## Root R31 wrapper-path correction and preparation checkpoint, 2026-10-30
+
+The [review/addendum](../.cache/evidence/display-backboardd-hid-compare-successor-return-20261030-r31/coordinator-review.json) accepts only preparation:168 manifest entries and18 frozen inputs match, four focused tests witness both successors/saved callers on authored host fixtures, but strict qualification exits2 before any test due to wrapper-reserved output collision. No production controls or originals run. Root preserves that exact failure and the owner note preimage, and writes a concrete prospective structured invocation with disjoint wrapper qualification-launch1.* and launcher qualification1.* paths in the [R32 command](../.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/qualification-command.json). It captures wrapper streams before writing them to their distinct paths; the launcher exclusively reserves its own sidecars. This recipe has not run and proves no final-source or original readiness. Fresh all18 plus production controls remain required; normal staged checks are a separate later scope, R30 remains farther and all acceptance/Blocker/count statements stay unchanged.
+
+## Comparison successor and saved caller preparation, 2026-10-30 round 31
+
+Evidence: `.cache/evidence/display-backboardd-hid-compare-successor-return-20261030-r31/report.md`.
+R31 stops before original attachment,0/3 launches. Four focused preparation tests
+pass in15.965s, including real multithread held-call fixtures executing both jne
+outcomes, raw operands, epilogue/ret and saved enclosing caller hits. Maximum
+hardware sites3; same-thread/frame/lifetime and saved-cell/module checks join
+caller RAX, restored RBP and post-ret RSP. Wrong order/frame/caller PC/RAX,
+changed frame/lifetime, module/slide/ABI and attach-without-call refuse. Ordinary
+RTMIN+1/raised trap counts1/1, genuine attached SIGSEGV and timeouts retain their
+raw outputs. Surviving host fixtures are independently checked live/untraced,
+then forcibly killed(-9); fault(-11) is termination, not live detach.
+
+Initial syntax preparation fails and is corrected before these tests. Final
+strict launcher exits2: `qualification refused: qualification output already
+exists`. The wrapper had opened the launcher's reserved qualification1.stdout/
+stderr sidecars. This interface refusal runs no strict tests. Outputs and frozen
+18-input exports are preserved; no production controls or original follow under
+the brief's refusal stop. The four passing preparation tests do not qualify an
+original attachment. Next dispatch must use distinct wrapper stream paths,
+freshly qualify exact sources, and run five production controls before any new
+original. Parent normal69, R30 strict76/all18 and production5 remain separate.
+
+Independent final owner verification passes retained6816/3894010 and6831/3894019,
+ten providers, seventeen configuration hashes against R30 restored bytes,
+power3357922/3340533/inhibitor/socket, frozen sources, mounts, alias and absent
+frame/input sockets. Fresh container/host queries find all63 historical saved
+observer births absent; a separate host query finds25 current preparation target/
+debugger births absent. Census exclusions and old zombies remain; no universal
+absence or natural-shutdown claim follows. R30 remains closed1/3 adequate with
+no replay, and Status/metrics/acceptance stay unchanged. No Apple/provider/server/
+prefix edits, input, delegation, staging, commit or push occur.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Actual length successor and first returned-byte compare, 2026-10-30 round 30
 
 R30 closes1/3 adequate with no replay. Original backboardd60465/birth7771880,

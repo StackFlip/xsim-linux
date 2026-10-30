@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## HID successor/caller preparation preserved after strict wrapper refusal
+
+On2026-10-30 after auxiliaryc5790fc, root accepts [R31 preparation review](../.cache/evidence/display-backboardd-hid-compare-successor-return-20261030-r31/coordinator-review.json): four focused real held-call tests cover both jne successors and saved caller, but strict launcher exits2 because the wrapper preopened its reserved stdout/stderr. No strict tests, production controls or originals ran; all168 retained entries match and independent owner17-file/lifetime/provider checks pass. This is an invocation collision, not target behavior, a new observer bug or original progress; R30 remains farther and Blocker/count/GUI unchanged.
+
+Root preserves failure files/note and corrects the prospective [R32 structured command](../.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/qualification-command.json): wrapper qualification-launch1.* and launcher qualification1.* paths are disjoint, with wrapper streams written after subprocess capture. [R32 continuation](../.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/brief.md) freshly qualifies exact all18 and five production controls, then the already-authorized narrow same-invocation successor/caller original under existing bounds; no additional permission or timing increase. Kernel R38 and auxiliary R35 continue separately. Metrics592393b remain fixed80040c5/fed0f65/ca2c61f; later31f60a2/c5790fc/this preparation are excluded until the next fixed batch.
+
+
 ## Auxiliary authored owner transfer passes; actual request-to-child join next
 
 On2026-10-30 after metrics592393b, root accepts [R34 review/addendum](../.cache/evidence/native-child-backing-contract-20261030-r34/coordinator-review.json): final host144/all28 and owner three methods/fifteen variants with retained detach/reap, progress and post-detach SIGSEGV evidence. Measured device/inode/full held-fd hash and unique mount translation resolve the authored route's strict identity mismatch, separately from R33's missing tuples. Production loadrequest identity/order is still absent, originals0; owner private namespace EPERM/unqualified stays distinct from the final existing-namespace route. Independent compare-only accepted restoration passes; R31 ENOENT remains farther.

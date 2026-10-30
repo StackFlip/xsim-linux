@@ -263,7 +263,7 @@ HOST_DYLD_SHA='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
 HOST_RECEIVE_SITES={'call':0x105087,'entry':0xea749,'return':0x10508c}
 
 HOST_BRANCH_SITES={'branch':0x105095,'fallthrough':0x10509b,'target':0x1050a8}
-HOST_CONSUMER_SITES=dict(length_branch=0x1050ad,length_short=0x1057b6,length_ok=0x1050b3,consumer=0x1050c6,consumed=0x1050cc)
+HOST_CONSUMER_SITES=dict(length_branch=0x1050ad,length_short=0x1057b6,length_ok=0x1050b3,consumer=0x1050c6,consumed=0x1050cc,unequal=0x1057b1,equal=0x1050d2,epilogue=0x1057be,ret=0x1057ca)
 
 def selected_header(regs,read,maps):
     """Linux x86_64 msghdr/iovec ABI; raw bytes, four iovecs maximum."""
@@ -327,7 +327,7 @@ def selected_operand(regs,entry,post,returned,read,maps):
 class SelectedCall:
     """Only an observed call can establish entry ownership; attachment cannot."""
     def __init__(self,lifetime,sites):
-        self.lifetime=lifetime;self.sites=sites;self.call=None;self.entry=None;self.last=None
+        self.lifetime=lifetime;self.sites=sites;self.call=None;self.entry=None;self.last=None;self.frame=None;self.ret_rax=None
     def hit(self,phase,regs,thread,lifetime,read):
         import struct
         if lifetime!=self.lifetime:raise ValueError('selected birth/lifetime changed')
@@ -336,12 +336,20 @@ class SelectedCall:
         stack={}
         if phase=='call':
             if self.call is not None:raise ValueError('selected call order')
+            self.frame=bytes(read(regs['rbp'],16))
+            if len(self.frame)!=16:raise ValueError('selected saved frame short')
+            self.saved_rbp,self.saved_pc=struct.unpack('<QQ',self.frame)
+            self.sites['saved_caller']=self.saved_pc
             self.call=dict(registers=regs,thread=thread)
         else:
             if self.call is None:raise ValueError('selected entry unobserved')
             c=self.call['registers']
             if thread!=self.call['thread']:raise ValueError('selected thread mismatch')
-            if regs['rbp']!=c['rbp'] or regs['rsp']!=c['rsp']-(8 if phase=='entry' else 0):
+            if bytes(read(c['rbp'],16))!=self.frame:raise ValueError('selected saved frame changed')
+            restored=phase in ('ret','saved_caller')
+            expected_rbp=self.saved_rbp if restored else c['rbp']
+            expected_rsp=c['rbp']+(16 if phase=='saved_caller' else 8) if restored else c['rsp']-(8 if phase=='entry' else 0)
+            if regs['rbp']!=expected_rbp or regs['rsp']!=expected_rsp:
                 raise ValueError('selected frame ownership mismatch')
             if phase=='entry':
                 if self.entry is not None:raise ValueError('selected entry order')
@@ -354,10 +362,13 @@ class SelectedCall:
             if phase=='return' and self.last!='entry':raise ValueError('selected return order')
             if phase=='branch' and self.last!='return':raise ValueError('selected branch order')
             if phase in ('target','fallthrough') and self.last!='branch':raise ValueError('selected successor order')
-        required={'length_branch':'target','length_short':'length_branch','length_ok':'length_branch','consumer':'length_ok','consumed':'consumer'}
+        required={'length_branch':'target','length_short':'length_branch','length_ok':'length_branch','consumer':'length_ok','consumed':'consumer','unequal':'consumed','equal':'consumed','ret':'epilogue','saved_caller':'ret'}
         if phase in required and self.last!=required[phase]:raise ValueError('selected consumer order')
+        if phase=='epilogue' and self.last not in ('unequal','equal','fallthrough','length_short'):raise ValueError('selected epilogue order')
+        if phase=='ret':self.ret_rax=regs['rax']
+        if phase=='saved_caller' and regs['rax']!=self.ret_rax:raise ValueError('selected return RAX changed')
         self.last=phase
-        return dict(**stack,phase=phase,registers=regs,thread=thread,lifetime=lifetime,
+        return dict(saved_frame_hex=self.frame.hex(),saved_caller=self.saved_pc,saved_rbp=self.saved_rbp,**stack,phase=phase,registers=regs,thread=thread,lifetime=lifetime,
                     monotonic=time.monotonic(),scope='observed hardware site; interval includes debugger stops')
 
 def selected_syscall(deadline,expected,fixture=None):
@@ -415,8 +426,14 @@ def selected_syscall(deadline,expected,fixture=None):
     chain=bytes(read(sites['length_ok'],25))
     if chain!=bytes.fromhex('488b45e8488b4010488b00488945d8488b45d8813811ca2c050f85')[:25]:raise ValueError('selected consumer ABI mismatch')
     if sites['consumer']!=sites['length_ok']+19 or sites['consumed']!=sites['consumer']+6:raise ValueError('selected consumer site mismatch')
-    abi.update(length_hex=length.hex(),consumer_chain_hex=chain.hex())
-    state=SelectedCall(expected,sites);hits=[];hooks=[];entry_header=None;post_header=None;returned=None;completed=False
+    jne=bytes(read(sites['consumed'],6))
+    if jne[:2]!=bytes.fromhex('0f85') or sites['equal']!=sites['consumed']+6 or sites['unequal']!=sites['consumed']+6+struct.unpack_from('<i',jne,2)[0]:raise ValueError('selected jne ABI mismatch')
+    if not fixture and jne!=bytes.fromhex('0f85df060000'):raise ValueError('selected pinned jne mismatch')
+    epilogue=bytes(read(sites['epilogue'],sites['ret']-sites['epilogue']+1))
+    expected_epilogue=bytes.fromhex('488b45f84881c4500100005dc3') if not fixture else bytes.fromhex('488b45e0c9c3')
+    if epilogue!=expected_epilogue:raise ValueError('selected epilogue ABI mismatch')
+    abi.update(length_hex=length.hex(),consumer_chain_hex=chain.hex(),jne_hex=jne.hex(),epilogue_hex=epilogue.hex())
+    state=SelectedCall(expected,sites);hits=[];hooks=[];entry_header=None;post_header=None;returned=None;completed=False;caller_proof=None
     def staging():
         enabled=[h.phase for h in hooks if h.is_valid() and h.enabled]
         if len(enabled)>4:raise ValueError('hardware slot budget exceeded')
@@ -448,6 +465,9 @@ def selected_syscall(deadline,expected,fixture=None):
                     if state.call is None and rejects<16:continue
                     raise
                 event['proof']=proof(phase)
+                if phase=='call':caller_proof=proof('saved_caller')
+                if proof('saved_caller')!=caller_proof:raise ValueError('selected saved caller module changed')
+                event['saved_caller_proof']=caller_proof
                 if phase=='entry':
                     event['msghdr']=selected_header(regs,read,Path('/proc',str(pid),'maps').read_text()) if regs['rax']==47 else dict(unavailable='actual entry RAX is not recvmsg47')
                     entry_header=event['msghdr']
@@ -489,7 +509,22 @@ def selected_syscall(deadline,expected,fixture=None):
                     for hook in hooks:
                         if hook.is_valid():hook.delete()
                     hooks=[Hook('consumed')]
-                elif phase in ('fallthrough','length_short','consumed'):
+                elif phase=='consumed':
+                    for hook in hooks:
+                        if hook.is_valid():hook.delete()
+                    hooks=[Hook(k) for k in ('unequal','equal','call')]
+                elif phase in ('unequal','equal','fallthrough','length_short'):
+                    for hook in hooks:
+                        if hook.is_valid():hook.delete()
+                    hooks=[Hook(k) for k in ('epilogue','saved_caller','call')]
+                elif phase=='epilogue':
+                    for hook in hooks:
+                        if hook.phase=='epilogue':hook.delete()
+                    hooks.append(Hook('ret'))
+                elif phase=='ret':
+                    for hook in hooks:
+                        if hook.phase=='ret':hook.delete()
+                elif phase=='saved_caller':
                     completed=True;break
                 staging()
             else:

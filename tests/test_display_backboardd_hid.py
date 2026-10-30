@@ -773,11 +773,11 @@ int pipefd[2],blocked=0;
 void handler(int s){if(s==SIGTRAP)tr++;else rt++;}
 void *worker(void *x){while(access(fault,F_OK)){if(blocked && !access(release,F_OK)){write(pipefd[1],"x",1);blocked=0;}usleep(1000);} *(volatile int*)0=1;return 0;}
 extern long invoke(long,long,long,long,long,long,long);
-__asm__(".text\n.global invoke,selected_call,selected_entry,selected_return,selected_branch,selected_target,selected_fallthrough,selected_length_branch,selected_length_short,selected_length_ok,selected_consumer,selected_consumed\n"
+__asm__(".text\n.global invoke,selected_call,selected_entry,selected_return,selected_branch,selected_target,selected_fallthrough,selected_length_branch,selected_length_short,selected_length_ok,selected_consumer,selected_consumed,selected_equal,selected_unequal,selected_epilogue,selected_ret\n"
 "invoke:\n push %rbp\n mov %rsp,%rbp\n sub $48,%rsp\n mov %rsi,-24(%rbp)\n"
 "mov 16(%rbp),%eax\n mov %eax,(%rsp)\n"
 "selected_call: call selected_stub\n"
-"selected_return: mov %rax,-32(%rbp)\n cmpq $0,-32(%rbp)\nselected_branch: .byte 0x0f,0x8d\n .long selected_target-.-4\nselected_fallthrough: nop\n jmp selected_done\nselected_target: cmpq $8,-32(%rbp)\nselected_length_branch: .byte 0x0f,0x82\n .long selected_length_short-.-4\nselected_length_ok: mov -24(%rbp),%rax\n mov 16(%rax),%rax\n mov (%rax),%rax\n mov %rax,-40(%rbp)\n mov -40(%rbp),%rax\nselected_consumer: cmpl $0x052cca11,(%rax)\nselected_consumed: nop\n jmp selected_done\nselected_length_short: nop\nselected_done: mov -32(%rbp),%rax\n leave\n ret\n"
+"selected_return: mov %rax,-32(%rbp)\n cmpq $0,-32(%rbp)\nselected_branch: .byte 0x0f,0x8d\n .long selected_target-.-4\nselected_fallthrough: nop\n jmp selected_done\nselected_target: cmpq $8,-32(%rbp)\nselected_length_branch: .byte 0x0f,0x82\n .long selected_length_short-.-4\nselected_length_ok: mov -24(%rbp),%rax\n mov 16(%rax),%rax\n mov (%rax),%rax\n mov %rax,-40(%rbp)\n mov -40(%rbp),%rax\nselected_consumer: cmpl $0x052cca11,(%rax)\nselected_consumed: .byte 0x0f,0x85\n .long selected_unequal-.-4\nselected_equal: nop\n jmp selected_done\nselected_unequal: nop\n jmp selected_done\nselected_length_short: nop\nselected_done:\nselected_epilogue: mov -32(%rbp),%rax\n leave\nselected_ret: ret\n"
 "selected_stub: mov 8(%rsp),%eax\n mov %rcx,%r10\n"
 "selected_entry: syscall\n ret\n");
 int main(int n,char **v){
@@ -789,10 +789,10 @@ int main(int n,char **v){
  if(n>4){long r=invoke(-1,22,33,44,55,66,3);printf("EARLY %ld\n",r);}
  while(access(release,F_OK))usleep(1000);
  long r;
- if(atol(v[3])==47 || atol(v[3])==48 || atol(v[3])==49 || atol(v[3])==50){
+ if(atol(v[3])==47 || atol(v[3])==48 || atol(v[3])==49 || atol(v[3])==50 || atol(v[3])==51){
   int sv[2];socketpair(AF_UNIX,SOCK_DGRAM,0,sv);char bytes[64]={0};struct iovec iov={bytes,sizeof(bytes)};struct msghdr msg={0};msg.msg_iov=&iov;msg.msg_iovlen=1;
   printf("ABI %zu %zu %zu %zu %zu\n",sizeof(msg),sizeof(iov),offsetof(struct msghdr,msg_iov),offsetof(struct msghdr,msg_iovlen),offsetof(struct msghdr,msg_flags));
-  write(sv[0],"abcdefghijkl",atol(v[3])==47?12:atol(v[3])==49?8:atol(v[3])==50?7:3);r=invoke(sv[1],(long)&msg,0,44,55,66,47);
+  write(sv[0],atol(v[3])==51?"\x11\xca\x2c\x05ijklmnop":"abcdefghijkl",atol(v[3])==47 || atol(v[3])==51?12:atol(v[3])==49?8:atol(v[3])==50?7:3);r=invoke(sv[1],(long)&msg,0,44,55,66,47);
  }else r=invoke(-1,22,33,44,55,66,atol(v[3]));
  printf("RESULT %ld SIGNALS %d %d\n",r,rt,tr);
  while(1)pause();
@@ -822,10 +822,10 @@ class SelectedHardware(unittest.TestCase):
         sites=dict(call=100,entry=200,return_=105);sites['return']=sites.pop('return_')
         life=dict(birth='1');base={k:0 for k in h.SNAPSHOT_REGISTERS};base.update(rip=100,rsp=1000,rbp=1100)
         state=h.SelectedCall(life,sites)
-        read=lambda a,n:struct.pack('<Q',105)
+        read=lambda a,n:struct.pack('<QQ',2000,3000) if n==16 else struct.pack('<Q',105)
         with self.assertRaisesRegex(ValueError,'unobserved'):state.hit('entry',dict(base,rip=200,rsp=992),[1],life,read)
         state.hit('call',base,[1],life,read)
-        for change,thread,lifetime,reader,reason in [({'rip':201},[1],life,read,'site'),({},[2],life,read,'thread'),({},[1],{},read,'lifetime'),({'rax':None},[1],life,read,'unavailable'),({'rsp':991},[1],life,read,'frame'),({},[1],life,lambda a,n:bytes(8),'stack')]:
+        for change,thread,lifetime,reader,reason in [({'rip':201},[1],life,read,'site'),({},[2],life,read,'thread'),({},[1],{},read,'lifetime'),({'rax':None},[1],life,read,'unavailable'),({'rsp':991},[1],life,read,'frame'),({},[1],life,lambda a,n:read(a,n) if n==16 else bytes(8),'stack')]:
             with self.assertRaisesRegex(ValueError,reason):state.hit('entry',dict(dict(base,rip=200,rsp=992),**change),thread,lifetime,reader)
         with self.assertRaisesRegex(ValueError,'before entry'):state.hit('return',dict(base,rip=105),[1],life,read)
         state.hit('entry',dict(base,rip=200,rsp=992,rax=47),[1],life,read)
@@ -845,7 +845,7 @@ class SelectedHardware(unittest.TestCase):
             fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
             (p/'pins.json').write_text(json.dumps(dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
             try:
-                for label,number in [('positive',24),('negative',3),('matched',47),('short',48),('eight',49),('seven',50),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39)]:
+                for label,number in [('positive',24),('negative',3),('matched',47),('equal',51),('short',48),('eight',49),('seven',50),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39)]:
                     case=p/label;case.mkdir();release=case/'release';fault=case/'fault-trigger'
                     floor=subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],capture_output=True,text=True)
                     (case/'disk.json').write_text(json.dumps(dict(exit_code=floor.returncode,stdout=floor.stdout,stderr=floor.stderr)))
@@ -886,27 +886,30 @@ class SelectedHardware(unittest.TestCase):
                                 result=json.loads((case/'capture/result.json').read_text())
                             self.assertTrue(action,result)
                             raw=(case/'capture/raw.stdout').read_text()
-                            if label in ('positive','negative','matched','short','eight','seven'):
+                            if label in ('positive','negative','matched','equal','short','eight','seven'):
                                 events={k:json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('SELECTED_'+k.upper()+' '))) for k in ('call','entry','return')}
                                 r=events['entry']['registers']
-                                if label in ('matched','short','eight','seven'):
+                                if label in ('matched','equal','short','eight','seven'):
                                     reply=events['return']['reply'];self.assertEqual(reply['status'],'short')
-                                    self.assertEqual(reply['chunks'][0]['raw_hex'],b'abcdefghijkl'[:{'matched':12,'short':3,'eight':8,'seven':7}[label]].hex())
+                                    self.assertEqual(reply['chunks'][0]['raw_hex'],(bytes.fromhex('11ca2c05')+b'ijklmnop' if label=='equal' else b'abcdefghijkl')[:{'equal':12,'matched':12,'short':3,'eight':8,'seven':7}[label]].hex())
                                     self.assertIn('ABI 56 16 16 24 48',(case/'fixture.stdout').read_text())
                                     self.assertEqual(r['rax'],47)
                                 else:self.assertEqual([r[k] for k in ('rax','rdi','rsi','rdx','r10','r8','r9')],[number,-1,22,33,44,55,66])
-                                self.assertEqual(events['return']['registers']['rax'],0 if label=='positive' else -9 if label=='negative' else {'matched':12,'short':3,'eight':8,'seven':7}[label])
+                                self.assertEqual(events['return']['registers']['rax'],0 if label=='positive' else -9 if label=='negative' else {'equal':12,'matched':12,'short':3,'eight':8,'seven':7}[label])
                                 self.assertIn('SELECTED_BRANCH ',raw)
-                                if label in ('matched','short','eight','seven'):
+                                if label in ('matched','equal','short','eight','seven'):
                                     self.assertIn('SELECTED_LENGTH_BRANCH ',raw)
-                                    self.assertIn('SELECTED_LENGTH_'+('OK' if label in ('matched','eight') else 'SHORT')+' ',raw)
-                                if label in ('matched','eight'):
+                                    self.assertIn('SELECTED_LENGTH_'+('OK' if label in ('matched','equal','eight') else 'SHORT')+' ',raw)
+                                if label in ('matched','equal','eight'):
                                     operand=json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('SELECTED_CONSUMER ')))['operand']
-                                    self.assertEqual(operand['raw_hex'],b'abcd'.hex());self.assertEqual(operand['status'],'matched')
+                                    self.assertEqual(operand['raw_hex'],('11ca2c05' if label=='equal' else b'abcd'.hex()));self.assertEqual(operand['status'],'matched')
                                     self.assertIn('SELECTED_CONSUMED ',raw)
+                                    self.assertIn('SELECTED_'+('EQUAL' if label=='equal' else 'UNEQUAL')+' ',raw)
                                 self.assertIn('SELECTED_'+('FALLTHROUGH' if label=='negative' else 'TARGET')+' ',raw)
                                 self.assertEqual(len(bytes.fromhex(events['entry']['entry_sp_hex'])),8)
                                 self.assertEqual(events['entry']['decoded_return'],sites['return'])
+                                self.assertIn('SELECTED_SAVED_CALLER ',raw)
+                                self.assertIn('SELECTED_RET ',raw)
                                 self.assertIn('SIGNALS 1 1',(case/'fixture.stdout').read_text())
                             elif label=='fault':
                                 proc.wait(timeout=5);self.assertEqual(proc.returncode,-signal.SIGSEGV);self.assertIn('"signo": 11',raw)
@@ -1053,3 +1056,33 @@ class SelectedConsumerBounds(unittest.TestCase):
             self.assertEqual(h.selected_operand(regs,entry,post,12,read,maps)['status'],'boundary');self.assertNotIn((0x3000,4),reads)
         self.assertEqual(h.selected_operand(dict(regs,rax=0x3010),entry,entry,12,read,maps)['status'],'boundary')
         self.assertEqual(h.selected_operand(regs,None,entry,12,read,maps)['status'],'boundary')
+
+
+class EnclosingReturnGuards(unittest.TestCase):
+    def test_saved_frame_order_lifetime_and_restoration(self):
+        import struct
+        import observe_display_backboardd_hid as h
+        sites={k:100+i*10 for i,k in enumerate(('call','entry','return','branch','target','length_branch','length_ok','consumer','consumed','unequal','equal','epilogue','ret'))}
+        life={'birth':'1','namespace':'private'}
+        base={k:0 for k in h.SNAPSHOT_REGISTERS};base.update(rbp=1000,rsp=900)
+        frame=struct.pack('<QQ',2000,3000)
+        def read(a,n):return frame if n==16 else struct.pack('<Q',sites['return'])
+        state=h.SelectedCall(life,sites)
+        def hit(phase,**changes):
+            r=dict(base,rip=sites[phase]);r.update(changes)
+            return state.hit(phase,r,[1],life,read)
+        hit('call')
+        for phase in ('ret','saved_caller','epilogue'):
+            with self.assertRaises(ValueError):hit(phase)
+        hit('entry',rsp=892);hit('return');hit('branch');hit('target');hit('length_branch');hit('length_ok');hit('consumer');hit('consumed');hit('unequal');hit('epilogue')
+        with self.assertRaisesRegex(ValueError,'frame'):hit('ret')
+        hit('ret',rbp=2000,rsp=1008,rax=12)
+        for changes,reason in [({'rsp':1008},'frame'),({'rbp':1000},'frame'),({'rax':11},'RAX'),({'rip':3001},'site')]:
+            values=dict(rbp=2000,rsp=1016,rax=12);values.update(changes)
+            with self.assertRaisesRegex(ValueError,reason):hit('saved_caller',**values)
+        with self.assertRaisesRegex(ValueError,'lifetime'):
+            state.hit('saved_caller',dict(base,rip=3000,rsp=1016,rbp=2000),[1],{},read)
+        with self.assertRaisesRegex(ValueError,'saved frame changed'):
+            state.hit('saved_caller',dict(base,rip=3000,rsp=1016,rbp=2000),[1],life,lambda a,n:bytes(n))
+        hit('saved_caller',rbp=2000,rsp=1016,rax=12)
+        with self.assertRaisesRegex(ValueError,'order'):hit('call')
