@@ -132,3 +132,314 @@ int main(int argc,char **argv){alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY
      if mode!='fault':self.assertIn('handled=2',out)
     finally:
      if child.poll() is None:child.kill();child.wait()
+
+class ConsumptionTests(unittest.TestCase):
+ def test_composed_budget(self):
+  from tools.observe_filesystem_enumeration import consumption_stages
+  from tests.test_bootstrap_volume_attributes_observer import GetterStageTests
+  s=consumption_stages(0x7b0)
+  path=['call','resource_entry','url_entry','preparation_path','preparation_path_return','preparation_attributes','preparation_attributes_return','preparation_parse','preparation_prepare','preparation_table','enum_entry','enum_return','enum_entry','enum_return','preparation_table_return','preparation_table_decision','preparation_mount_attributes','preparation_mount_attributes_return','preparation_prepare_return','preparation_mount','volume_getter','preparation_mount_return','preparation_mount_written','volume_producer','number_call','number_return','volume_producer_return','url_return','resource_return']
+  from copy import deepcopy
+  t=deepcopy(s);t['enum_return']['static_add']=['enum_entry']
+  # The second return is retired by the actual selected CSI table return.
+  peak,_=GetterStageTests().simulate(t,[(n,'preparation_mount' if n=='preparation_prepare_return' else None) for n in path],['call','exception','personality'])
+  self.assertEqual(peak,4)
+ def test_composed_property_success_refusal_fault(self):
+  from tools.observe_filesystem_enumeration import consumption_stages
+  for mode in [0,1,2,3]:
+   with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+    d=Path(tmp);binary=d/'fixture';source=d/'fixture.c'
+    asm=r'''
+.text
+.global sequence
+sequence:
+push %rbp
+mov %rsp,%rbp
+sub $2048,%rsp
+lea node(%rip),%rdi
+lea selector(%rip),%rsi
+lea output(%rip),%rdx
+lea key(%rip),%rcx
+xor %r8,%r8
+lea error_cell(%rip),%r9
+.global call_stage
+call_stage:
+nop
+call registration_body
+.global returned
+returned:
+nop
+leave
+ret
+registration_body:
+push %rbp
+mov %rsp,%rbp
+call resource_entry
+cmpl $3,mode(%rip)
+jne body_done
+movl $1,pass_number(%rip)
+lea name_key(%rip),%rax
+mov %rax,key+16(%rip)
+lea node(%rip),%rdi
+lea selector(%rip),%rsi
+lea output(%rip),%rdx
+lea key(%rip),%rcx
+xor %r8,%r8
+lea error_cell(%rip),%r9
+call resource_entry
+movl $2,pass_number(%rip)
+lea volume_key(%rip),%rax
+mov %rax,key+16(%rip)
+lea node(%rip),%rdi
+lea selector(%rip),%rsi
+lea output(%rip),%rdx
+lea key(%rip),%rcx
+xor %r8,%r8
+lea error_cell(%rip),%r9
+call resource_entry
+body_done:
+leave
+ret
+.global resource_entry
+resource_entry:
+push %rbp
+mov %rsp,%rbp
+sub $2048,%rsp
+lea path(%rip),%rdi
+lea key(%rip),%rsi
+lea output(%rip),%rdx
+lea error_cell(%rip),%rcx
+.global url_entry
+url_entry:
+nop
+call csi_sequence
+.global url_return
+url_return:
+nop
+leave
+ret
+csi_sequence:
+push %rbp
+mov %rsp,%rbp
+sub $2048,%rsp
+push %rbx
+push %r15
+lea attrs(%rip),%rbx
+cmpl $0,pass_number(%rip)
+je full_preparation
+lea volume_key(%rip),%rax
+cmp %rax,key+16(%rip)
+je creator_only
+mov $1,%eax
+jmp done
+full_preparation:
+lea path(%rip),%rdi
+mov %rdi,%rdx
+mov $1024,%rcx
+mov $1,%rsi
+.global preparation_path
+preparation_path:
+nop
+mov $1,%eax
+.global preparation_path_return
+preparation_path_return:
+nop
+lea path(%rip),%rdi
+lea masks(%rip),%rsi
+lea raw(%rip),%rdx
+mov $512,%rcx
+xor %r8,%r8
+.global preparation_attributes
+preparation_attributes:
+nop
+xor %eax,%eax
+.global preparation_attributes_return
+preparation_attributes_return:
+nop
+lea path(%rip),%rsi
+lea masks(%rip),%rdx
+lea raw(%rip),%rcx
+lea attrs(%rip),%r9
+lea mount_data(%rip),%r8
+.global preparation_parse
+preparation_parse:
+nop
+cmpl $2,mode(%rip)
+jne 1f
+xor %rax,%rax
+movq $1,(%rax)
+1:
+lea slot(%rip),%rdi
+xor %rsi,%rsi
+mov $37,%rdx
+lea mount_data(%rip),%rcx
+xor %r8,%r8
+lea path(%rip),%r9
+.global preparation_prepare
+preparation_prepare:
+nop
+lea table_slot(%rip),%rdi
+mov $2,%rsi
+mov $37,%r15
+.global preparation_table
+preparation_table:
+nop
+xor %rdi,%rdi
+xor %rsi,%rsi
+mov $2,%rdx
+call enumeration
+lea table(%rip),%rdi
+mov $2168,%rsi
+mov $2,%rdx
+call enumeration
+mov $1,%rax
+.global preparation_table_return
+preparation_table_return:
+nop
+xor %r12,%r12
+lea table(%rip),%rsi
+.global preparation_table_decision
+preparation_table_decision:
+nop
+lea path(%rip),%rdi
+lea masks(%rip),%rsi
+lea raw(%rip),%rdx
+mov $512,%rcx
+xor %r8,%r8
+.global preparation_mount_attributes
+preparation_mount_attributes:
+nop
+xor %eax,%eax
+cmpl $1,mode(%rip)
+jne 2f
+mov $-45,%rax
+2:
+.global preparation_mount_attributes_return
+preparation_mount_attributes_return:
+nop
+lea mount_data(%rip),%rax
+mov %rax,slot(%rip)
+mov $1,%eax
+cmpl $1,mode(%rip)
+jne 3f
+xor %eax,%eax
+3:
+.global preparation_prepare_return
+preparation_prepare_return:
+nop
+cmpl $1,mode(%rip)
+je failed
+lea mount_data(%rip),%rdi
+mov %rdi,-0x88(%rbp)
+.global preparation_mount
+preparation_mount:
+nop
+call volume_getter
+.global preparation_mount_return
+preparation_mount_return:
+nop
+mov %eax,0x70(%rbx)
+.global preparation_mount_written
+preparation_mount_written:
+nop
+cmpl $3,mode(%rip)
+jne creator_only
+cmpl $0,pass_number(%rip)
+jne creator_only
+mov $1,%eax
+jmp done
+creator_only:
+lea path(%rip),%rdi
+lea attrs(%rip),%rsi
+lea output(%rip),%rdx
+call volume_producer
+jmp done
+failed:
+xor %eax,%eax
+done:
+pop %r15
+pop %rbx
+leave
+ret
+.global volume_getter
+volume_getter:
+mov 0x30(%rdi),%eax
+ret
+.global volume_producer
+volume_producer:
+push %rbx
+mov %rdx,%rbx
+lea 0x70(%rsi),%rdx
+xor %rdi,%rdi
+mov $3,%rsi
+.global number_call
+number_call:
+nop
+movabs $0x81b54b3600000013,%rax
+.global number_return
+number_return:
+nop
+mov %rax,(%rbx)
+mov $1,%eax
+pop %rbx
+ret
+.global enumeration
+enumeration:
+mov $1,%eax
+ret
+'''
+    c=r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+char path[4096]="/selected/current",selector[128]="getResourceValue",node[128],attrs[4096],raw[4096],mount_data[4096],table[2168];long slot,output,error_cell;long table_slot=(long)table;char key[32];char key_name[]="_NSURLVolumeIDKey";int mode,handled,pass_number;char directory_key[]="NSURLIsDirectoryKey";char name_key[]="NSURLNameKey";char volume_key[]="_NSURLVolumeIDKey";
+struct {unsigned short count,reserved;unsigned common,volume,directory,file,fork;} masks={5,0,0x80000004,0,0,0,0};
+void handler(int n){handled++;}extern void sequence(void);
+int main(int argc,char**argv){mode=atoi(argv[3]);alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);*(char**)(key+16)=mode==3?directory_key:key_name;*(unsigned*)(raw)=32;*(unsigned*)(raw+4)=0x80000004;*(unsigned*)(raw+24)=37;*(unsigned*)(raw+28)=71;*(unsigned*)(table+48)=37;*(unsigned*)(table+52)=71;strcpy(table+88,"/selected/mount");memcpy(mount_data,table,2168);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",handled);fflush(stdout);sequence();*(volatile int*)0=1;}
+'''
+    source.write_text(c+'\n__asm__('+json.dumps(asm)+');\n')
+    subprocess.run(['cc','-static','-O0','-g',str(source),'-o',str(binary)],check=True,capture_output=True)
+    syms={x.split()[2]:int(x.split()[0],16) for x in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(x.split())==3}
+    s=consumption_stages(syms['enumeration'])
+    dynamic={'resource_return','volume_producer_return','enum_return'}
+    for name,v in s.items():
+     if name not in dynamic:v['vm']=syms['call_stage' if name=='call' else 'enumeration' if name=='enum_entry' else name]
+    image=dict(image=str(binary),sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
+    cfg=dict(**image,images={n:image for n in ['cs','csi','bridge']},initial=['call'],stages=s,identity_consumption=True,release_path=str(d/'go'),max_events=128)
+    script=d/'observer.gdb';script.write_text(render(cfg,ROOT))
+    child=subprocess.Popen([str(binary),str(d/'ready'),str(d/'go'),str(mode)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    try:
+     end=time.monotonic()+5
+     while not (d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+     self.assertTrue((d/'ready').exists())
+     p=subprocess.run(['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(script)],capture_output=True,text=True,timeout=20)
+     a=json.loads(next(l.split(' ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+     self.assertEqual(p.returncode,0,p.stderr);self.assertIsNone(a['error'],p.stdout+p.stderr);self.assertTrue(a['detach']);self.assertEqual(len(a['traps']),1)
+     ev={x['kind']:x for x in a['events']}
+     if mode==2:self.assertEqual(a['outcome'],'fault')
+     else:
+      self.assertEqual(a['outcome'],'following-operation')
+      self.assertEqual(ev['preparation_path_return']['path'],'/selected/current')
+      fill=next(x for x in a['events'] if x['kind']=='enum_return' and x['entry']['buffer'])
+      self.assertEqual(fill['table']['bytes'],ev['preparation_table_return']['table']['bytes'])
+      self.assertEqual(fill['table']['address'],ev['preparation_table_return']['table_address'])
+      self.assertEqual(ev['resource_return']['result_bool'],0 if mode==1 else 1)
+      if mode==3:
+       self.assertEqual(len([x for x in a['events'] if x['kind']=='resource_entry']),3)
+       self.assertEqual(len([x for x in a['events'] if x['kind']=='enum_return']),2)
+      if mode in (0,3):
+       self.assertEqual(ev['volume_getter']['statfs_fsid']['bytes'],'2500000047000000')
+       self.assertEqual(ev['preparation_mount_written']['field_after'],37)
+       self.assertEqual(ev['number_call']['input_bytes']['bytes'],'25000000')
+       self.assertEqual(ev['number_return']['value'],0x81b54b3600000013)
+       self.assertEqual(ev['volume_producer_return']['output_pointer_value'],0x81b54b3600000013)
+       self.assertEqual(ev['url_return']['value']['address'],0x81b54b3600000013)
+       self.assertEqual(ev['resource_return']['value']['address'],0x81b54b3600000013)
+      else:self.assertEqual(ev['preparation_mount_attributes_return']['response']['raw_result_signed64'],-45)
+     self.assertIn('handled=2',child.communicate(timeout=5)[0])
+    finally:
+     if child.poll() is None:child.kill();child.wait()

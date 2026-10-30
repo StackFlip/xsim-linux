@@ -8,7 +8,19 @@ from tools.observe_bootstrap_container_result import controlled_debugger
 from xsim.macho import MachO
 
 def render(config,source_root=None):
-    script=base_render(config,source_root)
+    if config.get('identity_consumption'):
+        from tools.observe_bootstrap_volume_attributes import render as property_render
+        script=property_render(config,source_root)
+        patch="""            if self.role=='resource_entry': saved.pop('url_entry',None)
+            if self.role=='url_entry' and string(word(r['rsi']+16))!='_NSURLVolumeIDKey' and saved.get('preparation_table_return',{}).get('url_request',{}).get('url',{}).get('address')==r['rdi']: spec=dict(spec,static_add=['url_return'])
+            if self.role=='resource_return':
+                volume=saved.get('url_entry',{}).get('key_name')=='_NSURLVolumeIDKey'
+                spec=dict(spec,finish=volume or not (r['rax'] & 0xff),static_add=[] if volume or not (r['rax'] & 0xff) else ['resource_entry','returned'])
+            if self.role=='enum_return': spec=dict(spec,static_add=['enum_entry'] if not saved['enum_entry']['buffer'] and not (r['rax'] & 0x80000000) else [])
+"""
+        script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
+    else:
+        script=base_render(config,source_root)
     script=script.replace("    state['events'].append(row)", """    if kind in ('count_linux','count_linux_result','identity_entry','identity_result','fs_entry','fs_result'):
         tail=saved.setdefault('lower_tail',[])
         tail.append(row)
@@ -70,10 +82,59 @@ def pinned_lower_stages(candidate):
         if p.read_bytes()[vm:vm+len(code)//2]!=bytes.fromhex(code):raise ValueError('pinned opcode changed')
     return first_lower_stages(b.symbols['_getfsstat'],m.symbols['_xsim_identity_getfsstat'],0x80ae,m.symbols['_xsim_filesystem_identity'],m.symbols['_fs_fd'])
 
+def consumption_stages(bridge):
+    """One URL's property chain derived from the qualified CSI stages."""
+    from copy import deepcopy
+    from tools.observe_bootstrap_container_result import volume_preparation_config
+    original=json.loads(Path('/mnt/DATA/xsim-linux-cache/bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
+    old=volume_preparation_config(original)['stages']
+    names=['call','returned','resource_entry','resource_return','url_entry','url_return','preparation_path','preparation_path_return','preparation_attributes','preparation_attributes_return','preparation_parse','preparation_prepare','preparation_prepare_return','preparation_table','preparation_table_return','preparation_table_decision','preparation_mount_attributes','preparation_mount_attributes_return','preparation_mount','preparation_mount_return','preparation_mount_written','volume_producer','volume_producer_return']
+    s={n:deepcopy(old[n]) for n in names}
+    for n,v in s.items():
+        for k in ['add','static_add','remove','next_stage','next_address','finish']:v.pop(k,None)
+        if n in ['call','returned','resource_entry','resource_return','url_entry','url_return']:v['image']='cs'
+    s['call'].update(remove=['exception','personality'],static_add=['resource_entry','returned'])
+    s['returned'].update(finish=True,remove=['resource_entry'])
+    s['resource_entry'].update(next_address='word(rsp)',add=['resource_return'],static_add=['url_entry'],remove=['returned'])
+    s['resource_entry']['capture']['key_name']='string(word(rcx+16))'
+    s['resource_return'].update(remember=True,remove=[n for n in s if n not in ['resource_return','call','returned','resource_entry']])
+    s['url_entry']['capture']['key_name']='string(word(rsi+16))'
+    s['url_entry'].update(static_add=['url_return','preparation_path','volume_producer'])
+    s['url_return'].update(remove=[n for n in s if n not in ['url_return','resource_return','call','returned','resource_entry']])
+    chain=['preparation_path','preparation_path_return','preparation_attributes','preparation_attributes_return','preparation_parse','preparation_prepare']
+    for a,b in zip(chain,chain[1:]):s[a]['static_add']=[b]
+    s['preparation_parse']['remember']=True
+    s['preparation_parse']['capture']['url_request']="saved['url_entry']"
+    s['preparation_table_return']['remember']=True
+    s['preparation_table_return']['capture']['url_request']="saved['url_entry']"
+    s['preparation_prepare'].update(remove=['resource_return'],static_add=['preparation_prepare_return','preparation_table'])
+    s['preparation_table'].update(remove=['volume_producer'],static_add=['preparation_table_return','enum_entry'])
+    s['preparation_table_return']['capture']['table_address']="word(saved['preparation_table']['slot'])"
+    s['preparation_table_return'].update(remove=['enum_entry','enum_return'],static_add=['preparation_table_decision'])
+    s['preparation_table_decision']['static_add']=['preparation_mount_attributes']
+    s['preparation_mount_attributes']['static_add']=['preparation_mount_attributes_return']
+    s['preparation_prepare_return'].update(remove=['preparation_table','preparation_table_return','preparation_table_decision','preparation_mount_attributes','preparation_mount_attributes_return','enum_entry','enum_return','volume_producer'],static_add=['volume_producer'],next_address="saved['resource_entry']['caller']",add=['resource_return'],next_stage="'preparation_mount' if rax & 0xff else None")
+    s['preparation_mount'].update(remove=['volume_producer'],static_add=['volume_getter','preparation_mount_return'])
+    s['volume_getter']=dict(vm=0x26a4f,image='csi',selected_only=True,remember=True,capture=dict(statfs_fsid='opaque(rdi+0x30,8)',statfs_prefix='opaque(rdi,96)',selected_mount='string(rdi+0x58)'))
+    s['preparation_mount_return']['capture']['field_before']='word(rbx+0x70) & 0xffffffff'
+    s['preparation_mount_return']['static_add']=['preparation_mount_written']
+    s['preparation_mount_written']['static_add']=['volume_producer']
+    s['volume_producer'].update(remove=[n for n in s if n.startswith('preparation_')]+['volume_getter','enum_entry','enum_return'],next_address='word(rsp)',add=['volume_producer_return'],static_add=['number_call'])
+    s['number_call']=dict(vm=0x19832,image='csi',selected_only=True,remember=True,capture=dict(allocator='rdi',number_type='rsi',input_pointer='rdx',input_bytes='opaque(rdx,4)'),static_add=['number_return'])
+    s['number_return']=dict(vm=0x19837,image='csi',selected_only=True,capture=dict(value='rax & 0xffffffffffffffff'))
+    s['volume_producer_return']['capture']['output_pointer_value']="word(saved['volume_producer']['output'])"
+    s['enum_entry']=dict(vm=bridge,image='bridge',selected_only=True,remember=True,capture=dict(buffer='rdi',capacity='rsi',flags='rdx',caller='word(rsp)'),next_address='word(rsp)',add=['enum_return'])
+    s['enum_return']=dict(vm=0,selected_only=True,capture=dict(result='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff',entry="saved['enum_entry']",table="opaque(saved['enum_entry']['buffer'],rax*2168) if saved['enum_entry']['buffer'] and 0 < rax < 1024 and rax*2168 <= saved['enum_entry']['capacity'] else opaque(0)"))
+    s['url_return']['remove']+=['volume_getter','number_call','number_return','enum_entry','enum_return']
+    s['resource_return']['remove']+=['volume_getter','number_call','number_return','enum_entry','enum_return']
+    return s
+
 def capture(directory,candidate,qualification):
     from tools import run_filesystem_identity_kernel as r
     receipt=json.loads(Path(qualification).read_text())
     if not receipt['successful'] or sha(Path(__file__)) not in receipt['inputs']['observers'].values():raise ValueError('unqualified enumeration observer')
+    for name,digest in receipt['inputs'].get('dependencies',{}).items():
+        if sha(Path(__file__).with_name(Path(name).name))!=digest:raise ValueError('qualified property dependency changed')
     deadline=time.monotonic()+420
     from tools.run_bootstrap_lsd_user_container import census
     while time.monotonic()<deadline:
@@ -104,10 +165,18 @@ def capture(directory,candidate,qualification):
                 if path:fault_images[role]=dict(image=path,sha256=sha(pin),text_vm=0,fat_offset=16384)
             if len(fault_images)!=2:continue
             images.update(fault_images)
-            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=pinned_lower_stages(candidate))
+            property_images={}
+            for role,relative,digest in [('cs','System/Library/Frameworks/CoreServices.framework/CoreServices','f5c71c6e76b7564fac5342fb7be146862975ee07694aac8bd2c32f0f3e5207be'),('csi','System/Library/PrivateFrameworks/CoreServicesInternal.framework/CoreServicesInternal','291d08eefd4157b20fc158d860876a90fd31c0e3a1f365be9cdb81e18fe3c9c2')]:
+                path=mapped('/'+relative,digest)
+                if path:property_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=16384)
+            if len(property_images)!=2:continue
+            images.update(property_images)
+            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=consumption_stages(MachO.open(candidate/'libsystem_sim_kernel.dylib').symbols['_getfsstat']))
             objc=proc/'root'/images['objc']['image'].lstrip('/')
             config['stages'].update(fault_stages(MachO.open(objc).symbols['_objc_exception_throw'],0x6c8f))
-            config['initial']+=['exception','personality']
+            config.update(identity_consumption=True,initial=['call','exception','personality'])
+            config['main_image']=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=pins['lsd'])
+            config.update(images['cs'])
             # Return sites belong to original libc or the original shim.
             for i,row in enumerate(rows):
                 if len(row)==6 and 'x' in row[1] and '/RuntimeRoot/' in row[5]:

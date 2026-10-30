@@ -1,7 +1,53 @@
 ## Status
-Blocker: Original lsd now returns a native filesystem count and fill table, but native CSI selection and packed filesystem-identity consumption remain unmeasured.
-Evidence: .cache/evidence/kernel-enumeration-first-lower-error-20261030-r45/report.md
-Next: Preserve the initial private cache projection and unchanged provider while joining native CSI consumption separately from bootstrap's receiving evidence.
+Blocker: Original native lsd's registration return after its successful same-URL VolumeID lookup remains unmeasured.
+Evidence: .cache/evidence/kernel-native-identity-consumption-20261030-r46/report.md
+Next: Preserve the native identity-consumption join and require a concrete selected-path producer/registration join before assigning another backend change.
+
+## R46 native table identity consumed into VolumeID, 2026-10-30
+
+Evidence: `.cache/evidence/kernel-native-identity-consumption-20261030-r46/report.md`.
+Original lsd133/birth10215567/guest80 consumes its own fresh46-row table: actual
+bridge fill and CSI pointer/data are identical99728 bytes, SHA
+18c15a27a251d2b7834505a9f12c86b07c9c88e2a8e14b1a7d631cc86fb0f869.
+The selected MobileCoreTypes.bundle URL has packed FSID[12,3223518976] in both
+its initial preparation and current VolumeID preparation. Its CFURL pointer
+and FSNode stay the same across7 resource calls. Both returned MountInfo
+statfs copies are byte-identical to row40, naming this run's runtime mount;
+the actual getter receives each copy, reads that pair and returns/stores12.
+
+The actual constructor input is12. Its raw64-bit result0x9f5a47c8843e96da is
+stored through the creator and returned by CF and FSNode, all AL1/nonzero.
+Ordinary object memory is unavailable; no type/tag decoding or registration
+return is claimed. Bootstrap's47-row identity and path-specific FileResourceIdentifier
+results remain separate; no provider, signing, server or preboot backing changes.
+
+The existing observer now follows one URL from first preparation through its
+cached VolumeID lookup, skips unrelated repeated preparation and all lower Linux
+traffic, and stops at that property result or an earlier resource refusal.
+Exact final qualification passes7 tests, including a composed cached lookup,
+high-bit result, ordinary RT/trap/fault/refusal/detach and <=4-site transitions.
+The64-event original stays within the existing128-event/read/360-second bounds.
+
+Attempt1 lsd132/birth10145484 reaches cached MountInfo/constructor input but
+misses the prior table preparation, then an observer signed-address conversion
+fails. It actually detaches with same-birth TracerPid0; this is no backend
+failure. The qualified correction retains earlier same-URL preparation and
+records the constructor result as unsigned64 without dereferencing it. Attempt2
+observer0/176.467s/errornull actually detaches with same-birth TracerPid0; no
+third original is run. Initial fixture-symbol and cached fifth-site qualification
+failures are retained; no attachment used a failed qualification.
+
+Both original windows use unchanged373d7d57, reused fvm44b/prefix, the successful
+initial private nonrecursive cache projection and real R43 validator settings.
+Controller plus independent stopped readbacks restore10 accepted providers,
+prefix marker, dependency absence and3 accounts. Private projection/alias state
+is removed through exact alias reversal and owner stop; protected host rows and
+Docker mounts match. Owner ends stopped. Timestamp and host-zombie/reaping limits
+remain. Only this note and native enumeration observer/test change, with no
+Git/index, other-owner, R40/auxiliary, PORTING/metrics or Claude actions.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## R45 actual descriptor failure and native namespace staging repair, 2026-10-30
 
