@@ -1,6 +1,15 @@
 # Coordination, 2026-10-30
 
 
+## Kernel raw ingress and concrete Call ownership next
+
+On2026-10-30 after1782a32, root accepts [R35 raw-ingress component review](../.cache/evidence/filesystem-identity-native-qualified-ingress-20261030-r35/coordinator-review.json): required exact-native debugger/lifecycle/rendezvous checks finish before strict59/all14 and controller entry. Clientguest46/Linux202/birth7622315 sends56; server24/birth7613913 returned ingress matches56 bytes/header38/46/46/2/SCM_CREDENTIALS202,0,0 and a matching MachMsgOverwrite entry. Other ingress/dtape/syscallReturn traffic is not this selected transaction; queue-to-Call/TLS ownership and its own result/reply/retirement/805 remain absent. R35 closes1/3, transaction_join=false and Blocker unchanged; root updates stale Evidence/Next to this component and missing handoff.
+
+Lifecycle correction: same-birth server24 and lookup39 are zombies/TracerPid0, client202 and parent108 absent; these are not independent live-detach or natural-death witnesses. Stopped archive/provider/account/marker/dependency and namespace restoration pass; incomplete42-entry census and64MiB tail of2.8GB remain. Root grants [R36 local ownership/continuation](../.cache/evidence/coordinator-kernel-call-continuation-20261030-r36/brief.md), queued after checkpoint: prove concrete Message-to-Call and active/continuation ownership, then own result/reply or retirement under unchanged limits.
+
+Normal-speed Opus is dispatched only for fixed five resultsfd37277/5f512d6/4f3e966/8e19c6a/1782a32 from metrics2d02dc4; this result, HID R29 and AUX R32 plus all WIP remain excluded. HID R29 returned actual branch/header bytes and its fresh review is dispatched; AUX R32 continues the failure-time child visibility question. No count/GUI change follows here.
+
+
 ## Auxiliary measured Linux trampoline open and failure-time visibility next
 
 On2026-10-30 root accepts [AUX R31 review](../.cache/evidence/native-parent-exec-path-20261030-r31/coordinator-review.json): qualification128 precedes one candidate/load attempt; actual Linux mldr/numeric wrapper child63/birth7540791/NSpid63,18 opens the expanded absolute original trampoline path O_RDONLY and receives ENOENT before exit126. Birth joins raw trace stat/status, not only a later snapshot; no actual Apple launchd_sim/trampoline exec, genuine/lsd receiving or issuing-PC provenance is proved. Independent provider metadata/tree/quiet/raw mounts and pinned semantics match, owner stopped137; historical R30 raw inequality remains. Reviewer artifact-only diff limit is preserved, and root independently verifies current source5 and the exact owned note-only Git diff.

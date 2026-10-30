@@ -1,9 +1,53 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-exact-debugger-readback-20261030-r33/report.md
-Next: Qualify complete one-use pre-send boundary publication and receiver readback after the receiver's JSON decode failure, then measure the original child's raw backend ingress.
+Evidence: .cache/evidence/filesystem-identity-native-qualified-ingress-20261030-r35/report.md
+Next: Bind the authenticated incoming Message to its Call lifetime and observe that Call's continuation, result and reply or retirement.
 
 
+
+## Root R35 lifecycle wording and next owning continuation, 2026-10-30
+
+The [review](../.cache/evidence/filesystem-identity-native-qualified-ingress-20261030-r35/coordinator-review.json) accepts ordered exact-native controls then59/all14 before controller launch, complete publication and actual selected56-byte ingress with credentials202/0/0 and a matching Call entry. Only one of2067 ingress events matches selected credentials; raw401 dtape pairs and1347 syscallReturn samples remain unbound. No queue-to-Call/TLS ownership, selected result/reply/retirement/805 or backend cause is proved. R35 closes1/3. The current705/raw35/MIG_NO_REPLY Blocker remains unchanged; Evidence/Next now point to this measured component and its concrete missing handoff.
+
+Independent readback occurred while the container ran, but both same-birth server24 and lookup39 were StateZ/TracerPid0, not live inferiors; selected client202 and parent108 were absent. Preserve the original report and this qualification rather than calling them independent live-detach proof or natural shutdown. Stopped archives/provider metadata/accounts/marker/dependency pass, incomplete42-entry census and64MiB tail of2.8GB remain. A distinct narrowly qualified ownership/continuation capture follows; no gate/count/GUI clear.
+
+## Native qualification and selected raw ingress, 2026-10-30 r35
+
+Evidence: `.cache/evidence/filesystem-identity-native-qualified-ingress-20261030-r35/report.md`.
+Fresh host-built cache entries pin current source, normalized compiler recipes,
+binaries and selected-client host-nm metadata. Exact native frozen-server
+readback/refusals, two native signal/trap/fault/backend fixtures, and native
+selected-client rendezvous pass in order. Then fresh suite-v1 passes59 tests,
+all14 inputs used, zero failures/errors/skips. The ordered successful receipt
+manifest is verified against current sources before controller startup. Parent
+normal35, R34 strict57, R33 source52/native3 and prior failures remain separate.
+
+One bounded capture closes1/3, no replay, unchanged fir5p/provider8f06def6/
+server71be144d/c063 and deadlines. Original launchctl guest46/Linux202/birth7622315
+publishes one-use pre-send and sendmsg returns56. One backend ingress contains
+those56 bytes with SCM_CREDENTIALS202/0/0 and header38/46/46/2. Selected
+MachMsgOverwrite processCall records option3227651/send24/receive56/name2563.
+No selected reply or lifetime retirement is observed. The401 raw dtape result
+pairs and1347 syscallReturn entries are unbound samples, not this Call's result.
+transaction_join=false; queue-to-Call ownership and TLS binding remain missing.
+No805/helper completion/backend cause, gate, metric or GUI advance is claimed.
+
+Receiver and original observers detach. Independent same-birth server24 and
+lookup-owner39 have TracerPid0; selected client202 and original parent108 are
+absent at readback, without a natural-death timing claim. Independent census has
+six GDB zombies and no live GDB; namespace teardown follows. Inner measurement0,
+controller0 and restoration0 are separate. Both controller and independent stopped
+archive readbacks verify ten providers, marker, three account files and missing
+temporary dependency; owner is exited/Pid0/ExitCode137. Temporary candidate
+installation was restored, not omitted. Alias reversal passes. The42-entry
+attachment census remains incomplete; the64MiB log tail is truncated. Historical
+marker/timestamp/atime/ctime limits and R34's missing candidate-start receipt remain.
+Only this history changes; four code files remain at parent4f3e966. Next observe
+the selected Call's own backend continuation/result and reply or retirement while
+proving the missing ownership/TLS boundary; equal bytes/code/address/time are
+insufficient. No further capture is performed in this closed round.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Root R34 fixture-cache correction and qualification ordering, 2026-10-30
 
