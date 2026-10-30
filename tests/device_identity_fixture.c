@@ -4,3 +4,9 @@
 #include "../native/filesystem_private_dispatch.c"
 #include "../native/filesystem_identity.c"
 int fixture_pair(int fd,uint32_t pair[2]) {return xsim_filesystem_identity(fd,pair);}
+/* Keep the synthetic host libc's own fstat distinct from the guest export. */
+#define fstat fixture_public_fstat
+#include "../native/filesystem_enumeration_bridge.c"
+#undef fstat
+int fixture_error_value(void) {return *__error();}
+void fixture_set_error(int value) {*__error()=value;}

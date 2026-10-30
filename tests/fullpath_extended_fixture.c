@@ -9,6 +9,7 @@
 static const char *rename_from,*rename_to;
 static int action,unexpand_error,legacy_calls,inversion,missing_type;
 static int fail_number,fail_error;
+static int overflow_links;
 static int linux_raw(int n,long a,long b,long c,long d,long e,long f) {
     if(fail_number && n==fail_number)return -fail_error;
     long r=syscall(n,a,b,c,d,e,f);
@@ -18,6 +19,7 @@ static int linux_raw(int n,long a,long b,long c,long d,long e,long f) {
         action=0;
     }
     if(n==332 && r==0 && missing_type) *(uint32_t *)e &= ~1U;
+    if(n==332 && r==0 && overflow_links) ((uint32_t *)e)[4]=65536;
     return r==-1?-errno:(int)r;
 }
 #define __linux_syscall linux_raw
@@ -46,3 +48,4 @@ int fixture_legacy_calls(void){return legacy_calls;}
 
 void fixture_missing_type(int n){missing_type=n;}
 void fixture_fail(int number,int error){fail_number=number;fail_error=error;}
+void fixture_overflow_links(int enabled){overflow_links=enabled;}

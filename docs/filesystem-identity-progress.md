@@ -1,7 +1,66 @@
 ## Status
-Blocker: Original native lsd opens its directory but skips entry enumeration after fstat64 reports device58 and root attributes report filesystem ID1, causing a stored cross-device error18.
-Evidence: .cache/evidence/kernel-directory-root-attributes-20261030-r51/report.md
-Next: Route the executed Simulator fstat64 binding through the checked descriptor identity backend with its actual ABI; registration causality remains separate.
+Blocker: Original native lsd passes the directory device check but its first getattrlistbulk entry request returns unsupported error45, leaving directory contents null.
+Evidence: .cache/evidence/kernel-public-fstat-identity-20261030-r52/report.md
+Next: Implement the measured descriptor-backed bulk entry request and its real packing/iteration contract; registration causality remains separate.
+
+## R52 actual public fstat uses checked identity; first bulk read reached, 2026-10-30
+
+Evidence: .cache/evidence/kernel-public-fstat-identity-20261030-r52/report.md
+and native-public-fstat-entry-join.json. The authored canonical Simulator bridge
+now defines fstat(int,void*) and forwards to the existing checked
+xsim_identity_fstat(fd,buffer,1). It preserves the entire144-byte INODE64 record
+and converts only raw negative Darwin errno to actual errno/public-1. Apple
+bytes, both adapters, descriptor registry/client, epoch checks, root packing,
+private stat/getfsstat and all namespace/validation guards remain unchanged.
+XNU kern_descrip.c:5503-5525 pins the descriptor/vnode, :5701-5703 selects the
+stat64 ABI and :5586 performs copyout; vfs_vnops.c:1569 uses va_fsid for st_dev,
+with the default mount FSID-low relationship in kpi_vfs.c:2990-2994.
+
+The existing builder's --public-fstat mode reuses the sealed canonical bridge
+recipe and immutable R51 inputs. Only the existing bridge and handoff.json
+change among predecessor payloads. The COMPLETE1135-payload readonly snapshot:
+/mnt/DATA/xsim-linux-cache/kernel-public-fstat-identity-20261030-r52/snapshot,
+snapshot.json SHA334211c80f0608ecd08bbba014d4a0eeba0d85146ab219ebc3e5604c330da9dd.
+Immediate rollback86cbca6bae27eabef7c5c769aafe0bfa81b013e2a44437472588f90b33971874
+remains sealed. New owner prefix: /mnt/DATA/xsim-linux-cache/pfi52/prefix.
+No other-owner install or receiving/GUI acceptance is claimed.
+
+One original lsd142/birth11529122 is adequate. After its successful real
+System-container request, the SAME selected var/db/lsd directory consumes the
+root60-byte packet: FSID[3,2357483910], type2, backed FLAGS0/mount status0,
+parserAL1/error0 and nonnull DirEnumOpen. Original open returns fd17 on actual
+mount1925/inode170897154. Its live fstat import binds to the new bridge
+SHA4354ed50048bbb64456e0698279f2e70bf7d3bdad6c943e4ee5a3ef6ee090abf,
+VM0x7e0, then executes unchanged adapter ABI1. Producer/public0 return identical
+144 bytes, device3/inode170897154. CSI compares actual3 with expected3 at0x25a01
+and executes matching successor0x25a07. These are this lifetime's values; no
+historical device or descriptor is substituted.
+
+The same original then executes its FIRST entry request: getattrlistbulk,
+fd17/common0xa004000d/volume0/directory4/file0/fork0/capacity16440/options0x20.
+Actual Darling dispatch461 reaches the authenticated base producer at0x67e90,
+which returns signed-45. Raw shim-45 executes errno2to45, public-1 is consumed
+at CSI0x25d63, and the original directory-contents result is null with a nonnull
+error slot. The opaque error object's type/code is not decoded. No entries,
+successful enumeration, registration return or causal registration join is
+claimed. This replaces R51's fstat mismatch with the actual bulk unsupported
+boundary; no bulk repair is installed in this round.
+
+Targeted contracts pass69, builder checks5, and fresh final observer qualification
+passes13 before attachment: real ordinary RT/trap/fault/refusal/detach, production
+C/registry/root/open/public-wrapper/stat/device-branch/first-read positive and
+refusal paths. Four sequential hardware sites and existing128-event/360s debugger/
+420s selection/read limits remain; actual70 events/errornull/following-operation,
+69.894s. Explicit DPREFIX, disk floor258.5GiB, real validator runtime/output
+settings and initial nonrecursive private cache projection are retained.
+
+Controller and second independent stopped readbacks restore10 accepted providers,
+3 accounts, prefix marker and added dependency absence. Server aliases reverse
+exactly, the private namespace is destroyed on stop, Docker Config/HostConfig/
+Mounts match entry and the protected host mount row is unchanged. xsim-native is
+stopped. Actual same-birth live detach/TracerPid0 precedes teardown; later ENOENT,
+candidate zombies and historical timestamp/global reaping limits remain distinct.
+All owned changes stay unstaged, without unsafe R40/auxiliary or other-owner work.
 
 ## R51 complete root attributes consumed, original directory opened, 2026-10-30
 

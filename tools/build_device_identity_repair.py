@@ -16,6 +16,10 @@ ROOT_INPUT=OUT/'snapshot'
 ROOT_PIN='b35ad03b595e83ecfcaa029716b32141f319338690e25edbb9e3109ed8dad28b'
 ROOT_SOURCE_PIN='3181dc8b2f1c136cb062200606a8e4ac1988b4b6e86c705d9e37d4ff31a4a6c8'
 ROOT_OUT=Path('/mnt/DATA/xsim-linux-cache/kernel-directory-root-attributes-20261030-r51')
+PUBLIC_INPUT=ROOT_OUT/'snapshot'
+PUBLIC_PIN='86cbca6bae27eabef7c5c769aafe0bfa81b013e2a44437472588f90b33971874'
+PUBLIC_OUT=Path('/mnt/DATA/xsim-linux-cache/kernel-public-fstat-identity-20261030-r52')
+PUBLIC_SOURCE_PIN='91e3cb345d791f9451ce0f5dd7a5a412497ed88ce0af463c0cc3b5fbb44159d5'
 
 def source_contract(source,pin=SOURCE_PIN):
     if sha(source)!=pin:raise ValueError('qualified FULLPATH source changed')
@@ -99,7 +103,63 @@ def main(directory_root=False):
     dest.chmod(0o555);verify_snapshot(dest);verify_snapshot(INPUT)
     print(json.dumps(dict(snapshot=str(dest),snapshot_sha256=sha(dest/'snapshot.json'),contract=contract)))
 
+def build_public_fstat():
+    """Reuse the sealed canonical bridge recipe; no adapter/server rebuild."""
+    if sha(PUBLIC_INPUT/'snapshot.json')!=PUBLIC_PIN:raise ValueError('public baseline changed')
+    verify_snapshot(PUBLIC_INPUT)
+    source_contract(ROOT/'native/filesystem_enumeration_bridge.c',PUBLIC_SOURCE_PIN)
+    source_contract(ROOT/'native/filesystem.c',ROOT_SOURCE_PIN)
+    PUBLIC_OUT.mkdir()
+    work=PUBLIC_OUT/'build';shutil.copytree(PUBLIC_INPUT/'enumeration-build',work)
+    for p in [work,*work.rglob('*')]:p.chmod(0o755 if p.is_dir() else 0o644)
+    prior=json.loads((work/'build.json').read_text());old=str(Path(prior['commands'][0][-1]).parent)
+    if sha(work/'libsystem_sim_kernel.dylib')!=sha(PUBLIC_INPUT/'libsystem_sim_kernel.dylib'):raise ValueError('bridge baseline differs')
+    baseline=PUBLIC_OUT/'baseline';baseline.mkdir()
+    shutil.copyfile(work/'libsystem_sim_kernel.dylib',baseline/'libsystem_sim_kernel.dylib')
+    shutil.copyfile(PUBLIC_INPUT/'enumeration-source/filesystem_enumeration_bridge.c',baseline/'filesystem_enumeration_bridge.c')
+    unchanged={str(p.relative_to(work)):sha(p) for p in (work/'bridge').rglob('*') if p.is_file()}
+    provenance=json.loads((PUBLIC_INPUT/'directory-root-build/adapter-build.json').read_text())
+    for name in ['clang-19','ld64.lld']:
+        if sha(Path(shutil.which(name)).resolve())!=provenance['toolchain'][name]['sha256']:raise ValueError('qualified toolchain changed')
+    commands=[]
+    for command in prior['commands']:
+        command=[arg.replace(old,str(work)) for arg in command]
+        command=[('-L'+str(PUBLIC_INPUT)) if arg.startswith('-L/mnt/DATA/') else arg for arg in command]
+        commands.append(command);subprocess.run(command,check=True)
+    if len(commands)!=2:raise ValueError('exact canonical bridge recipe absent')
+    set_platform(work/'libsystem_sim_kernel.dylib',7)
+    if unchanged!={str(p.relative_to(work)):sha(p) for p in (work/'bridge').rglob('*') if p.is_file()}:raise ValueError('initializer/reexport inputs changed')
+    shutil.copyfile(ROOT/'native/filesystem_enumeration_bridge.c',work/'filesystem_enumeration_bridge.c')
+    contract=dict(input_snapshot_sha256=PUBLIC_PIN,commands=commands,source_sha256=sha(ROOT/'native/filesystem_enumeration_bridge.c'),
+        unchanged_bridge_inputs=unchanged,baseline_sha256=sha(baseline/'libsystem_sim_kernel.dylib'),candidate_sha256=sha(work/'libsystem_sim_kernel.dylib'),
+        abi='canonical Simulator fstat(int,void*) -> xsim_identity_fstat(fd,buffer,1);144 bytes; raw negative Darwin errno -> actual errno/public-1',
+        adapters_unchanged={n:sha(PUBLIC_INPUT/n) for n in ['libxsim_kernel.dylib','libxsim_kernel_sim.dylib']})
+    (work/'public-fstat-build.json').write_text(json.dumps(contract,indent=2)+'\n')
+    dest=PUBLIC_OUT/'snapshot';shutil.copytree(PUBLIC_INPUT,dest)
+    modes={str(p.relative_to(PUBLIC_INPUT)):p.stat().st_mode&0o111 for p in PUBLIC_INPUT.rglob('*') if p.is_file()}
+    for p in [dest,*dest.rglob('*')]:p.chmod(0o755 if p.is_dir() else 0o644)
+    shutil.copyfile(work/'libsystem_sim_kernel.dylib',dest/'libsystem_sim_kernel.dylib')
+    shutil.copytree(work,dest/'public-fstat-build');shutil.copytree(baseline,dest/'public-fstat-baseline')
+    shutil.copyfile(Path(__file__),dest/'public-fstat-builder.py')
+    handoff=json.loads((dest/'handoff.json').read_text())
+    handoff.update(kind='R52 canonical Simulator descriptor-backed fstat',predecessor_snapshot_sha256=PUBLIC_PIN,
+        rollback_snapshot=str(PUBLIC_INPUT),rollback_snapshot_sha256=PUBLIC_PIN,qualified_for_receiving=False)
+    handoff['provider_sha256']['libsystem_sim_kernel.dylib']=sha(dest/'libsystem_sim_kernel.dylib')
+    (dest/'handoff.json').write_text(json.dumps(handoff,indent=2)+'\n')
+    prior_manifest=json.loads((PUBLIC_INPUT/'snapshot.json').read_text())
+    changed=[n for n,h in prior_manifest['files'].items() if sha(dest/n)!=h]
+    if set(changed)!={'libsystem_sim_kernel.dylib','handoff.json'}:raise ValueError('unexpected provider change')
+    manifest=dict(prior_manifest,kind='R52 canonical Simulator descriptor-backed fstat',predecessor_snapshot_sha256=PUBLIC_PIN,qualified_for_receiving=False)
+    manifest['files']={str(p.relative_to(dest)):sha(p) for p in sorted(dest.rglob('*')) if p.is_file() and p!=dest/'snapshot.json'}
+    (dest/'snapshot.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    for p in dest.rglob('*'):p.chmod(0o555 if p.is_dir() or modes.get(str(p.relative_to(dest)),p.stat().st_mode&0o111) else 0o444)
+    dest.chmod(0o555);verify_snapshot(dest);verify_snapshot(PUBLIC_INPUT)
+    print(json.dumps(dict(snapshot=str(dest),snapshot_sha256=sha(dest/'snapshot.json'),contract=contract)))
+
+
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser();p.add_argument('--directory-root',action='store_true')
-    main(p.parse_args().directory_root)
+    p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group();g.add_argument('--directory-root',action='store_true');g.add_argument('--public-fstat',action='store_true')
+    args=p.parse_args()
+    if args.public_fstat:build_public_fstat()
+    else:main(args.directory_root)

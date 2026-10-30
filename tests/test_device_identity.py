@@ -24,6 +24,8 @@ class DeviceIdentityTests(unittest.TestCase):
         type(self).serial+=1;p=self.root/('case'+str(self.serial)+'.so');shutil.copyfile(self.binary,p);self.lib=C.CDLL(str(p))
         self.lib.fixture_call.argtypes=[C.c_int,C.c_char_p,C.c_void_p,C.c_void_p,C.c_size_t,C.c_ulong];self.lib.fixture_call.restype=C.c_long
         self.lib.fixture_pair.argtypes=[C.c_int,C.c_void_p]
+        self.lib.fixture_public_fstat.argtypes=[C.c_int,C.c_void_p]
+        self.lib.fixture_public_fstat.restype=C.c_int
         for n in ['xsim_identity_fstat','xsim_identity_fstatfs']:
             getattr(self.lib,n).argtypes=[C.c_int,C.c_void_p,C.c_int];getattr(self.lib,n).restype=C.c_long
         self.lib.fixture_registry_limits.argtypes=[C.c_uint,C.c_uint]
@@ -133,3 +135,65 @@ class DeviceIdentityTests(unittest.TestCase):
         a=Attrs(5,0,0xa004000d,0,4,0,0)
         self.assertEqual(self.lib.fixture_call(-2,os.fsencode(d),C.byref(a),C.c_void_p(1),822,0x25),-14)
         self.assertEqual(self.lib.fixture_call(-2,os.fsencode(d),C.c_void_p(1),None,822,0x25),-14)
+    def test_public_fstat_full_record_coherence_and_descriptor_reuse(self):
+        f=self.root/'stat-file';f.write_bytes(b'actual stat contents')
+        fd=os.open(f,os.O_RDONLY)
+        def reply(f):
+            b=C.create_string_buffer(b'\xa5'*160,160);self.lib.fixture_set_error(71)
+            self.assertEqual(self.lib.fixture_public_fstat(f,b),0)
+            self.assertEqual(self.lib.fixture_error_value(),71);self.assertEqual(b.raw[144:],b'\xa5'*16)
+            return b.raw[:144]
+        try:
+            pair=self.pair(fd);b=reply(fd);st=os.fstat(fd)
+            self.assertEqual(struct.unpack_from('<IHHQIII',b),(pair[0],st.st_mode,st.st_nlink,st.st_ino,st.st_uid,st.st_gid,st.st_rdev))
+            for off,wanted in [(32,st.st_atime_ns),(48,st.st_mtime_ns),(64,st.st_ctime_ns)]:
+                sec,nano=struct.unpack_from('<qq',b,off);self.assertEqual(sec*10**9+nano,wanted)
+            self.assertEqual(struct.unpack_from('<qqi',b,96),(st.st_size,st.st_blocks,st.st_blksize))
+            sx=C.create_string_buffer(256);libc=C.CDLL(None)
+            self.assertEqual(libc.syscall(332,fd,C.c_char_p(b''),0x1100,0x1fff,C.byref(sx)),0)
+            mask=struct.unpack_from('<I',sx.raw)[0]
+            birth=(struct.unpack_from('<qI',sx.raw,80) if mask&0x800 else (0,0))
+            self.assertEqual(struct.unpack_from('<qq',b,80),birth)
+            self.assertEqual(b[116:],bytes(28))
+            alias=os.dup(fd)
+            try:self.assertEqual(reply(alias),b)
+            finally:os.close(alias)
+            other=os.open('/proc',os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                os.dup2(other,fd);new=self.pair(fd);self.assertNotEqual(new[0],pair[0]);self.assertEqual(struct.unpack_from('<I',reply(fd))[0],new[0])
+            finally:os.close(other)
+        finally:os.close(fd)
+    def test_public_fstat_unavailable_and_unrepresentable_metadata(self):
+        fd=os.open(self.root,os.O_PATH);b=C.create_string_buffer(b'\xa5'*144,144)
+        try:
+            for method,wanted in [('fixture_missing_type',45),('fixture_overflow_links',84)]:
+                getattr(self.lib,method)(1)
+                try:
+                    self.assertEqual(self.lib.fixture_public_fstat(fd,b),-1);self.assertEqual(self.lib.fixture_error_value(),wanted);self.assertEqual(b.raw,b'\xa5'*144)
+                finally:getattr(self.lib,method)(0)
+        finally:os.close(fd)
+        b=C.create_string_buffer(b'\xa5'*144,144)
+        self.assertEqual(self.lib.fixture_public_fstat(fd,b),-1);self.assertEqual(self.lib.fixture_error_value(),9);self.assertEqual(b.raw,b'\xa5'*144)
+    def test_public_fstat_real_errors_epoch_and_guarded_copyout(self):
+        import mmap,socket
+        b=C.create_string_buffer(b'\xa5'*144,144)
+        for fd in [-1,0x7fffffff]:
+            self.assertEqual(self.lib.fixture_public_fstat(fd,b),-1);self.assertEqual(self.lib.fixture_error_value(),9);self.assertEqual(b.raw,b'\xa5'*144)
+        pipes=os.pipe();sock=socket.socket()
+        try:
+            for fd in [*pipes,sock.fileno()]:
+                self.assertEqual(self.lib.fixture_public_fstat(fd,b),-1);self.assertEqual(self.lib.fixture_error_value(),45);self.assertEqual(b.raw,b'\xa5'*144)
+        finally:
+            for fd in pipes:os.close(fd)
+            sock.close()
+        fd=os.open(self.root,os.O_PATH)
+        try:
+            self.assertEqual(self.lib.fixture_public_fstat(fd,C.c_void_p(1)),-1);self.assertEqual(self.lib.fixture_error_value(),14)
+            region=mmap.mmap(-1,8192);address=C.addressof(C.c_char.from_buffer(region));libc=C.CDLL(None)
+            self.assertEqual(libc.mprotect(C.c_void_p(address+4096),4096,0),0)
+            try:
+                self.assertEqual(self.lib.fixture_public_fstat(fd,C.c_void_p(address+4096-100)),-1);self.assertEqual(self.lib.fixture_error_value(),14)
+            finally:libc.mprotect(C.c_void_p(address+4096),4096,3);region.close()
+            self.lib.fixture_registry_limits(4096,0xffffffff)
+            self.assertEqual(self.lib.fixture_public_fstat(fd,b),-1);self.assertEqual(self.lib.fixture_error_value(),70);self.assertEqual(b.raw,b'\xa5'*144)
+        finally:os.close(fd)

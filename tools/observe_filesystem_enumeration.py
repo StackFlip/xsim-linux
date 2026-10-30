@@ -469,20 +469,21 @@ def entry_device_stages(s,a):
     signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
     s['entry_fstat']['capture']['binding_target']=a['binding']
     s['entry_fstat'].update(remove=['public_bulk','public_dirents'],next_address=a['binding'],add=['fstat_bound_entry'],static_add=['entry_fstat_return'])
-    s['entry_fstat_return'].update(vm=a['returned'],image='csi',remove=['fstat_bound_entry','fstat_dispatch','legacy_fstat32','legacy_fstat64','legacy_fstat_return','mapped_fstat'],static_add=['entry_device_compare'])
+    s['entry_fstat_return'].update(vm=a['returned'],image='csi',remove=['fstat_bound_entry','fstat_dispatch','legacy_fstat32','legacy_fstat64','legacy_fstat_return','mapped_fstat','mapped_fstat_return'],static_add=['entry_device_compare'])
     s['fstat_bound_entry']=dict(vm=0,selected_only=True,capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',instructions='opaque(rip,24)',caller='word(rsp)'),static_add=['fstat_dispatch','mapped_fstat'])
     s['fstat_dispatch']=dict(vm=a['dispatch'],image='provider',selected_only=True,capture=dict(number='rax',args='[rdi,rsi,rdx,rcx,r8,r9]'),next_stage="'legacy_fstat32' if rax==189 else 'legacy_fstat64' if rax==339 else None")
     for role,key in [('legacy_fstat32','legacy32'),('legacy_fstat64','legacy64')]:
         s[role]=dict(vm=a[key],image='provider',selected_only=True,remember=True,capture=dict(fd='rdi',buffer='rsi',caller='word(rsp)'),next_address='word(rsp)',add=['legacy_fstat_return'])
     s['legacy_fstat_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,stat="opaque(saved['entry_fstat']['buffer'],144)"))
-    s['mapped_fstat']=dict(vm=a['mapped'],image='adapter',selected_only=True,capture=dict(fd='rdi',buffer='rsi',abi='rdx'))
+    s['mapped_fstat']=dict(vm=a['mapped'],image='adapter',selected_only=True,remember=True,capture=dict(fd='rdi',buffer='rsi',abi='rdx'),next_address='word(rsp)',add=['mapped_fstat_return'])
+    s['mapped_fstat_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,stat="opaque(saved['mapped_fstat']['buffer'],144)"))
     s['entry_device_compare']=dict(vm=a['compare'],image='csi',selected_only=True,capture=dict(actual='rax & 0xffffffff',expected='word(rbx+0x700) & 0xffffffff',instructions='opaque(rip,16)'),static_add=['entry_device_match','entry_device_mismatch'])
     s['entry_device_match']=dict(vm=a['match'],image='csi',selected_only=True,remove=['entry_device_mismatch'],static_add=['public_bulk','public_dirents'])
     s['entry_device_mismatch']=dict(vm=a['mismatch'],image='csi',selected_only=True,capture=dict(instructions='opaque(rip,16)'),remove=['entry_device_match'],static_add=['entry_mismatch_code'])
     s['entry_mismatch_code']=dict(vm=a['code'],image='csi',selected_only=True,capture=dict(code='rax & 0xffffffff'),static_add=['entry_error_store'])
     s['entry_error_store']=dict(vm=a['store'],image='csi',selected_only=True,remember=True,capture=dict(code='rax & 0xffffffff',entry='r13'),next_address='rip+4',add=['entry_error_stored'])
     s['entry_error_stored']=dict(vm=0,selected_only=True,capture=dict(code="word(saved['entry_error_store']['entry']+0x28) & 0xffffffff"))
-    s['directory_return']['remove']+=['fstat_bound_entry','fstat_dispatch','legacy_fstat32','legacy_fstat64','legacy_fstat_return','mapped_fstat','entry_device_compare','entry_device_match','entry_device_mismatch','entry_mismatch_code','entry_error_store','entry_error_stored']
+    s['directory_return']['remove']+=['fstat_bound_entry','fstat_dispatch','legacy_fstat32','legacy_fstat64','legacy_fstat_return','mapped_fstat','mapped_fstat_return','entry_device_compare','entry_device_match','entry_device_mismatch','entry_mismatch_code','entry_error_store','entry_error_stored']
     return s
 
 def capture(directory,candidate,qualification):

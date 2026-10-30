@@ -50,3 +50,18 @@ class RootRepairBuildTests(unittest.TestCase):
             p=Path(tmp)/'filesystem.c';shutil.copyfile(d.ROOT/'native/filesystem.c',p)
             with p.open('a') as f:f.write('\n/* substituted */\n')
             with self.assertRaisesRegex(ValueError,'source changed'):d.source_contract(p,d.ROOT_SOURCE_PIN)
+
+class PublicFstatBuildTests(unittest.TestCase):
+    def test_frozen_canonical_bridge_and_unchanged_backends(self):
+        from tools import build_device_identity_repair as d
+        from xsim.macho import MachO
+        import json
+        d.source_contract(d.ROOT/'native/filesystem_enumeration_bridge.c',d.PUBLIC_SOURCE_PIN)
+        p=d.PUBLIC_OUT/'snapshot';m=json.loads((p/'snapshot.json').read_text());old=json.loads((d.PUBLIC_INPUT/'snapshot.json').read_text())
+        self.assertEqual({n for n,h in old['files'].items() if m['files'][n]!=h},{'libsystem_sim_kernel.dylib','handoff.json'})
+        image=MachO.open(p/'libsystem_sim_kernel.dylib')
+        self.assertIn('_fstat',image.symbols);self.assertIn('_getfsstat',image.symbols)
+        self.assertEqual(image.data[image.file_offset(image.symbols['_fstat']):][:6],bytes.fromhex('554889e55350'))
+        record=json.loads((p/'public-fstat-build/public-fstat-build.json').read_text())
+        self.assertEqual(len(record['commands']),2)
+        for n,h in record['adapters_unchanged'].items():self.assertEqual(d.sha(p/n),h)
