@@ -113,3 +113,72 @@ def main():
 
 if __name__ == '__main__':
     sys.exit(main())
+
+# R26 uses the existing four-slot registration engine and lifecycle watcher;
+# the legacy backboardd CA command above remains available unchanged.
+def transformer_config():
+    from tools.observe_original_startup_fault import SPRINGBOARD_FRAMEWORK, FRONTBOARD_SERVICES
+    def image(path):
+        return dict(image=path,sha256=DISPLAY_IMAGES[path],text_vm=0,fat_offset=16384)
+    c=image(FRONTBOARD_SERVICES);c.update(images=dict(sb=image(SPRINGBOARD_FRAMEWORK)),
+        initial=['producer_entry'],max_events=32,ca_transformer=True,stages={})
+    s=c['stages']
+    def stage(name,vm,capture,following=(),sb=False,**kw):
+        s[name]=dict(vm=vm,capture=dict(birth='thread_birth()',**capture),
+                     static_add=list(following),**kw)
+        if sb:s[name]['image']='sb'
+    stage('producer_entry',0x2fb36,dict(configuration='rdi',display='rdx',original='rcx',
+        assert_invalid='r8 & 255',caller='word(rsp)'),['modes_request'],remember=True,select_thread=True)
+    stage('modes_request',0x2fd57,dict(receiver='rdi',selector='string(rsi)'),['modes_result'])
+    stage('modes_result',0x2fd62,dict(array='rax',object='opaque(rax,128)'),['modes_batch'],remember=True)
+    stage('modes_batch',0x2fda4,dict(count='rax',state='opaque(rbp-0x200,64)'),['selected_mode'])
+    stage('selected_mode',0x30095,dict(display='r14',mode='word(rbp-0xb8)',
+        mode_object='opaque(word(rbp-0xb8),128)',original_mode='r15'),['scale_request'],remember=True)
+    stage('scale_request',0x300ff,dict(receiver='rdi',selector='string(rsi)'),['scale_result'])
+    stage('scale_result',0x30105,dict(scale='ca_xmm(0)'),['native_bounds_request','scale_test'],remember=True)
+    stage('native_bounds_request',0x30133,dict(receiver='rsi',selector='string(rdx)',buffer='rdi'),['native_bounds'],remember=True)
+    stage('native_bounds',0x30138,dict(bounds='ca_values(rbp-0x1a0,4)'),[])
+    stage('scale_test',0x30160,dict(is_zero='rax & 255',scale='ca_values(rbp-0x100,1)'),['logical_bounds'],remember=True,remove=['native_bounds_request','native_bounds'])
+    stage('logical_bounds',0x301dd,dict(native='ca_values(rbp-0x1a0,4)',logical='ca_values(rbp-0x180,4)'),['configuration_init'],remember=True)
+    stage('configuration_init',0x303d9,dict(receiver='rdi',selector='string(rsi)',
+        stack='opaque(rsp,160)',native='ca_values(rbp-0x1a0,4)',logical='ca_values(rbp-0x180,4)'),['configuration_created'],remember=True)
+    stage('configuration_created',0x303e3,dict(configuration='rax',object='opaque(rax,192)'),['published'],remember=True)
+    stage('published',0x3044f,dict(configuration='r12',display='word(r12+0xb0)',
+        original='word(r12+0xb8)',object='opaque(r12,192)'),['transformer_entry'],remember=True)
+    stage('transformer_entry',0xa93c4b,dict(configuration='rdx',object='opaque(rdx,192)',
+        producer_match='rdx == saved["published"]["configuration"]',caller='word(rsp)'),
+        ['bounds_request'],sb=True,remember=True)
+    stage('bounds_request',0xa93c7c,dict(receiver='rsi',selector='string(rdx)',buffer='rdi'),['bounds_result'],sb=True)
+    stage('bounds_result',0xa93c81,dict(configuration='rbx',bounds='ca_values(rbp-0x58,4)'),['bounds_predicate'],sb=True,remember=True)
+    stage('bounds_predicate',0xa93cdd,dict(configuration='rbx',maximum='ca_xmm(0)',
+        width='ca_xmm(2)',epsilon='ca_xmm(3)',height='ca_values(rbp-0x30,1)'),
+        ['width_upper','assertion_branch'],sb=True,remember=True)
+    branches=[('width_upper',0xa93ce6),('width_lower',0xa93cec),('height_upper',0xa93cf2),('height_lower',0xa93cf8)]
+    for i,(name,vm) in enumerate(branches):
+        stage(name,vm,dict(flags='ca_flags()',configuration='rbx'),
+              [branches[i+1][0]] if i<3 else [],sb=True)
+    stage('assertion_branch',0xa93d43,dict(configuration='rbx',bounds='ca_values(rbp-0x58,4)',
+        stored_bounds='ca_values(rbx+0x28,4)',width='ca_values(rbp-0x28,1)',
+        height='ca_values(rbp-0x30,1)',epsilon='ca_values(rbp-0x38,1)',flags='ca_flags()'),
+        sb=True,once=False,finish=True,remove=[n for n,_ in branches])
+    for name,spec in s.items():
+        if name!='producer_entry':spec['selected_only']=True
+    return c
+
+
+TRANSFORMER_HELPERS = r'''
+def ca_values(address,count):
+    if count not in (1,4): raise ValueError('CA scalar read extent refused')
+    raw=memory(address,count*8)
+    return dict(address=address,bytes=raw.hex(),values=[v.hex() for v in struct.unpack('<'+'d'*count,raw)])
+def ca_xmm(index):
+    if index not in (0,2,3): raise ValueError('CA XMM index refused')
+    raw=struct.pack('<Q',int(gdb.parse_and_eval('$xmm%d.v2_int64[0]'%index)) & ((1<<64)-1))
+    return dict(bytes=raw.hex(),values=[struct.unpack('<d',raw)[0].hex()])
+def ca_flags(): return int(gdb.parse_and_eval('$eflags'))
+'''
+
+
+def extend_transformer_renderer(script):
+    script=script.replace('def evaluate(expression, registers):',TRANSFORMER_HELPERS+'\ndef evaluate(expression, registers):')
+    return script.replace('word=word, string=string,','ca_values=ca_values, ca_xmm=ca_xmm, ca_flags=ca_flags, word=word, string=string,')

@@ -525,9 +525,12 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     if os.environ.get('XSIM_DISPLAY_DATABASE_BOOTSTRAP'): D[2:2]=['--env','XSIM_DISPLAY_DATABASE_BOOTSTRAP=1']
     if os.environ.get('XSIM_DISPLAY_POST_DIAGNOSTICD'): D[2:2]=['--env','XSIM_DISPLAY_POST_DIAGNOSTICD=1']
     if os.environ.get('XSIM_DISPLAY_SPRINGBOARD'): D[2:2]=['--env','XSIM_DISPLAY_SPRINGBOARD=1']
-    observer=backend_observer=send_observer=notifyd_observer=handshake_observer=lsd_observer=container_observer=cfprefsd_observer=domain_observer=watch=None
+    observer=backend_observer=send_observer=notifyd_observer=handshake_observer=lsd_observer=container_observer=cfprefsd_observer=domain_observer=ui_observer=watch=None
     log=None; offset=None
     try:
+        if os.environ.get('XSIM_DISPLAY_TRANSFORMER')=='1':
+            ui_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','springboard','--container-error','--auth-records',str(OUTPUT/'passive-mainlog/summary.json'),'--output',str(OUTPUT/'ui-observer')],stdout=(OUTPUT/'ui-observer-launch.stdout').open('wb'),stderr=(OUTPUT/'ui-observer-launch.stderr').open('wb'))
+            wait_passive_ready(ui_observer,OUTPUT/'ui-observer/ready.json')
         if os.environ.get("XSIM_DISPLAY_IDENTITY_BACKEND"):
             if send: raise ValueError("backend debugger requires exclusive server tracer ownership")
             server=json.loads((OUTPUT/"candidate-identity.json").read_text())
@@ -579,7 +582,8 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     finally:
         # Signal every started controller before waiting. A failed readiness check
         # must not strand earlier observers, and one failed wait must not skip others.
-        stops = [(domain_observer, OUTPUT/'domain-observer/stop', 120),
+        stops = [(ui_observer, OUTPUT/'ui-observer/stop',120),
+                 (domain_observer, OUTPUT/'domain-observer/stop', 120),
                  (cfprefsd_observer, OUTPUT/'cfprefsd-observer/stop', 120),
                  (backend_observer, OUTPUT/'stop', 120),
                  (handshake_observer, OUTPUT/'handshake-observer/stop', 25),

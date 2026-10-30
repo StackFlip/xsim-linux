@@ -20,6 +20,9 @@ def render(config):
     if config.get("bootstrap_domain"):
         from tools.observe_display_bootstrap_domain import extend
         script = extend(script)
+    if config.get('ca_transformer'):
+        from tools.observe_display_ca_startup import extend_transformer_renderer
+        script=extend_transformer_renderer(script)
     # Publish validated readiness inside GDB before a fast fixture can finish.
     # The polling parent can otherwise miss the complete armed lifetime.
     script = script.replace("    print('XSIM_REGISTRATION_ARMED '", "    if CONFIG.get('observer_ready_path'): pathlib.Path(CONFIG['observer_ready_path']).write_text(json.dumps(dict(target=CONFIG['observer_ready_target'],unix=time.time())))\n    print('XSIM_REGISTRATION_ARMED '")
@@ -46,6 +49,9 @@ def render(config):
 ROOT = Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
 
 def config(service, root=ROOT):
+    if service=='springboard':
+        from tools.observe_display_ca_startup import transformer_config
+        return transformer_config()
     def image(rel):
         return dict(image='/RuntimeRoot/'+rel, sha256=hashlib.sha256((root/rel).read_bytes()).hexdigest(), text_vm=0, fat_offset=16384)
     if service == 'bootstrap-domain':

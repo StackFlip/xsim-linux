@@ -132,3 +132,34 @@ class UIAfterSeeding(unittest.TestCase):
    result=ui_import_request(original,'/client',d)
    self.assertEqual(result[:5],original[:5]);self.assertEqual(result[5:8],('/runtime/bin/launchctl','bootstrap','system'))
    self.assertIn('HOME=/seeded',result);self.assertNotIn('old',result)
+
+class PersistedUIPrerequisite(unittest.TestCase):
+ def test_prior_seed_and_current_positive_load_are_distinct_and_refuse_changes(self):
+  import tempfile,json
+  from unittest.mock import patch
+  from run_display_ls_client import persisted_seeding_prerequisite
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+   root=Path(tmp);prior=root/'prior';out=root/'out';prior.mkdir();out.mkdir();d=out/'lsd-observer/one';d.mkdir(parents=True)
+   proof=dict(consumer=dict(boolean=1,builder=42),write=dict(complete=1,selector='setSeedingComplete:',receiver=42))
+   (prior/'ui-seeding-prerequisite.json').write_text(json.dumps(proof))
+   for p in [prior,out]:
+    (p/'ui-staging.json').write_text(json.dumps(dict(seeded_data=str(root/'same-data'))))
+    (p/'candidate-live.stdout').write_text(json.dumps(dict(report_sha256='202ba9754324eb33ec12ad76b59a994734e4a03e500c5e856c48ff92f5cd9806')))
+   event=dict(kind='persistent_result',value=99,error=0)
+   (d/'gdb.stdout').write_text('XSIM_REGISTRATION_EVENT '+json.dumps(event)+'\n')
+   (d/'authentication.json').write_text(json.dumps(dict(pid=7,birth='8',main_sha256='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1')))
+   with patch('run_display_ls_client.identity',return_value=dict(birth='8')):
+    result=persisted_seeding_prerequisite(out,prior);self.assertFalse(result['fresh_seeding_event']);self.assertFalse(result['persisted_flag_measured']);self.assertEqual(result['current_load']['value'],99)
+    (out/'ui-import-request.json').touch()
+    with self.assertRaisesRegex(ValueError,'already requested'):persisted_seeding_prerequisite(out,prior)
+    (out/'ui-import-request.json').unlink();event['value']=0;(d/'gdb.stdout').write_text('XSIM_REGISTRATION_EVENT '+json.dumps(event)+'\n')
+    with self.assertRaisesRegex(ValueError,'unsuccessful'):persisted_seeding_prerequisite(out,prior)
+ def test_import_uses_supervised_existing_helper_and_finishes_tree(self):
+  import tempfile,json
+  from unittest.mock import patch,Mock
+  from run_display_ls_client import import_persisted_ui
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+   out=Path(tmp);(out/'mainlog-request.json').write_text(json.dumps(dict(command=['old'])))
+   tree=Mock();tree.run.return_value=dict(successful=True,primary_exit=0)
+   with patch('run_display_ls_client.persisted_seeding_prerequisite',return_value=dict(fresh_seeding_event=False)),patch('run_display_ls_client.ui_import_request',return_value=('env','DPREFIX=/owned','darling','shell','/original-launchctl')),patch('run_display_ls_client.enable_subreaper'),patch('run_display_ls_client.OwnedTree',return_value=tree):
+    self.assertTrue(import_persisted_ui(out)['successful']);tree.finish.assert_called_once();self.assertEqual(tree.run.call_args.args[0].timeout,140)

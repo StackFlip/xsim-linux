@@ -109,3 +109,86 @@ int main(int argc,char **argv) {
 
 if __name__ == '__main__':
     unittest.main()
+
+class TransformerCaptureTests(unittest.TestCase):
+    def test_composed_producer_predicates_signals_fault_refusals_and_detach(self):
+        for mode in ('infinite','height','birth','image','detach'):
+            with self.subTest(mode=mode):self.capture_transformer(mode)
+
+    def capture_transformer(self,mode):
+        import signal,struct
+        from tools.observe_display_ca_startup import transformer_config
+        from tools.observe_display_container_error import render
+        c=transformer_config();s=c['stages'];order=list(s)
+        with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='transformer-fixture-') as tmp:
+            d=Path(tmp).resolve();a=['.text','.global capture','capture:','push %rbp','mov %rsp,%rbp','sub $4096,%rsp']
+            regs=['rbx','r12','r13','r14','r15']
+            a+=['mov %%%s,-%d(%%rbp)'%(r,1000+8*i) for i,r in enumerate(regs)]
+            a+=['lea data(%rip),%rax','mov %rax,-0xb8(%rbp)','lea data(%rip),%r10','mov %r10,176(%rax)','mov %r10,184(%rax)']
+            # Own synthetic program establishes native and logical CGRect values.
+            for target,label in [('-0x1a0(%rbp)','native'),('-0x180(%rbp)','logical'),('-0x58(%rbp)','logical')]:
+                a+=['lea '+target+',%r10','movups '+label+'(%rip),%xmm0','movups %xmm0,(%r10)','movups '+label+'+16(%rip),%xmm0','movups %xmm0,16(%r10)']
+            a+=['movsd width(%rip),%xmm0','movsd %xmm0,-0x28(%rbp)','movsd height(%rip),%xmm0','movsd %xmm0,-0x30(%rbp)','movsd epsilon(%rip),%xmm0','movsd %xmm0,-0x38(%rbp)','movq $0,-0x100(%rbp)']
+            for n in order:
+                a+=['begin_'+n+':','lea data(%rip),%rax','lea data(%rip),%rbx','lea data(%rip),%r12','lea data(%rip),%r14','lea data(%rip),%r15','lea data(%rip),%rdi','lea text(%rip),%rsi','lea text(%rip),%rdx']
+                if n=='producer_entry':a+=['lea data(%rip),%rdx']
+                if n=='scale_request':a+=['mov $0,%rdi']
+                if n=='scale_result':a+=['pxor %xmm0,%xmm0']
+                if n=='transformer_entry':a+=['lea data(%rip),%rdx']
+                if n=='modes_batch':a+=['mov $0,%eax']
+                if n=='scale_test':a+=['mov $1,%eax']
+                if n=='bounds_predicate':a+=['movsd maximum(%rip),%xmm0','movsd width(%rip),%xmm2','movsd epsilon(%rip),%xmm3']
+                pairs={'width_upper':('maximum','width'),'width_lower':('width','epsilon'),'height_upper':('maximum','height'),'height_lower':('height','epsilon')}
+                if n in pairs:
+                    x,y=pairs[n];a+=['movsd '+x+'(%rip),%xmm0','movsd '+y+'(%rip),%xmm2','ucomisd %xmm2,%xmm0']
+                a+=['.global marker_'+n,'marker_'+n+': nop']
+                if n in pairs:a+=['jbe begin_assertion_branch']
+            a+=['mov -%d(%%rbp),%%%s'%(1000+8*i,r) for i,r in enumerate(regs)]
+            a+=['leave','ret','.data','text: .asciz "fixture-selector"','maximum: .double 1.7976931348623157e308','epsilon: .double 0.000001','width: .double '+('1.0' if mode=='height' else '0x1p+1024'),'height: .double '+('0.0' if mode=='height' else '0x1p+1024'),'native: .double 0,0,1170,2532','logical: .double 0,0,'+('1,0' if mode=='height' else '0x1p+1024,0x1p+1024'),'data: .zero 40','.double 0,0,'+('1,0' if mode=='height' else '0x1p+1024,0x1p+1024'),'.zero 512']
+            # GAS accepts explicit IEEE infinity bytes, not overflowing literals.
+            assembly='\n'.join(a).replace('.double 0x1p+1024','.quad 0x7ff0000000000000').replace('.double 0,0,0x1p+1024,0x1p+1024','.quad 0,0,0x7ff0000000000000,0x7ff0000000000000')+'\n'
+            (d/'a.S').write_text(assembly)
+            (d/'a.c').write_text(r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int n;void h(int s){n++;}extern void capture(void);
+int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);fclose(fopen(v[1],"w"));while(access(v[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");capture();printf("handled=%d\n",n);fflush(stdout);if(c>3)while(1)pause();*(volatile int*)0=1;}
+''')
+            built=subprocess.run(['cc','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],capture_output=True,text=True)
+            self.assertEqual(built.returncode,0,built.stderr)
+            syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'a')],text=True).splitlines() if len(l.split())==3}
+            c.update(image=str(d/'a'),sha256=hashlib.sha256((d/'a').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,images={},release_path=str(d/'go'))
+            for n,spec in s.items():spec.pop('image',None);spec['vm']=syms['marker_'+n]
+            s['assertion_branch']['finish']=False
+            if mode=='birth':c['start_ticks']='-1'
+            if mode=='image':c['sha256']='0'*64
+            (d/'gdb').write_text(render(c));child=subprocess.Popen([str(d/'a'),str(d/'ready'),str(d/'go')]+(['stay'] if mode=='detach' else []),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            try:
+                end=time.monotonic()+5
+                while not(d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+                debugger=subprocess.Popen(['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'gdb')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+                if mode=='detach':
+                    end=time.monotonic()+5
+                    while not(d/'go').exists() and time.monotonic()<end:time.sleep(.01)
+                    time.sleep(.2);debugger.send_signal(signal.SIGINT)
+                out,err=debugger.communicate(timeout=15)
+                result=json.loads(next(l.split(' ',1)[1] for l in out.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+                if mode in ('birth','image'):
+                    self.assertIsNotNone(result['error']);self.assertEqual(result['events'],[])
+                else:
+                    self.assertIsNone(result['error'],out+err)
+                    rows={e['kind']:e for e in result['events']};self.assertTrue(rows['transformer_entry']['producer_match'])
+                    self.assertEqual(rows['published']['configuration'],rows['bounds_result']['configuration'])
+                    self.assertEqual(rows['logical_bounds']['logical']['bytes'],rows['bounds_result']['bounds']['bytes'])
+                    self.assertEqual(rows['assertion_branch']['stored_bounds']['bytes'],rows['bounds_result']['bounds']['bytes'])
+                    failed='height_lower' if mode=='height' else 'width_upper';self.assertTrue(rows[failed]['flags'] & 0x41)
+                    if mode!='height':self.assertNotIn('width_lower',rows)
+                    self.assertEqual(result['outcome'],'bounded' if mode=='detach' else 'fault');self.assertEqual(len(result['traps']),1)
+                self.assertIn('detached',result['detach'])
+                if mode not in ('birth','image','detach'):
+                    stdout,_=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(stdout,'handled=2\n')
+            finally:
+                if child.poll() is None:child.kill()
+                child.communicate()

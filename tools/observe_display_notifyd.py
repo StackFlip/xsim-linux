@@ -119,11 +119,13 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--output',required=True)
     p.add_argument('--auth-records')
     p.add_argument('--container-error',action='store_true')
-    p.add_argument('--service', choices=('notifyd','lsd','lsd-job','container-system','cfprefsd','bootstrap-domain'), default='notifyd')
+    p.add_argument('--service', choices=('notifyd','lsd','lsd-job','container-system','cfprefsd','bootstrap-domain','springboard'), default='notifyd')
     a=p.parse_args();out=Path(a.output);out.mkdir(parents=True,exist_ok=False)
     rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
     target='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-lsd-r10-overlay/usr/sbin/notifyd'
     spec=MainSpec(str(rt/'usr/sbin/notifyd'),'156e4931f7bf05d45f7292e44d1a7dfebfefdd3eadbc280c15dde9a5cde87734','505f1cc86007315ea096a9538c3e7a09',(target,),digest_file('/usr/libexec/darling/usr/libexec/darling/mldr'))
+    if a.service == 'springboard':
+        spec=container_spec(rt,spec.loader_sha256,'System/Library/CoreServices/SpringBoard.app/SpringBoard');target=spec.argv0[0]
     if a.service == 'bootstrap-domain':
         spec=container_spec(rt,spec.loader_sha256,'sbin/launchd_sim'); target=spec.argv0[0]
     if a.service == 'cfprefsd':
@@ -154,7 +156,7 @@ def main():
                 seen.add(key)
                 if a.container_error:
                     from tools.observe_display_container_error import attach as error_attach
-                    error_attach(row['pid'],dest,1800,row['birth'],a.service)
+                    error_attach(row['pid'],dest,600 if a.service=='springboard' else 1800,row['birth'],a.service)
                 else:
                     attach(row['pid'],dest,1800,row['birth'])
             except (OSError,ValueError,RuntimeError,PendingMain) as error:

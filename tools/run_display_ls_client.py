@@ -810,6 +810,55 @@ def completed_seeding(output):
     return None
 
 
+def persisted_seeding_prerequisite(output, prior):
+    """Retain prior completed seeding and a current positive original store load.
+
+    This route does not manufacture a fresh seeding event or a persisted flag.
+    """
+    output,prior=map(Path,(output,prior))
+    if (output/'ui-import-request.json').exists():raise ValueError('UI import already requested')
+    before=json.loads((prior/'ui-seeding-prerequisite.json').read_text())
+    if not (before['consumer']['boolean']==1 and before['write']['complete']==1
+            and before['write']['selector']=='setSeedingComplete:'
+            and before['consumer']['builder']==before['write']['receiver']):
+        raise ValueError('prior original seeding did not complete')
+    old=json.loads((prior/'ui-staging.json').read_text());new=json.loads((output/'ui-staging.json').read_text())
+    if Path(old['seeded_data']).resolve()!=Path(new['seeded_data']).resolve():raise ValueError('seeded data differs')
+    for name in (prior,output):
+        if json.loads((name/'candidate-live.stdout').read_text())['report_sha256']!='202ba9754324eb33ec12ad76b59a994734e4a03e500c5e856c48ff92f5cd9806':
+            raise ValueError('candidate provider composition differs')
+    for path in (output/'lsd-observer').glob('*/gdb.stdout'):
+        events=[json.loads(l.split(' ',1)[1]) for l in path.read_text().splitlines() if l.startswith('XSIM_REGISTRATION_EVENT ')]
+        row=next((e for e in events if e['kind']=='persistent_result'),None)
+        if row is None:continue
+        if not row['value'] or row['error']:raise ValueError('current original persistent load unsuccessful')
+        auth=json.loads((path.parent/'authentication.json').read_text());live=identity(auth['pid'])
+        if auth['main_sha256']!='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1' or live['birth']!=auth['birth']:
+            raise ValueError('current original lsd identity differs')
+        return dict(kind='prior-completed-seeding-and-current-successful-persistent-load',
+            prior_directory=str(prior),prior_receipt_sha256=digest_file(prior/'ui-seeding-prerequisite.json'),
+            prior=before,current_load=row,current_authentication=auth,live=live,
+            seeded_data=new['seeded_data'],fresh_seeding_event=False,persisted_flag_measured=False)
+    raise ValueError('current original persistent load not observed')
+
+
+def import_persisted_ui(output):
+    output=Path(output)
+    prior=Path('/mnt/DATA/xsim-linux-cache/display-springboard-after-seeding-20261030-r25/run2')
+    receipt=persisted_seeding_prerequisite(output,prior)
+    (output/'ui-persisted-prerequisite.json').write_text(json.dumps(receipt,indent=2))
+    request=tuple(json.loads((output/'mainlog-request.json').read_text())['command'])
+    client='/Volumes/SystemRoot'+str(output/'ls-client-logged-sim')
+    ui=ui_import_request(request,client,output/'ui-configuration')
+    (output/'ui-import-request.json').write_text(json.dumps(dict(command=ui),indent=2))
+    enable_subreaper();tree=OwnedTree(output/'ui-persisted-helper-ownership',parent_guard=True)
+    try:
+        result=tree.run(Command('original-ui-persisted-import',ui,140))
+        (output/'ui-import-result.json').write_text(json.dumps(result,indent=2))
+    finally:tree.finish()
+    return result
+
+
 def ui_import_request(request, client, configuration):
     env=json.loads((Path(configuration)/'environment.json').read_text())
     return request[:request.index(client)]+(env['SIMULATOR_ROOT']+'/bin/launchctl',
@@ -959,4 +1008,4 @@ def watch(output):
 
 if __name__ == '__main__':
     import sys
-    {'container-startup': lambda output: run(output,post_helper_seconds=300,startup=True,manager=True), 'startup': lambda output: run(output,post_helper_seconds=300,startup=True), 'copyout': lambda output: run(output,post_helper_seconds=300), 'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])
+    {'import-persisted-ui': import_persisted_ui, 'container-startup': lambda output: run(output,post_helper_seconds=300,startup=True,manager=True), 'startup': lambda output: run(output,post_helper_seconds=300,startup=True), 'copyout': lambda output: run(output,post_helper_seconds=300), 'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])

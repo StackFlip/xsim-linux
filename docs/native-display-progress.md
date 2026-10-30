@@ -1,7 +1,60 @@
 ## Status
-Blocker: Original SpringBoard raises an assertion in -[SBMainDisplayConfigurationTransformer transformDisplayConfiguration:] at line 62 during FBSystemShellInitialize, then exits with SIGSEGV.
-Evidence: .cache/evidence/display-springboard-after-seeding-20261030-r25/report.md
-Next: Measure the actual display configuration, selected mode, point scale and rectangle consumed by that transformer; retain R23's separate unproved channel-thread and serialized-reply components.
+Blocker: Original SpringBoard rejects zero-width display-configuration bounds produced from an original immutable display object's zero bounds and empty mode enumeration; the upstream population of those display values is unmeasured.
+Evidence: .cache/evidence/display-transformer-input-20261030-r26/report.md
+Next: Measure the implementation and metadata population of that original display object's bounds and availableModes getters, joining any responsible host-service request and reply before changing providers.
+
+## Original display input and first failing bounds predicate measured, 2026-10-30
+
+[R26 report](../.cache/evidence/display-transformer-input-20261030-r26/report.md).
+On original SpringBoard46068/birth12003728, the failed transformer receives
+configuration105553117659136, the same pointer created and published by original
+FBSDisplayConfiguration. The original immutable display105553179623968 returns
+zero bounds and its availableModes enumeration returns0. The selected non-null
+mode105553147081856 returns pointScale1; BSFloatIsZero returns0. FrontBoard
+computes zero logical bounds and stores them in configuration+0x28. The actual
+SpringBoard bounds getter returns those same32zero bytes.
+
+The first comparison against DBL_MAX passes with CF0/ZF0. The next comparison
+at SpringBoard0xa93cec fails: width0 is less than the actual epsilon2^-52,
+CF1/ZF0. Original execution reaches assertion target0xa93d43. Height is also0,
+but its comparisons do not execute. Point scale is not the failing predicate.
+The22-event observer returns following-operation/error null and detaches before
+the original line62 assertion and separately logged natural SIGSEGV. The fault
+instruction is not measured. No authored-host metadata reply is joined to the
+zero display values, so no provider/backend defect or geometry repair is claimed.
+
+One original lifecycle/capture attempt uses unchanged candidate202ba975 and
+accepted0fe34c85 with reused prefixes. Its lsd45772 loads the persistent store
+successfully instead of repeating fresh seeding. The fresh-seeding-only frontend
+gate is therefore corrected through a separately tested supervised UI import
+in this same run: it records prior R25 completed seeding on the same data and
+providers plus this original positive/error0 store load, without inventing a
+fresh completion or persisted flag. Original UI import exits0. The completed
+lsd observer detaches; the original daemon continues. No timing replay or time
+bound extension is used.
+
+Original observers qualify fresh suite-v1 130/130, including composed raw-double
+producer/consumer branches, real RT/trap/fault, image/birth refusals and bounded
+detach. The corrective controller separately qualifies14/14 before its original
+UI launch. Active debugger bytes remain the first frozen generation; only that
+new controller uses the second. Four-site, bounded reads,32events and600-second
+UI attachment limits remain; the lifecycle stays1800seconds. Initial host-fixture
+mapping refusal from its unresolved .cache symlink is corrected before qualification
+and before any original attachment. No full discovery is run.
+
+R23's channel-thread and serialized-reply ownership gaps remain unproved
+components; diagnosticd3 remains nonfatal toward installation. No provider,
+Apple, server or native edit, new prefix, policy change, inferior call,
+other-owner access, review/delegation, shared docs/metrics/coordination edit or
+Git/index/staging/commit/push. No boot, rendered app, GUI or input claim.
+Automatic and independent accepted restoration, inherited three managed-removal
+errors and the red broad-suite history are recorded separately in the report.
+
+Runtime: OpenAI gpt-6.1-sol, high reasoning effort, T3 Code Codex harness.
+Inherited source includes Claude Opus5.5 work.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Original SpringBoard reaches display transformation and asserts after successful seeding, 2026-10-30
 
