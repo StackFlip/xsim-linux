@@ -385,6 +385,95 @@ def startup_window(completed,whole=False,ui_completion=False):
                 viewer_seconds=1020 if whole else 600,reserve=1.)
 
 
+LSD_JOB_SHA='5fdb86a88d0b65fa614a9ea8521810bdae86581fb2eaa0305796fd8376d30205'
+
+
+def catalogue_job_bytes(original,environment,runtime_root,stdout,stderr):
+    """The existing original-job path/env/log transformations, fixed lsd only."""
+    if __import__('hashlib').sha256(original).hexdigest()!=LSD_JOB_SHA:raise ValueError('original lsd plist differs')
+    job=plistlib.loads(original)
+    if job['Label']!='com.apple.lsd' or job['MachServices'].get('com.apple.lsd.mapdb') is not True:raise ValueError('original lsd declaration differs')
+    job['RootedSimulatorPath']=True;job['ProgramArguments'][0]=runtime_root+job['ProgramArguments'][0]
+    job['EnvironmentVariables']={**job.get('EnvironmentVariables',{}),**environment,'OBJC_PRINT_EXCEPTIONS':'YES','OBJC_PRINT_EXCEPTION_THROW':'YES','OS_ACTIVITY_DT_MODE':'YES'}
+    job['StandardOutPath']=stdout;job['StandardErrorPath']=stderr
+    return plistlib.dumps(job,sort_keys=False)
+
+
+def catalogue_enumeration(text,lifetime,lookup_return):
+    """Only original post-lookup AppDataStore count logs, with thread identity."""
+    import re,datetime
+    if lookup_return is None:return []
+    result=[];pid=lifetime['nspid'][-1];thread=lookup_return['invocation']['thread_nspid'][-1]
+    for line in text.splitlines():
+        match=re.match(r'(\S+ \S+) SpringBoard\['+re.escape(pid)+r':(\d+)\].*LSEnumerator returned (zero|\d+) apps',line)
+        if not match:continue
+        stamp=datetime.datetime.fromisoformat(match[1]).timestamp()
+        if stamp<lookup_return['unix_time']:continue
+        result.append(dict(line=line,unix_time=stamp,apps=0 if match[3]=='zero' else int(match[3]),same_lookup_thread=match[2]==thread,original=lifetime,scope='original same-process post-lookup application enumeration log; same-thread relation recorded separately, not a traced enumerator return'))
+    return result
+
+
+def catalogue_failure_complete(lookup_return,daemon_terminal,outcomes):
+    # Neither endpoint selection alone nor an unhit watch completes this round.
+    return bool(lookup_return and outcomes and (lookup_return['raw_int_status']!=0 or daemon_terminal))
+
+
+def catalogue_lookup_ready(sb,daemon,registered):
+    return bool(registered and sb and sb.get('image') and sb.get('catalogue_xpc') and len(sb['tasks'])>1
+                and daemon and daemon.get('image') and int(daemon['lifetime']['birth'])>int(sb['lifetime']['birth'])
+                and daemon['lifetime']['namespace']==sb['lifetime']['namespace']
+                and any(r['name'].startswith('com.apple.lsd.') and r['name'].endswith('.stderr.log') for r in daemon['log_routes']))
+
+
+def observed_ui_terminals(rows):
+    """A known process omitted by a passive scan can still be alive."""
+    return {name:row for name,row in rows.items()
+            if row.get('stat') is None or row['stat'].rsplit(')',1)[1].split()[0]=='Z'}
+
+
+def catalogue_stage(evidence,*,restore=False,fixture_paths=None):
+    """Install/remove only this absent original job and its separately owned logs."""
+    import hashlib
+    evidence=Path(evidence);evidence.mkdir(parents=True,exist_ok=True)
+    if fixture_paths is None:
+        configuration=C;logroot=A/'oslog';runtime=Path('/ios-mount-root')/owner.SUFFIX;binary=O/'usr/libexec/lsd';darwin_root=g(O)
+        if evidence.parent.name!='coordinator-hid-mapdb-prerequisite-20261030-r48' or evidence.name not in ('attempt1','attempt2','attempt3'):raise ValueError('catalogue stage evidence owner differs')
+        if sha(binary)!='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1':raise ValueError('original lsd executable differs')
+    else:
+        configuration,logroot,runtime,binary,darwin_root=fixture_paths
+        if not str(configuration).startswith('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24/'):raise ValueError('catalogue stage fixture outside granted topic')
+    job=configuration/'jobs/com.apple.lsd.plist';entry=evidence/'catalogue-stage-entry.json'
+    if restore:
+        state=json.loads(entry.read_text());removed=[];archives=[]
+        if state['added_job'] and job.exists():
+            if sha(job)!=state['job_sha256']:raise ValueError('catalogue staged job changed before restoration')
+            job.unlink();removed.append(str(job))
+        for name in state['added_logs']:
+            path=Path(name)
+            if path.exists():
+                raw=path.read_bytes();st=path.stat();archive=evidence/('retired-'+path.name);archive.write_bytes(raw);archives.append(dict(source=str(path),archive=str(archive),inode=st.st_ino,device=st.st_dev,sha256=hashlib.sha256(raw).hexdigest(),size=len(raw)));path.unlink();removed.append(str(path))
+        result=dict(restored=True,removed=removed,archives=archives,configuration=str(configuration),scope='only recorded added job/log paths removed; accepted entry files unchanged')
+        (evidence/'catalogue-stage-restoration.json').write_text(json.dumps(result,indent=2)+'\n');return result
+    original=(runtime/'System/Library/LaunchDaemons/com.apple.lsd.plist').read_bytes()
+    if hashlib.sha256(original).hexdigest()!=LSD_JOB_SHA:raise ValueError('catalogue runtime job pin differs')
+    stdout=logroot/('com.apple.lsd.r48-'+evidence.name+'.stdout.log');stderr=logroot/('com.apple.lsd.r48-'+evidence.name+'.stderr.log')
+    intended=catalogue_job_bytes(original,json.loads((configuration/'environment.json').read_text()),darwin_root,g(stdout),g(stderr))
+    present=job.exists();added_logs=[] if present else [str(stdout),str(stderr)]
+    if any(Path(n).exists() for n in added_logs):raise ValueError('catalogue log path already exists; no overwrite')
+    actual=job.read_bytes() if present else intended
+    parsed=plistlib.loads(actual);source=plistlib.loads(original)
+    for key in source:
+        if key not in ('ProgramArguments','EnvironmentVariables') and parsed.get(key)!=source[key]:raise ValueError('catalogue existing original semantics differ: '+key)
+    if parsed.get('ProgramArguments',[None])[0] not in ('/usr/libexec/lsd',darwin_root+'/usr/libexec/lsd'):raise ValueError('catalogue executable path differs')
+    state=dict(path=str(job),sha256=hashlib.sha256(actual).hexdigest(),job_sha256=hashlib.sha256(actual).hexdigest(),source_sha256=LSD_JOB_SHA,original_hex=original.hex(),original=source,staged=parsed,added_job=not present,entry_present=present,added_logs=added_logs,binary_sha256=sha(binary),fixture=fixture_paths is not None)
+    with entry.open('x') as out:json.dump(state,out,indent=2);out.write('\n')
+    if not present:
+        with job.open('xb') as out:out.write(intended)
+        job.chmod(0o644)
+        for n in added_logs:Path(n).touch(exist_ok=False);Path(n).chmod(0o666)
+    return state
+
+
 def retain_ui_frame(origin,png_bytes,directory):
     """Freeze this exact joined PNG and proof; never rename a later frame first."""
     import io,hashlib
@@ -407,15 +496,17 @@ def retain_ui_frame(origin,png_bytes,directory):
 
 class OriginalUIStartup:
     """One existing UI job composition, passive originals and real frame route."""
-    def __init__(self,baseline,viewer,frame,*,completion=False,png=None):
+    def __init__(self,baseline,viewer,frame,*,completion=False,png=None,catalogue=None):
         from observe_display_backboardd_hid import process_lifetime
         self.viewer=process_lifetime(viewer.pid);self.frame=frame;self.known={};self.last=None;self.frames=[];self.retired=False;self.first_failure=None;self.index=0
+        self.catalogue=catalogue;self.catalogue_attempted=False;self.catalogue_return=None;self.catalogue_terminal=None;self.catalogue_parent_held=False
         self.completion=completion;self.png=png;self.log_buffers={};self.log_hashes={};self.retained_sequences=set()
         logs={}
         for path in [*sorted((A/'oslog').glob('*.log')),A/'surface.log',A/'sfb.log',A/'hid.log']:
             raw=path.read_bytes();st=path.stat();self.log_hashes[path.name]=__import__('hashlib').sha256(raw);logs[path.name]=dict(path=str(path),device=st.st_dev,inode=st.st_ino,offset=len(raw),prefix_sha256=__import__('hashlib').sha256(raw).hexdigest())
         sfb=B/'display-hid-touch-property-host-handoff-20261024-sol-r1/sfb-listener'
         self.request=dict(baseline=baseline,logs=logs,known={},parent_configuration=g(C/'launchd_bootstrap.plist'),host_pins=dict(sfb=dict(path=str(sfb),sha256=sha(sfb))))
+        if catalogue:self.request.update(include_lsd=True,catalogue_mode=True)
         save('ui-launch-preflight',dict(logs=logs,viewer=self.viewer,viewer_sha256=sha(HAND/'xsim-display'),jobs={name:dict(sha256=sha(C/'jobs'/('com.apple.'+name+'.plist')),plist=plistlib.loads((C/'jobs'/('com.apple.'+name+'.plist')).read_bytes())) for name in ('SpringBoard','backboardd')},staged_paths=[],input_requested=False))
 
     def poll(self,deadline):
@@ -444,9 +535,46 @@ class OriginalUIStartup:
             if lines:
                 self.first_failure=dict(lines=lines,original=sb,monotonic=result['monotonic'],scope='fresh original diagnostic with current descriptor routes; continuing this lifetime to frame/exit/bound')
                 save('ui-first-original-diagnostic',self.first_failure)
-        terminal={k:v for k,v in result['terminal'].items() if k in ('SpringBoard','backboardd')}
+        terminal=observed_ui_terminals({k:v for k,v in result['terminal'].items() if k in (('SpringBoard','backboardd','lsd') if getattr(self,'catalogue',None) else ('SpringBoard','backboardd'))})
+        gaps={k:v for k,v in result['terminal'].items() if k not in observed_ui_terminals(result['terminal'])}
+        if gaps:
+            with (E/'ui-live-nonselection.jsonl').open('a') as out:out.write(json.dumps(dict(monotonic=result['monotonic'],rows=gaps,scope='known birth still nonterminal; current mapping selection unavailable in this sample'))+'\n')
         if terminal:
-            save('ui-first-terminal',terminal);self.retire();return True
+            save('ui-first-terminal',terminal)
+            if getattr(self,'catalogue',None) and set(terminal)=={'lsd'}:
+                self.catalogue_terminal=terminal
+                if not self.catalogue_parent_held and result['originals'].get('parent',{}).get('image'):
+                    save('catalogue-hold-parent-request',dict(parent=result['originals']['parent']['lifetime'],baseline=self.request['baseline']))
+                    record('catalogue-hold-parent',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--ui-retire','/workspace/'+str((E/'catalogue-hold-parent-request.json').relative_to(ROOT))])
+                    self.catalogue_parent_held=True
+            else:self.retire();return True
+        daemon=result['originals'].get('lsd')
+        if getattr(self,'catalogue',None) and not self.catalogue_attempted and catalogue_lookup_ready(sb,daemon,(E/'registration-gate.json').exists()):
+            from observe_display_backboardd_hid import clock_identity
+            self.catalogue_attempted=True;self.request['catalogue_lookup_done']=True
+            context=dict(baseline=self.request['baseline'],prefix=str(P),census_monotonic=result['monotonic'],registration_gate='/workspace/'+str((E/'registration-gate.json').relative_to(ROOT)),catalogue_original=True,catalogue_job=self.catalogue)
+            import copy
+            monitor=copy.deepcopy(self.request);monitor['known']={'lsd':daemon['lifetime']};monitor['baseline']['birth_floor']=int(daemon['lifetime']['birth']);monitor['host_pins']={};monitor['catalogue_lookup_done']=True
+            monitor['logs']={k:v for k,v in monitor['logs'].items() if k.startswith('com.apple.lsd.r48-')}
+            context['catalogue_monitor']=dict(request=monitor,parent=result['originals']['parent']['lifetime'],parent_baseline=self.request['baseline'])
+            save('catalogue-first-authenticated-daemon',daemon)
+            request=dict(mode='catalogue',attempt=E.name,lifetime=sb['lifetime'],startup_context=context,deadline=deadline,clock=clock_identity(),evidence='/workspace/'+str((E/'catalogue-lookup').relative_to(ROOT)),reserve=1.)
+            save('catalogue-lookup-request',request)
+            capture=json.loads(deadline_record('catalogue-lookup',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'catalogue-lookup-request.json').relative_to(ROOT)),'--absolute-deadline',str(deadline)],deadline))
+            save('catalogue-lookup-result',capture)
+            state=capture.get('catalogue_daemon',{})
+            if state.get('terminal'):self.catalogue_terminal={'lsd':state['terminal']}
+            if state.get('parent_held'):self.catalogue_parent_held=True
+            returns=[json.loads(line.split(' ',1)[1]) for line in capture['stdout'].splitlines() if line.startswith('CATALOGUE_RETURN ')]
+            self.catalogue_return=returns[-1] if returns else None
+            save('catalogue-original-lookup',dict(returned=self.catalogue_return,scope='actual original mapdb lookup call/caller; application enumeration remains separate'))
+        if getattr(self,'catalogue',None) and sb and sb['image']:
+            text=bytes.fromhex(result['logs'].get('com.apple.SpringBoard.stderr.log',{}).get('raw_hex','')).decode(errors='replace')
+            outcomes=catalogue_enumeration(text,sb['lifetime'],self.catalogue_return)
+            if outcomes:save('catalogue-enumeration-outcomes',outcomes)
+            if catalogue_failure_complete(self.catalogue_return,self.catalogue_terminal,outcomes):
+                save('catalogue-first-stopping-result',dict(lookup=self.catalogue_return,daemon_terminal=self.catalogue_terminal,enumeration=outcomes))
+                return True
         report_path=E/'frame.json';host=result['originals'].get('sfb')
         if report_path.exists() and host:
             try:report=json.loads(report_path.read_text())
@@ -492,7 +620,10 @@ class OriginalUIStartup:
     def finish(self,timing):
         end=timing['deadline'];done=False
         while time.monotonic()<end-1:
-            done=self.poll(end)
+            try:done=self.poll(end)
+            except BaseException as ex:
+                if getattr(self,'catalogue',None):save('catalogue-bounded-state',dict(error=repr(ex),deadline=end,last=self.last,lookup=self.catalogue_return,daemon_terminal=self.catalogue_terminal,frames=self.frames,scope='retained measured state at observer refusal/expiry; not a successful controller return'))
+                raise
             if time.monotonic()>=timing['old_checkpoint'] and not (E/'old-240-checkpoint.json').exists():save('old-240-checkpoint',dict(planned=timing['old_checkpoint'],observed=time.monotonic(),continued_same_originals=True,originals=self.known,deadline=end))
             if getattr(self,'completion',False) and time.monotonic()>=timing['progress_checkpoint'] and not (E/'old-660-checkpoint.json').exists():save('old-660-checkpoint',dict(planned=timing['progress_checkpoint'],observed=time.monotonic(),continued_same_originals=True,originals=self.known,deadline=end))
             if done:break
@@ -502,7 +633,10 @@ class OriginalUIStartup:
 
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--ui-completion',action='store_true');parser.add_argument('--ui-startup',action='store_true');parser.add_argument('--dispatch-completion',action='store_true');parser.add_argument('--whole-startup',action='store_true');parser.add_argument('--startup-verifier',action='store_true');parser.add_argument('--startup-operation',action='store_true');parser.add_argument('--passive-input',action='store_true');parser.add_argument('--genuine-input',action='store_true');parser.add_argument('--selected-hardware',action='store_true');parser.add_argument('--startup-census',action='store_true');parser.add_argument('--post-marker',action='store_true');parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    if len(__import__('sys').argv)==3 and __import__('sys').argv[1]=='--catalogue-stage-request':
+        request=json.loads(Path(__import__('sys').argv[2]).read_text());print(json.dumps(catalogue_stage(request['evidence'],restore=request.get('restore',False))),flush=True);return
+    parser=argparse.ArgumentParser();parser.add_argument('--mapdb-prerequisite',action='store_true');parser.add_argument('--ui-completion',action='store_true');parser.add_argument('--ui-startup',action='store_true');parser.add_argument('--dispatch-completion',action='store_true');parser.add_argument('--whole-startup',action='store_true');parser.add_argument('--startup-verifier',action='store_true');parser.add_argument('--startup-operation',action='store_true');parser.add_argument('--passive-input',action='store_true');parser.add_argument('--genuine-input',action='store_true');parser.add_argument('--selected-hardware',action='store_true');parser.add_argument('--startup-census',action='store_true');parser.add_argument('--post-marker',action='store_true');parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    if options.mapdb_prerequisite:options.ui_completion=True
     if options.ui_completion:options.ui_startup=True
     if options.ui_startup:
         if options.dispatch_completion or options.startup_operation or options.startup_verifier:parser.error('ui-startup conflicts with completed input and intermediate tracing modes')
@@ -514,7 +648,7 @@ def main():
     if options.startup_verifier:options.startup_operation=True
     if options.startup_operation:options.passive_input=True
     if options.passive_input:
-        if options.attempt!=(2 if options.startup_verifier else 1):parser.error('passive-input is one original attempt; verifier continuation uses overall attempt2')
+        if options.attempt not in ((1,2,3) if options.mapdb_prerequisite else ((2 if options.startup_verifier else 1),)):parser.error('passive-input is one original attempt; verifier continuation uses overall attempt2')
         options.genuine_input=True
     if options.genuine_input:
         options.selected_hardware=True
@@ -561,12 +695,13 @@ def main():
     if options.dispatch_completion:E=ROOT/'.cache/evidence/coordinator-hid-balanced-dispatch-completion-20261030-r45'/('attempt'+str(options.attempt))
     if options.ui_startup:E=ROOT/'.cache/evidence/coordinator-hid-original-springboard-output-20261030-r46'/('attempt'+str(options.attempt))
     if options.ui_completion:E=ROOT/'.cache/evidence/coordinator-hid-progress-to-springboard-ui-20261030-r47'/('attempt'+str(options.attempt))
+    if options.mapdb_prerequisite:E=ROOT/'.cache/evidence/coordinator-hid-mapdb-prerequisite-20261030-r48'/('attempt'+str(options.attempt))
     E.mkdir(parents=True,exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(A/(('ui-completion-r47-attempt' if options.ui_completion else 'original-ui-r46-attempt' if options.ui_startup else 'dispatch-completion-r45-attempt' if options.dispatch_completion else 'whole-startup-r44-attempt' if options.whole_startup else 'startup-operation-r43-attempt' if options.startup_operation else 'passive-input-r42-attempt' if options.passive_input else 'genuine-input-r41-attempt' if options.genuine_input else topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    record('previous-logs',D+['tar','-cf',str(A/(('mapdb-r48-attempt' if options.mapdb_prerequisite else 'ui-completion-r47-attempt' if options.ui_completion else 'original-ui-r46-attempt' if options.ui_startup else 'dispatch-completion-r45-attempt' if options.dispatch_completion else 'whole-startup-r44-attempt' if options.whole_startup else 'startup-operation-r43-attempt' if options.startup_operation else 'passive-input-r42-attempt' if options.passive_input else 'genuine-input-r41-attempt' if options.genuine_input else topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
     if not C.exists():raise RuntimeError('existing owner configuration required; setup forbidden')
     m=json.loads((C/'manifest.json').read_text())
     if options.registration_first:save('configuration-before',{str(p.relative_to(C)):dict(sha256=sha(p),hex=p.read_bytes().hex()) for p in C.rglob('*') if p.is_file()})
-    labels=[];streams=[];processes=[];registered=loaded=False;ui=None;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
+    labels=[];streams=[];processes=[];registered=loaded=False;ui=None;catalogue=None;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
     launch=g(BR/'launchctl-context');inject=lambda names:':'.join(g(BR/n) for n in names)
     rv=g(B/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-host-rendezvous');client=g(O/'usr/lib/system/host/liblaunch_sim.dylib')
     def start(name,cmd,env=None):
@@ -588,9 +723,9 @@ def main():
         display=':'+xv.stdout.readline().strip();environment=dict(os.environ,DISPLAY=display,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
         viewer_extra=[]
         if options.ui_startup:
-            png=B/('coordinator-hid-r47-original-output-20261030/current-frame.png' if options.ui_completion else 'coordinator-hid-r46-original-output-20261030/first-frame.png')
+            png=B/('coordinator-hid-r48-original-output-20261030/attempt'+str(options.attempt)+'/current-frame.png' if options.mapdb_prerequisite else 'coordinator-hid-r47-original-output-20261030/current-frame.png' if options.ui_completion else 'coordinator-hid-r46-original-output-20261030/first-frame.png')
             if png.exists():raise RuntimeError('UI output artifact already exists; one attempt only')
-            png.parent.mkdir(exist_ok=True);viewer_extra=['--save-frame',str(png)]
+            png.parent.mkdir(parents=True,exist_ok=True);viewer_extra=['--save-frame',str(png)]
         viewer=start('viewer',[str(HAND/'xsim-display'),'--socket',str(frame),'--input-socket',str(inp),'--report',str(E/'frame.json'),'--timeout',str(startup_window(0,options.whole_startup,options.ui_completion)['viewer_seconds'])]+viewer_extra,environment)
         end=time.monotonic()+15
         while not frame.exists():
@@ -648,7 +783,11 @@ def main():
             phase_marker('initialization-observers-ready')
         reserve_original(E)
         if not options.ui_startup:record('status-before-original',['python3',str(ROOT/'tools/status.py')])
-        if options.ui_startup:ui=OriginalUIStartup(baseline,viewer,frame,completion=options.ui_completion,png=png)
+        if options.mapdb_prerequisite:
+            save('catalogue-stage-request',dict(evidence='/workspace/'+str(E.relative_to(ROOT))))
+            catalogue=json.loads(record('catalogue-stage',D+['python3','/workspace/tools/verify_display_backboardd_hid.py','--catalogue-stage-request','/workspace/'+str((E/'catalogue-stage-request.json').relative_to(ROOT))]))
+            save('configuration-staged',{str(p.relative_to(C)):dict(sha256=sha(p),hex=p.read_bytes().hex()) for p in C.rglob('*') if p.is_file()})
+        if options.ui_startup:ui=OriginalUIStartup(baseline,viewer,frame,completion=options.ui_completion,png=png,catalogue=catalogue)
         record('disk-before-original',['python3',str(ROOT/'tools/disk_floor.py')])
         loaded=True;record('load-original',G+['/bin/launchctl','load',g(C/'parent-job.plist')])
         if options.parent_only:
@@ -829,6 +968,9 @@ def main():
         save('background-process-exits',[dict(pid=p.pid,command=p.args,exit_code=p.returncode) for p in processes])
         for f in streams:f.close()
         for path in (frame,inp):path.unlink(missing_ok=True)
+        if options.mapdb_prerequisite and (E/'catalogue-stage-entry.json').exists():
+            save('catalogue-stage-request',dict(evidence='/workspace/'+str(E.relative_to(ROOT)),restore=True))
+            record('catalogue-stage-restore',D+['python3','/workspace/tools/verify_display_backboardd_hid.py','--catalogue-stage-request','/workspace/'+str((E/'catalogue-stage-request.json').relative_to(ROOT))])
         if options.registration_first:save('configuration-final',{str(p.relative_to(C)):dict(sha256=sha(p),hex=p.read_bytes().hex()) for p in C.rglob('*') if p.is_file()})
         census('originals-final');record('final-inventory',D+['ps','-eo','pid,ppid,stat,args'])
         save('controller-exit',dict(elapsed_seconds=time.monotonic()-tick,acceptance=[False]*4))

@@ -1916,6 +1916,248 @@ class DispatchAppleProfile(unittest.TestCase):
                 log.write_text(text.replace(digest,'0'*64));self.assertIsNone(h.dispatch_packet(read,maps,0x1008,endpoint))
 
 
+CATALOGUE_NATIVE_FIXTURE=r"""
+#define _GNU_SOURCE
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <signal.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+static const char *release,*finish,*mode;static volatile int rt,tr;
+void catalogue_signal(int n){if(n==SIGTRAP)tr++;else rt++;}
+__attribute__((noinline)) int native_lookup(void *domain,int routine,int pid,void *uuid,const char *name,unsigned long flags,void *instance,unsigned *port,unsigned char *kind){
+ if(!strcmp(name,"com.apple.lsd.mapdb")){
+  if(!strcmp(mode,"signals")){raise(SIGRTMIN+1);raise(SIGTRAP);}
+  if(!strcmp(mode,"fault")){prctl(PR_SET_DUMPABLE,0,0,0,0);raise(SIGSEGV);}
+  if(!strcmp(mode,"pending"))while(access(finish,F_OK))usleep(1000);
+ }
+ *port=!strcmp(mode,"failure")?0:12345;*kind=1;return !strcmp(mode,"failure")?3:0;
+}
+__attribute__((noinline)) int native_caller(const char *name){unsigned port=0;unsigned char kind=0;int result=native_lookup(0,5,getpid(),0,name,0,0,&port,&kind);printf("LOOKUP %s STATUS %d PORT %u SIGNALS %d %d\n",name,result,port,rt,tr);return result;}
+int main(int n,char **v){struct rlimit limit={0,0};setrlimit(RLIMIT_CORE,&limit);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);setbuf(stdout,0);signal(SIGRTMIN+1,catalogue_signal);signal(SIGTRAP,catalogue_signal);release=v[1];finish=v[2];mode=v[3];printf("READY %d\n",getpid());while(access(release,F_OK))usleep(1000);native_caller("com.apple.unrelated");native_caller("com.apple.lsd.mapdb");while(1)pause();}
+"""
+
+
+class CataloguePrerequisite(unittest.TestCase):
+    def test_actual_daemon_terminal_during_lookup_keeps_identity_and_detaches(self):
+        import tempfile,subprocess,time,os,json,signal,hashlib,shutil
+        import observe_display_backboardd_hid as h
+        root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+        with tempfile.TemporaryDirectory(dir=root,prefix='catalogue-daemon-') as d:
+            area=Path(d);children=[];streams=[]
+            try:
+                src=area/'lookup.c';src.write_text(CATALOGUE_NATIVE_FIXTURE.replace('#include <stdlib.h>','#include <stdlib.h>\n#include <pthread.h>\nstatic void *background(void *unused){for(;;)pause();return 0;}').replace('release=v[1];','pthread_t worker;pthread_create(&worker,0,background,0);release=v[1];'));exe=area/'lookup'
+                native=area/'daemon.c';native.write_text(UI_NATIVE_FIXTURE.replace('UI_NATIVE_READY','READY'));daemon_exe=area/'daemon-native'
+                for source,binary in ((src,exe),(native,daemon_exe)):
+                    subprocess.run(['cc','-g','-O0','-no-pie','-o',str(binary),str(source)],check=True,capture_output=True);binary.chmod(0o555)
+                def image(binary):return dict(path=str(binary),sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),size=binary.stat().st_size)
+                def launch(name,command):
+                    case=area/name;case.mkdir();log=case/'native.log';out=log.open('wb',buffering=0);streams.append(out)
+                    child=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=out,stderr=out);children.append(child)
+                    self.assertEqual(wait_native_ready(log,child,time.monotonic()+3,case),child.pid);time.sleep(.03)
+                    return child,h.process_lifetime(child.pid)
+                parent,parent_life=launch('parent',[str(daemon_exe)])
+                release=area/'release';finish=area/'finish';target,life=launch('target',[str(exe),str(release),str(finish),'pending'])
+                daemon,daemon_life=launch('daemon',[str(daemon_exe)])
+                namespace=life['namespace'];baseline=dict(namespace=namespace,birth_floor=int(parent_life['birth']))
+                daemon_log=area/'daemon/native.log';stat=daemon_log.stat();logs={'com.apple.lsd.fixture.stderr.log':dict(path=str(daemon_log),device=stat.st_dev,inode=stat.st_ino,offset=0,prefix_sha256=hashlib.sha256(b'').hexdigest())}
+                monitor=dict(request=dict(baseline=dict(namespace=namespace,birth_floor=int(daemon_life['birth'])),known={'lsd':daemon_life},logs=logs,fixture_image=image(daemon_exe),fixture_role='lsd'),parent=parent_life,parent_baseline=baseline,parent_fixture_image=image(daemon_exe))
+                probe=area/'preflight';probe.mkdir();state=h.catalogue_daemon_progress(monitor,probe,fixture=True)
+                self.assertEqual(state['original']['lifetime'],daemon_life);self.assertEqual(state['original']['image']['sha256'],image(daemon_exe)['sha256']);self.assertIsNone(state['terminal'])
+                target_proof=h.present_image(life,str(exe),image(exe)['sha256']);sb=dict(lifetime=life,image=target_proof,catalogue_xpc=target_proof,tasks=h.passive_input_tasks(life))
+                self.assertGreater(len(sb['tasks']),1);self.assertTrue(m.catalogue_lookup_ready(sb,state['original'],True))
+                self.assertFalse(m.catalogue_lookup_ready(sb,dict(state['original'],image=None),True));self.assertFalse(m.catalogue_lookup_ready(sb,dict(state['original'],log_routes=[]),True));self.assertFalse(m.catalogue_lookup_ready(sb,state['original'],False));self.assertFalse(m.catalogue_lookup_ready(dict(sb,catalogue_xpc=None),state['original'],True))
+                import copy
+                bad=copy.deepcopy(monitor);bad['request']['known']['lsd']['birth']=str(int(daemon_life['birth'])+1)
+                with self.assertRaises(ValueError):h.catalogue_daemon_progress(bad,probe,fixture=True)
+                bad=copy.deepcopy(monitor);bad['parent_baseline']['namespace']='pid:[wrong]'
+                with self.assertRaises(ValueError):h.catalogue_daemon_progress(bad,probe,fixture=True)
+                with self.assertRaises(ValueError):h.catalogue_daemon_progress(monitor,probe)
+                nm={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm','-n',str(exe)],text=True).splitlines() if len(l.split())==3};entry=nm['native_lookup']
+                dis=subprocess.check_output(['objdump','-d','--disassemble=native_caller',str(exe)],text=True);line=next(l for l in dis.splitlines() if 'call' in l and '<native_lookup>' in l);caller=int(line.strip().split(':')[0],16)+5
+                fixture=dict(path=str(exe),sha256=image(exe)['sha256'],entry=entry,caller=caller,prefix=exe.read_bytes()[entry-0x400000:entry-0x400000+16].hex(),deadline_stop=True)
+                context=startup_fixture_context(area,'daemon-loss',int(parent_life['birth']),namespace);context['baseline'].update(owner_host=life);context['catalogue_monitor']=monitor
+                triggered=set()
+                def act(evidence,debugger):
+                    raw=(evidence/'raw.stdout').read_text()
+                    if 'SELECTED_ARMED ' in raw and 'release' not in triggered:release.touch();triggered.add('release')
+                    if 'CATALOGUE_ENTRY ' in raw and 'fault' not in triggered:
+                        daemon.stdin.write(b'f');daemon.stdin.flush();triggered.add('fault')
+                deadline=time.monotonic()+8
+                result=h.post_marker_snapshot(None,'daemon-loss',life,str(exe),image(exe)['sha256'],deadline=deadline,evidence=area/'capture',startup_context=context,selected=True,selected_fixture=fixture,catalogue=True,on_stream=act)
+                self.assertTrue(result['success']);self.assertLess(time.monotonic(),deadline-1);self.assertIn('CATALOGUE_PENDING ',result['stdout']);self.assertNotIn('CATALOGUE_RETURN ',result['stdout']);self.assertTrue(result['catalogue_daemon']['parent_held']);self.assertEqual(result['catalogue_daemon']['terminal']['lifetime'],daemon_life)
+                self.assertEqual(Path('/proc',str(parent.pid),'stat').read_text().rsplit(')',1)[1].split()[0],'T');self.assertTrue(all(t['tracer']=='0' for t in result['untraced_tasks']));self.assertFalse(Path('/proc',str(result['debugger']['pid'])).exists());self.assertIn('catalogue_daemon_terminal_stop',result)
+                samples=[json.loads(p.read_text()) for p in (area/'capture').glob('catalogue-daemon-*.json')];self.assertTrue(any(s['state']['original'] for s in samples));self.assertTrue(any(s['state']['terminal'] for s in samples))
+                daemon.wait(timeout=2);self.assertEqual(daemon.returncode,-signal.SIGSEGV);finish.touch()
+                # The composed remote client-loss route keeps the daemon
+                # census and the existing bounded debugger/group cleanup.
+                parent2,parent_life2=launch('parent2',[str(daemon_exe)])
+                release2=area/'release2';finish2=area/'finish2';target2,life2=launch('target2',[str(exe),str(release2),str(finish2),'pending'])
+                daemon2,daemon_life2=launch('daemon2',[str(daemon_exe)])
+                monitor2=copy.deepcopy(monitor);monitor2.update(parent=parent_life2,parent_baseline=dict(namespace=namespace,birth_floor=int(parent_life2['birth'])))
+                monitor2['request'].update(baseline=dict(namespace=namespace,birth_floor=int(daemon_life2['birth'])),known={'lsd':daemon_life2},logs={})
+                context2=startup_fixture_context(area,'daemon-client-loss',int(parent_life2['birth']),namespace);context2['baseline'].update(owner_host=life2);context2['catalogue_monitor']=monitor2
+                deadline2=time.monotonic()+8;path=area/'client-request.json';path.write_text(json.dumps(dict(mode='catalogue',attempt='daemon-client-loss',lifetime=life2,startup_context=context2,synthetic_image=image(exe),selected_fixture=fixture,deadline=deadline2,clock=h.clock_identity(),evidence=str(area/'client-capture'),reserve=1.)))
+                command=[sys.executable,str(m.ROOT/'tools/observe_display_backboardd_hid.py'),'--post-marker-request',str(path),'--absolute-deadline',str(deadline2)]
+                import ctypes
+                libc=ctypes.CDLL(None);previous=ctypes.c_int();self.assertEqual(libc.prctl(37,ctypes.byref(previous),0,0,0),0);self.assertEqual(libc.prctl(36,1,0,0,0),0)
+                relay="import os,sys;pid=os.fork();\nif pid==0:os.execvp(sys.argv[1],sys.argv[1:])\nos.waitpid(pid,0)"
+                client=None;supervisor=None;lost=False
+                try:
+                    with (area/'client.stdout').open('w') as out,(area/'client.stderr').open('w') as err:client=subprocess.Popen([sys.executable,'-c',relay,*command],stdout=out,stderr=err)
+                    while time.monotonic()<deadline2:
+                        raw=(area/'client-capture/raw.stdout').read_text() if (area/'client-capture/raw.stdout').exists() else ''
+                        if 'SELECTED_ARMED ' in raw:release2.touch()
+                        if 'CATALOGUE_ENTRY ' in raw and not lost:
+                            supervisor=json.loads(next(l.split(' ',1)[1] for l in (area/'client.stderr').read_text().splitlines() if l.startswith('REMOTE_OWNERSHIP ')))['supervisor'];client.kill();client.wait(timeout=1);self.assertEqual(client.returncode,-signal.SIGKILL);lost=True
+                        if path.with_suffix('.supervision.json').exists():break
+                        time.sleep(.005)
+                    sr=json.loads(path.with_suffix('.supervision.json').read_text());self.assertTrue(lost);self.assertTrue(sr['group_reaped']);self.assertFalse(sr['overrun'])
+                    waited,status=os.waitpid(supervisor['pid'],os.WNOHANG)
+                    while not waited and time.monotonic()<deadline2:
+                        time.sleep(.005);waited,status=os.waitpid(supervisor['pid'],os.WNOHANG)
+                    self.assertEqual(waited,supervisor['pid']);self.assertTrue(os.WIFEXITED(status));supervisor=None
+                    result2=json.loads((area/'client-capture/result.json').read_text());self.assertTrue(result2['success']);self.assertTrue(result2['catalogue_daemon']['original']['image']);self.assertIsNone(result2['catalogue_daemon']['terminal']);self.assertIn('CATALOGUE_PENDING ',result2['stdout']);h.passive_input_tasks(life2);h.passive_input_tasks(daemon_life2)
+                    (area/'actual-client-loss-parent-wait.json').write_text(json.dumps(dict(pid=waited,status=status,supervision=sr)))
+                finally:
+                    if client and client.poll() is None:client.kill();client.wait(timeout=1)
+                    if supervisor:
+                        while time.monotonic()<deadline2:
+                            waited,status=os.waitpid(supervisor['pid'],os.WNOHANG)
+                            if waited:break
+                            time.sleep(.005)
+                    self.assertEqual(libc.prctl(36,previous.value,0,0,0),0)
+            finally:
+                for child in reversed(children):
+                    if child.poll() is None:child.kill()
+                    child.wait(timeout=3)
+                    child.stdin.close()
+                for stream in streams:stream.close()
+                target=os.environ.get('HID_QUALIFICATION_EVIDENCE')
+                if target:shutil.copytree(area,Path(target)/area.name)
+
+    def test_pinned_original_libxpc_mapdb_argument_and_return_sites(self):
+        import hashlib
+        from xsim.macho import MachO
+        import observe_display_backboardd_hid as h
+        path=m.B/'host-runtime-mount'/m.owner.SUFFIX/'usr/lib/system/libxpc.dylib';data=path.read_bytes();image=MachO(data)
+        self.assertEqual(hashlib.sha256(data).hexdigest(),h.CATALOGUE_XPC_SHA);self.assertEqual(image.symbols['__xpc_look_up_endpoint'],0x3862)
+        def at(address,n):return image.data[image.file_offset(address):image.file_offset(address)+n]
+        self.assertEqual(at(0x3862,17),bytes.fromhex('554889e54157415641554154534883ec78'))
+        call=at(0xbdcc,5);self.assertEqual(call[0],0xe8);self.assertEqual(0xbdd1+int.from_bytes(call[1:],'little',signed=True),0x3862)
+        self.assertEqual(at(0xbdd1,9),bytes.fromhex('4883c4204189c785c0'))
+        # Fifth argument R8 is the name; eighth stack argument is port output.
+        # The earlier readonly disassembly establishes these exact ABI slots.
+        self.assertEqual(at(0x3876,7),bytes.fromhex('4c898578ffffff'))
+        self.assertEqual(at(0x3917,7),bytes.fromhex('488b9578ffffff'))
+        self.assertEqual(at(0x396e,4),bytes.fromhex('4c8b6518'));self.assertEqual(at(0x3982,4),bytes.fromhex('41890424'))
+
+    def test_actual_original_job_staging_semantics_restore_and_refusals(self):
+        import tempfile,json,hashlib,shutil,plistlib
+        root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+        with tempfile.TemporaryDirectory(dir=root,prefix='catalogue-job-') as d:
+            area=Path(d);runtime=area/'runtime';configuration=area/'configuration';logs=area/'logs';evidence=area/'attempt1'
+            original=m.B/'host-runtime-mount'/m.owner.SUFFIX/'System/Library/LaunchDaemons/com.apple.lsd.plist';source=runtime/'System/Library/LaunchDaemons/com.apple.lsd.plist';source.parent.mkdir(parents=True);source.write_bytes(original.read_bytes());source.chmod(0o444)
+            configuration.mkdir();(configuration/'jobs').mkdir();logs.mkdir();(configuration/'environment.json').write_text(json.dumps({'DYLD_ROOT_PATH':'/fixture/runtime'}))
+            fixture=(configuration,logs,runtime,Path('/usr/bin/true'),'/fixture/runtime');before={str(p.relative_to(configuration)):p.read_bytes() for p in configuration.rglob('*') if p.is_file()}
+            result=m.catalogue_stage(evidence,fixture_paths=fixture);job=plistlib.loads((configuration/'jobs/com.apple.lsd.plist').read_bytes());apple=plistlib.loads(original.read_bytes())
+            for key in apple:
+                if key not in ('ProgramArguments','EnvironmentVariables'):self.assertEqual(job[key],apple[key])
+            self.assertNotIn('RunAtLoad',job);self.assertNotIn('KeepAlive',job);self.assertEqual(job['UserName'],'mobile');self.assertTrue(job['MachServices']['com.apple.lsd.mapdb']);self.assertEqual(job['ProgramArguments'],['/fixture/runtime/usr/libexec/lsd']);self.assertEqual(len(result['added_logs']),2)
+            Path(result['added_logs'][0]).write_bytes(b'actual fixture log\n');restored=m.catalogue_stage(evidence,restore=True,fixture_paths=fixture);self.assertTrue(restored['restored']);self.assertFalse((configuration/'jobs/com.apple.lsd.plist').exists());self.assertTrue(all(not Path(p).exists() for p in result['added_logs']));self.assertEqual({str(p.relative_to(configuration)):p.read_bytes() for p in configuration.rglob('*') if p.is_file()},before)
+            with self.assertRaises(ValueError):m.catalogue_job_bytes(b'not original',{},'/fixture','','')
+            bad=configuration/'jobs/com.apple.lsd.plist';bad.write_bytes(plistlib.dumps(dict(apple,MachServices={'fake.mapdb':True})))
+            with self.assertRaises(ValueError):m.catalogue_stage(area/'attempt2',fixture_paths=fixture)
+            target=__import__('os').environ.get('HID_QUALIFICATION_EVIDENCE')
+            if target:shutil.copytree(area,Path(target)/area.name)
+
+    def test_original_post_lookup_enumeration_identity_time_and_zero(self):
+        import datetime
+        now=datetime.datetime.now(datetime.timezone.utc);stamp=now.strftime('%Y-%m-%d %H:%M:%S.%f%z');life=dict(nspid=['55']);lookup=dict(unix_time=now.timestamp()-.1,invocation=dict(thread_nspid=['66']))
+        text=f'{stamp} SpringBoard[55:66] [AppDataStore] LSEnumerator returned zero apps\n'
+        result=m.catalogue_enumeration(text,life,lookup);self.assertEqual(result[0]['apps'],0);self.assertTrue(result[0]['same_lookup_thread'])
+        self.assertFalse(m.catalogue_enumeration(text,dict(nspid=['56']),lookup));self.assertFalse(m.catalogue_enumeration(text,life,None));self.assertFalse(m.catalogue_enumeration(text,life,dict(lookup,unix_time=now.timestamp()+1)))
+        other=m.catalogue_enumeration(text.replace(':66]',':67]').replace('zero apps','7 apps'),life,lookup);self.assertEqual(other[0]['apps'],7);self.assertFalse(other[0]['same_lookup_thread'])
+        self.assertFalse(m.catalogue_failure_complete(dict(raw_int_status=0),None,result));self.assertFalse(m.catalogue_failure_complete(dict(raw_int_status=3),None,[]));self.assertTrue(m.catalogue_failure_complete(dict(raw_int_status=3),None,result));self.assertTrue(m.catalogue_failure_complete(dict(raw_int_status=0),{'lsd':'terminal'},result))
+
+    def test_actual_native_lookup_return_signal_fault_pending_and_site_refusal(self):
+        import tempfile,subprocess,time,os,json,signal,hashlib,shutil,re
+        import observe_display_backboardd_hid as h
+        root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+        with tempfile.TemporaryDirectory(dir=root,prefix='catalogue-lookup-') as d:
+            area=Path(d);src=area/'fixture.c';exe=area/'fixture';src.write_text(CATALOGUE_NATIVE_FIXTURE)
+            subprocess.run(['cc','-g','-O0','-no-pie','-pthread','-o',str(exe),str(src)],check=True,capture_output=True);exe.chmod(0o555)
+            digest=hashlib.sha256(exe.read_bytes()).hexdigest();nm={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm','-n',str(exe)],text=True).splitlines() if len(l.split())==3};entry=nm['native_lookup']
+            dis=subprocess.check_output(['objdump','-d','--disassemble=native_caller',str(exe)],text=True);callline=next(l for l in dis.splitlines() if 'call' in l and '<native_lookup>' in l);caller=int(callline.strip().split(':')[0],16)+5
+            # This non-PIE authored ELF has one 0x400000 image base.
+            prefix=exe.read_bytes()[entry-0x400000:entry-0x400000+16].hex();fixture=dict(path=str(exe),sha256=digest,entry=entry,caller=caller,prefix=prefix,deadline_stop=True)
+            for label in ('success','failure','signals','pending','fault','wrong-site','supervised','client-loss'):
+                case=area/label;case.mkdir();release=case/'release';finish=case/'finish';log=case/'native.log';start=time.monotonic();floor=int(float(Path('/proc/uptime').read_text().split()[0])*os.sysconf('SC_CLK_TCK'));time.sleep(.02)
+                subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],check=True,capture_output=True)
+                with log.open('wb',buffering=0) as out:child=subprocess.Popen([str(exe),str(release),str(finish),'pending' if label=='client-loss' else label],stdout=out,stderr=out)
+                try:
+                    pid=wait_native_ready(log,child,time.monotonic()+3,case);life=h.process_lifetime(pid);context=startup_fixture_context(case,label,floor,life['namespace']);context['baseline'].update(monotonic=start,owner_host=life)
+                    chosen=dict(fixture,caller=caller+1) if label=='wrong-site' else fixture;triggered=[]
+                    def act(evidence,debugger):
+                        if not triggered and 'SELECTED_ARMED ' in (evidence/'raw.stdout').read_text():release.touch();triggered.append(True)
+                    kwargs=dict(deadline=time.monotonic()+6,evidence=case/'capture',startup_context=context,selected=True,selected_fixture=chosen,catalogue=True,on_stream=act)
+                    if label in ('supervised','client-loss'):
+                        import ctypes
+                        deadline=time.monotonic()+8;path=case/'request.json';request=dict(mode='catalogue',attempt=label,lifetime=life,startup_context=context,synthetic_image=dict(path=str(exe),sha256=digest,size=exe.stat().st_size),selected_fixture=fixture,deadline=deadline,clock=h.clock_identity(),evidence=str(case/'capture'),reserve=1.)
+                        path.write_text(json.dumps(request));command=[sys.executable,str(m.ROOT/'tools/observe_display_backboardd_hid.py'),'--post-marker-request',str(path),'--absolute-deadline',str(deadline)]
+                        libc=ctypes.CDLL(None);previous=ctypes.c_int();self.assertEqual(libc.prctl(37,ctypes.byref(previous),0,0,0),0);self.assertEqual(libc.prctl(36,1,0,0,0),0)
+                        relay="import os,sys;pid=os.fork();\nif pid==0:os.execvp(sys.argv[1],sys.argv[1:])\nos.waitpid(pid,0)"
+                        supervisor=None;client=None
+                        try:
+                            with (case/'client.stdout').open('w') as out,(case/'client.stderr').open('w') as err:client=subprocess.Popen([sys.executable,'-c',relay,*command],stdout=out,stderr=err)
+                            released=False;lost=False
+                            while time.monotonic()<deadline:
+                                raw=(case/'capture/raw.stdout').read_text() if (case/'capture/raw.stdout').exists() else ''
+                                if 'SELECTED_ARMED ' in raw and not released:release.touch();released=True
+                                if label=='client-loss' and 'CATALOGUE_ENTRY ' in raw and not lost:
+                                    ownership=json.loads(next(l.split(' ',1)[1] for l in (case/'client.stderr').read_text().splitlines() if l.startswith('REMOTE_OWNERSHIP ')));supervisor=ownership['supervisor'];client.kill();client.wait(timeout=1);self.assertEqual(client.returncode,-signal.SIGKILL);lost=True
+                                if path.with_suffix('.supervision.json').exists():break
+                                time.sleep(.005)
+                            sr=json.loads(path.with_suffix('.supervision.json').read_text());self.assertTrue(sr['group_reaped']);self.assertFalse(sr['overrun'])
+                            if label=='client-loss':
+                                self.assertTrue(lost);waited,status=os.waitpid(supervisor['pid'],os.WNOHANG)
+                                while not waited and time.monotonic()<deadline:
+                                    time.sleep(.005);waited,status=os.waitpid(supervisor['pid'],os.WNOHANG)
+                                self.assertEqual(waited,supervisor['pid']);self.assertTrue(os.WIFEXITED(status));supervisor=None
+                                self.assertIn('CATALOGUE_PENDING ',(case/'capture/raw.stdout').read_text());self.assertNotIn('CATALOGUE_RETURN ',(case/'capture/raw.stdout').read_text());h.passive_input_tasks(life)
+                                (case/'actual-supervisor-parent-wait.json').write_text(json.dumps(dict(pid=waited,status=status,supervision=sr)))
+                            else:
+                                client.wait(timeout=1);self.assertEqual(client.returncode,0);self.assertIn('CATALOGUE_RETURN ',(case/'capture/raw.stdout').read_text());h.passive_input_tasks(life)
+                        finally:
+                            if client and client.poll() is None:client.kill();client.wait(timeout=1)
+                            if supervisor:
+                                until=deadline+.2
+                                while time.monotonic()<until:
+                                    waited,status=os.waitpid(supervisor['pid'],os.WNOHANG)
+                                    if waited:break
+                                    time.sleep(.005)
+                            self.assertEqual(libc.prctl(36,previous.value,0,0,0),0)
+                    elif label in ('fault','wrong-site'):
+                        with self.assertRaises(RuntimeError):h.post_marker_snapshot(None,label,life,str(exe),digest,**kwargs)
+                    else:
+                        receipt=h.post_marker_snapshot(None,label,life,str(exe),digest,**kwargs);self.assertTrue(receipt['success']);self.assertTrue(all(t['tracer']=='0' for t in receipt['untraced_tasks']));raw=receipt['stdout']
+                        if label=='pending':self.assertIn('CATALOGUE_PENDING ',raw);self.assertNotIn('CATALOGUE_RETURN ',raw)
+                        else:
+                            event=json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('CATALOGUE_RETURN ')));self.assertEqual(event['raw_int_status'],3 if label=='failure' else 0);self.assertEqual(event['port'],0 if label=='failure' else 12345);self.assertTrue(event['invocation']['fixture']);self.assertEqual(bytes.fromhex(event['invocation']['name']['raw_hex']),b'com.apple.lsd.mapdb\0');self.assertEqual(event['registers']['rsp'],event['invocation']['registers']['rsp']+8)
+                    if label=='fault':child.wait(timeout=2);self.assertEqual(child.returncode,-signal.SIGSEGV)
+                finally:
+                    finish.touch()
+                    if child.poll() is None:child.kill()
+                    child.wait(timeout=3)
+                    destination=os.environ.get('HID_QUALIFICATION_EVIDENCE')
+                    if destination:shutil.copytree(case,Path(destination)/area.name/label,dirs_exist_ok=True)
+            target=os.environ.get('HID_QUALIFICATION_EVIDENCE')
+            if target:shutil.copytree(area,Path(target)/area.name,dirs_exist_ok=True)
+
+
 UI_NATIVE_FIXTURE=r"""
 #include <unistd.h>
 #include <signal.h>
@@ -2035,6 +2277,7 @@ class OriginalUIOutput(unittest.TestCase):
                     while b'UI_NATIVE_READY ' not in log.read_bytes() and time.monotonic()<until:time.sleep(.005)
                     row=h.ui_probe(request);actual=row['originals']['SpringBoard'];life=actual['lifetime'];request['known']={'SpringBoard':life}
                     self.assertEqual(life['pid'],child.pid);self.assertEqual(actual['image']['sha256'],image['sha256']);self.assertTrue(all(t['tracer']=='0' for t in actual['tasks']))
+                    self.assertFalse(m.observed_ui_terminals({'backboardd':dict(lifetime=life,stat=Path('/proc',str(child.pid),'stat').read_text())}))
                     hidden_exe=area/'inaccessible-fixture';shutil.copyfile(exe,hidden_exe);hidden_exe.chmod(0o555)
                     hidden=subprocess.Popen([str(hidden_exe),'inaccessible'],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                     try:
@@ -2084,7 +2327,9 @@ class OriginalUIOutput(unittest.TestCase):
                     while Path('/proc',str(child.pid),'stat').read_text().rsplit(')',1)[1].split()[0]!='Z' and time.monotonic()<until:time.sleep(.005)
                     waitinfo=os.waitid(os.P_PID,child.pid,os.WEXITED|os.WNOWAIT|os.WNOHANG);self.assertIsNotNone(waitinfo);self.assertEqual(waitinfo.si_status,signal.SIGSEGV)
                     terminal=h.ui_probe(request)['terminal']['SpringBoard'];self.assertIsNone(terminal['signal']);self.assertIsNone(terminal['exit_status']);self.assertIn('access-redacted',terminal['wait_status_scope'])
+                    self.assertIn('SpringBoard',m.observed_ui_terminals({'SpringBoard':terminal}))
                     child.wait(timeout=2);self.assertEqual(child.returncode,-signal.SIGSEGV)
+                    self.assertFalse(Path('/proc',str(child.pid)).exists());self.assertIn('SpringBoard',m.observed_ui_terminals({'SpringBoard':dict(lifetime=life,stat=None)}))
                     (area/'native-ui-result.json').write_text(json.dumps(dict(authenticated=actual,operation=operation,retired=retired,deadline=result,terminal=terminal,parent_wait_exit=child.returncode)))
                 finally:
                     if child.poll() is None:child.kill()

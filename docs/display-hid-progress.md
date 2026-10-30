@@ -3,6 +3,29 @@ Blocker: Original SpringBoard stays on compositor progress output and reports La
 Evidence: .cache/evidence/coordinator-hid-progress-to-springboard-ui-20261030-r47/report.md
 Next: Join the original application-enumeration failure to its owned service prerequisite without treating the separate main-thread receive as its cause.
 
+## Filtered R48 preserved and independently verified, 2026-10-30
+
+The unchanged R48 technical brief was stopped by the Codex provider filter.
+[The exact stop](../.cache/evidence/coordinator-hid-mapdb-prerequisite-20261030-r48/filter-stop.json)
+retains the brief hash, model, verbatim rejection and6425.414-second elapsed time.
+[Preservation and independent verification](../.cache/evidence/coordinator-hid-r48-filter-preservation-20261030/report.md)
+retain three controller/attempt reservations, four qualification generations,
+all streams, failures and exact source diffs. The three changed owner sources
+match qualified generation4; normal staged checking is a separate scope and
+neither it nor controller exit0 finishes the held technical question.
+
+No controller/capture remains live, so preservation needed no cleanup replay.
+Accepted provider10/config17 and retained lifetimes match;86 historical GDB
+zombies remain with zero additions. There are21 new namespace zombies,20 joined
+to R48 receipts and one explicitly unattributed; no namespace retirement or
+reaping is claimed. No new original, probe, source repair or technical analysis
+was performed by preservation. Root stages exact attributed read-only source
+and edits no tools/tests. The prior R47 Status remains the measured frontier.
+
+R48 remains held: its three-attempt round is closed, all prior scoped Claude
+technical exceptions are consumed, and the GLM long-task hold remains. No
+additional original or provider reroute is inferred. Other owner rounds continue.
+
 ## R47 — whole startup remains at genuine progress output with original failure context
 
 Evidence: `.cache/evidence/coordinator-hid-progress-to-springboard-ui-20261030-r47/report.md`

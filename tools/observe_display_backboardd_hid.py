@@ -15,6 +15,85 @@ UI_IMAGES={
     'SpringBoard':('/RuntimeRoot/System/Library/CoreServices/SpringBoard.app/SpringBoard','e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb'),
     'backboardd':('/RuntimeRoot/usr/libexec/backboardd','f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f'),
     'parent':('/RuntimeRoot/sbin/launchd_sim','8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3')}
+LSD_IMAGE=('/RuntimeRoot/usr/libexec/lsd','c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1')
+CATALOGUE_XPC_SHA='e039e79b5d2ab833472a0c0b091117b83c8ce30104e83dc2e3d17dbbe4d3a313'
+
+
+def catalogue_watch(deadline,expected,fixture=None):
+    """One real mapdb lookup entry and its actual saved caller, two HW sites."""
+    import gdb,struct,sys
+    from observer_mapped_image import checked_image_site
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]));from xsim.macho import MachO
+    pid=gdb.selected_inferior().pid
+    if process_lifetime(pid)!=expected:raise ValueError('catalogue lookup lifetime differs')
+    maps=Path('/proc',str(pid),'maps').read_text();read=lambda a,n:bytes(gdb.selected_inferior().read_memory(a,n))
+    if fixture:
+        suffix,digest=validate_synthetic_image(dict(path=fixture['path'],sha256=fixture['sha256'],size=Path(fixture['path']).stat().st_size))
+        entry,caller=fixture['entry'],fixture['caller'];prefix=bytes.fromhex(fixture['prefix'])
+    else:
+        suffix='/RuntimeRoot/usr/lib/system/libxpc.dylib';digest=CATALOGUE_XPC_SHA
+        row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'r-x' in l)
+        data=(Path('/proc',str(pid),'root')/row[5].lstrip('/')).read_bytes()
+        if hashlib.sha256(data).hexdigest()!=digest:raise ValueError('catalogue libxpc image differs')
+        image=MachO(data);offset=int(row[2],16)-data.find(image.data);segment=next(s for s in image.segments if s.file_offset<=offset<s.file_offset+s.file_size)
+        slide=int(row[0].split('-')[0],16)-(segment.address+offset-segment.file_offset)
+        entry,caller=slide+0x3862,slide+0xbdd1;prefix=bytes.fromhex('554889e54157415641554154534883ec78')
+    def prove(address):return checked_image_site(pid,Path('/proc',str(pid),'maps').read_text(),suffix,address,digest,read)
+    if bounded_read(read,maps,entry,len(prefix))!=prefix:raise ValueError('catalogue entry layout differs')
+    call=bounded_read(read,maps,caller-5,5)
+    if call[0]!=0xe8 or caller+int.from_bytes(call[1:],'little',signed=True)!=entry:raise ValueError('catalogue caller site differs')
+    proofs={name:prove(address) for name,address in [('entry',entry),('caller',caller)]}
+    regs=lambda:{k:int(gdb.parse_and_eval('$'+k))&0xffffffffffffffff for k in SNAPSHOT_REGISTERS+('rbx','r12','r13','r14','r15')}
+    def emit(kind,row):row['unix_time']=time.time();gdb.write(kind+' '+json.dumps(row)+'\n');gdb.flush()
+    hooks=[];hits=[];invocation=None
+    class Hook(gdb.Breakpoint):
+        def __init__(self,phase,address):
+            self.phase=phase;super().__init__('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+        def stop(self):
+            if self.phase=='entry':
+                try:
+                    name_pointer=int(gdb.parse_and_eval('$r8'))
+                    if stable_pathname(name_pointer,read,Path('/proc',str(pid),'maps').read_text()).get('raw_hex')!=(b'com.apple.lsd.mapdb\0').hex():return False
+                except (ValueError,RuntimeError,gdb.MemoryError):return False
+            if self.phase=='caller' and invocation is not None and list(gdb.selected_thread().ptid)!=invocation['thread']:return False
+            hits.append(self.phase);return True
+    try:
+        hooks=[Hook('entry',entry)];emit('SELECTED_ARMED',dict(catalogue=True,lifetime=expected,proofs=proofs,maximum=2,deadline=deadline,monotonic=time.monotonic()))
+        action='continue'
+        while gdb.selected_inferior().pid and time.monotonic()<deadline:
+            hits.clear();gdb.execute(action);action='continue'
+            if hits:
+                if len(hits)!=1:raise ValueError('catalogue ambiguous hardware hit')
+                now=regs();thread=list(gdb.selected_thread().ptid)
+                if process_lifetime(pid)!=expected:raise ValueError('catalogue selected birth changed')
+                if hits[0]=='entry':
+                    sp=now['rsp'];current=Path('/proc',str(pid),'maps').read_text();saved=int.from_bytes(bounded_read(read,current,sp,8),'little')
+                    if saved!=caller or now['rip']!=entry:raise ValueError('catalogue selected caller differs')
+                    name_pointer=now['r8'];name=stable_pathname(name_pointer,read,current)
+                    if name.get('raw_hex')!=(b'com.apple.lsd.mapdb\0').hex():raise ValueError('catalogue selected service differs')
+                    output=int.from_bytes(bounded_read(read,current,sp+16,8),'little');before=bounded_read(read,current,output,4).hex()
+                    tid=thread[1];status=Path('/proc',str(pid),'task',str(tid),'status').read_text();nspid=next(l.split()[1:] for l in status.splitlines() if l.startswith('NSpid:'))
+                    invocation=dict(registers=now,thread=thread,thread_nspid=nspid,lifetime=expected,name=name,output=output,output_before=before,saved_return=saved,
+                        callee_saved={k:now[k] for k in ('rbx','rbp','r12','r13','r14','r15')},proofs=proofs,monotonic=time.monotonic(),fixture=bool(fixture))
+                    emit('CATALOGUE_ENTRY',invocation);hooks[0].delete();hooks=[Hook('caller',caller)];continue
+                if invocation is None or thread!=invocation['thread'] or now['rip']!=caller or now['rsp']!=invocation['registers']['rsp']+8:raise ValueError('catalogue invocation/caller mismatch')
+                if any(now[k]!=v for k,v in invocation['callee_saved'].items()):raise ValueError('catalogue callee-saved restoration differs')
+                if any(prove(address)!=proofs[name] for name,address in [('entry',entry),('caller',caller)]):raise ValueError('catalogue live image changed')
+                output=bounded_read(read,Path('/proc',str(pid),'maps').read_text(),invocation['output'],4)
+                event=dict(invocation=invocation,registers=now,output_after=output.hex(),port=int.from_bytes(output,'little'),raw_int_status=now['rax']&0xffffffff,monotonic=time.monotonic(),scope='actual same-invocation libxpc lookup saved caller; raw C int status, not a guessed Mach/Linux errno or application completion')
+                emit('CATALOGUE_RETURN',event);emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,catalogue=True,selected_return=True));return
+            signo=int(gdb.parse_and_eval('$_siginfo.si_signo'));code=int(gdb.parse_and_eval('$_siginfo.si_code'));emit('CATALOGUE_SIGNAL',dict(signo=signo,code=code,monotonic=time.monotonic()))
+            if signo in (11,7,6,4):raise ValueError('catalogue attached fault')
+            if signo==19:
+                emit('CATALOGUE_PENDING',dict(invocation=invocation,monotonic=time.monotonic(),scope='selected lookup/caller still unhit; no application or backend cause'))
+                emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,catalogue=True,selected_return=False));return
+            if signo==5:
+                if code>0:raise ValueError('catalogue unowned hardware trap')
+                action='signal SIGTRAP'
+        raise TimeoutError('catalogue lookup deadline')
+    finally:
+        for hook in hooks:
+            if hook.is_valid():hook.delete()
 
 
 def ui_receive_context(regs,read,maps,prove,hook,stub,parent,*,fixture=False):
@@ -98,8 +177,11 @@ def ui_probe(request):
     """Only this owner's two UI originals and fresh child launcher, no attach."""
     baseline=request['baseline'];known=request.get('known',{});found={};terminal={};images=dict(UI_IMAGES)
     images.update({k:(v['path'],v['sha256']) for k,v in request.get('host_pins',{}).items()})
+    if request.get('include_lsd'):images['lsd']=LSD_IMAGE
     if request.get('fixture_image'):
-        image=request['fixture_image'];suffix,digest=validate_synthetic_image(image);images={'SpringBoard':(suffix,digest)}
+        image=request['fixture_image'];suffix,digest=validate_synthetic_image(image);role=request.get('fixture_role','SpringBoard')
+        if role not in ('SpringBoard','lsd'):raise ValueError('UI fixture role differs')
+        images={role:(suffix,digest)}
     for p in Path('/proc').iterdir():
         if not p.name.isdecimal():continue
         try:
@@ -126,7 +208,9 @@ def ui_probe(request):
                 previous=known[label]
                 if any(lifetime[k]!=previous[k] for k in ('pid','birth','namespace','nspid')):raise ValueError('UI original lifetime replaced: '+label)
                 if lifetime['argv']!=previous['argv'] and not bytes.fromhex(previous['argv']).startswith(b'xpcproxy_sim\0'):raise ValueError('UI original argv changed after execution: '+label)
-            if label=='SpringBoard' and proof:
+            if label=='SpringBoard' and proof and request.get('include_lsd') and not request.get('catalogue_lookup_done'):
+                if any(l.endswith('/RuntimeRoot/usr/lib/system/libxpc.dylib') and 'r-x' in l for l in maps.splitlines()):row['catalogue_xpc']=present_image(lifetime,'/RuntimeRoot/usr/lib/system/libxpc.dylib',CATALOGUE_XPC_SHA)
+            if label=='SpringBoard' and proof and not request.get('catalogue_mode'):
                 try:row['operation']=ui_kernel_operation(lifetime,request.get('receive_context',False))
                 except Exception as ex:row['operation']=dict(unavailable=repr(ex),monotonic=time.monotonic())
             if label=='sfb' and proof:
@@ -180,6 +264,31 @@ def ui_retire_parent(expected,baseline,fixture_image=None,terminate=False):
         signal.pidfd_send_signal(fd,selected)
         return dict(lifetime=expected,image=proof,signal='SIGKILL' if terminate else 'SIGSTOP',scope='retirement only; original job bytes unchanged')
     finally:os.close(fd)
+
+
+def catalogue_daemon_progress(context,evidence,*,fixture=False):
+    """Keep the one selected lsd lifetime visible during the existing lookup watch."""
+    request=context['request'];expected=request['known']['lsd'];parent=context['parent'];baseline=request['baseline'];parent_baseline=context['parent_baseline']
+    if set(request['known'])!={'lsd'} or baseline['namespace']!=expected['namespace'] or int(baseline['birth_floor'])!=int(expected['birth']):raise ValueError('catalogue daemon selection differs')
+    if int(parent['birth'])>=int(expected['birth']) or parent['namespace']!=expected['namespace']:raise ValueError('catalogue daemon parent selection differs')
+    if parent_baseline['namespace']!=parent['namespace'] or int(parent_baseline['birth_floor'])>int(parent['birth']):raise ValueError('catalogue daemon parent baseline differs')
+    if fixture:
+        if request.get('fixture_role')!='lsd' or not context.get('parent_fixture_image'):raise ValueError('catalogue daemon fixture role differs')
+        validate_synthetic_image(request['fixture_image']);validate_synthetic_image(context['parent_fixture_image'])
+    else:
+        if request.get('fixture_image') or context.get('parent_fixture_image'):raise ValueError('catalogue daemon synthetic selection refused')
+        if not request.get('include_lsd') or not request.get('catalogue_mode'):raise ValueError('catalogue daemon mode differs')
+    result=ui_probe(request)
+    row=result['originals'].get('lsd');terminal=result['terminal'].get('lsd');state=dict(original=row,terminal=None,parent_held=False,monotonic=result['monotonic'])
+    if row and row['image'] is None:raise ValueError('catalogue daemon canonical image absent after selection')
+    if terminal and (terminal['stat'] is None or terminal['stat'].rsplit(')',1)[1].split()[0]=='Z'):
+        state['terminal']=terminal
+        state['parent_hold']=ui_retire_parent(parent,parent_baseline,context.get('parent_fixture_image'))
+        state['parent_held']=True
+    elif not row:state['nonterminal_nonselection']=terminal
+    index=len(list(evidence.glob('catalogue-daemon-*.json')))
+    (evidence/('catalogue-daemon-'+str(index)+'.json')).write_text(json.dumps(dict(state=state,probe=result),indent=2)+'\n')
+    return state
 
 
 def ui_frame_origin(text,qt_text,report,originals,host):
@@ -765,7 +874,14 @@ def startup_census_gate(context,attempt,expected,suffix,digest):
     if process_lifetime(expected['pid'])!=expected:
         raise RuntimeError('startup census lifetime changed')
     argv=bytes.fromhex(expected['argv']).rstrip(b'\0 ').split(b'\0')
-    if not argv or (not suffix.startswith('/mnt/DATA/') and argv[-1]!=b'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-hid-aux-r1-overlay/usr/libexec/backboardd'):
+    permitted=b'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-hid-aux-r1-overlay/usr/libexec/backboardd'
+    if context.get('catalogue_original'):
+        if (suffix,digest)!=UI_IMAGES['SpringBoard']:raise RuntimeError('catalogue original image identity differs')
+        permitted=b'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-hid-aux-r1-overlay/System/Library/CoreServices/SpringBoard.app/SpringBoard'
+        job=context['catalogue_job']
+        if job['path']!='/mnt/DATA/xsim-linux-cache/display-hid-aux-r1/configuration/jobs/com.apple.lsd.plist' or hashlib.sha256(Path(job['path']).read_bytes()).hexdigest()!=job['sha256']:raise RuntimeError('catalogue staged job identity differs')
+        if job['source_sha256']!='5fdb86a88d0b65fa614a9ea8521810bdae86581fb2eaa0305796fd8376d30205':raise RuntimeError('catalogue original job source differs')
+    if not argv or (not suffix.startswith('/mnt/DATA/') and argv[-1]!=permitted):
         raise RuntimeError('startup wrong command')
     if suffix.startswith('/mnt/DATA/') and argv[0]!=suffix.encode():
         raise RuntimeError('startup wrong synthetic command')
@@ -1903,7 +2019,7 @@ def snapshot_pcs(deadline, hold=False):
 
 def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                          deadline=None,clock=None,evidence=None,reserve=1.0,hold=False,
-                         on_stream=None,startup_context=None,selected=False,selected_fixture=None,consumer=None,current_operation=False,absence=None,verifier=False):
+                         on_stream=None,startup_context=None,selected=False,selected_fixture=None,consumer=None,current_operation=False,absence=None,verifier=False,catalogue=False):
     """One absolute deadline includes authentication, GDB and live verification.
 
     Files, rather than pipes, retain bytes even if a postcheck raises. Optional
@@ -1933,7 +2049,7 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
         left=deadline-time.monotonic()-reserved
         if left<=0:raise TimeoutError('shared deadline exhausted')
         return left
-    token=None;proc=None
+    token=None;proc=None;catalogue_monitor=None;catalogue_sample_at=0.
     try:
         phase('gate-start')
         if not math.isfinite(deadline) or not math.isfinite(reserve) or reserve<=0:raise ValueError('invalid deadline/reserve')
@@ -1946,6 +2062,11 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
               else marker_gate(cursor,attempt,expected,suffix,digest))
         if gate is None:raise RuntimeError('fresh same-PID marker absent')
         receipt['gate']=gate;phase('gate-complete');remaining(reserve)
+        if catalogue and startup_context and startup_context.get('catalogue_monitor'):
+            catalogue_monitor=startup_context['catalogue_monitor']
+            receipt['catalogue_daemon']=catalogue_daemon_progress(catalogue_monitor,evidence,fixture=selected_fixture is not None);persist()
+            if receipt['catalogue_daemon']['terminal']:raise RuntimeError('catalogue daemon stopped before lookup arm')
+            catalogue_sample_at=time.monotonic()+.2
         token=os.pidfd_open(expected['pid'])
         present_image(expected,suffix,digest);remaining(reserve)
         if startup_context is not None:startup_census_gate(startup_context,attempt,expected,suffix,digest)
@@ -1955,7 +2076,7 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                  '-ex','set auto-solib-add off',
                  '-ex','handle SIG35 nostop noprint pass','-ex',('handle SIGTRAP stop print nopass' if selected else 'handle SIGTRAP nostop noprint pass'),
                  '-ex','attach '+str(expected['pid']),
-                 '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_backboardd_hid as h;"+("h.verifier_watch("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+",absence="+repr(absence)+")" if verifier else "h.startup_current_operation("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+",absence="+repr(absence)+")" if current_operation else "h.consumer_watch("+repr(sample_deadline)+","+repr(expected)+","+repr(consumer)+",fixture="+repr(selected_fixture)+")" if consumer is not None else "h.selected_syscall("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+")" if selected else "h.snapshot_pcs("+repr(sample_deadline)+",hold="+repr(hold)+")"),'-ex','detach']
+                 '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_backboardd_hid as h;"+("h.catalogue_watch("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+")" if catalogue else "h.verifier_watch("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+",absence="+repr(absence)+")" if verifier else "h.startup_current_operation("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+",absence="+repr(absence)+")" if current_operation else "h.consumer_watch("+repr(sample_deadline)+","+repr(expected)+","+repr(consumer)+",fixture="+repr(selected_fixture)+")" if consumer is not None else "h.selected_syscall("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+")" if selected else "h.snapshot_pcs("+repr(sample_deadline)+",hold="+repr(hold)+")"),'-ex','detach']
         receipt['command']=command;phase('dispatch');remaining(reserve)
         with (evidence/'raw.stdout').open('wb',buffering=0) as out,(evidence/'raw.stderr').open('wb',buffering=0) as err:
             remaining(reserve)
@@ -1982,6 +2103,12 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                         signal.pidfd_send_signal(token,signal.SIGSTOP);entry_stopped=True
                         receipt['completed_input_stop']=completion;persist()
                 if on_stream is not None:on_stream(evidence,proc)
+                if catalogue_monitor and not entry_stopped and time.monotonic()>=catalogue_sample_at and time.monotonic()<sample_deadline-2*reserve:
+                    receipt['catalogue_daemon']=catalogue_daemon_progress(catalogue_monitor,evidence,fixture=selected_fixture is not None);catalogue_sample_at=time.monotonic()+.2;persist()
+                    if receipt['catalogue_daemon']['terminal']:
+                        if process_lifetime(expected['pid'])!=expected:raise RuntimeError('catalogue daemon stop target birth changed')
+                        signal.pidfd_send_signal(token,signal.SIGSTOP);entry_stopped=True
+                        receipt['catalogue_daemon_terminal_stop']=dict(monotonic=time.monotonic(),scope='actual selected daemon terminal ends lookup watch; same UI lifetime continues after live detach');persist()
                 if time.monotonic()>=sample_deadline:
                     receipt['timed_out']=True;proc.kill();break
                 time.sleep(min(.005,max(.0001,sample_deadline-time.monotonic())))
@@ -2414,18 +2541,18 @@ def execute_marker_request(path, request=None):
     cursor=None
     try:
         mode=request.get('mode','post-marker')
-        if mode not in ('post-marker','startup-census','selected-hardware'):raise ValueError('unknown snapshot mode')
+        if mode not in ('post-marker','startup-census','selected-hardware','catalogue'):raise ValueError('unknown snapshot mode')
         if mode=='post-marker':
             cursor=MarkerCursor(request['log'],request['attempt'])
             cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
             if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):raise RuntimeError('marker log replaced before authentication')
         image=request.get('synthetic_image')
-        suffix,digest='/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA
+        suffix,digest=UI_IMAGES['SpringBoard'] if mode=='catalogue' else ('/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA)
         if image is not None:
             suffix,digest=validate_synthetic_image(image)
             if request.get('selected_fixture') and any(request['selected_fixture'].get(k)!=image[k] for k in ('path','sha256')):
                 raise ValueError('selected fixture image mismatch')
-        print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],suffix,digest,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'],hold=request.get('synthetic_hold',False) if image else False,startup_context=request['startup_context'] if mode in ('startup-census','selected-hardware') else None,selected=mode=='selected-hardware',selected_fixture=request.get('selected_fixture') if image else None,consumer=request.get('consumer_endpoint'),current_operation=request.get('current_operation',False),absence=dict(log=request['input_log'],before=request['input_log_before']) if request.get('current_operation') else None,verifier=request.get('verifier_profile',False))),flush=True)
+        print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],suffix,digest,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'],hold=request.get('synthetic_hold',False) if image else False,startup_context=request['startup_context'] if mode in ('startup-census','selected-hardware','catalogue') else None,selected=mode in ('selected-hardware','catalogue'),selected_fixture=request.get('selected_fixture') if image else None,consumer=request.get('consumer_endpoint'),current_operation=request.get('current_operation',False),absence=dict(log=request['input_log'],before=request['input_log_before']) if request.get('current_operation') else None,verifier=request.get('verifier_profile',False),catalogue=mode=='catalogue')),flush=True)
     except Exception as ex:
         directory=Path(request['evidence']);directory.mkdir(parents=True,exist_ok=True)
         with (directory/'request-failure.json').open('x') as out:
