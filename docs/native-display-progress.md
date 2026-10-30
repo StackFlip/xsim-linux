@@ -1,7 +1,43 @@
 ## Status
 Blocker: Original lsd consumes error 3 from its diagnosticd reply, but its selected request and consumed reply remain unjoined to a unique receiver delivery.
-Evidence: .cache/evidence/display-diagnosticd-transaction-identity-20261030-r20/report.md
-Next: Bind the selected mach_msg Call to one kernel-message lifetime, its dequeue and the serialized reply consumed by that request.
+Evidence: .cache/evidence/display-diagnosticd-delivery-ownership-20261030-r21/report.md
+Next: Bind the measured delivery worker and its impersonated owner to the original receiver buffer, then bind the serialized reply to the selected receive Call.
+
+
+## Diagnosticd selected Call and request lifetime measured, 2026-10-30
+
+Original lsd35343/birth9250825 consumes transport0/lower0, getter3, API/caller3.
+Actual TLS Thread98951283823360 owns Call98951284045728 with the exact selected
+user buffer140298142375016 and172-byte send. Five events follow kernel message
+134142902129520 through copyin/send, queue removal at the installed queue-list
+offset72, delivery entry and executed free boundary. The free observer stays
+armed across that life; reused addresses cannot extend it. Bodies remain filters.
+
+Delivery executes on TLS Thread134142901774912, PID/TID-1, active Call0,
+impersonating Thread98951283710880. Its destination135234036964936 differs
+from candidate original launchd_sim35238's wire buffer140627286184504.
+Impersonated ownership and the storage/serialization transition into that receiver,
+plus the serialized reply-to-selected-consumption lifetime, remain unmeasured.
+Blocker unchanged because those edges still prevent naming a unique reply producer.
+The next scope is this worker/impersonation-to-original-receiver boundary.
+
+Two original attempts only. Attempt1 measures selected Call/send/removal then
+fails its delivery procfs assumption; its transient final tracer audit/stop error
+is retained and independent2 restoration passes. The single continuation records
+all five events with null errors; fresh strict135/135 and native real signals,
+trap/fault/timeout/detach plus absent-procfs delivery controls pass first.
+It exits0/811.089s after complete consumer return and authenticated controller stop.
+Maximum simultaneous sites3, budget32 and all existing time/read extents remain.
+
+Automatic and independent3 accepted restoration pass supervisor35667/server35676,
+ten providers/687 assets, bytes/metadata/accounts/inventory/processes/input/Mach/
+mount/quiet/retained bridge. Observer cleanup errors empty; three inherited
+managed-removal errors and red1684/44/16 remain. Provider compositions, prefixes,
+overlay and bridge remain unchanged. No new provider/server/Apple changes, GUI
+claim, broad suite, shared gate/count edit, delegation, Git/index/staging/commit/push.
+
+Evidence: `.cache/evidence/display-diagnosticd-delivery-ownership-20261030-r21/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Diagnosticd sender lifetime measured; selected delivery remains open, 2026-10-30
 

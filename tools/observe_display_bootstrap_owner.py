@@ -142,40 +142,103 @@ def task_process(task, ptr, gdb):
         audit=[int(task['audit_token']['val'][i]) for i in range(8)])
 
 
-_selected_kmsg = None
+_transaction = None
 
-def transaction_snapshot(kind, first, second, selection):
-    """One selected sender's copyin and the same live kernel message at send."""
+
+def call_context(gdb):
+    """Read TLS and owned smart pointers; never call inferior accessors."""
+    thread = gdb.parse_and_eval('currentThreadVar')['_M_ptr']
+    call = thread['_activeCall']['_M_ptr']
+    typed = call.cast(gdb.lookup_type('DarlingServer::Call::MachMsgOverwrite').pointer())
+    body = typed['_body']
+    process = thread['_process']['_M_ptr']
+    pid = int(process['_pid'])
+    raw = Path('/proc/%d/stat' % pid).read_text()
+    return dict(thread=int(thread), call=int(call), call_thread=int(call['_thread']['_M_ptr']),
+        tid=int(thread['_tid']), pid=pid, birth=raw[raw.rindex(')')+2:].split()[19],
+        pid_namespace=Path('/proc/%d/ns/pid' % pid).readlink().as_posix(),
+        body={key:int(body[key]) for key in ('msg','option','send_size','rcv_size','rcv_name','rcv_msg')})
+
+
+def delivery_context(gdb):
+    """Retain the executed TLS context even for a kernel worker with no procfs PID."""
+    thread=gdb.parse_and_eval('currentThreadVar')['_M_ptr']
+    row=dict(thread=int(thread),tid=int(thread['_tid']),
+        call=int(thread['_activeCall']['_M_ptr']),errors={})
+    for key,read in [('process',lambda:int(thread['_process']['_M_ptr'])),
+                     ('pid',lambda:int(thread['_process']['_M_ptr']['_pid'])),
+                     ('impersonating',lambda:int(thread['_impersonating']['_M_ptr']))]:
+        try: row[key]=read()
+        except Exception as error: row['errors'][key]=repr(error)
+    return row
+
+
+def selected_call(context, selected):
+    return (context['pid'],context['birth'],context['pid_namespace'],context['tid'],
+            context['body']['msg'],context['body']['send_size'],context['call_thread']) == (
+        selected['pid'],selected['birth'],selected['pid_namespace'],selected['thread'][1],
+        selected['selected']['message'],selected['selected']['send_size'],context['thread'])
+
+
+def transaction_snapshot(kind, first, second, selection, destination=0):
+    """Follow one Call-owned live message until its executed free boundary.
+
+    A copyin is an initialized live object boundary. The free site stays armed
+    throughout, so an address reused after retirement can never extend this life.
+    Put is a delivery attempt, not proof of successful copyout or user consumption.
+    """
     import json
     import gdb
-    global _selected_kmsg
+    global _transaction
     try:
         selected = json.loads(Path(selection).read_text())
     except (OSError, ValueError):
         return None
-    row = snapshot(kind, first, second, message_ids=(0x40000324,))
-    if row is None: return None
-    def ptr(address, name):
-        return gdb.Value(address).cast(gdb.lookup_type(name).pointer())
+    pointer = second if kind in ('send','dequeue') else first
     if kind == 'copyin':
-        try:
-            sender = task_process(ptr(second, 'struct ipc_space')['is_task'], ptr, gdb)
-            if (sender['process_pid'],sender['birth'],sender['pid_namespace']) != (selected['pid'],selected['birth'],selected['pid_namespace']):
-                return None
-            row['sender_process'] = sender
-            _selected_kmsg = first
-        except Exception as error:
-            row['errors']['sender_process'] = repr(error)
-    elif _selected_kmsg is None or second != _selected_kmsg:
-        return None
-    row['selected_receipt'] = selected
-    row['scope'] = 'same server kernel message copyin/send only; dequeue and consumed reply unproved'
+        row = snapshot(kind, first, second, message_ids=(0x40000324,))
+        if row is None or b'com.apple.diagnosticd\0' not in bytes.fromhex(row.get('header_bytes','')):
+            return None
+        context = call_context(gdb)
+        if not selected_call(context, selected): return None
+        if _transaction is not None: raise ValueError('ambiguous selected Call occurrence')
+        _transaction = dict(pointer=pointer, call=context['call'], live=True, sent=False, put=False)
+        row.update(call_context=context, selected_receipt=selected)
+    else:
+        if _transaction is None or not _transaction['live'] or pointer != _transaction['pointer']: return None
+        row = dict(kind=kind,kmsg_pointer=pointer,errors={})
+        if kind == 'send':
+            row = snapshot(kind,first,second,message_ids=(0x40000324,))
+            if row is None: raise ValueError('selected live message changed before send')
+            context = call_context(gdb)
+            if context['call'] != _transaction['call'] or not selected_call(context,selected):
+                raise ValueError('selected send has wrong Call or birth')
+            row['call_context']=context
+            _transaction['sent']=True
+        elif kind == 'dequeue':
+            row['queue']=first
+            _transaction['dequeue']=True
+        elif kind == 'put':
+            header=gdb.Value(pointer).cast(gdb.lookup_type('struct ipc_kmsg').pointer())['ikm_header']
+            row.update(delivery_context=delivery_context(gdb),destination=destination,
+                header_bytes=bytes(gdb.selected_inferior().read_memory(int(header),min(int(header['msgh_size']),4096))).hex())
+            _transaction['put']=True
+        elif kind == 'free':
+            _transaction['live']=False
+        row['lifetime']=dict(_transaction)
+    row['scope']='Call-owned request lifetime; put is a delivery attempt; dequeue and serialized reply remain unproved'
     return row
 
 
 def transaction_config(selection):
-    c = config(None)
-    for kind, stage in c['stages'].items():
-        stage['capture']['owner'] = 'transaction_snapshot(%r,rdi,rsi,%r)' % (kind,str(selection))
-    c['max_events'] = 32
-    return c
+    from tools.observe_display_identity_backend import SERVER_SHA
+    stages={}
+    for kind,address in [('copyin',0x188fa0),('send',0x18d620),('put',0x185a30),('free',0x183b00),('dequeue',0x1840c0)]:
+        stages[kind]=dict(vm=address,once=True,skip_empty=True,
+            capture=dict(owner='transaction_snapshot(%r,rdi,rsi,%r,rdx)' % (kind,str(selection))))
+    stages['copyin']['static_add']=['send','free']
+    stages['send']['static_add']=['dequeue','put']
+    stages['put']['remove']=['dequeue']
+    stages['free']['once']=False
+    return dict(image='/usr/bin/darlingserver',sha256=SERVER_SHA,text_vm=0,fat_offset=0,
+        bootstrap_owner=True,initial=['copyin'],stages=stages,max_events=32)
