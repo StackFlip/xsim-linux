@@ -1,6 +1,15 @@
 # Coordination, 2026-10-30
 
 
+## Kernel qualified receive handoff remains pending; selected backend scope next
+
+After HIDcd187fc on2026-10-30, root checkpoints [R31](../.cache/evidence/filesystem-identity-receive-continuation-20261030-r31/coordinator-review.json): real fixtures qualify receive-to-saved-transport/API stage switching, but original attempt2 only sends56 then remains in receive24.003657s (full capture37.316450s). No transport/API/805 or backend response is established. Attempt1 selects its fresh child but GDB never attaches because169232-byte environment configuration hits E2BIG; a hashed-file configuration and fresh48/all14 qualification precede attempt2, separate from earlier47 and refused source drift. Both stopped restoration sets pass; R31 closes2/3 and no further unchanged timing replay is authorized.
+
+Root prepares the [R32 selected backend observation](../.cache/evidence/coordinator-kernel-selected-backend-20261030-r32/brief.md), explicitly binding a common pre-send client/server boundary, actual ingress/namespace-correct credentials/Call lifetime and completion/reply. Missing continuous historical socket allocation is not itself a reason to decline collecting separately labelled raw facts; an ambiguous join remains unproved. No server build/repair, provider change or inferred transaction from equal bodies/code38 is granted. Kernel continuation is queued for the next free background slot after this checkpoint.
+
+Normal-speed Opus is dispatched for the six committed results endingcd187fc from metrics17a98bb and excludes this result plus live AUX29/HID27. The auxiliary private read-only FUSE receiving transaction and HID actual syscall/argument/caller capture continue independently on Codex. No new metrics or GUI acceptance clear is asserted.
+
+
 ## HID authenticated host dyld syscall boundary and next state sample
 
 On2026-10-30 root accepts [R26 review](../.cache/evidence/display-backboardd-hid-startup-census-20261030-r26/coordinator-review.json), which rehashes2195 evidence entries, four owned sources and18 qualification inputs. Attempt1 refuses the wrong observer/original namespace equivalence before attachment; corrected fresh qualification6's68/18 precedes attempt2, whose authenticated process47182/birth7036145 samples RIP0x70693eb0874b in Darling host dyld d4d4ccae. Independent same-live-birth one-task detach/reap completes40.188131s after registration and restoration passes; each attempt's four forced kills remain explicit. R26 closes2/3 with no Apple main/startup or input/GUI claim.

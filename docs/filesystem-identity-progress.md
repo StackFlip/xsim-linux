@@ -1,7 +1,53 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-selected-send-route-20261030-r30/report.md
-Next: Qualify a handoff from the selected receive into its saved transport and original API returns, then measure that continuation within the existing owned bounds.
+Evidence: .cache/evidence/filesystem-identity-receive-continuation-20261030-r31/report.md
+Next: Scope an authenticated selected backend ingress-to-completion observation with channel alignment to explain the original client receive that remains pending.
+
+
+## Selected receive continuation qualified; original receive pending, 2026-10-30 r31
+
+Evidence: `.cache/evidence/filesystem-identity-receive-continuation-20261030-r31/report.md`.
+R31 closes2/3; no further unchanged timing replay. The observer preserves selected
+receipt hash, process/thread birth, namespace, saved caller/stack, API/transport
+occurrences and separate buffers through physical receive. Receive results,
+including errors and internal S2C, switch to saved return sites plus receive entry;
+retry switches back to four physical sites. Raw datagrams imply no RPC success.
+Actual transport, overwrite and original API returns are independently measured;
+genuine API return retires the context and rearms entry sites. Saved-stack,
+selection-hash and mapped-caller/lifetime changes refuse; pending detach stays pending.
+
+Real fixed-route Unix sockets qualify repeated envelopes/frames and reused storage,
+foreign-thread/old-wrapper exclusion, signed EBADF/EINTR and retry, S2C/interleaving,
+truncation/short/unexpected replies, negative transport and distinct API conversion,
+separate buffers, event cap, pending detach, signal/trap/fault/alarm and refusals.
+Fresh strict47/all14 qualifies attempt1. It selects original launchctl guest45/
+Linux173/birth7063988 but child GDB never launches:169232-byte image configuration
+hits E2BIG. Preserve this failure; controller0 is not a client return.
+A SHA-256-checked configuration file preserves all images and avoids argument limits.
+Fresh strict48/all14/zero-unused/zero-skip, including150KB configuration and hash
+refusal, qualifies that final source before attempt2. Earlier failed preparations
+and the changed-source qualification refusal remain in preparation-limits.json.
+
+Attempt2 selects fresh original launchctl guest45/Linux173/birth7101750 and notify
+API37/transport38. Apple def78b103 and Linux mldr c14abf16 are separately pinned.
+Actual sendmsg46 returns signed56 on fd1023/socket13304658. Following recvmsg47
+remains pending24.003657seconds at detach; full child observation37.316450seconds
+is separate. No receive/transport/API return, received control/payload, server
+transaction/delivery,805 or backend cause is proved. The qualified handoff is a
+fixture capability, not an original completion claim. Next requires a separately
+scoped selected backend ingress-to-completion observation with a common channel
+alignment and process/thread/Call lifetime binding; body equality or numeric38
+cannot establish that join. No receiver/server hook is implemented here.
+
+Controllers exit0/300.933601s and0/291.838677s; both helper requests exit1.
+Each controller floor and five inner floors pass. Both alias/provider/marker/
+dependency/account reversals and independent stopped bytes/mode/uid/gid readbacks
+pass; owner stopped. Same fir5p/8f06def6/server71be144d, unchanged bounds/64MiB tail.
+Original and historical source/timestamp/terminal/tail/red-suite limits remain.
+No broad suite, hook, index, commit, delegation, shared-doc/provider/backend change,
+Blocker/count/acceptance clearance or GUI claim. Root alone stages/commits.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Corrected selected sendmsg return and pending receive, 2026-10-30 r30

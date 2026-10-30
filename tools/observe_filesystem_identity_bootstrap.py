@@ -129,12 +129,29 @@ def wire_message(memory, address, extent=None, original=None):
     return result
 
 
+def bootstrap_command(config_path, pid):
+    path=Path(config_path)
+    return ['env','XSIM_BOOTSTRAP_CONFIG_FILE='+str(path),
+            'XSIM_BOOTSTRAP_CONFIG_SHA256='+hashlib.sha256(path.read_bytes()).hexdigest(),
+            'gdb','-q','-nx','-batch','-p',str(pid),'-x',str(Path(__file__).resolve())]
+
+
+def bootstrap_config():
+    path=os.environ.get('XSIM_BOOTSTRAP_CONFIG_FILE')
+    if path:
+        raw=Path(path).read_bytes()
+        if hashlib.sha256(raw).hexdigest()!=os.environ.get('XSIM_BOOTSTRAP_CONFIG_SHA256'):
+            raise ValueError('bootstrap configuration file hash mismatch')
+        return json.loads(raw)
+    return json.loads(os.environ['XSIM_BOOTSTRAP_CONFIG'])
+
+
 def run():
     import gdb
     sys.path.insert(0,'/workspace')
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from tools.observer_mapped_image import checked_image_site
-    c=json.loads(os.environ['XSIM_BOOTSTRAP_CONFIG']);out=Path(c['directory'])
+    c=bootstrap_config();out=Path(c['directory'])
     inf=gdb.selected_inferior();events=out/'events.jsonl'
     sources={str(Path(__file__).resolve()):hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     for name in ['observe_filesystem_identity_demand.py','observer_mapped_image.py']:
@@ -215,6 +232,35 @@ def run():
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
     wire_context={};wire_pending={};wire_serial=[]
     pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[];retained={};wake_pairs={};submission_pairs={};submission_active={};mach_serial=[]
+    def wire_lifetime(context, key):
+        if (context['process_birth']!=birth('/proc/%d'%inf.pid)
+                or context['thread_birth']!=birth('/proc/%d/task/%d'%(inf.pid,key[1]))
+                or context['namespace']!=os.readlink('/proc/%d/ns/pid'%inf.pid)):
+            raise ValueError('wire lifetime changed')
+        selection=context.get('selection')
+        if selection and hashlib.sha256(Path(selection['selection']).read_bytes()).hexdigest()!=selection['sha256']:
+            raise ValueError('wire selection receipt changed')
+        for entry in context['saved_returns']:
+            if word(entry['rsp'])!=entry['caller']:
+                raise ValueError('wire saved caller stack changed')
+            validated.pop((inf.pid,entry['caller']),None)
+            if auth(entry['caller'])!=entry['caller_auth']:
+                raise ValueError('wire saved caller authentication changed')
+    def switch_wire(key, continuation=False):
+        context=wire_context[key]
+        wire_lifetime(context,key)
+        for old in breaks:
+            if old.is_valid():old.enabled=False
+        if continuation:
+            sites=[v for v in c['wire_sites'] if v['name']=='wire_receive_entry']
+            for entry in context['saved_returns']:
+                BP(entry['caller'],entry['api']+'_return',(key,entry['rsp']+8))
+        else:sites=c['wire_sites']
+        for site in sites:BP(site['address'],site['name'])
+        active=sum(bool(bp.is_valid() and bp.enabled) for bp in breaks)
+        if active>4:raise ValueError('wire hardware site ceiling')
+        emit('wire_continuation_stage' if continuation else 'wire_stage',
+             context=context,sites=sites,active_sites=active)
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
             auth(a);super().__init__('*%d'%a,internal=True,**({'type':gdb.BP_HARDWARE_BREAKPOINT} if c.get('selected_wire') else {}));self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
@@ -225,7 +271,11 @@ def run():
                 kind=self.kind
                 if kind.startswith('wire_'):
                     context=wire_context.get(key)
-                    if not context or rsp>context['rsp']:return False
+                    if not context:return False
+                    wire_lifetime(context,key)
+                    if rsp>context['rsp']:
+                        wire_context.pop(key)
+                        raise ValueError('wire transport unwound')
                     if word(context['rsp'])!=context['caller']:raise ValueError('wire transport stack changed')
                     fp=reg('rbp');inside=False
                     for _ in range(48):
@@ -237,7 +287,7 @@ def run():
                     direction='send' if 'send' in kind else 'receive'
                     slot=(key,direction,rsp)
                     if kind.endswith('_entry'):
-                        if len(wire_serial)>=2000:raise ValueError('wire event ceiling')
+                        if len(wire_serial)>=min(c.get('wire_event_limit',2000),2000):raise ValueError('wire event ceiling')
                         if slot in wire_pending:raise ValueError('wire pending collision')
                         call=memory(reg('rip'),5)
                         if call[0]!=0xe8:raise ValueError('wire primitive is not a direct call')
@@ -247,9 +297,10 @@ def run():
                             raise ValueError('wire primitive bytes mismatch')
                         number=word(rsp)&0xffffffff
                         if number!={'send':46,'receive':47}[direction]:raise ValueError('wire syscall number mismatch')
+                        if direction=='receive':switch_wire(key)
                         frame=wire_message(memory,reg('rsi'),None if direction=='send' else 0)
                         item=dict(occurrence=len(wire_serial)+1,transport_occurrence=context['occurrence'],
-                                  api_occurrence=context['parent_occurrence'],direction=direction,rsp=rsp,
+                                  api_occurrence=next(v['occurrence'] for v in context['saved_returns'] if v['api']=='mach_api'),direction=direction,rsp=rsp,
                                   fd=reg('rdi'),syscall=number,flags=reg('rdx'),message=frame,
                                   site=auth(reg('rip')),frames=caller_chain(),mach_point=memory(context['packet']['address'],24).hex())
                         try:item['fd_target']=os.readlink('/proc/%d/fd/%d'%(inf.pid,item['fd']))
@@ -261,14 +312,17 @@ def run():
                         if item is None:raise ValueError('wire return without entry')
                         raw=reg('rax')&((1<<64)-1);result=raw-(1<<64) if raw>>63 else raw
                         frame=wire_message(memory,item['message']['address'],max(result,0) if direction=='receive' else 0,item['message'])
+                        if direction=='receive' and result<=0:
+                            frame['control_hex']='';frame['peer_hex']=''
                         payload=b''.join(bytes.fromhex(v['hex']) for v in frame['iovecs'])
                         emit('wire_return',entry=item,result=result,raw_rax=raw,message=frame,
                              s2c_magic=direction=='receive' and result>=4 and payload[:4]==bytes.fromhex('11ca2c05'))
-                        if direction=='receive' and result>=0 and payload[:4]!=bytes.fromhex('11ca2c05'):
-                            # End the bounded wire interval before stack storage can be
-                            # reused. This is not a transport/API return or server join.
-                            wire_context.pop(key)
-                            emit('wire_interval_end',occurrence=item['occurrence'],reason='first non-S2C nonnegative receive; outer returns unobserved')
+                        # A raw datagram never establishes RPC success. Arm the
+                        # actual saved returns after receive results, including errors
+                        # and S2C; the next receive entry restores the wire sites.
+                        context['last_wire_result']=dict(occurrence=item['occurrence'],result=result,
+                            direction=direction,flags=frame['flags'],sample_truncated=frame['sample_truncated'])
+                        if direction=='receive' or result<0:switch_wire(key,continuation=True)
                 elif kind.startswith('completion'):
                     regs={n:reg(n) for n in ['rip','rsp','rbp','rax','rbx','r12','r13','r14','r15','rdi','rsi','rdx','rcx','r8','r9']}
                     if kind in ('completion_submit_call','completion_submit_entry','completion_submit_nonnull','completion_submit_empty'):
@@ -554,23 +608,40 @@ def run():
                     if c.get('selected_header_only') and kind=='mach_api' and not selected_header_valid(entry,c.get('selected_caller')):
                         emit('selected_header_refused',entry=entry,frames=caller_chain())
                         raise ValueError('selected header/caller refused')
+                    if (key,kind,rsp+8) in pending:raise ValueError('API invocation stack reused while pending')
                     pending[(key,kind,rsp+8)]=entry;emit(kind+'_entry',entry=entry,frames=caller_chain())
                     if c.get('selected_wire'):
                         if kind=='transport':
                             if parent is None or not selected_header_valid(next(v for v in parents if v['api']=='mach_api'),c.get('selected_caller')):
                                 raise ValueError('wire missing selected API parent')
+                            entry['saved_returns']=sorted(parents+[dict(entry)],key=lambda v:v['occurrence'])
+                            entry['process_birth']=birth('/proc/%d'%inf.pid)
+                            entry['thread_birth']=birth('/proc/%d/task/%d'%(inf.pid,key[1]))
+                            entry['namespace']=os.readlink('/proc/%d/ns/pid'%inf.pid)
+                            entry['selection']=c.get('selected_join')
+                            entry['stage_started']=time.monotonic()
                             wire_context[key]=entry
-                            # Retire all API sites before arming four physical sites.
-                            for old in breaks:
-                                if old.is_valid():old.enabled=False
-                            for site in c['wire_sites']:BP(site['address'],site['name'])
-                            emit('wire_stage',context=entry,sites=c['wire_sites'],active_sites=4,api_returns_observed=False)
+                            switch_wire(key)
                     else:BP(caller,kind+'_return',(key,rsp+8))
                 elif kind in ('transport_return' ,'mach_api_return','mach_overwrite_return'):
+                    context=wire_context.get(key) if c.get('selected_wire') else None
+                    if c.get('selected_wire'):
+                        if context is None:raise ValueError('wire return without lifetime')
+                        wire_lifetime(context,key)
                     entry=pending.pop((key,kind[:-7],rsp),None)
+                    if entry is None:raise ValueError('API return without entry')
                     response=packet(entry['buffer'],entry['receive']) if entry and reg('rax')==0 and entry['options']&2 else None
                     if c.get('select_705') and response and response['id']==705:selected_threads.add(key)
-                    emit(kind,entry=entry,result=reg('rax'),response=response,raw_receive=packet(entry['buffer'],entry['receive']) if entry and entry['options']&2 else None,frames=caller_chain());self.enabled=False
+                    raw=reg('rax')&0xffffffff;result=raw-(1<<32) if raw>>31 else raw
+                    emit(kind,entry=entry,result=result,raw_rax=reg('rax'),response=response,raw_receive=packet(entry['buffer'],entry['receive']) if entry and entry['options']&2 else None,frames=caller_chain());self.enabled=False
+                    if context:
+                        context['saved_returns']=[v for v in context['saved_returns'] if v['occurrence']!=entry['occurrence']]
+                        if kind=='mach_api_return':
+                            wire_context.pop(key)
+                            emit('wire_interval_end',occurrence=entry['occurrence'],reason='actual original API return')
+                            for old in breaks:
+                                if old.is_valid():old.enabled=False
+                            for site in c['sites']:BP(site['address'],site['name'])
                 elif kind in ('block_call','reply_call','function_call'):
                     if c.get('select_705') and key not in selected_threads:return False
                     target=reg('rcx') if kind=='function_call' else word(reg('rdi')+16)
@@ -813,7 +884,7 @@ def observe_returned_child(directory):
     if selection is None:return
     config.update(seconds=child_capture_seconds(time.monotonic()-started),selected_join=child_join_reference(selection,target/'selection.json'))
     (target/'config.json').write_text(json.dumps(config,indent=2)+'\n')
-    command=['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',str(selection['pid']),'-x',str(Path(__file__).resolve())]
+    command=bootstrap_command(target/'config.json',selection['pid'])
     start=time.monotonic();result=subprocess.run(command,capture_output=True,timeout=config['seconds']+10)
     for name,raw in [('stdout',result.stdout),('stderr',result.stderr)]:(target/name).write_bytes(raw)
     (target/'receipt.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,stdout_sha256=hashlib.sha256(result.stdout).hexdigest(),stderr_sha256=hashlib.sha256(result.stderr).hexdigest()),indent=2)+'\n')
