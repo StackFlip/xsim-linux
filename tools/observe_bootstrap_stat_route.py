@@ -34,11 +34,35 @@ def render(config,source_root=None):
             if self.role=='file_error_decision' and word(r['rbp']-0x50): spec=dict(spec,static_add=['file_make_error'])
 """
         script=script.replace(target,patch+target)
+    if config.get('registration_origin'):
+        script=script.replace(needle,"            if self.role=='resource_entry' and (string(word(int(gdb.parse_and_eval('$rcx'))+16))!='NSURLFileResourceIdentifierKey' or word(int(gdb.parse_and_eval('$rsp')))-slide!=CONFIG['registration_resource_caller_vm']): return False\n"+needle)
+        patch="""            if self.role=='resource_entry': saved.pop('reg_path_return',None)
+            if self.role=='resource_return' and saved.get('reg_path_return',{}).get('path')!='/private/preboot': spec=dict(spec,static_add=['resource_entry','reg_convert','reg_direct'])
+            if self.role=='reg_convert':
+                saved.pop('reg_domain_return',None)
+                saved.pop('reg_code_return',None)
+            if self.role=='reg_compare_return':
+                raw=memory(r['rip'],4)
+                if raw[:2]==b'\\x84\\xc0' and raw[2] in (0x74,0x75):
+                    taken=bool(r['rax'] & 255)==(raw[2]==0x75)
+                    destination=r['rip']+4+(int.from_bytes(raw[3:4],'little',signed=True) if taken else 0)
+                    spec=dict(spec,next_address=str(destination),add=['reg_compare_taken'],static_add=[])
+            if self.role=='reg_convert_return':
+                if r['rax'] & 0xffffffff != 0xffffd5bf:
+                    spec=dict(spec,add=[],static_add=['resource_entry','reg_convert','reg_direct'])
+                elif r['rip']-slide in CONFIG['registration_status_callers']:
+                    spec=dict(spec,next_address='rip+3',add=['reg_status_written'],static_add=['reg_cleanup','reg_direct'])
+                else: spec=dict(spec,static_add=['reg_find_return','reg_cleanup','reg_direct'])
+            if self.role=='reg_find_return' and r['rax'] & 0xffffffff != 0xffffd5bf:
+                spec=dict(spec,remove=['reg_cleanup','reg_direct'],add=[],static_add=['resource_entry','reg_convert','reg_direct'])
+"""
+        script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
     return script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bound=bound,')
 
 
 def configure(original,prepared):
     config=base_configure(original,prepared);s=config['stages'];config['max_events']=1024
+    if '--registration-origin' in sys.argv:return registration_origin(config)
     if '--file-resource' in sys.argv:return file_resource(config,prepared)
     def stage(vm,capture,**kw):
         return dict(vm=vm,image='provider',selected_only=True,capture=dict(instructions='opaque(rip,32)',**capture),**kw)
@@ -206,6 +230,49 @@ def file_resource(config,prepared):
     s['resource_return']['static_add']=['returned']
     s['resource_return'].pop('next_stage',None)
     s['returned']['remove']=['resource_entry','resource_return',*focused]
+    return config
+
+
+def registration_origin(config):
+    """The selected comparison, actual status producer and outer r15/EAX path."""
+    from copy import deepcopy
+    old=config['stages'];s={k:deepcopy(old[k]) for k in ('call','returned','resource_entry','resource_return')}
+    config.update(stages=s,initial=['call'],registration_origin=True,registration_resource_caller_vm=0xe686,registration_status_callers=[0x15922d,0x1593c0])
+    signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+    r15signed='(r15 & 0xffffffff)-0x100000000 if r15 & 0x80000000 else r15 & 0xffffffff'
+    def site(vm,capture,**kw):
+        return dict(vm=vm,selected_only=True,capture=dict(instructions='opaque(rip,64)',**capture),**kw)
+    s['call'].update(remember=True,static_add=['returned','resource_entry','reg_convert','reg_direct'])
+    s['call']['capture']['callee_frame']='rsp-16'
+    s['resource_entry'].update(remember=True,remove=['reg_convert','reg_direct'],static_add=['reg_path'])
+    s['resource_entry']['capture']['outer_call']="saved['call']"
+    s['reg_path']=site(0x19f51,dict(buffer='rdx',capacity='rcx',url='opaque(rdi,256)'),image='csi',remember=True,static_add=['reg_path_return'])
+    s['reg_path_return']=site(0x19f56,dict(path="string(saved['reg_path']['buffer']) if rax & 255 else None",result_bool='rax & 255'),image='csi',remember=True)
+    s['resource_return'].update(remember=True,remove=['reg_path','reg_path_return'],static_add=['reg_compare_false','reg_convert','reg_direct'])
+    s['resource_return'].pop('next_stage',None)
+    s['resource_return']['capture']['path']="saved['reg_path_return']['path'] if 'reg_path_return' in saved else None"
+    s['reg_compare_false']=site(0xe6b3,dict(value='opaque(word(rbp-0x38))',property_result="saved['resource_return']",return_address='word(rbp+8)'),remember=True,static_add=['reg_compare_finish'])
+    s['reg_compare_finish']=site(0xe6ea,dict(result_before_move='r13 & 255'),next_address="saved['reg_compare_false']['return_address']",add=['reg_compare_return'])
+    s['reg_compare_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result_bool='rax & 255',instructions='opaque(rip,64)'),static_add=['reg_cleanup'])
+    s['reg_compare_taken']=dict(vm=0,selected_only=True,capture=dict(instructions='opaque(rip,64)',comparison="saved['reg_compare_return']"),static_add=['reg_cleanup'])
+    s['reg_convert']=site(0xfde5d,dict(error='opaque(rdi,256)',caller='word(rsp)',caller_vm='word(rsp)-slide',caller_frame='rbp'),remember=True,next_address='word(rsp)',add=['reg_convert_return'],static_add=['reg_domain_return','reg_code_return'])
+    s['reg_domain_return']=site(0xfde9e,dict(domain='opaque(rax,256)'),remember=True)
+    s['reg_code_return']=site(0xfdeba,dict(code='rax'),remember=True)
+    s['reg_convert_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(status=signed,entry="saved['reg_convert']",domain="saved['reg_domain_return'] if 'reg_domain_return' in saved else None",code="saved['reg_code_return'] if 'reg_code_return' in saved else None",instructions='opaque(rip,64)'))
+    s['reg_status_written']=dict(vm=0,selected_only=True,capture=dict(status=r15signed,conversion="saved['reg_convert_return']",instructions='opaque(rip,32)'))
+    s['reg_find_return']=site(0x159172,dict(status=signed,unit='opaque(rbp-0x58,4)',data='opaque(rbp-0x68,8)'),next_address='rip+3',add=['reg_find_written'])
+    s['reg_find_written']=dict(vm=0,selected_only=True,capture=dict(status=r15signed,instructions='opaque(rip,32)'))
+    s['reg_direct']=site(0x159a1f,dict(context='opaque(word(rbp-0x70),128)',database='opaque(word(word(rbp-0x70)))',status_before=r15signed),remember=True,static_add=['reg_direct_written'])
+    s['reg_direct_written']=site(0x159a25,dict(status=r15signed,origin="saved['reg_direct']"),static_add=['reg_cleanup'])
+    s['reg_cleanup']=site(0x159a2d,dict(status=r15signed,frame_matches="rbp==saved['call']['callee_frame']",error_local='opaque(word(rbp-0x78))'),remember=True,static_add=['reg_final_move'])
+    s['reg_final_move']=site(0x159a6f,dict(status=r15signed),static_add=['reg_final_written'])
+    s['reg_final_written']=site(0x159a72,dict(status=signed))
+    focus=[k for k in s if k not in ('call','returned')]
+    s['reg_convert']['remove']=[k for k in focus if k!='reg_convert']
+    s['reg_convert_return']['remove']=['reg_domain_return','reg_code_return']
+    s['reg_direct']['remove']=[k for k in focus if k!='reg_direct']
+    s['reg_cleanup']['remove']=[k for k in focus if k!='reg_cleanup']
+    s['returned']['remove']=focus
     return config
 
 

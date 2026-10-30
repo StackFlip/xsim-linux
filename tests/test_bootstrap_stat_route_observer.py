@@ -363,3 +363,87 @@ int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,
 
     def test_real_errno_storage_path(self):
         self.test_property_producer_caller_and_scope_signals(raw_failure=True)
+
+
+class RegistrationOriginTests(unittest.TestCase):
+    def test_composed_budget_and_scope_retirement(self):
+        from tools.observe_bootstrap_stat_route import registration_origin
+        cfg=StatRouteTests().config();registration_origin(cfg);s=cfg['stages']
+        # The renderer's observed short conditional chooses one actual successor.
+        s['reg_compare_return'].update(static_add=[],add=['reg_compare_taken'])
+        common=['call','resource_entry','reg_path','reg_path_return','resource_return','reg_compare_false','reg_compare_finish','reg_compare_return','reg_compare_taken']
+        tail=['reg_cleanup','reg_final_move','reg_final_written','returned']
+        for middle in [['reg_direct','reg_direct_written'],['reg_convert','reg_domain_return','reg_code_return','reg_convert_return','reg_status_written']]:
+            stage=copy.deepcopy(s)
+            stage['reg_convert_return'].update(add=['reg_status_written'],static_add=['reg_cleanup','reg_direct'])
+            peak,armed=previous.GetterStageTests().simulate(stage,[(k,None) for k in common+middle+tail],['call'])
+            self.assertEqual(peak,4)
+            for _,roles in armed[armed.index(next(x for x in armed if x[0]=='reg_cleanup')):]:
+                self.assertFalse(set(roles)&{'resource_entry','resource_return','reg_path','reg_path_return','reg_compare_false','reg_compare_finish','reg_compare_return','reg_compare_taken','reg_convert'})
+
+    def fixture(self,mode):
+        from tools.observe_bootstrap_stat_route import registration_origin
+        d=Path(tempfile.mkdtemp(prefix='registration-origin-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
+        source=r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int handled; void handler(int s){handled++;}
+char context[256],node[512],selector[]="getResourceValue:forKey:options:error:",path[128]="/private/preboot",error[256];
+struct key {long a,b;char *s;} key={0,0,"NSURLFileResourceIdentifierKey"};
+long code=-10817; int mode=MODE,nonfatal; void *out;
+struct key domain={0,0,"fixture.status.domain"};
+extern int invoke(void*,void*,void*,long,void*,void*);
+__attribute__((noinline)) void *domain_fn(void *e){return &domain;}
+__attribute__((noinline)) long code_fn(void *e){return code;}
+__asm__(".text\n.global invoke\ninvoke: push %rbp\nmov %rsp,%rbp\nsub $16,%rsp\n.global invoke_call\ninvoke_call: call registration\n.global invoke_return\ninvoke_return: leave\nret\n.global registration\nregistration: push %rbp\nmov %rsp,%rbp\npush %r15\nsub $136,%rsp\nmov %rdi,-0x70(%rbp)\nmovq $0,-0x78(%rbp)\ncall comparison\n.global comparison_return\ncomparison_return: test %al,%al\nje comparison_nonfatal\nmovl $2,nonfatal(%rip)\n.global comparison_nonfatal\ncomparison_nonfatal: movl $1,nonfatal(%rip)\ncmpl $0,mode(%rip)\nje direct_error\nlea error(%rip),%rdi\ncall convert_api\n.global convert_result\nconvert_result: mov %eax,%r15d\ncmpl $2,mode(%rip)\nje direct_error\njmp cleanup\n.global direct_error\ndirect_error: mov $-10817,%r15d\n.global direct_written\ndirect_written: nop\n.global cleanup\ncleanup: nop\n.global final_move\nfinal_move: mov %r15d,%eax\n.global final_written\nfinal_written: add $136,%rsp\npop %r15\npop %rbp\nret\n.global comparison\ncomparison: push %rbp\nmov %rsp,%rbp\npush %r13\nsub $72,%rsp\nlea node(%rip),%rdi\nlea selector(%rip),%rsi\nlea out(%rip),%rdx\nlea key(%rip),%rcx\nmov $1,%r8\nxor %r9,%r9\ncall resource\n.global property_return\nproperty_return: test %al,%al\nje compare_false\nmov $1,%r13\njmp compare_finish\n.global compare_false\ncompare_false: xor %r13d,%r13d\n.global compare_finish\ncompare_finish: mov %r13d,%eax\nadd $72,%rsp\npop %r13\npop %rbp\nret\n.global resource\nresource: push %rbp\nmov %rsp,%rbp\nlea path(%rip),%rdx\nmov $128,%rcx\n.global path_call\npath_call: call path_api\n.global path_result\npath_result: xor %eax,%eax\nleave\nret\npath_api: mov $1,%eax\nret\n.global convert_api\nconvert_api: push %rbp\nmov %rsp,%rbp\ncall domain_fn\n.global domain_result\ndomain_result: lea error(%rip),%rdi\ncall code_fn\n.global code_result\ncode_result: leave\nret\n.global find_result\nfind_result: nop\nret\n");
+int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");if(mode==2)code=-17;int v=invoke(context,node,0,1,0,0);printf("handled=%d result=%d nonfatal=%d\n",handled,v,nonfatal);fflush(stdout);*(volatile int*)0=1;}
+'''
+        (d/'fixture.c').write_text(source.replace('MODE',str(mode)))
+        subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
+        sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        cfg=StatRouteTests().config();registration_origin(cfg);s=cfg['stages']
+        mapping=dict(call='invoke_call',returned='invoke_return',resource_entry='resource',reg_path='path_call',reg_path_return='path_result',reg_compare_false='compare_false',reg_compare_finish='compare_finish',reg_convert='convert_api',reg_domain_return='domain_result',reg_code_return='code_result',reg_direct='direct_error',reg_direct_written='direct_written',reg_cleanup='cleanup',reg_final_move='final_move',reg_final_written='final_written',reg_find_return='find_result')
+        for name,spec in s.items():
+            spec.pop('image',None)
+            if name in mapping:spec['vm']=sym[mapping[name]]
+        s['reg_compare_false']['capture']['value']='opaque(0)'
+        s['reg_direct']['capture']['database']='opaque(0)'
+        s['reg_find_return']['capture'].pop('unit');s['reg_find_return']['capture'].pop('data')
+        # Keep the actual run alive through RT, trap and fault after observation.
+        s['returned']['finish']=False;s['returned']['static_add']=['fault_anchor']
+        s['fault_anchor']=dict(vm=sym['main'],capture={})
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=cfg['initial'],stages=s,registration_origin=True,registration_resource_caller_vm=sym['property_return'],registration_status_callers=[sym['convert_result']],release_path=str(d/'go'),helper_directory=str(HELPER.parent),max_events=1024)
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            deadline=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue((d/'ready').exists())
+            p=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(p.stdout);(d/'gdb.stderr').write_text(p.stderr)
+            self.assertEqual(p.returncode,0,p.stderr)
+            r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+            self.assertIsNone(r['error'],p.stdout+p.stderr);self.assertEqual(r['outcome'],'fault');self.assertEqual(len(r['traps']),1);self.assertTrue(r['detach'])
+            rows={e['kind']:e for e in r['events']}
+            self.assertEqual(rows['resource_return']['path'],'/private/preboot');self.assertEqual(rows['resource_return']['result_bool'],0)
+            self.assertEqual(rows['reg_compare_return']['result_bool'],0)
+            self.assertEqual(rows['reg_compare_taken']['registers']['rip'],sym['comparison_nonfatal'])
+            self.assertEqual(rows['returned']['status'],-10817);self.assertTrue(rows['reg_cleanup']['frame_matches'])
+            self.assertEqual(rows['reg_final_written']['status'],-10817)
+            if mode:
+                self.assertEqual(rows['reg_convert_return']['status'],-17 if mode==2 else -10817)
+                if mode==1:self.assertEqual(rows['reg_status_written']['status'],-10817)
+                else:self.assertNotIn('reg_status_written',rows)
+            if mode!=1:self.assertEqual(rows['reg_direct_written']['status'],-10817)
+            else:self.assertNotIn('reg_direct',rows)
+            if mode==2:self.assertNotEqual(rows['reg_convert_return']['status'],rows['returned']['status'])
+            self.assertIn('handled=2 result=-10817 nonfatal=1',child.communicate(timeout=5)[0])
+        finally:
+            if child.poll() is None:child.kill();child.wait()
+
+    def test_direct_origin_and_nonfatal_property(self):self.fixture(0)
+    def test_actual_error_conversion_and_copy(self):self.fixture(1)
+    def test_unrelated_conversion_is_not_outer_origin(self):self.fixture(2)

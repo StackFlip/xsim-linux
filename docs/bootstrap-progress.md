@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's file-resource-identifier lookup returns false after opening its prefix's /private/preboot fails with ENOENT, and registration later returns -10817 without a measured causal join.
-Evidence: `.cache/evidence/bootstrap-file-resource-identifier-20261030-r6/report.md`.
-Next: Hand the actual pathname-open failure to kernel and separately resolve the registration decision that returns -10817.
+Blocker: Original lsd's bundle registration returns -10817 by converting an existing error object, whose creating operation and connection to the earlier /private/preboot comparison remain unmeasured.
+Evidence: `.cache/evidence/bootstrap-registration-error-origin-20261030-r7/report.md`.
+Next: Observe the _LSRegisterBundleNode failure's error creation and output store on the unchanged composition without repeating the filesystem-property route.
 
 ## Queued after current work
 
@@ -12,6 +12,54 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original registration error conversion and return, 2026-10-30
+
+Evidence is `.cache/evidence/bootstrap-registration-error-origin-20261030-r7/report.md`
+and `selected-registration-error-join.json` in that directory. Unchanged
+373d7d57/composition87bb4885 reuses bcr5p. Original lsd31347/birth10480619
+records the actual '/private/preboot' property AL0/null, FSNode isEqual's false
+branch at0xe6b3 and zero return to0xa1ec4 in
+_LSCreateContainerNodesAndFlagsForNode. Its authenticated static continuation
+builds (AL<<6)|0x10; the actual flag write and that helper's return are unsampled.
+There is no immediate error return at this consumer, but no indirect flag effect
+on later registration is ruled out or inferred.
+
+Later _LSGetOSStatusFromNSError actually receives error140489771770880 from
+caller0x1593bb. Its actual domain getter returns a retained pointer/byte sample
+(text undecoded), and its code getter returns-10817. The converter returns-10817
+at0x1593c0; the executed R15 copy, matching outer-frame cleanup, R15-to-EAX copy
+and outer0xabfe0 return all carry-10817. The direct context-error assignment does
+not execute. The earlier _LSRegisterBundleNode error creation, out-pointer store
+and exact return remain the next measured edge; neither matching numbers nor
+ordering proves the property failure created that error. NULL property error-out
+arguments still do not prove no internal NSError existed.
+
+The21-event capture completes following-operation with error null, debugger0,
+actual detach/live TracerPid0 and original exit0. First dispatch stops before
+any original/attachment because the reused prefix's marker lookup omitted its
+R6 receipt; the unattached observer stops through its existing request. Adding
+that exact owned receipt keeps unique PID/prefix rejection. Fresh86 focused tests
+pass before the second dispatch's sole original, including real RT/trap/fault/
+detach, composed<=4-site stages, nonfatal-property and unrelated-conversion
+controls. No third dispatch, property/VolumeID recap or broad suite follows.
+
+Both dispatches preserve immediate accepted launchctl membership refusals;
+later settled26/30 and independent owner/Mach/bridge checks pass. Final
+accepted31565/birth10502481 matches entry bytes/modes/owners/companions/accounts,
+assets72/inventory22, exact mounts and protected FUSE identities. Bridge23307/
+birth73178/socket identity is unchanged. No originals or tracers remain. Actual
+detach/live TracerPid0 is separate from later independent ENOENT; candidate31219
+remains Z with an inaccessible namespace link, without a reaping claim.
+
+R47's user-supplied retained handoff reports a correct native prefix expansion
+with existing parents and an absent final preboot leaf, also absent in RuntimeRoot.
+It does not establish registration cause; R7 does not access the kernel namespace
+or create/populate Preboot. No provider/native/server/Apple edit, other-owner
+action, new prefix, delegation, Git/index/staging/commit/push or shared PORTING/
+metrics change. All four GUI acceptance checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original file-resource-identifier producer and errno, 2026-10-30
 
