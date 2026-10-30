@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## HID actual branch and bounded raw bytes; first consumer next
+
+On2026-10-30 after kernelc779ce2, root accepts [R29 review](../.cache/evidence/display-backboardd-hid-receive-branch-20261030-r29/coordinator-review.json): original58221/birth7646007/NSpid6006 records matched CALL/syscall47/caller12/jge0x105095 ->target0x1050a8 with raw12 bytes240000000000000003020000. Same frame/module/site/descriptor evidence and msghdr/iovec entry/post capacities bound the sample; short is relative to32-byte sampling cap, not a known protocol length. Entry-stack return cell/stub bytes are emitted prospectively, without filling R28's gap. Final target hit precedes target instruction; next length successor/first payload consumer and byte meaning remain absent. R29 closes1/3 adequate, qualification75/all18 and separate production controls pass, independent detach/group/provider/configuration/power/mount/alias checks pass with forced-kill/census/timing limits.
+
+Root grants [R30 length successor/first consumer](../.cache/evidence/coordinator-hid-header-consumer-20261030-r30/brief.md), queued after checkpoint: narrow exact-host map then <=4 phased hardware sites and bounded matched operands, before any format/status/backend inference. Kernel R36 is dispatched for concrete Message-to-Call ownership and its own continuation/result/reply; AUX R32 continues failure-time child visibility. Normal-speed Opus is dispatched only through fixed1782a32 from metrics2d02dc4, excludingc779ce2/this result/later WIP; all four GUI checks remain false.
+
+
 ## Kernel raw ingress and concrete Call ownership next
 
 On2026-10-30 after1782a32, root accepts [R35 raw-ingress component review](../.cache/evidence/filesystem-identity-native-qualified-ingress-20261030-r35/coordinator-review.json): required exact-native debugger/lifecycle/rendezvous checks finish before strict59/all14 and controller entry. Clientguest46/Linux202/birth7622315 sends56; server24/birth7613913 returned ingress matches56 bytes/header38/46/46/2/SCM_CREDENTIALS202,0,0 and a matching MachMsgOverwrite entry. Other ingress/dtape/syscallReturn traffic is not this selected transaction; queue-to-Call/TLS ownership and its own result/reply/retirement/805 remain absent. R35 closes1/3, transaction_join=false and Blocker unchanged; root updates stale Evidence/Next to this component and missing handoff.

@@ -1,7 +1,59 @@
 ## Status
-Blocker: Original backboardd returns 12 from the host receive-message syscall, but its following loader operation and main/startup remain unobserved.
-Evidence: .cache/evidence/display-backboardd-hid-selected-syscall-20261030-r28/report.md
-Next: Qualify the receive-message caller's next branch and matched reply header before another original capture.
+Blocker: Original backboardd's host receive-message call returns 12 raw bytes and takes its nonnegative branch, but the following header-consuming operation and main/startup remain unobserved.
+Evidence: .cache/evidence/display-backboardd-hid-receive-branch-20261030-r29/report.md
+Next: Qualify the next length-check successor and same-invocation header consumer without assigning meaning to the raw bytes.
+
+## Executed receive branch and matched raw header, 2026-10-30 round 29
+
+R29 closes1/3 adequate, without replay. Original backboardd58221/birth7646007,
+NSpid6006/thread58221, executes authenticated host dyld CALL0x105087,
+SYSCALL0xea749 with RAX47, caller return0x10508c with RAX12, actual signed
+jge0x105095 and target0x1050a8. These last two hardware hits establish the
+executed immediate boundary; the sign of RAX alone is not the witness.
+The original f4e3c56c, host dyld d4d4ccae and provider6477baad pins remain.
+
+Entry-SP0x7fffffdff848 bytes8cd0a41a3a720000 decode to the selected return
+0x723a1aa4d08c. Full checked CALL/stub/store/compare/branch bytes are now emitted
+prospectively. SP/RBP/thread/birth/namespace/NSpid joins and refreshed module
+proofs accompany every selected event. Retired sites stage through enabled
+sets1/2/1/3/2, below the four-slot budget, with no Apple instruction patch.
+Attachment state stays unknown until the separate future CALL.
+
+Actual RSI0x7fffffdff9f8 holds the retained56-byte Linux x86_64 msghdr;
+iovec0x7fffffdffa30 contains buffer0x7fffffdffa90/capacity48 at entry and return.
+The matched returned extent is12 bytes:240000000000000003020000. Only these12
+bytes are read; the sampling status short means below the32-byte sampling cap,
+not an inferred header format. Raw post metadata changes control capacity24 to0;
+no ancillary content, rights, error or backend meaning is asserted. Capture
+stops at target0x1050a8 before its next compare; its successor and consumer are
+unmeasured. All observation intervals include debugger stops.
+
+Fresh qualification2 passes75 tests/all18 used inputs, zero failures/errors/skips,
+in88.695128202s; final inputs are frozen read-only. Host held-call multithread
+fixtures retain positive/negative/short/matched/unavailable results, emitted stack
+and ABI bytes, both actual branch successors, ordinary RTMIN+1/raised trap,
+hardware traps, genuine attached fault, timeout and ownership/refusal controls.
+Compiled host C reports msghdr56/iovec16 and offsets16/24/48. Actual production
+container-controls3 passes success, ordinary signals/trap, attached fault, timeout
+and client loss through the supervised request route. Live cases independently
+prove same-birth all-task detach and worker/supervisor reap; the fault exits139
+and is not a successful live detach. Measured deadline margins are examples,
+not worst-case guarantees. Preparation output-name, legacy directory and relative
+path refusals remain recorded; none authorizes an original.
+
+Original independent live one-task detach/group reap completes registration+
+41.558419646s within240; controller exits0/99.103634526s within410. Existing
+120/130/160 bounds remain. Unregister0/unload0 and four forced survivor kills
+precede independent final retained6816/3894010 and6831/3894019/provider10/
+configuration17/power/inhibitor/mount/alias/socket checks. All26 saved observer
+births from R28/R29/production controls are independently absent. Forced kills,
+zombie exclusions and GDB's PID-namespace warning retain their limits. All
+launch/cleanup disk floors pass. No full repository-suite claim, main/startup,
+HID/GUI/backend/count or acceptance advance. XNU bsd/kern/kern_sig.c:1268-1269
+is unmaskable-signal context only, not Darwin behavior proved by Linux fixtures.
+Only the granted four paths change, UNSTAGED; no delegation/staging/commit/push.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Root retained-frame qualification for R28, 2026-10-30
 

@@ -262,15 +262,55 @@ def validate_dyld_candidate(raw,module,data):
 HOST_DYLD_SHA='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
 HOST_RECEIVE_SITES={'call':0x105087,'entry':0xea749,'return':0x10508c}
 
+HOST_BRANCH_SITES={'branch':0x105095,'fallthrough':0x10509b,'target':0x1050a8}
+
+def selected_header(regs,read,maps):
+    """Linux x86_64 msghdr/iovec ABI; raw bytes, four iovecs maximum."""
+    import struct
+    row=dict(address=regs.get('rsi'),abi='linux-x86_64-msghdr56-iovec16',iovecs=[])
+    try:
+        raw=bounded_read(read,maps,row['address'],56);row['raw_hex']=raw.hex()
+        name,namelen,iov,count,control,capacity,flags=struct.unpack('<QI4xQQQQi4x',raw)
+        row.update(iov=iov,count=count,name=name,namelen=namelen,control=control,control_capacity=capacity,flags=flags)
+        if count>4:raise ValueError('iov count exceeds four')
+        cells=bounded_read(read,maps,iov,count*16) if count else b''
+        row['iov_raw_hex']=cells.hex()
+        row['iovecs']=[dict(base=a,capacity=b) for a,b in struct.iter_unpack('<QQ',cells)]
+    except Exception as ex:row['unavailable']=str(ex)
+    return row
+
+def selected_reply(entry,post,returned,read,maps):
+    row=dict(returned=returned,limit=32,chunks=[],scope='bounded raw returned extent; no reply format or semantic decode')
+    if returned<0:row['status']='raw-negative';return row
+    if entry is None or 'unavailable' in entry or 'unavailable' in post:
+        row['status']='metadata-unavailable';return row
+    if any(entry.get(k)!=post.get(k) for k in ('address','iov','count')) or entry['iovecs']!=post['iovecs']:
+        row['status']='changed-pointers-counts-or-capacities';return row
+    capacity=sum(v['capacity'] for v in entry['iovecs'])
+    row['capacity']=capacity
+    if returned>capacity:row['status']='returned-exceeds-capacity';return row
+    left=min(returned,32)
+    try:
+        for vector in entry['iovecs']:
+            n=min(left,vector['capacity'])
+            if n:row['chunks'].append(dict(address=vector['base'],size=n,raw_hex=bounded_read(read,maps,vector['base'],n).hex()))
+            left-=n
+            if not left:break
+        row.update(status='bounded' if returned>=32 else 'short',retained=min(returned,32),truncated=returned>32)
+    except Exception as ex:row.update(status='unavailable',error=str(ex))
+    return row
+
+
 class SelectedCall:
     """Only an observed call can establish entry ownership; attachment cannot."""
     def __init__(self,lifetime,sites):
-        self.lifetime=lifetime;self.sites=sites;self.call=None;self.entry=None
+        self.lifetime=lifetime;self.sites=sites;self.call=None;self.entry=None;self.last=None
     def hit(self,phase,regs,thread,lifetime,read):
         import struct
         if lifetime!=self.lifetime:raise ValueError('selected birth/lifetime changed')
         if any(regs.get(k) is None for k in SNAPSHOT_REGISTERS):raise ValueError('selected register unavailable')
         if regs['rip']!=self.sites[phase]:raise ValueError('selected slide/site mismatch')
+        stack={}
         if phase=='call':
             if self.call is not None:raise ValueError('selected call order')
             self.call=dict(registers=regs,thread=thread)
@@ -282,11 +322,17 @@ class SelectedCall:
                 raise ValueError('selected frame ownership mismatch')
             if phase=='entry':
                 if self.entry is not None:raise ValueError('selected entry order')
-                if struct.unpack('<Q',bytes(read(regs['rsp'],8)))[0]!=self.sites['return']:
+                cell=bytes(read(regs['rsp'],8));decoded=struct.unpack('<Q',cell)[0]
+                stack=dict(entry_sp=regs['rsp'],entry_sp_hex=cell.hex(),decoded_return=decoded)
+                if decoded!=self.sites['return']:
                     raise ValueError('selected caller stack mismatch')
                 self.entry=regs
             elif self.entry is None:raise ValueError('selected return before entry')
-        return dict(phase=phase,registers=regs,thread=thread,lifetime=lifetime,
+            if phase=='return' and self.last!='entry':raise ValueError('selected return order')
+            if phase=='branch' and self.last!='return':raise ValueError('selected branch order')
+            if phase in ('target','fallthrough') and self.last!='branch':raise ValueError('selected successor order')
+        self.last=phase
+        return dict(**stack,phase=phase,registers=regs,thread=thread,lifetime=lifetime,
                     monotonic=time.monotonic(),scope='observed hardware site; interval includes debugger stops')
 
 def selected_syscall(deadline,expected,fixture=None):
@@ -316,7 +362,7 @@ def selected_syscall(deadline,expected,fixture=None):
         image=MachO(data);offset=int(row[2],16)
         segment=next(s for s in image.segments if s.file_offset<=offset<s.file_offset+s.file_size)
         slide=int(row[0].split('-')[0],16)-(segment.address+offset-segment.file_offset)
-        sites={k:slide+v for k,v in HOST_RECEIVE_SITES.items()}
+        sites={k:slide+v for k,v in {**HOST_RECEIVE_SITES,**HOST_BRANCH_SITES}.items()}
         if image.file_offset(HOST_RECEIVE_SITES['call'])!=0x105087:raise ValueError('selected segment mismatch')
     read=gdb.selected_inferior().read_memory
     def proof(phase):
@@ -330,17 +376,31 @@ def selected_syscall(deadline,expected,fixture=None):
         raise ValueError('selected caller ABI mismatch')
     if bytes(read(stub,10))!=bytes.fromhex('8b4424084989ca0f05c3'):
         raise ValueError('selected stub ABI mismatch')
-    state=SelectedCall(expected,sites);hits=[];hooks=[]
+    abi=dict(call_address=sites['call'],call_hex=call.hex(),stub_address=stub,stub_hex=bytes(read(stub,10)).hex())
+    displacement=0xf8 if fixture else 0xe0
+    boundary=bytes(read(sites['return'],15))
+    if boundary[:9]!=bytes([0x48,0x89,0x45,displacement,0x48,0x83,0x7d,displacement,0]):
+        raise ValueError('selected store/compare ABI mismatch')
+    jump=bytes(read(sites['branch'],6))
+    if jump[:2]!=bytes.fromhex('0f8d') or sites['branch']!=sites['return']+9 or sites['fallthrough']!=sites['branch']+6 or sites['target']!=sites['branch']+6+struct.unpack_from('<i',jump,2)[0]:
+        raise ValueError('selected branch ABI mismatch')
+    abi.update(boundary_hex=boundary.hex(),branch_hex=jump.hex())
+    state=SelectedCall(expected,sites);hits=[];hooks=[];entry_header=None;completed=False
+    def staging():
+        enabled=[h.phase for h in hooks if h.is_valid() and h.enabled]
+        if len(enabled)>4:raise ValueError('hardware slot budget exceeded')
+        emit('SELECTED_STAGING',dict(enabled=enabled,monotonic=time.monotonic()))
     class Hook(gdb.Breakpoint):
         def __init__(self,phase):
             super().__init__('*'+hex(sites[phase]),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
             self.phase=phase
         def stop(self):hits.append(self.phase);return True
     try:
-        hooks=[Hook(k) for k in sites]
+        hooks=[Hook(k) for k in HOST_RECEIVE_SITES]
         by_phase={hook.phase:hook for hook in hooks}
         by_phase['entry'].enabled=False;by_phase['return'].enabled=False
-        emit('SELECTED_ARMED',dict(sites=sites,slide=slide,proofs=proofs,deadline=deadline))
+        emit('SELECTED_ARMED',dict(sites=sites,slide=slide,proofs=proofs,abi=abi,deadline=deadline))
+        staging()
         action='continue';rejects=0
         while gdb.selected_inferior().pid and time.monotonic()<deadline:
             hits.clear();gdb.execute(action);action='continue'
@@ -356,11 +416,28 @@ def selected_syscall(deadline,expected,fixture=None):
                     rejects+=1
                     if state.call is None and rejects<16:continue
                     raise
-                event['proof']=proofs[phase];emit('SELECTED_'+phase.upper(),event)
+                event['proof']=proof(phase)
+                if phase=='entry':
+                    event['msghdr']=selected_header(regs,read,Path('/proc',str(pid),'maps').read_text()) if regs['rax']==47 else dict(unavailable='actual entry RAX is not recvmsg47')
+                    entry_header=event['msghdr']
+                if phase=='return':
+                    current=Path('/proc',str(pid),'maps').read_text()
+                    event['msghdr']=selected_header(dict(rsi=state.entry['rsi']),read,current)
+                    event['reply']=selected_reply(entry_header,event['msghdr'],regs['rax'],read,current)
+                emit('SELECTED_'+phase.upper(),event)
                 if phase=='call':
                     by_phase['call'].enabled=False;by_phase['entry'].enabled=True;by_phase['return'].enabled=True
                 elif phase=='entry':by_phase['entry'].enabled=False
-                if phase=='return':break
+                if phase=='return':
+                    for hook in hooks:
+                        if hook.is_valid():hook.delete()
+                    hooks=[Hook(k) for k in ('branch','fallthrough','target')]
+                elif phase=='branch':
+                    for hook in hooks:
+                        if hook.phase=='branch':hook.delete()
+                elif phase in ('target','fallthrough'):
+                    completed=True;break
+                staging()
             else:
                 signo=int(gdb.parse_and_eval('$_siginfo.si_signo'))
                 code=int(gdb.parse_and_eval('$_siginfo.si_code'))
@@ -368,7 +445,7 @@ def selected_syscall(deadline,expected,fixture=None):
                 if signo==5 and code>0:raise ValueError('unowned hardware trap')
                 if signo==5:action='signal SIGTRAP'
                 # Ordinary traps are explicitly delivered; owned hardware traps are consumed.
-        emit('RAW_SAMPLE_COMPLETE',dict(selected_return=state.entry is not None and bool(hits) and hits[-1]=='return',
+        emit('RAW_SAMPLE_COMPLETE',dict(selected_return=completed,branch_successor=state.last if completed else None,
              entry_observed=state.entry is not None,monotonic=time.monotonic()))
     finally:
         for hook in hooks:
@@ -493,6 +570,7 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
         receipt['after']=present_image(expected,suffix,digest)
         if startup_context is None:cursor.suffix(attempt)
         remaining();phase('live-detach-verified')
+        if selected and not any(json.loads(l.split(' ',1)[1]).get('selected_return') for l in receipt['stdout'].splitlines() if l.startswith('RAW_SAMPLE_COMPLETE ')):raise RuntimeError('snapshot incomplete selected successor')
         if receipt['exit_code'] or 'RAW_SAMPLE_COMPLETE ' not in receipt['stdout'] or 'detached' not in receipt['stdout'].lower():raise RuntimeError('snapshot incomplete')
         if startup_context is not None:
             # File attribution only AFTER verified live detach, retaining the actual PC image.

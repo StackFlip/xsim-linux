@@ -758,6 +758,9 @@ def qualify_remote_blocked_io(evidence):
 SELECTED_FIXTURE = r'''
 #define _GNU_SOURCE
 #include <pthread.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+#include <stddef.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <signal.h>
@@ -770,11 +773,11 @@ int pipefd[2],blocked=0;
 void handler(int s){if(s==SIGTRAP)tr++;else rt++;}
 void *worker(void *x){while(access(fault,F_OK)){if(blocked && !access(release,F_OK)){write(pipefd[1],"x",1);blocked=0;}usleep(1000);} *(volatile int*)0=1;return 0;}
 extern long invoke(long,long,long,long,long,long,long);
-__asm__(".text\n.global invoke,selected_call,selected_entry,selected_return\n"
+__asm__(".text\n.global invoke,selected_call,selected_entry,selected_return,selected_branch,selected_target,selected_fallthrough\n"
 "invoke:\n push %rbp\n mov %rsp,%rbp\n sub $16,%rsp\n"
 "mov 16(%rbp),%eax\n mov %eax,(%rsp)\n"
 "selected_call: call selected_stub\n"
-"selected_return: mov %rax,-8(%rbp)\n leave\n ret\n"
+"selected_return: mov %rax,-8(%rbp)\n cmpq $0,-8(%rbp)\nselected_branch: .byte 0x0f,0x8d\n .long selected_target-.-4\nselected_fallthrough: nop\n jmp selected_target\nselected_target: leave\n ret\n"
 "selected_stub: mov 8(%rsp),%eax\n mov %rcx,%r10\n"
 "selected_entry: syscall\n ret\n");
 int main(int n,char **v){
@@ -785,7 +788,12 @@ int main(int n,char **v){
  if(blocked){char b;printf("BLOCKING\n");long r=invoke(pipefd[0],(long)&b,1,44,55,66,0);printf("RELEASED %ld\n",r);while(1)pause();}
  if(n>4){long r=invoke(-1,22,33,44,55,66,3);printf("EARLY %ld\n",r);}
  while(access(release,F_OK))usleep(1000);
- long r=invoke(-1,22,33,44,55,66,atol(v[3]));
+ long r;
+ if(atol(v[3])==47 || atol(v[3])==48){
+  int sv[2];socketpair(AF_UNIX,SOCK_DGRAM,0,sv);char bytes[64]={0};struct iovec iov={bytes,sizeof(bytes)};struct msghdr msg={0};msg.msg_iov=&iov;msg.msg_iovlen=1;
+  printf("ABI %zu %zu %zu %zu %zu\n",sizeof(msg),sizeof(iov),offsetof(struct msghdr,msg_iov),offsetof(struct msghdr,msg_iovlen),offsetof(struct msghdr,msg_flags));
+  write(sv[0],"abcdefghijkl",atol(v[3])==47?12:3);r=invoke(sv[1],(long)&msg,0,44,55,66,47);
+ }else r=invoke(-1,22,33,44,55,66,atol(v[3]));
  printf("RESULT %ld SIGNALS %d %d\n",r,rt,tr);
  while(1)pause();
 }
@@ -805,7 +813,8 @@ class SelectedHardware(unittest.TestCase):
         stub=h.HOST_RECEIVE_SITES['call']+5+struct.unpack_from('<i',data,call+1)[0]
         self.assertEqual(stub+7,h.HOST_RECEIVE_SITES['entry'])
         self.assertEqual(data[image.file_offset(stub):image.file_offset(stub)+10],bytes.fromhex('8b4424084989ca0f05c3'))
-        self.assertEqual(data[image.file_offset(h.HOST_RECEIVE_SITES['return']):][:4],bytes.fromhex('488945e0'))
+        self.assertEqual(data[image.file_offset(h.HOST_RECEIVE_SITES['return']):][:15],bytes.fromhex('488945e048837de0000f8d0d000000'))
+        self.assertEqual(h.HOST_BRANCH_SITES,dict(branch=0x105095,target=0x1050a8,fallthrough=0x10509b))
 
     def test_state_join_refusals(self):
         import observe_display_backboardd_hid as h
@@ -832,11 +841,11 @@ class SelectedHardware(unittest.TestCase):
             subprocess.run(['cc','-g','-O0','-no-pie','-pthread','-o',str(exe),str(src)],check=True,capture_output=True)
             exe.chmod(0o555);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
             nm=subprocess.check_output(['nm','-n',str(exe)],text=True)
-            sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+symbol)),16) for phase,symbol in [('call','call'),('entry','entry'),('return','return')]}
+            sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+symbol)),16) for phase,symbol in [('call','call'),('entry','entry'),('return','return'),('branch','branch'),('target','target'),('fallthrough','fallthrough')]}
             fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
             (p/'pins.json').write_text(json.dumps(dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
             try:
-                for label,number in [('positive',39),('negative',3),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39)]:
+                for label,number in [('positive',39),('negative',3),('matched',47),('short',48),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39)]:
                     case=p/label;case.mkdir();release=case/'release';fault=case/'fault-trigger'
                     floor=subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],capture_output=True,text=True)
                     (case/'disk.json').write_text(json.dumps(dict(exit_code=floor.returncode,stdout=floor.stdout,stderr=floor.stderr)))
@@ -877,10 +886,20 @@ class SelectedHardware(unittest.TestCase):
                                 result=json.loads((case/'capture/result.json').read_text())
                             self.assertTrue(action,result)
                             raw=(case/'capture/raw.stdout').read_text()
-                            if label in ('positive','negative'):
+                            if label in ('positive','negative','matched','short'):
                                 events={k:json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('SELECTED_'+k.upper()+' '))) for k in ('call','entry','return')}
-                                r=events['entry']['registers'];self.assertEqual([r[k] for k in ('rax','rdi','rsi','rdx','r10','r8','r9')],[number,-1,22,33,44,55,66])
-                                self.assertEqual(events['return']['registers']['rax'],proc.pid if label=='positive' else -9)
+                                r=events['entry']['registers']
+                                if label in ('matched','short'):
+                                    reply=events['return']['reply'];self.assertEqual(reply['status'],'short')
+                                    self.assertEqual(reply['chunks'][0]['raw_hex'],(b'abcdefghijkl' if label=='matched' else b'abc').hex())
+                                    self.assertIn('ABI 56 16 16 24 48',(case/'fixture.stdout').read_text())
+                                    self.assertEqual(r['rax'],47)
+                                else:self.assertEqual([r[k] for k in ('rax','rdi','rsi','rdx','r10','r8','r9')],[number,-1,22,33,44,55,66])
+                                self.assertEqual(events['return']['registers']['rax'],proc.pid if label=='positive' else -9 if label=='negative' else 12 if label=='matched' else 3)
+                                self.assertIn('SELECTED_BRANCH ',raw)
+                                self.assertIn('SELECTED_'+('FALLTHROUGH' if label=='negative' else 'TARGET')+' ',raw)
+                                self.assertEqual(len(bytes.fromhex(events['entry']['entry_sp_hex'])),8)
+                                self.assertEqual(events['entry']['decoded_return'],sites['return'])
                                 self.assertIn('SIGNALS 1 1',(case/'fixture.stdout').read_text())
                             elif label=='fault':
                                 proc.wait(timeout=5);self.assertEqual(proc.returncode,-signal.SIGSEGV);self.assertIn('"signo": 11',raw)
@@ -914,10 +933,10 @@ def qualify_selected_container(evidence):
     run('compile',['cc','-static','-no-pie','-g','-O0','-pthread','-o',str(exe),str(src)])
     exe.chmod(0o555);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
     nm=run('nm',['nm','-n',str(exe)]).stdout
-    sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+phase)),16) for phase in ('call','entry','return')}
+    sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+phase)),16) for phase in ('call','entry','return','branch','target','fallthrough')}
     fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
     m.save('fixture-pins',dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest()))
-    for label in ('success','timeout','client-loss'):
+    for label in ('success','signals','fault','timeout','client-loss'):
         case=evidence/label;case.mkdir();m.E=case;m.owner.E=case
         release=root/(label+'-release');fault=root/(label+'-fault');log=root/(label+'-log');log.touch()
         run('disk-floor',[sys.executable,str(m.ROOT/'tools/disk_floor.py')])
@@ -943,7 +962,11 @@ def qualify_selected_container(evidence):
                     while not stop.is_set() and time.monotonic()<deadline:
                         raw=case/'capture/raw.stdout'
                         if raw.exists() and 'SELECTED_ARMED ' in raw.read_text():
-                            if label=='success':release.touch()
+                            if label in ('signals','fault'):
+                                run('ordinary-signals',m.D+['python3','-c',"import os,sys,signal;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);assert h.process_lifetime(p)['birth']==sys.argv[2];os.kill(p,signal.SIGRTMIN+1);os.kill(p,signal.SIGTRAP)",str(target['pid']),target['birth']])
+                                if label=='fault':fault.touch()
+                                else:release.touch()
+                            elif label=='success':release.touch()
                             elif label=='client-loss':
                                 ownership=json.loads(next(l.split(' ',1)[1] for l in (case/'client.stderr').read_text().splitlines() if l.startswith('REMOTE_OWNERSHIP ')))
                                 run('stop-worker',m.D+['python3','-c',"import os,signal,sys;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);assert h.process_lifetime(p)['birth']==sys.argv[2];os.kill(p,signal.SIGSTOP)",str(ownership['worker']['pid']),ownership['worker']['birth']])
@@ -961,10 +984,18 @@ def qualify_selected_container(evidence):
             while not supervision.exists() and time.monotonic()<deadline:time.sleep(.005)
             sr=json.loads(supervision.read_text());assert sr['group_reaped']
             raw=(case/'capture/raw.stdout').read_text();assert 'SELECTED_ATTACH_UNKNOWN ' in raw
-            if label=='success':assert 'SELECTED_RETURN ' in raw and client.returncode==0
+            if label in ('success','signals'):
+                assert 'SELECTED_RETURN ' in raw and 'SELECTED_BRANCH ' in raw and 'SELECTED_TARGET ' in raw and client.returncode==0
+                if label=='signals':
+                    assert 'SIGNALS 1 1' in (case/'fixture.stdout').read_text()
+                    assert '"signo": 5' in raw
+            elif label=='fault':
+                assert '"signo": 11' in raw and client.returncode!=0
+                proc.wait(timeout=2)
+                assert proc.returncode==139
             else:assert 'SELECTED_ENTRY ' not in raw and client.returncode!=0
             check="import sys,json,pathlib;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);r=h.process_lifetime(p);assert r['birth']==sys.argv[2];s=[(t/'status').read_text() for t in pathlib.Path('/proc',str(p),'task').iterdir()];assert s and all(next(l.split()[1] for l in x.splitlines() if l.startswith('TracerPid:'))=='0' for x in s);print(json.dumps(dict(lifetime=r,tasks=s)))"
-            run('independent-detach',m.D+['python3','-c',check,str(pid),target['birth']])
+            if label!='fault':run('independent-detach',m.D+['python3','-c',check,str(pid),target['birth']])
             absence="import sys,pathlib;assert all(not pathlib.Path('/proc',p).exists() or pathlib.Path('/proc',p,'stat').read_text().rsplit(')',1)[1].split()[19]!=b for p,b in zip(sys.argv[1::2],sys.argv[2::2]))"
             run('independent-reap',m.D+['python3','-c',absence,*[str(v) for r in [sr['worker'],sr['supervisor']] for v in (r['pid'],r['birth'])]])
             m.save('complete',dict(deadline=deadline,completed=time.monotonic(),actions=actions))
@@ -972,7 +1003,25 @@ def qualify_selected_container(evidence):
         finally:
             stop.set()
             if thread:thread.join(timeout=2)
-            if target:
+            if target and proc.poll() is None:
                 run('fixture-owned-stop',m.D+['python3','-c',"import os,sys,signal;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);assert h.process_lifetime(p)['birth']==sys.argv[2];signal.pidfd_send_signal(os.pidfd_open(p),signal.SIGKILL)",str(target['pid']),target['birth']],False)
             proc.wait(timeout=10);out.close();m.save('fixture-exit',dict(exit_code=proc.returncode))
     m.E=evidence;m.owner.E=evidence
+
+
+class SelectedReplyBounds(unittest.TestCase):
+    def test_matched_short_negative_missing_changed_and_unreadable(self):
+        import observe_display_backboardd_hid as h
+        import struct
+        maps='1000-2000 rw-p 0 00:00 0'
+        memory={0x1000:struct.pack('<QI4xQQQQi4x',0,0,0x1100,1,0,0,0),0x1100:struct.pack('<QQ',0x1200,64),0x1200:b'abcdefghijkl'}
+        read=lambda a,n:memory[a][:n]
+        entry=h.selected_header(dict(rsi=0x1000),read,maps)
+        self.assertEqual(entry['raw_hex'],memory[0x1000].hex())
+        self.assertEqual(h.selected_reply(entry,entry,12,read,maps)['chunks'][0]['raw_hex'],memory[0x1200].hex())
+        self.assertEqual(h.selected_reply(entry,entry,3,read,maps)['retained'],3)
+        self.assertEqual(h.selected_reply(entry,entry,-9,read,maps)['status'],'raw-negative')
+        self.assertEqual(h.selected_reply(None,entry,12,read,maps)['status'],'metadata-unavailable')
+        self.assertEqual(h.selected_reply(entry,dict(entry,count=2),12,read,maps)['status'],'changed-pointers-counts-or-capacities')
+        self.assertEqual(h.selected_reply(entry,entry,65,read,maps)['status'],'returned-exceeds-capacity')
+        self.assertEqual(h.selected_reply(entry,entry,12,lambda a,n:b'',maps)['status'],'unavailable')
