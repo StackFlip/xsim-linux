@@ -1,7 +1,36 @@
 ## Status
-Blocker: Original lsd consumes error 3 from its diagnosticd reply, but its current receiver remains unjoined without authenticated sender and unique delivery identity.
-Evidence: .cache/evidence/display-diagnosticd-current-receiver-20261030-r19/report.md
-Next: Bind the current selected sender lifetime to the receiver audit token and unique delivery before identifying the diagnosticd reply producer.
+Blocker: Original lsd consumes error 3 from its diagnosticd reply, but its selected request and consumed reply remain unjoined to a unique receiver delivery.
+Evidence: .cache/evidence/display-diagnosticd-transaction-identity-20261030-r20/report.md
+Next: Bind the selected mach_msg Call to one kernel-message lifetime, its dequeue and the serialized reply consumed by that request.
+
+## Diagnosticd sender lifetime measured; selected delivery remains open, 2026-10-30
+
+Original lsd33061/birth8931248 consumes transport0/lower0, getter RAX3, API/caller3.
+Live server32681/birth8886929 reads the actual ipc_space task, enclosing dtape task
+and reciprocal Process context: Linux PID/birth/namespace match the selected client;
+saved PID130 and audit PID130/pidversion183 match the current receiver trailer.
+Original launchd_sim32929/birth8888762 independently receives/decode804/setter3/
+demux0/reply-call0. This measures sender-lifetime association, not unique delivery.
+
+Two hardware sites record16 copyins and16 sends using three reused kernel-message
+addresses. Adjacent pointer pairs and all send queue/receive-table checks pass;
+selected user buffer/Call ownership, allocation lifetime, dequeue/receiver buffer
+and serialized reply-to-consumption joins remain unproved. The Blocker retains
+its diagnosticd scope because these missing edges still prevent naming the producer.
+
+Fresh frozen strict134/134 and exact host/native signals/trap/fault/timeout/detach
+controls pass before one original capture, exit0/1002.204146s. All observers have
+null errors; backend reaches its32-event bound, client and receiver finish their
+following operations. Authenticated controller SIGTERM follows complete consumer
+return. Existing limits, compositions, prefixes/overlay and retained bridge remain.
+Automatic and independent1 accepted restoration pass supervisor33524/server33533,
+ten providers/687 assets, accounts/inventory/input/Mach/quiet census/bridge.
+Three inherited managed-removal errors remain; observer cleanup errors empty.
+Inherited red1684/44/16 is separate. No provider/server/Apple changes, GUI claim,
+shared gate/count edit, staging, commit, push or delegation.
+
+Evidence: `.cache/evidence/display-diagnosticd-transaction-identity-20261030-r20/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Current diagnosticd candidate inside selected send/consume interval, 2026-10-30
 

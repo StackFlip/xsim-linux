@@ -95,3 +95,85 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(owner.transferred_port(raw.hex()),0x1234567890)
         raw[46]=19;self.assertIsNone(owner.transferred_port(raw.hex()))
         self.assertIsNone(owner.transferred_port('00'))
+
+class TransactionLiveTests(unittest.TestCase):
+    def test_selected_task_process_and_kmsg_real_signals_fault_and_timeout(self):
+        import os, signal
+        source = r'''
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+struct token {unsigned val[8];};
+struct task {token audit_token;};
+struct dtape_task {void *context;unsigned saved_pid;task xnu_task;};
+namespace DarlingServer {struct Process {int _pid,_nspid;dtape_task *_dtapeTask;};}
+struct ipc_space {task *is_task;};
+struct header {unsigned msgh_bits,msgh_size,msgh_remote_port,msgh_local_port,msgh_voucher_port,msgh_id;};
+struct ipc_kmsg {header *ikm_header;};
+static volatile sig_atomic_t handled;
+static void handler(int s){handled++;}
+extern "C" __attribute__((noinline)) void copyin(ipc_kmsg*k,ipc_space*s){asm volatile("nop");}
+extern "C" __attribute__((noinline)) void send(void*q,ipc_kmsg*k){asm volatile("nop");}
+int main(int argc,char**argv){
+ alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+ signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+ dtape_task dt={};DarlingServer::Process p={getpid(),125,&dt};dt.context=&p;dt.saved_pid=125;dt.xnu_task.audit_token.val[5]=125;dt.xnu_task.audit_token.val[7]=169;
+ ipc_space space={&dt.xnu_task};header h={0,24,0,0,0,0x40000324};ipc_kmsg k={&h};
+ FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
+ while(access(argv[2],F_OK))usleep(1000);
+ raise(SIGRTMIN+1);asm volatile("int3");copyin(&k,&space);send(0,&k);
+ printf("handled=%d\n",handled);fflush(stdout);
+ if(argv[3][0]=='s')while(1)pause();
+ *(volatile int*)0=1;
+}
+'''
+        for mode in ('fault','stay'):
+            d=Path(tempfile.mkdtemp(prefix='transaction-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
+            print('transaction fixture: '+str(d),file=sys.stderr)
+            (d/'fixture.cpp').write_text(source)
+            if os.environ.get('XSIM_TRANSACTION_FIXTURE'):
+                import shutil
+                cached=Path(os.environ['XSIM_TRANSACTION_FIXTURE'])
+                self.assertEqual((cached/'fixture.cpp').read_text(),source)
+                shutil.copy2(cached/'fixture',d/'fixture')
+                symbols=json.loads((cached/'symbols.json').read_text())
+            else:
+                subprocess.run(['c++','-g','-O0','-static',str(d/'fixture.cpp'),'-o',str(d/'fixture')],check=True,capture_output=True)
+                symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+                (d/'symbols.json').write_text(json.dumps(symbols))
+            child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go'),mode],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                deadline=time.monotonic()+5
+                while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+                birth=identity(child.pid)['birth']
+                selected=dict(pid=child.pid,birth=birth,pid_namespace=Path('/proc/%d/ns/pid'%child.pid).readlink().as_posix())
+                (d/'selected-send.json').write_text(json.dumps(selected))
+                c=owner.transaction_config(d/'selected-send.json')
+                c.update(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,release_path=str(d/'go'))
+                for kind in ('copyin','send'):c['stages'][kind]['vm']=symbols[kind]
+                code='import json,sys;from tools.observe_display_container_error import attach;attach(int(sys.argv[1]),sys.argv[2],3,sys.argv[3],config_override=json.loads(sys.argv[4]))'
+                run=subprocess.run([sys.executable,'-c',code,str(child.pid),str(d),birth,json.dumps(c)],capture_output=True,text=True,timeout=20)
+                self.assertEqual(run.returncode,0,run.stderr)
+                lines=(d/'gdb.stdout').read_text().splitlines()
+                events=[json.loads(l.split(' ',1)[1]) for l in lines if l.startswith('XSIM_REGISTRATION_EVENT ')]
+                result=[json.loads(l.split(' ',1)[1]) for l in lines if l.startswith('XSIM_REGISTRATION_RESULT ')][0]
+                self.assertIsNone(result['error']);self.assertIn('detach',result)
+                self.assertEqual(len(result['traps']),1)
+                events=[e for e in events if e['kind'] in ('copyin','send')]
+                self.assertEqual([e['kind'] for e in events],['copyin','send'])
+                a,b=[e['owner'] for e in events]
+                self.assertEqual(a['kmsg_pointer'],b['kmsg_pointer'])
+                self.assertTrue(a['sender_process']['reciprocal'])
+                self.assertEqual(a['sender_process']['birth'],birth)
+                self.assertEqual(a['sender_process']['audit'][5::2],[125,169])
+                if mode=='stay':
+                    self.assertIsNone(child.poll());child.terminate()
+                out,err=child.communicate(timeout=5)
+                (d/'fixture.stdout').write_bytes(out);(d/'fixture.stderr').write_bytes(err)
+                self.assertIn(b'handled=2',out)
+                if mode=='fault':self.assertEqual(child.returncode,-signal.SIGSEGV)
+            finally:
+                if child.poll() is None:child.kill()
+                child.communicate()

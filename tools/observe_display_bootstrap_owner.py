@@ -105,8 +105,8 @@ def collect(kind, first, second, result, field, ptr, gdb, message_ids=None):
 
 
 def extend(script):
-    script = script.replace('def memory(a, n):', 'from tools.observe_display_bootstrap_owner import snapshot\ndef memory(a, n):')
-    script = script.replace('word=word, string=string,', 'owner_snapshot=snapshot, word=word, string=string,')
+    script = script.replace('def memory(a, n):', 'from tools.observe_display_bootstrap_owner import snapshot, transaction_snapshot\ndef memory(a, n):')
+    script = script.replace('word=word, string=string,', 'transaction_snapshot=transaction_snapshot, owner_snapshot=snapshot, word=word, string=string,')
     return script.replace("            if spec.get('remember'): saved[self.role]", "            if spec.get('skip_empty') and values.get('owner') is None: return False\n            if spec.get('remember'): saved[self.role]")
 
 
@@ -124,4 +124,58 @@ def host_context_config():
     c = config(None)
     for kind, stage in c['stages'].items():
         stage['capture']['owner'] = 'owner_snapshot(%r,rdi,rsi,None,(418,518,404,504))' % kind
+    return c
+
+
+def task_process(task, ptr, gdb):
+    """Read the actual enclosing dtape task and its reciprocal Process link."""
+    offset = int(gdb.Value(0).cast(gdb.lookup_type('struct dtape_task').pointer())['xnu_task'].address)
+    dt = ptr(int(task)-offset, 'struct dtape_task')
+    process = ptr(int(dt['context']), 'DarlingServer::Process')
+    pid = int(process['_pid'])
+    raw = Path('/proc/%d/stat' % pid).read_text()
+    return dict(task=int(task), dtape=int(dt), context=int(dt['context']),
+        process_pid=pid, process_nspid=int(process['_nspid']),
+        saved_pid=int(dt['saved_pid']), reciprocal=int(process['_dtapeTask']) == int(dt),
+        birth=raw[raw.rindex(')')+2:].split()[19],
+        pid_namespace=Path('/proc/%d/ns/pid' % pid).readlink().as_posix(),
+        audit=[int(task['audit_token']['val'][i]) for i in range(8)])
+
+
+_selected_kmsg = None
+
+def transaction_snapshot(kind, first, second, selection):
+    """One selected sender's copyin and the same live kernel message at send."""
+    import json
+    import gdb
+    global _selected_kmsg
+    try:
+        selected = json.loads(Path(selection).read_text())
+    except (OSError, ValueError):
+        return None
+    row = snapshot(kind, first, second, message_ids=(0x40000324,))
+    if row is None: return None
+    def ptr(address, name):
+        return gdb.Value(address).cast(gdb.lookup_type(name).pointer())
+    if kind == 'copyin':
+        try:
+            sender = task_process(ptr(second, 'struct ipc_space')['is_task'], ptr, gdb)
+            if (sender['process_pid'],sender['birth'],sender['pid_namespace']) != (selected['pid'],selected['birth'],selected['pid_namespace']):
+                return None
+            row['sender_process'] = sender
+            _selected_kmsg = first
+        except Exception as error:
+            row['errors']['sender_process'] = repr(error)
+    elif _selected_kmsg is None or second != _selected_kmsg:
+        return None
+    row['selected_receipt'] = selected
+    row['scope'] = 'same server kernel message copyin/send only; dequeue and consumed reply unproved'
+    return row
+
+
+def transaction_config(selection):
+    c = config(None)
+    for kind, stage in c['stages'].items():
+        stage['capture']['owner'] = 'transaction_snapshot(%r,rdi,rsi,%r)' % (kind,str(selection))
+    c['max_events'] = 32
     return c
