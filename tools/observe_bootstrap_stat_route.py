@@ -12,7 +12,10 @@ def render(config,source_root=None):
     needle="            if len(state['events'])>=CONFIG.get('max_events',128):"
     insert="            if self.role=='stat_dispatch' and int(gdb.parse_and_eval('$rax')) not in "+repr(STAT_NUMBERS)+": return False\n"
     assert needle in script
-    return script.replace(needle,insert+needle)
+    script=script.replace(needle,insert+needle)
+    script=script.replace("            if spec.get('select_thread'): selected_thread=tid","            if self.role=='enum_bound' and memory(r['rip'],2)==b'\\xff\\x25': spec=dict(spec,next_address='bound(rip)',add=['enum_bound'])\n            if spec.get('select_thread'): selected_thread=tid")
+    script=script.replace('def memory(a, n):',"def bound(a):\n    raw=memory(a,6)\n    if raw[:2]!=b'\\xff\\x25': raise ValueError('expected RIP-relative import stub')\n    return word(a+6+int.from_bytes(raw[2:6],'little',signed=True))\ndef memory(a, n):")
+    return script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bound=bound,')
 
 
 def configure(original,prepared):
@@ -43,7 +46,35 @@ def configure(original,prepared):
     s['preparation_attributes_return'].update(next_address="saved['resource_entry']['caller']",add=['resource_return'])
     s['url_return'].setdefault('remove',[]).extend(roles)
     s['resource_return'].setdefault('remove',[]).extend(roles+['preparation_path','preparation_path_return'])
+    if '--table-producer' in sys.argv: table_producer(config)
     return config
+
+
+def table_producer(config):
+    # getmntinfo_r_np creates fresh local storage on each call. Follow its
+    # getfsstat stub into the actual bound target; never call the inferior.
+    import hashlib
+    from xsim.macho import MachO
+    path=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/usr/lib/system/libsystem_c.dylib')
+    if not path.exists(): path=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/usr/lib/system/libsystem_c.dylib')
+    sim=path.with_name('libsystem_sim_kernel.dylib')
+    config['images']['sim_kernel']['sha256']=hashlib.sha256(sim.read_bytes()).hexdigest()
+    m=MachO.open(path)
+    config['images']['enum_libc']=dict(image='/usr/lib/system/libsystem_c.dylib',sha256=hashlib.sha256(path.read_bytes()).hexdigest(),text_vm=0,fat_offset=16384)
+    from tools.receive_bootstrap_volume_attributes import PREPARED,DESCRIPTOR_HANDOFF
+    config['images']['host_adapter']['sha256']=hashlib.sha256((DESCRIPTOR_HANDOFF/'libxsim_kernel.dylib').read_bytes()).hexdigest()
+    for key,name,suffix in [('enum_base_host','libxsim_kernel_base.dylib','/usr/lib/system/libxsim_kernel_base.dylib'),('enum_base_sim','libxsim_kernel_base_sim.dylib',str(PREPARED/'overlay/usr/lib/system/libxsim_kernel_base.dylib'))]:
+        config['images'][key]=dict(image=suffix,sha256=hashlib.sha256((DESCRIPTOR_HANDOFF/name).read_bytes()).hexdigest(),text_vm=0,fat_offset=0)
+    s=config['stages']
+    s['preparation_table']['remove']=['resource_return']
+    s['preparation_table']['capture'].update(binding='bound(rip+0x80fa)',stub='opaque(rip+0x80fa,6)')
+    s['preparation_table'].update(next_address='bound(rip+0x80fa)',add=['enum_entry'])
+    s['enum_entry']=dict(vm=m.symbols['_getmntinfo_r_np'],image='enum_libc',selected_only=True,remember=True,capture=dict(slot='rdi',flags='rsi',caller='word(rsp)',instructions='opaque(rip,40)'),static_add=['enum_stub'])
+    s['enum_stub']=dict(vm=0x7cedc,image='enum_libc',selected_only=True,remember=True,capture=dict(buffer='rdi',capacity='rsi',flags='rdx',caller='word(rsp)',stub='opaque(rip,6)',binding='bound(rip)'),next_address='bound(rip)',add=['enum_bound'])
+    s['enum_bound']=dict(vm=0,selected_only=True,remember=True,capture=dict(args='[rdi,rsi,rdx]',caller='word(rsp)',instructions='opaque(rip,96)'),next_address='word(rsp)',add=['enum_return'])
+    s['enum_return']=dict(vm=0,selected_only=True,capture=dict(result='rax & 0xffffffff',entry="saved['enum_stub']",executed="saved['enum_bound']",table="opaque(saved['enum_stub']['buffer'],(rax & 0xffffffff)*2168) if saved['enum_stub']['buffer'] and 0 < rax < 1024 and rax*2168 <= saved['enum_stub']['capacity'] else opaque(0)"),static_add=['enum_stub'])
+    s['preparation_table_return']['remove']=['enum_entry','enum_stub','enum_bound','enum_return']
+    s['preparation_table_return']['static_add']+=['resource_return']
 
 
 def capture(output):

@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd cannot match packed filesystem ID 3 in its mount table, so mount preparation fails and VolumeID returns null before registration returns -10813.
-Evidence: `.cache/evidence/bootstrap-descriptor-filesystem-identity-20261030-r1/report.md`.
-Next: Authenticate the original enumeration route that supplies CSI's zero-filesystem-ID mount table before assigning a backend change.
+Blocker: Original lsd receives zero filesystem IDs through the base host getfsstat64 binding and cannot match packed filesystem ID 3, so VolumeID remains null and registration returns -10813.
+Evidence: `.cache/evidence/bootstrap-filesystem-table-producer-20261030-r2/report.md`.
+Next: Kernel reconciles the measured base host enumeration route with the packed filesystem identity before bootstrap receives any changed provider.
 
 ## Queued after current work
 
@@ -12,6 +12,36 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original mount-table producer and consumption, 2026-10-30
+
+Evidence is `.cache/evidence/bootstrap-filesystem-table-producer-20261030-r2/report.md`.
+Qualified original lsd23140/birth8970769 executes CSI0x26356 -> original libc
+_getmntinfo_r_np0x26e13 -> libc _getfsstat stub0x7cedc -> original Simulator
+shim stub0xf88 -> base host _getfsstat$INODE64/getfsstat640x42ebc. Actual
+count(NULL,0,2) returns49; fill(pointer,108400,2) returns48. Fill and CSI's
+48-row table share the pointer and all104064 bytes, SHA85d96dcc. Runtime
+rows40/41/42/47 retain[0,0], with no low3, despite this generation's packed
+FSID[3,4112590828]. Preparation false/internal_error2, constructor0 -> AL1/null
+and registration-10813 are joined. The private347 dispatch target/body remains
+unsampled; no private/extended absence or descriptor registry defect follows.
+
+Two original attempts reuse unchanged4d3a67f1/147c4f79 and bdfip. Attempt1 stops
+at stale inherited shim authentication and detaches; its independent detach-only
+receipt preserves observer-error/completed:false. Corrected pins and two-stub
+traversal pass fresh67 checks including real signals/trap/fault/detach before
+attempt2. Final841 events complete with debugger0/error null, actual detach and
+post-detach TracerPid0; independent closing census has no originals/tracers. No timer, provider, prefix or server change.
+
+Both accepted restores pass settled checks23/29; independent closing checks pass
+on accepted23567/birth8997307. Provider metadata/companions/accounts/72 assets/
+inventory/bridge/protected FUSE identities and exact mount-table equality pass.
+Private unmount EBUSY is retained twice; candidates22320 and23008 remain Z without
+accessible mount namespaces after shutdown. No reaping claim. No staging, commit,
+shared gate/metric edit or GUI acceptance. The blocker now names the measured
+base enumeration binding; kernel/root received the raw count/fill/packed join.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Experimental descriptor-backed receiving, 2026-10-30
 

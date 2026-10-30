@@ -29,6 +29,7 @@ def descriptor_mode(pin=None):
     """Select only the expressly authorized frozen experimental composition."""
     global OUT,PREPARED,PREFIX,PROVIDER,ADAPTERS
     OUT=DESCRIPTOR_ROOT/'artifacts';PREPARED=DESCRIPTOR_ROOT/'prepared'
+    if '--table-producer' in sys.argv: OUT=DATA/'bootstrap-filesystem-table-producer-20261030-r2/artifacts'
     PREFIX=DATA/'bdfip'
     receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
     if pin is None:pin=receiving['handoff']
@@ -224,7 +225,8 @@ def candidate_marker_lifetime(output, prepared, prefix):
            *(DATA/'bootstrap-runtime-mount-identity-20261028-r1/artifacts').glob('run*/candidate-owner.stdout'),
            *(DATA/'bootstrap-filesystem-lifetime-routing-20261029-r1/artifacts').glob('run*/candidate-owner.stdout'),
            *(DATA/'bootstrap-filesystem-interposition-20261029-r1/artifacts').glob('run*/candidate-owner.stdout'),
-           *(DATA/'bootstrap-stat-device-route-20261029-r1/artifacts').glob('run*/candidate-owner.stdout')]
+           *(DATA/'bootstrap-stat-device-route-20261029-r1/artifacts').glob('run*/candidate-owner.stdout'),
+           *(DESCRIPTOR_ROOT/'artifacts').glob('run*/candidate-owner.stdout')]
     matches=[]
     for path in dict.fromkeys(paths):
         if not path.exists():continue
@@ -252,6 +254,7 @@ def install_routing():
     def routed(label,command,*args,**kwargs):
         command=[(SELF if command[0]=='docker' else str(Path(__file__).resolve())) if str(v) in (str(c.ROOT/'tools/run_bootstrap_lsd_user_container.py'),'/workspace/tools/run_bootstrap_lsd_user_container.py',SELF) else v for v in command]
         if descriptor_active and SELF in command and '--descriptor-identity' not in command:command.append('--descriptor-identity')
+        if '--table-producer' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--table-producer')
         return run(label,command,*args,**kwargs)
     c.run=routed
 
@@ -378,6 +381,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer')]
     return c.main()
 if __name__=='__main__':main()

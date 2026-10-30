@@ -84,6 +84,56 @@ int main(int argc,char**argv){
         finally:
             if child.poll() is None:child.kill();child.wait()
 
+    def test_table_count_fill_binding_signals(self):
+        from tools.observe_bootstrap_stat_route import table_producer
+        d=Path(tempfile.mkdtemp(prefix='enum-route-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
+        source=r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int handled;
+static void handler(int s){handled++;}
+char table[2168*2];
+extern long stub(void*,long,int);
+__asm__(".text\n.global stub\nstub: jmp *binding(%rip)\n.data\nbinding: .quad forward\nbinding2: .quad impl\n.text\n.global forward\nforward: jmp *binding2(%rip)\n.global impl\nimpl: mov $2,%eax\nret\n");
+int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");stub(0,0,2);stub(table,sizeof(table),2);printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
+'''
+        (d/'fixture.c').write_text(source)
+        subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
+        symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        cfg=self.config();table_producer(cfg)
+        stages={k:copy.deepcopy(v) for k,v in cfg['stages'].items() if k in ('enum_stub','enum_bound','enum_return')}
+        for spec in stages.values():spec.pop('image',None);spec['selected_only']=False
+        stages['enum_stub']['vm']=symbols['stub']
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['enum_stub'],stages=stages,release_path=str(d/'go'),helper_directory=str(HELPER.parent))
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            deadline=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue((d/'ready').exists())
+            p=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(p.stdout);(d/'gdb.stderr').write_text(p.stderr)
+            self.assertEqual(p.returncode,0,p.stderr)
+            r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+            self.assertIsNone(r['error'],p.stdout+p.stderr);self.assertEqual(r['outcome'],'fault');self.assertEqual(len(r['traps']),1)
+            rows=[e for e in r['events'] if e['kind']=='enum_return']
+            self.assertEqual(len(rows),2);self.assertEqual(rows[0]['entry']['buffer'],0)
+            self.assertEqual(rows[1]['entry']['capacity'],4336);self.assertEqual(len(bytes.fromhex(rows[1]['table']['bytes'])),4336)
+            self.assertEqual(rows[1]['entry']['binding'],symbols['forward'])
+            self.assertEqual(rows[1]['executed']['registers']['rip'],symbols['impl'])
+            self.assertTrue(r['detach']);self.assertIn('handled=2',child.communicate(timeout=5)[0])
+        finally:
+            if child.poll() is None:child.kill();child.wait()
+
+    def test_table_window_four_sites(self):
+        from tools.observe_bootstrap_stat_route import table_producer
+        cfg=self.config();table_producer(cfg)
+        seq=['preparation_table','enum_entry','enum_stub','enum_bound','enum_return','enum_stub','enum_bound','enum_return','preparation_table_return']
+        peak,_=previous.GetterStageTests().simulate(cfg['stages'],[(k,None) for k in seq],['resource_return','preparation_prepare_return','preparation_table'])
+        self.assertLessEqual(peak,4)
+
 class Qualification(previous.Qualification):
     def setUp(self):
         super().setUp()
