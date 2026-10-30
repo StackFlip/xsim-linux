@@ -90,6 +90,64 @@ def state():
     return dict(providers=providers, trees=trees, mounts=Path('/proc/self/mountinfo').read_text(), traced=traced, active=active)
 
 
+def process_census(proc=Path('/proc')):
+    """Read every task in this PID namespace, preserving zombie and tracer facts."""
+    namespace=os.readlink(proc/'self/ns/pid')
+    rows=[]
+    for directory in proc.iterdir():
+        if not directory.name.isdigit():continue
+        try:
+            raw=(directory/'stat').read_text();fields=raw[raw.rindex(')')+2:].split()
+            tasks=[]
+            for task in (directory/'task').iterdir():
+                status=(task/'status').read_text()
+                tracer=next(int(l.split()[1]) for l in status.splitlines() if l.startswith('TracerPid:'))
+                tasks.append(dict(tid=int(task.name),tracer=tracer))
+            again=(directory/'stat').read_text();f=again[again.rindex(')')+2:].split()
+            if fields[19]!=f[19]:raise RuntimeError('census lifetime changed')
+            rows.append(dict(pid=int(directory.name),birth=fields[19],state=f[0],
+                comm=(directory/'comm').read_text().strip(),tasks=tasks))
+        except FileNotFoundError:continue
+    return dict(namespace=namespace,rows=rows)
+
+
+def quiet_barrier(output=None, expected_namespace=None):
+    census=process_census()
+    if expected_namespace is not None and census['namespace']!=expected_namespace:
+        raise RuntimeError('owner PID namespace changed')
+    census['zombies']=[r for r in census['rows'] if r['state']=='Z']
+    census['live']=[r for r in census['rows'] if r['state']!='Z' and r['comm'] in ('darlingserver','mldr','gdb','strace')]
+    census['traced']=[r for r in census['rows'] if any(t['tracer'] for t in r['tasks'])]
+    if output is not None:write(output,census)
+    if census['live'] or census['traced']:
+        raise RuntimeError('owner not quiet/untraced; provider writes refused')
+    return census
+
+
+def restore_providers(before,bundle,barrier):
+    for name,path in HOST_PATHS.items():
+        barrier() # protects content AND metadata writes independently
+        original=before['providers'][name]
+        if sha(path)!=original['sha256']:
+            Path(path).write_bytes((Path(bundle)/name).read_bytes())
+        os.chmod(path,original['mode'])
+        os.chown(path,original['uid'],original['gid'])
+        os.utime(path,ns=(Path(path).stat().st_atime_ns,original['mtime_ns']))
+
+
+def restoration_callback(controller,unwind,barrier):
+    def before_restore():
+        errors=[]
+        for action in (lambda:observer.finish_capture(controller),
+                       lambda:controller.EXEC_TRACE.finish() if hasattr(controller,'EXEC_TRACE') else None,
+                       unwind):
+            try:action()
+            except BaseException as error:errors.append(error)
+        barrier()
+        if errors:raise RuntimeError('observer/unwind failure: '+repr(errors))
+    return before_restore
+
+
 def compatible(before, manifest):
     names = {'host-launchd': 'host-launchd'}
     differences = {n: dict(actual=v['sha256'], expected=manifest['files'][names.get(n, n)])
@@ -209,14 +267,15 @@ def receiving_layout(out):
     return prefix,work
 
 
-def inner(out):
+def inner(out, exec_path=False):
     from tools import run_native_lsd_resource_identifier as r
     from tools import run_native_lsd_volume_attributes as v
     out=Path(out)
     manifest=verify_provider()
+    namespace=quiet_barrier(out/'initial-quiet.json')['namespace']
     before=state();write(out/'accepted-before.json',before)
     compatible(before,manifest)
-    bundle=DATA/TOPIC/'rollback-capture'/out.name
+    bundle=DATA/('native-parent-exec-path-20261030-r30' if exec_path else TOPIC)/'rollback-capture'/out.name
     bundle.mkdir(parents=True)
     for name,path in HOST_PATHS.items():shutil.copy2(path,bundle/name)
     write(bundle/'accepted-metadata.json',before)
@@ -255,9 +314,18 @@ def inner(out):
     def prepare_observer():
         observer.prepare_capture(r,candidate_pin=manifest['files']['libxsim_kernel_sim.dylib'])
         observer.start_capture(r)
+        if exec_path:
+            from tools.observe_native_exec_path import start_capture
+            start_capture(r,HOST_PATHS)
     r.AFTER_START=prepare_observer
     r.AFTER_MOUNT=None
-    r.BEFORE_RESTORE=lambda: (observer.finish_capture(r),v.unwind_layers())
+    barrier_count=0
+    def barrier():
+        nonlocal barrier_count
+        path=out/('restore-quiet-%d.json'%barrier_count);barrier_count+=1
+        return quiet_barrier(path,namespace)
+    r.AFTER_MOUNT=barrier
+    r.BEFORE_RESTORE=restoration_callback(r,v.unwind_layers,barrier)
     try:
         if not r.PREPARED.exists():
             v.prepare()
@@ -282,25 +350,19 @@ def inner(out):
         r.inner()
         return 0
     finally:
-        observer.finish_capture(r)
-        live=[row for row in r.processes() if row['comm'] in ('darlingserver','mldr','gdb')]
-        write(out/'cleanup-census.json',live)
-        if live:raise RuntimeError('candidate remains live; restoration refused')
-        v.unwind_layers()
-        # Independently restore actual accepted bytes, even if the inner
-        # controller failed between install and its own restore operation.
-        for name,path in HOST_PATHS.items():
-            original=before['providers'][name]
-            if sha(path)!=original['sha256']:
-                Path(path).write_bytes((bundle/name).read_bytes())
-                os.chmod(path,original['mode']);os.chown(path,original['uid'],original['gid'])
-                os.utime(path,ns=(Path(path).stat().st_atime_ns,original['mtime_ns']))
+        callback_error=None
+        try:r.BEFORE_RESTORE()
+        except BaseException as error:callback_error=error
+        # Independent recovery has its own refusal barrier and reports state
+        # even when the observer or historical inner runner failed.
+        restore_providers(before,bundle,barrier)
         after=state();write(out/'accepted-after.json',after)
         write(out/'independent-restoration.json',dict(equal=before==after,
               timestamp_limits='atime excluded; ctime cannot be reversed; mtime compared'))
         verify_provider()
         compare_restoration(before,after)
         r.run=raw_run
+        if callback_error is not None:raise callback_error
 
 
 def recovery_staging(prior):
@@ -351,7 +413,7 @@ def command(out, name, argv, timeout=120):
     return result
 
 
-def preflight(out, owner=OWNER, recover_from=None):
+def preflight(out, owner=OWNER, recover_from=None, exec_path=False):
     if owner != OWNER:
         raise ValueError('foreign owner refused')
     verify_provider()
@@ -366,8 +428,8 @@ def preflight(out, owner=OWNER, recover_from=None):
         if r.returncode:
             raise RuntimeError('container start failed')
         started = True
-        return command(out, 'accepted-preflight', ['docker', 'exec', '--user', 'root', OWNER, PYTHON, '-B',
-                        '/workspace/tools/run_native_fullpath_receiving.py', '--inner', '--output', str(Path('/workspace')/out.resolve().relative_to(ROOT)) if out.resolve().is_relative_to(ROOT) else str(out), *(['--recover-from',str(recover_from)] if recover_from else [])], 800).returncode
+        return command(out, 'accepted-preflight', ['docker', 'exec', '--user', 'root', *(['-e','XSIM_EXEC_STRACE_SHA256='+os.environ['XSIM_EXEC_STRACE_SHA256']] if exec_path else []), OWNER, PYTHON, '-B',
+                        '/workspace/tools/run_native_fullpath_receiving.py', '--inner', '--output', str(Path('/workspace')/out.resolve().relative_to(ROOT)) if out.resolve().is_relative_to(ROOT) else str(out), *(['--recover-from',str(recover_from)] if recover_from else []), *(['--exec-path'] if exec_path else [])], 800).returncode
     finally:
         if started:
             command(out, 'container-stop', ['docker', 'stop', OWNER])
@@ -380,14 +442,15 @@ def preflight(out, owner=OWNER, recover_from=None):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--inner', action='store_true')
+    p.add_argument('--exec-path', action='store_true',help='explicit qualified parent syscall observation')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--owner', default=OWNER)
     p.add_argument('--recover-from',type=Path)
     args = p.parse_args()
     if args.owner != OWNER:
         raise ValueError('foreign owner refused')
-    if args.inner:return recovery(args.output,args.recover_from) if args.recover_from else inner(args.output)
-    return preflight(args.output,args.owner,args.recover_from)
+    if args.inner:return recovery(args.output,args.recover_from) if args.recover_from else inner(args.output,args.exec_path)
+    return preflight(args.output,args.owner,args.recover_from,args.exec_path)
 
 
 if __name__ == '__main__':

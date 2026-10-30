@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary observer setup checkpoint and distinct parent load next
+
+On2026-10-30 afterfd37277, root accepts [R30 review](../.cache/evidence/native-parent-exec-path-20261030-r30/coordinator-review.json): three controller setup invocations/one candidate start/zero parent loads, genuine starts or lsd receiving. EXDEV, output permission and self-symlink failures remain. Capture126/final unused127 have separate observer/test hashes; tracer detach/reap and global quiet/provider metadata/protected-tree equality pass, raw mount equality fails across restart and pinned persistent semantics match. Trees are compared only; transient followed-thread lifetime coverage remains bounded.
+
+Root adds the small prefix-mapped module filter and passing regression, preserving qualified6 preimages; fresh full qualification still precedes the next original. Kernel R34 is dispatched after complete-publication commitfd37277/normal57; captured source52 and both failed52 hooks remain separate. Normal-speed Opus returns the fixed four-result blocker update through70b9a02 unstaged, excludingfd37277, this checkpoint, HID R28 and all WIP.
+
+
 ## Kernel exact debugger passes; complete boundary publication next
 
 On2026-10-30 after70b9a02, root accepts [R33 observation checkpoint](../.cache/evidence/filesystem-identity-exact-debugger-readback-20261030-r33/coordinator-review.json): source5/frozen14,343 manifest and287 synthetic entries verify, with28 archive members independently decoded. Exact container GDB15.1 quoted/type-object readback and actual layouts/sites pass, actual fixture3 and fresh52/all14 remain separate scopes. One selected original sends56; receiver then reports JSON first-character decode failure before raw ingress. Opening final pre-send.json before serialization supports incomplete-publication inference, but failed-read bytes/traceback were not retained; final valid JSON is not that missing witness. R33 closes1/3; transaction_join=false and queue/TLS ownership,805 and backend cause remain unproved. Independent stopped provider/account/marker/dependency and namespace restoration pass.

@@ -218,4 +218,85 @@ class TransactionControls(unittest.TestCase):
             self.assertIn('retained',(out/'timeout.stdout').read_text())
             self.assertEqual(json.loads((out/'timeout.json').read_text())['exit_code'],124)
 
+
+class ActualInnerRestoreControls(unittest.TestCase):
+    def test_actual_inner_callback_precedes_restore_and_refuses_live_or_traced(self):
+        import os, subprocess, sys
+        from unittest.mock import patch
+        from contextlib import ExitStack
+        from tools import run_native_lsd_resource_identifier as inner
+        for mode in ('content','metadata','exception','mldr','darlingserver','gdb','traced'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as d, ExitStack() as stack:
+                p=Path(d);out=p/'out';out.mkdir();stage=p/'stage';stage.mkdir()
+                (stage/'device').mkdir();(stage/'configuration').mkdir()
+                (stage/'generated-staging.json').write_text('{}')
+                prefix=p/'prefix';prefix.mkdir();(stage/'overlay').mkdir()
+                provider=p/'provider';provider.mkdir();(provider/'snapshot.json').write_text('{}')
+                (provider/'libxsim_kernel.dylib').write_bytes(b'candidate')
+                rollback=p/'rollback';rollback.mkdir()
+                runtime=p/'runtime'
+                for name in ('sbin/launchd_sim','usr/libexec/lsd','usr/lib/system/host/liblaunch_sim.dylib'):
+                    q=runtime/name;q.parent.mkdir(parents=True,exist_ok=True);q.write_bytes(b'original')
+                target=p/'installed';target.write_bytes(b'accepted');original=r.entry(target)
+                bundle=p/'backup';bundle.mkdir();(bundle/'kernel').write_bytes(b'accepted')
+                helper=p/'helper';helper.write_bytes(b'helper')
+                spec=p/'bootstrap-container-manager-startup-20261027-r1';spec.mkdir()
+                (spec/'future-run-spec.json').write_text(json.dumps(dict(helper=str(helper),helper_sha256=r.sha(helper),numeric_wrapper=str(helper),numeric_wrapper_sha256=r.sha(helper))))
+                child=None
+                if mode in ('mldr','darlingserver','gdb','traced'):
+                    code="import ctypes,time,os;ctypes.CDLL(None).prctl(15,"+repr(mode.encode() if mode!='traced' else b'control')+",0,0,0);print('ready',flush=True);time.sleep(20)"
+                    child=subprocess.Popen([sys.executable,'-u','-c',code],stdout=subprocess.PIPE)
+                    self.assertEqual(child.stdout.readline(),b'ready\n')
+                    stack.callback(child.stdout.close)
+                    stack.callback(child.wait)
+                    stack.callback(child.kill)
+                    if mode=='traced':
+                        # Real task is traced by its parent through PTRACE_SEIZE.
+                        import ctypes
+                        libc=ctypes.CDLL(None,use_errno=True)
+                        self.assertEqual(libc.ptrace(0x4206,child.pid,0,0),0)
+                        stack.callback(lambda:libc.ptrace(17,child.pid,0,0))
+                proc=p/'proc';proc.mkdir();(proc/'self').symlink_to('/proc/self')
+                (proc/str(os.getpid())).symlink_to(Path('/proc',str(os.getpid())))
+                if child:(proc/str(child.pid)).symlink_to(Path('/proc',str(child.pid)))
+                census=r.process_census
+                stack.enter_context(patch.object(r,'process_census',lambda:census(proc)))
+                events=[]
+                def barrier():
+                    events.append('barrier')
+                    r.quiet_barrier()
+                callback=r.restoration_callback(inner,lambda:events.append('unwind'),barrier)
+                raw_write=Path.write_bytes;raw_read=Path.read_text
+                def write_file(path,data):
+                    if path==target:
+                        events.append('restore' if data==b'accepted' else 'install')
+                        if data==b'accepted':self.assertIn('barrier',events)
+                    return raw_write(path,data)
+                def read_file(path,*args,**kwargs):
+                    if str(path)=='/proc/self/mountinfo':return '1 0 0:0 / '+str(p/'native-credentials-runtime-mount')+' ro - fuse source ro\n'
+                    return raw_read(path,*args,**kwargs)
+                def run(name,*args,**kwargs):
+                    if name=='candidate-start':
+                        if mode=='metadata':raw_write(target,b'accepted');target.chmod(0o600);os.utime(target,ns=(1,2))
+                        raise RuntimeError('synthetic inner exception')
+                    return 0
+                for name,value in dict(DMG_PIN='synthetic',OUT=out,PREPARED=stage,FROZEN=p,OLD=stage,PREFIX=prefix,RT=runtime,DATA=p,PATHS={'libxsim_kernel.dylib':str(target)},PREPARED_PROVIDER_PIN=r.sha(provider/'snapshot.json'),BEFORE_RESTORE=callback,retained=lambda:{},processes=lambda:[],run=run,verify=lambda *args:{},sha=lambda path:'c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1' if str(path).endswith('/usr/libexec/lsd') else r.sha(path)).items():
+                    stack.enter_context(patch.object(inner,name,value))
+                stack.enter_context(patch.object(Path,'write_bytes',write_file))
+                stack.enter_context(patch.object(Path,'read_text',read_file))
+                stack.enter_context(patch.object(r.observer,'finish_capture',lambda c:events.append('finish')))
+                with self.assertRaises(RuntimeError) as error:inner.inner()
+                self.assertIn('install',events)
+                if child:
+                    self.assertIn('writes refused',str(error.exception));self.assertNotIn('restore',events)
+                else:
+                    self.assertIn('synthetic inner exception',str(error.exception))
+                    self.assertLess(events.index('finish'),events.index('barrier'))
+                    self.assertLess(events.index('barrier'),events.index('restore'))
+                    # Independent repair also covers metadata-only drift.
+                    target.chmod(0o600);os.utime(target,ns=(1,2))
+                    with patch.object(r,'HOST_PATHS',{'kernel':str(target)}):
+                        r.restore_providers(dict(providers={'kernel':original}),bundle,barrier)
+                    self.assertEqual(r.entry(target),original)
+
 if __name__=='__main__':unittest.main()

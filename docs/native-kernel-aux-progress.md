@@ -4,6 +4,64 @@ Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-r
 Next: Receive the frozen full-path packed-attribute provider on a new owned prefix and measure original lsd consuming its reply through the directory return.
 
 
+## Root R30 review and mapped-path preparation, 2026-10-30
+
+The [review](../.cache/evidence/native-parent-exec-path-20261030-r30/coordinator-review.json) supports restoration controls, not original exec: three setup invocations have one candidate start and zero parent loads/genuine/receiving-lsd. Capture126 attaches then fails on a self-symlink; final127's fix is unused live. Detach/reap and stopped provider metadata/protected-tree/quiet equality pass; raw mount equality is false across restart and the explicitly pinned mount-semantics comparison passes. Protected trees are compared only.
+
+Root fixes the small mapped-witness filter to select actual prefix-mapped module paths and hash through the process root. A regression with spaces and different same-name bytes passes; names alone establish no provider identity. Owner preimages and both source generations remain. This later preparation needs fresh complete qualification before a distinct instrumented parent load; no historical mapped-candidate or exec/receiving/backend/count/GUI proof is added.
+
+## R30 restoration controls and pre-parent observer interface failure, 2026-10-30
+
+Evidence: `.cache/evidence/native-parent-exec-path-20261030-r30/report.json`.
+No Blocker or gate changes: original trampoline execution remains unmeasured.
+Three controller invocations produced zero parent loads, zero genuine-starts and
+zero authenticated receiving lsd runs. The first fails before installation on a
+cross-filesystem device rename; the second fails before container start on artifact
+directory permissions. The third passes candidate-start on unchanged fp28p and
+snapshot764cbe71, authenticates installed host candidate1f9d559c and original
+trampoline793d78bf in the private same-DMG exposure, and attaches the qualified
+strace route. It then fails before load-original because its trace-directory
+symlink destination equals its already existing source. This is an authored
+observer interface failure, not the original wrapper's errno2 producer. No new
+missing-component, Linux trampoline exec, packed reply or directory result exists.
+Mapped server/mldr hashes are retained; prefix-mapped adapter/dyld full hashes
+were not captured by the host-path filter and cannot be supplied retroactively.
+
+The historical inner runner's existing BEFORE_RESTORE callback now finishes both
+observers, unwinds the private exposure and checks a shared namespace/lifetime/
+per-task tracer census before restoration. Separate zombie receipts distinguish
+exited server23/mldr38 from live tasks. Independent provider recovery checks its
+own barrier and repairs mode/uid/gid/mtime even when bytes already match. Real
+inner execution with temporary-file write sentinels refuses live loader, server,
+debugger and traced-task cases. Content drift, metadata drift and inner exceptions
+are covered. Protected accepted trees are compared, not backed up or repaired.
+
+Capture qualification5 passes126 with zero skips/unused inputs; its source snapshot
+is retained separately. Final qualification6 passes127, adding the actual controller
+route with output already on the large filesystem and fixing the self-symlink.
+These final observer bytes have no subsequent original run. Ordinary real-time
+signal, breakpoint trap, fork/error/success exec, final fault, same-birth detach and
+tracer reap controls pass with the matching28f957c2 strace. Narrow suites only;
+historical broad-suite failures remain historical.
+
+All capture provider-write barriers report no live server/loader/debugger or
+active tracer. Tracer exit0/reap and per-task detach are retained; private unmount0,
+directory reversal and stopped owner are verified. Immediate equality fails on
+retained server/loader zombies. Recovery1's strict cross-restart mount comparison
+also fails and remains retained. Independent root comparison then proves accepted
+host7c5938c5 bytes/metadata, gc2p and accepted overlay/device/configuration trees,
+quiet process/tracer state and persistent mount semantics equal. Raw mount equality
+is false: recreated proc/sysfs/tmpfs/mqueue/devpts device minors differ across
+container restart. Final Docker exit137 is forced cleanup, not natural shutdown.
+The non-root comparison's inaccessible tree entries are retained separately and
+are not evidence of deleted accepted files.
+
+Next question: in a fresh owned round using the final qualified observer and the
+same frozen composition, which actual open/read/helper-exec operation first fails
+in the numeric wrapper's original trampoline route? The current round stops at
+the concrete observer interface failure; no unchanged timing replay occurred.
+
+
 ## Root review of private runtime parent exec refusal, 2026-10-30
 
 The [R29 review](../.cache/evidence/native-fullpath-private-runtime-20261030-r29/coordinator-review.json) supports private same-DMG read-only allow_other exposure/unwind and final settled accepted equality. One parent load returns0; fresh numeric-wrapper output reports exec errno2 after successful vchroot path expansion, with genuine-start0 and authenticated receiving-lsd0. The raw failing operation, missing component and installed-live/mapped-candidate hashes remain unmeasured. Stale metadata paths are not an authenticated cause.
