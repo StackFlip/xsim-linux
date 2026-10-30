@@ -10,6 +10,118 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 
+class BoundedSelectionTests(unittest.TestCase):
+    def test_changed_maps_retains_the_rejecting_read_and_still_refuses(self):
+        from unittest.mock import patch
+        from tools import observe_filesystem_identity_bootstrap as b
+        selected='1000-2000 r-xp 00000000 00:01 1 /launchctl\n'
+        anchor=dict(child=dict(pid=179,birth='1'),parent={},joined={})
+        identity=dict(anchor,maps=selected)
+        for current,classification in [
+            (selected+'9000-a000 rw-p 00000000 00:00 0\n','required-rows-unchanged-backing-unverified'),
+            (selected.replace('00:01 1','00:01 2'),'required-mapping-rows-changed')]:
+            records=[]
+            with self.subTest(classification=classification),patch.object(b,'selected_candidate',return_value=anchor),patch.object(b,'selection_read',return_value=current.encode()) as read:
+                with self.assertRaisesRegex(ValueError,'selected mappings changed'):
+                    b.revalidate_selected(identity,on_maps_change=records.append)
+                read.assert_called_once()
+            self.assertEqual(len(records),1)
+            event=records[0]
+            self.assertEqual(event['selected_maps'],selected)
+            self.assertEqual(event['stopped_maps'],current)
+            self.assertEqual(event['stopped_sha256'],hashlib.sha256(current.encode()).hexdigest())
+            self.assertEqual(event['classification'],classification)
+            self.assertTrue(event['maps_complete'])
+            self.assertFalse(event['backing_identity_revalidated'])
+
+    def test_cheap_candidate_parent_birth_namespace_guest_tracer(self):
+        from unittest.mock import patch
+        from tools import observe_filesystem_identity_bootstrap as b
+        parent=dict(pid=83,birth='700',parent=1,namespace='pid:[7]',nspid=[83,1])
+        child=dict(pid=179,birth='800',parent=83,namespace='pid:[7]',nspid=[179,49])
+        joined=dict(guest=49,request=dict(thread=[83],process_birth='700',namespace='pid:[7]'))
+        for change,reason in [({},None),({'parent':82},'parent mismatch'),({'namespace':'pid:[8]'},'namespace mismatch'),({'nspid':[179,50]},'guest mismatch')]:
+            with self.subTest(change=change),patch.object(b,'selection_read',return_value=b'TracerPid: 9'),patch.object(b,'selected_process',side_effect=[parent,{**child,**change}]):
+                if reason:
+                    with self.assertRaisesRegex(ValueError,reason):b.selected_candidate(Path('/proc/179'),joined,time.monotonic()+1)
+                else:self.assertEqual(b.selected_candidate(Path('/proc/179'),joined,time.monotonic()+1)['child'],child)
+        for field in ('birth','namespace'):
+            with patch.object(b,'selection_read',return_value=b'TracerPid: 9'),patch.object(b,'selected_process',return_value={**parent,field:'wrong'}):
+                with self.assertRaisesRegex(ValueError,'parent '+field):b.selected_candidate(Path('/proc/179'),joined,time.monotonic()+1)
+
+    def test_process_dead_traced_and_absent(self):
+        from unittest.mock import patch
+        from tools import observe_filesystem_identity_bootstrap as b
+        stat=Path('/proc/self/stat').read_bytes();tail=stat[stat.rindex(b')')+2:].split()
+        for state,tracer in [('Z',0),('X',0),('S',12)]:
+            tail[0]=state.encode();raw=b'179 (fixture) '+b' '.join(tail)
+            with patch.object(b,'selection_read',side_effect=[raw,('TracerPid: %d\nNSpid: 179 49\n'%tracer).encode()]):
+                with self.assertRaisesRegex(ValueError,'dead|tracer'):b.selected_process(Path('/proc/179'),time.monotonic()+1)
+        with self.assertRaises(FileNotFoundError):b.selected_process(Path('/proc/999999999'),time.monotonic()+1)
+
+    def test_bounded_read_and_inherited_expiry(self):
+        from tools import observe_filesystem_identity_bootstrap as b
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'maps';p.write_bytes(b'x'*100)
+            with self.assertRaisesRegex(ValueError,'byte cap'):b.selection_read(p,99,time.monotonic()+1)
+            with self.assertRaisesRegex(ValueError,'absolute deadline'):b.selection_read(p,100,time.monotonic()-1)
+
+    def test_authentication_hash_backing_live_reuse_and_dedup(self):
+        from unittest.mock import patch
+        from tools import observe_filesystem_identity_bootstrap as b
+        with tempfile.TemporaryDirectory() as d:
+            proc=Path(d)/'179';(proc/'root').mkdir(parents=True)
+            image=proc/'root/image';raw=b'A'*8192;image.write_bytes(raw);st=image.stat()
+            row='1000-2000 r-xp 00000000 %x:%x %d /image'%(os.major(st.st_dev),os.minor(st.st_dev),st.st_ino)
+            (proc/'maps').write_text(row+'\n'+row.replace('1000-2000','3000-4000')+'\n')
+            (proc/'mem').write_bytes(b'0'*4096+raw*2)
+            def phase(*a,**kw):records.append((a,kw))
+            phase.directory=Path(d)
+            pins={'/image':hashlib.sha256(raw).hexdigest()};records=[]
+            config=dict(starttime='1',sites=[dict(address=4096)],wire_sites=[])
+            identity=dict(child=dict(pid=179,birth='1'),parent={},joined={})
+            with patch.object(b,'SELECTED_REQUIRED',pins),patch.object(b,'selected_candidate',return_value=identity),patch.object(b,'revalidate_selected'),patch.object(b,'configure_selected_child',return_value=config):
+                b.authenticate_selected(proc,{},time.monotonic()+3,phase)
+            self.assertEqual(sum(a==('image-read-end',) for a,k in records),1)
+            for failure in ('hash','backing','live','reuse','oversized-maps','oversized-image'):
+                records=[];(proc/'maps').write_text(row+'\n');(proc/'mem').write_bytes(b'0'*4096+raw)
+                if failure=='backing':(proc/'maps').write_text(row.replace(str(st.st_ino)+' /image',str(st.st_ino+1)+' /image'))
+                if failure=='live':(proc/'mem').write_bytes(b'0'*4096+b'B'*8192)
+                if failure=='oversized-maps':(proc/'maps').write_text((row+'\n')*8193)
+                if failure=='oversized-image':
+                    with image.open('r+b') as f:f.truncate(64*1024*1024+1)
+                with self.subTest(failure=failure),patch.object(b,'SELECTED_REQUIRED',{'/image':'wrong'} if failure=='hash' else pins),patch.object(b,'selected_candidate',return_value=identity),patch.object(b,'configure_selected_child',return_value=config),patch.object(b,'revalidate_selected',side_effect=ValueError('birth changed during reads') if failure=='reuse' else None):
+                    with self.assertRaises(ValueError):b.authenticate_selected(proc,{},time.monotonic()+3,phase)
+                image.write_bytes(raw)
+
+    def test_current_fresh_child_wins_without_stale_log_identity(self):
+        from unittest.mock import patch
+        from tools import observe_filesystem_identity_bootstrap as b
+        joined=dict(guest=49,request={},spawn={})
+        with tempfile.TemporaryDirectory() as d:
+            target=Path(d)
+            def candidate(proc,*args):
+                if proc.name=='205':raise ProcessLookupError('stale hint absent')
+                return {}
+            with patch.object(b,'selection_read',return_value=b'{}'),patch.object(b,'selected_child_request',return_value=joined),patch.object(Path,'iterdir',return_value=iter([Path('/proc/205'),Path('/proc/179')])),patch.object(b,'selected_candidate',side_effect=candidate),patch.object(b,'authenticate_selected',return_value=(dict(pid=179),{})):
+                b.selection_worker(target,target,time.monotonic()+1)
+            self.assertEqual(json.loads((target/'worker-result.json').read_text())['selection']['pid'],179)
+            self.assertIn('current-proc',(target/'phases.jsonl').read_text())
+
+    def test_slow_worker_deadline_cancels_and_reaps(self):
+        from tools import observe_filesystem_identity_bootstrap as b
+        def slow(out,target,deadline):
+            (target/'phases.jsonl').write_text('read-start\n')
+            time.sleep(10)
+            (target/'escaped').write_text('bad')
+        with tempfile.TemporaryDirectory() as d:
+            start=time.monotonic();result=b.bounded_selection(Path(d),Path(d),start+.15,worker=slow)
+            self.assertIsNone(result['selection']);self.assertLess(time.monotonic()-start,1.5)
+            coverage=json.loads((Path(d)/'coverage.json').read_text())
+            self.assertTrue(coverage['cancelled']);self.assertTrue(coverage['reaped']);self.assertFalse((Path(d)/'escaped').exists())
+            with self.assertRaises(ProcessLookupError):os.kill(coverage['worker_pid'],0)
+
+
 class BootstrapObserverTests(unittest.TestCase):
     def test_configuration_file_hash_refuses_changes(self):
         from unittest.mock import patch

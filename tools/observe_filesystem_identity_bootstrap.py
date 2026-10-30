@@ -328,6 +328,11 @@ def run():
                         except OSError as error:item['fd_error']=str(error)
                         wire_serial.append(item['occurrence']);wire_pending[slot]=item
                         if direction=='send' and c.get('selected_backend'):
+                            if c.get('selected_identity'):
+                                revalidate_selected(c['selected_identity'],tracer=os.getpid(),
+                                    on_maps_change=lambda evidence:emit('selected_maps_changed',
+                                        diagnostic=evidence,required_images=c['images'],
+                                        configured_sites=c['sites']+c['wire_sites']))
                             boundary=selected_backend_boundary(c['selected_backend'],inf.pid,c['selected_join']['guest'],item)
                             emit('backend_pre_send',boundary=boundary)
                             c.pop('selected_backend')
@@ -806,15 +811,17 @@ def selected_wire_route(read, relocate):
 
 def configure_selected_child(pid, directory, identity=None):
     from xsim.macho import MachO
-    maps=Path('/proc',str(pid),'maps').read_text();images={};sites=[];raw_images={};wire_sites=[]
+    maps=identity['maps'] if identity and 'maps' in identity else Path('/proc',str(pid),'maps').read_text();images={};sites=[];raw_images=dict((identity or {}).get('raw_images',{}));wire_sites=[]
     sampled={v['path']:v['sha256'] for v in (identity or {}).get('mapped_samples',[]) if v.get('equal')}
     for line in maps.splitlines():
         row=line.split(maxsplit=5)
         if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/'):continue
         path=Path('/proc',str(pid),'root')/row[5].lstrip('/')
+        if identity and 'raw_images' in identity and row[5] not in raw_images:continue
         pin=sampled.get(row[5])
         if pin is None:
-            raw_images.setdefault(row[5],path.read_bytes());pin=hashlib.sha256(raw_images[row[5]]).hexdigest()
+            if row[5] not in raw_images:raw_images[row[5]]=path.read_bytes()
+            pin=hashlib.sha256(raw_images[row[5]]).hexdigest()
         images[row[5]]=dict(sha256=pin,aliases=[str(path)])
         names=([('transport','_dserver_rpc_mach_msg_overwrite'),('mach_api','_mach_msg'),('mach_overwrite','_mach_msg_overwrite')] if row[5].endswith('/libsystem_kernel.dylib') else [])
         if names:
@@ -865,49 +872,222 @@ def child_join_reference(selection, path):
                 selection=str(path),sha256=hashlib.sha256(Path(path).read_bytes()).hexdigest())
 
 
-def observe_returned_child(directory):
-    """Join the fresh705 child to server identity before bounded syscall observation."""
-    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-    from tools.run_filesystem_identity_kernel import capture_process_identity
-    out=Path(directory);target=out/'returned-child';target.mkdir()
-    log=Path('/mnt/DATA/xsim-linux-cache/fir5p/private/var/log/dserver.log')
-    started=time.monotonic();deadline=started+130;selection=None
-    refusals={}
+SELECTED_REQUIRED = {
+    '/launchctl': 'def78b103b149ad6d67b2e1a9e6dd4de0e1a1b7e4e00683e5fb5f2f78bfd2f48',
+    '/libsystem_kernel.dylib': SELECTED_CLIENT_SHA,
+    '/libsystem_notify.dylib': '0d730187419b58ca5f5f86c57eb2f4295f302b288b4c1b8b0ba4470006b284eb',
+}
+
+
+def selection_remaining(deadline):
+    remaining=deadline-time.monotonic()
+    if remaining<=0:raise ValueError('selection absolute deadline exhausted')
+    return remaining
+
+
+def selection_read(path, limit, deadline):
+    selection_remaining(deadline)
+    with Path(path).open('rb') as stream:data=stream.read(limit+1)
+    selection_remaining(deadline)
+    if len(data)>limit:raise ValueError('selection read exceeds byte cap: '+str(path))
+    return data
+
+
+def selected_process(proc, deadline, tracer=0):
+    raw=selection_read(proc/'stat',8192,deadline).decode();fields=raw[raw.rindex(')')+2:].split()
+    status=selection_read(proc/'status',65536,deadline).decode()
+    values={l.split(':')[0]:l.split(':',1)[1].strip() for l in status.splitlines() if ':' in l}
+    if fields[0] in ('Z','X','x'):raise ValueError('selected process dead')
+    if int(values['TracerPid'])!=tracer:raise ValueError('selected process tracer mismatch')
+    return dict(pid=int(proc.name),birth=fields[19],parent=int(fields[1]),
+                namespace=os.readlink(proc/'ns/pid'),nspid=[int(v) for v in values['NSpid'].split()])
+
+
+def selected_candidate(proc, joined, deadline, tracer=0):
+    request=joined['request'];parent=Path('/proc',str(request['thread'][0]))
+    # The parent is intentionally traced by the existing parent observer.
+    status=selection_read(parent/'status',65536,deadline).decode()
+    parent_tracer=int(next(l.split()[1] for l in status.splitlines() if l.startswith('TracerPid:')))
+    anchor=selected_process(parent,deadline,parent_tracer)
+    if anchor['birth']!=request['process_birth']:raise ValueError('selected parent birth mismatch')
+    if anchor['namespace']!=request['namespace']:raise ValueError('selected parent namespace mismatch')
+    child=selected_process(proc,deadline,tracer)
+    if child['parent']!=anchor['pid']:raise ValueError('selected child parent mismatch')
+    if child['namespace']!=anchor['namespace']:raise ValueError('selected child namespace mismatch')
+    if child['nspid'][-1]!=joined['guest']:raise ValueError('selected child guest mismatch')
+    return dict(child=child,parent=anchor,joined=joined)
+
+
+def selected_maps_change_evidence(identity, maps):
+    """Retain the compared buffers; row equality is not backing validation."""
+    selected=identity['maps']
+    def required(text):
+        return [line for line in text.splitlines() if len(line.split(maxsplit=5))==6
+                and any(line.split(maxsplit=5)[5].endswith(s) for s in SELECTED_REQUIRED)]
+    old=selected.splitlines();new=maps.splitlines();old_set=set(old);new_set=set(new)
+    removed=[line for line in old if line not in new_set]
+    added=[line for line in new if line not in old_set]
+    before=required(selected);after=required(maps)
+    def bounded(rows):return [line[:1024] for line in rows[:256]]
+    return dict(child=identity['child'],parent=identity['parent'],joined=identity['joined'],
+        selected_maps=selected,stopped_maps=maps,maps_complete=True,
+        selected_sha256=hashlib.sha256(selected.encode()).hexdigest(),
+        stopped_sha256=hashlib.sha256(maps.encode()).hexdigest(),
+        removed=bounded(removed),added=bounded(added),removed_count=len(removed),added_count=len(added),
+        diff_complete=len(removed)<=256 and len(added)<=256 and all(len(line)<=1024 for line in removed+added),
+        required_selected_rows=bounded(before),required_stopped_rows=bounded(after),
+        required_rows_complete=len(before)<=256 and len(after)<=256 and all(len(line)<=1024 for line in before+after),
+        required_pins=SELECTED_REQUIRED,
+        classification='required-rows-unchanged-backing-unverified' if before==after else 'required-mapping-rows-changed',
+        backing_identity_revalidated=False,scope='exact rejecting maps read; raw row comparison only, no stopped descriptor/hash/live-site proof')
+
+
+def revalidate_selected(identity, tracer=0, deadline=None, on_maps_change=None):
+    deadline=deadline if deadline is not None else time.monotonic()+5
+    current=selected_candidate(Path('/proc',str(identity['child']['pid'])),identity['joined'],deadline,tracer)
+    if current!= {k:identity[k] for k in ('child','parent','joined')}:raise ValueError('selected birth or identity changed')
+    maps=selection_read(Path('/proc',str(identity['child']['pid']),'maps'),1024*1024,deadline).decode()
+    if maps!=identity['maps']:
+        if on_maps_change is not None:on_maps_change(selected_maps_change_evidence(identity,maps))
+        raise ValueError('selected mappings changed')
+
+
+def selected_backing(stream, row, pid, deadline):
+    st=os.fstat(stream.fileno());device=(os.major(st.st_dev),os.minor(st.st_dev))
+    expected=tuple(int(v,16) for v in row[3].split(':'))
+    if device!=expected:
+        info=selection_read('/proc/self/fdinfo/'+str(stream.fileno()),8192,deadline).decode()
+        mount=next(l.split()[1] for l in info.splitlines() if l.startswith('mnt_id:'))
+        devices=set()
+        for subject in ('self',str(pid)):
+            text=selection_read('/proc/'+subject+'/mountinfo',1024*1024,deadline).decode()
+            devices.update(tuple(map(int,l.split()[2].split(':'))) for l in text.splitlines() if l.split()[0]==mount)
+        if len(devices)!=1:raise ValueError('selected backing mount ambiguous')
+        device=devices.pop()
+    if device!=expected or st.st_ino!=int(row[4]):raise ValueError('selected backing device/inode mismatch')
+    if st.st_size>64*1024*1024:raise ValueError('selected image exceeds byte cap')
+    return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns)
+
+
+def authenticate_selected(proc, joined, deadline, phase):
+    identity=selected_candidate(proc,joined,deadline);phase('cheap-identity',identity=identity)
+    maps=selection_read(proc/'maps',1024*1024,deadline).decode();rows=[l.split(maxsplit=5) for l in maps.splitlines()]
+    if len(rows)>8192:raise ValueError('selected maps exceed row cap')
+    identity['maps']=maps;phase('maps',bytes=len(maps.encode()),rows=len(rows))
+    required=[r for r in rows if len(r)==6 and 'x' in r[1] and any(r[5].endswith(s) for s in SELECTED_REQUIRED)]
+    if set(s for s in SELECTED_REQUIRED if any(r[5].endswith(s) for r in required))!=set(SELECTED_REQUIRED):
+        raise ValueError('selected required image missing')
+    if len(required)>32:raise ValueError('selected image mappings exceed cap')
+    cache={};raw_images={};samples=[];total=0
+    with (proc/'mem').open('rb',buffering=0) as memory:
+        for row in required:
+            selection_remaining(deadline)
+            backing=proc/'root'/row[5].lstrip('/')
+            with backing.open('rb') as stream:
+                key=selected_backing(stream,row,proc.name,deadline)
+                if key not in cache:
+                    phase('image-read-start',path=row[5],backing=key)
+                    raw=stream.read(64*1024*1024+1);selection_remaining(deadline)
+                    total+=len(raw)
+                    if len(raw)!=key[2] or total>128*1024*1024:raise ValueError('selected image read extent mismatch')
+                    pin=hashlib.sha256(raw).hexdigest();cache[key]=(raw,pin)
+                    phase('image-read-end',path=row[5],backing=key,bytes=len(raw),sha256=pin,distinct=len(cache),total_bytes=total)
+                raw,pin=cache[key]
+                if selected_backing(stream,row,proc.name,deadline)!=key:raise ValueError('selected backing changed during read')
+            expected=next(pin for suffix,pin in SELECTED_REQUIRED.items() if row[5].endswith(suffix))
+            if pin!=expected:raise ValueError('selected required full image hash mismatch: '+row[5])
+            address=int(row[0].split('-')[0],16);offset=int(row[2],16)
+            memory.seek(address);live=memory.read(32)
+            if len(live)!=32 or live!=raw[offset:offset+32]:raise ValueError('selected live bytes mismatch')
+            raw_images[row[5]]=raw;samples.append(dict(path=row[5],sha256=pin,equal=True,address=address,offset=offset,device=row[3],inode=row[4]))
+    revalidate_selected(identity,deadline=deadline);phase('revalidated')
+    config=configure_selected_child(int(proc.name),phase.directory,dict(maps=maps,raw_images=raw_images,mapped_samples=samples))
+    # Authenticate every actual configured hook's live bytes as well as mapping samples.
+    with (proc/'mem').open('rb',buffering=0) as memory:
+        for site in config['sites']+config['wire_sites']:
+            address=site['address'];row=next(r for r in required if int(r[0].split('-')[0],16)<=address<int(r[0].split('-')[1],16))
+            offset=int(row[2],16)+address-int(row[0].split('-')[0],16)
+            memory.seek(address)
+            if memory.read(16)!=raw_images[row[5]][offset:offset+16]:raise ValueError('selected hook live bytes mismatch')
+    revalidate_selected(identity,deadline=deadline);selection_remaining(deadline)
+    if config['starttime']!=identity['child']['birth']:raise ValueError('selected configuration birth mismatch')
+    config['selected_identity']=identity;phase('configuration-complete',distinct_images=len(cache),bytes_read=total)
+    return dict(**joined,pid=int(proc.name),birth=identity['child']['birth'],identity=identity),config
+
+
+def selection_worker(out, target, deadline):
+    def phase(kind,**fields):
+        now=time.monotonic()
+        with (target/'phases.jsonl').open('a') as stream:
+            stream.write(json.dumps(dict(phase=kind,monotonic=now,remaining=deadline-now,**fields))+'\n');stream.flush()
+    phase.directory=target
+    refusals={};count=0;joined=None;last_candidates=None
     while time.monotonic()<deadline:
         try:
-            rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines() if l.endswith('}')]
+            rows=[json.loads(l) for l in selection_read(out/'events.jsonl',4*1024*1024,deadline).decode().splitlines() if l.endswith('}')]
             helper=out.parent/'bootstrap-helper/events.jsonl'
-            helper_rows=[json.loads(l) for l in helper.read_text().splitlines() if l.endswith('}')] if helper.exists() else []
-            joined=selected_child_request(rows,helper_rows)
+            helpers=[json.loads(l) for l in selection_read(helper,4*1024*1024,deadline).decode().splitlines() if l.endswith('}')]
+            joined=selected_child_request(rows,helpers)
             if joined:
-                request=joined['request'];guest=joined['guest']
-                # Bound every read even when the server debug stream grows rapidly.
-                with log.open('rb') as f:
-                    f.seek(max(0,os.fstat(f.fileno()).st_size-64*1024*1024));text=f.read(64*1024*1024).decode(errors='replace')
-                for pid in child_log_pids(text,guest):
+                if last_candidates is None:phase('request',request_sha256=hashlib.sha256(json.dumps(joined,sort_keys=True).encode()).hexdigest(),joined=joined)
+                # Current parent/guest/namespace evidence is sufficient; old log pairs are only hints.
+                candidates=[]
+                for index,proc in enumerate(Path('/proc').iterdir()):
+                    if index>=4096:raise ValueError('selected current process census cap')
+                    if not proc.name.isdigit():continue
+                    try:selected_candidate(proc,joined,deadline)
+                    except (OSError,ValueError,KeyError,StopIteration):continue
+                    candidates.append(proc)
+                pids=[int(p.name) for p in candidates]
+                if pids!=last_candidates:phase('current-candidates',pids=pids,origin='current-proc',log_bytes=0)
+                last_candidates=pids
+                if len(candidates)>1:raise ValueError('selected current child ambiguous')
+                for proc in candidates:
+                    count+=1
+                    if count>32:raise ValueError('selected authentication attempt cap')
+                    phase('candidate-start',pid=int(proc.name),origin='current-proc')
                     try:
-                        proc=Path('/proc',str(pid));identity=capture_process_identity(proc)
-                        stat=identity['stat'];fields=stat[stat.rindex(')')+2:].split();birth=fields[19]
-                        if int(fields[1])!=request['thread'][0]:raise ValueError('selected child parent mismatch')
-                        if identity['pid_namespace']!=request.get('namespace',os.readlink('/proc/self/ns/pid')):raise ValueError('selected namespace mismatch')
-                        nspid=next(l.split()[1:] for l in identity['status'].splitlines() if l.startswith('NSpid:'))
-                        if int(nspid[-1])!=guest:raise ValueError('selected guest PID mismatch')
-                        samples=[v for v in identity['mapped_samples'] if v.get('path','').endswith('/launchctl') and v.get('equal') and v.get('sha256')=='def78b103b149ad6d67b2e1a9e6dd4de0e1a1b7e4e00683e5fb5f2f78bfd2f48']
-                        if not samples:raise ValueError('original launchctl bytes not sampled')
-                        if any(l.startswith('TracerPid:') and int(l.split()[1]) for l in identity['status'].splitlines()):raise ValueError('selected child already traced')
-                        config=configure_selected_child(pid,target,identity)
-                        if time.monotonic()>=deadline:raise ValueError('selection authentication exhausted remaining ceiling')
-                        if config['starttime']!=birth:raise ValueError('selected birth changed')
-                        selection=dict(**joined,pid=pid,birth=birth,identity=identity,server_lines=[l for l in text.splitlines() if 'from PID '+str(pid)+' ('+str(guest)+'),' in l]);break
-                    except (OSError,ValueError,ProcessLookupError) as error:
-                        refusals[str(error)]=refusals.get(str(error),0)+1
-            else:refusals['no joined successful spawn/705']=refusals.get('no joined successful spawn/705',0)+1
-        except (OSError,ValueError) as error:refusals[str(error)]=refusals.get(str(error),0)+1
-        if selection:break
-        time.sleep(.05)
-    (target/'coverage.json').write_text(json.dumps(dict(refusals=refusals,elapsed=time.monotonic()-started,selection_missing=selection is None),indent=2)+'\n')
+                        selection,config=authenticate_selected(proc,joined,deadline,phase)
+                        selection_remaining(deadline)
+                        (target/'worker-result.json').write_text(json.dumps(dict(selection=selection,config=config))+'\n')
+                        phase('selection-complete');return
+                    except (OSError,ValueError,KeyError,StopIteration) as error:
+                        phase('candidate-refused',pid=int(proc.name),predicate=str(error))
+                        raise
+            time.sleep(min(.05,selection_remaining(deadline)))
+        except (OSError,ValueError,KeyError,StopIteration) as error:
+            reason=str(error);refusals[reason]=refusals.get(reason,0)+1
+            if joined:
+                phase('selection-refused',predicate=reason);break
+    phase('worker-finished',refusals=refusals)
+
+
+def bounded_selection(out, target, deadline, worker=selection_worker):
+    import multiprocessing
+    started=time.monotonic();process=multiprocessing.get_context('fork').Process(target=worker,args=(out,target,deadline))
+    process.start()
+    try:
+        process.join(max(0,deadline-time.monotonic()))
+    finally:
+        cancelled=process.is_alive()
+        if cancelled:process.kill()
+        process.join(1)
+        if process.is_alive():raise RuntimeError('selection worker could not be reaped')
+    result=target/'worker-result.json'
+    accepted=not cancelled and process.exitcode==0 and time.monotonic()<deadline and result.exists()
+    (target/'coverage.json').write_text(json.dumps(dict(start=started,end=time.monotonic(),deadline=deadline,elapsed=time.monotonic()-started,selection_missing=not accepted,worker_pid=process.pid,worker_exit=process.exitcode,cancelled=cancelled,reaped=True))+'\n')
+    return json.loads(result.read_text()) if accepted else dict(selection=None)
+
+
+def observe_returned_child(directory):
+    """One inherited deadline includes polling, reads, authentication and configuration."""
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    out=Path(directory);target=out/'returned-child';target.mkdir()
+    started=time.monotonic();result=bounded_selection(out,target,started+130)
+    selection=result['selection']
     (target/'selection.json').write_text(json.dumps(selection,indent=2)+'\n')
     if selection is None:return
+    config=result['config']
     if (out.parent/'selected-backend.json').exists():config['selected_backend']=str(out.parent/'receiver')
     config.update(seconds=child_capture_seconds(time.monotonic()-started),selected_join=child_join_reference(selection,target/'selection.json'))
     (target/'config.json').write_text(json.dumps(config,indent=2)+'\n')

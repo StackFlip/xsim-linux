@@ -1,7 +1,44 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
 Evidence: .cache/evidence/filesystem-identity-native-qualified-ingress-20261030-r35/report.md
-Next: Authenticate the actual returned original child within the existing selection ceiling, then measure its Message-to-Call handoff and owned continuation result.
+Next: Retain and authenticate the selected child’s changed mapping extent at stopped pre-send, then measure its Message-to-Call handoff and owned continuation result.
+
+## Root R37 rejection-buffer retention correction, 2026-10-30
+
+The [review](../.cache/evidence/filesystem-identity-bounded-child-auth-20261030-r37/coordinator-review.json) accepts the checkpoint and establishes that stopped validation compares the entire mapping list, not only required images/sites. Failed-stop bytes were discarded; later readbacks cannot identify that lost change. Root retains all five source preimages and adds an event using the exact already-read rejecting buffer, selected-buffer hashes/text, bounded added/removed and required rows plus configured image/site references, before the unchanged refusal and without publication. One focused regression fails before and passes after while still rejecting unrelated-row and required-row changes. Row equality is explicitly backing-unverified: no stopped descriptor/full-hash/live-site validation or new original result follows. Fresh real selection-to-stop controls and final-source native qualification remain required before the separately scoped next original; reviewed65/all14 and later normal staged checks are distinct. R35 raw ingress remains farther; transaction_join=false and the measured Blocker is unchanged.
+
+## Bounded returned-child authentication and stopped mapping refusal, 2026-10-30 r37
+
+Evidence: `.cache/evidence/filesystem-identity-bounded-child-auth-20261030-r37/report.md`.
+Fresh65/all14 qualification follows exact native debugger, lifecycle and rendezvous
+controls. One unchanged fir5p original authenticates child179/birth8036072/guest48
+and parent82/birth8031021 in99.068371s under the inherited130s selection deadline.
+Required three distinct full mapped images total1508572bytes; candidate identity,
+reads and configuration finish in0.146696s with30.924691s remaining. The worker
+exits0 and is reaped. This does not diagnose R36’s unmeasured phase costs.
+
+At the actual stopped selected send the added identity/maps recheck refuses
+`selected mappings changed`. No common pre-send publication or selected local
+Message/Call ownership follows; transaction_join=false. Exact failed-stop maps
+were not retained, so later independent maps do not identify that changed extent.
+Stop1/3, no replay. R35 ingress remains farther; original705/raw35/MIG_NO_REPLY
+Blocker, gate/count/backend and all acceptance checks stay unchanged.
+
+Independent selected child is sampled live/same-birth/TracerPid0 after detach.
+Later server and lookup are zombies/TracerPid0; parent absence and six GDB zombies
+are separate readbacks, not live-detach or exact natural-death proof. Two stopped
+archive verification sets pass providers/accounts/marker/dependency absence;
+alias and namespace reversal pass. Owner ends stopped. Incomplete census, partial
+64MiB tail, all historical source/timestamp/atime/ctime gaps and prior failures
+remain. Earlier failed59/shared-worker unchanged focused pass remains unexplained;
+final normal59 is historical, not qualification for R37 bytes.
+
+Next: retain the exact mapping difference and authenticate required mapping
+identities at stopped pre-send before the existing local ownership observation.
+No checks relaxed, no new backend design or extra original attempt.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 
 
