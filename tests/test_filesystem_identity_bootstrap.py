@@ -129,6 +129,7 @@ class BoundedSelectionTests(unittest.TestCase):
         capture=ast.parse(Path(b.__file__).read_text())
         emitter=next(n for n in ast.walk(capture) if isinstance(n,ast.FunctionDef) and n.name=='emit')
         callback=next(n for n in ast.walk(capture) if isinstance(n,ast.Lambda) and isinstance(n.body,ast.Call) and n.body.args and isinstance(n.body.args[0],ast.Constant) and n.body.args[0].value=='selected_stopped_identity')
+        phase_writer=next(n for n in ast.walk(capture) if isinstance(n,ast.FunctionDef) and n.name=='phase')
         base=Path(os.environ.get('XSIM_FIXTURE_CACHE','/mnt/DATA/xsim-linux-cache'))
         out=Path(tempfile.mkdtemp(prefix='stopped-identity-',dir=base))
         source=out/'fixture.c';binary=out/'fixture'
@@ -152,7 +153,7 @@ if(c=='e')mmap(0,4096,PROT_READ|PROT_EXEC,MAP_PRIVATE,fd[0],0);
 puts("ok");fflush(stdout);}}
 """)
         subprocess.run(['cc','-O0','-o',str(binary),str(source)],check=True,capture_output=True)
-        cases=['unchanged','add','remove-unrelated','required-remove','permissions','offset','inode','replacement','hash','live-hook','child-birth','parent-birth','namespace','tracer','expired','unknown','device','required-cap','site-cap','map-byte-cap','diagnostic-truncated']
+        cases=['unchanged','add','remove-unrelated','required-remove','permissions','offset','inode','replacement','hash','live-hook','child-birth','parent-birth','namespace','tracer','expired','unknown','device','required-cap','site-cap','map-byte-cap','diagnostic-truncated','selection-images','selection-config','selection-required','selection-read-cap','selection-identity']
         for case in cases:
             with self.subTest(case=case):
                 folder=out/case;folder.mkdir()
@@ -170,10 +171,40 @@ puts("ok");fflush(stdout);}}
                     stat=b.selected_process(Path('/proc',str(child.pid)),time.monotonic()+5)
                     sites=[dict(name='hook'+str(i),address=a+64) for i,a in enumerate(addresses)]
                     config=dict(starttime=stat['birth'],sites=sites,wire_sites=[])
-                    phases=[]
-                    def phase(kind,**kw):phases.append(dict(kind=kind,**kw))
+                    phases=[];changed=False;deadline=time.monotonic()+5
+                    phase_env=dict(target=folder,deadline=deadline,time=time,json=json)
+                    exec(compile(ast.fix_missing_locations(ast.Module(body=[phase_writer],type_ignores=[])),'actual-phase-writer','exec'),phase_env)
+                    def phase(kind,**kw):
+                        nonlocal changed
+                        phases.append(dict(kind=kind,**kw));phase_env['phase'](kind,**kw)
+                        trigger={'selection-images':'image-read-end','selection-config':'revalidated','selection-required':'required-proof-read','selection-read-cap':'image-read-end','selection-identity':'image-read-end'}.get(case)
+                        if kind==trigger and not changed:
+                            changed=True
+                            if case in ('selection-images','selection-config','selection-required'):command('a')
+                            elif case=='selection-identity':joined['request']['process_birth']='wrong'
                     phase.directory=folder
                     with patch.object(b,'SELECTED_REQUIRED',pins),patch.object(b,'configure_selected_child',return_value=config):
+                        if case.startswith('selection-'):
+                            original_read=b.selection_read
+                            def selection_read(path,limit,until):return original_read(path,1 if case=='selection-read-cap' and changed and str(path).endswith('/maps') else limit,until)
+                            with patch.object(b,'selection_read',side_effect=selection_read):
+                                with self.assertRaises(ValueError):b.authenticate_selected(Path('/proc',str(child.pid)),joined,deadline,phase)
+                            rows=[json.loads(line) for line in (folder/'phases.jsonl').read_text().splitlines()]
+                            refused=[row for row in rows if row['phase']=='revalidation-refused'];self.assertEqual(len(refused),1)
+                            diagnostics=[row for row in rows if row['phase']=='revalidation-diagnostic']
+                            if case in ('selection-images','selection-config','selection-required'):
+                                self.assertEqual(len(diagnostics),1);diagnostic=diagnostics[0]['diagnostic']
+                                self.assertEqual(refused[0]['stage'],{'selection-images':'post-images','selection-config':'post-configuration','selection-required':'post-required-identity'}[case])
+                                self.assertTrue(refused[0]['diagnostic_available'])
+                                self.assertNotEqual(diagnostic['selected_maps'],diagnostic['stopped_maps'])
+                                self.assertEqual(diagnostic['stopped_maps'],Path('/proc',str(child.pid),'maps').read_text())
+                                for name in ('selected','stopped'):self.assertEqual(diagnostic[name+'_sha256'],hashlib.sha256(diagnostic[name+'_maps'].encode()).hexdigest())
+                            else:
+                                self.assertFalse(diagnostics);self.assertFalse(refused[0]['diagnostic_available'])
+                                self.assertIn('byte cap' if case=='selection-read-cap' else 'parent birth mismatch',refused[0]['predicate'])
+                            self.assertFalse(any(row['phase']=='configuration-complete' for row in rows))
+                            self.assertFalse((folder/'worker-result.json').exists());self.assertFalse((folder/'receiver/pre-send.json').exists())
+                            continue
                         selection,config=b.authenticate_selected(Path('/proc',str(child.pid)),joined,time.monotonic()+5,phase)
                         if case in ('add','remove-unrelated','required-remove','permissions','offset','inode'):
                             command(dict(add='a',**{'remove-unrelated':'d','required-remove':'r','permissions':'p','offset':'o','inode':'i'})[case])

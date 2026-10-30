@@ -1062,6 +1062,17 @@ def selected_backing(stream, row, pid, deadline, reconciliation=None):
 
 def authenticate_selected(proc, joined, deadline, phase):
     identity=selected_candidate(proc,joined,deadline);phase('cheap-identity',identity=identity)
+    def revalidate(stage):
+        diagnostic_available=False
+        def retain(diagnostic):
+            nonlocal diagnostic_available
+            if diagnostic.get('identity_error') or diagnostic['selected_sha256']!=diagnostic['stopped_sha256']:
+                phase('revalidation-diagnostic',stage=stage,diagnostic=diagnostic)
+                diagnostic_available=True
+        try:revalidate_selected(identity,deadline=deadline,on_identity=retain)
+        except (OSError,ValueError,KeyError,StopIteration) as error:
+            phase('revalidation-refused',stage=stage,predicate=str(error),diagnostic_available=diagnostic_available)
+            raise
     maps=selection_read(proc/'maps',1024*1024,deadline).decode();rows=[l.split(maxsplit=5) for l in maps.splitlines()]
     if len(rows)>8192:raise ValueError('selected maps exceed row cap')
     identity['maps']=maps;phase('maps',bytes=len(maps.encode()),rows=len(rows))
@@ -1091,7 +1102,7 @@ def authenticate_selected(proc, joined, deadline, phase):
             memory.seek(address);live=memory.read(32)
             if len(live)!=32 or live!=raw[offset:offset+32]:raise ValueError('selected live bytes mismatch')
             raw_images[row[5]]=raw;samples.append(dict(path=row[5],sha256=pin,equal=True,address=address,offset=offset,device=row[3],inode=row[4]))
-    revalidate_selected(identity,deadline=deadline);phase('revalidated')
+    revalidate('post-images');phase('revalidated')
     config=configure_selected_child(int(proc.name),phase.directory,dict(maps=maps,raw_images=raw_images,mapped_samples=samples))
     # Authenticate every actual configured hook's live bytes as well as mapping samples.
     with (proc/'mem').open('rb',buffering=0) as memory:
@@ -1100,11 +1111,12 @@ def authenticate_selected(proc, joined, deadline, phase):
             offset=int(row[2],16)+address-int(row[0].split('-')[0],16)
             memory.seek(address)
             if memory.read(16)!=raw_images[row[5]][offset:offset+16]:raise ValueError('selected hook live bytes mismatch')
-    revalidate_selected(identity,deadline=deadline);selection_remaining(deadline)
+    revalidate('post-configuration');selection_remaining(deadline)
     if config['starttime']!=identity['child']['birth']:raise ValueError('selected configuration birth mismatch')
     identity['configured_sites']=config['sites']+config['wire_sites']
     identity['required_identity']=selected_required_identity(proc,maps,identity['configured_sites'],deadline)
-    revalidate_selected(identity,deadline=deadline)
+    phase('required-proof-read',required_identity=identity['required_identity'])
+    revalidate('post-required-identity')
     phase('required-identity',identity=identity)
     config['selected_identity']=identity;phase('configuration-complete',distinct_images=len(cache),bytes_read=total)
     return dict(**joined,pid=int(proc.name),birth=identity['child']['birth'],identity=identity),config

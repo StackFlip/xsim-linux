@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Kernel live selection drift; preserve every phase and stop before full authentication
+
+On2026-10-30 after metricsd82f5b8, root accepts [R39 note-only review](../.cache/evidence/filesystem-identity-composed-map-publication-20261030-r39/coordinator-review.json): fresh ordered70/all14 before one original,179/birth8446386 second live selection revalidation refuses maps before required/config-complete or stopped observer. All three diagnostic callbacks were absent, so buffers remain unavailable; this is not R38's stopped emitter collision. Independent scoped restoration passes, server live-detach/natural-death limits remain and R35 ingress is farther, transaction_join=false.
+
+Root fixes the small all-phase retention seam and tests it through actual phaseJSONL on26 real cases, beforefail/afterpass: drift after each of3 checks yields full exact compared buffers/SHA/phase and no accepted publication; early read/identity failure explicitly lacks a buffer. [R40 material grant](../.cache/evidence/coordinator-kernel-stopped-authentication-20261030-r40/brief.md) qualifies one-ptracer/all-thread stopped authentication before full image/site config under inherited130 and stopped5s; cheap owned lifetime selection authorizes observation, not completed imageproof. No fullpin/refusal/timer weakening or unchangedretry. HID R34 follows authenticated openat caller/object. AUX R37 preparation review confirms the narrower Linux exact-operation diagnostic need not claim SubmitJob attribution; scope will follow concrete fork/exec identity, keeping semantic/receiving claims held. Metricsd82f5b8 end2b6e4e0,75/63/12/GUI0/4.
+
+
 ## HID actual unrelated loader continuation; pathname and caller-object next
 
 On2026-10-30 after AUXba6996a/normal577, root accepts [R33 review/addendum](../.cache/evidence/coordinator-hid-attach-continuation-20261030-r33/coordinator-review.json): strict78/all18 and production5 precede adequate1/3 attach-coverage result. Original65668/birth8418525 executes host stub ret with orig_rax257/RAX4; rawptid/stack/frame/descriptor/livebytes authenticate continuation0xf3d28 after CALL0xf3d23, and hardwarehit proves reaching it, unrelated to selectedreceive return0x10508c. It is not an observed CALL/entry/duration, pathname/fdobject or enclosingunwind. Late-thread presence is not a late-thread selected hit. Independent one-task live detach/reap,136 unique savedbirth pairs in each view, provider10/config17/power/mountalias restore with forcedcleanup/census limits; report cleanup timestamp correction is in addendum. No Blocker/count/GUIclear; R30 selectedcomparison stays farther for that invocation.
