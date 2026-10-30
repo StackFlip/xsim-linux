@@ -8,7 +8,25 @@ from tools.observe_bootstrap_container_result import controlled_debugger
 from xsim.macho import MachO
 
 def render(config,source_root=None):
-    if config.get('directory_contract'):
+    if config.get('mixed_contract'):
+        script=base_render(config,source_root)
+        script=script.replace('def memory(a, n):','from tools.observe_filesystem_enumeration import directory_fd\ndef memory(a, n):')
+        script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bounded_buffer=bounded_buffer, directory_fd=directory_fd, pid=pid,')
+        needle="            if len(state['events'])>=CONFIG.get('max_events',128):"
+        script=script.replace(needle,"            if self.role=='mixed_attributes' and CONFIG.get('mixed_direct') and (word(int(gdb.parse_and_eval('$rsi'))+4) & 0xffffffff != 0xd81f9e0d or not (string(int(gdb.parse_and_eval('$rdi'))) or '').rstrip('/').endswith('.bundle')): return False\n            if self.role=='mixed_cf' and string(word(int(gdb.parse_and_eval('$rsi'))+16))!='NSURLCanonicalPathKey': return False\n            if self.role=='mixed_linux' and int(gdb.parse_and_eval('$rdi')) not in (257,332,89): return False\n"+needle)
+        patch="""            if self.role=='mixed_public_return' and CONFIG.get('mixed_direct') and r['rax'] & 0x80000000:
+                spec=dict(spec,finish=True,static_add=[])
+            if self.role=='mixed_cf':
+                saved.pop('mixed_adapter_return',None)
+                saved['mixed_selected']=False
+            if self.role=='mixed_path_return':
+                saved['mixed_selected']=bool(r['rax'] & 255) and (string(saved['mixed_path']['buffer']) or '').endswith('.bundle')
+                if not saved['mixed_selected']: spec=dict(spec,static_add=[])
+            if self.role=='mixed_cf_return' and not (saved.get('mixed_selected') and 'mixed_adapter_return' in saved):
+                spec=dict(spec,finish=False,static_add=['mixed_cf'])
+"""
+        script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
+    elif config.get('directory_contract'):
         script=base_render(config,source_root)
         script=script.replace('def memory(a, n):','from tools.observe_filesystem_enumeration import directory_fd\ndef memory(a, n):')
         script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bounded_buffer=bounded_buffer, pid=pid, directory_fd=directory_fd,')
@@ -525,6 +543,42 @@ def bulk_stages(s,a):
     s['directory_return']['remove']+=['bulk_adapter','bulk_linux','bulk_linux_return','bulk_positive','bulk_eof','bulk_failed','bulk_entry_parser','bulk_entry_parser_return','bulk_read_result']
     return s
 
+def mixed_stages(a,direct=False):
+    """One real bundle canonical property, mixed packet and original consumers."""
+    signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+    s={}
+    s['mixed_cf']=dict(vm=a['cf'],image='cf',select_thread=True,remember=True,capture=dict(url='opaque(rdi,128)',key='string(word(rsi+16))',value_out='rdx',error_out='rcx',caller='word(rsp)'),remove=['exception','personality'],next_address='word(rsp)',add=['mixed_cf_return'],static_add=['mixed_path'])
+    s['mixed_path']=dict(vm=a['path'],image='csi',selected_only=True,remember=True,capture=dict(url='rdi',buffer='rdx',capacity='rcx'),next_address='rip+5',add=['mixed_path_return'])
+    s['mixed_path_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result='rax & 255',path="string(saved['mixed_path']['buffer'])"),static_add=['mixed_attributes'])
+    s['mixed_attributes']=dict(vm=a['attributes'],image='csi',selected_only=True,remember=True,capture=dict(request="attr_request('getattrlist',r)"),remove=['mixed_cf_return'],next_address='rip+5',add=['mixed_public_return'],static_add=['mixed_adapter'])
+    s['mixed_adapter']=dict(vm=a['adapter'],image='adapter',selected_only=True,remember=True,capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',request="attr_request('getattrlistat',r)",caller='word(rsp)'),remove=['mixed_public_return'],next_address='word(rsp)',add=['mixed_adapter_return'],static_add=['mixed_linux'])
+    s['mixed_linux']=dict(vm=a['linux'],image='adapter',selected_only=True,remember=True,capture=dict(number='rdi',args='[rsi,rdx,rcx,r8,r9,word(rsp+8)]',path='string(rdx) if rdi==257 else None',descriptor='directory_fd(pid,rsi) if rdi==332 else None'),next_address='word(rsp)',add=['mixed_linux_return'])
+    s['mixed_linux_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,entry="saved['mixed_linux']",statx="opaque(saved['mixed_linux']['args'][4],256) if saved['mixed_linux']['number']==332 else opaque(0)",link="bounded_buffer(saved['mixed_linux']['args'][1],rax) if saved['mixed_linux']['number']==89 and 0 < rax < 4096 else opaque(0)"),static_add=['mixed_linux'])
+    s['mixed_adapter_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result=signed,response="attr_result(saved['mixed_adapter']['request'],rax)"),remove=['mixed_linux','mixed_linux_return'],static_add=['mixed_public_return'],next_stage="'mixed_errno' if rax & 0x80000000 else None")
+    s['mixed_errno']=dict(vm=a['errno'],image='adapter',selected_only=True,remember=True,capture=dict(pointer='rax',value='rbx & 0xffffffff',before='opaque(rax,4)'),next_address='rip+2',add=['mixed_errno_written'])
+    s['mixed_errno_written']=dict(vm=0,selected_only=True,capture=dict(after="opaque(saved['mixed_errno']['pointer'],4)"))
+    s['mixed_public_return']=dict(vm=a['public_return'],image='csi',selected_only=True,capture=dict(result=signed,response="attr_result(saved['mixed_attributes']['request'],rax)"),remove=['mixed_errno','mixed_errno_written'],next_address="saved['mixed_cf']['caller']",add=['mixed_cf_return'],static_add=['mixed_parse','mixed_creator'])
+    s['mixed_parse']=dict(vm=a['parse'],image='csi',selected_only=True,remember=True,capture=dict(path='string(rsi)',attributes='attrlist(rdx)',raw='bounded_buffer(rcx,word(rcx) & 0xffffffff)',output='r9'),next_address='word(rsp)',add=['mixed_parse_return'])
+    s['mixed_parse_return']=dict(vm=0,selected_only=True,capture=dict(raw_result='rax & 0xffffffffffffffff'))
+    s['mixed_creator']=dict(vm=a['creator'],image='csi',selected_only=True,remember=True,capture=dict(url='rdi',attributes='opaque(rsi,256)',canonical_pointer='word(rsi+0xe8)',canonical='opaque(word(rsi+0xe8),128)',output='rdx'),remove=['mixed_parse','mixed_parse_return'],next_address='word(rsp)',add=['mixed_creator_return'])
+    s['mixed_creator_return']=dict(vm=0,selected_only=True,capture=dict(result='rax & 255',value="opaque(word(saved['mixed_creator']['output']),128)"))
+    s['mixed_cf_return']=dict(vm=0,selected_only=True,capture=dict(result='rax & 255',value_pointer="word(saved['mixed_cf']['value_out'])",value="opaque(word(saved['mixed_cf']['value_out']),128)",error="opaque(word(saved['mixed_cf']['error_out']),64) if saved['mixed_cf']['error_out'] else opaque(0)"),remove=[n for n in s if n!='mixed_cf_return'],finish=True)
+    if direct:
+        # Enter at the original CSI call itself: native callers need not use
+        # CFURLCopyResourcePropertyForKey before the same real mixed request.
+        s['mixed_attributes'].update(select_thread=True,selected_only=False,remove=['exception','personality'])
+        s['mixed_public_return'].pop('next_address')
+        s['mixed_public_return'].pop('add')
+        s['mixed_creator_return'].update(finish=True,remove=['mixed_parse','mixed_parse_return','mixed_creator'])
+    return s
+
+def pinned_mixed_stages(candidate):
+    p=candidate/'libxsim_kernel_sim.dylib'
+    if sha(p)!='ed3a13fc6cb98aef853925cb767dc79d4987251b384dbd035032ce9647954cb4':raise ValueError('mixed adapter changed')
+    m=MachO.open(p);errno=m.symbols['_xsim_identity_public_getattrlist']+0x1a
+    if m.data[errno:errno+2]!=bytes.fromhex('8918') or m.data[0x98be:0x98c4]!=bytes.fromhex('ff2544370000'):raise ValueError('mixed adapter sites changed')
+    return mixed_stages(dict(cf=0xf93d9,path=0x19f51,attributes=0x19fe6,adapter=m.symbols['_xsim_sys_getattrlistat'],linux=0x98be,errno=errno,public_return=0x19feb,parse=0x1c485,creator=0x19443),direct=True)
+
 def capture(directory,candidate,qualification):
     from tools import run_filesystem_identity_kernel as r
     receipt=json.loads(Path(qualification).read_text())
@@ -575,13 +629,20 @@ def capture(directory,candidate,qualification):
                 if path:directory_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=0 if role=='provider' else 16384)
             if len(directory_images)!=4:continue
             images.update(directory_images)
+            mixed=sha(candidate/'libxsim_kernel_sim.dylib')=='ed3a13fc6cb98aef853925cb767dc79d4987251b384dbd035032ce9647954cb4'
             root=sha(candidate/'libxsim_kernel_sim.dylib') in ['b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d','a7f735dbee32d5a1712570564876409f19407bdc0b3f8817a66a026f29db833e']
             guest=root or sha(candidate/'libxsim_kernel_sim.dylib')=='69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be'
             repaired=guest or sha(candidate/'libxsim_kernel_sim.dylib')=='c224633627de3a889772de37389103b496ed00ed1dd47a5e3435e88e8d263213'
-            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=pinned_root_consumption(candidate) if root else pinned_guest_device(candidate) if guest else pinned_packed_directory(candidate) if repaired else pinned_directory_initialization(candidate))
+            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages={} if mixed else pinned_root_consumption(candidate) if root else pinned_guest_device(candidate) if guest else pinned_packed_directory(candidate) if repaired else pinned_directory_initialization(candidate))
             objc=proc/'root'/images['objc']['image'].lstrip('/')
             config['stages'].update(fault_stages(MachO.open(objc).symbols['_objc_exception_throw'],0x6c8f))
             config.update(directory_contract=True,fullpath_repair=repaired,guest_device=guest,root_consumption=root,initial=['system_result','exception','personality'])
+            if mixed:
+                cf=mapped('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation','ec19d9e032c9bb066183cdcc90b40b1519002f5eaf62d264685f423932ecfbc9')
+                if not cf:continue
+                images['cf']=dict(image=cf,sha256='ec19d9e032c9bb066183cdcc90b40b1519002f5eaf62d264685f423932ecfbc9',text_vm=0,fat_offset=16384)
+                faults={n:config['stages'][n] for n in ['exception','personality']}
+                config.update(stages=dict(pinned_mixed_stages(candidate),**faults),directory_contract=False,mixed_contract=True,mixed_direct=True,initial=['mixed_attributes','exception','personality'])
             config['main_image']=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=pins['lsd'])
             config.update(images['cs'])
             # Return sites belong to original libc or the original shim.

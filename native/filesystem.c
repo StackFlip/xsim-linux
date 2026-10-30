@@ -372,10 +372,11 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
        (a.fork && !(options&0x20)) ||
        ((options&0x20) && (a.fork&3)) ||
        ((options&8) && !(a.common&0x80000000U))) {result=-22;goto out;}
-    /* Keep the FULLPATH extension narrow; no new volume/extended backend. */
-    if((a.common&0x08000000U) &&
-       ((a.common&~0x8800000aU) || a.volume || a.directory || a.file || a.fork))
-        {result=-45;goto out;}
+    /* XNU vfs_attrlist.c:2091-2096 packs FULLPATH with other common,
+     * type-specific and extended attributes. Reuse this held descriptor and
+     * the existing validity/slot packer. The separate volume backend has no
+     * FULLPATH implementation; do not silently omit it there. */
+    if((a.common&0x08000000U) && a.volume){result=-45;goto out;}
     if(a.volume){result=attr_volume(fd,a,buffer,capacity,options);goto out;}
     if((a.common&~0xfe1f9e0fU) || (a.directory&~5U) ||
        (a.file&~1U) || (a.fork&~0x350U)) {result=-45;goto out;}

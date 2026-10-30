@@ -31,8 +31,8 @@ class DeviceIdentityTests(unittest.TestCase):
         self.lib.fixture_registry_limits.argtypes=[C.c_uint,C.c_uint]
         self.lib.fixture_override.argtypes=[C.c_int,C.c_uint]
     def tearDown(self):self.lib.fixture_registry_shutdown()
-    def call(self,path,mask=0x8800000a,options=0x29,size=1084,directory=0):
-        a=Attrs(5,0,mask,0,directory,0,0);b=C.create_string_buffer(b'\xa5'*4096,4096)
+    def call(self,path,mask=0x8800000a,options=0x29,size=1084,directory=0,file=0,fork=0):
+        a=Attrs(5,0,mask,0,directory,file,fork);b=C.create_string_buffer(b'\xa5'*4096,4096)
         rc=self.lib.fixture_call(-2,os.fsencode(path),C.byref(a),b,size,options)
         return rc,b.raw
     def pair(self,fd):
@@ -301,3 +301,73 @@ class DeviceIdentityTests(unittest.TestCase):
             finally:os.close(f)
             rc,b=self.bulk(fd);self.assertEqual(rc,1);self.assertEqual(self.bulk_records(b,rc)[0][0]['name'],'new')
         finally:libc.mprotect(C.c_void_p(addr+4096),4096,3);region.close();os.close(fd)
+    def mixed_decode(self,b,requested=0xd81f9e0d,pack=False):
+        total,mask,vol,dirs,files,ext=struct.unpack_from('<6I',b);self.assertEqual(vol,0)
+        self.assertEqual(mask&~requested,0);self.assertEqual(ext&~0x240,0)
+        off=24;out=dict(total=total,mask=mask,dirs=dirs,files=files,ext=ext)
+        widths=[(1,8),(4,8),(8,4),(0x200,16),(0x400,16),(0x800,16),(0x1000,16),(0x8000,4),(0x10000,4),(0x20000,4),(0x40000,4),(0x80000,4),(0x100000,4),(0x08000000,8),(0x10000000,16),(0x40000000,4)]
+        for bit,n in widths:
+            if not ((requested if pack else mask)&bit):continue
+            data=b[off:off+n];out[bit]=data
+            if bit in [1,0x08000000]:
+                delta,length=struct.unpack('<iI',data);self.assertEqual((off+delta)%4,0);self.assertLessEqual(off+delta+length,total)
+                self.assertGreater(length,0);self.assertEqual(b[off+delta+length-1],0);out['name' if bit==1 else 'path']=os.fsdecode(b[off+delta:off+delta+length-1]);out['name_position' if bit==1 else 'path_position']=off+delta
+            off+=n
+        dtype=struct.unpack('<I',out[8])[0]
+        if dtype==2:
+            if (5 if pack else dirs)&1:out['dirlinks']=struct.unpack_from('<I',b,off)[0];off+=4
+            if (5 if pack else dirs)&4:out['mount']=struct.unpack_from('<I',b,off)[0];off+=4
+        elif (1 if pack else files)&1:out['links']=struct.unpack_from('<I',b,off)[0];off+=4
+        if (0x240 if pack else ext)&0x40:out['realdev']=struct.unpack_from('<I',b,off)[0];off+=4
+        if (0x240 if pack else ext)&0x200:out['extended_flags']=struct.unpack_from('<Q',b,off)[0];off+=8
+        self.assertLessEqual(off,out['name_position']);self.assertEqual(b[total:],b'\xa5'*(len(b)-total));return out
+    def test_exact_mixed_fullpath_real_descriptor_fields_and_aliases(self):
+        d=self.root/'Mixed.bundle';d.mkdir();(d/'Info.plist').write_bytes(b'actual fixture')
+        for path in [d,str(d)+'/.']:
+            fd=os.open(path,os.O_PATH)
+            try:pair=self.pair(fd);st=os.fstat(fd)
+            finally:os.close(fd)
+            rc,b=self.call(path,0xd81f9e0d,0x25,1962,5,1,0x240);self.assertEqual(rc,0);v=self.mixed_decode(b)
+            self.assertEqual((v['name'],v['path']),('Mixed.bundle',str(d.resolve())))
+            self.assertEqual(struct.unpack('<2I',v[4]),tuple(pair));self.assertEqual(v['realdev'],pair[0]);self.assertEqual(v['ext'],0x40)
+            self.assertEqual(v['mask']&(0x180000|0x10000000|0x40000000),0);self.assertFalse(v['dirs']&1)
+            for bit,wanted in [(0x8000,st.st_uid),(0x10000,st.st_gid),(0x20000,st.st_mode)]:self.assertEqual(struct.unpack('<I',v[bit])[0],wanted)
+            for bit,nano in [(0x400,st.st_mtime_ns),(0x800,st.st_ctime_ns),(0x1000,st.st_atime_ns)]:
+                sec,ns=struct.unpack('<qq',v[bit]);self.assertEqual(sec*10**9+ns,nano)
+            self.assertEqual(v['name_position'],180);self.assertEqual(v['path_position'],180+((len(b'Mixed.bundle\0')+3)&~3))
+        f=d/'Info.plist';rc,b=self.call(f,0xd81f9e0d,0x25,1962,5,1,0x240);self.assertEqual(rc,0);v=self.mixed_decode(b)
+        self.assertEqual(v['name_position'],176);self.assertEqual(v['files'],1);self.assertEqual(v['links'],os.stat(f).st_nlink);self.assertEqual(v['path'],str(f.resolve()))
+    def test_exact_mixed_pack_short_refusals_and_backend_errors(self):
+        d=self.root/'short.bundle';d.mkdir()
+        rc,full=self.call(d,0xd81f9e0d,0x25,1962,5,1,0x240);self.assertEqual(rc,0);v=self.mixed_decode(full)
+        for cap in [0,3,4,24,44,179,180,v['total']-1,v['total'],1962]:
+            rc,b=self.call(d,0xd81f9e0d,0x25,cap,5,1,0x240);self.assertEqual(rc,-34 if cap<4 else 0)
+            used=0 if cap<4 else min(cap,v['total']);self.assertEqual(b[:used],full[:used]);self.assertEqual(b[used:],b'\xa5'*(len(b)-used))
+        rc,b=self.call(d,0xd81f9e0d,0x2d,1962,5,1,0x240);self.assertEqual(rc,0);packed=self.mixed_decode(b,pack=True)
+        self.assertEqual((packed['path'],packed['name']),(str(d.resolve()),'short.bundle'));self.assertEqual(packed['ext'],0x40)
+        self.assertEqual(packed['extended_flags'],0);self.assertEqual(packed['dirlinks'],0)
+        for bit in [0x80000,0x100000,0x10000000,0x40000000]:self.assertEqual(packed[bit],bytes(len(packed[bit])))
+        for mask,opt,ext,wanted in [(0x581f9e0d,0x25,0x240,-22),(0xd81f9e1d,0x25,0x240,-45),(0xd81f9e0d,0x65,0x240,-45),(0xd81f9e0d,0x25,0x241,-22)]:
+            rc,b=self.call(d,mask,opt,1962,5,1,ext);self.assertEqual(rc,wanted);self.assertEqual(b,b'\xa5'*len(b))
+        self.lib.fixture_unexpand_error(-13)
+        try:
+            rc,b=self.call(d,0xd81f9e0d,0x25,1962,5,1,0x240);self.assertEqual(rc,-13);self.assertEqual(b,b'\xa5'*len(b))
+        finally:self.lib.fixture_unexpand_error(0)
+    def test_exact_mixed_readonly_runtime_backend_and_namespace_path(self):
+        path=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/CoreServices/MobileCoreTypes.bundle')
+        fd=os.open(path,os.O_PATH)
+        try:
+            pair=self.pair(fd);st=os.fstat(fd)
+            rc,b=self.call(path,0xd81f9e0d,0x25,1962,5,1,0x240);self.assertEqual(rc,0);v=self.mixed_decode(b)
+            self.assertEqual(v['path'],str(path));self.assertEqual(v['name'],path.name)
+            self.assertEqual(struct.unpack('<2I',v[4]),tuple(pair));self.assertEqual(v['realdev'],pair[0]);self.assertEqual(struct.unpack('<I',v[8])[0],2)
+            self.assertEqual(v['mask']&(0x180000|0x10000000|0x40000000),0);self.assertEqual(v['ext'],0x40);self.assertEqual(v['dirs']&1,0)
+            for bit,wanted in [(0x8000,st.st_uid),(0x10000,st.st_gid),(0x20000,st.st_mode)]:self.assertEqual(struct.unpack('<I',v[bit])[0],wanted)
+            self.lib.fixture_inversion(1)
+            try:
+                rc,b=self.call(path,0xd81f9e0d,0x25,1962,5,1,0x240);self.assertEqual(rc,0)
+                self.assertEqual(self.mixed_decode(b)['path'],'/Volumes/SystemRoot'+str(path))
+            finally:self.lib.fixture_inversion(0)
+            self.lib.fixture_registry_limits(4096,0xffffffff)
+            rc,b=self.call(path,0xd81f9e0d,0x25,1962,5,1,0x240);self.assertEqual(rc,-70);self.assertEqual(b,b'\xa5'*len(b))
+        finally:os.close(fd)

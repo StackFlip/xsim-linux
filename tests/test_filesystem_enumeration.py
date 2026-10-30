@@ -476,8 +476,8 @@ class DirectoryTests(unittest.TestCase):
   self.assertEqual(peak,4)
  def test_composed_directory_call_and_producer(self):
   from tools.observe_filesystem_enumeration import directory_stages,directory_initialization_stages,preboot_stages,packed_directory_stages,directory_device_gate,guest_device_stages,directory_root_stages,entry_device_stages,bulk_stages
-  from tools.build_device_identity_repair import source_contract,BULK_SOURCE_PIN
-  source_contract(ROOT/'native/filesystem.c',BULK_SOURCE_PIN)
+  from tools.build_device_identity_repair import source_contract,MIXED_SOURCE_PIN
+  source_contract(ROOT/'native/filesystem.c',MIXED_SOURCE_PIN)
   self.assertIn(b'#include "../native/filesystem.c"',(ROOT/'tests/fullpath_extended_fixture.c').read_bytes())
   for n in ['tests/device_identity_fixture.c','tests/device_identity_registry.cpp','native/filesystem_identity.c','native/filesystem_private_dispatch.c','native/darlingserver/filesystem-identity.hpp','native/filesystem_enumeration_bridge.c']:
    self.assertTrue((ROOT/n).read_bytes())
@@ -1276,3 +1276,130 @@ int main(int argc,char**argv){mode=atoi(argv[3]);expanded=argv[4];*(char**)(key+
   path=['resource_entry','url_entry','preparation_path','preparation_path_return','preparation_attributes','file_adapter','file_open','file_open_return','file_adapter_return','file_errno','file_errno_written','preparation_attributes_return','url_return','resource_return']
   peak,_=GetterStageTests().simulate(s,[(n,'file_errno' if n=='file_adapter_return' else None) for n in path],['resource_entry','exception','personality'])
   self.assertEqual(peak,4)
+
+class MixedFullpathObserverTests(unittest.TestCase):
+ def test_pinned_mixed_site_composition(self):
+  from tools.observe_filesystem_enumeration import pinned_mixed_stages
+  from tests.test_bootstrap_volume_attributes_observer import GetterStageTests
+  s=pinned_mixed_stages(Path('/mnt/DATA/xsim-linux-cache/kernel-mixed-fullpath-repair-20261030-r54/snapshot'))
+  prefix=['mixed_attributes','mixed_adapter','mixed_linux','mixed_linux_return','mixed_adapter_return']
+  for error in [False,True]:
+   tail=(['mixed_errno','mixed_errno_written'] if error else [])+['mixed_public_return']
+   if not error:tail+=['mixed_parse','mixed_parse_return','mixed_creator','mixed_creator_return']
+   peak,_=GetterStageTests().simulate(s,[(n,'mixed_errno' if n=='mixed_adapter_return' and error else None) for n in prefix+tail],['mixed_attributes','exception','personality'])
+   self.assertLessEqual(peak,4)
+ def test_real_mixed_packet_public_parser_signals_fault_refusal_detach(self):
+  from tools.observe_filesystem_enumeration import mixed_stages
+  for mode in [0,1,2,3,4,5,6]:
+   with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as temp:
+    d=Path(temp);bundle=d/'Fixture.bundle';bundle.mkdir();ordinary=d/'ordinary';ordinary.mkdir();binary=d/'fixture';source=d/'fixture.c'
+    c=r'''#define _GNU_SOURCE
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <signal.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+int mode,handled;char path[4096],pathbuf[4096],ordinary[4096],key[32],other[32],name[]="NSURLCanonicalPathKey",othername[]="UnrelatedKey",buffer[4096],parsed[256];void*value,*error;
+struct {unsigned short count,reserved;unsigned common,volume,dir,file,fork;} attrs={5,0,0xd81f9e0d,0,5,1,0x240};
+int xsim_identity_public_getattrlist(const char*,const void*,void*,size_t,unsigned long);
+void fixture_unexpand_error(int);void fixture_fail(int,int);
+int path_copy(void*u,int follow,char*b,size_t n){(void)follow;snprintf(b,n,"%s",(char*)u);return 1;}
+__attribute__((noinline)) int parse_packet(void*c,const char*p,void*a,unsigned char*b,void*unused,void*out){
+ (void)c;(void)p;(void)a;(void)unused;unsigned total=*(unsigned*)b,mask=*(unsigned*)(b+4);size_t off=24;char*full=0;
+ struct {unsigned bit,width;} w[]={{1,8},{4,8},{8,4},{0x200,16},{0x400,16},{0x800,16},{0x1000,16},{0x8000,4},{0x10000,4},{0x20000,4},{0x40000,4},{0x80000,4},{0x100000,4},{0x8000000,8},{0x10000000,16},{0x40000000,4}};
+ if(total<180 || !(mask&0x8000000) || mask&(0x180000|0x50000000))return 0;
+ for(unsigned i=0;i<sizeof(w)/sizeof(w[0]);i++)if(mask&w[i].bit){if(w[i].bit==0x8000000){int delta=*(int*)(b+off);unsigned n=*(unsigned*)(b+off+4);if(off+delta+n>total||!n||b[off+delta+n-1])return 0;full=(char*)b+off+delta;}off+=w[i].width;}
+ if(!full)return 0;memset(out,0,256);*(char**)((char*)out+0xe8)=full;return 1;
+}
+__attribute__((noinline)) int creator(void*u,void*a,void**out){(void)u;char*p=*(char**)((char*)a+0xe8);if(!p||strcmp(p,pathbuf))return 0;*out=p;return 1;}
+void handler(int n){(void)n;handled++;}
+extern int cf_fixture(void*,void*,void**,void**);
+int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s",argv[4]);snprintf(ordinary,sizeof(ordinary),"%s",argv[5]);*(char**)(key+16)=name;*(char**)(other+16)=othername;alarm(30);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",handled);fflush(stdout);cf_fixture(ordinary,other,&value,&error);if(mode==3)cf_fixture(ordinary,key,&value,&error);if(mode==1||mode==5)fixture_unexpand_error(-13);if(mode==2||mode==6)fixture_fail(332,-1);int r=cf_fixture(path,key,&value,&error);printf("handled=%d result=%d value=%p errno=%d\n",handled,r,value,*__error());fflush(stdout);*(volatile int*)0=1;}
+'''
+    # Actual production C/client/registry and public wrapper are separate TUs,
+    # retaining the real public/private ABI instead of a manufactured errno.
+    c=c.replace('int mode,handled;', 'int *__error(void);int mode,handled;')
+    asm=r'''
+.text
+.global cf_fixture
+cf_fixture:
+push %rbp
+mov %rsp,%rbp
+sub $64,%rsp
+mov %rdx,-8(%rbp)
+mov $1,%esi
+lea pathbuf(%rip),%rdx
+mov $4096,%ecx
+.global mixed_path
+mixed_path:
+call path_copy
+lea pathbuf(%rip),%rdi
+lea attrs(%rip),%rsi
+lea buffer(%rip),%rdx
+mov $1962,%ecx
+mov $0x25,%r8d
+.global mixed_attributes
+mixed_attributes:
+call xsim_identity_public_getattrlist
+.global mixed_public_return
+mixed_public_return:
+test %eax,%eax
+jne mixed_failed
+xor %edi,%edi
+lea pathbuf(%rip),%rsi
+lea attrs(%rip),%rdx
+lea buffer(%rip),%rcx
+xor %r8d,%r8d
+lea parsed(%rip),%r9
+call parse_packet
+test %eax,%eax
+jz mixed_failed
+lea pathbuf(%rip),%rdi
+lea parsed(%rip),%rsi
+mov -8(%rbp),%rdx
+call creator
+leave
+ret
+mixed_failed:
+xor %eax,%eax
+leave
+ret
+'''
+    source.write_text(c+'\n#include '+json.dumps(str(ROOT/'tests/device_identity_fixture.c'))+'\n__asm__('+json.dumps(asm)+');\n')
+    for path in ['native/filesystem_api_interpose.c','native/filesystem_private_dispatch.h']:self.assertTrue((ROOT/path).read_bytes())
+    subprocess.run(['cc','-O0','-g','-c',str(source),'-o',str(d/'fixture.o')],capture_output=True,check=True)
+    subprocess.run(['clang-19','-O2','-g','-DXSIM_SIMULATOR_PUBLIC','-DXSIM_DISABLE_PUBLIC_INTERPOSE','-c',str(ROOT/'native/filesystem_api_interpose.c'),'-o',str(d/'public.o')],capture_output=True,check=True)
+    subprocess.run(['c++','-static','-std=c++17','-pthread',str(ROOT/'tests/device_identity_registry.cpp'),str(d/'fixture.o'),str(d/'public.o'),'-o',str(binary)],capture_output=True,check=True)
+    syms={x.split()[2]:int(x.split()[0],16) for x in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(x.split())==3}
+    code=subprocess.check_output(['objdump','-d',str(binary)],text=True).split('<xsim_identity_public_getattrlist>:',1)[1].split('\n\n',1)[0]
+    import re
+    stores=[int(l.split(':',1)[0],16) for l in code.splitlines() if re.search(r'mov\s+%ebx,\(%rax\)',l)];self.assertTrue(stores,code)
+    a=dict(cf=syms['cf_fixture'],path=syms['mixed_path'],attributes=syms['mixed_attributes'],adapter=syms['xsim_sys_getattrlistat'],linux=syms['linux_raw'],errno=stores[0],public_return=syms['mixed_public_return'],parse=syms['parse_packet'],creator=syms['creator'])
+    s=mixed_stages(a,direct=mode>=4);s['mixed_creator_return']['capture']['value_pointer']="word(saved['mixed_creator']['output'])"
+    image=dict(image=str(binary),sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
+    cfg=dict(**image,images={n:image for n in ['cf','csi','adapter']},initial=['mixed_attributes'] if mode>=4 else ['mixed_cf'],mixed_contract=True,mixed_direct=mode>=4,stages=s,release_path=str(d/'go'),max_events=128)
+    script=d/'observer.gdb';script.write_text(render(cfg,ROOT));child=subprocess.Popen([str(binary),str(d/'ready'),str(d/'go'),str(mode),str(bundle),str(ordinary)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    try:
+     end=time.monotonic()+5
+     while not (d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+     self.assertTrue((d/'ready').exists());p=subprocess.run(['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(script)],capture_output=True,text=True,timeout=25)
+     result=json.loads(next(l.split(' ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+     self.assertEqual(p.returncode,0,p.stderr);self.assertIsNone(result['error'],p.stdout+p.stderr);self.assertTrue(result['detach']);self.assertEqual(len(result['traps']),1)
+     if mode in [2,6]:self.assertEqual(result['outcome'],'fault')
+     else:
+      es={e['kind']:e for e in result['events']};self.assertEqual(result['outcome'],'following-operation')
+      self.assertEqual(es['mixed_adapter']['request']['attributes']['common'],0xd81f9e0d);self.assertEqual(es['mixed_adapter']['request']['options'],0x25);self.assertEqual(es['mixed_adapter']['request']['capacity'],1962)
+      if mode in [1,5]:
+       self.assertEqual(es['mixed_adapter_return']['result'],-13);self.assertEqual(es['mixed_public_return']['result'],-1);self.assertEqual(es['mixed_errno']['value'],13);self.assertEqual(es['mixed_errno_written']['after']['bytes'],'0d000000')
+       if mode<4:self.assertEqual(es['mixed_cf_return']['result'],0)
+      else:
+       self.assertEqual(es['mixed_adapter_return']['result'],0);self.assertEqual(es['mixed_public_return']['result'],0)
+       if mode<4:self.assertEqual(es['mixed_cf_return']['result'],1)
+       if mode<4:self.assertNotEqual(es['mixed_cf_return']['value_pointer'],0)
+       self.assertNotEqual(es['mixed_creator_return']['value_pointer'],0)
+       self.assertEqual(es['mixed_parse']['raw']['bytes'],es['mixed_public_return']['response']['buffer_after']['bytes'][:len(es['mixed_parse']['raw']['bytes'])])
+     self.assertIn('handled=2',child.communicate(timeout=5)[0])
+    finally:
+     if child.poll() is None:child.kill();child.wait()

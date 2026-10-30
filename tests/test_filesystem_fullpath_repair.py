@@ -71,7 +71,7 @@ class BulkBuildTests(unittest.TestCase):
         from tools import build_device_identity_repair as d
         from xsim.macho import MachO
         import json
-        d.source_contract(d.ROOT/'native/filesystem.c',d.BULK_SOURCE_PIN)
+        d.source_contract(d.BULK_OUT/'snapshot/bulk-directory-build/source/filesystem.c',d.BULK_SOURCE_PIN)
         d.source_contract(d.ROOT/'native/filesystem_enumeration_bridge.c',d.BULK_BRIDGE_PIN)
         p=d.BULK_OUT/'snapshot';m=json.loads((p/'snapshot.json').read_text());old=json.loads((d.BULK_INPUT/'snapshot.json').read_text())
         changed={n for n,h in old['files'].items() if m['files'][n]!=h}
@@ -82,3 +82,16 @@ class BulkBuildTests(unittest.TestCase):
         for name in ['libxsim_kernel.dylib','libxsim_kernel_sim.dylib']:
             image=MachO.open(p/name);self.assertIn('_xsim_sys_getattrlistbulk',image.symbols);self.assertIn('_xsim_identity_fstat',image.symbols)
         self.assertEqual(record['unchanged_objects'],json.loads((d.BULK_INPUT/'directory-root-build/root-build.json').read_text())['unchanged_objects'])
+
+class MixedFullpathBuildTests(unittest.TestCase):
+    def test_exact_baseline_pair_delta_and_canonical_bridge_preserved(self):
+        from tools import build_device_identity_repair as d
+        import json
+        d.source_contract(d.ROOT/'native/filesystem.c',d.MIXED_SOURCE_PIN)
+        p=d.MIXED_OUT/'snapshot';old=json.loads((d.MIXED_INPUT/'snapshot.json').read_text());m=json.loads((p/'snapshot.json').read_text())
+        self.assertEqual({n for n,h in old['files'].items() if m['files'][n]!=h},{'libxsim_kernel.dylib','libxsim_kernel_sim.dylib','handoff.json'})
+        record=json.loads((p/'mixed-fullpath-build/mixed-build.json').read_text());self.assertEqual(len(record['commands']),3)
+        before=json.loads((d.MIXED_INPUT/'bulk-directory-build/bulk-build.json').read_text())['unchanged_objects']
+        self.assertEqual({n:h for n,h in record['unchanged_objects'].items() if not n.startswith('bulk-bridge/')},before)
+        for n,h in record['unchanged_objects'].items():self.assertEqual(d.sha(d.MIXED_INPUT/'bulk-directory-build'/n),h)
+        self.assertEqual(d.sha(p/'libsystem_sim_kernel.dylib'),d.sha(d.MIXED_INPUT/'libsystem_sim_kernel.dylib'))

@@ -11,7 +11,7 @@ static int action,unexpand_error,legacy_calls,inversion,missing_type;
 static int fail_number,fail_error;
 static int overflow_links;
 static int linux_raw(int n,long a,long b,long c,long d,long e,long f) {
-    if(fail_number && n==fail_number)return -fail_error;
+    if(fail_number && n==fail_number){if(fail_error<0)*(volatile int*)0=1;return -fail_error;}
     long r=syscall(n,a,b,c,d,e,f);
     if(n==257 && r>=0 && action) {
         if(action==1)rename(rename_from,rename_to);

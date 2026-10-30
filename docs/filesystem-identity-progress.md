@@ -1,7 +1,66 @@
 ## Status
-Blocker: Original bootstrap lsd's MobileCoreTypes resource lookup returns unsupported at the mixed full-path attribute guard; original native lsd now consumes real directory EOF successfully.
-Evidence: .cache/evidence/kernel-bulk-directory-enumeration-20261030-r53/report.md
-Next: Repair the supplied mixed FULLPATH request in a separately scoped native round before bootstrap repeats it; nonempty native bulk consumption remains unmeasured.
+Blocker: Original bootstrap lsd's combined canonical-path lookup still lacks a receiving result with the repaired provider; original native lsd now consumes that exact request and returns a nonnull canonical property.
+Evidence: .cache/evidence/kernel-mixed-fullpath-repair-20261030-r54/report.md
+Next: Bootstrap independently receive the sealed candidate and follow its exact canonical-key result and next actual operation; nonempty native bulk consumption remains unmeasured.
+
+## R54 combined FULLPATH request consumed by original native lsd, 2026-10-30
+
+Evidence: .cache/evidence/kernel-mixed-fullpath-repair-20261030-r54/report.md,
+native-mixed-consumer-join.json and kernel-handoff.json. The obsolete isolated
+FULLPATH common/type/extended guard is removed. The same held descriptor,
+namespace inversion, checked FSID/DEVID registry and existing compact packers
+now compose the actual common0xd81f9e0d/volume0/directory5/file1/extended0x240/
+options0x25/capacity1962 request. Unsupported volume+FULLPATH, unknown bits,
+real errors and unavailable metadata remain truthful. Generation/document IDs,
+added time, protection, extended flags and directory link count are omitted
+with clear validity bits in the exact non-PACK request; PACK_INVAL retains
+invalid placeholders. No identities, paths or metadata are fabricated.
+Read-only XNU vfs_attrlist.c:2091-2096 composes FULLPATH; :2868-2909 governs
+unsupported fields, :2948,3045-3075 fixed/variable packing and :3092-3115
+returned masks/truncation/copyout. Existing bulk/root/FULLPATH/fstat contracts,
+bridge, registry client and server remain unchanged.
+
+COMPLETE1251-payload readonly candidate:
+/mnt/DATA/xsim-linux-cache/kernel-mixed-fullpath-repair-20261030-r54/snapshot,
+snapshot.json SHA83d46f4827e1e3f4dee86036922e6bda08a98e88db3f3775db98e4f291022cab.
+Immediate rollback9a14d955e339d9dfa60a7b61bf2db072845c50ea27528c997c48f638383e9a33
+and historical334211c8 remain sealed. Only both adapters and handoff.json
+replace predecessor payloads; complete source/build/unchanged input receipts
+are retained. recipient-modes.json binds every payload hash to its actual
+readonly mode, complementing inherited mode metadata without snapshot edits.
+
+Adequate original lsd135/birth12093369 on xsim-native uses explicit
+DPREFIX=/mnt/DATA/xsim-linux-cache/mfp54/prefix, reused after the same candidate's
+first capture, disk floor256.5GiB, initial private cache projection and unchanged
+real validator runtime/output settings. Its OWN mfp54b overlay MobileCoreTypes
+URL reaches Simulator adapter ed3a13fc at0x36e0 with the exact R11 tuple.
+Actual openat[-100,expanded path,0x2a0000] returns fd14; statx0 returns mask0x17ff,
+mount1927/inode223449. Canonical-path re-open fd18 identifies the same object.
+Producer/public0 supply identical424 bytes, SHAd271d630f330c1cd455d851e0e303bf08ccea0ffae2ae69278e175176045dea0,
+returned common0x88039c0d/directory4/extended0x40, current FSID[1,3366330855]
+and matching REALDEVID1. FULLPATH names the real owned read-only runtime path.
+The original parser at0x1c485 consumes exactly those bytes and returns raw0;
+canonical creator0x19443 returns AL1 and output0x7fbecb704190, the same nonnull
+canonical object held in its input. Its type/tag and outer CF API return are
+not inferred. No errno write executes on this successful route; errno value
+is not sampled or claimed zero. No registration/GUI result or cause is joined.
+
+Two actual originals are retained: first CF-selected capture bounded with no
+selected events; the corrected direct CSI capture has22 events, errornull,
+following-operation/324.992s and same-birth live detach/TracerPid0. A prelaunch
+output-directory failure starts no owner/original. Targeted production/backend/
+packing/build checks pass84; fresh exact suite-v1 passes16, including real RT,
+trap/fault/refusal/detach, positive/negative production packet/parser and four-site
+composition. Failed preparation/qualification receipts remain; no failed
+qualification attaches. No broad discovery or additional original is needed.
+
+Both controllers and second independent stopped readbacks restore accepted10
+providers/3 accounts, marker/dependency, namespace/alias, protected host rows
+and Docker configuration; xsim-native is stopped. Candidate zombie80 in the
+first lifetime, later namespace destruction/ENOENT, historical timestamp/global
+reaping limits and final64MiB of a1853808991-byte server log remain separate
+from actual live detach. All nine owned paths stay unstaged. No provider-wide,
+bootstrap receiving, nonempty original bulk or GUI acceptance is claimed.
 
 ## R53 real bulk EOF consumed by original native lsd, 2026-10-30
 

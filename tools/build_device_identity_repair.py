@@ -25,6 +25,10 @@ BULK_PIN='334211c80f0608ecd08bbba014d4a0eeba0d85146ab219ebc3e5604c330da9dd'
 BULK_OUT=Path('/mnt/DATA/xsim-linux-cache/kernel-bulk-directory-enumeration-20261030-r53')
 BULK_SOURCE_PIN='62f26537f5833d80aaa088ac91c47a0fd97ee1bdd308efc5b59e881242bb784f'
 BULK_BRIDGE_PIN='bfd43e9e77e40e28c93486f213740d8e9742959e2024ef182500c4db9388418f'
+MIXED_INPUT=BULK_OUT/'snapshot'
+MIXED_PIN='9a14d955e339d9dfa60a7b61bf2db072845c50ea27528c997c48f638383e9a33'
+MIXED_OUT=Path('/mnt/DATA/xsim-linux-cache/kernel-mixed-fullpath-repair-20261030-r54')
+MIXED_SOURCE_PIN='b8c18f93b901ebf50b9bea45f8f3858c90004d8d49ee707e1b80aaf7c34c86ce'
 
 def source_contract(source,pin=SOURCE_PIN):
     if sha(source)!=pin:raise ValueError('qualified FULLPATH source changed')
@@ -33,16 +37,19 @@ def unchanged_objects(work,expected):
     actual={str(p.relative_to(work)):sha(p) for p in work.rglob('*.o') if p.name!='filesystem.o'}
     if actual!=expected:raise ValueError('unchanged descriptor/RPC/interpose object changed')
 
-def main(directory_root=False,bulk=False):
+def main(directory_root=False,bulk=False,mixed=False):
     INPUT,PIN,OUT,SOURCE_PIN=(ROOT_INPUT,ROOT_PIN,ROOT_OUT,ROOT_SOURCE_PIN) if directory_root else (REFERENCE,REFERENCE_PIN,globals()['OUT'],globals()['SOURCE_PIN'])
     if bulk:INPUT,PIN,OUT,SOURCE_PIN=BULK_INPUT,BULK_PIN,BULK_OUT,BULK_SOURCE_PIN
-    build_dir='directory-root-build' if bulk else 'device-identity-build' if directory_root else 'fullpath-repair-build'
-    prior_receipt='root-build.json' if bulk else 'device-build.json' if directory_root else 'fullpath-build.json'
+    if mixed:INPUT,PIN,OUT,SOURCE_PIN=MIXED_INPUT,MIXED_PIN,MIXED_OUT,MIXED_SOURCE_PIN
+    build_dir='bulk-directory-build' if mixed else 'directory-root-build' if bulk else 'device-identity-build' if directory_root else 'fullpath-repair-build'
+    prior_receipt='bulk-build.json' if mixed else 'root-build.json' if bulk else 'device-build.json' if directory_root else 'fullpath-build.json'
     baseline_pin=globals()['SOURCE_PIN'] if directory_root else '8dde88bbba54eb489b437cb6be5dd2e028b65ca0961e40b9a97e08a03f7f70cd'
     if bulk:baseline_pin=ROOT_SOURCE_PIN
-    label='bulk-directory' if bulk else 'directory-root' if directory_root else 'device-identity'
+    if mixed:baseline_pin=BULK_SOURCE_PIN
+    label='mixed-fullpath' if mixed else 'bulk-directory' if bulk else 'directory-root' if directory_root else 'device-identity'
     kind='R51 descriptor-backed directory root attributes' if directory_root else 'R50 descriptor-backed guest DEVID repair'
     if bulk:kind='R53 checked descriptor bulk directory enumeration'
+    if mixed:kind='R54 combined descriptor-backed FULLPATH attributes'
     source_contract(ROOT/'native/filesystem.c',SOURCE_PIN)
     if sha(INPUT/'snapshot.json')!=PIN:
         raise ValueError('immutable input changed')
@@ -56,11 +63,11 @@ def main(directory_root=False,bulk=False):
         if sha(Path(shutil.which(name)).resolve())!=provenance['toolchain'][name]['sha256']:
             raise ValueError('qualified compiler/linker changed')
     prior=json.loads((work/prior_receipt).read_text())
-    compile_old=prior['commands'][-3]
+    compile_old=prior['commands'][0] if mixed else prior['commands'][-3]
     if compile_old[0]!='clang-19' or not compile_old[-3].endswith('/filesystem.c'):raise ValueError('prior compile recipe changed')
     old=str(Path(compile_old[-1]).parent)
     compile_command=[x.replace(old,str(work)) for x in compile_old]
-    links=[[x.replace(old,str(work)) for x in c] for c in prior['commands'][-2:] if c[0]=='ld64.lld']
+    links=[[x.replace(old,str(work)) for x in c] for c in (prior['commands'][1:3] if mixed else prior['commands'][-2:]) if c[0]=='ld64.lld']
     if len(links)!=2:raise ValueError('exact host/simulator recipe absent')
     expected={str(p.relative_to(work)):sha(p) for p in work.rglob('*.o') if p.name!='filesystem.o'}
     original_object=sha(work/'filesystem.o');commands=[]
@@ -108,7 +115,8 @@ def main(directory_root=False,bulk=False):
         contract['provider_changes']['libsystem_sim_kernel.dylib']=dict(old=sha(INPUT/'libsystem_sim_kernel.dylib'),new=sha(work/'libsystem_sim_kernel.dylib'))
         contract.update(bridge_source_sha256=BULK_BRIDGE_PIN,unchanged_bridge_inputs=unchanged_bridge,
             contract='actual checked descriptor entries, kernel64-bit cookies, exact bulk tuple, whole records/count/errors/EOF, canonical public export')
-    (work/('bulk-build.json' if bulk else 'root-build.json' if directory_root else 'device-build.json')).write_text(json.dumps(contract,indent=2)+'\n')
+    if mixed:contract['contract']='FULLPATH composes common/type/extended attributes on the same held descriptor, retaining valid masks and unsupported omissions; bulk and identity backends unchanged'
+    (work/('mixed-build.json' if mixed else 'bulk-build.json' if bulk else 'root-build.json' if directory_root else 'device-build.json')).write_text(json.dumps(contract,indent=2)+'\n')
     dest=OUT/'snapshot';shutil.copytree(INPUT,dest)
     modes={str(p.relative_to(INPUT)):p.stat().st_mode&0o111 for p in INPUT.rglob('*') if p.is_file()}
     for p in [dest,*dest.rglob('*')]:p.chmod(0o755 if p.is_dir() else 0o644)
@@ -187,7 +195,7 @@ def build_public_fstat():
 
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group();g.add_argument('--directory-root',action='store_true');g.add_argument('--public-fstat',action='store_true');g.add_argument('--bulk-directory',action='store_true')
+    p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group();g.add_argument('--directory-root',action='store_true');g.add_argument('--public-fstat',action='store_true');g.add_argument('--bulk-directory',action='store_true');g.add_argument('--mixed-fullpath',action='store_true')
     args=p.parse_args()
     if args.public_fstat:build_public_fstat()
-    else:main(args.directory_root,args.bulk_directory)
+    else:main(args.directory_root,args.bulk_directory,args.mixed_fullpath)
