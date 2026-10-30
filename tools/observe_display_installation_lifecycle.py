@@ -4,6 +4,8 @@ NAME = 'com.apple.mobile.installd'
 
 
 def config(trigger=None):
+    from tools.observe_display_database_bootstrap import install_readiness_renderer
+    install_readiness_renderer()
     common = dict(birth='thread_birth()', current='word(slide+0x5f970)', root='word(slide+0x5f850)')
     stages = {
         'admission': dict(vm=0x6fac, accept='string(rax) == %r' % NAME,
@@ -78,7 +80,7 @@ def config(trigger=None):
             spec['static_add']=list(following);spec.update(kw)
             stages[name]=spec
         diagnostic('diagnostic_receive','receive',['diagnostic_decoded'],
-            accept='domain_ready(%r) and mach_message(rax).get("complete",False) and (word(rax+16) >> 32) == 0x40000324 and %r in mach_message(rax).get("bytes", "")' % (str(trigger), b'com.apple.diagnosticd'.hex()))
+            accept='selected_send_ready() and domain_ready(%r) and mach_message(rax).get("complete",False) and (word(rax+16) >> 32) == 0x40000324 and %r in mach_message(rax).get("bytes", "")' % (str(trigger), b'com.apple.diagnosticd'.hex()))
         stages['diagnostic_receive']['capture'].update(
             wire_extent='opaque(rax,256)', receiver_birth='thread_birth()')
         diagnostic('diagnostic_decoded','decoded',

@@ -216,3 +216,30 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
             finally:
                 if child.poll() is None:child.kill()
                 child.communicate()
+
+class ReadinessTests(unittest.TestCase):
+    def test_bounded_generation_and_lifetime_readiness(self):
+        import os, types
+        from tools.observe_display_database_bootstrap import READINESS_HELPERS
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);dest=root/'lsd-observer'/'lifetime';dest.mkdir(parents=True)
+            raw=Path('/proc/self/stat').read_text();birth=raw[raw.rindex(')')+2:].split()[19]
+            env=dict(pathlib=__import__('pathlib'),json=json,time=time,pid=os.getpid(),start=birth,
+                CONFIG=dict(observer_ready_path=str(dest/'ready.json')),
+                saved={'pending_mach_call':{'wire':{'size':172},'request':123}},
+                gdb=types.SimpleNamespace(selected_thread=lambda:types.SimpleNamespace(ptid=[os.getpid(),os.getpid(),0])))
+            exec(READINESS_HELPERS,env)
+            self.assertFalse(env['selected_send_ready']())
+            env['display_readiness']('ownership')
+            receiver=json.loads((root/'receiver-armed.json').read_text())
+            env['display_readiness']('pending_mach_call')
+            self.assertTrue(env['selected_send_ready']())
+            path=root/'selected-send.json';selected=json.loads(path.read_text())
+            self.assertLess(receiver['monotonic_ns'],selected['monotonic_ns'])
+            for key,value in [('generation','stale'),('birth','0'),('pid_namespace','pid:[wrong]')]:
+                path.write_text(json.dumps(dict(selected,**{key:value})))
+                self.assertFalse(env['selected_send_ready']())
+            (root/'receiver-armed.json').unlink()
+            with self.assertRaisesRegex(ValueError,'readiness timeout'):
+                env['display_readiness']('pending_mach_call')
+            self.assertEqual(json.loads(path.read_text())['pid_namespace'],'pid:[wrong]')

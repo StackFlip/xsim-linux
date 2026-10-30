@@ -1,7 +1,33 @@
 ## Status
-Blocker: Original lsd consumes error 3 from its diagnosticd reply, but the captured launchd_sim reply predates that request and its actual receiver remains unjoined.
-Evidence: .cache/evidence/display-diagnosticd-reply-producer-20261029-r18/report.md
-Next: Prepare the frozen full-path attribute repair while holding diagnosticd producer capture until sender lifetime and unique delivery are authenticated.
+Blocker: Original lsd consumes error 3 from its diagnosticd reply, but its current receiver remains unjoined without authenticated sender and unique delivery identity.
+Evidence: .cache/evidence/display-diagnosticd-current-receiver-20261030-r19/report.md
+Next: Bind the current selected sender lifetime to the receiver audit token and unique delivery before identifying the diagnosticd reply producer.
+
+## Current diagnosticd candidate inside selected send/consume interval, 2026-10-30
+
+Fresh original lsd31932/birth8726663 consumes transport0/lower0, getter full RAX3,
+API/caller3. Receiver readiness precedes selection; original launchd_sim31807/
+birth8690553, thread32066/birth8760542 executes current diagnosticd receive,
+decode804, backend error setter3, demux0 and reply-call0 inside the selected
+send/consume interval. The candidate audit PID125/pidversion169 has no independent
+Linux-lifetime association; unique request delivery and serialized reply join are
+also absent. This current candidate does not identify the selected producer.
+
+Small atomic generation/readiness receipts exclude earlier candidates, validate
+current Linux birth/PID namespace and wait at most two seconds before client send;
+there is no stopped-send receive dependency. Fresh frozen strict133/133 precedes
+one original run, exit0/915.509588s including qualification. Both observers finish
+with null error; authenticated controller SIGTERM follows complete consumer return.
+All existing site/read/event/time limits remain; inherited red1684/44/16 is separate.
+
+Automatic and independent accepted restoration pass supervisor32274/server32283,
+ten providers/687 assets, accounts/inventory/input/Mach/quiet census/retained bridge.
+First independent check's missing socket-link refusal remains; corrected independent2
+passes. Three inherited managed-removal errors remain, observer cleanup errors empty.
+No provider/service/Apple changes, shared gate/count changes, staging or commit.
+
+Evidence: `.cache/evidence/display-diagnosticd-current-receiver-20261030-r19/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator R18 blocked-correlation checkpoint and postcapture fixture, 2026-10-29
 

@@ -1,6 +1,7 @@
 """Follow the executed defaults branch after the measured system URL return."""
 
 def extend_config(c):
+    install_readiness_renderer()
     s = c['stages']
     s['directory_result']['remember'] = True
     s['next_result'].update(remember=True, once=True, finish=False,
@@ -320,3 +321,58 @@ def extend_config(c):
             boolean='opaque(saved["pending_lookup"]["boolean_out"],1) if (rax & 0xffffffff)==0 else None',
             caller='saved["pending_lookup"]["caller"]'), remember=True, once=False, finish=True)
     return c
+
+
+def install_readiness_renderer():
+    """Share bounded readiness only; receipts are never transaction identity."""
+    from tools import observe_display_container_error as observer
+    if getattr(observer.registration_render, '_display_readiness', False): return
+    original = observer.registration_render
+    def wrapped(config):
+        script = original(config)
+        script = script.replace('def memory(a, n):', READINESS_HELPERS + '\ndef memory(a, n):')
+        script = script.replace('word=word, string=string,', 'selected_send_ready=selected_send_ready, word=word, string=string,')
+        return script.replace("            if next_stage is not None: add(next_stage)",
+            "            if next_stage is not None: add(next_stage)\n            display_readiness(role)")
+    wrapped._display_readiness = True
+    observer.registration_render = wrapped
+
+
+READINESS_HELPERS = r'''
+def readiness_root():
+    path = CONFIG.get('observer_ready_path')
+    return pathlib.Path(path).parents[2] if path else None
+def live_receipt(row):
+    try:
+        raw=pathlib.Path('/proc/%d/stat'%row['pid']).read_text()
+        return raw[raw.rindex(')')+2:].split()[19] == str(row['birth']) and pathlib.Path('/proc/%d/ns/pid'%row['pid']).readlink().as_posix() == row['pid_namespace']
+    except (OSError,KeyError): return False
+def selected_send_ready():
+    root=readiness_root()
+    if root is None: return True # standalone qualification fixture
+    try:
+        row=json.loads((root/'selected-send.json').read_text())
+        return row['generation']==str(root) and live_receipt(row)
+    except (OSError,ValueError,KeyError): return False
+def display_readiness(role):
+    root=readiness_root()
+    if root is None or role not in ('ownership','pending_mach_call'): return
+    row=dict(generation=str(root),pid=pid,birth=start,
+        pid_namespace=pathlib.Path('/proc/%d/ns/pid'%pid).readlink().as_posix(),
+        monotonic_ns=time.monotonic_ns(),role=role,thread=list(gdb.selected_thread().ptid),
+        scope='readiness and selection only; no audit or delivery identity')
+    if role=='pending_mach_call':
+        row['selected']=saved[role]
+        deadline=time.monotonic()+2
+        while True:
+            try:
+                receiver=json.loads((root/'receiver-armed.json').read_text())
+                if receiver['generation']==str(root) and live_receipt(receiver): break
+            except (OSError,ValueError,KeyError): pass
+            if time.monotonic()>=deadline: raise ValueError('receiver readiness timeout before selected send')
+            time.sleep(.01)
+        row['receiver_armed']=receiver
+    name='receiver-armed' if role=='ownership' else 'selected-send'
+    path=root/(name+'.json');tmp=root/(name+'.tmp')
+    tmp.write_text(json.dumps(row));tmp.replace(path)
+'''
