@@ -1353,3 +1353,24 @@ class ContinuedController(unittest.TestCase):
             self.assertEqual(m.continue_service_startup(deadline=deadline),dict(matched=False))
             self.assertEqual(record.call_args.args[2],deadline)
             self.assertIn('h.service_startup_request',record.call_args.args[1][-3])
+
+
+class LiveOperationTrigger(unittest.TestCase):
+    def test_fresh_display_and_gap_each_sample_once(self):
+        import observe_display_backboardd_hid as h
+        import tempfile
+        from unittest.mock import patch,Mock
+        expected=dict(pid=12,birth='34',nspid=['12','7'])
+        for fresh in (True,False):
+            with self.subTest(fresh=fresh),tempfile.TemporaryDirectory() as d:
+                log=Path(d)/'log';log.touch();cursor=h.MarkerCursor(log,'attempt1')
+                with log.open('a') as out:out.write('backboardd[7:1] StartWindowServer: main display info:\n' if fresh else 'unrelated\n')
+                task=Mock();task.__truediv__=lambda _,name:task;task.read_text.return_value='TracerPid: 0\n'
+                capture=Mock(return_value={'sampled':True})
+                with patch.object(h,'process_lifetime',return_value=expected),patch.object(h,'descriptor_routes',return_value=[]),patch.object(h.Path,'iterdir',return_value=iter([task])),patch.object(h.os,'pidfd_open',return_value=99),patch.object(h.os,'close'),patch.object(h.signal,'pidfd_send_signal'):
+                    import time
+                    result=h.observe_service_startup(cursor,expected,time.monotonic()+20,1,capture=capture)
+                self.assertEqual(result['display_matched'],fresh)
+                self.assertEqual(result['current_operation'],{'sampled':True})
+                capture.assert_called_once();self.assertEqual(capture.call_args.args[0],fresh)
+                self.assertFalse(result['matched']);cursor.close()

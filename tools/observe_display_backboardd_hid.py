@@ -149,7 +149,7 @@ def marker_gate(cursor,attempt,expected,suffix,digest):
     present_image(expected,suffix,digest)
     return receipt
 
-def observe_service_startup(cursor, expected, deadline, reserve=1.0):
+def observe_service_startup(cursor, expected, deadline, reserve=1.0, capture=None):
     """Continue one detached birth; observe the existing diagnostic, no attach."""
     import re
     pid=expected['pid'];started=time.monotonic()
@@ -165,10 +165,16 @@ def observe_service_startup(cursor, expected, deadline, reserve=1.0):
     finally:os.close(token)
     resumed=time.monotonic();polls=0
     pattern=rb'backboardd\['+expected['nspid'][-1].encode()+rb'(?::|\])[^\n]*startup complete'
+    display_pattern=rb'backboardd\['+expected['nspid'][-1].encode()+rb'(?::|\])[^\n]*StartWindowServer: main display info:'
+    operation=None;display_matched=False
     while True:
         if process_lifetime(pid)!=expected:raise RuntimeError('startup birth changed while observing')
         receipt=cursor.suffix(cursor.attempt);polls+=1
         matched=bool(re.search(pattern,bytes.fromhex(receipt['raw_hex'])))
+        display_matched=bool(re.search(display_pattern,bytes.fromhex(receipt['raw_hex'])))
+        if capture is not None and (display_matched or time.monotonic()>=deadline-reserve-20):
+            operation=capture(display_matched,receipt)
+            break
         if matched or time.monotonic()>=deadline-reserve:break
         time.sleep(min(.1,max(0,deadline-reserve-time.monotonic())))
     proof=None
@@ -180,6 +186,7 @@ def observe_service_startup(cursor, expected, deadline, reserve=1.0):
     if process_lifetime(pid)!=expected:raise RuntimeError('startup birth changed at completion')
     return dict(started=started,resumed=resumed,finished=time.monotonic(),deadline=deadline,reserve=reserve,
                 lifetime=expected,polls=polls,matched=matched,raw=receipt,proof=proof,
+                display_matched=display_matched,current_operation=operation,
                 descriptors_before=routes,descriptors_after=final_routes,
                 marker='backboardd[current NSpid] line containing startup complete',
                 attribution_limit='Fresh diagnostic on configured log; descriptor routing does not prove historical writer or logging-frame execution.')
@@ -191,7 +198,16 @@ def service_startup_request(path, deadline):
         cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
         if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):
             raise RuntimeError('startup log replaced')
-        return observe_service_startup(cursor,request['lifetime'],deadline,request['reserve'])
+        def capture(display_matched,raw):
+            # Same durable PC-first path and supervising Python parent; no new window.
+            result=post_marker_snapshot(cursor,request['attempt'],request['lifetime'],
+                '/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA,
+                deadline=min(deadline,time.monotonic()+20),clock=request['clock'],
+                evidence=str(Path(request['evidence']).parent/'current-operation'),
+                reserve=request['reserve'],startup_context=request['startup_context'])
+            return dict(display_matched=display_matched,trigger='fresh-main-display' if display_matched else 'deadline-observation-gap',sample=result,
+                        scope='sampled current operation; no call-return or failed backend established')
+        return observe_service_startup(cursor,request['lifetime'],deadline,request['reserve'],capture=capture)
     finally:cursor.close()
 
 
@@ -678,7 +694,7 @@ def original_entry_watch(deadline,expected,fixture=None):
         address=resolution['address']
     def proof():return checked_image_site(pid,maps(),suffix,address,digest,read)
     initial=proof();hit=[];operation=None;hooks=[];phase="main";stopped_thread=None
-    follow=fixture is None or fixture.get("operation")
+    follow=bool(fixture and fixture.get("operation"))
     sites=(fixture.get("operation_sites") if fixture else dict(entry=resolution["slide"]+0x1000255f3,marker=resolution["slide"]+0x100025d96))
     def site(pc):return checked_image_site(pid,maps(),suffix,pc,digest,read)
     class Entry(gdb.Breakpoint):
@@ -1043,6 +1059,20 @@ def snapshot_pcs(deadline, hold=False):
             row['stack_candidate']=dict(address=caller,call_bytes=bounded_read(gdb.selected_inferior().read_memory,maps,caller-5,21).hex(),
                 scope='current stack cell and code bytes; no authenticated unwind or executed caller')
         except Exception as ex:row['stack_candidate_error']=str(ex)
+        frames=[];fp=registers.get('rbp')
+        for unused in range(8):
+            if time.monotonic()>=deadline:raise TimeoutError('raw caller sample deadline')
+            try:
+                import struct
+                raw=bounded_read(gdb.selected_inferior().read_memory,maps,fp,16)
+                nxt,pc=struct.unpack('<QQ',raw)
+                frames.append(dict(rbp=fp,raw_hex=raw.hex(),return_candidate=pc))
+                if nxt<=fp:break
+                fp=nxt
+            except Exception as ex:
+                row['frame_error']=str(ex);break
+        row['raw_frames']=frames
+        row['caller_scope']='bounded raw frame cells; no executed call or return established'
         emit('RAW_PC',row)
     emit('RAW_SAMPLE_COMPLETE',dict(monotonic=time.monotonic()))
     # Synthetic timeout qualification only: entered after attached-ready and raw flush.

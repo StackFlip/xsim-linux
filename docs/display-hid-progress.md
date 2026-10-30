@@ -1,7 +1,44 @@
 ## Status
-Blocker: Original backboardd reaches Apple main and logs main display information, but its startup-complete diagnostic remains absent at the existing startup bound.
-Evidence: .cache/evidence/coordinator-hid-service-startup-20261030-r38/report.md
-Next: Measure the original backboardd continuation after its fresh main-display-information diagnostic.
+Blocker: Original backboardd is sampled waiting in recvmsg through a semaphore-wait caller path before startup completes, but no fresh main-display diagnostic places this sample after display initialization.
+Evidence: .cache/evidence/coordinator-hid-post-main-live-operation-20261030-r40/report.md
+Next: Join the sampled original main-thread semaphore wait to its request or observe a fresh main-display continuation before assigning a startup cause.
+
+## Detached main and current-operation sample, R40
+
+Evidence: `.cache/evidence/coordinator-hid-post-main-live-operation-20261030-r40/report.md`.
+One fresh original102941/birth9529316/NSpid9259 reaches authenticated LC_MAIN
+at95389.917602; independent detach/reap completes95390.885850 and explicit
+resume is95391.590146. It progresses untraced until one deadline fallback PC-first
+sample at95513.075028, inside the unchanged240/reserve1 window. The configured
+fresh suffix is369bytes at offset40941; neither main-display information nor
+startup-complete appears. R38's display marker is separate evidence. No retry.
+
+All eight sampled threads have Linux orig_rax47/recvmsg and raw RAX-512 at
+adapter PC0x4df4b. Main fd1023/socket16439417 has48-byte receive capacity.
+Bounded raw main-frame candidates map through explicit_semaphore_wait0x81977,
+semaphore_wait0x81c54, semaphore_wait_trap_impl0x68dd3, darling_mach_syscall0x689f0,
+our kevent_id adapter0x9eea, then BSD dispatch and original libdispatch.
+This is a sampled pending operation/caller path, no executed call-return,
+received payload, failed backend or causal diagnosis. The post-display question
+remains open because its fresh marker is absent.
+
+Fresh strict86/all18 and five production controls pass before original attachment;
+initial output-path and relative-path qualification/control refusals are retained.
+Controller0/287.806538s; main debugger and current-operation debugger exit0,
+with live detach checks and actual supervising-parent waits. Independent settled
+verification passes provider10/snapshot6477baad, config17 unchanged fromR39,
+retained6816/6831, power3357922, mounts, alias and sockets. Unregister0/unload0
+precede four lifetime-checked forced original cleanups, not natural shutdown.
+Separate host/container queries find52 saved observer births absent. The separate
+namespace census retains all82 existing gdb zombies plus new namespace101998
+and104196 underPID1; no live gdb/strace. Full namespace reaping is unproved,
+including the new remnants; no owner restart or zombie kill. Original zombies
+remain separately recorded. No input, provider/prefix/server/Apple/native change,
+other-owner action, delegation, Git/index/staging/commit/push or shared notes.
+All four GUI acceptance checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 
 
