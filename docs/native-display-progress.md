@@ -1,7 +1,53 @@
 ## Status
-Blocker: In original launchd_sim, libdispatch on thread 41438 copies lsd's selected diagnosticd request out of the darlingserver channel buffer and runs the handler that sets error 3, but darlingserver filled that buffer while impersonating thread 41224, so how the channel reply reached thread 41438, and the reply's path back to lsd, are unmeasured.
-Evidence: .cache/evidence/display-diagnosticd-receiver-handler-20261030-r23/report.md
-Next: Record which client thread requested and received the selected channel read: the requester argument of `Kqchan::MachPort::_read` in darlingserver, or the reply receipt in launchd_sim.
+Blocker: Original lsd completes installation registration and database seeding, but its next continuation toward SpringBoard has not been measured.
+Evidence: .cache/evidence/display-post-diagnosticd-installation-20261030-r24/report.md
+Next: Follow original lsd after its successful seeding worker return; retain the separate unproved diagnosticd channel-thread and serialized-reply ownership gap.
+
+## Original lsd passes diagnosticd error 3 and completes installation seeding, 2026-10-30
+
+[R24 report](../.cache/evidence/display-post-diagnosticd-installation-20261030-r24/report.md).
+One fresh original lsd42567/birth11416135 consumes diagnosticd transport0/error3/API3
+at its saved return on the same main-thread frame. The executed nonzero branch
+leaves port0, pipe creation returns null, libtrace takes its null-pipe exit,
+and the saved original CoreServices caller continues into persistent-store
+creation. That call returns null/error, but execution subsequently dispatches
+the same builder into its real seeding worker42762. No filesystem backend cause
+or filesystem blocker is inferred from the persistent-store error object.
+
+Original lsd looks up com.apple.mobile.installd with transport0/reply-error0,
+gets port38919, and invokes triggerRegistrationForContainerizedContentForOptions:withCompletion:.
+Original Apple installd42795 is independently authenticated by the passive
+capture. The callback in lsd42877 receives error0; system scan, context save,
+and container scan all succeed. The original enumerator returns true, the
+same builder receives setSeedingComplete:YES, and its worker returns.
+There is no failing operation through this requested installation continuation;
+the next operation after successful seeding is outside this capture. This is
+component evidence, not a Simulator boot, SpringBoard frame or GUI result.
+
+The R23 server-thread41224/client-thread41438 handoff and serialized reply
+ownership remain unproved components, not an established installation defect.
+R24 does not attempt those joins. Callback invoke/context and the original
+consumer results are recorded; forwarding between stack and copied callback
+cell addresses is not measured or claimed.
+
+Fresh strict qualification passes116/116 before attachment; the strengthened
+composed caller/branch/next-operation fixture executes real nonzero/null branches
+with RT/trap/fault delivery. Three preparation refusals start no controller or
+original: duplicate qualification input, absent output directory, and an inherited
+wrong-provider fixture reap timeout. R24 uses the existing four-site/128-event
+bounds, records76 original events, and detaches without observer error. No broad
+suite discovery is run; inherited red1684/44/16 remains separate. Final restoration
+receipts and inherited managed-cleanup errors are scoped in the report.
+
+All owner edits remain unstaged and the index is untouched. No provider-source,
+Apple, server or native changes, new prefix, other-owner work, delegation,
+shared PORTING/metrics edit, Git mutation, staging, commit or push.
+
+Runtime: OpenAI gpt-6.1-sol, high reasoning, T3 Code Codex harness. Reused final
+R23 source includes Claude Opus5.5 and OpenAI gpt-6.1-sol contributions.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Diagnosticd copyout traced into the original handler except the reading thread, 2026-10-30
 

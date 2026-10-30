@@ -62,6 +62,22 @@ class DirectoryTests(unittest.TestCase):
             with self.subTest(lower=lower,status=status,reply=reply):
                 self.run_fixture(c,order,status,reply,lower)
 
+    def test_post_diagnosticd_composed_continuation(self):
+        from unittest.mock import patch
+        with patch.dict('os.environ', XSIM_DISPLAY_PENDING_LOOKUP='1', XSIM_DISPLAY_POST_DIAGNOSTICD='1'):
+            c=self.configuration()
+        pending=['pending_lookup','pending_request','pending_pipe_call','pending_mach_call','pending_mach_return','pending_pipe_return','pending_error_extract','pending_error_extracted','pending_reply_release','pending_response','pending_return']
+        following=['diagnostic_error_branch','diagnostic_pipe_null','diagnostic_log_return','diagnostic_original_caller','persistent_request','persistent_result']
+        order=['builder_request']+pending+following+ORDER[ORDER.index('seeding_dispatch'):]
+        active={'builder_request'}
+        for name in order:
+            spec=c['stages'][name]
+            self.assertIn(name,active)
+            active.difference_update(spec.get('remove',[]));active.discard(name)
+            active.update(spec.get('static_add',[]));active.update(spec.get('add',[]))
+            self.assertLessEqual(len(active),4,name)
+        self.run_fixture(c,order,3)
+
     def test_wrong_process_birth_refused(self):
         self.run_fixture(self.configuration(),ORDER,wrong_birth=True)
 
@@ -114,8 +130,18 @@ class DirectoryTests(unittest.TestCase):
                     assembly[-2:-2]=['movabs $%d,%%rax'%status]
                 if n == 'pending_mach_call':
                     assembly[-2:-2]=[('mov wire_slot(%rip),%rdi' if reply=='truncated' else 'lea wire(%rip),%rdi'),'mov $3,%esi','mov $28,%edx','mov $4096,%ecx']
+                if n == 'persistent_request':
+                    assembly[-2:-2]=['lea data(%rip),%rcx']
+                if n in ('diagnostic_error_branch',):
+                    assembly[-2:-2]=['mov $3,%eax','xor %ebx,%ebx']
+                if n == 'diagnostic_pipe_null':
+                    assembly[-2:-2]=['xor %ebx,%ebx']
                 if n in ('pending_mach_return','pending_response','pending_return'):
                     assembly[-2:-2]=['mov $%d,%%eax'%(0 if n=='pending_mach_return' else status & 0xffffffff)]
+                if n == 'pending_return' and 'diagnostic_error_branch' in order:
+                    assembly += ['test %eax,%eax','jnz diagnostic_error_taken','ud2','diagnostic_error_taken:']
+                if n == 'diagnostic_pipe_null':
+                    assembly += ['test %rbx,%rbx','jz diagnostic_null_taken','ud2','diagnostic_null_taken:']
             if 'seeding_worker' not in order:
                 assembly+=['leave','ret','.global worker_capture','worker_capture:','push %rbp','mov %rsp,%rbp','sub $16384,%rsp','jmp pending_begin']
             assembly+=['leave','ret','.global legacy_site' ,'legacy_site: nop','.data','slot: .quad data','data: .quad data,data,data,data,data,data', '.zero 4096','error_key: .asciz \"error\"','.global internal_slot','internal_slot: .quad '+('0' if reply=='truncated' else reply),'.global reply_slot','reply_slot: .quad '+('0' if reply=='truncated' else reply),' .global wire_slot','wire_slot: .quad wire','wire: .long 0,28,17,18,0,42,123']
@@ -149,7 +175,7 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                 (d/'a.c').write_text(source)
             subprocess.run(['cc' ,'-pthread','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],check=True,capture_output=True)
             syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'a')],text=True).splitlines() if len(l.split())==3}
-            c.update(image=str(d/'a'),sha256=hashlib.sha256((d/'a').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['directory_request'],release_path=str(d/'go'),images={})
+            c.update(image=str(d/'a'),sha256=hashlib.sha256((d/'a').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=c.get('initial',['directory_request']),release_path=str(d/'go'),images={})
             for i,n in enumerate(order):
                 c['stages'][n].pop('image',None);c['stages'][n]['vm']=syms['s%d'%i]
             for unused,spec in c['stages'].items():
@@ -176,11 +202,18 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                 self.assertIsNone(row['error'],r.stdout+r.stderr)
                 self.assertEqual([e['kind'] for e in row['events'] if e['kind']!='fault_delivery'],order)
                 events={e['kind']:e for e in row['events']}
-                self.assertEqual(events['false_caller']['registers']['rip'], events['false_query']['caller'])
-                self.assertEqual(events['false_result']['registers']['rip'], events['false_request']['return_address'])
-                for role in ('false_caller','false_result'):
-                    self.assertTrue(any(v['role']==role for v in row['validations']))
-                self.assertEqual(events['false_response']['birth'],events['false_query']['birth'])
+                if 'false_query' in events:
+                    self.assertEqual(events['false_caller']['registers']['rip'], events['false_query']['caller'])
+                    self.assertEqual(events['false_result']['registers']['rip'], events['false_request']['return_address'])
+                    for role in ('false_caller','false_result'):
+                        self.assertTrue(any(v['role']==role for v in row['validations']))
+                    self.assertEqual(events['false_response']['birth'],events['false_query']['birth'])
+                if 'diagnostic_error_branch' in order:
+                    self.assertEqual(events['pending_return']['registers']['rip'],events['pending_lookup']['caller'])
+                    self.assertEqual(events['diagnostic_error_branch']['registers']['rbp'],events['pending_lookup']['registers']['rbp'])
+                    self.assertEqual(events['diagnostic_error_branch']['value'],3)
+                    self.assertEqual(events['diagnostic_pipe_null']['value'],0)
+                    self.assertIn('persistent_result',events)
                 if 'seeding_worker' in order:
                     self.assertNotEqual(events['seeding_dispatch']['thread'],events['seeding_worker']['thread'])
                 else:

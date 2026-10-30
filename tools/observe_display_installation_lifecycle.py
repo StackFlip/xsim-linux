@@ -69,7 +69,10 @@ def config(trigger=None):
         stages[name]=spec
     stages['import_return']['static_add'] += ['host_registration']
     import os
-    if os.environ.get('XSIM_DISPLAY_DATABASE_BOOTSTRAP') == '1':
+    if os.environ.get('XSIM_DISPLAY_POST_DIAGNOSTICD') == '1':
+        stages['ownership'].update(finish=True, remove=['receive','activation','activation_return','job_removal','removal_return','attach_return'])
+        images={}
+    elif os.environ.get('XSIM_DISPLAY_DATABASE_BOOTSTRAP') == '1':
         # Ownership remains the installation admission gate. Retire its completed
         # watches before selecting a distinct diagnostic lookup candidate.
         stages['ownership'].update(remove=['receive','activation','activation_return',

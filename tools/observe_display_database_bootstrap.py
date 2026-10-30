@@ -320,6 +320,34 @@ def extend_config(c):
             port='opaque(saved["pending_lookup"]["port_out"],4) if (rax & 0xffffffff)==0 else None',
             boolean='opaque(saved["pending_lookup"]["boolean_out"],1) if (rax & 0xffffffff)==0 else None',
             caller='saved["pending_lookup"]["caller"]'), remember=True, once=False, finish=True)
+    if os.environ.get('XSIM_DISPLAY_POST_DIAGNOSTICD') == '1':
+        # Begin at the original builder, retaining image/birth/read/site bounds.
+        c['initial'] = ['builder_request']
+        s['builder_request']['select_thread'] = True
+        s['pending_return'].update(once=True, finish=False,
+            static_add=['diagnostic_error_branch'], remove=['pending_mach_return'])
+        xpc_stage('diagnostic_error_branch', 0x23493, dict(
+            value='rax & 0xffffffff', port='rbx & 0xffffffff',
+            caller='word(rbp+8)', same_caller='saved["pending_lookup"]["caller"]',
+            branch_bytes='opaque(rip-7,9)'), ['diagnostic_pipe_null'], selected_only=True)
+        xpc_stage('diagnostic_pipe_null', 0x23425, dict(value='rbx',
+            caller='word(rbp+8)'), ['diagnostic_log_return'], selected_only=True)
+        c['images']['trace'] = dict(image='/RuntimeRoot/usr/lib/system/libsystem_trace.dylib',
+            sha256='7af6b3407f78b0d38639cfb00f867a1dd0bd9f1882904f49bf0fdf0f09d9c1e6', text_vm=0, fat_offset=16384)
+        s['diagnostic_log_return'] = dict(image='trace', vm=0x1608d,
+            selected_only=True, capture=dict(birth='thread_birth()', value='rax',
+            branch='opaque(rip,18)', chain='return_chain(rbp)'),
+            static_add=['diagnostic_original_caller'])
+        s['diagnostic_original_caller'] = dict(vm=0xaaffd, selected_only=True,
+            capture=dict(birth='thread_birth()', value='rax', chain='return_chain(rbp)',
+                bytes='opaque(rip,48)'), static_add=['persistent_request'])
+        add('persistent_request', 0xaabf4, dict(flags='rdi & 0xffffffff',
+            recovery='rsi & 255', version_out='rdx', error_out='rcx',
+            chain='return_chain(rbp)'), ['persistent_result'], remember=True, selected_only=True)
+        add('persistent_result', 0xaabf9, dict(value='rax',
+            error='word(saved["persistent_request"]["error_out"])',
+            error_object='opaque(word(saved["persistent_request"]["error_out"]),128)'),
+            ['seeding_dispatch'], selected_only=True)
     return c
 
 
