@@ -329,11 +329,11 @@ def run():
                         wire_serial.append(item['occurrence']);wire_pending[slot]=item
                         if direction=='send' and c.get('selected_backend'):
                             if c.get('selected_identity'):
-                                revalidate_selected(c['selected_identity'],tracer=os.getpid(),
-                                    on_maps_change=lambda evidence:emit('selected_maps_changed',
-                                        diagnostic=evidence,required_images=c['images'],
-                                        configured_sites=c['sites']+c['wire_sites']))
-                            boundary=selected_backend_boundary(c['selected_backend'],inf.pid,c['selected_join']['guest'],item)
+                                boundary=validated_selected_boundary(c,inf.pid,item,os.getpid(),
+                                    lambda evidence:emit('selected_stopped_identity',diagnostic=evidence,
+                                        selected_thread=list(key),occurrence=item['occurrence']))
+                            else:
+                                boundary=selected_backend_boundary(c['selected_backend'],inf.pid,c['selected_join']['guest'],item)
                             emit('backend_pre_send',boundary=boundary)
                             c.pop('selected_backend')
                         emit('wire_entry',entry=item)
@@ -908,7 +908,7 @@ def selected_candidate(proc, joined, deadline, tracer=0):
     # The parent is intentionally traced by the existing parent observer.
     status=selection_read(parent/'status',65536,deadline).decode()
     parent_tracer=int(next(l.split()[1] for l in status.splitlines() if l.startswith('TracerPid:')))
-    anchor=selected_process(parent,deadline,parent_tracer)
+    anchor=dict(selected_process(parent,deadline,parent_tracer),tracer=parent_tracer)
     if anchor['birth']!=request['process_birth']:raise ValueError('selected parent birth mismatch')
     if anchor['namespace']!=request['namespace']:raise ValueError('selected parent namespace mismatch')
     child=selected_process(proc,deadline,tracer)
@@ -942,19 +942,108 @@ def selected_maps_change_evidence(identity, maps):
         backing_identity_revalidated=False,scope='exact rejecting maps read; raw row comparison only, no stopped descriptor/hash/live-site proof')
 
 
-def revalidate_selected(identity, tracer=0, deadline=None, on_maps_change=None):
+def revalidate_selected(identity, tracer=0, deadline=None, on_maps_change=None, on_identity=None):
     deadline=deadline if deadline is not None else time.monotonic()+5
     current=selected_candidate(Path('/proc',str(identity['child']['pid'])),identity['joined'],deadline,tracer)
     if current!= {k:identity[k] for k in ('child','parent','joined')}:raise ValueError('selected birth or identity changed')
     maps=selection_read(Path('/proc',str(identity['child']['pid']),'maps'),1024*1024,deadline).decode()
-    if maps!=identity['maps']:
-        if on_maps_change is not None:on_maps_change(selected_maps_change_evidence(identity,maps))
-        raise ValueError('selected mappings changed')
+    changed=maps!=identity['maps']
+    diagnostic=selected_maps_change_evidence(identity,maps)
+    if changed and on_maps_change is not None:on_maps_change(diagnostic)
+    try:
+        if len(maps.splitlines())>8192:raise ValueError('selected maps exceed row cap')
+        if not diagnostic['diff_complete'] or not diagnostic['required_rows_complete']:
+            raise ValueError('selected mapping diagnostic truncated')
+        if 'required_identity' in identity:
+            manifest={}
+            diagnostic.update(required_selected=identity['required_identity'],required_stopped=manifest)
+            selected_required_identity(Path('/proc',str(identity['child']['pid'])),maps,
+                identity['configured_sites'],deadline,manifest)
+            diagnostic.update(required_selected=identity['required_identity'],required_stopped=manifest,
+                backing_identity_revalidated=True)
+            if manifest!=identity['required_identity']:raise ValueError('selected required backing/site identity changed')
+            diagnostic['classification']='unrelated-map-change-required-identity-unchanged' if changed else 'required-identity-unchanged'
+    except (OSError,ValueError,KeyError,StopIteration) as error:
+        diagnostic.update(identity_error=str(error),classification='required-identity-changed-or-unverified')
+        if on_identity is not None:on_identity(diagnostic)
+        raise
+    try:final=selected_candidate(Path('/proc',str(identity['child']['pid'])),identity['joined'],deadline,tracer)
+    except (OSError,ValueError,KeyError,StopIteration) as error:
+        diagnostic.update(identity_error=str(error),classification='required-identity-changed-or-unverified')
+        if on_identity is not None:on_identity(diagnostic)
+        raise
+    if final!=current:
+        diagnostic.update(identity_error='selected identity changed during stopped authentication',classification='required-identity-changed-or-unverified')
+        if on_identity is not None:on_identity(diagnostic)
+        raise ValueError('selected identity changed during stopped authentication')
+    diagnostic.update(stopped_identity=final,expected_child_tracer=tracer)
+    if on_identity is not None:on_identity(diagnostic)
+    if changed:raise ValueError('selected mappings changed')
+    # A read/hash worker cannot consume a refreshed selection budget.
+    selection_remaining(deadline)
+    return diagnostic
 
 
-def selected_backing(stream, row, pid, deadline):
+def validated_selected_boundary(config,pid,item,tracer,emit):
+    if not config.get('selected_identity',{}).get('required_identity'):
+        raise ValueError('selected required identity absent')
+    revalidate_selected(config['selected_identity'],tracer=tracer,on_identity=emit)
+    return selected_backend_boundary(config['selected_backend'],pid,config['selected_join']['guest'],item)
+
+
+def selected_required_identity(proc,maps,sites,deadline,receipt=None):
+    """Full mapped backing and configured hook proof, scoped to one live lifetime."""
+    rows=[line.split(maxsplit=5) for line in maps.splitlines()]
+    if len(rows)>8192:raise ValueError('selected maps exceed row cap')
+    required=[r for r in rows if len(r)==6 and 'x' in r[1] and any(r[5].endswith(s) for s in SELECTED_REQUIRED)]
+    if not required or len(required)>32:raise ValueError('selected image mappings exceed cap or missing')
+    if any(not any(r[5].endswith(s) for r in required) for s in SELECTED_REQUIRED):
+        raise ValueError('selected required image missing')
+    if len(sites)>32:raise ValueError('selected site cap')
+    cache={};images=[];hooks=[];total=0
+    if receipt is None:receipt={}
+    receipt.update(images=images,sites=hooks,complete=False)
+    with (proc/'mem').open('rb',buffering=0) as memory:
+        for row in required:
+            with (proc/'root'/row[5].lstrip('/')).open('rb') as stream:
+                reconciliation={}
+                st=os.fstat(stream.fileno())
+                proof=dict(row=row,mount=reconciliation,complete=False,descriptor_stat=dict(device=st.st_dev,inode=st.st_ino,size=st.st_size,mtime_ns=st.st_mtime_ns,ctime_ns=st.st_ctime_ns))
+                images.append(proof)
+                key=selected_backing(stream,row,proc.name,deadline,reconciliation)
+                if key not in cache:
+                    raw=stream.read(64*1024*1024+1);selection_remaining(deadline)
+                    total+=len(raw)
+                    if len(raw)!=key[2] or total>128*1024*1024:raise ValueError('selected image read extent mismatch')
+                    cache[key]=(raw,hashlib.sha256(raw).hexdigest())
+                raw,pin=cache[key]
+                if key!=selected_backing(stream,row,proc.name,deadline):raise ValueError('selected backing changed during read')
+                expected=next(v for suffix,v in SELECTED_REQUIRED.items() if row[5].endswith(suffix))
+                proof.update(sha256=pin,expected_sha256=expected,descriptor=list(key))
+                if pin!=expected:raise ValueError('selected required full image hash mismatch: '+row[5])
+                address=int(row[0].split('-')[0],16);end=int(row[0].split('-')[1],16);offset=int(row[2],16)
+                memory.seek(address);live=memory.read(32)
+                proof['live']=dict(address=address,offset=offset,hex=live.hex(),expected_hex=raw[offset:offset+32].hex())
+                if len(live)!=32 or live!=raw[offset:offset+32]:raise ValueError('selected live bytes mismatch')
+                proof.update(descriptor=list(key),sha256=pin,
+                    live=dict(address=address,offset=offset,hex=live.hex()),complete=True)
+                for site in sites:
+                    addr=site['address']
+                    if not address<=addr<end:continue
+                    off=offset+addr-address
+                    if addr+16>end:raise ValueError('selected hook extent outside mapping')
+                    memory.seek(addr);data=memory.read(16)
+                    hooks.append(dict(site=site,row=row,offset=off,hex=data.hex(),expected_hex=raw[off:off+16].hex(),sha256=pin))
+                    if len(data)!=16 or data!=raw[off:off+16]:raise ValueError('selected hook live bytes mismatch')
+    if len(hooks)!=len(sites):raise ValueError('selected hook mapping missing or ambiguous')
+    receipt['complete']=True
+    return receipt
+
+
+def selected_backing(stream, row, pid, deadline, reconciliation=None):
     st=os.fstat(stream.fileno());device=(os.major(st.st_dev),os.minor(st.st_dev))
     expected=tuple(int(v,16) for v in row[3].split(':'))
+    actual=device;mount=None;devices=set()
     if device!=expected:
         info=selection_read('/proc/self/fdinfo/'+str(stream.fileno()),8192,deadline).decode()
         mount=next(l.split()[1] for l in info.splitlines() if l.startswith('mnt_id:'))
@@ -962,8 +1051,10 @@ def selected_backing(stream, row, pid, deadline):
         for subject in ('self',str(pid)):
             text=selection_read('/proc/'+subject+'/mountinfo',1024*1024,deadline).decode()
             devices.update(tuple(map(int,l.split()[2].split(':'))) for l in text.splitlines() if l.split()[0]==mount)
+        if reconciliation is not None:reconciliation.update(descriptor_device=list(actual),mapped_device=list(expected),mount_id=mount,reconciled_devices=[list(d) for d in sorted(devices)],method='mountinfo')
         if len(devices)!=1:raise ValueError('selected backing mount ambiguous')
-        device=devices.pop()
+        device=next(iter(devices))
+    if reconciliation is not None:reconciliation.update(descriptor_device=list(actual),mapped_device=list(expected),mount_id=mount,reconciled_devices=[list(d) for d in sorted(devices)] if mount is not None else [],method='mountinfo' if mount is not None else 'direct')
     if device!=expected or st.st_ino!=int(row[4]):raise ValueError('selected backing device/inode mismatch')
     if st.st_size>64*1024*1024:raise ValueError('selected image exceeds byte cap')
     return (st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns,st.st_ctime_ns)
@@ -1011,6 +1102,10 @@ def authenticate_selected(proc, joined, deadline, phase):
             if memory.read(16)!=raw_images[row[5]][offset:offset+16]:raise ValueError('selected hook live bytes mismatch')
     revalidate_selected(identity,deadline=deadline);selection_remaining(deadline)
     if config['starttime']!=identity['child']['birth']:raise ValueError('selected configuration birth mismatch')
+    identity['configured_sites']=config['sites']+config['wire_sites']
+    identity['required_identity']=selected_required_identity(proc,maps,identity['configured_sites'],deadline)
+    revalidate_selected(identity,deadline=deadline)
+    phase('required-identity',identity=identity)
     config['selected_identity']=identity;phase('configuration-complete',distinct_images=len(cache),bytes_read=total)
     return dict(**joined,pid=int(proc.name),birth=identity['child']['birth'],identity=identity),config
 

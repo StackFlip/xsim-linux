@@ -34,6 +34,32 @@ class BoundedSelectionTests(unittest.TestCase):
             self.assertTrue(event['maps_complete'])
             self.assertFalse(event['backing_identity_revalidated'])
 
+    def test_stopped_callback_uses_actual_emitter_without_reserved_field_collision(self):
+        import ast
+        from types import SimpleNamespace
+        source=ast.parse((ROOT/'tools/observe_filesystem_identity_bootstrap.py').read_text())
+        emitter=next(n for n in ast.walk(source) if isinstance(n,ast.FunctionDef) and n.name=='emit')
+        callback=next(n for n in ast.walk(source) if isinstance(n,ast.Lambda) and isinstance(n.body,ast.Call) and n.body.args and isinstance(n.body.args[0],ast.Constant) and n.body.args[0].value=='selected_stopped_identity')
+        with tempfile.TemporaryDirectory() as d:
+            events=Path(d)/'events.jsonl';key=[os.getpid(),os.getpid(),0]
+            env=dict(gdb=SimpleNamespace(selected_thread=lambda:SimpleNamespace(ptid=key),selected_inferior=lambda:SimpleNamespace(pid=os.getpid())),birth=lambda path:'1',events=events,time=time,json=json,key=key,item=dict(occurrence=7))
+            exec(compile(ast.fix_missing_locations(ast.Module(body=[emitter],type_ignores=[])),'actual-emitter','exec'),env)
+            diagnostic=dict(stopped_maps='exact compared bytes',diff_complete=False)
+            eval(compile(ast.Expression(callback),'actual-callback','eval'),env)(diagnostic)
+            row=json.loads(events.read_text());self.assertEqual(row['thread'],key)
+            self.assertEqual(row['diagnostic'],diagnostic);self.assertEqual(row['occurrence'],7)
+
+    def test_late_identity_refusal_retains_already_read_maps(self):
+        from unittest.mock import patch
+        from tools import observe_filesystem_identity_bootstrap as b
+        anchor=dict(child=dict(pid=179,birth='1'),parent={},joined={})
+        maps='1000-2000 r-xp 0 00:01 1 /launchctl\n';records=[]
+        with patch.object(b,'selected_candidate',side_effect=[anchor,ValueError('late parent death')]),patch.object(b,'selection_read',return_value=maps.encode()):
+            with self.assertRaisesRegex(ValueError,'late parent death'):
+                b.revalidate_selected(dict(anchor,maps=maps),on_identity=records.append)
+        self.assertEqual(records[0]['stopped_maps'],maps)
+        self.assertEqual(records[0]['identity_error'],'late parent death')
+
     def test_cheap_candidate_parent_birth_namespace_guest_tracer(self):
         from unittest.mock import patch
         from tools import observe_filesystem_identity_bootstrap as b
@@ -93,6 +119,158 @@ class BoundedSelectionTests(unittest.TestCase):
                 with self.subTest(failure=failure),patch.object(b,'SELECTED_REQUIRED',{'/image':'wrong'} if failure=='hash' else pins),patch.object(b,'selected_candidate',return_value=identity),patch.object(b,'configure_selected_child',return_value=config),patch.object(b,'revalidate_selected',side_effect=ValueError('birth changed during reads') if failure=='reuse' else None):
                     with self.assertRaises(ValueError):b.authenticate_selected(proc,{},time.monotonic()+3,phase)
                 image.write_bytes(raw)
+
+    def test_real_selection_to_stopped_backing_and_boundary(self):
+        from unittest.mock import patch
+        import ast,signal
+        from types import SimpleNamespace
+        from tools import observe_filesystem_identity_bootstrap as b
+        from tools.observe_filesystem_identity_receiver import backend_identity
+        capture=ast.parse(Path(b.__file__).read_text())
+        emitter=next(n for n in ast.walk(capture) if isinstance(n,ast.FunctionDef) and n.name=='emit')
+        callback=next(n for n in ast.walk(capture) if isinstance(n,ast.Lambda) and isinstance(n.body,ast.Call) and n.body.args and isinstance(n.body.args[0],ast.Constant) and n.body.args[0].value=='selected_stopped_identity')
+        base=Path(os.environ.get('XSIM_FIXTURE_CACHE','/mnt/DATA/xsim-linux-cache'))
+        out=Path(tempfile.mkdtemp(prefix='stopped-identity-',dir=base))
+        source=out/'fixture.c';binary=out/'fixture'
+        source.write_text(r"""
+#include <sys/mman.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <fcntl.h>
+int main(int n,char**v){void *p[3],*extra=0;int fd[3];
+for(int i=0;i<3;i++){fd[i]=open(v[i+1],O_RDONLY);p[i]=mmap(0,4096,PROT_READ|PROT_EXEC,MAP_PRIVATE,fd[i],0);}
+printf("%lx %lx %lx\n",(long)p[0],(long)p[1],(long)p[2]);fflush(stdout);
+for(int c;(c=getchar())!=EOF;){
+if(c=='a')extra=mmap(0,4096,PROT_READ,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+if(c=='d')munmap(extra,4096);
+if(c=='r')munmap(p[0],4096);
+if(c=='p')mprotect(p[0],4096,PROT_READ);
+if(c=='o')mmap(p[0],4096,PROT_READ|PROT_EXEC,MAP_PRIVATE|MAP_FIXED,fd[0],4096);
+if(c=='i')mmap(p[0],4096,PROT_READ|PROT_EXEC,MAP_PRIVATE|MAP_FIXED,fd[1],0);
+if(c=='b')mmap(p[0],4096,PROT_READ|PROT_EXEC,MAP_PRIVATE|MAP_FIXED,open(v[1],O_RDONLY),0);
+if(c=='e')mmap(0,4096,PROT_READ|PROT_EXEC,MAP_PRIVATE,fd[0],0);
+puts("ok");fflush(stdout);}}
+""")
+        subprocess.run(['cc','-O0','-o',str(binary),str(source)],check=True,capture_output=True)
+        cases=['unchanged','add','remove-unrelated','required-remove','permissions','offset','inode','replacement','hash','live-hook','child-birth','parent-birth','namespace','tracer','expired','unknown','device','required-cap','site-cap','map-byte-cap','diagnostic-truncated']
+        for case in cases:
+            with self.subTest(case=case):
+                folder=out/case;folder.mkdir()
+                files=[folder/('image'+str(i)) for i in range(3)]
+                for i,f in enumerate(files):f.write_bytes(bytes([65+i])*8192)
+                pins={'/'+f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
+                child=subprocess.Popen([str(binary)]+list(map(str,files)),stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+                try:
+                    addresses=[int(x,16) for x in child.stdout.readline().split()]
+                    def command(c):
+                        child.stdin.write(c);child.stdin.flush();self.assertEqual(child.stdout.readline(),'ok\n')
+                    if case=='remove-unrelated':command('a')
+                    parent=b.selected_process(Path('/proc',str(os.getpid())),time.monotonic()+5)
+                    joined=dict(guest=child.pid,request=dict(thread=[os.getpid()],process_birth=parent['birth'],namespace=parent['namespace']))
+                    stat=b.selected_process(Path('/proc',str(child.pid)),time.monotonic()+5)
+                    sites=[dict(name='hook'+str(i),address=a+64) for i,a in enumerate(addresses)]
+                    config=dict(starttime=stat['birth'],sites=sites,wire_sites=[])
+                    phases=[]
+                    def phase(kind,**kw):phases.append(dict(kind=kind,**kw))
+                    phase.directory=folder
+                    with patch.object(b,'SELECTED_REQUIRED',pins),patch.object(b,'configure_selected_child',return_value=config):
+                        selection,config=b.authenticate_selected(Path('/proc',str(child.pid)),joined,time.monotonic()+5,phase)
+                        if case in ('add','remove-unrelated','required-remove','permissions','offset','inode'):
+                            command(dict(add='a',**{'remove-unrelated':'d','required-remove':'r','permissions':'p','offset':'o','inode':'i'})[case])
+                        if case=='device':
+                            import shutil
+                            other=Path(tempfile.mkdtemp(prefix='xsim-device-',dir='/dev/shm'))
+                            try:
+                                alternate=other/files[0].name;alternate.write_bytes(files[0].read_bytes())
+                                files[0].unlink();files[0].symlink_to(alternate);command('b')
+                            finally:shutil.rmtree(other)
+                        if case=='required-cap':
+                            for _ in range(33):command('e')
+                        if case=='site-cap':config['selected_identity']['configured_sites']*=12
+                        if case=='replacement':
+                            replacement=folder/'new';replacement.write_bytes(files[0].read_bytes());replacement.replace(files[0])
+                        if case=='diagnostic-truncated':
+                            moved=folder
+                            for _ in range(6):moved=moved/('x'*200)
+                            moved.mkdir(parents=True)
+                            files[0].rename(moved/files[0].name)
+                        if case=='hash':
+                            with files[0].open('r+b') as f:f.seek(7000);f.write(b'Z')
+                        if case=='live-hook':
+                            with Path('/proc',str(child.pid),'mem').open('r+b',buffering=0) as f:f.seek(addresses[0]+64);f.write(b'Z')
+                        if case=='child-birth':config['selected_identity']['child']['birth']='wrong'
+                        if case=='parent-birth':config['selected_identity']['joined']['request']['process_birth']='wrong'
+                        if case=='namespace':config['selected_identity']['joined']['request']['namespace']='wrong'
+                        if case=='unknown':pins['/image0']='wrong'
+                        os.kill(child.pid,signal.SIGSTOP);os.waitpid(child.pid,os.WUNTRACED)
+                        receiver=folder/'receiver';receiver.mkdir()
+                        (receiver/'backend-ready.json').write_text(json.dumps(dict(ready=True,server=backend_identity(os.getpid()))))
+                        config.update(selected_backend=str(receiver),selected_join=dict(guest=child.pid))
+                        events=folder/'events.jsonl';key=[child.pid,child.pid,0]
+                        def birth(path):
+                            raw=(Path(path)/'stat').read_text()
+                            return raw[raw.rindex(')')+2:].split()[19]
+                        env=dict(gdb=SimpleNamespace(selected_thread=lambda:SimpleNamespace(ptid=key),selected_inferior=lambda:SimpleNamespace(pid=child.pid)),birth=birth,events=events,time=time,json=json,key=key,item=dict(occurrence=1))
+                        exec(compile(ast.fix_missing_locations(ast.Module(body=[emitter],type_ignores=[])),'actual-emitter','exec'),env)
+                        publish=eval(compile(ast.Expression(callback),'actual-callback','eval'),env)
+                        if case=='map-byte-cap':
+                            original_read=b.selection_read
+                            def capped(path,limit,deadline):return original_read(path,1 if str(path).endswith('/maps') else limit,deadline)
+                            with patch.object(b,'selection_read',side_effect=capped):
+                                with self.assertRaisesRegex(ValueError,'byte cap'):b.validated_selected_boundary(config,child.pid,{},0,publish)
+                            self.assertFalse((receiver/'pre-send.json').exists())
+                        elif case=='expired':
+                            with self.assertRaisesRegex(ValueError,'deadline'):b.revalidate_selected(config['selected_identity'],deadline=time.monotonic()-1)
+                        elif case=='unchanged':
+                            b.validated_selected_boundary(config,child.pid,dict(occurrence=1),0,publish)
+                            self.assertTrue((receiver/'pre-send.json').exists())
+                            before=(receiver/'pre-send.json').read_bytes()
+                            with self.assertRaisesRegex(ValueError,'already used'):b.validated_selected_boundary(config,child.pid,{},0,publish)
+                            self.assertEqual(before,(receiver/'pre-send.json').read_bytes())
+                        else:
+                            with self.assertRaises((ValueError,OSError)):
+                                b.validated_selected_boundary(config,child.pid,dict(occurrence=1),1 if case=='tracer' else 0,publish)
+                            self.assertFalse((receiver/'pre-send.json').exists())
+                        rows=[json.loads(line) for line in events.read_text().splitlines()] if events.exists() else []
+                        records=[row['diagnostic'] for row in rows]
+                        for row in rows:
+                            self.assertEqual(row['thread'],key);self.assertEqual(row['selected_thread'],key)
+                            self.assertEqual(row['process_birth'],stat['birth']);self.assertEqual(row['thread_birth'],stat['birth'])
+                            self.assertEqual(row['occurrence'],1)
+                        if case=='diagnostic-truncated':
+                            self.assertEqual(len(records),1);record=records[0]
+                            self.assertIn('diagnostic truncated',record['identity_error'])
+                            self.assertFalse(record['diff_complete']);self.assertFalse(record['required_rows_complete'])
+                            self.assertFalse(record['backing_identity_revalidated'])
+                            self.assertEqual(record['selected_maps'],selection['identity']['maps'])
+                            self.assertEqual(record['stopped_maps'],Path('/proc',str(child.pid),'maps').read_text())
+                            self.assertTrue(any(len(line)>1024 for line in record['stopped_maps'].splitlines()))
+                            for name in ('selected','stopped'):
+                                self.assertEqual(record[name+'_sha256'],hashlib.sha256(record[name+'_maps'].encode()).hexdigest())
+                        (folder/'selection.json').write_text(json.dumps(selection,indent=2))
+                        (folder/'phases.json').write_text(json.dumps(phases,indent=2))
+                        (folder/'stopped.json').write_text(json.dumps(records,indent=2))
+                        if case in ('add','remove-unrelated'):
+                            self.assertEqual(records[0]['classification'],'unrelated-map-change-required-identity-unchanged')
+                            self.assertTrue(records[0]['backing_identity_revalidated'])
+                            self.assertNotEqual(records[0]['stopped_maps'],records[0]['selected_maps'])
+                finally:
+                    child.kill();child.wait();child.stdin.close();child.stdout.close()
+        print('real selection-to-stop evidence: '+str(out),flush=True)
+
+    def test_descriptor_mount_reconciliation_refuses_mismatch_and_ambiguity(self):
+        from unittest.mock import patch
+        from tools import observe_filesystem_identity_bootstrap as b
+        with tempfile.TemporaryFile() as f:
+            f.write(b'A'*8192);f.flush();st=os.fstat(f.fileno())
+            row=['1000-2000','r-xp','0','fe:fe',str(st.st_ino),'/image']
+            for mountinfo,reason in [(b'7 1 1:2 / / rw - ext4 none rw\n','device/inode'),(b'7 1 254:254 / / rw - ext4 none rw\n7 1 1:2 / / rw - ext4 none rw\n','ambiguous')]:
+                with patch.object(b,'selection_read',side_effect=[b'mnt_id: 7\n',mountinfo,mountinfo]):
+                    with self.assertRaisesRegex(ValueError,reason):b.selected_backing(f,row,os.getpid(),time.monotonic()+1)
+            info=b'7 1 254:254 / / rw - ext4 none rw\n';receipt={}
+            with patch.object(b,'selection_read',side_effect=[b'mnt_id: 7\n',info,info]):
+                b.selected_backing(f,row,os.getpid(),time.monotonic()+1,receipt)
+            self.assertEqual(receipt['reconciled_devices'],[[254,254]])
 
     def test_current_fresh_child_wins_without_stale_log_identity(self):
         from unittest.mock import patch

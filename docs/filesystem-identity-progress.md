@@ -3,6 +3,58 @@ Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status
 Evidence: .cache/evidence/filesystem-identity-native-qualified-ingress-20261030-r35/report.md
 Next: Retain and authenticate the selected child’s changed mapping extent at stopped pre-send, then measure its Message-to-Call handoff and owned continuation result.
 
+
+## Root R38 composed rejection-emitter control, 2026-10-30
+
+The [review](../.cache/evidence/filesystem-identity-stopped-mapping-20261030-r38/coordinator-review.json) accepts preservation but identifies an uncomposed test seam: real stopped-child validation used records.append while the actual-emitter regression injected a hand-built diagnostic. Root preserves source5 and routes the real fixture's21 mapping cases through the actual capture callback/emitter AST with a bounded GDB facade. Renaming a real mapped backing into a long path produces an actual row longer than1024: the truncation ValueError remains, full selected/stopped text/hashes and incomplete-summary flags survive with thread/birth/selected_thread metadata, backing stays unvalidated and pre-send is absent. Unchanged complete publication remains one-use/no-clobber. One focused control passes; no production observer byte changes or new original follows. Owner v4 original69, corrected v5 final70, this later composed test and normal staged checks are separate scopes; R38 closes1/3 and the original lost maps remain unavailable. Fresh ordered native/final14 qualification precedes a distinct controlled publication measurement under unchanged bounds; R35 ingress and the measured Blocker remain held.
+
+## Required backing/site authentication and lost stopped diagnostic, 2026-10-30 r38
+
+Evidence: `.cache/evidence/filesystem-identity-stopped-mapping-20261030-r38/report.md`.
+The bootstrap observer now records full required-image descriptor/stat/mount/hash,
+32-byte mapped samples and all seven16-byte configured hook samples at selection
+and repeats authentication before stopped publication. Parent tracer and final
+lifetime checks bind the reads. Whole-map refusal and all bounds remain; capped
+or incomplete diagnostics refuse. Real host file mappings exercise unchanged
+publication/no-clobber, unrelated creation/removal, required removal/remap,
+permissions/offset/inode/device changes, backing replacement, hash/live-hook
+changes and identity/cap refusals. Mount ambiguity/mismatch has supplemental
+real-descriptor controls. Worker cancellation/reaping and existing signal/trap/
+fault/detach controls remain. This preparation does not establish an original
+stopped backing identity.
+
+Frozen v4 exact ordered native controls then69/all14 qualify one distinct
+original on unchanged fir5p/8f06def6/71be144d. Child178/birth8243701/guest47 and
+parent82/birth8238343 authenticate under the inherited130-second deadline:
+selection105.801546s, candidate-to-config0.286548s, worker107 exit0/reaped.
+Selection maps363585bytes/1265rows and three full images/seven sites are retained.
+At stopped send, `selected mapping diagnostic truncated` refuses; the new event
+callback then supplies emitter-reserved `thread` twice and raises TypeError.
+The exact compared stopped maps are lost again. Neither the truncating extent,
+required backing identity at stop nor harmlessness can be inferred. No pre-send
+publication or selected ownership follows. Stop1/3, no replay; transaction_join
+remains false and R35 ingress remains farther. The Blocker/gates/metrics stay.
+
+Post-original actual-emitter/callback regression fails before and passes after
+renaming the callback field `selected_thread`. Fresh ordered native controls and
+suite-v1 pass70/all14, zero skips, on frozen v5. This is post-refusal preparation,
+not qualification of the original v4 or a new original measurement. Generations,
+all refusals and streams remain, including the earlier fixed-receiver rendezvous
+assertion failure on a /proc/client/stat absence; receiver files stay unchanged.
+
+Independent selected child and parent readbacks show same births, StateS and
+TracerPid0 after detach. Later server/lookup ENOENT samples lack continuity across
+restoration namespaces and prove no live detach or natural death. Controller and
+two separate independent stopped sets verify ten providers, marker, accounts and
+dependency absence. Alias/namespace reversal passes; final owner is stopped.
+Census42 and64MiB of2908870630bytes tail remain incomplete. Historical source,
+timestamp/atime/ctime gaps, older failed suites and all previous stops persist.
+No provider/server/helper/native/Apple edits, new prefix, delegation, staging,
+commit or push. Root must review the lost-evidence failure; no R38 replay follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Root R37 rejection-buffer retention correction, 2026-10-30
 
 The [review](../.cache/evidence/filesystem-identity-bounded-child-auth-20261030-r37/coordinator-review.json) accepts the checkpoint and establishes that stopped validation compares the entire mapping list, not only required images/sites. Failed-stop bytes were discarded; later readbacks cannot identify that lost change. Root retains all five source preimages and adds an event using the exact already-read rejecting buffer, selected-buffer hashes/text, bounded added/removed and required rows plus configured image/site references, before the unchanged refusal and without publication. One focused regression fails before and passes after while still rejecting unrelated-row and required-row changes. Row equality is explicitly backing-unverified: no stopped descriptor/full-hash/live-site validation or new original result follows. Fresh real selection-to-stop controls and final-source native qualification remain required before the separately scoped next original; reviewed65/all14 and later normal staged checks are distinct. R35 raw ingress remains farther; transaction_join=false and the measured Blocker is unchanged.

@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Kernel stopped rejection preserved; actual emitter path composed
+
+On2026-10-30 after auxiliary8a5c89e, root accepts [R38 review/addendum](../.cache/evidence/filesystem-identity-stopped-mapping-20261030-r38/coordinator-review.json): original v4/69 selects178/birth8243701 then diagnostic truncation invokes a callback whose reserved thread key collides with the emitter, losing actual maps. Owner fixes selected_thread and separately qualifies v5/70; no corrected original or selected transaction follows. Failed generations/source-change refusals, final receiver fixture failure, controller-vs-Apple exits and incomplete evidence/census/tail remain distinct. Same-birth child/parent live detach and independent stopped providers/accounts/marker/dependency/namespace restoration pass; later server absence across namespaces is not live detach or natural death.
+
+Root closes the small remaining qualification seam with real stopped-child21-case validation through the actual callback and emitter AST: overlong renamed mapping row triggers truncation, exact full buffers/hashes and reserved metadata survive, no pre-send, unchanged complete publication still one-use/no-clobber. Focused1 passes; runtime observer is unchanged v5 and source5 preimages survive. [R39 narrow grant](../.cache/evidence/coordinator-kernel-composed-map-publication-20261030-r39/brief.md) authorizes distinct original rejection-publication evidence only after fresh final native/all14, no timer/refusal relaxation or replay. AUX R36 static producer partial result has a fresh review; HID R32 note-only timeout checkpoint is ready for integration before attach-thread coverage work. Metrics592393b exclude these later checkpoints and retain75/63/12/GUI0/4.
+
+
 ## Auxiliary exact SubmitJob producer dependency; semantic observer scope extended
 
 On2026-10-30 after HID044f56c, root accepts [R35 note-only review](../.cache/evidence/native-production-request-seam-20261030-r35/coordinator-review.json): unchanged four code/test files qualify final146/all28 and owned seven methods/fifteen variants, including independently retained failed-consumption inputs/no-ack and detach/reap. First146/two errors remain unexplained and separate. Same-run raw state matches; restart raw and strict-semantic mounts differ, weaker topology/options comparison excludes IDs/device, R34 provider st_dev alone differs and exit137 is forced stop. Thirteen direct-unreadable consumer receipts join authenticated embedded copies, not a fresh direct read. Originals0 and R31 ENOENT remains farther; no acceptance or Blocker/count change.
