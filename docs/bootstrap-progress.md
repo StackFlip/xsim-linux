@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd receives zero filesystem IDs through the base host getfsstat64 binding and cannot match packed filesystem ID 3, so VolumeID remains null and registration returns -10813.
-Evidence: `.cache/evidence/bootstrap-filesystem-table-producer-20261030-r2/report.md`.
-Next: Kernel reconciles the measured base host enumeration route with the packed filesystem identity before bootstrap receives any changed provider.
+Blocker: Original lsd's newly bound getfsstat count returns -1, so CSI receives no mount table and VolumeID stays null before registration returns -43.
+Evidence: `.cache/evidence/bootstrap-filesystem-binding-repair-20261030-r3/report.md`.
+Next: Measure the new enumeration producer's actual count failure and error propagation before retrying runtime table and packed-ID consistency.
 
 ## Queued after current work
 
@@ -12,6 +12,34 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Experimental enumeration binding receiving, 2026-10-30
+
+Evidence is `.cache/evidence/bootstrap-filesystem-binding-repair-20261030-r3/report.md`.
+Root-pinned259dbaa0 receives as complete frozen96a5d1fa on new owned bfr3p.
+Qualified original lsd24756/birth9161699 executes authored shim9c8e8b6c's
+getfsstat0x7b0. Seven actual count(NULL,0,2) calls return raw0xffffffff/-1;
+no fill executes. CSI count0/null table/internal_error70 yields failed preparation.
+The earlier overlay MobileCoreTypes.bundle URL has fresh packed[13,3418449081];
+constructor input0 returns AL1/null and registration returns-43. The later runtime
+URL, its packed ID/table join and lower producer/private body are unobserved.
+Native R42's pre-enumeration SIGSEGV remains separate and unresolved.
+
+Two dispatches contain one original run: the first refuses transient accepted
+iokitd membership before install/launch; its unattached observer stop is retained.
+Final69 focused tests pass before the original, including real signals/trap/fault/
+detach and forwarding/enum controls. Original debugger0/307 events/following-operation/
+error null/actual detach and observer TracerPid0 pass. Later independent ENOENT is
+not a second live detach sample. Immediate restored membership failure is retained;
+settled29 and independent closing checks pass accepted24989/birth9201460.
+Provider bytes/modes/owners/companions/accounts/72 assets/22 inventory entries,
+bridge and protected FUSE identities restore; container mount tables match exactly.
+Private unmount succeeds this run; prior EBUSY refusals stay untouched. Candidate
+24623/birth9135407 remains Z/no accessible namespace, with no reaping claim.
+No further original attempt follows this concrete failure. No broad-suite pass,
+shared gate/metrics edit, staging/commit or GUI acceptance claim.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original mount-table producer and consumption, 2026-10-30
 

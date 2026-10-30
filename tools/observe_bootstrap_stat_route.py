@@ -62,6 +62,9 @@ def table_producer(config):
     m=MachO.open(path)
     config['images']['enum_libc']=dict(image='/usr/lib/system/libsystem_c.dylib',sha256=hashlib.sha256(path.read_bytes()).hexdigest(),text_vm=0,fat_offset=16384)
     from tools.receive_bootstrap_volume_attributes import PREPARED,DESCRIPTOR_HANDOFF
+    if '--binding-repair' in sys.argv:
+        authored=DESCRIPTOR_HANDOFF/'libsystem_sim_kernel.dylib'
+        config['images']['sim_kernel'].update(image=str(PREPARED/'overlay/usr/lib/system/libsystem_sim_kernel.dylib'),sha256=hashlib.sha256(authored.read_bytes()).hexdigest(),fat_offset=0,text_vm=0)
     config['images']['host_adapter']['sha256']=hashlib.sha256((DESCRIPTOR_HANDOFF/'libxsim_kernel.dylib').read_bytes()).hexdigest()
     for key,name,suffix in [('enum_base_host','libxsim_kernel_base.dylib','/usr/lib/system/libxsim_kernel_base.dylib'),('enum_base_sim','libxsim_kernel_base_sim.dylib',str(PREPARED/'overlay/usr/lib/system/libxsim_kernel_base.dylib'))]:
         config['images'][key]=dict(image=suffix,sha256=hashlib.sha256((DESCRIPTOR_HANDOFF/name).read_bytes()).hexdigest(),text_vm=0,fat_offset=0)

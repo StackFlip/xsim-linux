@@ -54,7 +54,10 @@ def validate_capture_detach(text, record, status):
 
 def capture(output):
     from tools import run_bootstrap_lsd_user_container as c
-    if 'bootstrap-descriptor-filesystem-identity-' in str(output) or 'bootstrap-filesystem-table-producer-' in str(output):
+    if '--binding-repair' in sys.argv:
+        from tools.receive_bootstrap_volume_attributes import binding_repair_mode
+        binding_repair_mode()
+    if 'bootstrap-descriptor-filesystem-identity-' in str(output) or 'bootstrap-filesystem-table-producer-' in str(output) or '--binding-repair' in sys.argv:
         from tools.receive_bootstrap_volume_attributes import descriptor_mode
         descriptor_mode()
     from tools.receive_bootstrap_volume_attributes import PREPARED, install_routing

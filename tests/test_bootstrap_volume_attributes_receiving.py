@@ -127,3 +127,28 @@ class DescriptorReceivingTests(unittest.TestCase):
             r.install_routing()
             r.c.run('container',['docker','exec','xsim-bootstrap','python3',r.SELF,'--original'])
             self.assertEqual(run.call_args.args[1][-1],'--descriptor-identity')
+
+class BindingRepairReceivingTests(unittest.TestCase):
+    def test_binding_paths_and_pin_refusal_precede_lifecycle(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        names=('DESCRIPTOR_ROOT','DESCRIPTOR_HANDOFF','OUT','PREPARED','PREFIX','PROVIDER','ADAPTERS')
+        saved={n:getattr(r,n) for n in names}
+        try:
+            r.binding_repair_mode()
+            with patch.object(r.sys,'argv',['receiver','--binding-repair','--table-producer']),patch.object(r.c,'run') as run:
+                with self.assertRaises(AssertionError):r.prepare_descriptor('0'*64)
+                run.assert_not_called()
+                self.assertEqual(r.PREFIX.name,'bfr3p')
+                self.assertEqual(r.OUT.parent.name,'bootstrap-filesystem-binding-repair-20261030-r3')
+        finally:
+            for n,v in saved.items():setattr(r,n,v)
+
+    def test_binding_flag_follows_both_controller_and_observer(self):
+        from unittest.mock import patch
+        with patch.object(r,'DEPENDENCIES',[]),patch.object(r.sys,'argv',['receiver','--descriptor-identity','--binding-repair','--table-producer']),patch.object(r.c,'container_action'),patch.object(r.c,'pinned_platform_state'),patch.object(r.c,'run') as run:
+            r.install_routing()
+            for target in (r.SELF,'/workspace/tools/observe_bootstrap_stat_route.py'):
+                r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
+                self.assertIn('--binding-repair',run.call_args.args[1])
+                self.assertIn('--table-producer',run.call_args.args[1])

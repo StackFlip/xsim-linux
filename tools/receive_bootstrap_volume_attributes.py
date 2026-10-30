@@ -25,12 +25,18 @@ DEPENDENCIES=['tools/receive_bootstrap_resource_identifier.py','tools/run_bootst
 DESCRIPTOR_ROOT=DATA/'bootstrap-descriptor-filesystem-identity-20261030-r1'
 DESCRIPTOR_HANDOFF=DATA/'kernel-bootstrap-filesystem-identity-20261030/snapshot'
 
+def binding_repair_mode():
+    """Separate receiving paths; the coordinator supplies the immutable pin."""
+    global DESCRIPTOR_ROOT,DESCRIPTOR_HANDOFF
+    DESCRIPTOR_ROOT=DATA/'bootstrap-filesystem-binding-repair-20261030-r3'
+    DESCRIPTOR_HANDOFF=DATA/'kernel-bootstrap-filesystem-enumeration-20261030-r42/snapshot'
+
 def descriptor_mode(pin=None):
     """Select only the expressly authorized frozen experimental composition."""
     global OUT,PREPARED,PREFIX,PROVIDER,ADAPTERS
     OUT=DESCRIPTOR_ROOT/'artifacts';PREPARED=DESCRIPTOR_ROOT/'prepared'
-    if '--table-producer' in sys.argv: OUT=DATA/'bootstrap-filesystem-table-producer-20261030-r2/artifacts'
-    PREFIX=DATA/'bdfip'
+    if '--table-producer' in sys.argv and '--binding-repair' not in sys.argv: OUT=DATA/'bootstrap-filesystem-table-producer-20261030-r2/artifacts'
+    PREFIX=DATA/('bfr3p' if '--binding-repair' in sys.argv else 'bdfip')
     receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
     if pin is None:pin=receiving['handoff']
     assert c.sha(DESCRIPTOR_HANDOFF/'snapshot.json')==pin
@@ -48,7 +54,7 @@ def descriptor_mode(pin=None):
 def prepare_descriptor(pin):
     manifest=descriptor_mode(pin)
     resuming=PREPARED.exists()
-    if resuming:assert not (PREPARED/'receiving.json').exists() and (OUT/'clone-bdfip.json').exists()
+    if resuming:assert not (PREPARED/'receiving.json').exists() and (OUT/('clone-'+PREFIX.name+'.json')).exists()
     else:assert not PREFIX.exists()
     old=DATA/'bootstrap-volume-attributes-receiving-20261028-r1/prepared'
     state=json.loads((old/'candidate-state.json').read_text())
@@ -83,8 +89,19 @@ def prepare_descriptor(pin):
         if target.exists() or target.is_symlink():target.unlink()
         source='libxsim_kernel_sim.dylib' if name=='libxsim_kernel.dylib' else 'libxsim_kernel_base_sim.dylib'
         shutil.copyfile(DESCRIPTOR_HANDOFF/source,target);target.chmod(0o444)
+    extra=[]
+    if '--binding-repair' in sys.argv:
+        mapping=json.loads((DESCRIPTOR_HANDOFF/'handoff.json').read_text())
+        assert mapping['host_install_mapping']=={**c.PATHS,'libxsim_kernel_base.dylib':'/usr/libexec/darling/usr/lib/system/libxsim_kernel_base.dylib'}
+        assert mapping['overlay_install_mapping']=={'libsystem_sim_kernel.dylib':'usr/lib/system/libsystem_sim_kernel.dylib','libxsim_kernel_base_sim.dylib':'usr/lib/system/libxsim_kernel_base.dylib','libxsim_kernel_sim.dylib':'usr/lib/system/libxsim_kernel.dylib'}
+        for name,destination in mapping['overlay_install_mapping'].items():
+            assert mapping['provider_sha256'][name]==manifest['files'][name]
+            target=PREPARED/'overlay'/destination
+            if target.exists() or target.is_symlink():target.unlink()
+            shutil.copy2(DESCRIPTOR_HANDOFF/name,target)
+        extra=['handoff.json']
     provider=PREPARED/'provider';provider.mkdir()
-    for name in (*state['providers'],'libxsim_kernel_base.dylib','libxsim_kernel_base_sim.dylib'):
+    for name in (*state['providers'],'libxsim_kernel_base.dylib','libxsim_kernel_base_sim.dylib',*extra):
         shutil.copy2(DESCRIPTOR_HANDOFF/name,provider/name)
     shutil.copy2(DESCRIPTOR_HANDOFF/'snapshot.json',provider/'handoff-snapshot.json')
     base.freeze(provider,dict(kind='Experimental bootstrap frozen handoff receiving',handoff_sha256=pin,qualified_for_receiving=False))
@@ -255,6 +272,7 @@ def install_routing():
         command=[(SELF if command[0]=='docker' else str(Path(__file__).resolve())) if str(v) in (str(c.ROOT/'tools/run_bootstrap_lsd_user_container.py'),'/workspace/tools/run_bootstrap_lsd_user_container.py',SELF) else v for v in command]
         if descriptor_active and SELF in command and '--descriptor-identity' not in command:command.append('--descriptor-identity')
         if '--table-producer' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--table-producer')
+        if '--binding-repair' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--binding-repair')
         return run(label,command,*args,**kwargs)
     c.run=routed
 
@@ -367,6 +385,7 @@ def recover_owned():
 
 def main():
     global OUT
+    if '--binding-repair' in sys.argv:binding_repair_mode()
     if '--descriptor-identity' in sys.argv:
         if '--prepare' in sys.argv:return prepare_descriptor(next(v.split('=',1)[1] for v in sys.argv if v.startswith('--handoff-sha=')))
         descriptor_mode()
@@ -381,6 +400,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair')]
     return c.main()
 if __name__=='__main__':main()
