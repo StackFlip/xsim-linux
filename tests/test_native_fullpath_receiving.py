@@ -321,3 +321,22 @@ class SelectedModeTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'receiving held'):bounded('load-original',['authored'])
         trace.child.wait.assert_called_once_with(timeout=35);trace.finish.assert_called_once()
         self.assertEqual([c.args[0] for c in run.call_args_list],['candidate-start','load-original'])
+
+
+class ChildHandoffControllerControls(unittest.TestCase):
+    def test_original_missing_handoff_refuses_before_container_or_provider_work(self):
+        import os
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory,patch.dict(os.environ,{'XSIM_EXEC_SELECTED_OPEN':'1'}):
+            out=Path(directory)/'must-not-exist'
+            with self.assertRaisesRegex(RuntimeError,'missing production pre-open handoff'):
+                r.preflight(out,exec_path=True)
+            self.assertFalse(out.exists())
+            with self.assertRaisesRegex(RuntimeError,'missing production pre-open handoff'):
+                r.inner(out,exec_path=True)
+
+    def test_consumer_refuses_unpublished_selection(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeError,'not ready'):
+                r.consume_child_selection(SimpleNamespace(out=Path(directory)),{})

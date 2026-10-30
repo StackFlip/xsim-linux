@@ -1,7 +1,51 @@
 ## Status
 Blocker: Original lsd's directory enumeration returns null after its installed attribute adapter rejects packed invalid attributes with raw -45, errno45 and public -1; the error-object construction remains unmeasured.
 Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json
-Next: Qualify a child-only selected-open handoff with measured parent and worker progress, then capture the issuing child's failure-time path visibility.
+Next: Resolve the owned child's strict backing-identity refusal with held-descriptor evidence, qualify the transfer, and bind the production load request before observing the original pre-open child.
+
+
+## Root R33 partial preparation checkpoint and retained refusal, 2026-10-30
+
+The [review](../.cache/evidence/native-child-only-open-20261030-r33/coordinator-review.json) accepts143/all28 host checks and authored parent/client/worker progression while the selected child is held, separately from the owned-container three tests/six failing subcases. The owner stops before selection-ready at a strict backing-identity mismatch; missing-handshake, early-exit and group-stop controls are masked by that earlier refusal. Numeric backing tuples and positive owner trace directories were not retained, so neither a mount-device explanation nor those controls' success follows. Independent accepted bytes/metadata/trees/raw mounts/quiet state and stopped-owner checks pass; R31's actual openat ENOENT remains farther.
+
+Root preserves the five reviewed source preimages, adds numeric map/path-stat diagnostics at the unchanged refusal, and retains child-only fixture directories under the large-artifact tree. These small prospective corrections neither provide the missing historical tuple nor join hash/stat through one held descriptor; they need fresh owner qualification. The controller's current consumer does not independently revalidate every mapped backing, and the original selected-open route still refuses before startup because its production load-request-to-child contract is absent. Complete those material identity/transfer controls and the concrete production rendezvous within inherited bounds before another original; no Blocker, receiving, backend, count or GUI advance is claimed.
+
+
+## R33 authored child-only transfer and missing production rendezvous, 2026-10-30
+
+Evidence: `.cache/evidence/native-child-only-open-20261030-r33/report.json`.
+The Blocker and all acceptance gates remain unchanged. The opt-in authored
+fork/exec/fork observer uses lifecycle stops and PTRACE_CONT for unselected
+tasks, detaches them before selection publication, and syscall-steps only the
+selected child. The controller independently consumes the held child's identity,
+namespace, mapping, exact path and inherited absolute deadline. Visible, missing
+and symlink fixtures retain parent acceptance and a counted worker acknowledgement
+between the child's held open entry and return. These fixture timings establish
+no cause for R32's parent-load duration.
+
+The actual production boundary is still missing: AFTER_START supplies parent
+inventory before launchctl load; the load command supplies neither a child-specific
+pre-open rendezvous nor an authenticated request-to-fork/exec/fork contract.
+Mapped filenames or an observed descendant alone do not provide that contract.
+The selected original route therefore refuses before container startup or provider
+work. No Apple attempt, receiving result, first missing original component or
+failure-time original visibility follows. No observer budget is reset or extended.
+
+The report records qualification generations, authored owner-container measurement,
+independent compare-only state and stopped-owner records, plus remaining controls.
+Historical137/all28 and root88 checks qualify their historical bytes only. R32's
+ready.tasks remains final tracked membership; prospective event copies are retained.
+Final host suite4 passes143/all28 with zero skips. The same child-only controls
+then fail in owned xsim-native-aux: three tests, six failing subcases, with
+`child mapping backing identity mismatch` before selection. The guard remains
+strict; no inode/device translation or namespace cause is inferred. Thus parent
+progress and selected-child visibility pass only on authored host fixtures, not
+on this owner. No fixture replay or original attempt follows. Independent
+read-only restart/comparison and final stop are recorded separately from the
+failed measurement. New child-only exec-migration and complete wrong-child/
+wrong-birth/order/private-namespace controls remain incomplete.
+
+This is partial interface preparation, not an original-process gate pass.
 
 
 ## Root R32 event snapshot correction and progress gap, 2026-10-30

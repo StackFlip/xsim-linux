@@ -214,9 +214,13 @@ def stopped_context(tid,path,ip):
         namespaces={n:os.readlink(p/'ns'/n) for n in ('mnt','pid','user')},
         root=os.readlink(p/'root'),cwd=os.readlink(p/'cwd'),
         observer_status=Path('/proc/self/status').read_text(),
-        observation='O_PATH metadata through held child root using observer credentials; not child access checks',
+        observation='O_PATH metadata through held child root using observer credentials; not child access checks; unheld mount and worker races remain possible',
         components=component_visibility(tid,path),ip=ip,unix_ns=time.time_ns(),monotonic_ns=time.monotonic_ns())
     result['exe']=dict(link=os.readlink(p/'exe'),sha256=digest(p/'exe'))
+    try:
+        with (p/'mem').open('rb',buffering=0) as memory:
+            result['issuing_instruction']=dict(address=ip-2,bytes_hex=os.pread(memory.fileno(),18,ip-2).hex())
+    except OSError as error:result['issuing_instruction']=dict(unavailable_errno=error.errno)
     for line in maps.splitlines():
         fields=line.split(None,5);low,high=[int(x,16) for x in fields[0].split('-')]
         if low<=ip<high:
@@ -350,18 +354,141 @@ class SelectedOpenStop:
         self.live.clear();self.stopped.clear()
 
 
+def child_identity(tid):
+    p=Path('/proc',str(tid))
+    status=(p/'status').read_text()
+    return dict(identity=identity(tid),tid=tid,
+        nspid=next(l.split()[1:] for l in status.splitlines() if l.startswith('NSpid:')),
+        mount_namespace=os.readlink(p/'ns/mnt'),
+        exe_sha256=digest(p/'exe'),cmdline_hex=(p/'cmdline').read_bytes().hex())
+
+
+class ChildOnlyOpenStop(SelectedOpenStop):
+    """Opt-in fork/exec/fork boundary contract; never scan parent syscalls.
+
+    The caller must supply the exact intermediate exec identity and a launch
+    contract saying its next fork is the pre-open child. No such production
+    contract currently exists for the original loader; this route is qualified
+    on authored processes only.
+    """
+    def __init__(self,targets,out,path,contract,deadline):
+        remaining=deadline-time.monotonic()
+        if not 0<remaining<=60:raise ValueError('exhausted or invalid inherited deadline')
+        super().__init__(targets,out,path,remaining)
+        self.deadline=deadline
+        self.contract=contract;self.selected=None;self.parents={};self.execs={}
+        if len(targets)!=1 or contract['parent']!=targets[0]:raise ValueError('handoff parent mismatch')
+        if contract['path_hex']!=path.hex():raise ValueError('handoff path mismatch')
+        if contract['deadline']!=deadline:raise ValueError('handoff deadline mismatch')
+        self.emit('contract',contract=contract,deadline=deadline)
+
+    def resume(self,tid,signo=0):
+        request=24 if tid==self.selected else 7 # SYSCALL only selected; CONT others
+        _ptrace(request,tid,data=signo)
+        self.stopped.discard(tid);self.pending.pop(tid,None)
+
+    def transfer(self,tid):
+        parent=self.parents.get(tid)
+        if parent not in self.execs:return False
+        if self.parents.get(parent)!=self.targets[0]['pid']:return False
+        witness=child_identity(tid)
+        expected=self.contract
+        for key in ('exe_sha256','cmdline_hex','nspid','mount_namespace'):
+            # NSpid is supplied by the authenticated stopped fork event rather
+            # than guessed before the kernel has allocated the child PID.
+            if key=='nspid':continue
+            if witness[key]!=expected[key]:raise RuntimeError('child handoff '+key+' mismatch')
+        if witness['identity']!=self.live[tid]:raise RuntimeError('child handoff birth mismatch')
+        if witness['identity']['namespace']!=expected['parent']['namespace']:
+            raise RuntimeError('child handoff PID namespace mismatch')
+        if self.execs[parent]['exe_sha256']!=expected['exe_sha256'] or self.execs[parent]['cmdline_hex']!=expected['cmdline_hex']:
+            raise RuntimeError('intermediate exec mismatch')
+        self.selected=tid
+        maps=Path('/proc',str(tid),'maps').read_text()
+        mapped={}
+        for path,pin in expected['mapped_files'].items():
+            rows=[l for l in maps.splitlines() if l.split(None,5)[-1]==path]
+            if not rows:raise RuntimeError('expected child mapping absent')
+            backing=Path('/proc',str(tid),'root')/path.lstrip('/')
+            actual=digest(backing)
+            if actual!=pin:raise RuntimeError('expected child mapping hash mismatch')
+            stat=backing.stat()
+            if not all(int(l.split()[4])==stat.st_ino and l.split()[3]=='%02x:%02x'%(os.major(stat.st_dev),os.minor(stat.st_dev)) for l in rows):
+                self.emit('child-backing-mismatch',tid=tid,child=witness,path=path,
+                    map_rows=rows,path_sha256=actual,expected_sha256=pin,
+                    path_stat=dict(device=stat.st_dev,major=os.major(stat.st_dev),minor=os.minor(stat.st_dev),
+                                   inode=stat.st_ino,mode=stat.st_mode,size=stat.st_size),
+                    scope='separate path hash/stat; no held-descriptor or mount-translation proof')
+                raise RuntimeError('child mapping backing identity mismatch')
+            mapped[path]=dict(sha256=actual,rows=rows)
+        self.emit('selection',parent=self.targets[0],intermediate=self.execs[parent],mapped_files=mapped,
+            child=witness,path_hex=self.path.hex(),deadline=self.deadline,
+            fork_chain=[self.targets[0]['pid'],parent,tid])
+        # Keep the selected child held. Detach all unselected tasks before
+        # publishing the controller rendezvous; finish() detaches before census.
+        selected=self.live.pop(tid);self.stopped.remove(tid)
+        try:super().finish()
+        finally:self.live[tid]=selected;self.stopped.add(tid)
+        self.emit('selection-ready',child=witness,deadline=self.deadline,path_hex=self.path.hex())
+        (self.out/'selection-ready').touch()
+        while not (self.out/'selection-consumed').exists():
+            if time.monotonic()>=self.deadline:raise TimeoutError('child selection handshake deadline')
+            time.sleep(.001)
+        self.emit('selection-consumed',tid=tid)
+        return True
+
+    def run(self):
+        try:
+            self.attach()
+            while not self.stop and self.live:
+                tid,status=self.wait(self.deadline)
+                if os.WIFEXITED(status) or os.WIFSIGNALED(status):
+                    self.emit('terminal',tid=tid,status=status);self.live.pop(tid)
+                    if tid==self.selected:raise RuntimeError('selected child exited before open return')
+                    continue
+                self.stopped.add(tid);sig=os.WSTOPSIG(status);event=status>>16
+                if event in (1,2,3):
+                    child=ctypes.c_ulonglong();_ptrace(0x4201,tid,data=ctypes.addressof(child))
+                    self.live[child.value]=identity(child.value);self.parents[child.value]=tid
+                    self.emit('descendant',tid=tid,child=self.live[child.value],event=event)
+                elif event==4:
+                    old=ctypes.c_ulonglong();_ptrace(0x4201,tid,data=ctypes.addressof(old))
+                    if old.value!=tid:raise RuntimeError('exec TID migration requires separate qualification')
+                    self.execs[tid]=child_identity(tid);self.emit('exec',tid=tid,witness=self.execs[tid])
+                elif event==128:
+                    if sig!=signal.SIGTRAP:raise RuntimeError('group stop refused')
+                    if self.selected is None:self.transfer(tid)
+                elif sig==signal.SIGTRAP|0x80:
+                    if tid!=self.selected:raise RuntimeError('unselected syscall stop')
+                    self.syscall(tid)
+                    if tid in self.calls and self.contract.get('hold_entry'):
+                        self.emit('entry-held',tid=tid)
+                        (self.out/'entry-held').touch()
+                        while not (self.out/'entry-consumed').exists():
+                            if time.monotonic()>=self.deadline:raise TimeoutError('selected entry handshake deadline')
+                            time.sleep(.001)
+                else:
+                    self.pending[tid]=sig;self.emit('signal',tid=tid,signal=sig)
+                if not self.stop:self.resume(tid,self.pending.get(tid,0))
+            if not self.stop:raise RuntimeError('no selected child open return')
+        finally:self.finish()
+
+
 class DirectTrace:
-    def __init__(self,targets,out,path,seconds=30):
+    def __init__(self,targets,out,path,seconds=30,*,contract=None,deadline=None):
         self.targets=[identity(pid) for pid in targets]
         if not self.targets:raise ValueError('no authenticated parent trace targets')
         self.out=Path(out);self.finished=False
         for target in self.targets:tasks_untraced(target)
         self.command=[sys.executable,'-B',str(Path(__file__).resolve()),'--selected-open',
             json.dumps(self.targets),str(out),os.fsdecode(path),str(seconds)]
+        if contract is not None:
+            if deadline is None:raise ValueError('inherited absolute deadline required')
+            self.command += [json.dumps(contract),repr(deadline)]
         self.err=Path(str(out)+'.stderr').open('xb')
         self.child=subprocess.Popen(self.command,stdout=subprocess.DEVNULL,stderr=self.err)
         self.tracer=identity(self.child.pid)
-        deadline=time.monotonic()+5
+        deadline=min(deadline,time.monotonic()+5) if deadline is not None else time.monotonic()+5
         try:
             while not (self.out/'ready').exists():
                 if self.child.poll() is not None:raise RuntimeError('direct observer exited before readiness')
@@ -387,8 +514,9 @@ class DirectTrace:
 
 
 if __name__=='__main__':
-    if len(sys.argv)!=6 or sys.argv[1]!='--selected-open':raise SystemExit('explicit selected-open arguments required')
-    control=SelectedOpenStop(json.loads(sys.argv[2]),sys.argv[3],os.fsencode(sys.argv[4]),float(sys.argv[5]))
+    if len(sys.argv) not in (6,8) or sys.argv[1]!='--selected-open':raise SystemExit('explicit selected-open arguments required')
+    control=(ChildOnlyOpenStop(json.loads(sys.argv[2]),sys.argv[3],os.fsencode(sys.argv[4]),json.loads(sys.argv[6]),float(sys.argv[7]))
+        if len(sys.argv)==8 else SelectedOpenStop(json.loads(sys.argv[2]),sys.argv[3],os.fsencode(sys.argv[4]),float(sys.argv[5])))
     def interrupted(*args):
         raise InterruptedError('controller requested detach')
     signal.signal(signal.SIGINT,interrupted)

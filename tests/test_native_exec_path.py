@@ -1,5 +1,6 @@
 """Real production strace route: normal signals, fork/exec and final fault."""
 import ctypes
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -262,3 +263,165 @@ ctypes.string_at(0)
                 self.assertIn('State:\tT',Path('/proc',str(child.pid),'status').read_text())
                 self.assertEqual(tasks_untraced(target)['tasks'],{str(child.pid):0})
             finally:child.kill();child.wait();child.stdout.close()
+
+
+class ChildOnlyControls(unittest.TestCase):
+    def test_parent_client_worker_progress_during_selected_child_hold(self):
+        for variant in ('visible','missing','symlink'):
+            with self.subTest(variant=variant):self.run_fixture(variant)
+
+    def run_fixture(self,variant,refusal=None):
+        import select,time
+        from tools.observe_native_exec_path import DirectTrace
+        from tools.run_native_fullpath_receiving import consume_child_selection
+        with nullcontext(tempfile.mkdtemp(prefix='child-only-',dir='/mnt/DATA/xsim-linux-cache')) as directory:
+            d=Path(directory);visible=d/'visible';visible.write_bytes(b'authored bytes')
+            path=visible if variant=='visible' else d/'absent'/'leaf'
+            if variant=='symlink':
+                path=d/'link';path.symlink_to(d/'absent'/'leaf')
+            intermediate='''import os,sys,ctypes,signal,mmap,time,json
+pid=os.fork()
+if pid==0:
+ signal.signal(signal.SIGRTMIN+1,lambda *a:None)
+ signal.signal(signal.SIGTRAP,lambda *a:None)
+ os.kill(os.getpid(),signal.SIGRTMIN+1)
+ trap=mmap.mmap(-1,2,prot=7);trap.write(bytes.fromhex('ccc3'));ctypes.CFUNCTYPE(None)(ctypes.addressof(ctypes.c_char.from_buffer(trap)))()
+ try:fd=os.open(sys.argv[1],os.O_RDONLY);os.close(fd)
+ except OSError:pass
+ ctypes.string_at(0)
+os.waitpid(pid,0)
+'''
+            if refusal=='early-exit':intermediate=intermediate.replace(' try:fd=os.open',' os._exit(9)\n try:fd=os.open')
+            if refusal=='group-stop':intermediate=intermediate.replace(' try:fd=os.open',' os.kill(os.getpid(),signal.SIGSTOP)\n try:fd=os.open')
+            parent='''import os,sys,ctypes,threading,queue,time,json
+ctypes.CDLL(None).prctl(0x59616d61,-1,0,0,0)
+requests=queue.Queue();acks=queue.Queue()
+def worker():
+ count=0
+ while True:
+  token=requests.get()
+  if token is None:return
+  count+=1;acks.put((token,count,time.monotonic_ns(),threading.get_native_id()))
+t=threading.Thread(target=worker);t.start()
+print(json.dumps(dict(kind='ready',pid=os.getpid(),ns=time.monotonic_ns())),flush=True)
+for line in sys.stdin:
+ if line.strip()=='load':
+  pid=os.fork()
+  if pid==0:os.execv(sys.executable,[sys.executable,'-u','-c',sys.argv[1],sys.argv[2]])
+  print(json.dumps(dict(kind='forked',pid=pid,ns=time.monotonic_ns())),flush=True)
+ elif line.strip()=='progress':
+  requests.put('counted');token,count,ns,tid=acks.get()
+  print(json.dumps(dict(kind='worker-ack',job_accepted=True,job_pid=pid,token=token,count=count,ns=ns,tid=tid,ack_ns=time.monotonic_ns())),flush=True)
+ elif line.strip()=='quit':break
+requests.put(None);t.join();os.waitpid(pid,0)
+'''
+            child=subprocess.Popen([sys.executable,'-u','-c',parent,intermediate,str(path)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            trace=None;records=[]
+            def receive():
+                self.assertTrue(select.select([child.stdout],[],[],5)[0],'parent/client progress deadline')
+                row=json.loads(child.stdout.readline());records.append(row);return row
+            def milestone(file):
+                deadline=time.monotonic()+5
+                while not file.exists():
+                    if trace.child.poll() is not None:
+                        self.fail(Path(str(trace.out)+'.stderr').read_text())
+                    if time.monotonic()>deadline:self.fail('fixture milestone deadline '+file.name)
+                    time.sleep(.001)
+            try:
+                self.assertEqual(receive()['kind'],'ready')
+                deadline=time.monotonic()+(2 if refusal=='missing-handshake' else 10)
+                cmd=[sys.executable,'-u','-c',intermediate,str(path)]
+                contract=dict(parent=identity(child.pid),path_hex=os.fsencode(path).hex(),deadline=deadline,
+                    exe_sha256=digest('/proc/%d/exe'%child.pid),cmdline_hex=b''.join(os.fsencode(a)+b'\0' for a in cmd).hex(),
+                    mount_namespace=os.readlink('/proc/%d/ns/mnt'%child.pid),hold_entry=True,
+                    mapped_files={str(Path(sys.executable).resolve()):digest('/proc/%d/exe'%child.pid)})
+                if refusal in ('exe_sha256','cmdline_hex','mount_namespace'):contract[refusal]='incorrect'
+                if refusal=='mapped_files':contract['mapped_files']={str(Path(sys.executable).resolve()):'0'*64}
+                trace=DirectTrace([child.pid],d/'trace',os.fsencode(path),contract=contract,deadline=deadline)
+                request_ns=time.monotonic_ns();child.stdin.write('load\n');child.stdin.flush()
+                accepted=receive();self.assertEqual(accepted['kind'],'forked')
+                if refusal in ('exe_sha256','cmdline_hex','mount_namespace','mapped_files','early-exit','group-stop'):
+                    if refusal in ('early-exit','group-stop'):
+                        milestone(trace.out/'selection-ready');consume_child_selection(trace,contract)
+                    trace.child.wait(timeout=5)
+                    with self.assertRaisesRegex(RuntimeError,'observer failed'):trace.finish()
+                    self.assertFalse(any(tasks_untraced(identity(child.pid))['tasks'].values()))
+                    if refusal=='group-stop':
+                        events=json.loads((trace.out/'events.json').read_text())
+                        selected=next(e['child'] for e in events if e['kind']=='selection')
+                        self.assertEqual(identity(selected['tid']),selected['identity'])
+                        os.kill(selected['tid'],signal.SIGCONT)
+                    child.stdin.write('quit\n');child.stdin.flush();self.assertEqual(child.wait(timeout=5),0)
+                    return
+                milestone(trace.out/'selection-ready')
+                if refusal=='missing-handshake':
+                    trace.child.wait(timeout=5)
+                    with self.assertRaisesRegex(RuntimeError,'observer failed'):trace.finish()
+                    self.assertFalse(any(tasks_untraced(identity(child.pid))['tasks'].values()))
+                    child.stdin.write('quit\n');child.stdin.flush();self.assertEqual(child.wait(timeout=5),0)
+                    return
+                selected=consume_child_selection(trace,contract)
+                milestone(trace.out/'entry-held')
+                self.assertEqual(tasks_untraced(identity(child.pid))['tasks'][str(child.pid)],0)
+                child.stdin.write('progress\n');child.stdin.flush();ack=receive()
+                self.assertEqual((ack['kind'],ack['count']),('worker-ack',1))
+                self.assertTrue(ack['job_accepted']);self.assertEqual(ack['job_pid'],accepted['pid'])
+                (trace.out/'entry-consumed').touch()
+                trace.child.wait(timeout=5);trace.finish()
+                events=json.loads((trace.out/'events.json').read_text());kinds=[e['kind'] for e in events]
+                entry=next(e for e in events if e['kind']=='selected-entry')
+                result=next(e for e in events if e['kind']=='selected-return')
+                self.assertLess(request_ns,accepted['ns']);self.assertLess(accepted['ns'],ack['ns'])
+                self.assertLess(entry['monotonic_ns'],ack['ns']);self.assertLess(ack['ack_ns'],result['monotonic_ns'])
+                self.assertEqual(result['errno'],0 if variant=='visible' else 2)
+                self.assertEqual(entry['tid'],selected['child']['tid'])
+                self.assertIn('sha256',result['context']['issuing_mapping'])
+                self.assertEqual(kinds.count('exec'),1)
+                signals=[e['signal'] for e in events if e['kind']=='signal']
+                self.assertIn(signal.SIGRTMIN+1,signals);self.assertIn(signal.SIGTRAP,signals)
+                self.assertLess(kinds.index('selection-ready'),kinds.index('selection-consumed'))
+                self.assertFalse(any(tasks_untraced(identity(child.pid))['tasks'].values()))
+                if variant=='symlink':self.assertTrue(any('symlink_hex' in r for r in result['context']['components']))
+                child.stdin.write('quit\n');child.stdin.flush();self.assertEqual(child.wait(timeout=5),0)
+                retain=os.environ.get('XSIM_CHILD_FIXTURE_EVIDENCE')
+                if retain:
+                    import shutil
+                    target=Path(retain)/variant;target.mkdir(parents=True,exist_ok=False)
+                    shutil.copytree(trace.out,target/'trace')
+                    (target/'progress.json').write_text(json.dumps(dict(request_ns=request_ns,records=records,contract=contract,selection=selected),indent=2)+'\n')
+            finally:
+                if trace and not trace.finished:
+                    try:trace.finish()
+                    except RuntimeError:pass
+                if trace and (trace.out/'events.json').exists():
+                    events=json.loads((trace.out/'events.json').read_text())
+                    for event in events:
+                        if event['kind']=='selection':
+                            selected=event['child']
+                            try:
+                                if identity(selected['tid'])==selected['identity']:os.kill(selected['tid'],signal.SIGCONT)
+                            except (ProcessLookupError,FileNotFoundError):pass
+                    retain=os.environ.get('XSIM_CHILD_FIXTURE_EVIDENCE')
+                    if retain and refusal:
+                        import shutil
+                        target=Path(retain)/('negative-'+refusal);target.mkdir(parents=True,exist_ok=False)
+                        shutil.copytree(trace.out,target/'trace')
+                        (target/'observer.stderr').write_bytes(Path(str(trace.out)+'.stderr').read_bytes())
+                if child.poll() is None:child.kill();child.wait()
+                for stream in (child.stdin,child.stdout,child.stderr):stream.close()
+
+    def test_live_mapping_namespace_and_missing_handshake_refusals(self):
+        for refusal in ('exe_sha256','cmdline_hex','mount_namespace','mapped_files','missing-handshake','early-exit','group-stop'):
+            with self.subTest(refusal=refusal):self.run_fixture('visible',refusal)
+
+    def test_contract_refusals_before_attach(self):
+        import time
+        from tools.observe_native_exec_path import ChildOnlyOpenStop
+        with tempfile.TemporaryDirectory() as directory:
+            target=identity(os.getpid());deadline=time.monotonic()+5
+            valid=dict(parent=target,path_hex=b'/selected'.hex(),deadline=deadline)
+            for index,(field,value,pattern) in enumerate((('parent',dict(target,birth='0'),'parent'),('path_hex','00','path'),('deadline',deadline+1,'deadline'))):
+                with self.assertRaisesRegex(ValueError,pattern):
+                    ChildOnlyOpenStop([target],Path(directory)/str(index),b'/selected',dict(valid,**{field:value}),deadline)
+            with self.assertRaisesRegex(ValueError,'exhausted'):
+                ChildOnlyOpenStop([target],Path(directory)/'expired',b'/selected',valid,time.monotonic()-1)

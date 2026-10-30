@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary child-only preparation refused by owned mapping identity
+
+On2026-10-30 after metrics9b6d0a1, root accepts [R33 partial preparation review](../.cache/evidence/native-child-only-open-20261030-r33/coordinator-review.json): host143/all28 and authored parent/client/worker progress pass, but native three tests/six failing subcases stop at backing-identity mismatch before selection. Numeric mismatch/held-fd tuples are absent and several negative controls are masked; owner trace retention and consumer mapping revalidation remain gaps. No Btrfs, namespace or parent-delay cause is assigned. Production selected-open still refuses before startup because load-request-to-pre-open-child identity is missing; no Apple attempt or measured Blocker/count change follows. Independent scoped restoration passes; R31 ENOENT remains farther.
+
+Root retains source5 preimages, adds diagnostic values at the unchanged refusal and preserves authored trace directories prospectively. These are not historical identity proof. The [R34 narrow grant](../.cache/evidence/coordinator-aux-child-backing-contract-20261030-r34/brief.md) finishes held-descriptor/native transfer qualification and the real production rendezvous, with a conditional original only after those material gates pass under unchanged bounds; no extra user approval or generic ptrace redesign. Kernel R37 and HID R30 continue independently. Metrics9b6d0a1 integrate only c779ce2/d373709/44ffe15 at75/63/12,19rows,GUI0/4; kernel80040c5 and this preparation await the next fixed blocker batch.
+
+
 ## Kernel ownership observer prepared; returned-child authentication next
 
 On2026-10-30 after auxiliary44ffe15, root accepts [R36 component checkpoint](../.cache/evidence/filesystem-identity-call-continuation-20261030-r36/coordinator-review.json): typed Message move/constructor lifetime and active/interrupted owner controls pass ordered native checks plus fresh59/all14. One original ends with null selection after139.759013s versus130s ceiling; no selected pre-send/ingress/handoff/owned result/reply/retirement is recorded. Fresh179/birth7761214/parent83/NSpid179,49 differs from historical205 hints; later205 absence is not the current child's outcome, and missing per-phase times prevent assigning the overrun to a process or read. R35 raw ingress remains farther, transaction_join=false and Blocker unchanged.

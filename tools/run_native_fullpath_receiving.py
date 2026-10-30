@@ -218,6 +218,31 @@ def guarded_run(run):
     return guarded
 
 
+def consume_child_selection(trace,contract):
+    """Consume only a flushed, exact production observer selection record."""
+    if not (trace.out/'selection-ready').exists():raise RuntimeError('selection not ready')
+    events=json.loads((trace.out/'events.json').read_text())
+    selection=next(e for e in reversed(events) if e['kind']=='selection')
+    if selection['parent']!=contract['parent'] or selection['path_hex']!=contract['path_hex']:
+        raise RuntimeError('selection parent/path mismatch')
+    if selection['deadline']!=contract['deadline'] or time.monotonic()>=selection['deadline']:
+        raise RuntimeError('selection inherited deadline exhausted or changed')
+    from tools.observe_native_exec_path import child_identity
+    if child_identity(selection['child']['tid'])!=selection['child']:
+        raise RuntimeError('selection child lifetime/namespace/mapping changed')
+    status=Path('/proc',str(selection['child']['tid']),'status').read_text()
+    if not any(l.startswith('TracerPid:') and int(l.split()[1])==trace.child.pid for l in status.splitlines()):
+        raise RuntimeError('selection observer ownership changed')
+    if not any(l.startswith('State:') and l.split()[1]=='t' for l in status.splitlines()):
+        raise RuntimeError('selection child is not held')
+    (trace.out/'selection-consumed').touch()
+    return selection
+
+
+def require_original_child_interface():
+    raise RuntimeError('missing production pre-open handoff: no authenticated load-request to fork/exec/fork child contract; original selected-open startup refused')
+
+
 def selected_open_run(run,trace):
     def bounded(name,argv,timeout=120,check=True):
         result=run(name,argv,timeout,check)
@@ -288,7 +313,7 @@ def selected_open_mode(exec_path):
 
 
 def inner(out, exec_path=False):
-    selected_open_mode(exec_path)
+    if selected_open_mode(exec_path):require_original_child_interface()
     from tools import run_native_lsd_resource_identifier as r
     from tools import run_native_lsd_volume_attributes as v
     out=Path(out)
@@ -439,7 +464,7 @@ def command(out, name, argv, timeout=120):
 def preflight(out, owner=OWNER, recover_from=None, exec_path=False):
     if owner != OWNER:
         raise ValueError('foreign owner refused')
-    selected_open_mode(exec_path)
+    if selected_open_mode(exec_path) and recover_from is None:require_original_child_interface()
     verify_provider()
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
