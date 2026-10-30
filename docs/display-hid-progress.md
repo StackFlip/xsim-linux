@@ -1,7 +1,82 @@
 ## Status
-Blocker: Original backboardd paints genuine runtime progress frames in Qt during SpringBoard startup, but a completed Home Screen and interactive application lifecycle remain unmeasured.
-Evidence: .cache/evidence/coordinator-hid-original-springboard-output-20261030-r46/report.md
-Next: Measure SpringBoard progress beyond the genuine compositor progress screen without treating a frame or a pending event-loop receive as completed startup.
+Blocker: Original SpringBoard stays on compositor progress output and reports LaunchServices service lookup and application-enumeration failures, while its separately sampled main receive has no observed return or established backend cause.
+Evidence: .cache/evidence/coordinator-hid-progress-to-springboard-ui-20261030-r47/report.md
+Next: Join the original application-enumeration failure to its owned service prerequisite without treating the separate main-thread receive as its cause.
+
+## R47 — whole startup remains at genuine progress output with original failure context
+
+Evidence: `.cache/evidence/coordinator-hid-progress-to-springboard-ui-20261030-r47/report.md`
+and `original-ui-result.json`. Exactly one original SpringBoard134341/
+birth11406409/inner12901 and backboardd134355/birth11406505/inner12903 run on the
+unchanged owned composition. New completion mode keeps the SAME originals up to
+1200 seconds after registration, reserve1/outer1370/viewer1560; older modes keep
+their bounds. Checkpoints+240.328778/+660.764402 both continue the same lifetimes.
+All844 complete passive samples have every selected task untraced. No original
+debugger, input, natural terminal or replacement lifetime is observed.
+
+First genuine compositor presentation1 is at+725.260256 (observation, no latency
+or interference claim), original backboardd audit12903/generation19150 through
+SFB133348/birth11400252/inner12868 and actual Qt socket peer. Forty-four live
+source/payload/Qt-paint/PNG joins are retained as exclusive sequence/hash files
+with readonly proofs. Sequence1 is genuinely preserved in this run. First distinct
+pixels are sequence2; no identified SpringBoard/Home Screen transition is
+observed. The final saved sequence537 is separately frozen/joined after cleanup,
+not relabeled first or claimed within the passive bound. All45 retained images
+show the same black progress screen: differences from the inspected first image
+are confined to progress-fill rectangle(226,1230)-(374,1242), with alpha255.
+537 total Qt receipts do not mean537 saved PNGs. Prior R46 final sequence52 PNG
+remains unchanged. No diagnostic/grey frame is emitted.
+
+The fresh, descriptor/image-authenticated original SpringBoard log reports its
+first application-catalog lookup failure at12:40:41.983291UTC: service
+com.apple.lsd.mapdb lookup error3/NSCocoaErrorDomain4099. Client initialization
+and _LSApplicationRecordEnumerator subsequently fail;47 attempts report zero
+apps through the bound. These are original client log results, not a traced
+backend lookup return or proof of the sole Home Screen cause. Earlier backup/
+darkboot warnings are retained without assigning causality. No held bootstrap/
+diagnosticd analysis is pursued and no provider repair is proposed.
+
+After progress,206 stable main-thread samples authenticate recvmsg47/fd1023 and
+the exact pinned receive-hook -> explicit mach_msg_overwrite cached-request
+layout in installed kernel SHA98906c79. Actual request38, PID/TID12901,
+options117457422, send0, receive16384, receive_name4875, timeout0, priority22275
+and matching message/receive buffer are retained. Exact syscall bytes, callsites,
+prologues and SP-derived saved slots qualify this one layout; no assumed RBP or
+generic unwind. These samples do not prove entry, one uninterrupted wait, return,
+errno, or a linkage to the separately logged mapdb failure. No backend cause is
+established from the pending receive.
+
+Final complete sample is+1198.109653. The next passive probe844 exhausts the real
+absolute deadline and preserves refusal; controller exits1/1277.847728s after
+normal cleanup. This observer expiry is not an Apple startup failure, and no
+successful ui-startup-result is fabricated. `original-ui-result.json` explicitly
+aggregates preserved samples/proofs/streams and the exit1 receipt. No blind replay.
+Fresh strict107/all18 (zero skips/errors/failures) and five real production
+controls pass before original. Actual fixtures cover late pixels/immutable
+retention/source/paint negatives, both deadlines, real pending receive layout,
+wrong layout/site, ordinary RT/trap/fault/actual parent wait and existing
+client-loss/emergency-up/detach/reap. The through-R45 native readiness/client-loss
+correction is preserved. Preparation failures remain as receipts; only authored
+fixtures suppress core publication before their actual SIGSEGV and qualify the
+zero access-redacted proc exit field against genuine parent wait evidence.
+
+Independent accepted restore0/5.159002s verifies snapshot6477baad/provider10,
+config17 equality to R46 and entry, retained6816/6831 births, power3357922,
+runtime mounts/alias/sockets and all four owned jobs back at entry absence.
+Pinned fresh child launcher stop0/kill0 prevents KeepAlive replay; original job
+bytes are unchanged. Unload exits0 while reporting an unload diagnostic; actual
+post-query job absence is retained separately. Qt/Xvfb/register-parent are really
+waited. Known child parent/SFB are absent; original SB/BB are same-birth namespace
+Z under retained6831. No live original/tracer/viewer/input remains, all86 GDB
+zombies are preserved with no additions, and no namespace retirement or original
+debugger detach/reap is falsely claimed. No retained restart or provider/Apple/
+server/native change, other-owner live access, review/delegation, Git/index/
+staging/commit/push, shared PORTING/metrics or Claude. All18 code hashes match
+qualification after the run. GUI remains0/4 with each full requirement assessed
+separately; earlier input returns and this output are different lifetimes.
+Owned working changes remain unstaged. Blocker acceptance scope is unchanged:
+progress output persists without observed SpringBoard UI, now with concrete
+original client failure and qualified pending-request context.
 
 ## R46 — genuine runtime progress output during original SpringBoard startup
 

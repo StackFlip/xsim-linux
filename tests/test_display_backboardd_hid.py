@@ -1920,12 +1920,100 @@ UI_NATIVE_FIXTURE=r"""
 #include <unistd.h>
 #include <signal.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <stdio.h>
 static volatile int rt,tr;
 void handler(int s){if(s==SIGTRAP)tr++;else rt++;}
-int main(int argc,char **argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);if(argc>1)prctl(PR_SET_DUMPABLE,0,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
- dprintf(2,"UI_NATIVE_READY %d\n",getpid());char byte;for(;;){int n=read(0,&byte,1);if(n<=0)return 0;dprintf(2,"UI_NATIVE_SIGNALS %d %d\n",rt,tr);}}
+int main(int argc,char **argv){struct rlimit limit={0,0};setrlimit(RLIMIT_CORE,&limit);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);if(argc>1)prctl(PR_SET_DUMPABLE,0,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+ dprintf(2,"UI_NATIVE_READY %d\n",getpid());char byte;for(;;){int n=read(0,&byte,1);if(n<=0)return 0;if(byte=='f'){prctl(PR_SET_DUMPABLE,0,0,0,0);raise(SIGSEGV);}dprintf(2,"UI_NATIVE_SIGNALS %d %d\n",rt,tr);}}
 """
+
+UI_RECEIVE_NATIVE=r"""
+#define _GNU_SOURCE
+#include <sys/socket.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <string.h>
+static int rt,tr,peer;
+static void *complete(void *unused){char c;read(0,&c,1);write(peer,"x",1);return 0;}
+static void handle(int n){if(n==SIGTRAP)tr++;else rt++;}
+extern long ui_parent(int,struct msghdr*,void*);
+int main(){
+ struct rlimit limit={0,0};setrlimit(RLIMIT_CORE,&limit);
+ prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);setbuf(stdout,0);
+ signal(SIGRTMIN+1,handle);signal(SIGTRAP,handle);
+ int pair[2];socketpair(AF_UNIX,SOCK_DGRAM,0,pair);peer=pair[1];pthread_t worker;pthread_create(&worker,0,complete,0);
+ char bytes[48]={0};struct iovec v={bytes,sizeof(bytes)};struct msghdr msg={.msg_iov=&v,.msg_iovlen=1};
+ struct {uint32_t number,pid,tid,arch;uint64_t message;uint32_t option,send_size,receive_size,port,timeout,priority;uint64_t receive_message;} req={38,getpid(),getpid(),2,0,2,0,4096,1234,0,0,0};
+ printf("READY %d\n",getpid());
+ long n=ui_parent(pair[0],&msg,&req);
+ printf("RETURN %ld SIGNALS %d %d\n",n,rt,tr);
+ prctl(PR_SET_DUMPABLE,0,0,0,0);raise(SIGSEGV);return 0;
+}
+__asm__(".text\n.global ui_parent\nui_parent:\n"
+ "push %rbp; mov %rsp,%rbp; sub $0x180,%rsp; mov %edi,-0x28(%rbp); mov %rsi,-0x30(%rbp);"
+ "mov %rdx,%rsi; lea -0x78(%rbp),%rdi; mov $7,%rcx; rep movsq;"
+ "mov -0x30(%rbp),%rsi; lea -0x140(%rbp),%rdi; mov $7,%rcx; rep movsq;"
+ "mov -0x28(%rbp),%edi; lea -0x140(%rbp),%rsi;"
+ ".org ui_parent+0x2df,0x90; call ui_hook; leave; ret;"
+ ".global ui_hook\nui_hook:\n"
+ "push %rbp; mov %rsp,%rbp; sub $0x150,%rsp; mov %edi,-12(%rbp); mov %rsi,-24(%rbp); movq $0,-32(%rbp);"
+ "movslq -12(%rbp),%rdi; mov -24(%rbp),%rsi; xor %eax,%eax; mov %eax,%r9d; mov %r9,%rdx; mov %r9,%rcx; mov %r9,%r8; movl $47,(%rsp);"
+ "call ui_stub; leave; ret;"
+ ".global ui_stub\nui_stub:\nmov 8(%rsp),%eax; mov %rcx,%r10; syscall; ret;");
+"""
+
+class UICompletion(unittest.TestCase):
+    def test_actual_native_pinned_receive_request_and_wrong_layout_site(self):
+        import tempfile,subprocess,time,os,json,signal,hashlib,shutil
+        import observe_display_backboardd_hid as h
+        from observer_mapped_image import checked_image_site
+        root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+        with tempfile.TemporaryDirectory(dir=root,prefix='ui-receive-') as d:
+            area=Path(d);src=area/'fixture.c';exe=area/'fixture';src.write_text(UI_RECEIVE_NATIVE)
+            subprocess.run(['cc','-g','-O0','-no-pie','-o',str(exe),str(src)],check=True,capture_output=True);exe.chmod(0o555)
+            symbols={line.split()[2]:int(line.split()[0],16) for line in subprocess.check_output(['nm','-n',str(exe)],text=True).splitlines() if len(line.split())==3}
+            image=dict(path=str(exe),size=exe.stat().st_size,sha256=hashlib.sha256(exe.read_bytes()).hexdigest());h.validate_synthetic_image(image)
+            log=area/'native.log'
+            with log.open('wb',buffering=0) as output:child=subprocess.Popen([str(exe)],stdin=subprocess.PIPE,stdout=output,stderr=output)
+            try:
+                until=time.monotonic()+3
+                while b'READY ' not in log.read_bytes() and time.monotonic()<until:time.sleep(.005)
+                life=h.process_lifetime(child.pid);rootproc=Path('/proc',str(child.pid))
+                until=time.monotonic()+2
+                while time.monotonic()<until:
+                    raw=(rootproc/'syscall').read_text().split()
+                    if len(raw)==9 and raw[0]=='47':break
+                    time.sleep(.005)
+                regs=dict(zip(('orig_rax','rdi','rsi','rdx','r10','r8','r9','rsp','rip'),[int(w,0) for w in raw]));maps=(rootproc/'maps').read_text()
+                with (rootproc/'mem').open('rb',buffering=0) as mem:
+                    def read(a,n):mem.seek(a);return mem.read(n)
+                    prove=lambda address:checked_image_site(child.pid,maps,str(exe),address,image['sha256'],read)
+                    args=(regs,read,maps,prove,symbols['ui_hook'],symbols['ui_stub'],symbols['ui_parent'])
+                    result=h.ui_receive_context(*args,fixture=True);self.assertEqual(result['request']['receive_name'],1234);self.assertEqual(result['request']['options'],2);self.assertTrue(result['fixture'])
+                    with self.assertRaisesRegex(ValueError,'syscall site'):h.ui_receive_context(dict(regs,rip=regs['rip']+1),*args[1:],fixture=True)
+                    with self.assertRaises(ValueError):h.ui_receive_context(*args[:4],symbols['ui_hook']+1,*args[5:],fixture=True)
+                    def wrong(a,n):return bytes(n) if a==symbols['ui_parent'] else read(a,n)
+                    with self.assertRaisesRegex(ValueError,'parent layout'):h.ui_receive_context(regs,wrong,*args[2:],fixture=True)
+                os.kill(child.pid,signal.SIGRTMIN+1);os.kill(child.pid,signal.SIGTRAP)
+                time.sleep(.05);self.assertIn('TracerPid:\t0',(rootproc/'status').read_text())
+                child.stdin.write(b'x');child.stdin.flush();child.wait(timeout=2)
+                self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertIn(b'RETURN 1 SIGNALS 1 1',log.read_bytes())
+                (area/'request-result.json').write_text(json.dumps(dict(context=result,lifetime=life,parent_wait_exit=child.returncode)))
+            finally:
+                if child.poll() is None:child.kill()
+                child.wait();child.stdin.close();target=os.environ.get('HID_QUALIFICATION_EVIDENCE')
+                if target:shutil.copytree(area,Path(target)/area.name)
+
+    def test_completion_bound_keeps_old_modes(self):
+        self.assertEqual(m.startup_window(10,True)['deadline'],670)
+        self.assertEqual(m.startup_window(10,True,True),dict(deadline=1210,old_checkpoint=250,progress_checkpoint=670,startup_seconds=1200,outer_seconds=1370,viewer_seconds=1560,reserve=1.))
+
 
 class OriginalUIOutput(unittest.TestCase):
     def test_actual_native_passive_job_operation_deadline_retirement_fault_and_refusal(self):
@@ -1980,11 +2068,22 @@ class OriginalUIOutput(unittest.TestCase):
                     with patch.object(m,'E',area),patch.object(m.owner,'E',area),patch.object(m,'D',[]):
                         result=observer.finish(timing)
                     self.assertFalse(result['ended_on_evidence']);self.assertFalse(result['input_generated']);self.assertTrue((area/'old-240-checkpoint.json').exists());self.assertLessEqual(result['finished'],timing['deadline'])
+                    # Same real native lifetime, incremental bounded log cursors,
+                    # and both old checkpoints under the new completion deadline.
+                    observer.completion=True;observer.png=area/'unused.png';observer.log_buffers={};observer.retained_sequences=set()
+                    observer.log_hashes={name:hashlib.sha256(Path(logrow['path']).read_bytes()[:logrow['offset']]) for name,logrow in request['logs'].items()}
+                    timing=dict(deadline=time.monotonic()+2.,old_checkpoint=time.monotonic()+.1,progress_checkpoint=time.monotonic()+.2)
+                    with patch.object(m,'E',area),patch.object(m.owner,'E',area),patch.object(m,'D',[]):
+                        continued=observer.finish(timing)
+                    self.assertTrue((area/'old-660-checkpoint.json').exists());self.assertFalse(continued['ended_on_evidence']);self.assertEqual(continued['originals']['SpringBoard'],life)
+                    self.assertLessEqual(continued['finished'],timing['deadline'])
+
                     bad=dict(request);bad['known']={'SpringBoard':dict(life,birth='0')}
                     with self.assertRaises(ValueError):h.ui_probe(bad)
-                    os.kill(child.pid,signal.SIGSEGV);until=time.monotonic()+2
+                    child.stdin.write(b'f');child.stdin.flush();until=time.monotonic()+2
                     while Path('/proc',str(child.pid),'stat').read_text().rsplit(')',1)[1].split()[0]!='Z' and time.monotonic()<until:time.sleep(.005)
-                    terminal=h.ui_probe(request)['terminal']['SpringBoard'];self.assertEqual(terminal['signal'],signal.SIGSEGV)
+                    waitinfo=os.waitid(os.P_PID,child.pid,os.WEXITED|os.WNOWAIT|os.WNOHANG);self.assertIsNotNone(waitinfo);self.assertEqual(waitinfo.si_status,signal.SIGSEGV)
+                    terminal=h.ui_probe(request)['terminal']['SpringBoard'];self.assertIsNone(terminal['signal']);self.assertIsNone(terminal['exit_status']);self.assertIn('access-redacted',terminal['wait_status_scope'])
                     child.wait(timeout=2);self.assertEqual(child.returncode,-signal.SIGSEGV)
                     (area/'native-ui-result.json').write_text(json.dumps(dict(authenticated=actual,operation=operation,retired=retired,deadline=result,terminal=terminal,parent_wait_exit=child.returncode)))
                 finally:
@@ -2000,7 +2099,7 @@ class OriginalUIOutput(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=root,prefix='ui-frame-') as d:
             area=Path(d);sock=m.B/(area.name+'-f');report=area/'frame.json';xerr=(area/'xvfb.stderr').open('w');xv=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','800x1000x24','-nolisten','tcp'],stdout=subprocess.PIPE,stderr=xerr,text=True);display=':'+xv.stdout.readline().strip();verr=(area/'viewer.stderr').open('w')
             subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],check=True,capture_output=True)
-            viewer=subprocess.Popen([str(m.HAND/'xsim-display'),'--socket',str(sock),'--report',str(report),'--timeout','15'],stdout=verr,stderr=verr,env=dict(os.environ,DISPLAY=display,QT_QPA_PLATFORM='xcb'))
+            viewer=subprocess.Popen([str(m.HAND/'xsim-display'),'--socket',str(sock),'--report',str(report),'--timeout','15','--save-frame',str(area/'current.png')],stdout=verr,stderr=verr,env=dict(os.environ,DISPLAY=display,QT_QPA_PLATFORM='xcb'))
             try:
                 until=time.monotonic()+3
                 while not sock.exists() and time.monotonic()<until:time.sleep(.005)
@@ -2012,7 +2111,7 @@ class OriginalUIOutput(unittest.TestCase):
                     self.assertFalse(preflight.known);self.assertEqual(preflight.request['host_pins']['sfb']['sha256'],m.sha(m.B/'display-hid-touch-property-host-handoff-20261024-sol-r1/sfb-listener'))
                 pixels=bytes((1,2,3,255))*256
                 with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as peer:
-                    peer.connect(str(sock));peer.sendall(struct.pack('<IIIIQIIIIQ',0x46535358,1,48,0,1,16,16,64,0x42475241,len(pixels))+pixels)
+                    peer.connect(str(sock));time.sleep(.15);peer.sendall(struct.pack('<IIIIQIIIIQ',0x46535358,1,48,0,1,16,16,64,0x42475241,len(pixels))+pixels)
                     until=time.monotonic()+3
                     while (not report.exists() or 'painter_end=1 stale=0 diagnostic=0' not in (area/'viewer.stderr').read_text()) and time.monotonic()<until:time.sleep(.005)
                     r=json.loads(report.read_text());self.assertEqual(r['payload_sha256'],hashlib.sha256(pixels).hexdigest());qt=(area/'viewer.stderr').read_text()
@@ -2023,7 +2122,28 @@ class OriginalUIOutput(unittest.TestCase):
                     with self.assertRaises(ValueError):h.ui_frame_origin(trace,qt,dict(r,diagnostic=True),{'SpringBoard':source},host)
                     self.assertIsNone(h.ui_frame_origin(trace.replace(r['payload_sha256'],'0'*64),qt,r,{'SpringBoard':source},host))
                     self.assertIsNone(h.ui_frame_origin(trace,'',r,{'SpringBoard':source},host))
-                    (area/'native-frame-result.json').write_text(json.dumps(joined))
+                    first_png=(area/'current.png').read_bytes();first=m.retain_ui_frame(joined,first_png,area/'retained')
+                    self.assertEqual(Path(first['png']['path']).read_bytes(),first_png)
+                    self.assertFalse(Path(first['png']['path']).stat().st_mode&0o222)
+                    with self.assertRaises(FileExistsError):m.retain_ui_frame(joined,first_png,area/'retained')
+                    with self.assertRaises(ValueError):m.retain_ui_frame(dict(joined,qt_report=dict(r,rgba_sha256='0'*64)),first_png,area/'refused')
+                    time.sleep(.15);changed=bytes((8,9,10,255))*256
+                    peer.sendall(struct.pack('<IIIIQIIIIQ',0x46535358,1,48,0,2,16,16,64,0x42475241,len(changed))+changed)
+                    until=time.monotonic()+3
+                    while time.monotonic()<until:
+                        try:second_report=json.loads(report.read_text())
+                        except json.JSONDecodeError:continue
+                        if str(second_report.get('sequence'))=='2' and 'Qt paint observation: sequence=2' in (area/'viewer.stderr').read_text():break
+                        time.sleep(.005)
+                    second_trace=trace.replace('transport_sequence=1','transport_sequence=2').replace(r['payload_sha256'],second_report['payload_sha256'])
+                    second=h.ui_frame_origin(second_trace,(area/'viewer.stderr').read_text(),second_report,{'SpringBoard':source},host)
+                    self.assertIsNotNone(second);self.assertNotEqual(second_report['rgba_sha256'],r['rgba_sha256'])
+                    second=m.retain_ui_frame(second,(area/'current.png').read_bytes(),area/'retained')
+                    self.assertEqual(Path(first['png']['path']).read_bytes(),first_png);self.assertNotEqual(first['png']['path'],second['png']['path'])
+                    self.assertIsNone(h.ui_frame_origin(second_trace,(area/'viewer.stderr').read_text().replace('stale=0','stale=1'),second_report,{'SpringBoard':source},host))
+                    self.assertIsNone(h.ui_frame_origin(second_trace,(area/'viewer.stderr').read_text().replace('painter_end=1','painter_end=0'),second_report,{'SpringBoard':source},host))
+                    (area/'native-frame-result.json').write_text(json.dumps(dict(first=first,transition=second,scope='actual Qt native transport fixture only; pixel change never labels Home Screen')))
+
             finally:
                 for proc in (viewer,xv):
                     if proc.poll() is None:proc.terminate()

@@ -377,33 +377,65 @@ def prepare_passive_input(candidate,context,deadline):
     save('passive-input-request',request);return E/'passive-input-request.json'
 
 
-def startup_window(completed,whole=False):
+def startup_window(completed,whole=False,ui_completion=False):
+    if ui_completion:
+        return dict(deadline=completed+1200,old_checkpoint=completed+240,progress_checkpoint=completed+660,startup_seconds=1200,outer_seconds=1370,viewer_seconds=1560,reserve=1.)
     return dict(deadline=completed+(660 if whole else 240),old_checkpoint=completed+240,
                 startup_seconds=660 if whole else 240,outer_seconds=830 if whole else 410,
                 viewer_seconds=1020 if whole else 600,reserve=1.)
 
 
+def retain_ui_frame(origin,png_bytes,directory):
+    """Freeze this exact joined PNG and proof; never rename a later frame first."""
+    import io,hashlib
+    from PIL import Image
+    report=origin['qt_report']
+    if report.get('diagnostic'):raise ValueError('immutable UI frame is diagnostic')
+    with Image.open(io.BytesIO(png_bytes)) as image:
+        if hashlib.sha256(image.convert('RGBA').tobytes()).hexdigest()!=report['rgba_sha256']:raise ValueError('immutable UI frame pixels differ')
+        width,height=image.size
+    digest=hashlib.sha256(png_bytes).hexdigest();directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
+    stem='sequence-'+str(int(report['sequence']))+'-'+digest
+    png=directory/(stem+'.png');proof=directory/(stem+'.json')
+    row=dict(origin,png=dict(path=str(png),sha256=digest,rgba_sha256=report['rgba_sha256'],width=width,height=height),immutable_proof=str(proof))
+    with png.open('xb') as out:out.write(png_bytes)
+    png.chmod(0o444)
+    with proof.open('x') as out:json.dump(row,out,indent=2);out.write('\n')
+    proof.chmod(0o444)
+    return row
+
+
 class OriginalUIStartup:
     """One existing UI job composition, passive originals and real frame route."""
-    def __init__(self,baseline,viewer,frame):
+    def __init__(self,baseline,viewer,frame,*,completion=False,png=None):
         from observe_display_backboardd_hid import process_lifetime
         self.viewer=process_lifetime(viewer.pid);self.frame=frame;self.known={};self.last=None;self.frames=[];self.retired=False;self.first_failure=None;self.index=0
+        self.completion=completion;self.png=png;self.log_buffers={};self.log_hashes={};self.retained_sequences=set()
         logs={}
         for path in [*sorted((A/'oslog').glob('*.log')),A/'surface.log',A/'sfb.log',A/'hid.log']:
-            raw=path.read_bytes();st=path.stat();logs[path.name]=dict(path=str(path),device=st.st_dev,inode=st.st_ino,offset=len(raw),prefix_sha256=__import__('hashlib').sha256(raw).hexdigest())
+            raw=path.read_bytes();st=path.stat();self.log_hashes[path.name]=__import__('hashlib').sha256(raw);logs[path.name]=dict(path=str(path),device=st.st_dev,inode=st.st_ino,offset=len(raw),prefix_sha256=__import__('hashlib').sha256(raw).hexdigest())
         sfb=B/'display-hid-touch-property-host-handoff-20261024-sol-r1/sfb-listener'
         self.request=dict(baseline=baseline,logs=logs,known={},parent_configuration=g(C/'launchd_bootstrap.plist'),host_pins=dict(sfb=dict(path=str(sfb),sha256=sha(sfb))))
         save('ui-launch-preflight',dict(logs=logs,viewer=self.viewer,viewer_sha256=sha(HAND/'xsim-display'),jobs={name:dict(sha256=sha(C/'jobs'/('com.apple.'+name+'.plist')),plist=plistlib.loads((C/'jobs'/('com.apple.'+name+'.plist')).read_bytes())) for name in ('SpringBoard','backboardd')},staged_paths=[],input_requested=False))
 
     def poll(self,deadline):
         from observe_display_backboardd_hid import ui_frame_origin,process_lifetime
-        self.request['known']=self.known;save('ui-probe-request',self.request)
+        self.request['known']=self.known
+        if getattr(self,'completion',False):self.request['receive_context']=bool(self.frames)
+        save('ui-probe-request',self.request)
         name='ui-passive-'+str(self.index);self.index+=1
         module='/workspace/tools' if D else str(ROOT/'tools');path='/workspace/'+str((E/'ui-probe-request.json').relative_to(ROOT)) if D else str(E/'ui-probe-request.json')
         result=json.loads(deadline_record(name,D+['python3',module+'/observe_display_backboardd_hid.py','--ui-probe',path],deadline));self.last=result
         for label,row in result['originals'].items():self.known[label]=row['lifetime']
         with (E/'ui-passive-samples.jsonl').open('a') as stream:stream.write(json.dumps(dict(monotonic=result['monotonic'],originals={k:dict(lifetime=v['lifetime'],image=v['image'],tasks=v['tasks'],operation=v.get('operation')) for k,v in result['originals'].items()},terminal=result['terminal']))+'\n')
-        for label,row in result['logs'].items():(E/('ui-'+label+'.raw')).write_bytes(bytes.fromhex(row['raw_hex']))
+        for label,row in result['logs'].items():
+            raw=bytes.fromhex(row['raw_hex'])
+            if getattr(self,'completion',False):
+                with (E/('ui-'+label+'.raw')).open('ab') as stream:stream.write(raw)
+                self.log_buffers[label]=self.log_buffers.get(label,b'')+raw
+                self.log_hashes[label].update(raw);cursor=self.request['logs'][label];cursor.update(offset=cursor['offset']+len(raw),prefix_sha256=self.log_hashes[label].hexdigest())
+                row['raw_hex']=self.log_buffers[label].hex()
+            else:(E/('ui-'+label+'.raw')).write_bytes(raw)
         sb=result['originals'].get('SpringBoard')
         if sb and sb['image'] and self.first_failure is None:
             text=bytes.fromhex(result['logs'].get('com.apple.SpringBoard.stderr.log',{}).get('raw_hex','')).decode(errors='replace')
@@ -425,7 +457,7 @@ class OriginalUIStartup:
             if origin:
                 from PIL import Image
                 import hashlib,io
-                png=B/'coordinator-hid-r46-original-output-20261030/first-frame.png'
+                png=self.png if getattr(self,'completion',False) else B/'coordinator-hid-r46-original-output-20261030/first-frame.png'
                 try:
                     png_bytes=png.read_bytes()
                     with Image.open(io.BytesIO(png_bytes)) as pixels:
@@ -436,6 +468,14 @@ class OriginalUIStartup:
                 if process_lifetime(self.viewer['pid'])!=self.viewer:raise RuntimeError('UI Qt viewer birth changed')
                 endpoint=dict(connected=host['connected'],network_namespace=host['network_namespace'],input_socket=str(self.frame))
                 origin['qt_peer']=authenticate_qt_peer(endpoint,dict(viewer=self.viewer),deadline-1,'ui-frame-peer-'+str(self.index),wait=True)
+                if getattr(self,'completion',False):
+                    sequence=str(origin['qt_report']['sequence'])
+                    if sequence not in self.retained_sequences:
+                        origin=retain_ui_frame(origin,png_bytes,self.png.parent/'retained');self.retained_sequences.add(sequence);self.frames.append(origin)
+                        save('ui-frame-evolution',[dict(sequence=f['qt_report']['sequence'],rgba_sha256=f['qt_report']['rgba_sha256'],source=f['source']['label'],png=f['png'],proof=f['immutable_proof']) for f in self.frames])
+                    else:origin=next(f for f in self.frames if str(f['qt_report']['sequence'])==sequence)
+                    save('ui-source-authenticated-frame',origin)
+                    return False
                 self.frames.append(origin);save('ui-source-authenticated-frame',origin)
                 return origin['source']['label']=='SpringBoard' and origin['genuine_apple_output']
         return False
@@ -454,6 +494,7 @@ class OriginalUIStartup:
         while time.monotonic()<end-1:
             done=self.poll(end)
             if time.monotonic()>=timing['old_checkpoint'] and not (E/'old-240-checkpoint.json').exists():save('old-240-checkpoint',dict(planned=timing['old_checkpoint'],observed=time.monotonic(),continued_same_originals=True,originals=self.known,deadline=end))
+            if getattr(self,'completion',False) and time.monotonic()>=timing['progress_checkpoint'] and not (E/'old-660-checkpoint.json').exists():save('old-660-checkpoint',dict(planned=timing['progress_checkpoint'],observed=time.monotonic(),continued_same_originals=True,originals=self.known,deadline=end))
             if done:break
             time.sleep(min(.5,max(0,end-1-time.monotonic())))
         result=dict(originals=self.known,last=self.last,frames=self.frames,first_original_diagnostic=self.first_failure,deadline=end,finished=time.monotonic(),ended_on_evidence=done,acceptance=[False]*4,input_generated=False,scope='actual UI lifetime/frame or concrete original boundary; missing frame alone has no backend diagnosis')
@@ -461,7 +502,8 @@ class OriginalUIStartup:
 
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--ui-startup',action='store_true');parser.add_argument('--dispatch-completion',action='store_true');parser.add_argument('--whole-startup',action='store_true');parser.add_argument('--startup-verifier',action='store_true');parser.add_argument('--startup-operation',action='store_true');parser.add_argument('--passive-input',action='store_true');parser.add_argument('--genuine-input',action='store_true');parser.add_argument('--selected-hardware',action='store_true');parser.add_argument('--startup-census',action='store_true');parser.add_argument('--post-marker',action='store_true');parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--ui-completion',action='store_true');parser.add_argument('--ui-startup',action='store_true');parser.add_argument('--dispatch-completion',action='store_true');parser.add_argument('--whole-startup',action='store_true');parser.add_argument('--startup-verifier',action='store_true');parser.add_argument('--startup-operation',action='store_true');parser.add_argument('--passive-input',action='store_true');parser.add_argument('--genuine-input',action='store_true');parser.add_argument('--selected-hardware',action='store_true');parser.add_argument('--startup-census',action='store_true');parser.add_argument('--post-marker',action='store_true');parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    if options.ui_completion:options.ui_startup=True
     if options.ui_startup:
         if options.dispatch_completion or options.startup_operation or options.startup_verifier:parser.error('ui-startup conflicts with completed input and intermediate tracing modes')
         options.whole_startup=True
@@ -518,8 +560,9 @@ def main():
     if options.whole_startup:E=ROOT/'.cache/evidence/coordinator-hid-startup-to-input-20261030-r44'/('attempt'+str(options.attempt))
     if options.dispatch_completion:E=ROOT/'.cache/evidence/coordinator-hid-balanced-dispatch-completion-20261030-r45'/('attempt'+str(options.attempt))
     if options.ui_startup:E=ROOT/'.cache/evidence/coordinator-hid-original-springboard-output-20261030-r46'/('attempt'+str(options.attempt))
+    if options.ui_completion:E=ROOT/'.cache/evidence/coordinator-hid-progress-to-springboard-ui-20261030-r47'/('attempt'+str(options.attempt))
     E.mkdir(parents=True,exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(A/(('original-ui-r46-attempt' if options.ui_startup else 'dispatch-completion-r45-attempt' if options.dispatch_completion else 'whole-startup-r44-attempt' if options.whole_startup else 'startup-operation-r43-attempt' if options.startup_operation else 'passive-input-r42-attempt' if options.passive_input else 'genuine-input-r41-attempt' if options.genuine_input else topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    record('previous-logs',D+['tar','-cf',str(A/(('ui-completion-r47-attempt' if options.ui_completion else 'original-ui-r46-attempt' if options.ui_startup else 'dispatch-completion-r45-attempt' if options.dispatch_completion else 'whole-startup-r44-attempt' if options.whole_startup else 'startup-operation-r43-attempt' if options.startup_operation else 'passive-input-r42-attempt' if options.passive_input else 'genuine-input-r41-attempt' if options.genuine_input else topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
     if not C.exists():raise RuntimeError('existing owner configuration required; setup forbidden')
     m=json.loads((C/'manifest.json').read_text())
     if options.registration_first:save('configuration-before',{str(p.relative_to(C)):dict(sha256=sha(p),hex=p.read_bytes().hex()) for p in C.rglob('*') if p.is_file()})
@@ -545,10 +588,10 @@ def main():
         display=':'+xv.stdout.readline().strip();environment=dict(os.environ,DISPLAY=display,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
         viewer_extra=[]
         if options.ui_startup:
-            png=B/'coordinator-hid-r46-original-output-20261030/first-frame.png'
+            png=B/('coordinator-hid-r47-original-output-20261030/current-frame.png' if options.ui_completion else 'coordinator-hid-r46-original-output-20261030/first-frame.png')
             if png.exists():raise RuntimeError('UI output artifact already exists; one attempt only')
             png.parent.mkdir(exist_ok=True);viewer_extra=['--save-frame',str(png)]
-        viewer=start('viewer',[str(HAND/'xsim-display'),'--socket',str(frame),'--input-socket',str(inp),'--report',str(E/'frame.json'),'--timeout',str(startup_window(0,options.whole_startup)['viewer_seconds'])]+viewer_extra,environment)
+        viewer=start('viewer',[str(HAND/'xsim-display'),'--socket',str(frame),'--input-socket',str(inp),'--report',str(E/'frame.json'),'--timeout',str(startup_window(0,options.whole_startup,options.ui_completion)['viewer_seconds'])]+viewer_extra,environment)
         end=time.monotonic()+15
         while not frame.exists():
             assert viewer.poll() is None and time.monotonic()<end;time.sleep(.1)
@@ -605,7 +648,7 @@ def main():
             phase_marker('initialization-observers-ready')
         reserve_original(E)
         if not options.ui_startup:record('status-before-original',['python3',str(ROOT/'tools/status.py')])
-        if options.ui_startup:ui=OriginalUIStartup(baseline,viewer,frame)
+        if options.ui_startup:ui=OriginalUIStartup(baseline,viewer,frame,completion=options.ui_completion,png=png)
         record('disk-before-original',['python3',str(ROOT/'tools/disk_floor.py')])
         loaded=True;record('load-original',G+['/bin/launchctl','load',g(C/'parent-job.plist')])
         if options.parent_only:
@@ -657,7 +700,7 @@ def main():
             record('register-parent',registrar,check=not options.continuation)
             registration_completed=time.monotonic()
         completed=phase_marker('post-registration',registration_completed)['monotonic']
-        timing=startup_window(completed,options.whole_startup);end=timing['deadline'];bb=startup_witness;authenticated=set()
+        timing=startup_window(completed,options.whole_startup,options.ui_completion);end=timing['deadline'];bb=startup_witness;authenticated=set()
         if options.whole_startup:save('startup-window',timing)
         def readiness():
             request_path=E/('passive-input-request.json' if options.passive_input else 'post-marker-request.json')

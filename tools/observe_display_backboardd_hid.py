@@ -17,7 +17,40 @@ UI_IMAGES={
     'parent':('/RuntimeRoot/sbin/launchd_sim','8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3')}
 
 
-def ui_kernel_operation(expected):
+def ui_receive_context(regs,read,maps,prove,hook,stub,parent,*,fixture=False):
+    """One pinned receive-hook / explicit-mach-msg stack layout, never a walk."""
+    import struct
+    if regs['orig_rax']!=47 or regs['rip']!=stub+9:raise ValueError('UI receive syscall site differs')
+    if bounded_read(read,maps,stub,10)!=bytes.fromhex('8b4424084989ca0f05c3'):raise ValueError('UI receive stub layout differs')
+    prefix=bytes.fromhex('554889e54881ec50010000897df4488975e848c745e00000000048637df4488b75e831c04189c14c89ca4c89c94d89c8c704242f000000')
+    if bounded_read(read,maps,hook,len(prefix))!=prefix:raise ValueError('UI receive hook layout differs')
+    if bounded_read(read,maps,parent,11)!=bytes.fromhex('554889e54881ec80010000'):raise ValueError('UI receive parent layout differs')
+    def call(returned,target):
+        raw=bounded_read(read,maps,returned-5,5)
+        if raw[0]!=0xe8 or returned+int.from_bytes(raw[1:],'little',signed=True)!=target:raise ValueError('UI receive caller relation differs')
+    sp=regs['rsp'];hook_return=int.from_bytes(bounded_read(read,maps,sp,8),'little')
+    if hook_return!=hook+60:raise ValueError('UI receive hook site differs')
+    call(hook_return,stub)
+    # Offsets follow the exact sub rsp,0x150 and sub rsp,0x180 prologues.
+    # No current RBP value or arbitrary saved-frame traversal is assumed.
+    hook_frame=sp+0x158;parent_frame=sp+0x2e8
+    saved_parent,parent_return=struct.unpack('<QQ',bounded_read(read,maps,hook_frame,16))
+    if saved_parent!=parent_frame or parent_return!=parent+0x2e4:raise ValueError('UI receive saved parent layout differs')
+    call(parent_return,hook)
+    fd=int.from_bytes(bounded_read(read,maps,hook_frame-12,4),'little')
+    message=int.from_bytes(bounded_read(read,maps,hook_frame-24,8),'little')
+    if fd!=regs['rdi'] or message!=regs['rsi'] or message!=parent_frame-0x140:raise ValueError('UI receive argument slots differ')
+    raw=bounded_read(read,maps,parent_frame-0x78,56)
+    keys=('call_number','pid','tid','architecture','message','options','send_size','receive_size','receive_name','timeout','priority','receive_message')
+    request=dict(zip(keys,struct.unpack('<IIIIQIIIIIIQ',raw)))
+    if request['call_number']!=38 or request['architecture']!=2:raise ValueError('UI receive cached request differs')
+    return dict(request=request,request_hex=raw.hex(),request_address=parent_frame-0x78,
+        hook_frame=hook_frame,parent_frame=parent_frame,hook_return=hook_return,parent_return=parent_return,
+        proofs={name:prove(address) for name,address in [('stub',stub),('hook',hook),('hook_return',hook_return),('parent',parent),('parent_return',parent_return)]},
+        fixture=fixture,scope='pinned receive-hook and explicit mach_msg_overwrite cached request layout; current pending receive, no executed send/return, unwind or backend cause')
+
+
+def ui_kernel_operation(expected,receive_context=False):
     """Stable current main-thread Linux call, read passively; never errno/unwind."""
     from observer_mapped_image import checked_image_site
     import struct
@@ -47,6 +80,9 @@ def ui_kernel_operation(expected):
                             macho=MachO(data);offset=int(row[2],16)-data.find(macho.data);segment=next(s for s in macho.segments if s.file_offset<=offset<s.file_offset+s.file_size)
                             slide=int(row[0].split('-')[0],16)-(segment.address+offset-segment.file_offset);vm=caller-slide;address,symbol=max((v,k) for k,v in macho.symbols.items() if v<=vm)
                             result['direct_saved_continuation'].update(preferred_vm=vm,selected_api_symbol=symbol,symbol_vm=address)
+                            if receive_context and digest=='98906c79be0171ba5c5f10ed5462ec9083edc0c75898cd311e0d5fb364cc1d69' and symbol=='_dserver_rpc_hooks_receive_message':
+                                try:result['receive_context']=ui_receive_context(regs,read,maps,lambda a:checked_image_site(pid,maps,row[5],a,digest,read),slide+0x6a8a0,slide+macho.symbols['_linux_syscall'],slide+0x79030)
+                                except ValueError as ex:result['receive_context_refused']=str(ex)
                 if number==47:result['request']=recvmsg_metadata(regs,read,maps,pid)
                 if number in (0,1,17,47,257):
                     result['descriptor']=descriptor_object(pid,regs['rdi'],expected)
@@ -91,7 +127,7 @@ def ui_probe(request):
                 if any(lifetime[k]!=previous[k] for k in ('pid','birth','namespace','nspid')):raise ValueError('UI original lifetime replaced: '+label)
                 if lifetime['argv']!=previous['argv'] and not bytes.fromhex(previous['argv']).startswith(b'xpcproxy_sim\0'):raise ValueError('UI original argv changed after execution: '+label)
             if label=='SpringBoard' and proof:
-                try:row['operation']=ui_kernel_operation(lifetime)
+                try:row['operation']=ui_kernel_operation(lifetime,request.get('receive_context',False))
                 except Exception as ex:row['operation']=dict(unavailable=repr(ex),monotonic=time.monotonic())
             if label=='sfb' and proof:
                 net=(p/'net/unix').read_text();row['connected']=[];row['network_namespace']=os.readlink(p/'ns/net')
@@ -117,7 +153,8 @@ def ui_probe(request):
             parts=raw.rsplit(')',1)[1].split()
             if parts[19]!=lifetime['birth']:raise ValueError('UI PID reused at terminal sample')
             if parts[0]=='Z' and len(parts)>49:
-                status=int(parts[49]);item.update(kernel_wait_status=status,exit_status=os.WEXITSTATUS(status) if os.WIFEXITED(status) else None,signal=os.WTERMSIG(status) if os.WIFSIGNALED(status) else None)
+                status=int(parts[49]);item.update(kernel_wait_status=status,exit_status=os.WEXITSTATUS(status) if status and os.WIFEXITED(status) else None,signal=os.WTERMSIG(status) if status and os.WIFSIGNALED(status) else None)
+                if not status:item['wait_status_scope']='zero proc stat exit_code may be access-redacted; normal exit0 requires actual parent wait evidence'
         terminal[label]=item
     logs={}
     for name,row in request.get('logs',{}).items():
