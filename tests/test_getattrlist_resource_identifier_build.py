@@ -6,7 +6,114 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('resource_build',ROOT/'tools/build_getattrlist_resource_identifier.py')
 b=importlib.util.module_from_spec(spec);spec.loader.exec_module(b)
+
+def qualify_retained_refusals(config, comparison_path):
+    """Explicit integration qualification against the retained AUX48 artifacts.
+
+    Not discovered by the general suite: callers supply the authenticated run's
+    config. Mutations use private copies, never the retained production inputs.
+    All gates are the real builder interfaces; no authentication is mocked.
+    """
+    import copy
+    import shutil
+    import time
+    results=[]
+    def refuses(label,call):
+        start=time.monotonic()
+        try:call()
+        except (AssertionError,RuntimeError) as error:
+            results.append(dict(case=label,refused=True,error=str(error),elapsed_seconds=time.monotonic()-start))
+        else:raise AssertionError('accepted mutation: '+label)
+    config=copy.deepcopy(config);base=Path(config['base']);provider=Path(config['provider']);work=provider/config['build_subdir']
+    with tempfile.TemporaryDirectory(dir=b.DATA,prefix='complete-refusals-') as d:
+        root=Path(d);receipt=root/'comparison.json';receipt.write_bytes(Path(comparison_path).read_bytes())
+        refuses('comparison receipt pin',lambda:b.freeze_complete(root/'out',config,receipt,'0'*64))
+        for field in ('baseline_pin','candidate_inventory_pin'):
+            c=copy.deepcopy(config);c[field]='0'*64
+            refuses(field,lambda:b.complete_comparison(c))
+        old=Path(config['baseline_receipt']);baseline=json.loads(old.read_text());baseline['baseline_root']=str(root/'baseline')
+        (root/'baseline').mkdir()
+        for name in b.COMPLETE_PAIR:shutil.copyfile(Path(json.loads(old.read_text())['baseline_root'])/name,root/'baseline'/name)
+        bad=root/'baseline/libxsim_kernel_sim.dylib';bad.write_bytes(bad.read_bytes()+b'bad')
+        baseline_receipt=root/'baseline-receipt.json';baseline_receipt.write_text(json.dumps(baseline))
+        c=copy.deepcopy(config);c.update(baseline_receipt=str(baseline_receipt),baseline_pin=b.sha(baseline_receipt))
+        # Executed-command authentication or full raw bytes must reject this
+        # substitution; the historical output path is itself part of the gate.
+        refuses('actual baseline substitution',lambda:b.complete_comparison(c))
+        mutant=root/'provider';mw=mutant/config['build_subdir']
+        for rel in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib','libsystem_kernel.dylib',
+                    config['build_subdir']+'/source/native/filesystem.c',config['build_subdir']+'/build/objects/filesystem.o',config['build_subdir']+'/build/adapter-build.json'):
+            dest=mutant/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(provider/rel,dest)
+        command_path=root/'commands.json'
+        private_commands=json.loads(Path(config['production_commands']).read_text())
+        private_commands[0]['command']=[str(mw/'source/native/filesystem.c') if v==str(work/'source/native/filesystem.c') else str(mw/'build/objects/filesystem.o') if v==str(work/'build/objects/filesystem.o') else v for v in private_commands[0]['command']]
+        command_path.write_text(json.dumps(private_commands))
+        def contract():return b.filesystem_contract(base,mutant,mw,command_path,b.sha(command_path),Path(config['production_seal']),config['production_seal_pin'],config['base_pin'])
+        contract()  # The private-copy control must pass before individual mutations.
+        for label,rel in (('source','source/native/filesystem.c'),('object','build/objects/filesystem.o')):
+            path=mw/rel;raw=path.read_bytes();path.write_bytes(raw+b'bad');refuses(label+' actual bytes',contract);path.write_bytes(raw)
+        path=mutant/'libsystem_kernel.dylib';raw=path.read_bytes();path.write_bytes(raw+b'bad');refuses('helper actual bytes',contract);path.write_bytes(raw)
+        path=mutant/'libxsim_kernel.dylib';raw=path.read_bytes();path.write_bytes(raw+b'bad')
+        refuses('actual candidate image bytes',contract)
+        path.write_bytes(raw)
+        def actual_contract():return b.filesystem_contract(base,provider,work,command_path,b.sha(command_path),Path(config['production_seal']),config['production_seal_pin'],config['base_pin'])
+        commands=json.loads(Path(config['production_commands']).read_text());commands[0]['command'].append('-DXSIM_FILESYSTEM_IDENTITY');command_path.write_text(json.dumps(commands))
+        refuses('production flag with refreshed command pin',actual_contract)
+        command_path.write_bytes(Path(config['production_commands']).read_bytes())
+        c=copy.deepcopy(config);c['provider']=str(mutant)
+        refuses('actual image/inventory substitution',lambda:b.complete_comparison(c))
+        assert not (root/'out').exists()
+    return results
+
 class BuildTests(unittest.TestCase):
+    def test_leb_bounds_signed_and_overflow(self):
+        self.assertEqual(b.read_leb(bytes.fromhex('e58e26'),0),(624485,3))
+        self.assertEqual(b.read_leb(bytes.fromhex('7f'),0,True),(-1,1))
+        for value in (b'\x80',b'\x80'*11):
+            with self.assertRaises(AssertionError):b.read_leb(value,0)
+
+    def test_lazy_program_resets_and_rebase_target_identity(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'body';path.write_bytes(struct.pack('<Q',0x1000)+b'\0'*16)
+            atoms=[dict(address=0x1000,size=24,key=['a.o','__DATA','__data','_slot'])]
+            image=dict(libraries=[[0xc,'lib','']],sections=[],dyld=dict(rebase='1120005100',bind='',weak='',
+                       lazy=(b'\x11\x40_symbol\0\x70\x08\x90\0'*2).hex(),export=''))
+            segments=[dict(address=0x1000,offset=0,file_size=24)]
+            got=b.dyld_records(path,image,atoms,segments)
+            self.assertEqual(got['rebase'][0],[ [atoms[0]['key'],0],[atoms[0]['key'],0]])
+            self.assertEqual(got['lazy'][0],got['lazy'][1])
+            image['dyld']['lazy']='70189000'
+            with self.assertRaisesRegex(AssertionError,'site extent'):b.dyld_records(path,image,atoms,segments)
+            image['dyld']['lazy']='d0'
+            with self.assertRaisesRegex(AssertionError,'unknown bind'):b.dyld_records(path,image,atoms,segments)
+
+    def test_residual_coverage_refuses_nonzero_unknown_and_fde(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'body';path.write_bytes(b'\x90\0')
+            image={'sections':[dict(section='__text',segment='__TEXT',offset=0,size=2,flags=0)]}
+            self.assertTrue(b.section_coverage(path,image,[],[]))
+            path.write_bytes(b'\xcc\0')
+            with self.assertRaisesRegex(AssertionError,'section residual'):b.section_coverage(path,image,[],[])
+            image['sections'][0].update(section='__eh_frame',size=24)
+            path.write_bytes(bytes.fromhex('1400000000000000017a520001781001100c070890010000'))
+            self.assertTrue(b.section_coverage(path,image,[],[]))
+            path.write_bytes(bytes.fromhex('1400000001000000017a520001781001100c070890010000'))
+            with self.assertRaisesRegex(AssertionError,'unknown CIE or FDE'):b.section_coverage(path,image,[],[])
+
+    def test_freeze_actual_receipt_pin_completeness_config_and_source_refusals(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);receipt=root/'comparison.json';config={'base':'unused'}
+            receipt.write_text('{}')
+            with self.assertRaisesRegex(AssertionError,'receipt pin'):b.freeze_complete(root/'out',config,receipt,'wrong')
+            with self.assertRaisesRegex(AssertionError,'incomplete comparison'):b.freeze_complete(root/'out',config,receipt,b.sha(receipt))
+            receipt.write_text(json.dumps(dict(complete_pair_passed=True,unknown_spans=[],config={})))
+            with self.assertRaisesRegex(AssertionError,'configuration pin'):b.freeze_complete(root/'out',config,receipt,b.sha(receipt))
+            receipt.write_text(json.dumps(dict(complete_pair_passed=True,unknown_spans=[],config=config,comparator_sources={
+                'tools/build_getattrlist_resource_identifier.py':'changed','tests/test_getattrlist_resource_identifier_build.py':'changed'})))
+            with self.assertRaisesRegex(AssertionError,'source pins'):b.freeze_complete(root/'out',config,receipt,b.sha(receipt))
+            self.assertFalse((root/'out').exists())
+
     def test_optimized_python_refuses_before_build(self):
         import os
         import subprocess

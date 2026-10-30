@@ -597,6 +597,222 @@ def raw_exports(image):
     return exports
 
 
+def mapped_identity(image, atoms, value):
+    """An address identity includes its object, section, atom and byte offset."""
+    found=[a for a in atoms if a['address']<=value<a['address']+a['size']]
+    if len(found)==1:
+        a=found[0];return [a['key'],value-a['address']]
+    ends=[a for a in atoms if a['address']==value and a['size']==0]
+    if len(ends)==1:return [ends[0]['key'],0]
+    # Coalesced strings do not retain their input symbol names in lld's map.
+    strings=[s for s in image['sections'] if s['section']=='__cstring' and s['address']<=value<s['address']+s['size']]
+    require(len(strings)==1,'unmapped reference '+hex(value))
+    return [['coalesced cstring',strings[0]['sha256']],value-strings[0]['address']]
+
+
+def image_layout(path, image, atoms):
+    """Bound every file region, decode layout records, and retain exact padding.
+
+    Section bodies are accounted separately by the atom, pointer and unwind
+    comparators. No arbitrary metadata region is excluded from this ledger.
+    """
+    data=path.read_bytes();regions=[];segments=[];records=[]
+    def read(fmt,at):
+        size=struct.calcsize(fmt);require(0<=at and at+size<=len(data),'layout read bounds')
+        return struct.unpack_from(fmt,data,at)
+    def region(at,size,kind):
+        require(0<=at<=len(data) and 0<=size<=len(data)-at,'layout extent '+kind)
+        if size:regions.append([at,at+size,kind])
+    def identity(value):return mapped_identity(image,atoms,value)
+    end=32+read('<I',20)[0];region(0,end,'header and commands')
+    require(read('<4I',0)==(0xfeedfacf,0x1000007,3,6),'dylib header ABI')
+    require(read('<I',28)[0]==0,'reserved header field')
+    records.append(['header flags',read('<I',24)[0]])
+    for c in image['commands']:
+        kind=c['kind'];raw=bytes.fromhex(c['bytes'])
+        if kind==0x19:
+            _,length,name,vm,vs,off,size,maxp,initp,ns,flags=struct.unpack_from('<II16s4Q4I',raw)
+            require(off+size<=len(data) and size<=vs,'segment extent')
+            require(vm%4096==off%4096,'segment page congruence')
+            segment=dict(name=name.rstrip(b'\0').decode(),address=vm,size=vs,offset=off,file_size=size)
+            segments.append(segment);records.append(['segment',segment['name'],maxp,initp,flags])
+        elif kind==2:
+            _,_,off,count,strings,size=struct.unpack('<6I',raw)
+            region(off,count*16,'nlist');region(strings,size,'string table')
+            names=data[strings:strings+size];used=bytearray(size)
+            require(names[:2]==b' \0','lld string sentinel');used[:2]=b'\1\1'
+            for i,s in enumerate(image['symbols']):
+                index=read('<I',off+16*i)[0];stop=names.find(b'\0',index)
+                require(stop>=index,'string terminator');used[index:stop+1]=b'\1'*(stop+1-index)
+                value=s['value']
+                if s['kind']&0xe==0xe:
+                    require(0<s['section']<=len(image['sections']),'nlist section')
+                    value=identity(value)
+                elif s['kind']&0xe==0:
+                    require(value==0,'undefined symbol nonzero')
+                else:require(s['kind']&0xe==2,'unknown nlist kind')
+                records.append(['symbol',s['name'],s['kind'],s['section'],s['desc'],value])
+            require(all(u or byte==0 for u,byte in zip(used,names)),'unreferenced nonzero string bytes')
+        elif kind==0xb:
+            values=struct.unpack('<20I',raw)
+            require(not any(values[8:14]) and not any(values[16:]),'unsupported dynamic symbol tables')
+            off,count=values[14:16];region(off,count*4,'indirect table')
+            require(values[2]==0 and values[3]==values[4] and values[4]+values[5]==values[6] and values[6]+values[7]==len(image['symbols']),'symbol partitions')
+            records.append(['symbol partitions validated'])
+            indexes=read('<'+str(count)+'I',off)
+            records.append(['indirect',[i if i&0xc0000000 else [image['symbols'][i][k] for k in ('name','kind','desc')] for i in indexes]])
+        elif kind in (0x22,0x80000022):
+            for name,off,size in zip(('rebase','bind','weak','lazy','export'),struct.unpack('<10I',raw[8:])[::2],struct.unpack('<10I',raw[8:])[1::2]):
+                region(off,size,name)
+        elif kind in (0x26,0x29):
+            _,_,off,size=struct.unpack('<4I',raw);region(off,size,'function starts' if kind==0x26 else 'data in code')
+            body=data[off:off+size]
+            if kind==0x26:
+                at=0;value=0;starts=[]
+                while at<len(body):
+                    delta,at=read_leb(body,at)
+                    if delta==0:break
+                    value+=delta;starts.append(identity(value))
+                require(not any(body[at:]),'function starts padding');records.append(['function starts',starts])
+            else:
+                require(size%8==0,'data-in-code stride')
+                records.append(['data in code',[[identity(a),n,k] for a,n,k in struct.iter_unpack('<IHH',body)]])
+        elif kind==0x1b:
+            require(len(raw)==24,'UUID width')
+        else:
+            require(kind in (0xc,0xd,0x32),'unknown load command '+hex(kind));records.append(['fixed command',raw.hex()])
+    for s in image['sections']:
+        matches=[g for g in segments if g['name']==s['segment'] and g['address']<=s['address'] and s['address']+s['size']<=g['address']+g['size']]
+        require(len(matches)==1,'section VM containment');g=matches[0]
+        require(s['address']%(1<<s['align'])==0,'section alignment')
+        require(not s['relocations'],'output relocation tables unsupported')
+        records.append(['section',s['segment'],s['section'],s['flags'],s['align'],s['reserved']])
+        if s['flags']&255 not in (1,12,18):
+            require(s['offset']-g['offset']==s['address']-g['address'] and s['offset']+s['size']<=g['offset']+g['file_size'],'section file containment')
+            region(s['offset'],s['size'],s['segment']+'/'+s['section'])
+    regions.sort();require(all(a[1]<=b[0] for a,b in zip(regions,regions[1:])),'overlapping file regions')
+    padding=[];at=0
+    for start,stop,kind in regions+[[len(data),len(data),'end']]:
+        if at<start:
+            require(not any(data[at:start]),'nonzero unexplained image padding '+hex(at))
+            padding.append([at,start,'zero'])
+        at=stop
+    return dict(records=records,segments=segments,regions=regions,padding=padding,size=len(data))
+
+
+def read_leb(data, at, signed=False):
+    value=0
+    for shift in range(0,70,7):
+        require(at<len(data),'LEB bounds');byte=data[at];at+=1;value|=(byte&127)<<shift
+        if not byte&128:
+            if signed and byte&64:value-=1<<(shift+7)
+            return value,at
+    raise AssertionError('LEB overflow')
+
+
+def dyld_records(path,image,atoms,segments):
+    """Decode classic rebase/bind streams including every lazy-program reset."""
+    body=path.read_bytes();out={}
+    for name in ('rebase','bind','weak','lazy'):
+        data=bytes.fromhex(image['dyld'][name]);at=0;seg=None;offset=0;typ=1;ordinal=0;symbol=None;flags=0;addend=0;records=[]
+        def emit():
+            require(typ==1 and seg is not None and seg<len(segments),'dyld pointer state')
+            g=segments[seg];require(0<=offset and offset+8<=g['file_size'],'dyld site extent')
+            site=g['address']+offset;file=g['offset']+offset
+            route=mapped_identity(image,atoms,site)
+            if name=='rebase':target=mapped_identity(image,atoms,struct.unpack_from('<Q',body,file)[0])
+            else:
+                require(symbol is not None and -3<=ordinal<=len([x for x in image['libraries'] if x[0]!=0xd]),'dyld import route')
+                target=[ordinal,symbol,flags,addend]
+            records.append([route,target])
+        while at<len(data):
+            byte=data[at];at+=1;op=byte&240;imm=byte&15
+            if op==0:
+                if name=='lazy':seg=None;offset=0;typ=1;ordinal=0;symbol=None;flags=0;addend=0;continue
+                require(not any(data[at:]),'dyld DONE residual');break
+            if name=='rebase':
+                if op==0x10:typ=imm
+                elif op==0x20:seg=imm;offset,at=read_leb(data,at)
+                elif op==0x30:n,at=read_leb(data,at);offset+=n
+                elif op==0x40:offset+=imm*8
+                elif op in (0x50,0x60):
+                    n=imm
+                    if op==0x60:n,at=read_leb(data,at)
+                    require(n<=len(body)//8,'rebase count')
+                    for _ in range(n):emit();offset+=8
+                elif op==0x70:emit();n,at=read_leb(data,at);offset+=8+n
+                elif op==0x80:
+                    n,at=read_leb(data,at);skip,at=read_leb(data,at);require(n<=len(body)//8,'rebase count')
+                    for _ in range(n):emit();offset+=8+skip
+                else:raise AssertionError('unknown rebase opcode')
+            else:
+                if op==0x10:ordinal=imm
+                elif op==0x20:ordinal,at=read_leb(data,at)
+                elif op==0x30:ordinal=imm-16 if imm else 0
+                elif op==0x40:
+                    stop=data.find(b'\0',at);require(stop>=at,'bind symbol bounds');symbol=data[at:stop].decode();at=stop+1;flags=imm
+                elif op==0x50:typ=imm
+                elif op==0x60:addend,at=read_leb(data,at,True)
+                elif op==0x70:seg=imm;offset,at=read_leb(data,at)
+                elif op==0x80:n,at=read_leb(data,at);offset+=n
+                elif op==0x90:emit();offset+=8
+                elif op==0xa0:emit();n,at=read_leb(data,at);offset+=8+n
+                elif op==0xb0:emit();offset+=8+imm*8
+                elif op==0xc0:
+                    n,at=read_leb(data,at);skip,at=read_leb(data,at);require(n<=len(body)//8,'bind count')
+                    for _ in range(n):emit();offset+=8+skip
+                else:raise AssertionError('unknown bind opcode')
+        out[name]=records
+    exports=raw_exports(image)
+    for record in exports.values():
+        for field in ('address','resolver'):
+            if field in record:record[field]=mapped_identity(image,atoms,record[field])
+    out['exports']=exports
+    return out
+
+
+def whole_image_comparison(base_root, provider, artifact, work, old, maps, pins):
+    report=mapped_relocation_comparison(base_root,provider,artifact,work,old,*maps,pins,True)
+    require(report['atom_comparison_passed'],'held atom comparison')
+    sides=[]
+    for root,mp,pin in zip((base_root,provider),maps,pins):
+        path=root/'libxsim_kernel.dylib';image=raw_image(path)
+        atoms=qualified_map(mp,image,old['object_sha256'],pin)
+        layout=image_layout(path,image,atoms)
+        sides.append(dict(layout=layout,dyld=dyld_records(path,image,atoms,layout['segments']),
+                          pointers=mapped_pointer_sections(path,image,atoms),unwind=compact_unwind_records(path,image,atoms),
+                          coverage=section_coverage(path,image,atoms,[(artifact if root==base_root else work)/'build/objects'/n for n in old['object_sha256']])))
+    report['whole_image']=sides
+    def stable(records):
+        output=[]
+        def filesystem(value):
+            return isinstance(value,list) and bool(value) and (value[0]=='filesystem.o' or any(filesystem(v) for v in value))
+        for r in records:
+            if r[0]=='symbol' and filesystem(r[-1]):
+                # Only local defined filesystem symbols may be added by the repair.
+                if not r[2]&1:continue
+            if r[0]=='function starts':r=[r[0],[v for v in r[1] if not filesystem(v)]]
+            if r[0]=='data in code':r=[r[0],[v for v in r[1] if not filesystem(v)]]
+            output.append(r)
+        return output
+    require(stable(sides[0]['layout']['records'])==stable(sides[1]['layout']['records']),'layout record mismatch')
+    for kind in ('dyld','pointers','unwind'):
+        require(sides[0][kind]==sides[1][kind],kind+' record mismatch')
+    for e in report['accepted']:
+        for f in e.get('fields',[]):
+            if 'import_symbol' in f:
+                site=[e['atom']['key'],f['relocation']['offset']]
+                # Input section offset must be translated relative to this atom.
+                obj=raw_image(artifact/'build/objects'/e['atom']['object'])
+                anchor=next(s for s in obj['symbols'] if s['name']==e['atom']['name'] and s['section'])
+                sec=obj['sections'][anchor['section']-1]
+                site[1]-=anchor['value']-sec['address']
+                for side in sides:
+                    matches=[r for stream in ('bind','weak','lazy') for r in side['dyld'][stream] if r[0]==site]
+                    require(len(matches)==1 and matches[0][1][1]==f['import_symbol'],'zero relocation import route mismatch')
+    return report
+
+
 def diagnostic_link_map(command, expected_command, environment, expected_image, output):
     """Only output directory and a map sidecar may differ from the qualified link.
 
@@ -685,7 +901,7 @@ def exact_platform_pair(host, simulator):
     return dict(host_sha256=sha(host),sim_sha256=sha(simulator),command_extent=extent,body_sha256=hashlib.sha256(data[32+extent:]).hexdigest())
 
 
-def mapped_relocation_comparison(base_root, provider, artifact, work, old, old_map, new_map, receipt_pins):
+def mapped_relocation_comparison(base_root, provider, artifact, work, old, old_map, new_map, receipt_pins, audit_all_fields=False):
     """Compare original object-qualified atoms; an unknown byte stays held.
 
     The reproduced baseline identifies the old link. Relocation fields are
@@ -719,7 +935,11 @@ def mapped_relocation_comparison(base_root, provider, artifact, work, old, old_m
                 other=counterpart(atom);entry['new_atom']=other
                 x=lb[atom['file_offset']:atom['file_offset']+atom['size']];y=rb[other['file_offset']:other['file_offset']+other['size']]
                 require(len(x)==len(y)==atom['size'],'linked atom extent')
-                if x==y:
+                if audit_all_fields and atom['section']=='__eh_frame':
+                    require(x==y,'changed input-qualified eh_frame bytes')
+                    entry['class']='exact eh_frame; incoming references checked by frame parser'
+                    report['accepted'].append(entry);continue
+                if x==y and not audit_all_fields:
                     entry['class']='identical bounded atom';report['accepted'].append(entry);continue
                 anchors=[s for s in obj['symbols'] if s['name']==atom['name'] and s['kind']&0xe==0xe and s['section'] and obj['sections'][s['section']-1]['section']==atom['section']]
                 require(len(anchors)==1,'input atom absent/ambiguous')
@@ -727,12 +947,29 @@ def mapped_relocation_comparison(base_root, provider, artifact, work, old, old_m
                 require(0<=start and start+atom['size']<=sec['size'],'input atom bounds')
                 relocs=[r for r in sec['relocations'] if start<=r['offset']<start+atom['size']]
                 patched=bytearray(y);fields=[];occupied=set()
+                paired=set()
                 for r in relocs:
                     off=r['offset']-start;w=r['width'];typ=r['type']
+                    if id(r) in paired:continue
                     require(off+w<=len(x),'relocation crosses atom')
                     require(not occupied.intersection(range(off,off+w)),'overlapping relocation fields')
                     occupied.update(range(off,off+w))
-                    if x[off:off+w]==y[off:off+w]:continue
+                    if x[off:off+w]==y[off:off+w] and not audit_all_fields:continue
+                    if typ==5:
+                        matches=[v for v in relocs if v is not r and v['offset']==r['offset'] and v['type']==0 and v['width']==w]
+                        require(len(matches)==1 and r['external'] and matches[0]['external'],'subtractor pair')
+                        pair=matches[0];paired.add(id(pair));destinations=[]
+                        for symbol in (r['symbol'],pair['symbol']):
+                            sym=obj['symbols'][symbol]
+                            aa=[a for a in la if a['object']==name and a['name']==sym['name']]
+                            bb=[a for a in ra if a['object']==name and a['name']==sym['name']]
+                            require(len(aa)==len(bb)==1,'subtractor symbol mapping')
+                            destinations.append([aa[0]['address'],bb[0]['address']])
+                        addend=int.from_bytes(ob[sec['offset']+r['offset']:sec['offset']+r['offset']+w],'little',signed=True)
+                        for body,idx in ((x,0),(y,1)):
+                            expected=destinations[1][idx]-destinations[0][idx]+addend
+                            require(int.from_bytes(body[off:off+w],'little',signed=True)==expected,'subtractor destination mismatch')
+                        fields.append(dict(relocation=r,paired_relocation=pair,targets=destinations,addend=addend));patched[off:off+w]=x[off:off+w];continue
                     require(typ in (0,1,2,3,4,6,7,8,9),'relocation requires distinct paired semantics')
                     require((typ==0 and not r['pcrel'] and w==8) or (typ!=0 and r['pcrel'] and w==4),'relocation type/width/pcrel')
                     bias={6:1,7:2,8:4}.get(typ,0)
@@ -744,6 +981,25 @@ def mapped_relocation_comparison(base_root, provider, artifact, work, old, old_m
                     target=obj['symbols'][r['symbol']] if r['external'] else None
                     entry['pending_field']=dict(relocation=r,old_target=ot,new_target=nt,original_target=target,input_addend=addend)
                     if target is not None:
+                        if audit_all_fields and atom['section']=='__thread_vars' and off%24==16:
+                            destinations=[]
+                            for im,atoms,value in ((left,la,ot),(right,ra,nt)):
+                                tls=next(s for s in im['sections'] if s['section']=='__thread_bss')
+                                require(0<=value<tls['size'],'TLS template offset bounds')
+                                destinations.append(mapped_identity(im,atoms,tls['address']+value))
+                            require(destinations[0]==destinations[1] and destinations[0][0][3]==target['name'],'TLS template target mismatch')
+                            fields.append(dict(relocation=r,template=destinations[0]));continue
+                        if audit_all_fields and target['kind']&0xe==0 and ot==nt==0:
+                            # Loader binding of this zero slot is checked independently.
+                            fields.append(dict(relocation=r,import_symbol=target['name'],zero_slot=True));continue
+                        target_section=obj['sections'][target['section']-1] if target['section'] else None
+                        if audit_all_fields and target_section and target_section['section']=='__cstring':
+                            offset=target_section['offset']+target['value']-target_section['address']+addend
+                            stop=ob.find(b'\0',offset);require(stop>=offset,'input cstring bounds');string=ob[offset:stop+1]
+                            for im,body,dest in ((left,lb,ot),(right,rb,nt)):
+                                ss=next(s for s in im['sections'] if s['section']=='__cstring');delta=dest-ss['address']
+                                require(0<=delta and delta+len(string)<=ss['size'] and body[ss['offset']+delta:ss['offset']+delta+len(string)]==string,'coalesced string target mismatch')
+                            fields.append(dict(relocation=r,cstring=string.hex()));continue
                         oi=identity(la,ot-addend);ni=identity(ra,nt-addend)
                         require(oi==ni,'relocation destination identity/addend changed')
                         require(oi[0][3]==target['name'] or oi[0][3]=='non-lazy-pointer-to-local: '+target['name'], 'relocation target differs from original symbol')
@@ -840,8 +1096,12 @@ def compact_unwind_records(path, image, atoms):
     """Decode compressed unwind pages; bind function starts to map identities."""
     sec=next(s for s in image['sections'] if s['section']=='__unwind_info')
     raw=path.read_bytes()[sec['offset']:sec['offset']+sec['size']]
+    used=bytearray(len(raw))
     def read(fmt,at):
-        require(0<=at and at+struct.calcsize(fmt)<=len(raw),'unwind record bounds');return struct.unpack_from(fmt,raw,at)
+        size=struct.calcsize(fmt)
+        require(0<=at and at+size<=len(raw),'unwind record bounds')
+        used[at:at+size]=b'\1'*size
+        return struct.unpack_from(fmt,raw,at)
     version,co,cn,po,pn,io,ic=read('<7I',0);require(version==1 and ic>=2,'unwind header')
     common=list(read('<'+str(cn)+'I',co));personalities=list(read('<'+str(pn)+'I',po))
     def identity(value):
@@ -867,7 +1127,228 @@ def compact_unwind_records(path, image, atoms):
     text=next(s for s in image['sections'] if s['section']=='__text')
     require(text['address']<=indexes[-1][0]<=text['address']+text['size'],'unwind sentinel text extent')
     sentinel=identity(indexes[-1][0])
-    return dict(entries=entries,personalities=personalities,lsdas=lsdas,common_encodings=common,sentinel=sentinel)
+    require(all(u or b==0 for u,b in zip(used,raw)),'unexplained unwind bytes')
+    functions=[e[0] for e in entries]+[sentinel]
+    ranges=[[a,b] for a,b in zip(functions,functions[1:])]
+    return dict(entries=entries,personalities=[mapped_identity(image,atoms,v) for v in personalities],
+                lsdas=[[f,mapped_identity(image,atoms,v)] for f,v in lsdas],common_encodings=common,sentinel=sentinel,ranges=ranges)
+
+
+def section_coverage(path,image,atoms,objects):
+    """Exact atom/residual spans, with bounded literal and CIE representations."""
+    data=path.read_bytes();ledger=[];literal_values=[]
+    for object_path in objects:
+        obj=raw_image(object_path);body=object_path.read_bytes()
+        for s in obj['sections']:
+            typ=s['flags']&255
+            if typ in (3,4,14):
+                width={3:4,4:8,14:16}[typ]
+                require(s['size']%width==0,'input literal stride')
+                literal_values.extend(body[at:at+width] for at in range(s['offset'],s['offset']+s['size'],width))
+    nops=[bytes.fromhex(x) for x in ('90','6690','0f1f00','0f1f4000','0f1f440000','660f1f440000','0f1f8000000000','0f1f840000000000','660f1f840000000000','66660f1f840000000000','6666660f1f840000000000')]
+    for sec in image['sections']:
+        if sec['flags']&255 in (1,12,18):continue
+        start=sec['offset'];stop=start+sec['size'];kind=sec['section']
+        if kind=='__literals':
+            at=start
+            while at<stop:
+                matches=[v for v in literal_values if at%len(v)==0 and at+len(v)<=stop and data[at:at+len(v)]==v]
+                if matches:
+                    value=max(matches,key=len);ledger.append([at,at+len(value),'input literal',value.hex()]);at+=len(value)
+                else:
+                    require(data[at]==0,'unexplained coalesced literal '+hex(at));ledger.append([at,at+1,'zero literal alignment']);at+=1
+            continue
+        if kind=='__cstring':
+            require(data[stop-1]==0,'cstring section terminator');ledger.append([start,stop,'exact paired cstring body',sec['sha256']]);continue
+        if kind=='__eh_frame':
+            at=start
+            while at<stop:
+                require(at+4<=stop,'CIE header bounds');size=struct.unpack_from('<I',data,at)[0]
+                require(size==20 and at+4+size<=stop,'CIE extent')
+                require(data[at+4:at+24]==bytes.fromhex('00000000017a520001781001100c070890010000'),'unknown CIE or FDE')
+                ledger.append([at,at+24,'CIE: version1 zR, pcrel signed pointer, no function reference']);at+=24
+            continue
+        if kind in ('__unwind_info','__stubs','__stub_helper','__got','__la_symbol_ptr','__interpose','__thread_vars'):
+            ledger.append([start,stop,'typed '+kind]);continue
+        spans=sorted((a['file_offset'],a['file_offset']+a['size'],a) for a in atoms if a['size'] and a['file_offset'] is not None and a['segment']==sec['segment'] and a['section']==kind)
+        at=start
+        for lo,hi,atom in spans+[(stop,stop,None)]:
+            require(at<=lo<=hi<=stop,'section atom overlap/bounds')
+            if at<lo:
+                begin=at
+                while at<lo:
+                    if data[at]==0:at+=1;continue
+                    nop=next((v for v in reversed(nops) if at+len(v)<=lo and data[at:at+len(v)]==v),None)
+                    require(kind=='__text' and nop is not None,'unexplained section residual '+hex(at))
+                    at+=len(nop)
+                ledger.append([begin,lo,'zero/NOP alignment',data[begin:lo].hex()])
+            if atom:ledger.append([lo,hi,'filesystem input contract' if atom['object']=='filesystem.o' else 'qualified atom',atom['key']])
+            at=hi
+    return ledger
+
+
+FILESYSTEM_SOURCE='8dde88bbba54eb489b437cb6be5dd2e028b65ca0961e40b9a97e08a03f7f70cd'
+FILESYSTEM_OBJECT='cdb2e2cdfa996deebdc81608ac8eb0e7b81ccc5c04b724cd273e5cdcfd12033a'
+PUBLIC_HELPER='c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61'
+COMPLETE_PAIR={'libxsim_kernel.dylib':'1f9d559c2140580670f0a896fd14d33f128a12830982a74ca8eae75ba385ff3d',
+               'libxsim_kernel_sim.dylib':'7f2e377bb69204491763cbc340899f355929dc4f0bb990afde6a0c0775b8754f'}
+
+
+def retained_link_inputs(directory,pin,base_pin):
+    """Authenticate historical input data without claiming today's code ran then.
+
+    No historical compiler or Python entry point is executed by comparison.
+    Its runtime execution seal therefore remains historical; a distinct current
+    comparator execution seal qualifies today's code.
+    """
+    m=verify(directory,pin)
+    require(m['schema']=='xsim-sealed-link-v2' and m['base_snapshot_sha256']==base_pin and m['baseline_policy']=='historical-basename-full-raw-pair-v1','retained link input policy')
+    for name in m['libraries'].values():require(sha(directory/name)==m['files'][name],'retained library pin')
+    require(m['helpers']['native/filesystem.c']==FILESYSTEM_SOURCE,'retained filesystem source')
+    return m
+
+
+def filesystem_contract(base,provider,work,commands_path,commands_pin,sealed_root,sealed_pin,base_pin):
+    """Attest the intentional repair, rather than demanding old/new semantics."""
+    require(sha(commands_path)==commands_pin,'production command receipt pin')
+    commands=json.loads(commands_path.read_text())
+    require(len(commands)==2 and all(r['exit_code']==0 for r in commands),'production compile/link results')
+    seal=retained_link_inputs(sealed_root,sealed_pin,base_pin)
+    source=work/'source/native/filesystem.c';obj=work/'build/objects/filesystem.o'
+    require(sha(source)==sha(ROOT/'native/filesystem.c')==FILESYSTEM_SOURCE,'filesystem source pin')
+    require(sha(obj)==FILESYSTEM_OBJECT,'filesystem object pin')
+    require(sha(base/'libsystem_kernel.dylib')==sha(provider/'libsystem_kernel.dylib')==PUBLIC_HELPER,'public helper pin')
+    image=MachO.open(provider/'libsystem_kernel.dylib');anchor=image.symbols['___linux_syscall']
+    pairs=[('XSIM_VCHROOT_POINTER_DELTA','_vchroot_expand'),('XSIM_ATFD_POINTER_DELTA','_atfd'),
+           ('XSIM_UNEXPAND_POINTER_DELTA','_vchroot_unexpand'),('XSIM_GETATTRLISTAT_POINTER_DELTA','_sys_getattrlistat'),('XSIM_ERRNO_POINTER_DELTA','_errno_linux_to_bsd')]
+    expected=[seal['tools']['compiler']['path'],*sealed_compile_flags(sealed_root,seal),
+              '--target=x86_64-apple-macos11.0','-std=c11','-ffreestanding','-fPIC','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-DXSIM_FILEPORT_BACKEND',
+              *[f'-D{k}={image.symbols[v]-anchor}LL' for k,v in pairs],'-c',str(source),'-o',str(obj)]
+    require(commands[0]['command']==expected,'production flags/helper ABI contract')
+    receipt=json.loads((work/'build/adapter-build.json').read_text())
+    require(commands[1]['command']==receipt['command'],'production link command')
+    for n,h in COMPLETE_PAIR.items():require(sha(provider/n)==receipt['host_sha256' if n=='libxsim_kernel.dylib' else 'sim_sha256']==h,'candidate image pin')
+    require(receipt['source_sha256']==FILESYSTEM_SOURCE and receipt['object_sha256']['filesystem.o']==FILESYSTEM_OBJECT,'production source/object receipt')
+    return dict(source_sha256=FILESYSTEM_SOURCE,object_sha256=FILESYSTEM_OBJECT,helper_sha256=PUBLIC_HELPER,
+                compile_command=expected,helper_deltas={k:image.symbols[v]-anchor for k,v in pairs},
+                abi='x86_64 SysV helper ABI and pinned public getattrlist/getattrlistat routing; FILEPORT enabled, FILESYSTEM_IDENTITY absent',
+                measured_tuple=dict(attrlist='050000000a00008800000000000000000000000000000000',options=0x29,capacity=1084),
+                policy='returned DEVID clear; invalid slot zero; no fabricated device/FSID; independent packing fixtures check path/type/reference/padding/errors',
+                xnu=['bsd/sys/attr.h:45-56','bsd/vfs/vfs_attrlist.c:552-578'])
+
+
+def packing_contract():
+    names=['native/filesystem.c','tests/test_fullpath_extended.py','tests/fullpath_extended_fixture.c',
+           'tests/test_getattrlist_common.py','tests/getattrlist_common_fixture.c','tests/test_getattrlist_volume.py']
+    before={n:sha(ROOT/n) for n in names}
+    command=[sys.executable,'-m','unittest','discover','-s','tests','-p','test_fullpath_extended.py']
+    receipts=[]
+    for suite in ('fullpath_extended','getattrlist_common','getattrlist_volume'):
+        cmd=command[:-1]+['test_'+suite+'.py'];start=time.monotonic()
+        p=subprocess.run(cmd,cwd=ROOT,capture_output=True,text=True)
+        receipts.append(dict(command=cmd,exit_code=p.returncode,stdout=p.stdout,stderr=p.stderr,elapsed_seconds=time.monotonic()-start))
+        require(p.returncode==0,'packing contract suite '+suite)
+    require(before=={n:sha(ROOT/n) for n in names},'packing source changed during tests')
+    return dict(sources=before,commands=receipts)
+
+
+def complete_comparison(config, run_packing=True):
+    """All freeze prerequisites are recomputed from the actual retained inputs."""
+    sources={n:sha(ROOT/n) for n in ('tools/build_getattrlist_resource_identifier.py','tests/test_getattrlist_resource_identifier_build.py')}
+    base=Path(config['base']);provider=Path(config['provider']);pin=config['base_pin']
+    manifest=verify(base,pin);verify(Path(config['rollback']),pin)
+    sealed_inputs(Path(config['comparator_seal']),config['comparator_seal_pin'],pin)
+    inventory={str(p.relative_to(provider)):sha(p) for p in sorted(provider.rglob('*')) if p.is_file()}
+    require(hashlib.sha256(json.dumps(inventory,sort_keys=True).encode()).hexdigest()==config['candidate_inventory_pin'],'candidate inventory pin')
+    for path,digest in config['seals'].items():verify(Path(path),digest)
+    subdir=config['build_subdir'];artifact=base/subdir;work=provider/subdir
+    require(artifact.resolve().is_relative_to(base.resolve()) and work.resolve().is_relative_to(provider.resolve()),'build subdirectory escape')
+    baseline_path=Path(config['baseline_receipt']);require(sha(baseline_path)==config['baseline_pin'],'baseline receipt pin')
+    baseline=json.loads(baseline_path.read_text());sealed=Path(baseline['sealed_root'])
+    inputs=retained_link_inputs(sealed,baseline['sealed_pin'],pin)
+    old=json.loads((artifact/'build/adapter-build.json').read_text())
+    require(old['object_sha256']==inputs['object_sha256'] and old['command']==inputs['ordered_argv'],'baseline ordered input pins')
+    command_path=Path(baseline['commands_path']);require(sha(command_path)==baseline['commands_sha256'],'baseline command pin')
+    commands=json.loads(command_path.read_text());baseline_root=Path(baseline['baseline_root'])
+    require(len(commands)==1 and commands[0]['exit_code']==0 and commands[0]['command']==sealed_command(old['command'],sealed,inputs,artifact,baseline_root/'libxsim_kernel.dylib'),'actual baseline link')
+    for name in COMPLETE_PAIR:require((base/name).read_bytes()==(baseline_root/name).read_bytes(),'full raw baseline '+name)
+    new=json.loads((work/'build/adapter-build.json').read_text())
+    require(set(old['object_sha256'])==set(new['object_sha256']) and len(old['object_sha256'])==48,'AUX48 object inventory')
+    for name,h in old['object_sha256'].items():
+        require(sha(artifact/'build/objects'/name)==h,'baseline object pin '+name)
+        require(sha(work/'build/objects'/name)==new['object_sha256'][name],'candidate object pin '+name)
+    require([n for n,h in old['object_sha256'].items() if new['object_sha256'][n]!=h]==['filesystem.o'],'changed object set')
+    contract=filesystem_contract(base,provider,work,Path(config['production_commands']),config['production_commands_pin'],
+                                 Path(config['production_seal']),config['production_seal_pin'],pin)
+    report=whole_image_comparison(base,provider,artifact,work,old,[Path(p) for p in config['maps']],config['map_receipt_pins'])
+    # The cstring body is exact; incoming object references were audited above.
+    left,right=[raw_image(r/'libxsim_kernel.dylib') for r in (base,provider)]
+    require(next(s for s in left['sections'] if s['section']=='__cstring')['sha256']==next(s for s in right['sections'] if s['section']=='__cstring')['sha256'],'paired cstring bytes')
+    report['filesystem_contract']=contract
+    require(run_packing,'actual packing tests required')
+    report['packing_contract']=packing_contract()
+    report['base_snapshot_sha256']=pin;report['config']=config
+    report['candidate_inventory']=inventory
+    require(sources=={n:sha(ROOT/n) for n in sources},'comparator source changed during comparison')
+    report['comparator_sources']=sources
+    report['complete_pair_passed']=True
+    report['unknown_spans']=[]
+    require(inventory=={str(p.relative_to(provider)):sha(p) for p in sorted(provider.rglob('*')) if p.is_file()},'candidate changed during comparison')
+    verify(base,pin);verify(Path(config['rollback']),pin)
+    return report
+
+
+def freeze_complete(output,config,comparison_path,comparison_pin):
+    """Publish a complete composition only after fresh actual comparisons pass.
+
+    The externally pinned receipt and its source/image/input pins are checked
+    again; a failed preparation never leaves a published snapshot.json.
+    """
+    require(sha(comparison_path)==comparison_pin,'complete comparison receipt pin')
+    previous=json.loads(comparison_path.read_text())
+    require(previous.get('complete_pair_passed') is True and previous.get('unknown_spans')==[],'incomplete comparison receipt')
+    require(previous.get('config')==config,'comparison configuration pin')
+    source_names=('tools/build_getattrlist_resource_identifier.py','tests/test_getattrlist_resource_identifier_build.py')
+    require(previous.get('comparator_sources')=={n:sha(ROOT/n) for n in source_names},'comparator source pins')
+    fresh=complete_comparison(config)
+    require(fresh['old_image']==previous['old_image'] and fresh['new_image']==previous['new_image'] and fresh['filesystem_contract']==previous['filesystem_contract'],'comparison input pins')
+    output=output.resolve();require(output.is_relative_to(DATA) and not output.exists(),'complete freeze destination')
+    stage=output.with_name(output.name+'.preparing');require(not stage.exists(),'freeze staging destination exists')
+    base=Path(config['base']);provider=Path(config['provider']);subdir=config['build_subdir'];manifest=verify(base,config['base_pin'])
+    allowed=set(COMPLETE_PAIR)|{subdir+'/'+n for n in ('source/native/filesystem.c','build/objects/filesystem.o','build/adapter-build.json')}
+    require(allowed<=set(manifest['files']),'replacement inventory contract')
+    try:
+        shutil.copytree(base,stage)
+        for p in [stage,*stage.rglob('*')]:p.chmod(0o755 if p.is_dir() else 0o644)
+        (stage/'snapshot.json').unlink()
+        for n in allowed:shutil.copyfile(provider/n,stage/n)
+        inventory={str(p.relative_to(stage)):sha(p) for p in sorted(stage.rglob('*')) if p.is_file()}
+        require(set(inventory)==set(manifest['files']),'complete inventory changed')
+        require(all(inventory[n]==fresh['candidate_inventory'][n] for n in allowed),'replacement changed after comparison')
+        require(all(h==manifest['files'][n] for n,h in inventory.items() if n not in allowed),'unrelated payload changed')
+        manifest['files']=inventory;manifest['previous_sender']={'directory':str(base),'snapshot_sha256':config['base_pin']}
+        manifest['kind']='Complete AUX48 truthful FULLPATH/PACK_INVAL repair; offline comparison only'
+        manifest['complete_comparison']={'path':str(comparison_path),'sha256':comparison_pin,'sources':fresh['comparator_sources']}
+        manifest['replacement_files']=sorted(allowed)
+        manifest['repair_provenance']={n:dict(path=str(output/n),sha256=inventory[n]) for n in sorted(allowed)}
+        manifest['inherited_provenance']=manifest.get('provenance',{})
+        manifest['provenance']={n:dict(path=str(output/n if n in COMPLETE_PAIR else output/subdir/n),sha256=inventory[n if n in COMPLETE_PAIR else subdir+'/'+n])
+                                for n in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib','source/native/filesystem.c','build/objects/filesystem.o','build/adapter-build.json')}
+        manifest['provenance']['resource_identifier_build']=manifest['provenance']['build/adapter-build.json']
+        (stage/'snapshot.json').write_text(json.dumps(manifest,indent=2)+'\n')
+        for p in [stage,*stage.rglob('*')]:p.chmod(0o555 if p.is_dir() else 0o444)
+        pin=sha(stage/'snapshot.json');verify(stage,pin)
+        # Independently enumerate the new complete tree and re-read every payload.
+        require(inventory=={str(p.relative_to(stage)):sha(p) for p in stage.rglob('*') if p.is_file() and p!=stage/'snapshot.json'},'independent inventory reread')
+        verify(base,config['base_pin']);verify(Path(config['rollback']),config['base_pin'])
+        stage.rename(output)
+        verify(output,pin)
+        return dict(provider=str(output),snapshot_sha256=pin,files=len(inventory),replacements=sorted(allowed),comparison_sha256=comparison_pin)
+    except BaseException:
+        if stage.exists():
+            stage.chmod(0o755)
+            if (stage/'snapshot.json').exists():(stage/'snapshot.json').unlink()
+        raise
 
 
 def compare_changed_pair(base_root, provider, artifact, work, old):
@@ -1199,7 +1680,21 @@ if __name__ == '__main__':
     parser.add_argument('--corpus', type=Path)
     parser.add_argument('--corpus-pin')
     parser.add_argument('--closure', type=Path)
+    parser.add_argument('--complete-config',type=Path)
+    parser.add_argument('--freeze-complete',action='store_true')
+    parser.add_argument('--comparison-receipt',type=Path)
+    parser.add_argument('--comparison-pin')
     args = parser.parse_args()
+    if args.complete_config:
+        config=json.loads(args.complete_config.read_text())
+        if args.freeze_complete:
+            print(json.dumps(freeze_complete(args.output,config,args.comparison_receipt,args.comparison_pin),indent=2))
+        else:
+            require(args.output.resolve().is_relative_to(DATA) and not args.output.exists(),'comparison output destination')
+            result=complete_comparison(config)
+            args.output.write_text(json.dumps(result,indent=2)+'\n')
+            print(json.dumps(dict(complete_pair_passed=result['complete_pair_passed'],comparison_sha256=sha(args.output),unknown_spans=result['unknown_spans'])))
+        sys.exit(0)
     if args.verify_seal:
         sealed_inputs(args.sealed_root,args.sealed_pin,args.pin)
         verify(args.base,args.pin)

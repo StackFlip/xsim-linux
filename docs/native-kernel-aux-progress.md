@@ -1,7 +1,56 @@
 ## Status
 Blocker: Original lsd's directory enumeration returns null after its installed attribute adapter rejects packed invalid attributes with raw -45, errno45 and public -1; the error-object construction remains unmeasured.
 Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json
-Next: Prepare a truthful full-path packed-attribute repair with tested packing and frozen provider provenance before receiving it on the owned auxiliary container.
+Next: Receive the frozen full-path packed-attribute provider on a new owned prefix and measure original lsd consuming its reply through the directory return.
+
+
+## Complete offline AUX48 comparison and freeze, R27, 2026-10-30
+
+Evidence: `.cache/evidence/native-fullpath-complete-comparison-20261030-r27/report.md`.
+The actual retained old/candidate pair passes the complete comparison with zero
+unknown spans. All462 unchanged-object atoms pass, now auditing3991 relocation
+fields including unchanged fields, subtractor pairs, TLS template offsets and
+zero-slot import routes. R26's1300 changed fields remain historical evidence.
+The new ledger covers542 section spans per image plus bounded header/commands,
+linkedit tables and exact zero padding. Independently decoded loader records
+agree:187 rebases,16 binds,104 lazy binds, no weak binds and180 exports.
+The337 pointer records and104 compressed unwind entries/ranges agree. All456
+bytes of eh_frame decode as19 CIEs with no function references; cstring bodies
+match exactly. Both whole host-to-simulator transformations pass. Filesystem
+local symbol/function/data-in-code changes are bounded to the authenticated
+intentional repair, rather than requiring old/new filesystem semantic identity.
+
+Source8dde88bb/objectcdb2e2cd, exact production flags (FILEPORT enabled,
+FILESYSTEM_IDENTITY absent), c063 public helper and five helper deltas are
+attested. Independent measured-tuple packing, common and volume fixtures pass
+9+9+24 tests; builder tests pass28. Ten actual retained-input refusal cases pass
+without mocking authentication. The first nonisolated refusal preparation hit
+the startup guard for four cases; the isolated retry reaches their intended
+baseline/inventory gates. Earlier source-seal preparations remain historical.
+Final comparator sealbb1edee3 is distinct from R25's baseline/production seals;
+no production compile, diagnostic relink or modification to retained inputs.
+XNU references remain bsd/sys/attr.h:45–56 and bsd/vfs/vfs_attrlist.c:552–578.
+
+Exactly one complete freeze succeeds: snapshot
+`764cbe7135508d92b0fd6eb54af0c0685d944724b77f68204e29dbcffb42e06d`,
+at `.cache/large/native-fullpath-complete-comparison-20261030-r27/provider`.
+All846 payloads are read-only and independently rehashed. Only the outer pair,
+filesystem source/object and adapter-build record change against65425a4d;
+all unrelated payloads/server/public helper/protocol inputs remain exact.
+Comparison receipte50056d1 gates publication; freeze reruns actual comparison
+and42 packing tests, then compares full inventories and rollback. Host1f9d559c
+and simulator7f2e377b retain their R25 production hashes. The legacy54 gaps and
+all failed preparations stay historical; no retrospective relabelling occurs.
+
+This is offline preparation only. Status, metrics, all closed original attempts,
+protocol/identity/DEVID/FSID/FUSE/enumeration-13/displayF2/red-suite and receiving
+holds remain unchanged. Next is separately scoped auxiliary receiving with its
+own exact observer qualification, disk floor, provider-prefix lifecycle and
+restoration checks; no automatic display47 handoff. No container/proc/original,
+install/newprefix, Git/index/commit/push, shared-doc or delegation action.
+Claude remains normal-speed blocker updates only; GLM restriction remains.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Object-qualified map comparison preparation, R26, 2026-10-30
