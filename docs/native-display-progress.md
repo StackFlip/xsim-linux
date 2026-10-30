@@ -1,7 +1,65 @@
 ## Status
 Blocker: Original SpringBoard rejects zero-width display-configuration bounds produced from an original immutable display object's zero bounds and empty mode enumeration; the upstream population of those display values is unmeasured.
-Evidence: .cache/evidence/display-transformer-input-20261030-r26/report.md
-Next: Measure the implementation and metadata population of that original display object's bounds and availableModes getters, joining any responsible host-service request and reply before changing providers.
+Evidence: .cache/evidence/display-zero-bounds-metadata-20261030-r27/report.md
+Next: Capture original CADisplay _impl metadata construction/update and immutable copy after executable-image readiness, joining the actual storage and any request/reply to the failing configuration.
+
+## Original CADisplay getter and storage binding measured; producer still unjoined, 2026-10-30
+
+[R27 report](../.cache/evidence/display-zero-bounds-metadata-20261030-r27/report.md).
+Original SpringBoard47510/birth12263805 reaches the same failing bounds predicate.
+The immutable-display argument105553177559808 is a live CADisplay, with its
+original class metadata declaring _impl:^v at offset8. The current pointer is
+0x7f862d704080; the original-display argument has a distinct _impl pointer.
+Both getters take libobjc's actual uncached dispatch path and enter original
+QuartzCore availableModes0xf6cb and bounds0xfbd7, authenticated against current
+mapped bytes and image hashes. Receiver, selector, saved caller and thread match
+one invocation. Available-modes enumeration returns0, pointScale returns1,
+bounds return32zero bytes, and the same configuration reaches the failed lower
+width comparison and assertion. The25-event capture finishes without error.
+
+The executed getter bindings identify the next storage boundary: original
+QuartzCore reads the _impl metadata mode set at+0x98 and rectangle at+0x108.
+Those C++ storage bytes, their construction/update/copy and any metadata query
+or host reply were not captured. No authored omission, replacement geometry or
+provider repair is established. The functional Blocker stays unchanged because
+the actual metadata-population operation remains unjoined.
+
+Three scoped captures across two owned lifecycles are retained. A late producer
+capture on automatic replacement48114/birth12336937 records no events before
+controller cleanup SIGTERM. A prearmed producer capture on49160/birth12452098
+fails with StopIteration before any site validation/arming, then detaches;
+original execution continues to line62 and a natural SIGSEGV. Image-readiness
+accepted path substrings during loading. Final code requires executable mapping
+rows and retains its exact pre-attachment mapping input; fresh suite-v1 passes
+136/136, but that final correction has no original attachment this round.
+No fourth capture or unchanged timing replay is attempted.
+
+Both UI imports exit0 after current original positive/error0 persistent loads,
+joined to prior R25 completed seeding on the same data/provider composition.
+No new seeding event or persisted flag is invented. An unused separately
+qualified retained-seeding fallback refuses duplicate import before launching
+an original and is reverted from the working source. Source generations and
+all failures remain separate in the report. The final SpringBoard watcher
+allows one attachment, including refusal, while passive capture retains every
+automatic replacement. Original job policy and existing limits are preserved.
+
+Both automatic restorations and independent verifications pass. Final accepted
+supervisor49708/birth12493646 and server49717/birth12493660 retain ten provider
+bytes/stable metadata/companions, accounts,687assets, protected read-only FUSE,
+bridge/input/Mach and no originals/zombies/tracers. Access-time and kernel change-time deltas
+are recorded separately. The inherited three managed-removal
+errors and red broad-suite1684/44/16 history remain unresolved and distinct.
+R23's channel-thread and serialized-reply components remain unproved;
+diagnosticd3 remains nonfatal toward installation. Fault instructions remain
+unmeasured. No provider/Apple/server/native change, new prefix, other-owner
+access, review/delegation, shared PORTING/coordination/metrics edit, Git/index/
+staging/commit/push, host portability matrix or boot/frame/GUI/input claim.
+
+Runtime: OpenAI gpt-6.1-sol, high reasoning effort, T3 Code Codex harness.
+Inherited source includes Claude Opus5.5 work; no new Claude or GLM work.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Original display input and first failing bounds predicate measured, 2026-10-30
 

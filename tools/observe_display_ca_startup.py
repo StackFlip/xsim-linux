@@ -180,5 +180,119 @@ def ca_flags(): return int(gdb.parse_and_eval('$eflags'))
 
 
 def extend_transformer_renderer(script):
-    script=script.replace('def evaluate(expression, registers):',TRANSFORMER_HELPERS+'\ndef evaluate(expression, registers):')
-    return script.replace('word=word, string=string,','ca_values=ca_values, ca_xmm=ca_xmm, ca_flags=ca_flags, word=word, string=string,')
+    script=script.replace('def evaluate(expression, registers):',CPP_HELPERS+TRANSFORMER_HELPERS+'\ndef evaluate(expression, registers):')
+    script=script.replace('word=word, string=string,','ca_values=ca_values, ca_xmm=ca_xmm, ca_flags=ca_flags, ca_reg=ca_reg, ca_object=ca_object, ca_cpp=ca_cpp, word=word, string=string,')
+    script=script.replace("            if spec.get('select_thread'): selected_thread=tid", "            if spec.get('ca_filter') and not evaluate(spec['ca_filter'],r): return False\n            if spec.get('select_thread'): selected_thread=tid")
+    return script.replace('def ca_values(address,count):',METADATA_HELPERS+'\ndef ca_values(address,count):')
+
+
+# Reuse bootstrap_exception_observer's original-libobjc class_ro read path.
+# This runtime's objc_debug_class_getNameRaw (0x194d2) verifies the layout;
+# objc_msgSend 0xdc5 / stret 0x14c5 load the ordinary receiver's ISA directly.
+METADATA_HELPERS = r'''
+def ca_reg(name):
+    if name not in ('r10','r11'): raise ValueError('CA register refused')
+    return int(gdb.parse_and_eval('$'+name))
+def ca_object(address):
+    result=dict(address=address,object=opaque(address,256),classes=[])
+    if not address: return result
+    try:
+        cls=word(address)
+        for depth in range(8):
+            if not cls: break
+            bits=word(cls+0x20); mask=0xf007ffffffffff8
+            ro=bits & mask
+            if bits>>63:
+                ro=word(ro+8)
+                if ro&1: ro=word(ro&~1)
+            item=dict(address=cls,ro=ro,bits=bits,name=string(word(ro+0x18)),ivars=[])
+            result['classes'].append(item)
+            ivars=word(ro+0x30)
+            if ivars:
+                extent,count=struct.unpack('<II',memory(ivars,8))
+                if not 8<=extent<=64 or count>128: raise ValueError('CA ivar table bound refused')
+                for i in range(count):
+                    entry=ivars+8+i*extent
+                    offset=struct.unpack('<I',memory(word(entry),4))[0]
+                    size=struct.unpack('<I',memory(entry+28,4))[0]
+                    item['ivars'].append(dict(name=string(word(entry+8)),type=string(word(entry+16)),offset=offset,size=size,
+                        value=opaque(address+offset,min(size,64)) if offset<4096 and size<=4096 else dict(refused='ivar extent')))
+            cls=word(cls+8)
+    except (gdb.error,ValueError) as error: result['unavailable']=str(error)
+    return result
+'''
+
+
+def metadata_config():
+    """Join the two executed getter bindings, with four slots and caller scope."""
+    c=transformer_config();s=c['stages']
+    c['images']['objc']=dict(image='/RuntimeRoot/usr/lib/libobjc.A.dylib',sha256='c1c0662cdb94b7570aa4cc61d5b71941869cde3945374c28fed62d44f4134a7c',text_vm=0,fat_offset=16384)
+    c['images']['ca']=dict(image=QUARTZCORE,sha256=DISPLAY_IMAGES[QUARTZCORE],text_vm=0,fat_offset=16384)
+    s['producer_entry']['capture'].update(display_metadata='ca_object(rdx)',original_metadata='ca_object(rcx)')
+    for request,prefix,receiver,selector,tail_vms,following in [
+        ('modes_request','modes','rdi','rsi',(0xde3,0xdfc,0xe1d,0x1899),'modes_result'),
+        ('native_bounds_request','native','rsi','rdx',(0x14e6,0x1502,0x1526,0x192b),'native_bounds')]:
+        q=s[request];q['remember']=True
+        q['capture'].update(selector_address=selector,caller_return='rip+'+('3' if prefix=='modes' else '5'))
+        tails=[prefix+'_dispatch_'+str(i) for i in range(4)]
+        q['static_add']=tails
+        if prefix=='native':q['remove']=['scale_test']
+        for name,vm in zip(tails,tail_vms):
+            s[name]=dict(vm=vm,image='objc',selected_only=True,
+                ca_filter=receiver+' == saved["producer_entry"]["display"] and '+selector+' == saved["'+request+'"]["selector_address"] and word(rsp) == saved["'+request+'"]["caller_return"]',
+                capture=dict(receiver=receiver,selector='string('+selector+')',caller='word(rsp)',imp='ca_reg("r11")',dispatch_class='ca_reg("r10")',metadata='ca_object('+receiver+')',code='opaque(ca_reg("r11"),64)'),
+                next_address='ca_reg("r11")',add=[prefix+'_implementation'],remove=tails)
+        s[prefix+'_implementation']=dict(selected_only=True,capture=dict(receiver=receiver,selector='string('+selector+')',caller='word(rsp)',metadata='ca_object('+receiver+')',code='opaque(rip,96)'),static_add=[following]+(['scale_test'] if prefix=='native' else []))
+    return c
+
+# R27 follows the measured CADisplay::_impl binding into original C++ storage.
+CPP_HELPERS = r'''
+def ca_cpp(address):
+    if not address: return dict(address=0)
+    return dict(address=address,bytes=memory(address,0x2a8).hex(),
+        bounds=memory(address+0x108,16).hex(),bounds_i32=list(struct.unpack('<4i',memory(address+0x108,16))),
+        modes=memory(address+0x98,24).hex(),flags=memory(address+0x2a0,2).hex(),
+        display_id=struct.unpack('<I',memory(address+0x68,4))[0],source=word(address+0x70))
+'''
+
+
+def producer_config():
+    c=metadata_config();s=c['stages']
+    c['initial']=['cpp_constructor','cpp_update','immutable_copy','producer_entry']
+    keep=['producer_entry','modes_request','modes_result','modes_batch','native_bounds_request','native_bounds',
+          'transformer_entry','bounds_request','bounds_result','bounds_predicate','width_upper','width_lower',
+          'height_upper','height_lower','assertion_branch']
+    keep += [p+'_'+r for p in ('modes','native') for r in ['implementation']+['dispatch_'+str(i) for i in range(4)]]
+    c['stages']={n:s[n] for n in keep};s=c['stages']
+    # A late attach may enter FrontBoard after construction/copy already ran.
+    # Retire those entry roles before arming four dispatch tails.
+    s['producer_entry']['remove']=['cpp_constructor','cpp_update','immutable_copy']
+    s['modes_batch']['static_add']=['native_bounds_request']
+    s['native_implementation']['static_add']=['native_bounds']
+    s['native_bounds'].update(static_add=['transformer_entry'],remember=True)
+    s['transformer_entry']['capture']['producer_match']='rdx == saved["producer_entry"]["configuration"]'
+    s['producer_entry']['capture'].update(immutable_cpp='ca_cpp(word(rdx+8))',original_cpp='ca_cpp(word(rcx+8))',
+        copy_join='"copy_publish" in saved and word(rdx+8) == saved["copy_publish"]["cpp"]',
+        source_join='"immutable_copy" in saved and rcx == saved["immutable_copy"]["object"]')
+    for p,reg in [('modes','rdi'),('native','rsi')]:
+        s[p+'_implementation']['capture']['cpp']='ca_cpp(word('+reg+'+8))'
+    def ca(name,vm,capture,following=(),**kw):
+        s[name]=dict(image='ca',vm=vm,capture=dict(birth='thread_birth()',**capture),static_add=list(following),**kw)
+    ca('cpp_constructor',0x19da8,dict(cpp='rdi',name='opaque(rsi,64)',identifier='opaque(rdx,64)',display_id='rcx & 0xffffffff',caller='word(rsp)'),
+       remember=True,select_thread=True,remove=['cpp_update','immutable_copy','producer_entry'],next_address='word(rsp)',add=['cpp_constructed'])
+    s['cpp_constructed']=dict(selected_only=True,capture=dict(cpp='ca_cpp(saved["cpp_constructor"]["cpp"])'),static_add=['cpp_update','immutable_copy','producer_entry'],remember=True)
+    ca('cpp_update',0x11bfc,dict(cpp='rdi',before='ca_cpp(rdi)',caller='word(rsp)'),['update_port'],remember=True,select_thread=True,
+       remove=['cpp_constructor','immutable_copy','producer_entry'],next_address='word(rsp)',add=['updated'])
+    ca('update_port',0x11c6a,dict(server='rax & 0xffffffff',cpp='r12',display_id='r14 & 0xffffffff',source='word(r12+0x70)'),['callback_request','metadata_rpc_request'],selected_only=True,remember=True)
+    ca('callback_request',0x11cef,dict(source='rdi',function='word(rdi+0x10)',code='opaque(word(rdi+0x10),64)',output='rsi',before='opaque(rsi,0x360)'),['callback_result'],selected_only=True,remember=True,remove=['metadata_rpc_request'])
+    ca('callback_result',0x11cf2,dict(boolean='rax & 255',output='opaque(saved["callback_request"]["output"],0x360)'),selected_only=True)
+    ca('metadata_rpc_request',0x11f0c,dict(message='rdi',options='rsi',send_size='rdx',receive_size='rcx',receive_port='r8',wire='opaque(rdi,0x364)'),['metadata_rpc_result'],selected_only=True,remember=True,remove=['callback_request'])
+    ca('metadata_rpc_result',0x11f11,dict(result='rax & 0xffffffff',wire='opaque(saved["metadata_rpc_request"]["message"],0x364)'),selected_only=True)
+    s['updated']=dict(selected_only=True,capture=dict(cpp='ca_cpp(saved["cpp_update"]["cpp"])'),static_add=['immutable_copy','producer_entry'],
+        remove=['update_port','callback_request','callback_result','metadata_rpc_request','metadata_rpc_result'],remember=True)
+    ca('immutable_copy',0xe729,dict(object='rdi',metadata='ca_object(rdi)',cpp='ca_cpp(word(rdi+8))',caller='word(rsp)'),['copy_source'],
+       remember=True,select_thread=True,remove=['cpp_constructor','cpp_update','producer_entry'])
+    ca('copy_source',0xe85f,dict(source='ca_cpp(r15)',destination='ca_cpp(r14)',source_join='r15 == saved["immutable_copy"]["cpp"]["address"]'),['copy_written'],selected_only=True,remember=True)
+    ca('copy_written',0xe86f,dict(source='ca_cpp(r15)',destination='ca_cpp(r14)'),['copy_publish'],selected_only=True)
+    ca('copy_publish',0xebe3,dict(cpp='rdx',value='ca_cpp(rdx)'),['producer_entry'],selected_only=True,remember=True)
+    return c

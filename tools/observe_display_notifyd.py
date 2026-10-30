@@ -139,6 +139,7 @@ def main():
     log=Path('/mnt/DATA/xsim-linux-cache/display-l10-prefix/private/var/log/dserver.log')
     while time.monotonic()<deadline and not(out/'stop').exists():
         for proc in Path('/proc').iterdir():
+            if a.service=='springboard' and seen:break
             if not proc.name.isdigit():continue
             try:
                 row=identity(int(proc.name));key=(row['pid'],row['birth'])
@@ -154,11 +155,17 @@ def main():
                 (dest/'authentication.json').write_text(json.dumps(auth,indent=2))
                 (dest/'executed-environment.json').write_text(json.dumps(executed_environment(row['pid']),indent=2))
                 seen.add(key)
-                if a.container_error:
-                    from tools.observe_display_container_error import attach as error_attach
-                    error_attach(row['pid'],dest,600 if a.service=='springboard' else 1800,row['birth'],a.service)
-                else:
-                    attach(row['pid'],dest,1800,row['birth'])
+                try:
+                    if a.container_error:
+                        from tools.observe_display_container_error import attach as error_attach
+                        error_attach(row['pid'],dest,600 if a.service=='springboard' else 1800,row['birth'],a.service)
+                    else:
+                        attach(row['pid'],dest,1800,row['birth'])
+                finally:
+                    if a.service=='springboard':
+                        # Passive lifecycle records retain later replacements.
+                        (out/'stop').touch()
+                if a.service=='springboard':break
             except (OSError,ValueError,RuntimeError,PendingMain) as error:
                 with (out/'refusals.jsonl').open('a') as f:f.write(json.dumps(dict(unix=time.time(),pid=proc.name,error=repr(error)))+'\n')
         time.sleep(.01)

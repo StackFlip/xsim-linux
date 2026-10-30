@@ -185,10 +185,338 @@ int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN
                     self.assertEqual(rows['assertion_branch']['stored_bounds']['bytes'],rows['bounds_result']['bounds']['bytes'])
                     failed='height_lower' if mode=='height' else 'width_upper';self.assertTrue(rows[failed]['flags'] & 0x41)
                     if mode!='height':self.assertNotIn('width_lower',rows)
-                    self.assertEqual(result['outcome'],'bounded' if mode=='detach' else 'fault');self.assertEqual(len(result['traps']),1)
+                    self.assertEqual(result['outcome'],'bounded' if mode=='detach' else 'fault',out+err);self.assertEqual(len(result['traps']),1)
                 self.assertIn('detached',result['detach'])
                 if mode not in ('birth','image','detach'):
                     stdout,_=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(stdout,'handled=2\n')
             finally:
                 if child.poll() is None:child.kill()
                 child.communicate()
+
+class MetadataBindingTests(unittest.TestCase):
+    def test_dispatch_class_fields_call_scope_and_real_signal_controls(self):
+        import signal
+        from tools.observe_display_ca_startup import metadata_config
+        from tools.observe_display_container_error import render
+        for mode in ('fault','birth','image','detach'):
+          with self.subTest(mode=mode), tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='metadata-fixture-') as tmp:
+            d=Path(tmp).resolve()
+            (d/'a.c').write_text(r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int n;void h(int s){n++;}extern void capture(void);
+int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);fclose(fopen(v[1],"w"));while(access(v[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");capture();printf("handled=%d\n",n);fflush(stdout);if(c>3)while(1)pause();*(volatile int*)0=1;}
+''')
+            (d/'a.S').write_text(r'''.text
+.global capture
+capture:
+push %rbp
+mov %rsp,%rbp
+push %r15
+lea object(%rip),%rdx
+mov %rdx,%rcx
+mov %rdx,%rdi
+.global marker_producer_entry
+marker_producer_entry: nop
+lea dispatch_modes(%rip),%r15
+lea object(%rip),%rdi
+lea selector(%rip),%rsi
+.global marker_modes_request
+marker_modes_request: nop
+# Same receiver and selector at the wrong saved caller must be ignored.
+lea object(%rip),%rdi
+lea selector(%rip),%rsi
+call *%r15
+lea other(%rip),%rdi
+call *%r15
+lea object(%rip),%rdi
+lea wrong_selector(%rip),%rsi
+call *%r15
+lea selector(%rip),%rsi
+call *%r15
+.global marker_modes_result
+marker_modes_result: nop
+lea output(%rip),%rdi
+lea object(%rip),%rsi
+lea selector(%rip),%rdx
+.global marker_native_bounds_request
+marker_native_bounds_request: call dispatch_native
+.global marker_native_bounds
+marker_native_bounds: nop
+pop %r15
+leave
+ret
+dispatch_modes:
+mov (%rdi),%r10
+lea imp_modes(%rip),%r11
+.global marker_modes_dispatch_0
+marker_modes_dispatch_0: jmp *%r11
+dispatch_native:
+mov (%rsi),%r10
+lea imp_native(%rip),%r11
+.global marker_native_dispatch_0
+marker_native_dispatch_0: jmp *%r11
+imp_modes:
+.global marker_modes_implementation
+marker_modes_implementation: lea object(%rip),%rax
+ret
+imp_native:
+.global marker_native_implementation
+marker_native_implementation: pxor %xmm0,%xmm0
+movups %xmm0,(%rdi)
+movups %xmm0,16(%rdi)
+mov %rdi,%rax
+ret
+.global marker_modes_dispatch_1,marker_modes_dispatch_2,marker_modes_dispatch_3
+marker_modes_dispatch_1: nop
+marker_modes_dispatch_2: nop
+marker_modes_dispatch_3: nop
+.global marker_native_dispatch_1,marker_native_dispatch_2,marker_native_dispatch_3
+marker_native_dispatch_1: nop
+marker_native_dispatch_2: nop
+marker_native_dispatch_3: nop
+ret
+.data
+selector: .asciz "fixture-getter"
+wrong_selector: .asciz "wrong"
+name: .asciz "MeasuredDisplay"
+ivarname: .asciz "_bounds"
+ivartype: .asciz "{CGRect}"
+.align 8
+object: .quad klass
+.zero 248
+other: .quad klass
+.zero 248
+klass: .quad 0,0,0,0,ro
+ro: .zero 24
+.quad name
+.zero 16
+.quad ivars
+ivars: .long 32,1
+.quad offset,ivarname,ivartype
+.long 3,32
+offset: .long 8
+output: .zero 32
+''')
+            built=subprocess.run(['cc','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],capture_output=True,text=True)
+            self.assertEqual(built.returncode,0,built.stderr)
+            syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'a')],text=True).splitlines() if len(l.split())==3}
+            c=metadata_config();s=c['stages'];keep=['producer_entry','modes_request','modes_result','native_bounds_request','native_bounds']+[p+'_'+r for p in ('modes','native') for r in ['implementation']+['dispatch_'+str(i) for i in range(4)]]
+            c['stages']={n:s[n] for n in keep};s=c['stages']
+            s['modes_request']['capture']['caller_return']=str(syms['marker_modes_result'])
+            s['modes_result'].update(capture=dict(result='rax'),static_add=['native_bounds_request'])
+            s['native_bounds'].update(capture=dict(bounds='ca_values(rax,4)'),static_add=[],once=False)
+            s['native_implementation']['static_add']=['native_bounds']
+            c.update(image=str(d/'a'),sha256=hashlib.sha256((d/'a').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,images={},release_path=str(d/'go'))
+            for n,spec in s.items():
+                spec.pop('image',None)
+                if 'vm' in spec:spec['vm']=syms['marker_'+n]
+            if mode=='birth':c['start_ticks']='-1'
+            if mode=='image':c['sha256']='0'*64
+            (d/'gdb').write_text(render(c));child=subprocess.Popen([str(d/'a'),str(d/'ready'),str(d/'go')]+(['stay'] if mode=='detach' else []),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            try:
+                end=time.monotonic()+5
+                while not(d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+                debugger=subprocess.Popen(['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'gdb')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+                if mode=='detach':
+                    end=time.monotonic()+5
+                    while not(d/'go').exists() and time.monotonic()<end:time.sleep(.01)
+                    time.sleep(.2);debugger.send_signal(signal.SIGINT)
+                try: out,err=debugger.communicate(timeout=8)
+                except subprocess.TimeoutExpired:
+                    debugger.send_signal(signal.SIGINT)
+                    out,err=debugger.communicate(timeout=5)
+                result=json.loads(next(l.split(' ',1)[1] for l in out.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+                if mode in ('birth','image'):
+                    self.assertIsNotNone(result['error']);self.assertEqual(result['events'],[])
+                else:
+                    self.assertIsNone(result['error'],out+err)
+                    rows={e['kind']:e for e in result['events']}
+                    self.assertEqual(len(result['events']),9 if mode=='detach' else 10,out+err)
+                    for p in ('modes','native'):
+                        binding=rows[p+'_dispatch_0'];self.assertEqual(binding['imp'],syms['marker_'+p+'_implementation'])
+                        meta=binding['metadata'];self.assertEqual(meta['classes'][0]['name'],'MeasuredDisplay');self.assertNotIn('unavailable',meta)
+                        self.assertEqual(meta['classes'][0]['ivars'][0]['value']['bytes'],'00'*32)
+                    self.assertEqual(rows['native_bounds']['bounds']['bytes'],'00'*32)
+                    self.assertEqual(len(result['traps']),1);self.assertEqual(result['outcome'],'bounded' if mode=='detach' else 'fault',out+err)
+                self.assertIn('detached',result['detach'])
+                if mode=='fault':
+                    stdout,_=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(stdout,'handled=2\n')
+            finally:
+                if child.poll() is None:child.kill()
+                child.communicate()
+
+class MetadataProducerTests(unittest.TestCase):
+ def test_cpp_constructor_update_source_copy_consumer_and_signal_controls(self):
+  import signal
+  from tools.observe_display_ca_startup import producer_config
+  from tools.observe_display_container_error import render
+  for mode in ('port0','callback','rpc','birth','image','detach','late'):
+   with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='cpp-producer-') as tmp:
+    d=Path(tmp).resolve()
+    (d/'a.c').write_text(r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+int scenario;static int n;void h(int s){n++;}extern void capture(void);
+int main(int c,char**v){scenario=v[3][0]-'0';prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);fclose(fopen(v[1],"w"));while(access(v[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");capture();printf("handled=%d\n",n);fflush(stdout);if(c>4)while(1)pause();*(volatile int*)0=1;}
+''')
+    (d/'a.S').write_text(r'''.text
+.global capture
+capture:
+push %rbp
+mov %rsp,%rbp
+push %rbx
+push %r12
+push %r14
+push %r15
+cmpl $3,scenario(%rip)
+je late_producer
+lea acpp(%rip),%rdi
+lea text(%rip),%rsi
+mov %rsi,%rdx
+mov $1,%ecx
+call ctor
+lea acpp(%rip),%rdi
+call update
+lea original(%rip),%rdi
+call copy
+late_producer:
+lea display(%rip),%rdx
+lea original(%rip),%rcx
+mov %rdx,%rdi
+.global marker_producer_entry
+marker_producer_entry: nop
+pop %r15
+pop %r14
+pop %r12
+pop %rbx
+leave
+ret
+ctor:
+.global marker_cpp_constructor
+marker_cpp_constructor: nop
+pxor %xmm0,%xmm0
+movups %xmm0,0x108(%rdi)
+ret
+update:
+.global marker_cpp_update
+marker_cpp_update: nop
+lea acpp(%rip),%r12
+mov $1,%r14
+xor %eax,%eax
+.global marker_update_port
+marker_update_port: nop
+cmpl $0,scenario(%rip)
+je end_update
+cmpl $1,scenario(%rip)
+jne rpc
+lea closure(%rip),%rdi
+lea buffer(%rip),%rsi
+.global marker_callback_request
+marker_callback_request: call *16(%rdi)
+.global marker_callback_result
+marker_callback_result: nop
+jmp end_update
+rpc:
+lea buffer(%rip),%rdi
+mov $3,%esi
+mov $36,%edx
+mov $868,%ecx
+mov $55,%r8d
+.global marker_metadata_rpc_request
+marker_metadata_rpc_request: call reply
+.global marker_metadata_rpc_result
+marker_metadata_rpc_result: nop
+end_update: ret
+callback:
+movl $6,(%rsi)
+xor %eax,%eax
+ret
+reply:
+movl $1234,32(%rdi)
+mov $5,%eax
+ret
+copy:
+.global marker_immutable_copy
+marker_immutable_copy: nop
+lea acpp(%rip),%r15
+lea bcpp(%rip),%r14
+.global marker_copy_source
+marker_copy_source: movups 0x108(%r15),%xmm0
+movups %xmm0,0x108(%r14)
+.global marker_copy_written
+marker_copy_written: nop
+mov %r14,%rdx
+.global marker_copy_publish
+marker_copy_publish: nop
+lea display(%rip),%rax
+ret
+.data
+text: .asciz "source"
+name: .asciz "CADisplay"
+ivname: .asciz "_impl"
+ivtype: .asciz "^v"
+.align 8
+original: .quad klass,acpp
+.zero 240
+display: .quad klass,bcpp
+.zero 240
+klass: .quad 0,0,0,0,ro
+ro: .zero 24
+.quad name
+.zero 16
+.quad ivars
+ivars: .long 32,1
+.quad offset,ivname,ivtype
+.long 3,8
+offset: .long 8
+.align 8
+acpp: .zero 680
+bcpp: .zero 680
+closure: .quad 0,0,callback
+.zero 64
+buffer: .zero 896
+''')
+    built=subprocess.run(['cc','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],capture_output=True,text=True);self.assertEqual(built.returncode,0,built.stderr)
+    syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'a')],text=True).splitlines() if len(l.split())==3}
+    c=producer_config();names=['cpp_constructor','cpp_constructed','cpp_update','update_port','callback_request','callback_result','metadata_rpc_request','metadata_rpc_result','updated','immutable_copy','copy_source','copy_written','copy_publish','producer_entry'];c['stages']={n:c['stages'][n] for n in names};s=c['stages'];s['producer_entry'].update(static_add=[],once=False)
+    c.update(image=str(d/'a'),sha256=hashlib.sha256((d/'a').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,images={},release_path=str(d/'go'))
+    for n,spec in s.items():
+     spec.pop('image',None)
+     if 'vm' in spec:spec['vm']=syms['marker_'+n]
+    if mode=='late':
+     tails=['late_'+str(i) for i in range(4)]
+     s['producer_entry'].update(once=True,static_add=tails)
+     for n,label in zip(tails,['cpp_constructor','update_port','copy_source','copy_publish']):s[n]=dict(vm=syms['marker_'+label],capture={})
+    if mode=='birth':c['start_ticks']='-1'
+    if mode=='image':c['sha256']='0'*64
+    (d/'gdb').write_text(render(c));scenario={'callback':'1','rpc':'2','late':'3'}.get(mode,'0');child=subprocess.Popen([str(d/'a'),str(d/'ready'),str(d/'go'),scenario]+(['stay'] if mode=='detach' else []),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    debugger=None
+    try:
+     end=time.monotonic()+5
+     while not(d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+     debugger=subprocess.Popen(['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'gdb')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+     if mode=='detach':
+      end=time.monotonic()+5
+      while not(d/'go').exists() and time.monotonic()<end:time.sleep(.01)
+      time.sleep(.2);debugger.send_signal(signal.SIGINT)
+     out,err=debugger.communicate(timeout=15);result=json.loads(next(l.split(' ',1)[1] for l in out.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+     if mode in ('birth','image'):self.assertIsNotNone(result['error']);self.assertEqual(result['events'],[])
+     else:
+      self.assertIsNone(result['error'],out+err);rows={e['kind']:e for e in result['events']};p=rows['producer_entry'];self.assertEqual(p['copy_join'],mode!='late');self.assertEqual(p['source_join'],mode!='late');self.assertEqual(p['immutable_cpp']['bounds'],'00'*16);self.assertEqual(p['immutable_cpp']['modes'],'00'*24)
+      if mode!='late':
+       self.assertTrue(rows['copy_source']['source_join']);self.assertEqual(rows['cpp_constructed']['cpp']['address'],rows['cpp_update']['cpp']);self.assertEqual(rows['updated']['cpp']['address'],p['original_cpp']['address'])
+      if mode=='callback':self.assertEqual(rows['callback_result']['boolean'],0);self.assertTrue(rows['callback_result']['output']['bytes'].startswith('06000000'))
+      if mode=='rpc':self.assertEqual(rows['metadata_rpc_result']['result'],5);self.assertEqual(rows['metadata_rpc_result']['wire']['bytes'][64:72],'d2040000')
+      self.assertEqual(result['outcome'],'bounded' if mode=='detach' else 'fault');self.assertEqual(len(result['traps']),1)
+     self.assertIn('detached',result['detach'])
+     if mode not in ('birth','image','detach'):
+      stdout,_=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(stdout,'handled=2\n')
+    finally:
+     if debugger and debugger.poll() is None:debugger.kill();debugger.communicate()
+     if child.poll() is None:child.kill()
+     child.communicate()

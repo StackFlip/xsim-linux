@@ -136,3 +136,23 @@ class ContainerSelection(unittest.TestCase):
    self.assertEqual(spec.uuid,bytes(range(16)).hex())
    self.assertTrue(spec.argv0[0].endswith('/usr/sbin/cfprefsd'))
    self.assertIn('cfprefsd',spec.argv0)
+
+class SpringBoardCaptureBudget(unittest.TestCase):
+ def test_one_attachment_even_when_two_authenticated_generations_are_present(self):
+  for refusal in (False,True):
+   with self.subTest(refusal=refusal):self.capture(refusal)
+ def capture(self,refusal):
+  from unittest.mock import patch,Mock
+  import observe_display_notifyd as watcher
+  import run_display_ls_client as client
+  from tools import observe_display_container_error as error
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+   out=Path(tmp)/'capture';child=subprocess.Popen(['sleep','10'])
+   try:
+    roots=Mock();roots.iterdir.return_value=[Path('/proc')/str(os.getpid()),Path('/proc')/str(child.pid)]
+    path=lambda value:roots if value=='/proc' else Path(value)
+    spec=Mock();spec.argv0=['/original/SpringBoard'];spec.loader_sha256='loader'
+    with patch.object(watcher,'Path',side_effect=path),patch.object(watcher,'identity',side_effect=lambda pid:dict(pid=pid,birth=str(pid))),patch.object(watcher,'container_spec',return_value=spec),patch.object(watcher,'passive_auth_ready',return_value=True),patch.object(client,'digest_file',return_value='hash'),patch.object(client,'mapped_main_spec',return_value=spec),patch.object(client,'authenticate',side_effect=lambda pid,*a:dict(pid=pid,birth=str(pid))),patch.object(client,'executed_environment',return_value={}),patch.object(error,'config',return_value={}),patch.object(error,'dependencies_mapped',return_value=True),patch.object(error,'attach',return_value=0,side_effect=RuntimeError('controlled attachment refusal') if refusal else None) as attach,patch.object(sys,'argv',['observer','--service','springboard','--container-error','--output',str(out)]):
+     watcher.main()
+    attach.assert_called_once();self.assertEqual(attach.call_args.args[0],os.getpid());self.assertTrue((out/'stop').exists());self.assertEqual(len(json.loads((out/'receipt.json').read_text())['lifetimes']),1)
+   finally:child.terminate();child.wait()

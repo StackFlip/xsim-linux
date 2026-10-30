@@ -859,6 +859,19 @@ def import_persisted_ui(output):
     return result
 
 
+def startup_ui_prerequisite(output):
+    """Choose an observed fresh completion or the already qualified persisted route."""
+    fresh=completed_seeding(output)
+    if fresh:return 'ui-seeding-prerequisite.json',fresh
+    for path in (Path(output)/'lsd-observer').glob('*/gdb.stdout'):
+        events=[json.loads(line.split(' ',1)[1]) for line in path.read_text().splitlines()
+                if line.startswith('XSIM_REGISTRATION_EVENT ')]
+        if any(row['kind']=='persistent_result' and row['value'] and not row['error'] for row in events):
+            prior=Path('/mnt/DATA/xsim-linux-cache/display-springboard-after-seeding-20261030-r25/run2')
+            return 'ui-persisted-prerequisite.json',persisted_seeding_prerequisite(output,prior)
+    return None
+
+
 def ui_import_request(request, client, configuration):
     env=json.loads((Path(configuration)/'environment.json').read_text())
     return request[:request.index(client)]+(env['SIMULATOR_ROOT']+'/bin/launchctl',
@@ -919,10 +932,11 @@ def run(output, control=False, sequential=False, post_helper_seconds=180, startu
        if result['reason'] is not None:break
       client_end=time.time()
      if os.environ.get('XSIM_DISPLAY_SPRINGBOARD')=='1' and not ui_started:
-      seeding=completed_seeding(E)
+      seeding=startup_ui_prerequisite(E)
       if seeding:
        ui_started=True
-       (E/'ui-seeding-prerequisite.json').write_text(json.dumps(seeding,indent=2))
+       prerequisite_name,prerequisite=seeding
+       (E/prerequisite_name).write_text(json.dumps(prerequisite,indent=2))
        ui=ui_import_request(request,client,E/'ui-configuration')
        (E/'ui-import-request.json').write_text(json.dumps(dict(command=ui),indent=2))
        result=ctl.helper(Command('original-ui-import',ui,140))

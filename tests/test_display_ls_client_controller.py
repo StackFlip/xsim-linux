@@ -163,3 +163,19 @@ class PersistedUIPrerequisite(unittest.TestCase):
    tree=Mock();tree.run.return_value=dict(successful=True,primary_exit=0)
    with patch('run_display_ls_client.persisted_seeding_prerequisite',return_value=dict(fresh_seeding_event=False)),patch('run_display_ls_client.ui_import_request',return_value=('env','DPREFIX=/owned','darling','shell','/original-launchctl')),patch('run_display_ls_client.enable_subreaper'),patch('run_display_ls_client.OwnedTree',return_value=tree):
     self.assertTrue(import_persisted_ui(out)['successful']);tree.finish.assert_called_once();self.assertEqual(tree.run.call_args.args[0].timeout,140)
+
+class AutomaticUIPrerequisite(unittest.TestCase):
+ def test_fresh_persisted_and_unobserved_routes(self):
+  import tempfile,json
+  from unittest.mock import patch
+  from run_display_ls_client import startup_ui_prerequisite
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+   out=Path(tmp);d=out/'lsd-observer/one';d.mkdir(parents=True)
+   with patch('run_display_ls_client.completed_seeding',return_value=dict(fresh=True)),patch('run_display_ls_client.persisted_seeding_prerequisite') as persisted:
+    self.assertEqual(startup_ui_prerequisite(out),('ui-seeding-prerequisite.json',dict(fresh=True)));persisted.assert_not_called()
+   with patch('run_display_ls_client.completed_seeding',return_value=None),patch('run_display_ls_client.persisted_seeding_prerequisite',return_value=dict(fresh_seeding_event=False)) as persisted:
+    self.assertIsNone(startup_ui_prerequisite(out));persisted.assert_not_called()
+    (d/'gdb.stdout').write_text('XSIM_REGISTRATION_EVENT '+json.dumps(dict(kind='persistent_result',value=0,error=0))+'\n')
+    self.assertIsNone(startup_ui_prerequisite(out));persisted.assert_not_called()
+    (d/'gdb.stdout').write_text('XSIM_REGISTRATION_EVENT '+json.dumps(dict(kind='persistent_result',value=42,error=0))+'\n')
+    self.assertEqual(startup_ui_prerequisite(out),('ui-persisted-prerequisite.json',dict(fresh_seeding_event=False)));persisted.assert_called_once()

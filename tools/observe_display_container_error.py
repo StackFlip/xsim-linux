@@ -50,8 +50,8 @@ ROOT = Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runti
 
 def config(service, root=ROOT):
     if service=='springboard':
-        from tools.observe_display_ca_startup import transformer_config
-        return transformer_config()
+        from tools.observe_display_ca_startup import producer_config
+        return producer_config()
     def image(rel):
         return dict(image='/RuntimeRoot/'+rel, sha256=hashlib.sha256((root/rel).read_bytes()).hexdigest(), text_vm=0, fat_offset=16384)
     if service == 'bootstrap-domain':
@@ -177,7 +177,12 @@ def config(service, root=ROOT):
     return c
 
 def dependencies_mapped(c, maps):
-    return all(image['image'] in maps for image in [c,*c.get('images',{}).values()])
+    # Dyld can map a whole input file read-only before creating its executable
+    # segments. Match the executable row the hardware-site resolver needs.
+    executable=[fields[5] for line in maps.splitlines()
+                if len(fields:=line.split(maxsplit=5))==6 and 'r-x' in fields[1]]
+    return all(any(path.endswith(image['image']) for path in executable)
+               for image in [c,*c.get('images',{}).values()])
 
 def attach(pid, output, timeout=1800, expected_birth=None, service='lsd', config_override=None):
     from tools.run_display_owned_server import identity, enable_subreaper
@@ -189,6 +194,7 @@ def attach(pid, output, timeout=1800, expected_birth=None, service='lsd', config
     c=config_override if config_override is not None else config(service); c.update(pid=pid,start_ticks=expected_birth,observer_ready_path=str(out/"ready.json"),observer_ready_target=before)
     # Loaded image must be present before debugger attachment; no loader ancestor tracing.
     maps=Path('/proc',str(pid),'maps').read_text()
+    (out/'pre-attachment-maps.txt').write_text(maps)
     if not dependencies_mapped(c,maps):
         raise ValueError('capture dependency not yet mapped')
     (out/'error-config.json').write_text(json.dumps(c,indent=2))

@@ -47,7 +47,12 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
     def test_every_capture_image_must_be_mapped_before_attach(self):
         c=dict(image='/main',images=dict(native=dict(image='/native')))
         self.assertFalse(observer.dependencies_mapped(c,'/main'))
-        self.assertTrue(observer.dependencies_mapped(c,'/main\n/native'))
+        main='1000-2000 r-xp 00000000 00:01 1 /main\n'
+        native='3000-4000 r-xp 00000000 00:01 2 /native\n'
+        self.assertTrue(observer.dependencies_mapped(c,main+native))
+        self.assertFalse(observer.dependencies_mapped(c,main+native.replace('r-xp','r--p')))
+        self.assertFalse(observer.dependencies_mapped(c,main+native.replace('/native','/native-other')))
+        self.assertFalse(observer.dependencies_mapped(c,main+native.replace('/native','/native (deleted)')))
 
     def test_pending_callers_are_captured_before_detach(self):
         script=observer.render({})
