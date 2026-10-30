@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary measured Linux trampoline open and failure-time visibility next
+
+On2026-10-30 root accepts [AUX R31 review](../.cache/evidence/native-parent-exec-path-20261030-r31/coordinator-review.json): qualification128 precedes one candidate/load attempt; actual Linux mldr/numeric wrapper child63/birth7540791/NSpid63,18 opens the expanded absolute original trampoline path O_RDONLY and receives ENOENT before exit126. Birth joins raw trace stat/status, not only a later snapshot; no actual Apple launchd_sim/trampoline exec, genuine/lsd receiving or issuing-PC provenance is proved. Independent provider metadata/tree/quiet/raw mounts and pinned semantics match, owner stopped137; historical R30 raw inequality remains. Reviewer artifact-only diff limit is preserved, and root independently verifies current source5 and the exact owned note-only Git diff.
+
+Root grants the [R32 failure-time visibility scope](../.cache/evidence/coordinator-aux-open-visibility-20261030-r32/brief.md), queued after this checkpoint: authenticate the live issuing child at selected open entry/return, namespace/root/cwd/credentials and bounded path components via a real qualified stop; never infer cause from errno2 or an unwound path later absent. Same fp28p/frozen764cbe71 and strict restoration apply. HID R28 selected receive/caller12 is separately checkpointed with a retained-frame qualification and R29 branch/header scope queued. Kernel R35 is dispatched with synchronous complete native qualification before controller launch. Metrics2d02dc4 remain fixed through70b9a02 and exclude all these later results.
+
+
 ## HID selected receive and caller return; branch/header next
 
 On2026-10-30 after kernel4f3e966, root accepts [HID R28 review](../.cache/evidence/display-backboardd-hid-selected-syscall-20261030-r28/coordinator-review.json): original55816/birth7399271/NSpid5715 records CALL0x105087 -> syscall0xea749 RAX47 arguments1023/0x7fffffdff9f8/0/0/0/0 -> caller0x10508c RAX12. Actual SP/RBP/thread/lifetime/site bytes support the sequence; the qualified entry-SP return-cell check succeeded but its bytes are not retained, narrowing original all-frame-facts wording. Attach-time restart-like state does not establish this fresh invocation; debugger-inclusive interval is not syscall latency. R28 exhausts3/3, qualification generations73/74 and final74/18 remain separate from production container-controls7; failed arming/source generations persist. Independent detach/reap/provider10/config17/retained6816 and6831/power/mount/alias restoration passes, with four forced kills.

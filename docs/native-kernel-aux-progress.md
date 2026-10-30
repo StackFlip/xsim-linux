@@ -1,8 +1,14 @@
 ## Status
 Blocker: Original lsd's directory enumeration returns null after its installed attribute adapter rejects packed invalid attributes with raw -45, errno45 and public -1; the error-object construction remains unmeasured.
 Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json
-Next: Receive the frozen full-path packed-attribute provider on a new owned prefix and measure original lsd consuming its reply through the directory return.
+Next: Measure the issuing child's namespace, root and component visibility at its failing original-trampoline open before directory receiving.
 
+
+## Root R31 Linux open boundary checkpoint, 2026-10-30
+
+The [review](../.cache/evidence/native-parent-exec-path-20261030-r31/coordinator-review.json) accepts Linux openat O_RDONLY/AT_FDCWD of the expanded absolute trampoline path returning-1/ENOENT at1793324792.226212, followed by PID63 exit126. Raw trace stat/status records join birth7540791/NSpid63,18 and Linux mldr hosting the numeric wrapper; no instruction-pointer/callsite provenance or Apple launchd_sim/lsd execution follows. Child failure-time mount/pid namespace, root and component visibility remain missing, so no missing component or namespace cause is assigned.
+
+Qualification128 and one controller/candidate/load attempt remain distinct from successful original startup0 and receiving0; no replay. Independent providers/metadata/protected trees/quiet/raw mounts and pinned semantics pass, unlike historical R30 raw mount inequality. The review's artifact-only diff limit is kept; root separately checks all five live owned hashes and confirms only the note differs from the prior commit. A distinct qualified direct boundary observation will bind child visibility while alive. All packing/backend/count/GUI/receiving holds remain.
 
 ## Root R30 review and mapped-path preparation, 2026-10-30
 
@@ -7188,5 +7194,51 @@ Next: isolate the numeric wrapper's fresh ENOENT when resolving/executing the
 private original trampoline before requesting another receiving original. Keep
 all existing identity/protocol/DEVID/FSID/FUSE/enumeration-13/displayF2/red-suite
 and acceptance holds; no display47 handoff, shared-doc, Git/index or delegation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Instrumented parent Linux open failure, R31, 2026-10-30
+
+Evidence: `.cache/evidence/native-parent-exec-path-20261030-r31/report.json`.
+Fresh suite-v1 qualifies the current root-mapped-path source:128 tests, zero
+skips and all28 declared inputs used, including real signals/trap/fault, exec,
+live detach and actual historical-inner restoration/controller-route controls.
+One candidate start and one parent load return0; original launchd_sim is absent
+at the inherited two-second check. Genuine helper starts and receiving lsd are0.
+
+The Linux trace records child63/birth7540791 successfully executing mldr for
+the pinned numeric wrapper, then openat of the expanded original
+launchd_sim_trampoline pathname with O_RDONLY returning-1/ENOENT at
+1793324792.226212, followed by exit126. The full pathname and argv remain in
+boundary.json and the raw trace. This locates a failed Linux operation only;
+it does not identify a missing path component, Darwin sys_open/read/helper
+construction or mldr_path RPC output. The controller's original-image hashes
+and read-only private mount describe its namespace; the child's failure-time
+mount namespace and component visibility are not sampled. No trampoline
+read or exec is observed. No timing-only replay follows.
+
+Actual process-root mapped-path hashes authenticate host candidate1f9d,
+dyldd4d4, serverb894 and kernel clientc063 against the frozen764cbe71 inputs.
+Matching basenames only select these witnesses. All maps and hashes are retained;
+no original mapping is invented. fp28p is reused; no prefix is regenerated
+and no Apple file is edited.
+
+The watcher finishes without errors; strace exits0 and is reaped, with
+same-birth surviving target tasks untraced or targets absent. Private exposure
+unmounts0 and its staged directories reverse. Strict namespace/birth/all-task
+barriers precede provider writes and independent metadata restoration. The
+immediate comparison retains server/loader zombies and fails only its legacy
+active list. Later independent root comparison passes provider bytes/metadata,
+protected gc2p/accepted trees and quiet state. Trees are compared only. R31 raw
+mounts and explicit pinned semantics both compare equal; R30's historical raw
+mount inequality remains unchanged. Independently stopped owner has PID0 and
+exit137; no natural shutdown is claimed. All failure receipts remain.
+
+Next measure the failing child's mount namespace and actual process-root
+component visibility at that open boundary, using a separately qualified
+minimal observer before another distinct original dispatch. Status, receiving,
+backend, metrics, display47 and all four GUI acceptance holds remain unchanged.
+No broad suite, staging, commit, push, provider rebuild or new prefix.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
