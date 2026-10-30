@@ -81,3 +81,54 @@ class ManagerObservationBound(unittest.TestCase):
   self.assertEqual((p.load.timeout,p.unload.timeout),(20,25))
   for bound in (0,1801):
    with self.assertRaises(ValueError):Plan((),load,unload,bound_seconds=bound)
+
+class UIAfterSeeding(unittest.TestCase):
+ def test_existing_ui_stager_preserves_original_job_policy_and_seeded_data(self):
+  import tempfile,json,plistlib,hashlib
+  from run_display_ls_client import prepare_ui_after_seeding
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+   d=Path(tmp);rt=d/'runtime';c=d/'configuration';o=d/'output';seed=d/'seed'
+   for p in (rt/'sbin',rt/'System/Library/LaunchDaemons',c,o,seed):p.mkdir(parents=True,exist_ok=True)
+   (seed/'sentinel').write_text('seeded')
+   for n in ['launchd_sim','launchd_sim_trampoline']:(rt/'sbin'/n).write_bytes(b'original fixture')
+   original={}
+   for label in ('com.apple.runningboardd','com.apple.backboardd','com.apple.SpringBoard'):
+    job=dict(Label=label,ProgramArguments=['/original/'+label],MachServices={label:True},UserName='mobile',POSIXSpawnType='Interactive',KeepAlive=True)
+    p=rt/'System/Library/LaunchDaemons'/(label+'.plist');p.write_bytes(plistlib.dumps(job));original[label]=(job,hashlib.sha256(p.read_bytes()).hexdigest())
+   profile=d/'profile.plist';profile.write_bytes(plistlib.dumps(dict(mainScreenWidth=100,mainScreenHeight=200,mainScreenScale=2,modelIdentifier='fixture')))
+   (c/'manifest.json').write_text(json.dumps(dict(data_root=str(seed),darwin_runtime_root='/fixture-runtime',prefix='/mnt/DATA/xsim-linux-cache/display-fixture-prefix',device_udid='43b7326b-fa62-45de-8bdf-7836e1d245ca')))
+   (c/'environment.json').write_text(json.dumps(dict(SIMULATOR_CAPABILITIES=str(d/'capabilities.plist'),SIMULATOR_HOST_HOME='/home/fixture',SIMULATOR_FRAMEBUFFER_FRAMEWORK='/fixture/SFB',SIMULATOR_HID_SYSTEM_MANAGER='/fixture/HID',XSIM_RUNTIME_HOST_INIT='1')))
+   result=prepare_ui_after_seeding(c,o,rt)
+   for label,(before,sha) in original.items():
+    job=plistlib.loads((result/'jobs'/(label+'.plist')).read_bytes())
+    for k in ('MachServices','UserName','POSIXSpawnType','KeepAlive'):self.assertEqual(job[k],before[k])
+    self.assertTrue(job['RootedSimulatorPath']);self.assertEqual(job['ProgramArguments'][0],'/fixture-runtime'+before['ProgramArguments'][0])
+    self.assertEqual(hashlib.sha256((rt/'System/Library/LaunchDaemons'/(label+'.plist')).read_bytes()).hexdigest(),sha)
+   self.assertEqual((o/'ui-device/data').resolve(),seed);self.assertEqual((seed/'sentinel').read_text(),'seeded')
+   with self.assertRaises(FileExistsError):prepare_ui_after_seeding(c,o,rt)
+
+ def test_completion_requires_successful_original_consumer_and_live_identity(self):
+  import tempfile,json
+  from unittest.mock import patch
+  from run_display_ls_client import completed_seeding
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+   d=Path(tmp);p=d/'lsd-observer/one';p.mkdir(parents=True)
+   self.assertIsNone(completed_seeding(d))
+   rows=[dict(kind='seeding_write_selector',selector='setSeedingComplete:',complete=1,receiver=42),dict(kind='enumerate_consumer',boolean=1,builder=42),dict(kind='seeding_worker_return')]
+   (p/'gdb.stdout').write_text(''.join('XSIM_REGISTRATION_EVENT '+json.dumps(r)+'\n' for r in rows))
+   (p/'authentication.json').write_text(json.dumps(dict(pid=7,birth='8',main_sha256='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1')))
+   with patch('run_display_ls_client.identity',return_value=dict(birth='8')):self.assertIsNotNone(completed_seeding(d))
+   with patch('run_display_ls_client.identity',return_value=dict(birth='9')):
+    with self.assertRaisesRegex(ValueError,'identity'):completed_seeding(d)
+   rows[0]['complete']=0;(p/'gdb.stdout').write_text(''.join('XSIM_REGISTRATION_EVENT '+json.dumps(r)+'\n' for r in rows))
+   with self.assertRaisesRegex(ValueError,'completion'):completed_seeding(d)
+
+ def test_import_keeps_real_helper_and_original_launchctl(self):
+  import tempfile,json
+  from run_display_ls_client import ui_import_request
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+   d=Path(tmp);(d/'environment.json').write_text(json.dumps(dict(SIMULATOR_ROOT='/runtime',HOME='/seeded')))
+   original=('env','DPREFIX=/owned','darling','shell','/frozen-helper','/client','old','--','A=B')
+   result=ui_import_request(original,'/client',d)
+   self.assertEqual(result[:5],original[:5]);self.assertEqual(result[5:8],('/runtime/bin/launchctl','bootstrap','system'))
+   self.assertIn('HOME=/seeded',result);self.assertNotIn('old',result)

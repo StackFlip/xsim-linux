@@ -524,6 +524,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     if os.environ.get('XSIM_DISPLAY_GETATTRLIST_BACKEND'): D[2:2]=['--env','XSIM_DISPLAY_GETATTRLIST_BACKEND=1']
     if os.environ.get('XSIM_DISPLAY_DATABASE_BOOTSTRAP'): D[2:2]=['--env','XSIM_DISPLAY_DATABASE_BOOTSTRAP=1']
     if os.environ.get('XSIM_DISPLAY_POST_DIAGNOSTICD'): D[2:2]=['--env','XSIM_DISPLAY_POST_DIAGNOSTICD=1']
+    if os.environ.get('XSIM_DISPLAY_SPRINGBOARD'): D[2:2]=['--env','XSIM_DISPLAY_SPRINGBOARD=1']
     observer=backend_observer=send_observer=notifyd_observer=handshake_observer=lsd_observer=container_observer=cfprefsd_observer=domain_observer=watch=None
     log=None; offset=None
     try:

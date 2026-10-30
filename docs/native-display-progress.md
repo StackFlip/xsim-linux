@@ -1,7 +1,53 @@
 ## Status
-Blocker: Original lsd completes installation registration and database seeding, but its next continuation toward SpringBoard has not been measured.
-Evidence: .cache/evidence/display-post-diagnosticd-installation-20261030-r24/report.md
-Next: Follow original lsd after its successful seeding worker return; retain the separate unproved diagnosticd channel-thread and serialized-reply ownership gap.
+Blocker: Original SpringBoard raises an assertion in -[SBMainDisplayConfigurationTransformer transformDisplayConfiguration:] at line 62 during FBSystemShellInitialize, then exits with SIGSEGV.
+Evidence: .cache/evidence/display-springboard-after-seeding-20261030-r25/report.md
+Next: Measure the actual display configuration, selected mode, point scale and rectangle consumed by that transformer; retain R23's separate unproved channel-thread and serialized-reply components.
+
+## Original SpringBoard reaches display transformation and asserts after successful seeding, 2026-10-30
+
+[R25 report](../.cache/evidence/display-springboard-after-seeding-20261030-r25/report.md).
+Attempt2 uses the existing display lifecycle and unchanged candidate202ba975/
+accepted0fe34c85 compositions with their reused prefixes. A fresh original lsd
+successfully completes seeding before the original launchctl UI import is
+permitted. The import exits0; original runningboardd44441, backboardd44444 and
+SpringBoard44445/birth11715744 are independently authenticated by the existing
+passive main-image capture. Original job semantics are preserved by the existing
+UI generator; the staged data symlink resolves to the same seeded device data.
+
+SpringBoard's host initializer completes ready_mask7 with its child bootstrap
+port unchanged. Original backboardd logs SimulatorHID initialization and window
+server startup. At13:28:05.804508UTC, original SpringBoard[436] reports an assertion
+in -[SBMainDisplayConfigurationTransformer transformDisplayConfiguration:] at
+SBMainDisplayConfigurationTransformer.m:62 and prints its exception stack through
+FBSDisplayMonitor, FBSystemShellInitialize and SBSystemAppMain. Original launchd_sim
+records its natural SIGSEGV exit at13:28:08.013920UTC, before controller cleanup.
+The passive status joins container44445 to Darwin436. Eighteen of nineteen printed
+frames project into recorded live mappings; original image hashes accompany the
+projection. The assertion input, failed predicate and later fault instruction
+are unmeasured, so no backend defect or provider fix is inferred.
+
+RunningBoard's mapdb4097 and other earlier errors, and SpringBoard's backup
+exclusion/peer-attribute errors, are recorded separately from the subsequent
+display assertion. R24's diagnosticd3 remains a consumed nonfatal logging result;
+its persistent-store null did not block seeding. R23's channel-thread and
+serialized-reply ownership components remain unproved. No new channel framework,
+Apple/provider/server/native change, new prefix, cross-owner action, review,
+delegation, shared PORTING/metrics edit, Git/index/staging/commit/push or full-suite
+discovery. No boot, rendered screen, GUI or input claim follows.
+
+Fresh suite-v1 passes128/128 before attachment. Attempt1 passes qualification but
+fails UI staging on a missing tools import path before the original launchd_sim
+run; its automatic accepted restoration passes. A real container-side staging
+control verifies the corrected source before attempt2. Existing observer and
+controller limits remain, including the1800-second lifecycle ceiling. Final
+automatic and independent restoration receipts, inherited three managed-removal
+errors and inherited red broad-suite history are scoped in the report.
+
+Runtime: OpenAI gpt-6.1-sol, high reasoning effort, T3 Code Codex harness.
+Inherited final R23/R24 code includes Claude Opus5.5 work.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Original lsd passes diagnosticd error 3 and completes installation seeding, 2026-10-30
 

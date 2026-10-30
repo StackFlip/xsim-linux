@@ -767,6 +767,55 @@ class StartupFollowup:
         return self.boundary is not None and now >= self.boundary['observed_monotonic'] + self.seconds
 
 
+def prepare_ui_after_seeding(configuration, output, runtime):
+    """Reuse original UI staging with the same seeded data through a local symlink."""
+    from tools.prepare_simulator_bootstrap import prepare, regenerate_exception_logging
+    configuration, output, runtime = map(Path, (configuration, output, runtime))
+    manifest=json.loads((configuration/'manifest.json').read_text())
+    env=json.loads((configuration/'environment.json').read_text())
+    device=output/'ui-device';device.mkdir()
+    (device/'data').symlink_to(Path(manifest['data_root']),target_is_directory=True)
+    profile=Path(env['SIMULATOR_CAPABILITIES'].removeprefix('/Volumes/SystemRoot')).with_name('profile.plist')
+    result=prepare(runtime,device,manifest['darwin_runtime_root'],manifest['prefix'],
+        'xsim-display',manifest['device_udid'],'ui',env['SIMULATOR_HOST_HOME'],
+        framebuffer_framework=env['SIMULATOR_FRAMEBUFFER_FRAMEWORK'],
+        hid_system_manager=env['SIMULATOR_HID_SYSTEM_MANAGER'],device_type_profile=profile,
+        device_name=env.get('SIMULATOR_DEVICE_NAME'),container_user='root',
+        child_environment={k:env[k] for k in ('XSIM_RUNTIME_HOST_INIT','XSIM_IOSURFACE_HOST_BRIDGE','XSIM_CA_SOFTWARE_RENDERER') if k in env})
+    logs=output/'ui-logs';logs.mkdir()
+    result=regenerate_exception_logging(Path(result['configuration']),output/'ui-configuration',
+        manifest['prefix'],'/Volumes/SystemRoot'+str(logs),log_all_jobs=True,mirror_os_log=True)
+    (output/'ui-staging.json').write_text(json.dumps(dict(configuration=result,
+        seeded_data=manifest['data_root'],resolved_data=str((device/'data').resolve())),indent=2))
+    return output/'ui-configuration'
+
+
+def completed_seeding(output):
+    """Require the original selector, successful consumer and live authenticated lsd."""
+    for path in (Path(output)/'lsd-observer').glob('*/gdb.stdout'):
+        events=[json.loads(l.split(' ',1)[1]) for l in path.read_text().splitlines()
+                if l.startswith('XSIM_REGISTRATION_EVENT ')]
+        rows={r['kind']:r for r in events}
+        if not {'seeding_write_selector','seeding_worker_return','enumerate_consumer'} <= rows.keys():continue
+        write=rows['seeding_write_selector'];consumer=rows['enumerate_consumer']
+        if not (write['selector']=='setSeedingComplete:' and write['complete']==1
+                and consumer['boolean']==1 and write['receiver']==consumer['builder']):
+            raise ValueError('original seeding completion refused')
+        auth=json.loads((path.parent/'authentication.json').read_text())
+        live=identity(auth['pid'])
+        if auth['main_sha256']!='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1' or live['birth']!=auth['birth']:
+            raise ValueError('seeding lsd identity refused')
+        return dict(authentication=auth,live=live,consumer=consumer,write=write,
+                    worker_return=rows['seeding_worker_return'],original_directory=str(path.parent))
+    return None
+
+
+def ui_import_request(request, client, configuration):
+    env=json.loads((Path(configuration)/'environment.json').read_text())
+    return request[:request.index(client)]+(env['SIMULATOR_ROOT']+'/bin/launchctl',
+        'bootstrap','system','/Volumes/SystemRoot'+str(configuration)+'/jobs','--')+tuple(k+'='+v for k,v in sorted(env.items()))
+
+
 def run(output, control=False, sequential=False, post_helper_seconds=180, startup=False, manager=False):
     from pathlib import Path
     import json,os,hashlib,struct,time,sys
@@ -798,11 +847,11 @@ def run(output, control=False, sequential=False, post_helper_seconds=180, startu
      witness=list(request);witness[witness.index(client)]=d+str(E/'witness-control')
      requests.insert(0,('simulator-witness',tuple(witness)))
     (E/'sequential-requests.json').write_text(json.dumps(requests,indent=2))
-    started=False;client_end=None
+    started=False;client_end=None;ui_started=False
     followup=StartupFollowup(900 if manager else 300) if startup else None
     ledger=WitnessLedger(None,None,None)
     def collect(capture,ledger):
-     nonlocal started,client_end
+     nonlocal started,client_end,ui_started
      if not started:
       if (E/'environment-capture-enabled').exists():
        deadline=time.monotonic()+30
@@ -820,6 +869,15 @@ def run(output, control=False, sequential=False, post_helper_seconds=180, startu
        if name=='original-api-client':(E/'mainlog-command-result.json').write_text(json.dumps(result,indent=2)+'\n')
        if result['reason'] is not None:break
       client_end=time.time()
+     if os.environ.get('XSIM_DISPLAY_SPRINGBOARD')=='1' and not ui_started:
+      seeding=completed_seeding(E)
+      if seeding:
+       ui_started=True
+       (E/'ui-seeding-prerequisite.json').write_text(json.dumps(seeding,indent=2))
+       ui=ui_import_request(request,client,E/'ui-configuration')
+       (E/'ui-import-request.json').write_text(json.dumps(dict(command=ui),indent=2))
+       result=ctl.helper(Command('original-ui-import',ui,140))
+       (E/'ui-import-result.json').write_text(json.dumps(result,indent=2))
      if followup is not None:
       records=list(capture.records.values())
       if manager:
@@ -828,7 +886,7 @@ def run(output, control=False, sequential=False, post_helper_seconds=180, startu
        except (OSError,ValueError):records=[]
       expired=followup.expired(records,time.monotonic())
       (E/'startup-followup.json').write_text(json.dumps(dict(boundary=followup.boundary,seconds=followup.seconds,unix=time.time(),expired=expired),indent=2))
-      if expired:ctl.stop_reason='authenticated-manager-observation-interval-complete' if manager else 'authenticated-lsd-observation-interval-complete'
+      if expired and os.environ.get('XSIM_DISPLAY_SPRINGBOARD')!='1':ctl.stop_reason='authenticated-manager-observation-interval-complete' if manager else 'authenticated-lsd-observation-interval-complete'
       elif not manager and followup.boundary is None and client_end is not None and time.time()-client_end>post_helper_seconds:ctl.stop_reason='lsd-exec-not-authenticated-before-observation-deadline'
      elif client_end is not None and time.time()-client_end>(15 if control else post_helper_seconds):ctl.stop_reason='post-helper-child-lifetime-observation-complete'
      # Passive witnesses are captured regardless of whether backend correlation exists.
@@ -851,8 +909,9 @@ def watch(output):
     E=Path(output);B=Path('/mnt/DATA/xsim-linux-cache');rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot');old=B/'display-finite-lsd-rendezvous-20261027-r1';images=json.loads((E/'original-images.json').read_text());loader=hashlib.sha256(Path('/usr/libexec/darling/usr/libexec/darling/mldr').read_bytes()).hexdigest();specs={}
     images['usr/libexec/xpcproxy_sim']=digest_file(rt/'usr/libexec/xpcproxy_sim')
     images['usr/libexec/installd']=digest_file(rt/'usr/libexec/installd')
+    images['usr/libexec/runningboardd']=digest_file(rt/'usr/libexec/runningboardd')
     for rel,h in images.items():
-     if rel not in ['usr/libexec/installd','usr/libexec/xpcproxy_sim','sbin/launchd_sim','usr/libexec/lsd','usr/libexec/containermanagerd','usr/libexec/containermanagerd_system','usr/sbin/cfprefsd','usr/sbin/notifyd']:continue
+     if rel not in ['usr/libexec/installd','usr/libexec/xpcproxy_sim','sbin/launchd_sim','usr/libexec/lsd','usr/libexec/containermanagerd','usr/libexec/containermanagerd_system','usr/sbin/cfprefsd','usr/sbin/notifyd','System/Library/CoreServices/SpringBoard.app/SpringBoard','usr/libexec/backboardd','usr/libexec/runningboardd']:continue
      p=rt/rel;a=p.read_bytes();at=16384+32;uuid=None
      for _ in range(struct.unpack_from('<I',a,16384+16)[0]):
       cmd,size=struct.unpack_from('<II',a,at)

@@ -114,6 +114,9 @@ def original_round(out, command_prefix, root):
     try:
         for name in (('child','memory','notifyd','lsd','containermanagerd.system','installation') if os.environ.get('XSIM_DISPLAY_INSTALLATION_LIFECYCLE')=='1' else ('child','memory','notifyd','lsd','containermanagerd.system')):
             owner.record('stage-'+name,transaction(name));staged.append(name)
+        if os.environ.get('XSIM_DISPLAY_SPRINGBOARD')=='1':
+            code="import sys;sys.path.insert(0,"+repr(str(root/'tools'))+");from run_display_ls_client import prepare_ui_after_seeding;prepare_ui_after_seeding(*sys.argv[1:])"
+            owner.record('stage-ui',command_prefix+['python3','-B','-c',code,configuration,out,'/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'])
         os.environ['XSIM_DISPLAY_REGISTER_HOST']='1'
         original_popen = subprocess.Popen
         subprocess.Popen = namespace_popen(original_popen, root)
