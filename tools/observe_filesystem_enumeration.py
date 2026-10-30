@@ -46,6 +46,8 @@ def render(config,source_root=None):
             if config.get('root_consumption'):
                 script=script.replace(needle,"            if self.role=='root_linux' and int(gdb.parse_and_eval('$rdi')) not in (257,332,138,16,196): return False\n"+needle)
                 patch+="            if self.role=='directory_enum_open_return': spec=dict(spec,static_add=['entry_open','public_bulk','public_dirents'] if r['rax'] else ['root_enum_errno_read'])\n"
+        if config.get('nonempty_bulk'):
+            patch+="            if self.role=='bulk_read_result': spec=dict(spec,static_add=['bulk_entry_parser','public_bulk','bulk_call_binding'] if evaluate(spec['capture']['status'],r)==1 else [])\n"
         script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
     elif config.get('preboot_contract'):
         from tools.observe_bootstrap_volume_attributes import render as property_render
@@ -72,7 +74,7 @@ def render(config,source_root=None):
         script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
     else:
         script=base_render(config,source_root)
-    script=script.replace("            if len(state['events'])>=CONFIG.get('max_events',128):", "            if self.role=='bulk_linux' and int(gdb.parse_and_eval('$rdi'))!=217: return False\n            if len(state['events'])>=CONFIG.get('max_events',128):")
+    script=script.replace("            if len(state['events'])>=CONFIG.get('max_events',128):", "            if self.role=='bulk_linux' and int(gdb.parse_and_eval('$rdi')) not in ((217,257,332) if CONFIG.get('nonempty_bulk') else (217,)): return False\n            if len(state['events'])>=CONFIG.get('max_events',128):")
     script=script.replace("    state['events'].append(row)", """    if kind in ('count_linux','count_linux_result','identity_entry','identity_result','fs_entry','fs_result'):
         tail=saved.setdefault('lower_tail',[])
         tail.append(row)
@@ -475,11 +477,12 @@ def pinned_guest_device(candidate):
 
 def pinned_root_consumption(candidate):
     adapter=candidate/'libxsim_kernel_sim.dylib';m=MachO.open(adapter)
-    bulk=sha(adapter)=='a7f735dbee32d5a1712570564876409f19407bdc0b3f8817a66a026f29db833e'
+    mixed=sha(adapter)=='ed3a13fc6cb98aef853925cb767dc79d4987251b384dbd035032ce9647954cb4'
+    bulk=mixed or sha(adapter)=='a7f735dbee32d5a1712570564876409f19407bdc0b3f8817a66a026f29db833e'
     if not bulk and sha(adapter)!='b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d':raise ValueError('unqualified root adapter')
     errno_site=m.symbols['_xsim_identity_public_getattrlist']+0x1a
-    linux=0x98de if bulk else 0x892e
-    thunk='ff2524370000' if bulk else 'ff25d4360000'
+    linux=0x98be if mixed else 0x98de if bulk else 0x892e
+    thunk='ff2544370000' if mixed else 'ff2524370000' if bulk else 'ff25d4360000'
     if m.data[errno_site:errno_site+2]!=bytes.fromhex('8918') or m.data[linux:linux+6]!=bytes.fromhex(thunk):raise ValueError('root wrapper/thunk changed')
     s=directory_device_gate(packed_directory_stages(pinned_directory_stages(candidate),m.symbols['_xsim_sys_getattrlistat'],errno_site,linux))
     s=guest_device_stages(s,m.symbols['_xsim_filesystem_identity'],m.symbols['_xsim_filesystem_identity_rpc'])
@@ -542,6 +545,20 @@ def bulk_stages(s,a):
     s['bulk_read_result']=dict(vm=a['read_result'],image='csi',selected_only=True,capture=dict(status='r14 & 0xffffffff',entry='opaque(rbx,80)'))
     s['directory_return']['remove']+=['bulk_adapter','bulk_linux','bulk_linux_return','bulk_positive','bulk_eof','bulk_failed','bulk_entry_parser','bulk_entry_parser_return','bulk_read_result']
     return s
+
+def nonempty_bulk_stages(s):
+    """Continue real cached rows and the next real bulk/EOF within old bounds."""
+    # Avoid repeating initializer identity/lower traffic; retain actual root
+    # packet, open, public stat/device decision and the bulk descriptor path.
+    s['file_adapter']['static_add']=[]
+    s['root_adapter']['static_add']=[]
+    s['public_bulk']['remove']+=['bulk_entry_parser','bulk_read_result','bulk_call_binding']
+    s['bulk_entry_parser']['remove']+=['public_bulk','bulk_call_binding']
+    s['enumeration_producer_return']['capture'].update(buffer_after="bounded_buffer(saved['enumeration_request']['buffer'],saved['enumeration_request']['capacity'])",descriptor="directory_fd(pid,saved['bulk_adapter']['args'][0])")
+    s['bulk_linux']['capture']['path']='string(rdx) if rdi==257 else None'
+    s['bulk_linux_return']['capture'].update(entries="bounded_buffer(saved['bulk_linux']['args'][1],rax) if saved['bulk_linux']['number']==217 and 0 < rax <= 8192 else opaque(0)",statx="opaque(saved['bulk_linux']['args'][4],256) if saved['bulk_linux']['number']==332 else opaque(0)")
+    return s
+
 
 def mixed_stages(a,direct=False):
     """One real bundle canonical property, mixed packet and original consumers."""
@@ -629,8 +646,9 @@ def capture(directory,candidate,qualification):
                 if path:directory_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=0 if role=='provider' else 16384)
             if len(directory_images)!=4:continue
             images.update(directory_images)
-            mixed=sha(candidate/'libxsim_kernel_sim.dylib')=='ed3a13fc6cb98aef853925cb767dc79d4987251b384dbd035032ce9647954cb4'
-            root=sha(candidate/'libxsim_kernel_sim.dylib') in ['b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d','a7f735dbee32d5a1712570564876409f19407bdc0b3f8817a66a026f29db833e']
+            nonempty=bool(r.NONEMPTY_DIRECTORY_FIXTURE)
+            mixed=not nonempty and sha(candidate/'libxsim_kernel_sim.dylib')=='ed3a13fc6cb98aef853925cb767dc79d4987251b384dbd035032ce9647954cb4'
+            root=nonempty or sha(candidate/'libxsim_kernel_sim.dylib') in ['b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d','a7f735dbee32d5a1712570564876409f19407bdc0b3f8817a66a026f29db833e']
             guest=root or sha(candidate/'libxsim_kernel_sim.dylib')=='69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be'
             repaired=guest or sha(candidate/'libxsim_kernel_sim.dylib')=='c224633627de3a889772de37389103b496ed00ed1dd47a5e3435e88e8d263213'
             config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages={} if mixed else pinned_root_consumption(candidate) if root else pinned_guest_device(candidate) if guest else pinned_packed_directory(candidate) if repaired else pinned_directory_initialization(candidate))
@@ -643,6 +661,8 @@ def capture(directory,candidate,qualification):
                 images['cf']=dict(image=cf,sha256='ec19d9e032c9bb066183cdcc90b40b1519002f5eaf62d264685f423932ecfbc9',text_vm=0,fat_offset=16384)
                 faults={n:config['stages'][n] for n in ['exception','personality']}
                 config.update(stages=dict(pinned_mixed_stages(candidate),**faults),directory_contract=False,mixed_contract=True,mixed_direct=True,initial=['mixed_attributes','exception','personality'])
+            if nonempty:
+                config.update(stages=nonempty_bulk_stages(config['stages']),nonempty_bulk=True)
             config['main_image']=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=pins['lsd'])
             config.update(images['cs'])
             # Return sites belong to original libc or the original shim.

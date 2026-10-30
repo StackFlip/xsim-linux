@@ -322,6 +322,7 @@ BOOTSTRAP_QUALIFICATION=None
 ACCOUNT_PROFILE=None
 ENUMERATION_QUALIFICATION=None
 PROJECT_CACHE=True
+NONEMPTY_DIRECTORY_FIXTURE=False
 CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
 
 def replacement_paths(candidate=None):
@@ -467,6 +468,7 @@ def recipient_inner(action):
     durable_json(DATA/'launch-inputs.json',hashes)
     for name in ['tmp','Library/Logs','var/run']:(DATA/'device/data'/name).mkdir(parents=True,exist_ok=True)
     prepare_launch_data(DATA,prefix,'org.xsim.device.cf147007-324f-4105-8197-3b6723d1e046.launchd_sim')
+    if NONEMPTY_DIRECTORY_FIXTURE:stage_enumeration_fixture(DATA)
     validation=DATA/'validation';validation.mkdir()
     env=['env','DPREFIX='+str(prefix),'DSERVER_LOG_LEVEL=debug','XSIM_LSD_RUNTIME_ROOT='+str(rt),'XSIM_LSD_VALIDATION_DIRECTORY='+str(validation)]
     checked_reverse('disk-floor-candidate',['python3','/workspace/tools/disk_floor.py'])
@@ -585,7 +587,7 @@ def recipient_round():
     if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
     durable_json(DATA/'controller-entry.json',entry)
     def inner_code(action):
-        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.PROJECT_CACHE='+repr(PROJECT_CACHE)+';r.recipient_inner('+repr(action)+')'
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.PROJECT_CACHE='+repr(PROJECT_CACHE)+';r.NONEMPTY_DIRECTORY_FIXTURE='+repr(NONEMPTY_DIRECTORY_FIXTURE)+';r.recipient_inner('+repr(action)+')'
     def start(action):
         checked_reverse(action+'-start',['docker','start',OWNER_ID])
         validate_owner(inspect(),True)
@@ -605,6 +607,32 @@ def recipient_round():
             finally:checked_reverse('restore-stop',['docker','stop','--time','15',OWNER_ID],35)
         verify_stopped_owner()
         durable_json(DATA/'controller-final.json',inspect())
+
+
+def stage_enumeration_fixture(root):
+    """Real named files for the ordinary owned lsd directory-contents call.
+
+    These are declared authored fixtures, never runtime/CSStore replacements.
+    Refuse links or existing entries before creating any fixture contents.
+    """
+    root=Path(root)
+    if root.is_symlink() or not root.is_dir():raise ValueError('fixture root redirected or absent')
+    directory=root
+    for component in ['device','data','var','db','lsd']:
+        directory=directory/component
+        if directory.is_symlink():raise ValueError('fixture directory redirected')
+        if directory.exists() and not directory.is_dir():raise ValueError('fixture ancestor is not a directory')
+    names=['xsim-r55-observed-file.txt','xsim-r55-observed-directory']
+    if directory.exists() and any(directory.iterdir()):raise ValueError('fixture requires a fresh owned directory')
+    directory.mkdir(parents=True,exist_ok=True)
+    file=directory/names[0]
+    with file.open('xb') as stream:stream.write(b'Authored R55 real directory enumeration fixture. Not a LaunchServices store.\n')
+    (directory/names[1]).mkdir()
+    rows={}
+    for path in [directory,file,directory/names[1]]:
+        st=path.lstat();rows[str(path)]=dict(mode=st.st_mode,uid=st.st_uid,gid=st.st_gid,device=st.st_dev,inode=st.st_ino,size=st.st_size,sha256=hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None)
+    durable_json(root/'enumeration-fixture.json',dict(directory=str(directory),authored=True,runtime_content=False,names=names,rows=rows,scope='Real files outside Apple content; no kernel records or original memory are injected.'))
+    return directory
 
 
 def prepare_launch_data(root,prefix,label):

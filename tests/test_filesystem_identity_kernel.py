@@ -268,3 +268,26 @@ class CacheProjectionTests(unittest.TestCase):
             with patch.object(runner,'DATA',root),patch.object(runner,'checked_reverse') as call:
                 with self.assertRaisesRegex(RuntimeError,'precede the prefix overlay'):runner.project_owned_cache()
                 self.assertEqual(call.call_count,1)
+
+class NonemptyStagingTests(unittest.TestCase):
+    def test_real_two_entries_and_no_store_or_runtime_fabrication(self):
+        import hashlib,os
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            root=Path(work)
+            with patch.object(runner,'DATA',root):directory=runner.stage_enumeration_fixture(root)
+            receipt=json.loads((root/'enumeration-fixture.json').read_text())
+            self.assertTrue(receipt['authored']);self.assertFalse(receipt['runtime_content'])
+            self.assertEqual(set(p.name for p in directory.iterdir()),set(receipt['names']))
+            self.assertTrue((directory/'xsim-r55-observed-file.txt').is_file());self.assertTrue((directory/'xsim-r55-observed-directory').is_dir())
+            for path,row in receipt['rows'].items():
+                st=Path(path).stat();self.assertEqual((st.st_ino,st.st_dev),(row['inode'],row['device']))
+                if row['sha256']:self.assertEqual(hashlib.sha256(Path(path).read_bytes()).hexdigest(),row['sha256'])
+            with self.assertRaisesRegex(ValueError,'fresh owned'):runner.stage_enumeration_fixture(root)
+    def test_links_existing_objects_and_occupied_directory_refuse(self):
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            root=Path(work);outside=root/'untouched';outside.mkdir();(root/'device').symlink_to(outside)
+            with self.assertRaisesRegex(ValueError,'redirected'):runner.stage_enumeration_fixture(root)
+            self.assertEqual(list(outside.iterdir()),[])
+            (root/'device').unlink();(root/'device').write_bytes(b'file')
+            with self.assertRaisesRegex(ValueError,'not a directory'):runner.stage_enumeration_fixture(root)

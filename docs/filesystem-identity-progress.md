@@ -1,7 +1,70 @@
 ## Status
 Blocker: Original bootstrap lsd's combined canonical-path lookup still lacks a receiving result with the repaired provider; original native lsd now consumes that exact request and returns a nonnull canonical property.
-Evidence: .cache/evidence/kernel-mixed-fullpath-repair-20261030-r54/report.md
-Next: Bootstrap independently receive the sealed candidate and follow its exact canonical-key result and next actual operation; nonempty native bulk consumption remains unmeasured.
+Evidence: .cache/evidence/kernel-nonempty-bulk-consumption-20261030-r55/report.md
+Next: Follow a genuine runtime application/catalog directory using the qualified nonempty consumer; bootstrap receiving remains a separate owner result.
+
+## R55 original native nonempty entries consumed, 2026-10-30
+
+Evidence: .cache/evidence/kernel-nonempty-bulk-consumption-20261030-r55/report.md
+and native-nonempty-consumer-join.json. One original lsd147/birth12324104 on
+xsim-native consumes two real authored entries in its owned var/db/lsd directory.
+These are declared fixture files, not Apple/runtime/catalog content or a fake
+LaunchServices store. Staging creates an ordinary readable text file and empty
+child directory before the genuine System-container/directory-contents path;
+it records their actual inodes, modes, ownership and content hash. Existing
+objects/links/occupied directories refuse. No kernel records or inferior memory
+are injected. The ordinary original operation, not an authored Apple API
+surrogate, issues the actual bulk call.
+
+Provider bytes remain sealed R54 snapshot83d46f4827e1e3f4dee86036922e6bda08a98e88db3f3775db98e4f291022cab;
+no build/new snapshot/prefix is needed. Explicit DPREFIX reuses
+/mnt/DATA/xsim-linux-cache/mfp54/prefix, with new owned run data nbe55,
+disk floor255.7GiB, initial private projection and unchanged genuine validator
+runtime/output settings. Current-file hashes authenticate adapters d1ec6a4a/
+ed3a13fc and bridge7a2941c5 against snapshot.json files; stale inherited provider
+summaries stay sealed. Producer/bridge/registry/root/mixed FULLPATH sources and
+all installed bytes remain unchanged.
+
+Actual original open returns fd15, mount1929/inode171369536; coherent public
+fstat device3 passes the original root-FSID3 comparison. The executed canonical
+bridge0x810 calls current Simulator bulk producer0x53f0 with common0xa004000d/
+volume0/directory4/file0/fork0, capacity16440/options0x20. Held duplicate fd14
+identifies that same directory at offset0. Real getdents returns144 bytes: dot
+entries plus xsim-r55-observed-file.txt/inode171369537/cookie3 and
+xsim-r55-observed-directory/inode171369538/cookie2147483647. Real child open/statx
+and aliases identify those objects; no rows are invented/dropped.
+
+Producer/public count2 supply identical168 meaningful bytes
+SHA436349f4fc45ae0749eb917be1ba28a235c6c018d009348320fd8e0520124b1d:
+80-byte file and88-byte directory records. Both actual FSIDs are[3,3108273236],
+with types1/2, valid FLAGS0 and directory MOUNTSTATUS0 only where applicable.
+Original parser0x256d0 consumes each exact record; returns AL1, error0, matching
+names/lengths, device3 and respective types. Actual DirEnumRead statuses are1,1.
+The next real bulk call returns EOF/count0 from actual getdents0 at the committed
+offset2147483647; original EOF/status2 follows. Outer directory result is nonnull
+with a zero error slot. Its class/array count is not inferred. Later log-only
+user-container XPC invalid-reply/abort is not a producer/registration cause join.
+
+The observer minimally continues cached records and real EOF, capturing only
+selected getdents/open/statx lower traffic and retiring sites sequentially.
+Initializer lower/identity sampling is skipped; actual root reply/open/public
+stat/compare remain. Fresh exact suite-v1 passes40 before attachment, including
+real production two-entry/parser/EOF, refusal, RT/trap/fault/detach, staging
+refusals and four-site composition. Preparation assertions/failures are retained;
+no failed qualification attaches. Original capture91 events, errornull,
+following-operation/134.618s, actual same-birth live detach/TracerPid0.
+Controller0/655.371s, inner0/621.405s; warm-up124/40.102s and request-wrapper1/
+123.534s are separate receipts. One original only; no broad discovery.
+
+Automatic and second independent stopped readbacks pass accepted10 providers/
+3 accounts, marker/dependency, namespace/alias, protected host rows and Docker
+configuration; xsim-native is stopped. Real fixture files remain unchanged as
+owned run evidence. Zombie77/birth12300510, later ENOENT/namespace destruction,
+historical timestamps/global reaping and final64MiB of2082260566-byte log limits
+remain separate from live detach. Blocker unchanged: native staged-entry
+consumption does not qualify bootstrap's separate canonical receiving lookup.
+Genuine runtime application/catalog contents, outer CF, registration and GUI
+acceptance remain unmeasured. No provider repair is justified by this success.
 
 ## R54 combined FULLPATH request consumed by original native lsd, 2026-10-30
 
