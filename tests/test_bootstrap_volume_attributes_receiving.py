@@ -79,7 +79,7 @@ class ReceivingTests(unittest.TestCase):
         import tempfile,json
         from pathlib import Path
         from unittest.mock import patch
-        for topic in ('bootstrap-runtime-mount-identity-20261028-r1','bootstrap-filesystem-lifetime-routing-20261029-r1','bootstrap-filesystem-interposition-20261029-r1','bootstrap-file-resource-identifier-20261030-r6','bootstrap-registration-error-origin-20261030-r7'):
+        for topic in ('bootstrap-runtime-mount-identity-20261028-r1','bootstrap-filesystem-lifetime-routing-20261029-r1','bootstrap-filesystem-interposition-20261029-r1','bootstrap-file-resource-identifier-20261030-r6','bootstrap-registration-error-origin-20261030-r7','bootstrap-registration-error-producer-20261030-r8'):
             with self.subTest(topic=topic),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as directory:
                 root=Path(directory);prefix=root/'prefix';prefix.mkdir();(prefix/'.init.pid').write_text('123')
                 old=root/topic/'artifacts/run1';old.mkdir(parents=True)
@@ -249,4 +249,15 @@ class RegistrationProducerReceivingTests(unittest.TestCase):
             for target in (r.SELF,'/workspace/tools/observe_bootstrap_stat_route.py'):
                 r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
                 self.assertIn('--registration-producer',run.call_args.args[1])
+                self.assertNotIn('--prepare',run.call_args.args[1])
+
+
+class RegistrationDataReceivingTests(unittest.TestCase):
+    def test_focused_flag_follows_controller_without_preparation(self):
+        from unittest.mock import patch
+        with patch.object(r,'DEPENDENCIES',[]),patch.object(r.sys,'argv',['receiver','--descriptor-identity','--binding-repair','--covered-mounts','--registration-data']),patch.object(r.c,'container_action'),patch.object(r.c,'pinned_platform_state'),patch.object(r.c,'run') as run:
+            r.install_routing()
+            for target in (r.SELF,'/workspace/tools/observe_bootstrap_stat_route.py'):
+                r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
+                self.assertIn('--registration-data',run.call_args.args[1])
                 self.assertNotIn('--prepare',run.call_args.args[1])

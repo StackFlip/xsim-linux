@@ -642,3 +642,241 @@ ret
     def test_creator_store_consumer_nested_scope_and_signals(self):self.fixture(0)
     def test_unrelated_error_consumer_refused_and_detached(self):self.fixture(1)
     def test_wrong_store_object_refused_and_detached(self):self.fixture(2)
+
+class RegistrationDataTests(unittest.TestCase):
+    def test_composed_watch_creator_validation_budget(self):
+        from tools.observe_bootstrap_stat_route import registration_data
+        cfg=StatRouteTests().config();registration_data(cfg);s=cfg['stages']
+        seq=['call','d_bundle_call','d_data_call','d_data_entry','d_action','d_node_call','d_node_return','d_predicate_call','d_predicate_return','d_node_false','d_data_return','d_operation','d_validation','d_reject','d_operation_return']
+        dynamic={'d_bundle_call':None,'d_action':'d_node_call','d_node_return':'d_predicate_call','d_predicate_return':'d_node_false'}
+        peak,armed=previous.GetterStageTests().simulate(s,[(k,dynamic.get(k)) for k in seq],['call'])
+        self.assertLessEqual(peak,4)
+        self.assertNotIn('d_error_write',dict(armed)['d_data_return'])
+
+    def fixture(self,mode):
+        from tools.observe_bootstrap_stat_route import registration_data
+        d=Path(tempfile.mkdtemp(prefix='registration-data-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
+        c=r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int handled;void handler(int s){handled++;}
+char context[256],info[512],node[512],url[256],dictionary[256],other_data[256],earlier[256],other_error[256],nested_slot[8];
+char init_selector[]="initWithURL:flags:error:",predicate_selector[]="isDirectory",url_selector[]="URL";
+int mode=MODE,depth;
+void *node_init(void*a,void*b,void*c,long f,void*e){return mode==4?0:node;}
+int predicate(void*a,void*b){return mode!=0;}
+void *get_url(void*a,void*b,long x){return url;}
+void *directory_data(void*a,void*b,void*c,void*d,void*e,void*f){return dictionary;}
+long type_id(void*a){return 0x42;}
+extern int invoke(void*,void*,void*,void*,void*,void*);
+int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");int v=invoke(context,info,0,0,0,0);printf("handled=%d result=%d\n",handled,v);fflush(stdout);*(volatile int*)0=1;}
+'''
+        asm=r'''.data
+node_imp: .quad node_init
+predicate_imp: .quad predicate
+url_imp: .quad get_url
+.text
+.global invoke,invoke_call,invoke_return
+invoke: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+invoke_call: call outer
+invoke_return: leave
+ret
+outer: push %rbp
+mov %rsp,%rbp
+sub $256,%rsp
+movq $0,-224(%rbp)
+lea -224(%rbp),%rax
+mov %rax,24(%rsp)
+.global bundle_call
+bundle_call: call bundle
+leave
+ret
+bundle: push %rbp
+mov %rsp,%rbp
+sub $64,%rsp
+cmpl $0,depth(%rip)
+jne after_nested
+movl $1,depth(%rip)
+lea nested_slot(%rip),%rax
+mov %rax,24(%rsp)
+call bundle
+after_nested:
+lea other_error(%rip),%rax
+mov %rax,nested_slot(%rip)
+mov 40(%rbp),%rdx
+lea earlier(%rip),%rax
+mov %rax,(%rdx)
+.global earlier_after
+earlier_after: call directory
+leave
+ret
+directory: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+call dispatch
+leave
+ret
+dispatch: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+call server_create
+leave
+ret
+server_create: push %rbp
+mov %rsp,%rbp
+push %rbx
+sub $24,%rsp
+lea context(%rip),%rdi
+lea info(%rip),%rsi
+lea url(%rip),%rdx
+xor %rcx,%rcx
+xor %r8,%r8
+.global data_call,data_result,operation_call,operation_result
+data_call: call create_data
+data_result: mov %rax,%rbx
+lea context(%rip),%rdi
+lea info(%rip),%rsi
+lea node(%rip),%rdx
+mov %rbx,%rcx
+cmpl $2,mode(%rip)
+jne good_argument
+lea other_data(%rip),%rcx
+good_argument: xor %r8,%r8
+xor %r9,%r9
+operation_call: call item_operation
+operation_result: add $24,%rsp
+pop %rbx
+pop %rbp
+ret
+.global data_entry,action,node_call,node_result,node_nil,predicate_call,predicate_result,node_false,url_call,url_result,dir_call,dir_result,other_action,input_nil
+create_data:
+data_entry: push %rbp
+mov %rsp,%rbp
+push %r14
+sub $152,%rsp
+lea node(%rip),%rax
+mov %rax,-120(%rbp)
+mov $203,%eax
+action: nop
+lea node(%rip),%rdi
+lea init_selector(%rip),%rsi
+lea url(%rip),%rdx
+mov $48,%rcx
+xor %r8,%r8
+node_call: call *node_imp(%rip)
+node_result: test %rax,%rax
+je node_nil
+mov %rax,%rdi
+lea predicate_selector(%rip),%rsi
+predicate_call: call *predicate_imp(%rip)
+predicate_result: test %al,%al
+je node_false
+lea node(%rip),%rdi
+lea url_selector(%rip),%rsi
+xor %rdx,%rdx
+url_call: call *url_imp(%rip)
+url_result: test %rax,%rax
+je node_false
+dir_call: call directory_data
+dir_result: mov %rax,%r14
+jmp data_done
+node_nil: xor %r14d,%r14d
+jmp data_done
+node_false: xor %r14d,%r14d
+jmp data_done
+other_action: xor %r14d,%r14d
+jmp data_done
+input_nil: xor %r14d,%r14d
+data_done: mov %r14,%rax
+add $152,%rsp
+pop %r14
+pop %rbp
+ret
+item_operation: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+call validation
+leave
+ret
+validation: push %rbp
+mov %rsp,%rbp
+push %r15
+push %r14
+sub $208,%rsp
+mov %rcx,-184(%rbp)
+lea context(%rip),%r14
+mov %r14,%rax
+mov $-10817,%r15d
+.global validation_test,reject,nonnull,type_call,type_test,accept,early_reject
+validation_test: cmpq $0,-184(%rbp)
+je reject
+nonnull: test %rax,%rax
+je reject
+mov -184(%rbp),%rdi
+mov $0x42,%r14
+type_call: call type_id
+type_test: cmp %rax,%r14
+jne reject
+accept: xor %r15d,%r15d
+jmp validation_done
+early_reject: nop
+reject: nop
+validation_done: mov %r15d,%eax
+add $208,%rsp
+pop %r14
+pop %r15
+pop %rbp
+ret
+.section .note.GNU-stack,"",@progbits
+'''
+        (d/'fixture.c').write_text(c.replace('MODE',str(mode)));(d/'fixture.S').write_text(asm)
+        subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c'),str(d/'fixture.S')],check=True,capture_output=True)
+        sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        cfg=StatRouteTests().config();registration_data(cfg);s=cfg['stages']
+        mapping=dict(call='invoke_call',d_bundle_call='bundle_call',d_data_call='data_call',d_data_entry='data_entry',d_action='action',d_other_action='other_action',d_input_nil='input_nil',d_node_call='node_call',d_node_nil='node_nil',d_predicate_call='predicate_call',d_node_false='node_false',d_url_call='url_call',d_dir_call='dir_call',d_data_return='data_result',d_operation='operation_call',d_operation_return='operation_result',d_validation='validation_test',d_reject='reject',d_nonnull='nonnull',d_type_call='type_call',d_type_test='type_test',d_accept='accept',d_early_reject='early_reject')
+        for name,spec in s.items():
+            spec.pop('image',None)
+            if name in mapping:spec['vm']=sym[mapping[name]]
+        if mode==3:s['d_bundle_call']['next_address']='word(rsp+24)+8'
+        s['d_operation_return']['finish']=False;s['d_operation_return']['static_add']=['fault_anchor'];s['fault_anchor']=dict(vm=sym['main'],capture={})
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['call'],stages=s,registration_data=True,release_path=str(d/'go'),helper_directory=str(HELPER.parent),max_events=1024)
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            deadline=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue((d/'ready').exists())
+            p=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(p.stdout);(d/'gdb.stderr').write_text(p.stderr)
+            self.assertEqual(p.returncode,0,p.stderr)
+            r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+            self.assertTrue(r['detach']);self.assertEqual(len(r['traps']),1)
+            rows={e['kind']:e for e in r['events']}
+            if mode in (2,3):
+                self.assertEqual(r['outcome'],'observer-error');self.assertIn('refus',r['error'])
+                self.assertNotIn('d_operation',rows)
+            else:
+                self.assertIsNone(r['error'],p.stdout+p.stderr);self.assertEqual(r['outcome'],'fault')
+                self.assertEqual(sum(e['kind']=='d_data_call' for e in r['events']),1)
+                self.assertEqual(sum(e['kind']=='d_error_write' for e in r['events']),1)
+                self.assertEqual(rows['d_error_write']['object']['address'],sym['earlier'])
+                self.assertEqual(rows['d_error_write']['registers']['rip'],sym['earlier_after'])
+                self.assertEqual(rows['d_data_return']['error_object']['address'],sym['earlier'])
+                self.assertEqual(rows['d_operation']['data']['address'],rows['d_data_return']['data']['address'])
+                if mode==1:
+                    self.assertEqual(rows['d_data_return']['data']['address'],sym['dictionary']);self.assertIn('d_accept',rows);self.assertEqual(rows['d_operation_return']['status'],0)
+                else:
+                    self.assertEqual(rows['d_data_return']['data']['address'],0);self.assertIn('d_reject',rows);self.assertEqual(rows['d_operation_return']['status'],-10817)
+            self.assertIn('handled=2',child.communicate(timeout=5)[0])
+        finally:
+            if child.poll() is None:child.kill();child.wait()
+
+    def test_first_helper_false_earlier_error_store_and_validation(self):self.fixture(0)
+    def test_usable_data_and_actual_accepting_branch(self):self.fixture(1)
+    def test_mismatched_data_argument_refused_and_detached(self):self.fixture(2)
+    def test_unrelated_watch_address_refused_and_detached(self):self.fixture(3)
+    def test_initial_node_creation_failure(self):self.fixture(4)

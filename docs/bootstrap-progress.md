@@ -1,7 +1,31 @@
 ## Status
 Blocker: Original lsd's server item-information registration returns -10817 with a null fourth argument; bundle registration wraps that status in the NSError consumed by its outer return.
 Evidence: `.cache/evidence/bootstrap-registration-error-producer-20261030-r8/report.md`.
-Next: Measure the actual registration-data producer and earlier error-slot write before server item-information registration.
+Next: Preserve the unchanged registration-data brief and resume it only through an eligible provider after the recorded filter stop; the kernel packing repair is a separate handoff.
+
+## R9 filtered capture preserved and accepted state restored, 2026-10-30
+
+The exact technical brief and filter receipt remain under
+`.cache/evidence/bootstrap-registration-data-failure-20261030-r9/`.
+Codex gpt-6.1-sol stopped with a provider content-filter rejection after991.346s.
+Existing original32944/birth10766794 and its observer subsequently completed
+through the already-running controller; preservation launched no new original,
+sent no stop signal and made no technical retry. The retained debugger reports
+exit0/actual live detach, but no technical producer result is accepted here.
+The measured R8 Blocker above remains the current evidence frontier.
+
+`.cache/evidence/bootstrap-r9-filter-preservation-20261030/report.md` verifies
+accepted33179/birth10800262, providers10, metadata/companions/accounts,
+assets72/inventory22, exact43 mounts, protected FUSE identities and unchanged
+bridge23307/birth73178. Originals/tracers are empty; live detach is separate from
+later ENOENT, and candidate32816 plus a debugger remain zombies without reaping
+claims. The read-only export preserves current owned changes and98 recorded
+qualification checks; preservation reran no tests and does not certify the
+incomplete technical capture. No provider, metric or GUI progress follows.
+Claude remains blocker-only and GLM long work remains held through
+2026-11-02T10:00Z, so the unchanged technical fallback is held, not rejected by
+all providers. Root checkpoints only known attributable sources under the
+AGENTS.md filter protocol; unknown work stays untouched.
 
 ## Queued after current work
 

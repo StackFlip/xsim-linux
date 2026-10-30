@@ -363,3 +363,37 @@ The R24 staged hook failed its generic Python-sentinel positive dispatch case at
 ## HID second-hook preservation and bounded publication correction, 2026-10-30
 
 The second normal hook failed60 tests with one PostMarker error after the authenticated gate: the shared reserve was exhausted. Its immutable receipt/tree/export remain in coordinator-hook-attempt2; complete wall-time attribution is not proved. Root removes durability-only fsync from this capture's phase/result/raw publication path, using a flushed temporary result followed by atomic replacement and retaining unbuffered raw streams. This follows existing live-publication policy44acdea0 and makes no power-loss guarantee; deadline240s, reserve1s, the real2.817838347s host control, image/lifetime/descriptor gates and live-detach assertions are unchanged. The exact corrected PostMarker and DeadlineDispatch tests pass2/2 in6.898044s; original67/18 and remote0.628363/1.939067 are earlier source scopes, not retroactive qualification of this correction. R25 must freshly qualify final sources before any original.
+
+
+## Bootstrap R9 provider-filter stop and existing cleanup, 2026-10-30
+
+The exact [R9 brief](../.cache/evidence/bootstrap-registration-data-failure-20261030-r9/brief.md)
+is held after Codex gpt-6.1-sol/high/priority rejected it with the cybersecurity
+content-filter message. [The stop record](../.cache/evidence/bootstrap-registration-data-failure-20261030-r9/filter-stop.json)
+retains the verbatim rejection, brief SHA-256
+`3b0a519aaa555078551be7bbc03a4b505768dd3f48a7ba3b60cab1090f6a6b66`,
+run timestamps and991.346s elapsed. The last retained update names an existing
+original lsd32944/observer capture still in flight; no completed producer result
+or accepted restoration is inferred from that update.
+
+A separate [preservation-only dispatch](../.cache/evidence/bootstrap-r9-filter-preservation-20261030/dispatch.json)
+finishes only the existing controlled cleanup, independently checks accepted
+state and saves exact known source/output generations read-only. It launches no
+new original, retries no technical brief, edits no owner source and changes no
+index. [Its completed report](../.cache/evidence/bootstrap-r9-filter-preservation-20261030/report.md)
+verifies accepted restoration and no originals/tracers; the existing observer
+completed naturally, without preservation sending signals or launching an original.
+Root keeps unknown work untouched and checkpoints only attributable sources.
+
+Technical fallback remains held: the user's Claude permission is blocker updates
+only ([routing](coordinator-workflow.md)); GLM remains small-task-only through
+2026-11-02T10:00Z ([saved restriction](coordination-2026-10-29.md#glm-reserved-for-small-tasks-until-monday-noon)).
+Only Codex rejected this R9 brief; this is not an all-provider rejection or a goal
+stop. No rephrased or additional R9 original is dispatched.
+
+Measured R8 is committed `00d0c745` with168 normal staged checks, separate from
+91 pre-attach controls. Kernel R49 continues the exact FULLPATH packed-invalid
+repair through an original run and frozen handoff; HID R45 continues balanced
+input dispatch completion, including its owner-side R44 fixture correction.
+The failed R44 hook/tree and exact source versions are preserved. No review or
+metrics refresh is started; current counts remain75/64/11 and GUI0/4.

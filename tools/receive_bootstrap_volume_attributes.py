@@ -43,6 +43,7 @@ def descriptor_mode(pin=None):
     if '--file-resource' in sys.argv: OUT=DATA/'bootstrap-file-resource-identifier-20261030-r6/artifacts'
     if '--registration-origin' in sys.argv: OUT=DATA/'bootstrap-registration-error-origin-20261030-r7/artifacts'
     if '--registration-producer' in sys.argv: OUT=DATA/'bootstrap-registration-error-producer-20261030-r8/artifacts'
+    if '--registration-data' in sys.argv: OUT=DATA/'bootstrap-registration-data-failure-20261030-r9/artifacts'
     PREFIX=DATA/('bcr5p' if '--covered-mounts' in sys.argv else 'bfr3p' if '--binding-repair' in sys.argv else 'bdfip')
     receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
     if pin is None:pin=receiving['handoff']
@@ -276,6 +277,7 @@ def candidate_marker_lifetime(output, prepared, prefix):
            *(DATA/'bootstrap-stat-device-route-20261029-r1/artifacts').glob('run*/candidate-owner.stdout'),
            *(DATA/'bootstrap-file-resource-identifier-20261030-r6/artifacts').glob('run*/candidate-owner.stdout'),
            *(DATA/'bootstrap-registration-error-origin-20261030-r7/artifacts').glob('run*/candidate-owner.stdout'),
+           *(DATA/'bootstrap-registration-error-producer-20261030-r8/artifacts').glob('run*/candidate-owner.stdout'),
            *(DESCRIPTOR_ROOT/'artifacts').glob('run*/candidate-owner.stdout')]
     matches=[]
     for path in dict.fromkeys(paths):
@@ -308,6 +310,7 @@ def install_routing():
         if '--file-resource' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--file-resource')
         if '--registration-origin' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-origin')
         if '--registration-producer' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-producer')
+        if '--registration-data' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-data')
         if '--covered-mounts' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--covered-mounts')
         if '--count-error' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--count-error')
         if '--binding-repair' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--binding-repair')
@@ -438,6 +441,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts','--file-resource','--registration-origin','--registration-producer')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts','--file-resource','--registration-origin','--registration-producer','--registration-data')]
     return c.main()
 if __name__=='__main__':main()
