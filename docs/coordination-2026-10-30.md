@@ -1,6 +1,15 @@
 # Coordination, 2026-10-30
 
 
+## HID authenticated host dyld syscall boundary and next state sample
+
+On2026-10-30 root accepts [R26 review](../.cache/evidence/display-backboardd-hid-startup-census-20261030-r26/coordinator-review.json), which rehashes2195 evidence entries, four owned sources and18 qualification inputs. Attempt1 refuses the wrong observer/original namespace equivalence before attachment; corrected fresh qualification6's68/18 precedes attempt2, whose authenticated process47182/birth7036145 samples RIP0x70693eb0874b in Darling host dyld d4d4ccae. Independent same-live-birth one-task detach/reap completes40.188131s after registration and restoration passes; each attempt's four forced kills remain explicit. R26 closes2/3 with no Apple main/startup or input/GUI claim.
+
+The [offline site analysis](../.cache/evidence/display-backboardd-hid-startup-census-20261030-r26/dyld-site-analysis.md) resolves file/VM0xea74b to _linux_syscall+9, ret after syscall. Immutable module bytes/segment mapping/symbol and raw stack fit static receive-message call0x105087/continuation0x10508c, but orig_rax/arguments/current caller and any entry/return pair are missing. Root grants [R27 syscall state](../.cache/evidence/coordinator-hid-syscall-state-20261030-r27/brief.md) in the same four paths: qualify and capture those actual register/caller fields in a distinct bounded startup snapshot, without inferring an operation from stack residue or silently enabling an unqualified tracing fallback.
+
+Auxiliary R28 has no originals or installed providers and retains a genuine FUSE access refusal; root grants its private read-only same-DMG fallback before completing the receiving transaction. Kernel R31 continues the separate qualified client continuation. Metrics17a98bb remain fixed through5e007ba; later owner results await the next normal-speed blocker-only reconciliation.
+
+
 ## Auxiliary receiving preflight refusal and private runtime exposure scope
 
 After freezee4e682c on2026-10-30, R28 [preflight review](../.cache/evidence/native-fullpath-receiving-20261030-r28/coordinator-review.json) records root EACCES13 reading original lsd through the UID1000 FUSE connection without allow_other. Originals0/3, prefix uncreated and providers uninstalled; all three structured preflights independently preserve accepted gc2p/revision-2 state and host adapter7c5938c5, distinct from candidate rollback65425a4d. Qualification4's103 component tests do not qualify the unfinished full receiving transaction. No original packed reply, directory return, backend/count/acceptance advance follows; container remains stopped.

@@ -1,7 +1,49 @@
 ## Status
-Blocker: Original backboardd is present in the owned process census but emits no fresh main-display marker before the 240-second startup observation expires, so its current PCs remain uncaptured.
-Evidence: .cache/evidence/display-backboardd-hid-material-controls-20261030-r25/report.md
-Next: Select an authenticated startup observation before the absent main-display marker; keep this one-attempt window closed.
+Blocker: Original backboardd's authenticated process samples Darling host dyld, while Apple main/startup and its next operation remain unmeasured.
+Evidence: .cache/evidence/display-backboardd-hid-startup-census-20261030-r26/report.md
+Next: Qualify syscall-number, argument-register and current-caller sampling at the authenticated host dyld boundary before a distinct startup snapshot.
+
+## Authenticated startup-census snapshot, 2026-10-30 round 26
+
+R26 closes2/3 after attempt2 captures one current thread in authenticated
+backboardd47182/birth7036145/NSpid5154. RIP0x70693eb0874b maps to Darling host
+dyld, offset0xea74b, SHA256d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f.
+Post-detach map-file/device/inode/hash/live-byte verification authenticates this
+actual module separately from the pinned original backboardd mapping. No Apple
+instruction, main/startup, next API, historical writer, latency, cause or GUI is
+proved. The fresh log suffix is empty; no Qt/Indigo input or acceptance advance.
+
+The distinct startup-census request requires successful registration, prelaunch
+empty baseline, owned prefix/attempt, fresh census PID/birth/NSpid/argv, pinned
+original image and pidfd, rechecked before attach. Observer namespace and retained
+launchd6831/birth3894019 namespace/lifetime are checked separately. Existing
+post-marker cursor/marker/descriptor requirements remain mandatory. Raw PC/SP/
+maps precede detach; optional module authentication follows verified live detach.
+Independent target identity/all-task detach and group reap complete at
+registration+40.188131220s inside240; controller2 exits0/95.602676400s inside410.
+All original bounds remain; no worst-case or hard-real-time guarantee follows.
+
+Attempt1 uses exact qualification5's68/18 but refuses before GDB on the erroneous
+observer-versus-original namespace equality. Its measured correction is separately
+qualified68/18, zero failures/errors/skips, by qualification6 before attempt2.
+Host real signal/trap/fault/refusal/request tests and marker-free multithread
+owned-container success/timeout/supervisor-cancel controls pass. Complete final
+container intervals0.808368886/2.146413093/2.696199122s fit their unchanged
+simulated2.817838347s remainder. All preparation failures, same-tick fixture
+refusals, source drift and the early optional module device-check failure remain
+separate in the report; no retrospective qualification claim.
+
+Unregister0/unload0 and four forced survivor kills per attempt precede independent
+idle/configuration17/provider10/power/retained6816/6831/mount/alias restoration.
+Independent saved observer births are absent. Forced kills/zombies are not natural
+shutdown. All disk floors pass; original f4e3c56c/provider6477baad pins remain.
+Only these four granted paths change, UNSTAGED; no provider/server/prefix/Apple/
+configuration/shared-doc edits, other-owner commands, delegation or broad suite.
+XNU bsd/kern/kern_sig.c:1268-1269 is reference context, not Darwin proof from Linux.
+R25 originalqual3/finalqual4, its overrun, and all older closed scopes persist.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Material controls and original marker wait, 2026-10-30 round 25
 
@@ -1025,3 +1067,8 @@ The first staged hook ran60tests and failed the generic Python-sentinel success 
 ## Coordinator visible-record publication correction, 2026-10-30
 
 The second normal hook failed60 tests with one PostMarker error after the authenticated gate: the shared reserve was exhausted. Its immutable receipt/tree/export remain in coordinator-hook-attempt2; complete wall-time attribution is not proved. Root removes durability-only fsync from this capture's phase/result/raw publication path, using a flushed temporary result followed by atomic replacement and retaining unbuffered raw streams. This follows existing live-publication policy44acdea0 and makes no power-loss guarantee; deadline240s, reserve1s, the real2.817838347s host control, image/lifetime/descriptor gates and live-detach assertions are unchanged. The exact corrected PostMarker and DeadlineDispatch tests pass2/2 in6.898044s; original67/18 and remote0.628363/1.939067 are earlier source scopes, not retroactive qualification of this correction. R25 must freshly qualify final sources before any original.
+
+
+## Offline host dyld site resolved, 2026-10-30
+
+The [exact site analysis](../.cache/evidence/display-backboardd-hid-startup-census-20261030-r26/dyld-site-analysis.md) maps the retained RIP to Darling _linux_syscall+9, file/VM0xea74b, ret immediately after syscall at0xea749. The immutable host dyld hash/segments/symbol/call bytes match; raw stack is consistent with receive-message continuation0x10508c, but orig_rax, arguments and an authenticated current caller remain missing. No normal-return, pending-operation, cause, latency or Apple-main/startup claim follows; the next separately qualified sample records those actual fields.

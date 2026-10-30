@@ -148,6 +148,38 @@ def marker_gate(cursor,attempt,expected,suffix,digest):
     present_image(expected,suffix,digest)
     return receipt
 
+def startup_census_gate(context,attempt,expected,suffix,digest):
+    """Distinct registered current-attempt census authority, never a marker waiver."""
+    from observe_display_hid_parent import registration_guard
+    gate=registration_guard(context['registration_gate'],attempt)
+    baseline=context['baseline']
+    if baseline['attempt']!=attempt or baseline['originals'] or baseline['prefix']!=context['prefix']:
+        raise RuntimeError('startup baseline/attempt mismatch')
+    if context['prefix']!='/mnt/DATA/xsim-linux-cache/display-hid-aux-r1-prefix':
+        raise RuntimeError('startup wrong owned prefix')
+    if baseline.get('observer_namespace',baseline['namespace'])!=os.readlink('/proc/self/ns/pid') or expected['namespace']!=baseline['namespace']:
+        raise RuntimeError('startup wrong owned namespace')
+    host=baseline['owner_host']
+    if process_lifetime(host['pid'])!=host or host['namespace']!=baseline['namespace']:
+        raise RuntimeError('startup retained owner host mismatch')
+    if not suffix.startswith('/mnt/DATA/') and (host['pid']!=6831 or host['birth']!='3894019'):
+        raise RuntimeError('startup wrong retained original host')
+    if not baseline['monotonic']<=gate['completed_monotonic']<=context['census_monotonic']<=time.monotonic():
+        raise RuntimeError('startup pre-registration or stale census')
+    if int(expected['birth'])<=baseline['birth_floor']:
+        raise RuntimeError('startup stale process birth')
+    if process_lifetime(expected['pid'])!=expected:
+        raise RuntimeError('startup census lifetime changed')
+    argv=bytes.fromhex(expected['argv']).rstrip(b'\0 ').split(b'\0')
+    if not argv or (not suffix.startswith('/mnt/DATA/') and argv[-1]!=b'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-hid-aux-r1-overlay/usr/libexec/backboardd'):
+        raise RuntimeError('startup wrong command')
+    if suffix.startswith('/mnt/DATA/') and argv[0]!=suffix.encode():
+        raise RuntimeError('startup wrong synthetic command')
+    proof=present_image(expected,suffix,digest)
+    return dict(mode='startup-census',attempt=attempt,registration=gate,context=context,
+                lifetime=expected,image=proof,authenticated_monotonic=time.monotonic(),
+                attribution_limit='Current image mapping proves neither Apple PC execution nor main/startup or historical log writer.')
+
 def clock_identity():
     return dict(boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
                 time_namespace=os.readlink('/proc/self/ns/time'),
@@ -161,6 +193,7 @@ def snapshot_pcs(deadline, hold=False):
         gdb.write(kind+' '+json.dumps(value)+'\n');gdb.flush()
     emit('ATTACHED_READY',dict(pid=gdb.selected_inferior().pid,monotonic=time.monotonic()))
     maps=(Path('/proc')/str(gdb.selected_inferior().pid)/'maps').read_text()
+    emit('RAW_MAPS',dict(maps=maps,monotonic=time.monotonic()))
     for thread in gdb.selected_inferior().threads():
         if time.monotonic()>=deadline:raise TimeoutError('raw sample deadline')
         thread.switch();registers={}
@@ -182,7 +215,7 @@ def snapshot_pcs(deadline, hold=False):
 
 def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                          deadline=None,clock=None,evidence=None,reserve=1.0,hold=False,
-                         on_stream=None):
+                         on_stream=None,startup_context=None):
     """One absolute deadline includes authentication, GDB and live verification.
 
     Files, rather than pipes, retain bytes even if a postcheck raises. Optional
@@ -221,11 +254,13 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
             if any(clock.get(k)!=local_clock[k] for k in ('boot','offsets')):raise RuntimeError('shared clock mismatch')
             receipt['clock']=dict(controller=clock,observer=local_clock)
         remaining(reserve)
-        gate=marker_gate(cursor,attempt,expected,suffix,digest)
+        gate=(startup_census_gate(startup_context,attempt,expected,suffix,digest) if startup_context is not None
+              else marker_gate(cursor,attempt,expected,suffix,digest))
         if gate is None:raise RuntimeError('fresh same-PID marker absent')
         receipt['gate']=gate;phase('gate-complete');remaining(reserve)
         token=os.pidfd_open(expected['pid'])
         present_image(expected,suffix,digest);remaining(reserve)
+        if startup_context is not None:startup_census_gate(startup_context,attempt,expected,suffix,digest)
         sample_deadline=min(deadline,started+timeout)-reserve
         command=['gdb','-q','-nx','-batch','-ex','set pagination off',
                  '-ex','set auto-load off','-ex','set debuginfod enabled off',
@@ -261,8 +296,30 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
         if not tasks:raise RuntimeError('empty live task census')
         if process_lifetime(expected['pid'])!=expected:raise RuntimeError('live birth changed after task census')
         receipt['after']=present_image(expected,suffix,digest)
-        cursor.suffix(attempt);remaining();phase('live-detach-verified')
+        if startup_context is None:cursor.suffix(attempt)
+        remaining();phase('live-detach-verified')
         if receipt['exit_code'] or 'RAW_SAMPLE_COMPLETE ' not in receipt['stdout'] or 'detached' not in receipt['stdout'].lower():raise RuntimeError('snapshot incomplete')
+        if startup_context is not None:
+            # File attribution only AFTER verified live detach, retaining the actual PC image.
+            modules={}
+            for line in receipt['stdout'].splitlines():
+                if not line.startswith('RAW_PC '):continue
+                raw=json.loads(line.split(' ',1)[1]);mapping=raw.get('rip_mapping')
+                if not mapping:continue
+                fields=mapping.split(maxsplit=5)
+                if len(fields)<6 or not fields[5].startswith('/'):continue
+                path=fields[5]
+                if path in modules:continue
+                remaining()
+                file=Path('/proc')/str(expected['pid'])/'root'/path.lstrip('/')
+                with file.open('rb') as stream:module_sha=hashlib.file_digest(stream,'sha256').hexdigest()
+                from observer_mapped_image import checked_image_site
+                with (Path('/proc')/str(expected['pid'])/'mem').open('rb',buffering=0) as mem:
+                    def read(address,size):mem.seek(address);return mem.read(size)
+                    modules[path]=checked_image_site(expected['pid'],mapping,path,raw['registers']['rip'],module_sha,read)
+                modules[path]['authenticated_monotonic']=time.monotonic()
+                remaining()
+            receipt['post_detach_pc_modules']=modules
         receipt['success']=True;persist();return receipt
     except Exception as ex:
         receipt['error']=str(ex);phase('failure')
@@ -637,14 +694,17 @@ def execute_marker_request(path, request=None):
     if request is None:request=json.loads(path.read_text())
     cursor=None
     try:
-        cursor=MarkerCursor(request['log'],request['attempt'])
-        cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
-        if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):raise RuntimeError('marker log replaced before authentication')
+        mode=request.get('mode','post-marker')
+        if mode not in ('post-marker','startup-census'):raise ValueError('unknown snapshot mode')
+        if mode=='post-marker':
+            cursor=MarkerCursor(request['log'],request['attempt'])
+            cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
+            if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):raise RuntimeError('marker log replaced before authentication')
         image=request.get('synthetic_image')
         suffix,digest='/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA
         if image is not None:
             suffix,digest=validate_synthetic_image(image)
-        print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],suffix,digest,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'],hold=request.get('synthetic_hold',False) if image else False)),flush=True)
+        print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],suffix,digest,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'],hold=request.get('synthetic_hold',False) if image else False,startup_context=request['startup_context'] if mode=='startup-census' else None)),flush=True)
     except Exception as ex:
         directory=Path(request['evidence']);directory.mkdir(parents=True,exist_ok=True)
         with (directory/'request-failure.json').open('x') as out:

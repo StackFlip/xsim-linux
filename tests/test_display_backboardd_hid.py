@@ -318,16 +318,44 @@ class ParentWithheld(unittest.TestCase):
                 with self.assertRaises(SystemExit):m.main()
                 launch.assert_not_called()
 
+def _mkdir(path):
+    path.mkdir();return path
+
+def startup_fixture_context(case,attempt,birth_floor,namespace,registered=None):
+    import json,time,hashlib
+    import observe_display_backboardd_hid as h
+    import os
+    gatecase=case/attempt;gatecase.mkdir()
+    command=['fixture','register-parent','client','service']
+    (gatecase/'register-parent.json').write_text(json.dumps(dict(command=command,exit_code=0,
+        stdout='actual_managed_services_verified=1 original_endpoints_verified=1 mode=register-parent simulator_boot_verified=0\n')))
+    (gatecase/'original-reserved.json').write_text('{}')
+    now=time.monotonic()
+    gate=dict(attempt=attempt,command=command,client='client',service='service',phase='post-registration',
+              completed_monotonic=now if registered is None else registered,
+              receipt_sha256=hashlib.sha256((gatecase/'register-parent.json').read_bytes()).hexdigest(),
+              reservation_sha256=hashlib.sha256((gatecase/'original-reserved.json').read_bytes()).hexdigest())
+    (gatecase/'registration-gate.json').write_text(json.dumps(gate))
+    return dict(registration_gate=str(gatecase/'registration-gate.json'),
+                prefix=str(m.P),census_monotonic=time.monotonic(),
+                baseline=dict(attempt=attempt,originals=[],prefix=str(m.P),namespace=namespace,
+                              monotonic=gate['completed_monotonic']-.01,birth_floor=birth_floor,owner_host=h.process_lifetime(os.getpid())))
+
+
 class PostMarker(unittest.TestCase):
     def test_real_multithread_gate_snapshot_refusals_signals_detach_fault(self):
         import tempfile,subprocess,hashlib,json,os,time,signal
         import observe_display_backboardd_hid as h
-        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24') as d:
             p=Path(d);src=p/'fixture.c';exe=p/'fixture';log=p/'log';release=p/'release'
             src.write_text(CONTAINER_FIXTURE)
             subprocess.run(['cc','-g','-O0','-pthread','-o',str(exe),str(src)],check=True,capture_output=True)
             log.write_text('backboardd[1] StartWindowServer: main display info: stale\n')
             cursor=h.MarkerCursor(log,'attempt1')
+            subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],check=True,capture_output=True)
+            baseline_time=time.monotonic()
+            birth_floor=int(float(Path('/proc/uptime').read_text().split()[0])*os.sysconf('SC_CLK_TCK'))
+            time.sleep(.02)  # Distinct kernel birth tick after the before-launch baseline.
             with log.open('ab') as writer:
                 proc=subprocess.Popen([str(exe),str(release)],stdout=subprocess.PIPE,stderr=writer)
                 try:
@@ -386,6 +414,44 @@ class PostMarker(unittest.TestCase):
                     self.assertGreaterEqual(len(frames),2);self.assertGreaterEqual(len(result['untraced_tasks']),2)
                     self.assertTrue(all(r['tracer']=='0' for r in result['untraced_tasks']))
                     self.assertTrue(all(r['registers']['rip'] and r['registers']['rsp'] for r in frames))
+                    marker_bytes=log.read_bytes();log.write_bytes(cursor.prefix+b'host census fixture without display marker\n')
+                    context=startup_fixture_context(p,'attempt1',birth_floor,expected['namespace'])
+                    context['baseline']['monotonic']=baseline_time
+                    # No main-display marker: actual new gate, same live authored process.
+                    for label,change in [('birth',dict(birth='0')),('namespace',dict(namespace='pid:[0]'))]:
+                        from unittest.mock import patch
+                        with patch.object(h.subprocess,'Popen') as launch:
+                            with self.assertRaises(RuntimeError):
+                                h.post_marker_snapshot(None,'attempt1',dict(expected,**change),suffix,digest,
+                                    evidence=p/('startup-wrong-'+label),startup_context=context)
+                            launch.assert_not_called()
+                    import copy
+                    for label in ('pre-registration','stale','image','deadline','observer-namespace','owner-host'):
+                        bad=copy.deepcopy(context)
+                        if label=='pre-registration':bad['census_monotonic']=0
+                        if label=='stale':bad['baseline']['birth_floor']=int(expected['birth'])
+                        if label=='observer-namespace':bad['baseline']['observer_namespace']='pid:[0]'
+                        if label=='owner-host':bad['baseline']['owner_host']['birth']='0'
+                        with patch.object(h.subprocess,'Popen') as launch:
+                            with self.assertRaises(RuntimeError):
+                                h.post_marker_snapshot(None,'attempt1',expected,suffix,'0'*64 if label=='image' else digest,
+                                    deadline=time.monotonic()+(.01 if label=='deadline' else 10),
+                                    evidence=p/('startup-refuse-'+label),startup_context=bad)
+                            launch.assert_not_called()
+                    started=h.post_marker_snapshot(None,'attempt1',expected,suffix,digest,
+                        deadline=time.monotonic()+10,evidence=p/'startup-success',startup_context=context)
+                    self.assertIn('RAW_PC ',started['stdout'])
+                    exe.chmod(0o555)
+                    request=dict(mode='startup-census',attempt='attempt1',lifetime=expected,
+                        startup_context=context,synthetic_image=dict(path=str(exe),size=exe.stat().st_size,sha256=digest),
+                        deadline=time.monotonic()+10,clock=h.clock_identity(),evidence=str(p/'startup-request-result'),reserve=1.)
+                    (p/'request.json').write_text(json.dumps(request))
+                    route=subprocess.run([sys.executable,str(m.ROOT/'tools/observe_display_backboardd_hid.py'),
+                        '--post-marker-request',str(p/'request.json'),'--absolute-deadline',str(request['deadline'])],
+                        capture_output=True,text=True,timeout=12)
+                    (p/'request-route.json').write_text(json.dumps(dict(exit_code=route.returncode,stdout=route.stdout,stderr=route.stderr)))
+                    self.assertEqual(route.returncode,0,route.stderr)
+                    self.assertIn('RAW_PC ',route.stdout)
                     sent=[]
                     def pending(evidence,debugger):
                         raw=(evidence/'raw.stdout').read_text()
@@ -395,13 +461,14 @@ class PostMarker(unittest.TestCase):
                             self.assertTrue(all('TracerPid:\t'+str(debugger.pid) in st for st in statuses))
                             os.kill(proc.pid,signal.SIGRTMIN+1);os.kill(proc.pid,signal.SIGTRAP);sent.append(True)
                     with self.assertRaisesRegex(RuntimeError,'snapshot incomplete') as timeout_failure:
-                        h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
-                            deadline=time.monotonic()+2.817838347,hold=True,evidence=p/'attached-timeout',on_stream=pending)
+                        h.post_marker_snapshot(None,'attempt1',expected,suffix,digest,
+                            deadline=time.monotonic()+2.817838347,hold=True,evidence=p/'attached-timeout',on_stream=pending,startup_context=context)
                     partial=json.loads((p/'attached-timeout/result.json').read_text())
                     self.assertTrue(sent);self.assertTrue(partial['timed_out'])
                     self.assertIn('ATTACHED_READY ',partial['stdout']);self.assertIn('RAW_PC ',partial['stdout'])
                     self.assertTrue(all(r['tracer']=='0' for r in partial['untraced_tasks']))
                     self.assertTrue(any(r['phase']=='live-detach-verified' for r in partial['phases']))
+                    log.write_bytes(marker_bytes)
                     changed=[]
                     def fail_postcheck(evidence,debugger):
                         if 'RAW_SAMPLE_COMPLETE ' in (evidence/'raw.stdout').read_text() and not changed:
@@ -446,13 +513,13 @@ class DeadlineDispatch(unittest.TestCase):
 
 CONTAINER_FIXTURE = '\n#include <pthread.h>\n#include <signal.h>\n#include <stdio.h>\n#include <unistd.h>\n#include <sys/prctl.h>\n#include <sys/resource.h>\nvolatile sig_atomic_t rt,tr,done;\nvoid handler(int s){if(s==SIGTRAP)tr++;else rt++;}\nvoid *worker(void *x){while(!done)usleep(1000);return 0;}\nint main(int c,char **v){if(c>2 && !freopen(v[2],"a",stderr))return 2;struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);\nprctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);\npthread_t t;pthread_create(&t,0,worker,0);raise(SIGRTMIN+1);raise(SIGTRAP);\ndprintf(2,"backboardd[%d] StartWindowServer: main display info: synthetic\\n",getpid());\nwhile(access(v[1],F_OK))usleep(1000);\nraise(SIGRTMIN+1);raise(SIGTRAP);done=1;pthread_join(t,0);\nprintf("HANDLERS %d %d\\n",rt,tr);fflush(stdout);*(volatile int*)0=1;\n}\n'
 
-def qualify_container_path(evidence):
+def qualify_container_path(evidence,startup=False):
     """Explicit live qualification, invoked separately from the ordinary hook."""
     import json,os,subprocess,time,hashlib,signal
     import observe_display_backboardd_hid as h
     root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')/evidence.name
     root.mkdir(parents=True,exist_ok=False)
-    fixture=root/'fixture';src=root/'fixture.c';src.write_text(CONTAINER_FIXTURE)
+    fixture=root/'fixture';src=root/'fixture.c';src.write_text(CONTAINER_FIXTURE.replace('StartWindowServer: main display info:', 'startup census fixture:') if startup else CONTAINER_FIXTURE)
     m.E=evidence;m.owner.E=evidence;evidence.mkdir(parents=True,exist_ok=False)
     def run(name,command,timeout=20):
         started=time.monotonic()
@@ -475,6 +542,8 @@ def qualify_container_path(evidence):
         release=root/(label+'-release');log=root/(label+'-log');log.write_text('stale\n')
         cursor=h.MarkerCursor(log,label)
         run('disk-floor',[sys.executable,str(m.ROOT/'tools/disk_floor.py')])
+        baseline=json.loads(run('startup-prelaunch-baseline',m.D+['python3','-c',"import os,time,json;print(json.dumps(dict(namespace=os.readlink('/proc/self/ns/pid'),monotonic=time.monotonic(),birth_floor=int(float(open('/proc/uptime').read().split()[0])*os.sysconf('SC_CLK_TCK')))))"]))
+        assert not json.loads(run('startup-originals-before',m.D+['python3','/workspace/tools/observe_display_backboardd_hid.py']))
         with log.open('ab') as writer,(case/'fixture.stdout').open('wb') as out:
             proc=subprocess.Popen(m.D+[str(fixture),str(release),str(log)],stdout=out,stderr=writer)
             expected=None
@@ -485,7 +554,7 @@ def qualify_container_path(evidence):
                 while time.monotonic()<deadline:
                     rows=json.loads(m.deadline_record('census-'+str(time.monotonic_ns()),m.D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--synthetic-census',str(imagepath)],deadline))
                     raw=bytes.fromhex(cursor.suffix(label)['raw_hex'])
-                    if rows and b'main display info:' in raw:break
+                    if rows and (startup or b'main display info:' in raw):break
                     time.sleep(.005)
                 if len(rows)!=1:raise RuntimeError('synthetic census not unique')
                 expected=h.process_lifetime(proc.pid) # local docker client only, not target ownership
@@ -515,13 +584,25 @@ def qualify_container_path(evidence):
                         stop.wait(.005)
                 thread=threading.Thread(target=queue_pending)
                 if hold:thread.start()
-                try:m.dispatch_fresh_marker(cursor,target,deadline,synthetic_image=image,hold=hold)
+                context=None
+                if startup:
+                    context=startup_fixture_context(_mkdir(root/label),label,baseline['birth_floor'],baseline['namespace'],registered)
+                    context['baseline']['owner_host']=json.loads(run('startup-fixture-owner',m.D+['python3','-c',"import json,sys;sys.path.insert(0,'/workspace/tools');from observe_display_backboardd_hid import process_lifetime;print(json.dumps(process_lifetime(int(sys.argv[1]))))",str(target['pid'])]))
+                    context['baseline']['monotonic']=baseline['monotonic']
+                    # Fixture registration is placed after the genuine before-launch baseline.
+                    gatepath=Path(context['registration_gate']);gate=json.loads(gatepath.read_text());gate['completed_monotonic']=started;gatepath.write_text(json.dumps(gate))
+                try:m.dispatch_fresh_marker(cursor,target,deadline,synthetic_image=image,hold=hold,startup_context=context)
                 except Exception as ex:failure=str(ex)
                 else:failure=None
                 finally:
                     stop.set()
                     if hold:thread.join(timeout=2)
                 m.save('pending-result',dict(pending=pending,thread_alive=thread.is_alive()))
+                if not hold:
+                    assert failure is None,failure
+                    captured=json.loads((case/'post-marker-durable/result.json').read_text())
+                    assert captured['success'] and 'RAW_PC ' in captured['stdout']
+                    if startup:assert captured['post_detach_pc_modules']
                 results.append(dict(case=label,started=started,deadline=deadline,finished=time.monotonic(),error=failure))
                 # Supervisor continues after local client loss; keep the SAME deadline.
                 supervision=case/'post-marker-request.supervision.json'
