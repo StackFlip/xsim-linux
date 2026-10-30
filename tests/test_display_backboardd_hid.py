@@ -882,6 +882,17 @@ class SelectedHardware(unittest.TestCase):
         result=state.hit('return',dict(base,rip=105,rax=-4),[1],life,read)
         self.assertEqual(result['registers']['rax'],-4)
 
+    def test_fat_original_entry_mapping_offset(self):
+        import struct
+        import observe_display_backboardd_hid as h
+        data=bytearray(256)
+        struct.pack_into('<8I',data,0,0xfeedfacf,0x1000007,3,2,2,96,0,0)
+        struct.pack_into('<II16s4Q4I',data,32,0x19,72,b'__TEXT',0x100000000,256,0,256,7,5,0,0)
+        struct.pack_into('<IIQQ',data,104,0x80000028,24,200,0)
+        fat=struct.pack('>7I',0xcafebabe,1,0x1000007,3,4096,256,12)+bytes(4096-28)+data
+        r=h.resolve_original_entry(fat,0x100000000,4096)
+        self.assertEqual((r['address'],r['whole_file_offset'],r['slide']),(0x1000000c8,4296,0))
+
     def test_real_selected_hardware_route(self):
         import tempfile,subprocess,hashlib,json,os,time,signal
         import observe_display_backboardd_hid as h
@@ -895,7 +906,7 @@ class SelectedHardware(unittest.TestCase):
             fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
             (p/'pins.json').write_text(json.dumps(dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
             try:
-                for label,number in [('positive',24),('negative',3),('matched',47),('rpc',52),('equal',51),('short',48),('eight',49),('seven',50),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39),('pending-coverage',39)]:
+                for label,number in [('entry-stop',24),('entry-watch',24),('entry-fault',39),('entry-timeout',39),('positive',24),('negative',3),('matched',47),('rpc',52),('equal',51),('short',48),('eight',49),('seven',50),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39),('pending-coverage',39)]:
                     case=p/label;case.mkdir();release=case/'release';fault=case/'fault-trigger'
                     floor=subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],capture_output=True,text=True)
                     (case/'disk.json').write_text(json.dumps(dict(exit_code=floor.returncode,stdout=floor.stdout,stderr=floor.stderr)))
@@ -929,18 +940,31 @@ class SelectedHardware(unittest.TestCase):
                                 raw=(e/'raw.stdout').read_text()
                                 if 'SELECTED_ARMED ' in raw and not action:
                                     os.kill(proc.pid,signal.SIGRTMIN+1);os.kill(proc.pid,signal.SIGTRAP)
-                                    if label=='fault':fault.touch()
-                                    elif label not in ('timeout','completed-attach'):release.touch()
+                                    if label=='entry-stop':pass  # exercise the production absolute-deadline stop
+                                    elif label in ('fault','entry-fault'):fault.touch()
+                                    elif label not in ('timeout','entry-timeout','completed-attach'):release.touch()
                                     action.append(True)
                             started=time.monotonic()
                             try:
                                 result=h.post_marker_snapshot(None,label,life,str(exe),digest,deadline=started+5,
-                                    evidence=case/'capture',startup_context=context,selected=True,selected_fixture=dict(fixture,coverage_only=True) if label=='pending-coverage' else dict(fixture,rpc={k:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' '+k)),16) for k in h.HOST_RPC_SITES},rpc_start=int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' rpc_start')),16)) if label=='rpc' else fixture,on_stream=on_stream)
+                                    evidence=case/'capture',startup_context=context,selected=True,selected_fixture=dict(fixture,entry_only=True,deadline_stop=label=='entry-stop') if label.startswith('entry-') else dict(fixture,coverage_only=True) if label=='pending-coverage' else dict(fixture,rpc={k:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' '+k)),16) for k in h.HOST_RPC_SITES},rpc_start=int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' rpc_start')),16)) if label=='rpc' else fixture,on_stream=on_stream)
                             except RuntimeError as ex:
-                                if label not in ('fault','timeout','completed-attach','blocked-attach'):raise
+                                if label not in ('entry-fault','entry-timeout','fault','timeout','completed-attach','blocked-attach'):raise
                                 result=json.loads((case/'capture/result.json').read_text())
                             self.assertTrue(action,result)
                             raw=(case/'capture/raw.stdout').read_text()
+                            if label.startswith('entry-'):
+                                self.assertEqual('ORIGINAL_ENTRY_HIT ' in raw,label=='entry-watch')
+                                if label=='entry-watch':self.assertTrue(result['success']);self.assertIn('SIGNALS 1 1',(case/'fixture.stdout').read_text())
+                                if label=='entry-fault':self.assertIn('ORIGINAL_LOADER_STOP ',raw);self.assertFalse(result['success'])
+                                if label=='entry-timeout':self.assertTrue(result['timed_out'])
+                                if label=='entry-stop':
+                                    self.assertTrue(result['success']);self.assertIn('ORIGINAL_LOADER_STOP ',raw)
+                                    stop=result['bounded_entry_stop']
+                                    self.assertEqual(stop['scheduled'],result['deadline']-2*result['reserve'])
+                                    self.assertGreaterEqual(stop['monotonic'],stop['scheduled'])
+                                    self.assertLess(stop['armed'],stop['scheduled'])
+                                continue
                             attach=json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('SELECTED_ATTACH_CONTINUATION ')))
                             self.assertEqual(attach['lifetime'],life)
                             self.assertEqual(attach['thread'][0],proc.pid)
@@ -1019,7 +1043,7 @@ def qualify_selected_container(evidence):
     exe.chmod(0o555);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
     nm=run('nm',['nm','-n',str(exe)]).stdout
     sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+phase)),16) for phase in ('call','entry','return','branch','target','fallthrough',*h.HOST_CONSUMER_SITES)}
-    fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0,rpc={k:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' '+k)),16) for k in h.HOST_RPC_SITES},rpc_start=int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' rpc_start')),16))
+    fixture=dict(entry_only=True,path=str(exe),sha256=digest,sites=sites,slide=0,rpc={k:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' '+k)),16) for k in h.HOST_RPC_SITES},rpc_start=int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' rpc_start')),16))
     m.save('fixture-pins',dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest()))
     for label in ('success','signals','fault','timeout','client-loss'):
         case=evidence/label;case.mkdir();m.E=case;m.owner.E=case
@@ -1068,10 +1092,9 @@ def qualify_selected_container(evidence):
             supervision=req.with_suffix('.supervision.json')
             while not supervision.exists() and time.monotonic()<deadline:time.sleep(.005)
             sr=json.loads(supervision.read_text());assert sr['group_reaped']
-            raw=(case/'capture/raw.stdout').read_text();assert 'SELECTED_ATTACH_UNKNOWN ' in raw
+            raw=(case/'capture/raw.stdout').read_text();assert 'SELECTED_ARMED ' in raw
             if label in ('success','signals'):
-                assert 'SELECTED_RETURN ' in raw and 'SELECTED_BRANCH ' in raw and 'SELECTED_TARGET ' in raw and client.returncode==0
-                assert 'SELECTED_RPC_CALLER ' in raw
+                assert 'ORIGINAL_ENTRY_HIT ' in raw and client.returncode==0
                 if label=='signals':
                     assert 'SIGNALS 1 1' in (case/'fixture.stdout').read_text()
                     assert '"signo": 5' in raw

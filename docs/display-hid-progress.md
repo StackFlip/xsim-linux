@@ -1,7 +1,95 @@
 ## Status
-Blocker: Original backboardd completes the selected task-self RPC with status zero and output259; its later startup remains unmeasured.
-Evidence: .cache/evidence/coordinator-hid-receive-caller-result-20261030-r36/report.md
-Next: Select the next original startup boundary after the authenticated task-self RPC completion.
+Blocker: Original backboardd reaches its authenticated executable entry; later HID startup and callback delivery remain unmeasured.
+Evidence: .cache/evidence/coordinator-hid-original-entry-20261030-r37/report.md
+Next: Measure original backboardd startup after the authenticated executable entry.
+
+
+
+## Original executable entry reached, R37 attempt 3 continuation
+
+Evidence: `.cache/evidence/coordinator-hid-original-entry-20261030-r37/report.md`;
+original run `.cache/evidence/display-backboardd-hid-original-entry-20261030-r37/attempt3/`.
+This continues R37; attempts1/2 and all earlier generations/failures remain.
+The only observer change replaces the12-second production stop with a stop at
+the existing absolute deadline minus both unchanged one-second reserves, leaving
+stop/proof/detach time before the debugger cutoff and the outer reserve unchanged.
+The existing short host entry-stop fixture exercises that production scheduling
+path. Fresh strict81/all18 passes with no failures/errors/skips; all five final
+production controls pass. Two earlier client-loss control runs exceed the fixture
+completion deadline by0.004571/0.055093s and are retained as failures; no timeout
+is enlarged. The unchanged controls then pass on identical final sources.
+
+Fresh original backboardd83923/birth8927432/NSpid7955/main thread83923 executes
+LC_MAIN0x10000d802 at89431.965674 after arming89354.318937, an armed interval
+77.646737s. Current fat slice0x4000, entryoff0xd802,
+whole-file offset0x11802, slide0 and mapped descriptor/device/inode/Apple hash/
+live entry bytes join the actual hardware hit. One hardware slot, no receive or
+task-self chain stops, historical PC/frame injection or instruction patching.
+The entry hit precedes the scheduled final loader stop, so no loader fallback
+stop is needed. Pre-arming execution and universal new-thread coverage remain
+unclaimed. Entry proves loader transfer to the Apple executable, not main return,
+HID callbacks, complete service startup or GUI.
+
+Controller0/247.346580s and debugger0, no timeout. Independent live same-birth
+detach checks one untraced task; group reap/completion leaves83.089644s of240.
+Unregister0/unload0 precede four forced lifetime-checked original kills, not
+natural shutdown. Independent final verification passes provider10/snapshot6477baad,
+configuration17 equality without rewrite, retained6816/6831, power3357922,
+readonly mounts, relative alias and sockets. Separate host/container queries
+find489 saved observer births absent. Existing unsaved-birth/census/zombie/
+namespace limits remain. Absolute240/reserve1 and lifecycle120/130/160 remain.
+All three original attempts are now counted; no fourth is authorized or run.
+
+Blocker changed because original backboardd executes authenticated LC_MAIN,
+leaving later HID startup and callback delivery unmeasured. All four acceptance
+checks remain false. No Apple/provider/server/native/prefix/other-owner/shared
+PORTING/metrics, Git/index/staging/commit/push or delegation activity.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Original executable entry watch, 2026-10-30 round 37
+
+Evidence: `.cache/evidence/coordinator-hid-original-entry-20261030-r37/report.md`.
+At the earlier checkpoint, two original attempts were recorded; attempt3 below
+completes this same round. Attempt1 is invalid for entry coverage:
+the initial resolver omitted the fat slice offset, and its bounded-stop path
+then failed on a missing signal import. Exact generation, raw error, independent
+same-birth detach/reap and restored owner state survive. Neither its watch nor
+its absence is counted as an entry result.
+
+Corrected final strict81/all18 and five production controls pass. Authored host
+cases cover entry/ordinary RT/trap, bounded stop, fault and timeout; a focused
+fat-image test checks slice versus whole-file mapping offsets. Attempt2 completes
+controller0/128.701532s. Original backboardd80314/birth8870320/NSpid7845,
+main thread80314, has LC_MAIN entryoff0xd802 in x86_64 slice0x4000, whole-file
+entry0x11802, current slide0, address0x10000d802. Backing descriptor/hash/live
+bytes authenticate the actual entry site. One hardware watch arms at88756.516199;
+no entry hit is observed before the bounded current stop at88768.523563.
+Current RIP0x7ee9dc96161e belongs to authenticated host dyld backing file offset
+0x28561e. This is a current PC, not a completed operation or identified function.
+Pre-arming execution and universal new-thread installation remain unknown;
+this bounded absence cannot prove the executable never reached entry.
+
+Independent same-live-birth detach checks one untraced task; supervised reap
+and completion leave175.131213s of240 before cleanup. Unregister0/unload0
+precede four lifetime-checked forced original kills, not natural shutdown.
+An idle check begun during cleanup fails on sockets; the separate settled
+verification passes. Provider10/snapshot6477baad, config17 equality without
+rewrite, retained6816/6831, power3357922, readonly mounts, relative alias and
+private sockets are restored. Separate host/container queries find413 saved
+observer births absent. Unsaved births, bounded census/old zombie exclusions
+and prior namespace/startup/GUI limits remain. Startup diagnostics stay separate.
+
+Blocker stays unchanged because the corrected original watch does not observe
+LC_MAIN and the authenticated current loader stop proves no completed startup.
+No HID callback, input, Simulator boot, SpringBoard frame or GUI is established;
+all four acceptance checks remain false. Only the four owned HID paths changed;
+no Apple/provider/server/native/prefix/other-owner/shared PORTING/metrics edits,
+new prefix, delegation, Git/index/staging/commit/push or timer enlargement.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Selected receive caller RPC completion, 2026-10-30 round 36
 

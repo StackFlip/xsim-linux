@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Passive identity collection and qualified hardware sites in original SimulatorHID."""
 import argparse
+import signal
 import hashlib
 import json
 import os
@@ -589,8 +590,85 @@ class SelectedCall:
         return dict(saved_frame_hex=self.frame.hex(),saved_caller=self.saved_pc,saved_rbp=self.saved_rbp,**stack,phase=phase,registers=regs,thread=thread,lifetime=lifetime,
                     monotonic=time.monotonic(),scope='observed hardware site; interval includes debugger stops')
 
+def resolve_original_entry(data,mapping_start,mapping_offset):
+    import struct,sys
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from xsim.macho import MachO
+    image=MachO(data)
+    slice_offset=data.find(image.data)
+    if slice_offset<0 or data.find(image.data,slice_offset+1)>=0:raise ValueError('unique original slice required')
+    commands=[(o,n) for k,o,n in image.commands if k==0x80000028]
+    if len(commands)!=1 or commands[0][1]!=24:raise ValueError('unique LC_MAIN required for this original')
+    offset=struct.unpack_from('<Q',image.data,commands[0][0]+8)[0]
+    segment=next(v for v in image.segments if v.file_offset<=offset<v.file_offset+v.file_size)
+    vm=segment.address+offset-segment.file_offset
+    mapped_offset=mapping_offset-slice_offset
+    segment=next(v for v in image.segments if v.file_offset<=mapped_offset<v.file_offset+v.file_size)
+    slide=mapping_start-(segment.address+mapped_offset-segment.file_offset)
+    return dict(command='LC_MAIN',command_hex=image.data[commands[0][0]:commands[0][0]+24].hex(),entryoff=offset,slice_offset=slice_offset,whole_file_offset=slice_offset+offset,vmaddr=vm,slide=slide,address=slide+vm)
+
+
+def original_entry_watch(deadline,expected,fixture=None):
+    """One current-image hardware entry site; no receive-chain instrumentation."""
+    import gdb,struct,sys
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from xsim.macho import MachO
+    from observer_mapped_image import checked_image_site
+    pid=gdb.selected_inferior().pid
+    read=gdb.selected_inferior().read_memory
+    def emit(kind,row):gdb.write(kind+' '+json.dumps(row)+'\n');gdb.flush()
+    def maps():return Path('/proc',str(pid),'maps').read_text()
+    if process_lifetime(pid)!=expected:raise ValueError('entry birth mismatch')
+    suffix=fixture['path'] if fixture else '/RuntimeRoot/usr/libexec/backboardd'
+    digest=fixture['sha256'] if fixture else BACKBOARDD_SHA
+    rows=[l.split(maxsplit=5) for l in maps().splitlines() if l.endswith(suffix) and 'x' in l.split()[1]]
+    if len(rows)!=1:raise ValueError('entry executable mapping not unique')
+    row=rows[0];data=Path('/proc',str(pid),'root',row[5].lstrip('/')).read_bytes()
+    if hashlib.sha256(data).hexdigest()!=digest:raise ValueError('entry image hash mismatch')
+    if fixture:
+        address=fixture['sites']['call'];resolution=dict(command='authored ELF site',address=address)
+    else:
+        resolution=resolve_original_entry(data,int(row[0].split('-')[0],16),int(row[2],16))
+        address=resolution['address']
+    def proof():return checked_image_site(pid,maps(),suffix,address,digest,read)
+    initial=proof();hit=[]
+    class Entry(gdb.Breakpoint):
+        def stop(self):hit.append(True);return True
+    hook=Entry('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+    try:
+        emit('SELECTED_ARMED',dict(route='original-entry',resolution=resolution,proof=initial,lifetime=expected,thread=list(gdb.selected_thread().ptid),monotonic=time.monotonic(),active=1,maximum=4,coverage='after this arming only; earlier execution and universal new-thread coverage unknown'))
+        action='continue'
+        while time.monotonic()<deadline:
+            gdb.execute(action);action='continue'
+            if not gdb.selected_inferior().pid:raise ValueError('entry process exited')
+            if process_lifetime(pid)!=expected:raise ValueError('entry live birth changed')
+            regs,errors=sample_registers(gdb.parse_and_eval)
+            event=dict(registers=regs,errors=errors,lifetime=expected,thread=list(gdb.selected_thread().ptid),monotonic=time.monotonic())
+            if hit:
+                if errors or regs['rip']!=address or proof()!=initial:raise ValueError('entry hit proof changed')
+                emit('ORIGINAL_ENTRY_HIT',dict(event,proof=proof(),resolution=resolution))
+                emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,original_entry=True));return
+            signo=int(gdb.parse_and_eval('$_siginfo.si_signo'));code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+            emit('SELECTED_SIGNAL',dict(signo=signo,code=code))
+            if signo in (19,11,7):
+                current=maps();line=next(l for l in current.splitlines() if int(l.split('-')[0],16)<=regs['rip']<int(l.split('-')[1].split()[0],16))
+                path=line.split(maxsplit=5)[5]
+                sha=hashlib.sha256(Path('/proc',str(pid),'root',path.lstrip('/')).read_bytes()).hexdigest()
+                site=checked_image_site(pid,current,path,regs['rip'],sha,read)
+                emit('ORIGINAL_LOADER_STOP',dict(event,signo=signo,proof=site,scope='current PC only; no completed operation or pre-arming absence claim'))
+                if signo in (11,7):raise ValueError('entry attached fault')
+                emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,original_entry=False))
+                return
+            if signo==5 and code>0:raise ValueError('entry unowned hardware trap')
+            if signo==5:action='signal SIGTRAP'
+        raise TimeoutError('entry deadline')
+    finally:
+        if hook.is_valid():hook.delete()
+
+
 def selected_syscall(deadline,expected,fixture=None):
     """Three hardware sites, ordinary traps delivered; raw attachment stays unknown."""
+    if fixture is None or fixture.get('entry_only'):return original_entry_watch(deadline,expected,fixture)
     import gdb,struct,sys
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from xsim.macho import MachO  # Also required by the real fixture route.
@@ -939,7 +1017,19 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
             proc=subprocess.Popen(command,stdout=out,stderr=err)
             receipt['debugger']=process_lifetime(proc.pid)
             receipt['timed_out']=False
+            entry_armed=None;entry_stopped=False
             while proc.poll() is None:
+                if selected and (selected_fixture is None or selected_fixture.get('deadline_stop')):
+                    raw=(evidence/'raw.stdout').read_text(errors='replace')
+                    if 'SELECTED_ARMED ' in raw and entry_armed is None:entry_armed=time.monotonic()
+                    # Leave the existing reserve for stop/proof/detach before the
+                    # debugger deadline; the outer reserve remains unchanged.
+                    stop_at=sample_deadline-reserve
+                    if entry_armed is not None and not entry_stopped and time.monotonic()>=stop_at:
+                        if process_lifetime(expected['pid'])!=expected:raise RuntimeError('entry stop birth changed')
+                        signal.pidfd_send_signal(token,signal.SIGSTOP)
+                        receipt['bounded_entry_stop']=dict(monotonic=time.monotonic(),armed=entry_armed,scheduled=stop_at,sample_deadline=sample_deadline,reserve=reserve,lifetime=expected)
+                        entry_stopped=True;persist()
                 if on_stream is not None:on_stream(evidence,proc)
                 if time.monotonic()>=sample_deadline:
                     receipt['timed_out']=True;proc.kill();break
