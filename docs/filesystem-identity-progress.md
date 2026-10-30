@@ -1,7 +1,58 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-selected-backend-20261030-r32/report.md
-Next: Qualify the container debugger's nested MachMsgOverwrite type readback before the selected backend observer can arm and measure original ingress.
+Evidence: .cache/evidence/filesystem-identity-exact-debugger-readback-20261030-r33/report.md
+Next: Qualify complete one-use pre-send boundary publication and receiver readback after the receiver's JSON decode failure, then measure the original child's raw backend ingress.
+
+
+
+## Root complete-publication preparation after R33 review, 2026-10-30
+
+R33's original source52/all14 and actual-container fixture3 remain frozen and distinct from these later fixes. The first normal staged52 fails because the exact-debugger test bypasses the configured fixture container. The corrected route exposes a second portability dependency (nm absent in the fixture container) and the real rendezvous fixture reproduces the boundary JSON reader error; both failed52 receipts and retained exports remain unchanged. The test now uses the configured fixture container and passes only seven independently collected host-ELF symbol records into GDB, preserving exact-image/address assertions.
+
+Root adds closed-temporary plus atomic no-clobber publication for readiness and pre-send, one-read byte/digest provenance, and failed-JSON bytes/type/traceback retention. Five new real-process tests pass: independently acknowledged reads during empty/partial/closed serialization, two competing publishers with one winner, existing/dangling/directory destinations, serialization/link failures, malformed input evidence and actual producer readiness/identity/one-use checks. This is offline preparation, not a new original execution or a transaction join; raw transaction_join=false, queue/TLS/805 and GUI holds remain. Fresh full declared-input qualification is still required before a distinct original capture.
+
+## Exact debugger readback passes; boundary reader fails, 2026-10-30 r33
+
+Evidence: `.cache/evidence/filesystem-identity-exact-debugger-readback-20261030-r33/report.md`.
+The exact owned container GDB15.1/Python3.12.3 reproduces R32's unquoted
+nested-type error under explicit C. Whole-name quoting and actual cached Type
+objects succeed; explicit C++ also accepts the unquoted name. This controlled
+reproduction does not recover R32's unsaved language state. Frozen server71be144d
+passes actual Call208/header192/thread8, derived264/base0/shared-base208/body224,
+body40/field offsets, Message256/header0 and smart-pointer address formation.
+Exact method/D2 symbols, recvmmsg0x3643d/0x36442 and static syscallReturn's EDI
+argument authenticate. Missing name/layout/hash/site controls refuse before
+file-only readiness. Actual container signal/trap/fault/detach fixtures pass3;
+fresh suite-v1 passes52, all14 inputs used, zero skips. Historical normal51 and
+R32 strict51/all14 remain separate. Missing container g++, the first host
+fixture failure and the duplicate receipt-kind error are retained preparation
+failures. Host-built source/binary-pinned fixtures supply the container tests.
+
+One new original attempt closes1/3 on a concrete interface failure, no replay.
+Actual server24/birth7369268 authenticates the layouts and eight live sites,
+then arms. Selected original launchctl guest47/Linux177/birth7378681 is mapped
+and observed. Selection takes124.095943s within the unchanged130s ceiling.
+Its one-use pre-send receipt names fd1023/socket13801560 and its sendmsg returns56.
+Receiver boundary readback fails JSON decoding at line1/column1 and detaches
+at140.385153s; the final published receipt is valid. Failed read bytes were
+not retained. Non-atomic publication is a source-supported inference, not a
+captured empty-file byte witness. No raw backend ingress, returned credentials,
+selected Call operation/return/reply or backend defect is established.
+transaction_join=false; queue-to-Call ownership and TLS binding remain unfinished.
+No equal-body, address or timing join,805/helper completion or gate clearance.
+
+Same fir5p/provider8f06def6/server71be144d, unchanged deadlines/64MiB tail;
+floors precede original launches. Observers detach, controller reverses owned
+alias/namespace/accounts/providers and independently verifies stopped state.
+Final readbacks and exact source hashes are in finalization.json. Historical
+initial timestamps and exact natural-death timing stay unproved. No runner,
+helper, native, server, provider or Apple edit/rebuild, new prefix, other owner
+mutation, broad discovery, shared-doc edit, staging, commit, push or delegation.
+Only receiver/test and this note change; bootstrap/test bytes remain pinned.
+Next qualify atomic complete one-use publication/readback with a deterministic
+concurrent-reader fixture before any further raw original capture.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Selected backend observer stops before readiness, 2026-10-30 r32

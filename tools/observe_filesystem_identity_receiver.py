@@ -6,10 +6,50 @@ from pathlib import Path
 import subprocess
 import struct
 import sys
+import tempfile
 import time
+import traceback
 
 
 MESSAGE_IDS = (404, 418, 504, 518, 704, 705, 804, 805)
+
+
+def publish_json_once(path, value):
+    """Expose complete JSON without replacing an existing publication."""
+    path = Path(path)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8',
+                dir=path.parent, prefix='.'+path.name+'.', suffix='.tmp',
+                delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(value, stream)
+            stream.write('\n')
+        os.link(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def read_published_json(path):
+    raw = Path(path).read_bytes()
+    try:
+        return json.loads(raw), raw
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        error.published_json_path = str(path)
+        error.published_json_bytes = raw
+        raise
+
+
+def publication_error_fields(error):
+    fields = dict(exception_type=type(error).__name__,
+                  exception_traceback=traceback.format_exc())
+    raw = getattr(error, 'published_json_bytes', None)
+    if raw is not None:
+        fields.update(published_json_path=error.published_json_path,
+                      failed_json_hex=raw.hex(),
+                      failed_json_sha256=hashlib.sha256(raw).hexdigest())
+    return fields
 
 
 def retain_queue_event(route, counts, focus):
@@ -80,6 +120,46 @@ def backend_identity(pid):
                 namespace=os.readlink(proc/'ns/pid'),exe_sha256=hashlib.sha256((proc/'exe').read_bytes()).hexdigest())
 
 
+EXACT_SERVER_SHA256 = '71be144d94ad318d0a9167bdf69cdc5b3eb127f19dbf24df2478601fe74459da'
+
+
+def backend_types(emit, exact=False, names=None, expected_size=264):
+    """Acquire actual debug Types before readiness; never substitute offsets."""
+    import gdb
+    emit('backend_language', language=gdb.execute('show language',to_string=True))
+    gdb.execute('set language c++',to_string=True)
+    names=names or ['DarlingServer::Call','DarlingServer::Call::MachMsgOverwrite','DarlingServer::Message']
+    types={}
+    for name in names:
+        expression="ptype /o '"+name+"'"
+        emit('backend_type_attempt',name=name,expression=expression)
+        typ=gdb.lookup_type(name)
+        types[name]=typ
+        emit('backend_debug_type',name=name,size=typ.sizeof,layout=gdb.execute(expression,to_string=True),
+             fields=[dict(name=f.name,offset=f.bitpos//8,size=f.type.sizeof,base=f.is_base_class) for f in typ.fields() if hasattr(f,'bitpos')])
+    call_type=types['DarlingServer::Call::MachMsgOverwrite']
+    # Address formation uses actual Type objects, without reading an inferior.
+    value=gdb.Value(4096).cast(call_type.pointer())
+    paths={}
+    for field in ['_header','_body','_thread']:
+        paths[field]=int(value[field].address)-4096
+    paths['_thread._M_ptr']=int(value['_thread']['_M_ptr'].address)-4096
+    thread=gdb.Value(8192).cast(gdb.lookup_type('DarlingServer::Thread').pointer())
+    paths['Thread._process._M_ptr']=int(thread['_process']['_M_ptr'].address)-8192
+    emit('backend_type_addresses',paths=paths)
+    if exact:
+        def offset(typ,name):return next(f.bitpos//8 for f in typ.fields() if f.name==name)
+        base=types['DarlingServer::Call'];message=types['DarlingServer::Message']
+        body=next(f.type for f in call_type.fields() if f.name=='_body')
+        bases=[(f.bitpos//8,f.type.sizeof) for f in call_type.fields() if f.is_base_class]
+        actual=(base.sizeof,call_type.sizeof,message.sizeof,offset(message,'_header'),bases,body.sizeof,
+                [f.bitpos//8 for f in body.fields()],paths)
+        expected=(208,expected_size,256,0,[(0,208),(208,16)],40,[0,8,12,16,20,24,28,32],
+                  {'_header':192,'_body':224,'_thread':8,'_thread._M_ptr':8,'Thread._process._M_ptr':40})
+        if actual!=expected:raise ValueError('selected backend actual layout mismatch: '+repr(actual))
+    return types
+
+
 def install_selected_backend(c, emit, breaks, failures):
     """Real hooks; independent raw facts until queue ownership is proved.
 
@@ -92,6 +172,8 @@ def install_selected_backend(c, emit, breaks, failures):
     inf=gdb.selected_inferior();out=Path(c['directory']);server=backend_identity(inf.pid)
     spec=json.loads((out.parent/'selected-backend.json').read_text())
     if server['exe_sha256']!=spec['server_sha256']:raise ValueError('selected backend image mismatch')
+    types=backend_types(emit,exact=server['exe_sha256']==EXACT_SERVER_SHA256)
+    call_type=types['DarlingServer::Call::MachMsgOverwrite']
     def reg(n):return int(gdb.parse_and_eval('$'+n))
     def memory(a,n):return bytes(inf.read_memory(a,n))
     def word(a):return int.from_bytes(memory(a,8),'little')
@@ -116,12 +198,14 @@ def install_selected_backend(c, emit, breaks, failures):
         actual=memory(a,16)
         if actual!=expected:raise ValueError('selected backend site bytes mismatch')
         return dict(address=a,offset=offset,bytes=actual.hex(),image_sha256=hashlib.sha256(backing.read_bytes()).hexdigest())
-    boundary_path=out/'pre-send.json';active={};serial=0;pending={};count=0
+    boundary_path=out/'pre-send.json';active={};serial=0;pending={};count=0;boundary_digest=None
     def boundary():
+        nonlocal boundary_digest
         if not boundary_path.exists():return None
-        b=json.loads(boundary_path.read_text());current=backend_identity(b['client']['pid'])
+        b,raw=read_published_json(boundary_path);current=backend_identity(b['client']['pid'])
         if current!=b['client']:raise ValueError('selected client identity changed')
         if b['server']!=server:raise ValueError('selected server identity changed')
+        boundary_digest=hashlib.sha256(raw).hexdigest()
         return b
     class Hook(gdb.Breakpoint):
         def __init__(self,a,kind,context=None):
@@ -153,7 +237,7 @@ def install_selected_backend(c, emit, breaks, failures):
                         expected=namespace_pid(b['client']['status'],server['status'])
                         emit('backend_ingress_raw',frame=frame,payload_hex=raw.hex(),header=list(struct.unpack('<4I',raw[:16])) if len(raw)>=16 else None,
                              credentials=credentials,expected_namespace_pid=expected,credential_pid_matches=len(credentials)==1 and credentials[0][0]==expected,
-                             fd=fd,fd_target=os.readlink('/proc/%d/fd/%d'%(inf.pid,fd)),boundary_sha256=hashlib.sha256(boundary_path.read_bytes()).hexdigest(),transaction_join=False)
+                             fd=fd,fd_target=os.readlink('/proc/%d/fd/%d'%(inf.pid,fd)),boundary_sha256=boundary_digest,transaction_join=False)
                     return False
                 if kind=='construct':
                     address=reg('rdi');serial+=1
@@ -173,7 +257,7 @@ def install_selected_backend(c, emit, breaks, failures):
                     self.enabled=False
                     return False
                 if kind in ('process','reply'):
-                    address=reg('rdi');call=gdb.Value(address).cast(gdb.lookup_type('DarlingServer::Call::MachMsgOverwrite').pointer())
+                    address=reg('rdi');call=gdb.Value(address).cast(call_type.pointer())
                     header=call['_header'];guest=b['guest']
                     if int(header['pid'])!=guest or int(header['tid'])!=guest:return False
                     thread=call['_thread']['_M_ptr'];process=thread['_process']['_M_ptr']
@@ -195,7 +279,7 @@ def install_selected_backend(c, emit, breaks, failures):
                 if count>=2000:raise ValueError('selected backend event ceiling')
                 return False
             except Exception as error:
-                failures.append(str(error));emit('backend_error',error=str(error));return True
+                failures.append(str(error));emit('backend_error',error=str(error),**publication_error_fields(error));return True
     queue=symbol('DarlingServer::MessageQueue::receiveMany(int)')
     instructions=gdb.selected_frame().architecture().disassemble(queue,queue+1500)
     calls=[v for v in instructions if 'call' in v['asm'] and 'recvmmsg' in v['asm']]
@@ -206,13 +290,13 @@ def install_selected_backend(c, emit, breaks, failures):
            ('reply','DarlingServer::Call::MachMsgOverwrite::_sendReply(int)'),('dtape','dtape_mach_msg_overwrite'),
            ('syscall_return','DarlingServer::Thread::syscallReturn(int)')]
     sites.extend((kind,symbol(name)) for kind,name in names)
-    pins=[dict(kind=kind,**verify(a)) for kind,a in sites]
+    pins=[]
+    for kind,a in sites:
+        pin=dict(kind=kind,**verify(a));pins.append(pin);emit('backend_site',site=pin)
     # Authenticate every byte before planting any software breakpoint.
     for kind,a in sites:Hook(a,kind)
-    for name in ['DarlingServer::Call','DarlingServer::Call::MachMsgOverwrite','DarlingServer::Message']:
-        emit('backend_debug_type',name=name,layout=gdb.execute('ptype /o '+name,to_string=True))
     receipt=dict(server=server,sites=pins,ready=True,transaction_join=False,missing_fact='queue-to-Call ownership not observed')
-    (out/'backend-ready.json').write_text(json.dumps(receipt)+'\n')
+    publish_json_once(out/'backend-ready.json',receipt)
     emit('backend_ready',**receipt)
 
 
@@ -228,6 +312,7 @@ def run():
         nonlocal events
         events+=1
         stream.write(json.dumps(dict(kind=kind,unix=time.time(),thread=list(gdb.selected_thread().ptid) if gdb.selected_thread() else None,**fields))+'\n');stream.flush()
+    call_type=None
     def ptr(a,t):return gdb.Value(a).cast(gdb.lookup_type('struct '+t).pointer())
     def reg(n):return int(gdb.parse_and_eval('$'+n))
     def task(space):
@@ -290,7 +375,7 @@ def run():
             try:
                 key=tuple(gdb.selected_thread().ptid)
                 if self.kind.startswith('rpc_'):
-                    call=gdb.Value(reg('rdi')).cast(gdb.lookup_type('DarlingServer::Call::MachMsgOverwrite').pointer())
+                    call=gdb.Value(reg('rdi')).cast(call_type.pointer())
                     thread=call['_thread']['_M_ptr'];process=thread['_process']['_M_ptr'];pid=int(process['_pid'])
                     proc=Path('/proc',str(pid));argv=(proc/'cmdline').read_bytes().split(b'\0')[0]
                     if argv!=b'launchd_sim_trampoline_tank' and not argv.endswith(b'/sbin/launchd_sim') and not argv.endswith(c.get('rpc_suffix','/not-selected').encode()):return False
@@ -422,6 +507,8 @@ def run():
     try:
         sites=[('copyin','ipc_kmsg_copyin'),('send','ipc_mqueue_send'),('copyout','ipc_kmsg_copyout'),('receive','ipc_mqueue_receive_on_thread'),('select','ipc_mqueue_select_on_thread'),('add','ipc_mqueue_add'),('remove','ipc_mqueue_remove')]
         if c.get('minimal_rpc'):
+            gdb.execute('set language c++',to_string=True)
+            call_type=gdb.lookup_type('DarlingServer::Call::MachMsgOverwrite')
             sites=sites[:3]+[('rpc_entry','DarlingServer::Call::MachMsgOverwrite::processCall()'),('rpc_reply','DarlingServer::Call::MachMsgOverwrite::_sendReply(int)')]
         if c.get('right_history'):
             sites += [('port_alloc','ipc_port_alloc'),('right_copyout','ipc_object_copyout'),('right_copyin','ipc_right_copyin')]

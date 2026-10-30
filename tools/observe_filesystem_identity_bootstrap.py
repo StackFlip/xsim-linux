@@ -135,8 +135,8 @@ def selected_backend_boundary(directory, client_pid, guest, send):
     Prepared backend hooks already cover this interval. This does not allocate
     another clock or assert ingress/queue ownership.
     """
-    from tools.observe_filesystem_identity_receiver import backend_identity
-    out=Path(directory);raw=(out/'backend-ready.json').read_bytes();ready=json.loads(raw)
+    from tools.observe_filesystem_identity_receiver import backend_identity, publish_json_once, read_published_json
+    out=Path(directory);ready,raw=read_published_json(out/'backend-ready.json')
     if not ready.get('ready'):raise ValueError('selected backend not ready')
     server=backend_identity(ready['server']['pid'])
     if server!=ready['server']:raise ValueError('selected backend server identity changed')
@@ -145,7 +145,8 @@ def selected_backend_boundary(directory, client_pid, guest, send):
     record=dict(server=server,client=client,guest=guest,send=send,unix=time.time(),
                 backend_ready_sha256=hashlib.sha256(raw).hexdigest(),
                 endpoints=Path('/proc/net/unix').read_text(),transaction_join=False)
-    with (out/'pre-send.json').open('x') as f:json.dump(record,f);f.flush()
+    try:publish_json_once(out/'pre-send.json',record)
+    except FileExistsError:raise ValueError('selected backend boundary already used') from None
     return record
 
 
@@ -676,7 +677,8 @@ def run():
                 elif kind=='callback_entry':emit(kind,callback=callbacks.get((key,rsp+8)),saved_return=word(rsp));self.enabled=False
                 elif kind=='callback_return':emit(kind,callback=callbacks.pop((key,rsp),None),rax=reg('rax'));self.enabled=False
             except Exception as error:
-                failure.append(str(error));emit('error',error=str(error));return True
+                from tools.observe_filesystem_identity_receiver import publication_error_fields
+                failure.append(str(error));emit('error',error=str(error),**publication_error_fields(error));return True
             return False
     for cmd in ['set pagination off','set confirm off','set print thread-events off','handle all nostop noprint pass','handle SIGTRAP stop print nopass','handle SIGSEGV SIGBUS SIGILL stop print pass','handle SIGINT stop print nopass']:gdb.execute(cmd,to_string=True)
     gdb.execute('handle SIGALRM stop print pass',to_string=True)

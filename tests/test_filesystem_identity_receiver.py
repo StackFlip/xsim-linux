@@ -1,12 +1,207 @@
 """Exercise the server observer with real signals, rights and copy-out."""
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
+
+
+def publication_reader(path, pipe):
+    from tools.observe_filesystem_identity_receiver import read_published_json
+    while pipe.recv() == 'read':
+        try:
+            value, raw = read_published_json(path)
+            pipe.send(('complete', value, raw))
+        except FileNotFoundError:
+            pipe.send(('absent',))
+        except Exception as error:
+            pipe.send(('error', type(error).__name__, str(error)))
+
+
+def competing_publisher(path, value, pipe):
+    from unittest.mock import patch
+    from tools import observe_filesystem_identity_receiver as observer
+    link = os.link
+    def before_link(source, destination):
+        pipe.send('closed')
+        if not pipe.poll(5) or pipe.recv() != 'publish':
+            raise RuntimeError('publisher release missing')
+        link(source, destination)
+    try:
+        with patch.object(observer.os, 'link', before_link):
+            observer.publish_json_once(path, value)
+        pipe.send('published')
+    except FileExistsError:
+        pipe.send('refused')
+    except Exception as error:
+        pipe.send(('error', repr(error)))
+
+
+class CompletePublicationTests(unittest.TestCase):
+    def read_now(self, pipe):
+        pipe.send('read')
+        self.assertTrue(pipe.poll(5), 'reader did not acknowledge its read')
+        return pipe.recv()
+
+    def test_concurrent_reader_sees_absent_until_closed_publication(self):
+        import queue
+        from unittest.mock import patch
+        from tools import observe_filesystem_identity_receiver as observer
+        context = multiprocessing.get_context('fork')
+        for name in ('backend-ready.json', 'pre-send.json'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory)/name
+                parent, child = context.Pipe()
+                reader = context.Process(target=publication_reader, args=(path, child))
+                reader.start()
+                stages, release, errors = queue.Queue(), queue.Queue(), []
+                value = {'value': 'complete '+name}
+                link = os.link
+                def serialize(record, stream):
+                    stages.put('created'); release.get(timeout=5)
+                    stream.write('{"value":'); stream.flush()
+                    stages.put('partial'); release.get(timeout=5)
+                    stream.write(json.dumps(record['value'])+'}')
+                def before_link(source, destination):
+                    stages.put('closed'); release.get(timeout=5)
+                    link(source, destination)
+                def write():
+                    try:
+                        with patch.object(observer.json, 'dump', serialize), patch.object(observer.os, 'link', before_link):
+                            observer.publish_json_once(path, value)
+                    except Exception as error:
+                        errors.append(error)
+                writer = threading.Thread(target=write)
+                try:
+                    writer.start()
+                    for stage in ('created', 'partial', 'closed'):
+                        self.assertEqual(stages.get(timeout=5), stage)
+                        self.assertEqual(self.read_now(parent), ('absent',))
+                        release.put(True)
+                    writer.join(5)
+                    self.assertFalse(writer.is_alive()); self.assertEqual(errors, [])
+                    result = self.read_now(parent)
+                    self.assertEqual(result[:2], ('complete', value))
+                    self.assertEqual(json.loads(result[2]), value)
+                    self.assertEqual(result[2], path.read_bytes())
+                    self.assertEqual(list(Path(directory).glob('.*.tmp')), [])
+                finally:
+                    for unused in range(3): release.put(True)
+                    writer.join(5)
+                    parent.send('stop'); reader.join(5)
+                    if reader.is_alive(): reader.terminate(); reader.join(5)
+                    parent.close(); child.close()
+
+    def test_competing_processes_have_one_immutable_winner(self):
+        from tools.observe_filesystem_identity_receiver import publish_json_once
+        context = multiprocessing.get_context('fork')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'pre-send.json'
+            pipes, children = [], []
+            values = [{'writer': n, 'payload': str(n)*8192} for n in range(2)]
+            try:
+                for value in values:
+                    parent, child = context.Pipe(); pipes.append(parent)
+                    process = context.Process(target=competing_publisher, args=(path, value, child))
+                    children.append(process); process.start(); child.close()
+                for pipe in pipes:
+                    self.assertTrue(pipe.poll(5)); self.assertEqual(pipe.recv(), 'closed')
+                self.assertFalse(path.exists())
+                for pipe in pipes: pipe.send('publish')
+                outcomes = []
+                for pipe in pipes:
+                    self.assertTrue(pipe.poll(5)); outcomes.append(pipe.recv())
+                self.assertEqual(sorted(outcomes), ['published', 'refused'])
+                raw = path.read_bytes(); self.assertIn(json.loads(raw), values)
+                with self.assertRaises(FileExistsError): publish_json_once(path, {'replacement': True})
+                self.assertEqual(path.read_bytes(), raw)
+                self.assertEqual(list(Path(directory).glob('.*.tmp')), [])
+            finally:
+                for process in children:
+                    process.join(5)
+                    if process.is_alive(): process.terminate(); process.join(5)
+                for pipe in pipes: pipe.close()
+
+    def test_existing_targets_and_failed_publications_are_preserved(self):
+        from unittest.mock import patch
+        from tools import observe_filesystem_identity_receiver as observer
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'pre-send.json'
+            for kind in ('file', 'dangling', 'directory'):
+                if kind == 'file': path.write_bytes(b'original')
+                elif kind == 'dangling': path.symlink_to('missing')
+                else: path.mkdir()
+                with self.assertRaises(FileExistsError): observer.publish_json_once(path, {})
+                if kind == 'file': self.assertEqual(path.read_bytes(), b'original'); path.unlink()
+                elif kind == 'dangling': self.assertEqual(os.readlink(path), 'missing'); path.unlink()
+                else: self.assertTrue(path.is_dir()); path.rmdir()
+            with self.assertRaises(TypeError): observer.publish_json_once(path, {'invalid': object()})
+            self.assertFalse(path.exists())
+            with patch.object(observer.os, 'link', side_effect=OSError('publication refused')):
+                with self.assertRaisesRegex(OSError, 'publication refused'): observer.publish_json_once(path, {})
+            self.assertFalse(path.exists())
+            self.assertEqual(list(Path(directory).glob('.*.tmp')), [])
+
+    def test_malformed_publication_retains_exact_bytes_and_traceback(self):
+        from tools.observe_filesystem_identity_receiver import read_published_json, publication_error_fields
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'pre-send.json'; raw = b'{"partial":'
+            path.write_bytes(raw)
+            try: read_published_json(path)
+            except json.JSONDecodeError as error: fields = publication_error_fields(error)
+            else: self.fail('malformed publication accepted')
+            self.assertEqual(fields['failed_json_hex'], raw.hex())
+            self.assertEqual(fields['failed_json_sha256'], hashlib.sha256(raw).hexdigest())
+            self.assertEqual(fields['exception_type'], 'JSONDecodeError')
+            self.assertIn('JSONDecodeError', fields['exception_traceback'])
+            self.assertEqual(path.read_bytes(), raw)
+
+    def test_actual_boundary_preserves_readiness_identity_and_one_use(self):
+        from unittest.mock import patch
+        from tools.observe_filesystem_identity_bootstrap import selected_backend_boundary
+        from tools.observe_filesystem_identity_receiver import publish_json_once, read_published_json
+        server, client = {'pid': 1, 'birth': 'server'}, {'pid': 2, 'birth': 'client'}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory); ready = path/'backend-ready.json'; final = path/'pre-send.json'
+            with patch('tools.observe_filesystem_identity_receiver.backend_identity', side_effect=lambda pid:server if pid == 1 else client):
+                with self.assertRaises(FileNotFoundError): selected_backend_boundary(path, 2, 47, {})
+                for record, message in [({'ready': False}, 'not ready'),
+                        ({'ready': True, 'server': {**server, 'birth': 'other'}}, 'identity changed')]:
+                    publish_json_once(ready, record)
+                    with self.assertRaisesRegex(ValueError, message): selected_backend_boundary(path, 2, 47, {})
+                    self.assertFalse(final.exists()); ready.unlink()
+                publish_json_once(ready, {'ready': True, 'server': server})
+                boundary = selected_backend_boundary(path, 2, 47, {'fd': 1023})
+                value, raw = read_published_json(final)
+                self.assertEqual(value, boundary); self.assertFalse(value['transaction_join'])
+                self.assertEqual(value['backend_ready_sha256'], hashlib.sha256(ready.read_bytes()).hexdigest())
+                with self.assertRaisesRegex(ValueError, 'already used'): selected_backend_boundary(path, 2, 47, {})
+                self.assertEqual(final.read_bytes(), raw)
+
+def compile_fixture(command):
+    """Permit the runtime container to execute a host-built, source-pinned fixture."""
+    cache=os.environ.get('XSIM_FIXTURE_CACHE')
+    if not cache:return subprocess.run(command,check=True,capture_output=True)
+    source=Path(command[-3]);binary=Path(command[-1])
+    key=hashlib.sha256(source.read_bytes()).hexdigest()
+    target=Path(cache)/key;receipt=Path(cache)/(key+'.json')
+    if os.environ.get('XSIM_INSIDE_NATIVE'):
+        pin=json.loads(receipt.read_text())
+        if pin['source_sha256']!=key or hashlib.sha256(target.read_bytes()).hexdigest()!=pin['binary_sha256']:
+            raise ValueError('prebuilt fixture identity mismatch')
+        import shutil
+        shutil.copy2(target,binary)
+        return
+    subprocess.run(command,check=True,capture_output=True)
+    import shutil
+    target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(binary,target)
+    receipt.write_text(json.dumps(dict(source_sha256=key,binary_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),command=command)))
+
 
 class ReceiverTests(unittest.TestCase):
     def test_minimal_rpc_signals_fault(self):
@@ -26,7 +221,8 @@ class ReceiverTests(unittest.TestCase):
         self.assertTrue(route_matches(99,20,{10,20}))
 
     def test_identity_delivery_signals_fault(self,minimal_rpc=False):
-        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+        from contextlib import nullcontext
+        with nullcontext(tempfile.mkdtemp(prefix='receiver-signals-',dir='/mnt/DATA/xsim-linux-cache')) as d:
             out=Path(d);src=out/'fixture.c';binary=out/'fixture'
             src.write_text(r'''
 #include <stdint.h>
@@ -75,7 +271,7 @@ call._body.rcv_size=0;call.processCall();unsigned name;struct ipc_port*allocated
 call._body.msg=(uint64_t)&p;call._body.rcv_msg=(uint64_t)&p;call._body.rcv_size=sizeof(p);call.processCall();call._sendReply(0);
 ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,404,418,504,518,704,705,804,805};int ordinal=0;for(int mid:mids){ordinal++;p.ip_messages.data.port.receiver_name=512+ordinal;e[2].ie_bits=(ordinal<<24)|0x20000;struct header header={513,mid,sizeof(header)};struct ipc_kmsg k={&header};ipc_kmsg_copyin(&k,&s);header.msgh_remote_port=(unsigned long)&p;ipc_mqueue_send(&p.ip_messages,&k);ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);ipc_mqueue_receive_on_thread(&ps.ips_messages,2,0,0,0,&th);ipc_mqueue_select_on_thread(&p.ip_messages,&ps.ips_messages,2,0,&th);ipc_kmsg_copyout(&k,&s);}ipc_mqueue_remove(&p.ip_messages,&ps.ips_messages);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(stdout);*(volatile int*)0=1;}
 ''')
-            subprocess.run(['g++','-g','-O0','-no-pie',str(src),'-o',str(binary)],check=True,capture_output=True)
+            compile_fixture(['g++','-g','-O0','-no-pie',str(src),'-o',str(binary)])
             p=subprocess.Popen([str(binary),str(out/'ready'),str(out/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
             try:
                 deadline=time.monotonic()+5
@@ -83,6 +279,8 @@ ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,404,418,504,
                 stat=Path('/proc',str(p.pid),'stat').read_text()
                 config=dict(retained_schema=str(out/'retained-schema.json'),right_history=minimal_rpc,minimal_rpc=minimal_rpc,rpc_suffix='/fixture',directory=d,starttime=stat[stat.rindex(')')+2:].split()[19],sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),seconds=5,helper_suffix='/fixture',fixture_go=str(out/'go'))
                 r=subprocess.run(['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(Path(__file__).resolve().parents[1]/'tools/observe_filesystem_identity_receiver.py')],env={**os.environ,'XSIM_RECEIVER_CONFIG':json.dumps(config)},capture_output=True,text=True,timeout=15)
+                (out/'gdb.stdout').write_text(r.stdout);(out/'gdb.stderr').write_text(r.stderr)
+                (out/'gdb-receipt.json').write_text(json.dumps(dict(command=r.args,exit_code=r.returncode,sha256=config['sha256'])))
                 rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
                 self.assertFalse([r for r in rows if r['kind']=='error'],str(rows)+r.stderr)
                 kinds=['copyin','copyin_return','send','copyout','copyout_return','detach','observer_costs']+(['rpc_entry','rpc_reply'] if minimal_rpc else ['add_return','remove_return','receive_return','select_return'])
@@ -246,7 +444,7 @@ std::thread worker([&]{DarlingServer::MessageQueue q;for(int i=0;i<(mode==11?250
 raise(SIGRTMIN+1);asm volatile("int3");printf("handled=%d\n",signals);fflush(stdout);*(volatile int*)0=1;
 }
 ''')
-        subprocess.run(['g++','-g','-O0','-no-pie','-pthread',str(src),'-o',str(binary)],check=True,capture_output=True)
+        compile_fixture(['g++','-g','-O0','-no-pie','-pthread',str(src),'-o',str(binary)])
         mode=['normal','credentials','interleaved','wrong_thread','wrong_namespace','missing_boundary','missing_reply','pending','normal_return','overlap','channel_reuse','rendezvous'].index(case)
         p=subprocess.Popen([str(binary),str(out),str(out/'go'),str(out/'child'),str(mode)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         child=None
@@ -259,6 +457,10 @@ raise(SIGRTMIN+1);asm volatile("int3");printf("handled=%d\n",signals);fflush(std
             cmd=['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(root/'tools/observe_filesystem_identity_receiver.py')]
             started=time.monotonic();g=subprocess.Popen(cmd,env={**os.environ,'XSIM_RECEIVER_CONFIG':json.dumps(config),'PYTHONPATH':str(root)},stdout=subprocess.PIPE,stderr=subprocess.PIPE)
             while not (receiver/'backend-ready.json').exists() and g.poll() is None and time.monotonic()<deadline:time.sleep(.01)
+            if not (receiver/'backend-ready.json').exists():
+                stdout,stderr=g.communicate(timeout=10)
+                (out/'gdb.stdout').write_bytes(stdout);(out/'gdb.stderr').write_bytes(stderr)
+                (out/'receipt.json').write_text(json.dumps(dict(command=cmd,exit_code=g.returncode,elapsed=time.monotonic()-started,sha256=pin)))
             self.assertTrue((receiver/'backend-ready.json').exists(),str(out))
             if case not in ('missing_boundary','rendezvous'):selected_backend_boundary(receiver,child,777,dict(occurrence=1,payload='synthetic'))
             if case=='wrong_namespace':
@@ -305,3 +507,55 @@ raise(SIGRTMIN+1);asm volatile("int3");printf("handled=%d\n",signals);fflush(std
                 try:os.kill(child,9)
                 except ProcessLookupError:pass
             p.kill();p.communicate()
+
+class ExactDebuggerTests(unittest.TestCase):
+    def test_file_only_exact_server_types_and_refusals(self):
+        """Real container GDB / frozen ELF; no run, attach or synthetic ABI."""
+        from tools.observe_filesystem_identity_receiver import EXACT_SERVER_SHA256
+        root=Path(__file__).resolve().parents[1]
+        image=Path('/mnt/DATA/xsim-linux-cache/filesystem-identity-recipient-route-20261029-r2/narrow-candidate/darlingserver')
+        out=Path(tempfile.mkdtemp(prefix='exact-debugger-',dir='/mnt/DATA/xsim-linux-cache'))
+        symbol_names=['_ZN13DarlingServer4CallD2Ev','_ZN13DarlingServer4CallC2ESt10shared_ptrINS_6ThreadEENS_7AddressEP19dserver_rpc_callhdr','_ZN13DarlingServer4Call16MachMsgOverwrite11processCallEv','_ZN13DarlingServer4Call16MachMsgOverwrite10_sendReplyEi','_ZN13DarlingServer6Thread13syscallReturnEi','dtape_mach_msg_overwrite','_ZN13DarlingServer12MessageQueue11receiveManyEi']
+        symbol_rows=[row for row in subprocess.check_output(['nm',str(image)],text=True).splitlines() if row.split()[-1] in symbol_names]
+        prefix=[] if os.environ.get('XSIM_INSIDE_NATIVE') else ['docker','exec',os.environ.get('XSIM_OBSERVER_TEST_CONTAINER','xsim-native')]
+        for case in ['success','name','layout','hash','site']:
+            # Production readback implementation is imported into file-only GDB.
+            code="""import sys,json,hashlib,subprocess
+sys.path.insert(0,'/workspace')
+from tools.observe_filesystem_identity_receiver import backend_types,EXACT_SERVER_SHA256
+emit=lambda kind,**v:print(json.dumps(dict(kind=kind,**v)))
+case=CASE
+image=IMAGE
+try:
+ if hashlib.sha256(open(image,'rb').read()).hexdigest() != ('0'*64 if case=='hash' else EXACT_SERVER_SHA256):raise ValueError('image mismatch')
+ gdb.execute('set language c')
+ try:gdb.execute('ptype /o DarlingServer::Call::MachMsgOverwrite',to_string=True)
+ except gdb.error as e:emit('original_expression_refusal',error=str(e))
+ types=backend_types(emit,exact=True,names=['missing::Type'] if case=='name' else None,expected_size=265 if case=='layout' else 264)
+ rows=SYMBOL_ROWS
+ names=SYMBOL_NAMES
+ for n in names:
+  address=int(next(l.split()[0] for l in rows if l.split()[-1]==n),16)
+  emit('symbol',name=n,address=address,instruction=gdb.execute('x/i '+hex(address),to_string=True))
+  if 'D2' not in n and 'C2' not in n:
+   source={'_ZN13DarlingServer4Call16MachMsgOverwrite11processCallEv':'DarlingServer::Call::MachMsgOverwrite::processCall()','_ZN13DarlingServer4Call16MachMsgOverwrite10_sendReplyEi':'DarlingServer::Call::MachMsgOverwrite::_sendReply(int)','_ZN13DarlingServer6Thread13syscallReturnEi':'DarlingServer::Thread::syscallReturn(int)','_ZN13DarlingServer12MessageQueue11receiveManyEi':'DarlingServer::MessageQueue::receiveMany(int)'}.get(n,n)
+   if int(gdb.parse_and_eval("&'"+source+"'"))!=address:raise ValueError('symbol mismatch')
+ entry=gdb.execute('x/i 0x3643d',to_string=True);ret=gdb.execute('x/i 0x36442',to_string=True)
+ emit('recvmmsg',entry=entry,returned=ret)
+ if 'recvmmsg' not in entry or case=='site':raise ValueError('site mismatch')
+ asm=gdb.execute("disassemble 'DarlingServer::Thread::syscallReturn(int)'",to_string=True)
+ emit('static_syscall_return',assembly=asm)
+ if '%edi,-0x4(%rbp)' not in asm:raise ValueError('static EDI argument mismatch')
+ emit('file_only_ready',transaction_join=False)
+except Exception as e:
+ emit('refusal',error=str(e))
+""".replace('case=CASE','case='+repr(case)).replace('image=IMAGE','image='+repr(str(image))).replace('rows=SYMBOL_ROWS','rows='+repr(symbol_rows)).replace('names=SYMBOL_NAMES','names='+repr(symbol_names))
+            cmd=prefix+['gdb','-q','-nx','-batch',str(image),'-ex','python '+code]
+            start=time.time();r=subprocess.run(cmd,capture_output=True,timeout=30)
+            (out/(case+'.stdout')).write_bytes(r.stdout);(out/(case+'.stderr')).write_bytes(r.stderr)
+            (out/(case+'.json')).write_text(json.dumps(dict(command=cmd,exit_code=r.returncode,elapsed=time.time()-start,image_sha256=EXACT_SERVER_SHA256)))
+            text=r.stdout.decode()
+            self.assertEqual(r.returncode,0,str(out)+r.stderr.decode())
+            self.assertEqual('"kind": "file_only_ready"' in text,case=='success',str(out)+text)
+            self.assertEqual('"kind": "refusal"' in text,case!='success',str(out)+text)
+            if case=='success':self.assertIn('original_expression_refusal',text)

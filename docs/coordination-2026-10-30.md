@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Kernel exact debugger passes; complete boundary publication next
+
+On2026-10-30 after70b9a02, root accepts [R33 observation checkpoint](../.cache/evidence/filesystem-identity-exact-debugger-readback-20261030-r33/coordinator-review.json): source5/frozen14,343 manifest and287 synthetic entries verify, with28 archive members independently decoded. Exact container GDB15.1 quoted/type-object readback and actual layouts/sites pass, actual fixture3 and fresh52/all14 remain separate scopes. One selected original sends56; receiver then reports JSON first-character decode failure before raw ingress. Opening final pre-send.json before serialization supports incomplete-publication inference, but failed-read bytes/traceback were not retained; final valid JSON is not that missing witness. R33 closes1/3; transaction_join=false and queue/TLS ownership,805 and backend cause remain unproved. Independent stopped provider/account/marker/dependency and namespace restoration pass.
+
+Root will make the small shared complete no-clobber publication correction for both readiness and pre-send files, with real concurrent-reader and racing-publisher controls, preserving all type/site/identity prerequisite refusals. This preparation adds no Blocker/count claim and does not reopen R33; a distinct capture still needs fresh exact-source qualification under unchanged deadlines. Auxiliary R30 returns a pre-parent observer self-symlink failure, final127 unused live versus capture126; its technical review is dispatched. HID R28 continues. Normal-speed Opus is dispatched only for the four committed results029d5b5/c96e483/0ea8e96/70b9a02 from metrics96e5111; this result and all owner WIP are excluded.
+
+
 ## Kernel container-debugger readiness refusal and exact type correction next
 
 After auxiliary0ea8e96 on2026-10-30, root accepts the [R32 preservation review](../.cache/evidence/filesystem-identity-selected-backend-20261030-r32/coordinator-review.json): five owned hashes,14 frozen/current inputs,195 manifest entries,988 synthetic artifacts and54 receipt streams verify. Receiver authenticates server24/birth7279433/image71be144d but exact ptype /o DarlingServer::Call::MachMsgOverwrite fails before readiness; no selected original child or backend ingress/transaction is observed. Receiver detaches, independent stopped provider/account/namespace restoration passes, and R32 closes1/3. Outer restoration exit0 does not convert the inner readiness exit1 into capture success.
