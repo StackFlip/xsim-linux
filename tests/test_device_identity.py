@@ -29,8 +29,8 @@ class DeviceIdentityTests(unittest.TestCase):
         self.lib.fixture_registry_limits.argtypes=[C.c_uint,C.c_uint]
         self.lib.fixture_override.argtypes=[C.c_int,C.c_uint]
     def tearDown(self):self.lib.fixture_registry_shutdown()
-    def call(self,path,mask=0x8800000a,options=0x29,size=1084):
-        a=Attrs(5,0,mask,0,0,0,0);b=C.create_string_buffer(b'\xa5'*4096,4096)
+    def call(self,path,mask=0x8800000a,options=0x29,size=1084,directory=0):
+        a=Attrs(5,0,mask,0,directory,0,0);b=C.create_string_buffer(b'\xa5'*4096,4096)
         rc=self.lib.fixture_call(-2,os.fsencode(path),C.byref(a),b,size,options)
         return rc,b.raw
     def pair(self,fd):
@@ -82,3 +82,54 @@ class DeviceIdentityTests(unittest.TestCase):
         self.assertEqual(rc,-34);self.assertEqual(b,b'\xa5'*len(b));self.assertEqual(self.lib.fixture_rpc_count(),before)
         self.lib.fixture_registry_shutdown();rc,b=self.call(self.root)
         self.assertEqual(rc,-5);self.assertEqual(b,b'\xa5'*len(b))
+    def test_complete_root_packet_error_semantics_and_lengths(self):
+        path=self.root/'lsd';path.mkdir();name=b'lsd\0'
+        pairfd=os.open(path,os.O_PATH)
+        try:pair=self.pair(pairfd)
+        finally:os.close(pairfd)
+        for opt in [0x25,0x2d]:
+            rc,b=self.call(path,0xa004000d,opt,822,4);self.assertEqual(rc,0)
+            packed=bool(opt&8);self.assertEqual(struct.unpack_from('<6I',b),(60,0xa004000d if packed else 0x8004000d,0,4,0,0))
+            off=28 if packed else 24
+            if packed:self.assertEqual(struct.unpack_from('<I',b,24)[0],0)
+            delta,n=struct.unpack_from('<iI',b,off);self.assertEqual((off+delta,n),(56,4))
+            self.assertEqual(struct.unpack_from('<2I',b,off+8),tuple(pair))
+            self.assertEqual(struct.unpack_from('<3I',b,off+16),(2,0,0))
+            self.assertEqual(b[56:60],name);self.assertEqual(b[60:],b'\xa5'*(len(b)-60))
+            for cap in [0,3,4,24,28,51,55,59,60,61]:
+                rc,short=self.call(path,0xa004000d,opt,cap,4);self.assertEqual(rc,-34 if cap<4 else 0)
+                used=0 if cap<4 else min(cap,60);self.assertEqual(short[:used],b[:used]);self.assertEqual(short[used:],b'\xa5'*(len(short)-used))
+        rc,b=self.call(path,0x2004000d,0x25,822,4);self.assertEqual(rc,0)
+        self.assertEqual(struct.unpack_from('<II',b),(40,0))
+        rc,b=self.call(path/'absent',0xa004000d,0x25,822,4);self.assertEqual(rc,-2);self.assertEqual(b,b'\xa5'*len(b))
+    def test_root_mount_alias_nonmount_and_unavailable_flags(self):
+        d=self.root/'plain';d.mkdir();(self.root/'alias').symlink_to(d)
+        for path,opt,wanted in [(d,0x25,0),(str(d)+'/.',0x25,0),(self.root/'alias',0x24,0),('/proc',0x25,1),('/dev/shm',0x25,1)]:
+            rc,b=self.call(path,0xa004000d,opt,822,4);self.assertEqual(rc,0)
+            common=struct.unpack_from('<I',b,4)[0];self.assertEqual(struct.unpack_from('<I',b,12)[0],4)
+            off=24+8+8+4+(4 if common&0x40000 else 0)
+            self.assertEqual(struct.unpack_from('<I',b,off)[0],wanted)
+        os.setxattr(d,'user.r51',b'unmodeled')
+        try:
+            rc,b=self.call(d,0xa004000d,0x25,822,4);self.assertEqual(rc,0);self.assertFalse(struct.unpack_from('<I',b,4)[0]&0x40000)
+            rc,b=self.call(d,0x2004000d,0x25,822,4);self.assertEqual(rc,-22);self.assertEqual(b,b'\xa5'*len(b))
+            rc,b=self.call(d,0xa004000d,0x2d,822,4);self.assertEqual(rc,0);self.assertFalse(struct.unpack_from('<I',b,4)[0]&0x40000);self.assertEqual(struct.unpack_from('<I',b,48)[0],0)
+        finally:os.removexattr(d,'user.r51')
+    def test_root_backend_faults_pointers_and_real_nonzero_flags(self):
+        import fcntl
+        d=self.root/'flags';d.mkdir()
+        fd=os.open(d,os.O_RDONLY|os.O_DIRECTORY)
+        original=bytearray(8);fcntl.ioctl(fd,0x80086601,original,True)
+        try:
+            modified=bytearray((int.from_bytes(original,'little')|0x40).to_bytes(8,'little'))
+            fcntl.ioctl(fd,0x40086602,modified)
+            rc,b=self.call(d,0xa004000d,0x25,822,4);self.assertEqual(rc,0);self.assertFalse(struct.unpack_from('<I',b,4)[0]&0x40000)
+        finally:fcntl.ioctl(fd,0x40086602,original);os.close(fd)
+        for operation in [16,138,196,332]:
+            self.lib.fixture_fail(operation,5)
+            try:
+                rc,b=self.call(d,0xa004000d,0x25,822,4);self.assertEqual(rc,-5);self.assertEqual(b,b'\xa5'*len(b))
+            finally:self.lib.fixture_fail(0,0)
+        a=Attrs(5,0,0xa004000d,0,4,0,0)
+        self.assertEqual(self.lib.fixture_call(-2,os.fsencode(d),C.byref(a),C.c_void_p(1),822,0x25),-14)
+        self.assertEqual(self.lib.fixture_call(-2,os.fsencode(d),C.c_void_p(1),None,822,0x25),-14)

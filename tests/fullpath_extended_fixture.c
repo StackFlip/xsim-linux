@@ -8,7 +8,9 @@
 #include <sys/syscall.h>
 static const char *rename_from,*rename_to;
 static int action,unexpand_error,legacy_calls,inversion,missing_type;
+static int fail_number,fail_error;
 static int linux_raw(int n,long a,long b,long c,long d,long e,long f) {
+    if(fail_number && n==fail_number)return -fail_error;
     long r=syscall(n,a,b,c,d,e,f);
     if(n==257 && r>=0 && action) {
         if(action==1)rename(rename_from,rename_to);
@@ -43,3 +45,4 @@ void fixture_inversion(int n){inversion=n;}
 int fixture_legacy_calls(void){return legacy_calls;}
 
 void fixture_missing_type(int n){missing_type=n;}
+void fixture_fail(int number,int error){fail_number=number;fail_error=error;}

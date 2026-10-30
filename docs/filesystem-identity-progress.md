@@ -1,7 +1,64 @@
 ## Status
-Blocker: Original native lsd passes its directory device-ID check, then DirEnumOpen's root-attribute request returns producer-45/public-1 and errno45, leaving directory contents null before entry enumeration.
-Evidence: .cache/evidence/kernel-truthful-device-identity-20261030-r50/report.md
-Next: Resolve the measured root request common0xa004000d/directory4/capacity822/options0x25 under XNU semantics; registration causality remains separate.
+Blocker: Original native lsd opens its directory but skips entry enumeration after fstat64 reports device58 and root attributes report filesystem ID1, causing a stored cross-device error18.
+Evidence: .cache/evidence/kernel-directory-root-attributes-20261030-r51/report.md
+Next: Route the executed Simulator fstat64 binding through the checked descriptor identity backend with its actual ABI; registration causality remains separate.
+
+## R51 complete root attributes consumed, original directory opened, 2026-10-30
+
+Evidence: .cache/evidence/kernel-directory-root-attributes-20261030-r51/report.md
+and native-root-entry-join.json. The complete same-directory request is supported:
+common0xa004000d/volume0/directory4/file0/fork0/capacity822/options0x25/dirfd-2.
+XNU vfs_attrlist.c:1725-1728 omits ERROR with RETURNED_ATTRS and no PACK_INVAL;
+with PACK_INVAL or without RETURNED_ATTRS, a completed successful nonbulk
+operation packs ERROR0 before NAME. Unsupported metadata retains invalid-field
+semantics and genuine operation failures copy out no invented error packet.
+
+The narrow FLAGS backend establishes zero only on an ordinary btrfs inode with
+successful matching flag reads and no xattrs, after reopening the held descriptor
+and checking stable metadata. Other states remain unavailable; real failures
+refuse. Directory mount status uses supported statx mount-root/mount-ID facts,
+with a descriptor/object comparison against the current canonical namespace path;
+a changed or covered attachment is refused rather than guessed from its name.
+The existing descriptor registry, identity client, interpose, private stat and
+getfsstat objects and all namespace/authentication guards remain unchanged.
+
+The existing narrow builder's --directory-root mode reuses the sealed b35ad03b
+inputs and recipe, changing only filesystem.o and the adapter pair. The complete
+1123-payload readonly snapshot is
+/mnt/DATA/xsim-linux-cache/kernel-directory-root-attributes-20261030-r51/snapshot,
+manifest SHA86cbca6bae27eabef7c5c769aafe0bfa81b013e2a44437472588f90b33971874.
+Rollback is sealed b35ad03b595e83ecfcaa029716b32141f319338690e25edbb9e3109ed8dad28b;
+1ea05f88 remains historical. The new owned dra51/prefix is reused for the focused
+continuation; no other owner receives an install.
+
+Original lsd134/birth11249775 and continuation lsd133/birth11318323 both consume
+the repaired root reply and open the same selected directory. In the adequate
+continuation, producer/public0 and the same60 bytes reach _ParseAttributes:
+returned common0x8004000d/directory4, NAME lsd, FSID[1,172900845], type2,
+valid FLAGS0 and mount status0. ERROR is intentionally omitted. Its zero flags
+are backed by actual successful btrfs fstatfs, two zero ioctl replies, zero-length
+flistxattr, and matching statx metadata; the mount fact has the same held inode
+and current namespace attachment. Original parser AL1/error0 consumes device1,
+type2/name lsd; DirEnumOpen returns nonnull and original open returns fd17.
+
+The next measured path is actual fstat binding, not an entry syscall failure:
+the runtime kernel shim reaches Darling syscall339 and _sys_fstat64, which
+returns0 and device58 on that fd. Original CSI at0x25a01 compares58 with the
+root's1, executes mismatch0x25b68, creates18 and stores18 on the entry. XNU
+errno.h:110 names18 EXDEV. The authored identity fstat producer is not the
+executed route. No getattrlistbulk/getdirentries call is reached. The outer
+Foundation directory result is nonnull/error0; its type/count and successful
+enumeration are not inferred. No registration cause is assigned.
+
+Targeted contract/regression tests pass70. Final fresh observer qualification
+passes13, with real ordinary RT/trap/fault/refusal/detach, production root packet
+and registry, both fstat routes and original-shaped device decisions within four
+sequential hardware sites. Both originals retain the real validator, initial
+private cache projection and explicit DPREFIX, with disk_floor>=50GiB. Accepted
+10 providers/3 accounts, namespaces, protected mount rows and Docker configuration
+are restored and independently read back; xsim-native is stopped. Same-birth live
+detach/TracerPid0 is measured for both originals, separately from later ENOENT,
+candidate zombies, namespace destruction and historical timestamp/reaping limits.
 
 ## R50 descriptor-backed guest DEVID consumed by original native lsd, 2026-10-30
 

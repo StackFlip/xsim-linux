@@ -75,6 +75,20 @@ class GetattrlistCommonTests(unittest.TestCase):
             if mask & linuxbit:
                 common |= applebit
         directory = st.st_mode & 0o170000 == 0o040000
+        # The new narrow backend can establish a real zero flags value on
+        # ordinary btrfs files/directories. Symlinks remain unavailable.
+        backed_flags = False
+        flagsfs=C.create_string_buffer(120)
+        self.assertEqual(self.libc.statfs(C.c_char_p(os.fsencode(path)),C.byref(flagsfs)),0)
+        if struct.unpack_from('<Q',flagsfs.raw)[0]==0x9123683e and st.st_mode & 0o170000 in (0o040000,0o100000):
+            import fcntl
+            fd=os.open(path,os.O_RDONLY|os.O_NONBLOCK)
+            try:
+                rawflags=bytearray(8);fcntl.ioctl(fd,0x80086601,rawflags,True)
+                backed_flags=not (int.from_bytes(rawflags,'little')&~0x80000) and not os.listxattr(fd)
+            except OSError:pass
+            finally:os.close(fd)
+        if backed_flags:common|=0x40000
         flagsmask = struct.unpack_from('<Q', sx, 56)[0]
         dirmask = 4 if directory and flagsmask & 0x2000 else 0
         filemask = 1 if not directory and mask & 4 else 0
@@ -82,7 +96,7 @@ class GetattrlistCommonTests(unittest.TestCase):
             common |= 0x02000000
         self.assertEqual(actual, (common, 0, dirmask, filemask,
                                   0x50 if modern and mask & 0x100 else 0x40))
-        self.assertEqual(common & 0x501c0000, 0)
+        self.assertEqual(common & 0x50180000, 0)
         cursor = 24
         relative, length = struct.unpack_from('<iI', out, cursor)
         name_at = cursor+relative
@@ -105,6 +119,8 @@ class GetattrlistCommonTests(unittest.TestCase):
             if common & bit:
                 self.assertEqual(struct.unpack_from('<I', out, cursor)[0], value)
                 cursor += 4
+        if common & 0x40000:
+            self.assertEqual(struct.unpack_from('<I',out,cursor)[0],0);cursor+=4
         if modern and mask & 0x100:
             self.assertEqual(struct.unpack_from('<Q',out,cursor)[0], st.st_ino)
             cursor += 8
@@ -164,10 +180,10 @@ class GetattrlistCommonTests(unittest.TestCase):
         attrs = Attrs(5,0,RETURNED|0x501c0000,0,1,0,0x200)
         rc,out = self.call(self.base/'directory',attrs)
         self.assertEqual(rc,0)
-        self.assertEqual(struct.unpack_from('<6I',out), (68,RETURNED,0,0,0,0))
+        self.assertEqual(struct.unpack_from('<6I',out), (68,RETURNED|0x40000,0,0,0,0))
         rc,out = self.call(self.base/'directory',attrs,options=0x2d)
         self.assertEqual(rc,0)
-        self.assertEqual(struct.unpack_from('<6I',out),(68,RETURNED,0,0,0,0))
+        self.assertEqual(struct.unpack_from('<6I',out),(68,RETURNED|0x40000,0,0,0,0))
         self.assertEqual(out[24:68],bytes(44))
         attrs.common &= ~RETURNED
         self.assertEqual(self.call(self.base/'directory',attrs)[0],-22)

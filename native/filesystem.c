@@ -266,6 +266,78 @@ static int attr_fullpath(int fd,char canonical[4120])
     }
     return error;
 }
+static int attr_same(const struct attr_linux_statx *a,const struct attr_linux_statx *b)
+{
+    return (a->mask&0x7ff)==0x7ff && (b->mask&0x7ff)==0x7ff &&
+        a->inode==b->inode && a->dev_major==b->dev_major && a->dev_minor==b->dev_minor &&
+        a->mount_id==b->mount_id && a->mode==b->mode && a->links==b->links &&
+        a->uid==b->uid && a->gid==b->gid && a->change.seconds==b->change.seconds &&
+        a->change.nanoseconds==b->change.nanoseconds && a->modify.seconds==b->modify.seconds &&
+        a->modify.nanoseconds==b->modify.nanoseconds;
+}
+static void attr_fdpath(int fd,char path[48])
+{
+    static const char prefix[]="/proc/self/fd/";
+    size_t n=sizeof(prefix)-1,count=0;char digits[12];unsigned value=(unsigned)fd;
+    for(size_t i=0;i<n;i++)path[i]=prefix[i];
+    do {digits[count++]=(char)('0'+value%10);value/=10;}while(value);
+    while(count)path[n++]=digits[--count];
+    path[n]=0;
+}
+/* A deliberately narrow FLAGS backend, matching the existing owned btrfs
+ * metadata contract (sandbox-call12.hpp). A successful ioctl plus no xattrs
+ * establishes zero only for an ordinary btrfs inode with no policy flags.
+ * Other flags/filesystems remain unavailable, never translated speculatively.
+ * Reopen the held descriptor, not the guest pathname; compare metadata twice. */
+static int attr_flags(int fd,const struct attr_linux_statx *before,uint32_t *flags)
+{
+    if((before->mask&0x7ff)!=0x7ff)return 1;
+    unsigned type=before->mode&0170000;
+    if(type!=0040000 && type!=0100000)return 1;
+    uint64_t fs[15]={0};int rc=__linux_syscall(138,fd,(long)fs,0,0,0,0);
+    if(rc<0)return rc;
+    if(fs[0]!=0x9123683eU)return 1;
+    char path[48];attr_fdpath(fd,path);
+    int held=__linux_syscall(257,-100,(long)path,0x80800,0,0,0);
+    if(held<0)return held;
+    struct attr_linux_statx after={0};uint64_t first=0,second=0;
+    rc=__linux_syscall(332,held,(long)"",0x1100,0x1fff,(long)&after,0);
+    if(rc>=0 && !attr_same(before,&after))rc=-116;
+    if(rc>=0)rc=__linux_syscall(16,held,0x80086601UL,(long)&first,0,0,0);
+    if(rc>=0)rc=__linux_syscall(196,held,0,0,0,0,0);
+    if(rc>0)rc=1; /* Unmodeled xattrs: unavailable, not a zero answer. */
+    else if(rc==0) {
+        rc=__linux_syscall(16,held,0x80086601UL,(long)&second,0,0,0);
+        if(rc>=0 && first!=second)rc=-11;
+        if(rc>=0)rc=__linux_syscall(332,fd,(long)"",0x1100,0x1fff,(long)&after,0);
+        if(rc>=0 && !attr_same(before,&after))rc=-116;
+        if(rc>=0)rc=(first&~0x80000ULL)?1:0; /* EXTENTS is allocation metadata. */
+    }
+    __linux_syscall(3,held,0,0,0,0,0);
+    if(rc==0)*flags=0;
+    return rc;
+}
+/* STATX_ATTR_MOUNT_ROOT is a descriptor fact. Before publishing a negative,
+ * require that the descriptor's current canonical namespace path still opens
+ * this same mount/object, refusing a covered/moved attachment rather than
+ * guessing from the pathname. Visible stacked/bind roots report mountpoint. */
+static int attr_mount(int fd,const struct attr_linux_statx *before,uint32_t *status)
+{
+    if(!(before->attributes_mask&0x2000) || !(before->mask&0x1000))return 1;
+    char link[48],path[4096];attr_fdpath(fd,link);
+    int n=__linux_syscall(89,(long)link,(long)path,sizeof(path)-1,0,0,0);
+    if(n<0)return n;
+    if(n==(int)sizeof(path)-1)return -36;
+    path[n]=0;
+    int current=__linux_syscall(257,-100,(long)path,0x2a0000,0,0,0);
+    if(current<0)return current;
+    struct attr_linux_statx after={0};
+    int rc=__linux_syscall(332,current,(long)"",0x1100,0x1fff,(long)&after,0);
+    if(rc>=0 && !attr_same(before,&after))rc=-116;
+    __linux_syscall(3,current,0,0,0,0,0);
+    if(rc>=0)*status=(before->attributes&0x2000)?1:0;
+    return rc;
+}
 static long attr_modern(int directory,const char *path,struct xsim_attrs a,
                         void *buffer,size_t capacity,unsigned long options)
 {
@@ -288,7 +360,7 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     if(fd<0)return translate(fd);
     long result=0;
     struct attr_linux_statx st={0};
-    error=__linux_syscall(332,fd,(long)"",0x1100,0xfff,(long)&st,0);
+    error=__linux_syscall(332,fd,(long)"",0x1100,((a.directory&4)||(a.common&0x40000))?0x1fff:0xfff,(long)&st,0);
     if(error<0){result=translate(error);goto out;}
     if((st.mask&4) && !st.links){result=-2;goto out;}
     if(capacity<4){result=-34;goto out;}
@@ -305,7 +377,7 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
        ((a.common&~0x8800000aU) || a.volume || a.directory || a.file || a.fork))
         {result=-45;goto out;}
     if(a.volume){result=attr_volume(fd,a,buffer,capacity,options);goto out;}
-    if((a.common&~0xde1f9e0fU) || (a.directory&~5U) ||
+    if((a.common&~0xfe1f9e0fU) || (a.directory&~5U) ||
        (a.file&~1U) || (a.fork&~0x350U)) {result=-45;goto out;}
     if(!(st.mask&1)){result=-45;goto out;}
     unsigned type=(st.mode&0170000)==0100000?1:(st.mode&0170000)==0040000?2:
@@ -314,6 +386,15 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
                   (st.mode&0170000)==0010000?7:0;
     if(!type){result=-45;goto out;}
     uint32_t common=0x80000008U, dirs=0, files=0, extended=0;
+    uint32_t flags=0,mountstatus=0;
+    /* XNU vfs_attrlist.c:1725-1728: successful nonbulk ERROR is packed
+     * before NAME only without RETURNED_ATTRS or with PACK_INVAL. */
+    if((a.common&0x20000000U) && (!(a.common&0x80000000U) || (options&8)))common|=0x20000000U;
+    if(a.common&0x40000U) {
+        error=attr_flags(fd,&st,&flags);
+        if(error<0){result=translate(error);goto out;}
+        if(!error)common|=0x40000U;
+    }
     char canonical[4120]={0};size_t pathlen=0;
     if(a.common&0x08000000U) {
         error=attr_fullpath(fd,canonical);
@@ -382,10 +463,15 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     /* Linux st_nlink includes '.' and child '..' references. It cannot be
      * substituted for va_dirlinkcount (vnode.h:742). Omit it. Mount-root
      * status is available only when statx explicitly supports that flag. */
-    if(type==2 && (st.attributes_mask&0x2000))dirs|=4;
+    if(type==2 && (a.directory&4)) {
+        error=attr_mount(fd,&st,&mountstatus);
+        if(error<0){result=translate(error);goto out;}
+        if(!error)dirs|=4;
+    }
     if(type!=2 && (st.mask&4))files|=1;
     common&=a.common;dirs&=a.directory;files&=a.file;extended&=a.fork;
-    /* No backend for flags, generation/document IDs, added time, protection
+    /* Outside the checked FLAGS backend above, no flags value is claimed.
+     * No backend for generation/document IDs, added time, protection
      * class or extended flags. No validity bit or purported value for them.
      * PACK_INVAL emits their specified zero placeholders with clear bits.
      * Without RETURNED_ATTRS, XNU returns EINVAL for unavailable metadata. */
@@ -399,6 +485,7 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
         attr_u32(&r,files);attr_u32(&r,extended);
     }
     uint32_t pack=(options&8)?a.common:common;
+    if(pack&0x20000000U)attr_u32(&r,0); /* This operation completed successfully. */
     size_t name_reference=0;
     if(pack&1){name_reference=r.cursor;attr_u32(&r,0);attr_u32(&r,(uint32_t)namelen);}
     /* Builds without the guest identity backend retain XNU's invalid slot. */
@@ -413,7 +500,7 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     if(pack&0x8000)attr_u32(&r,(common&0x8000)?st.uid:0);
     if(pack&0x10000)attr_u32(&r,(common&0x10000)?st.gid:0);
     if(pack&0x20000)attr_u32(&r,(common&0x20000)?st.mode:0);
-    if(pack&0x40000)attr_u32(&r,0);
+    if(pack&0x40000)attr_u32(&r,flags);
     if(pack&0x80000)attr_u32(&r,0);
     if(pack&0x100000)attr_u32(&r,0);
     uint64_t fileid=(common&0x02000000)?st.inode:0, zero64=0;
@@ -426,7 +513,7 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     if(type==2) {
         uint32_t d=(options&8)?a.directory:dirs;
         if(d&1)attr_u32(&r,0);
-        if(d&4)attr_u32(&r,(st.attributes&0x2000)?1:0);
+        if(d&4)attr_u32(&r,mountstatus);
     } else if(((options&8)?a.file:files)&1)attr_u32(&r,(files&1)?st.links:0);
     uint32_t e=(options&8)?a.fork:extended;
     uint64_t linkid=(extended&0x10)?st.inode:0;
@@ -439,7 +526,7 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
      * 2948,3040-3047). Compact valid fields precede zeroed unused space;
      * variable data starts at that original boundary. */
     static const struct {uint32_t bit;unsigned size;} widths[]={
-        {1,8},{2,4},{4,8},{8,4},{0x200,16},{0x400,16},{0x800,16},{0x1000,16},
+        {0x20000000,4},{1,8},{2,4},{4,8},{8,4},{0x200,16},{0x400,16},{0x800,16},{0x1000,16},
         {0x8000,4},{0x10000,4},{0x20000,4},{0x40000,4},{0x80000,4},
         {0x100000,4},{0x02000000,8},{0x04000000,8},{0x08000000,8},{0x10000000,16},{0x40000000,4},{0x80000000U,20}};
     size_t fixed=4;

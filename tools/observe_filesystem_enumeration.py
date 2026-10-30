@@ -25,6 +25,9 @@ def render(config,source_root=None):
             script=script.replace(needle,"            if self.role=='packed_linux' and int(gdb.parse_and_eval('$rdi')) not in (257,332): return False\n"+needle)
             if config.get('guest_device'):
                 patch+="            if self.role=='packed_linux_return' and saved['packed_linux']['number']==332: spec=dict(spec,static_add=[])\n"
+            if config.get('root_consumption'):
+                script=script.replace(needle,"            if self.role=='root_linux' and int(gdb.parse_and_eval('$rdi')) not in (257,332,138,16,196): return False\n"+needle)
+                patch+="            if self.role=='directory_enum_open_return': spec=dict(spec,static_add=['entry_open','public_bulk','public_dirents'] if r['rax'] else ['root_enum_errno_read'])\n"
         script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
     elif config.get('preboot_contract'):
         from tools.observe_bootstrap_volume_attributes import render as property_render
@@ -405,7 +408,7 @@ def guest_device_stages(s,identity,rpc):
     return s
 
 
-def directory_root_stages(s,addresses):
+def directory_root_stages(s,addresses,consume=False):
     """The measured next initializer operation: DirEnumOpen's root attributes."""
     from copy import deepcopy
     s=deepcopy(s)
@@ -423,6 +426,22 @@ def directory_root_stages(s,addresses):
     s['root_enum_errno_read']=dict(vm=addresses['errno_read'],image='csi',selected_only=True,capture=dict(pointer='rax',bytes='opaque(rax,4)'),static_add=['root_enum_error_call'])
     s['root_enum_error_call']=dict(vm=addresses['error_call'],image='csi',selected_only=True,capture=dict(code='rsi & 0xffffffff',path='string(rdx)'))
     s['directory_return']['remove']+=names
+    if consume:
+        s['root_adapter']['static_add']=['root_linux']
+        s['root_linux']=deepcopy(s['packed_linux']);s['root_linux'].update(add=['root_linux_return'])
+        s['root_linux']['capture']['path']='string(rdx) if rdi==257 else None'
+        s['root_linux']['capture']['descriptor']='directory_fd(pid,rsi) if rdi in (332,138,16,196) else None'
+        s['root_linux_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,entry="saved['root_linux']",payload="opaque(saved['root_linux']['args'][4],256) if saved['root_linux']['number']==332 else opaque(saved['root_linux']['args'][1],120) if saved['root_linux']['number']==138 else opaque(saved['root_linux']['args'][2],8) if saved['root_linux']['number']==16 else None"),static_add=['root_linux'])
+        s['root_adapter_return']['remove']=['root_linux','root_linux_return']
+        s['root_attributes_return']['static_add']=['root_parser']
+        s['root_parser']=dict(vm=addresses['parser'],image='csi',selected_only=True,remember=True,capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9,word(rsp+8),word(rsp+16),word(rsp+24)]',packet='bounded_buffer(rdi,word(rdi) & 0xffffffff)'),remove=['directory_enum_open_return'],next_address='word(rsp)',add=['root_parser_return'])
+        s['root_parser_return']=dict(vm=0,selected_only=True,capture=dict(result='rax & 0xff',error="opaque(saved['root_parser']['args'][1],4)",name="string(word(saved['root_parser']['args'][2]))",name_length="word(saved['root_parser']['args'][3])",device="word(saved['root_parser']['args'][4]) & 0xffffffff",type="word(saved['root_parser']['args'][5]) & 0xffffffff",status="[opaque(p,1) for p in saved['root_parser']['args'][6:]]"),next_address="saved['directory_enum_open']['caller']",add=['directory_enum_open_return'])
+        s['directory_enum_open_return']['static_add']=[]
+        s['entry_open']=dict(vm=addresses['entry_open'],image='csi',selected_only=True,remember=True,capture=dict(path='string(rdi)',flags='rsi',args='[rdi,rsi,rdx,rcx,r8,r9]'),next_address='rip+5',add=['entry_open_return'])
+        s['entry_open_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,descriptor='directory_fd(pid,rax & 0xffffffff) if not (rax & 0x80000000) else None'),static_add=['entry_fstat'])
+        s['entry_fstat']=dict(vm=addresses['fstat'],image='csi',selected_only=True,remember=True,capture=dict(fd='rdi',buffer='rsi',descriptor='directory_fd(pid,rdi)'),next_address='rip+5',add=['entry_fstat_return'])
+        s['entry_fstat_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,stat="opaque(saved['entry_fstat']['buffer'],144)"))
+        s['directory_return']['remove']+=['root_linux','root_linux_return','root_parser','root_parser_return','entry_open','entry_open_return','entry_fstat','entry_fstat_return']
     return s
 
 
@@ -434,6 +453,37 @@ def pinned_guest_device(candidate):
     s=directory_device_gate(packed_directory_stages(pinned_directory_stages(candidate),m.symbols['_xsim_sys_getattrlistat'],errno_site,0x7e7e))
     s=guest_device_stages(s,m.symbols['_xsim_filesystem_identity'],m.symbols['_xsim_filesystem_identity_rpc'])
     return directory_root_stages(s,dict(open=0x250d9,request=0x25642,public_return=0x25647,errno_read=0x216a6,error_call=0x216b2))
+
+def pinned_root_consumption(candidate):
+    adapter=candidate/'libxsim_kernel_sim.dylib';m=MachO.open(adapter)
+    if sha(adapter)!='b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d':raise ValueError('unqualified root adapter')
+    errno_site=m.symbols['_xsim_identity_public_getattrlist']+0x1a
+    if m.data[errno_site:errno_site+2]!=bytes.fromhex('8918') or m.data[0x892e:0x8934]!=bytes.fromhex('ff25d4360000'):raise ValueError('root wrapper/thunk changed')
+    s=directory_device_gate(packed_directory_stages(pinned_directory_stages(candidate),m.symbols['_xsim_sys_getattrlistat'],errno_site,0x892e))
+    s=guest_device_stages(s,m.symbols['_xsim_filesystem_identity'],m.symbols['_xsim_filesystem_identity_rpc'])
+    s=directory_root_stages(s,dict(open=0x250d9,request=0x25642,public_return=0x25647,errno_read=0x216a6,error_call=0x216b2,parser=0x256d0,entry_open=0x259a0,fstat=0x259e8),True)
+    return entry_device_stages(s,dict(binding='word(rip+0xe4e8)',returned=0x259ed,dispatch=0x5002c,legacy32=0x61880,legacy64=0x61900,mapped=m.symbols['_xsim_identity_fstat'],compare=0x25a01,match=0x25a07,mismatch=0x25b68,code=0x25b6d,store=0x25b8e))
+
+def entry_device_stages(s,a):
+    """Follow the measured fstat binding and original entry-device decision."""
+    signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+    s['entry_fstat']['capture']['binding_target']=a['binding']
+    s['entry_fstat'].update(remove=['public_bulk','public_dirents'],next_address=a['binding'],add=['fstat_bound_entry'],static_add=['entry_fstat_return'])
+    s['entry_fstat_return'].update(vm=a['returned'],image='csi',remove=['fstat_bound_entry','fstat_dispatch','legacy_fstat32','legacy_fstat64','legacy_fstat_return','mapped_fstat'],static_add=['entry_device_compare'])
+    s['fstat_bound_entry']=dict(vm=0,selected_only=True,capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',instructions='opaque(rip,24)',caller='word(rsp)'),static_add=['fstat_dispatch','mapped_fstat'])
+    s['fstat_dispatch']=dict(vm=a['dispatch'],image='provider',selected_only=True,capture=dict(number='rax',args='[rdi,rsi,rdx,rcx,r8,r9]'),next_stage="'legacy_fstat32' if rax==189 else 'legacy_fstat64' if rax==339 else None")
+    for role,key in [('legacy_fstat32','legacy32'),('legacy_fstat64','legacy64')]:
+        s[role]=dict(vm=a[key],image='provider',selected_only=True,remember=True,capture=dict(fd='rdi',buffer='rsi',caller='word(rsp)'),next_address='word(rsp)',add=['legacy_fstat_return'])
+    s['legacy_fstat_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,stat="opaque(saved['entry_fstat']['buffer'],144)"))
+    s['mapped_fstat']=dict(vm=a['mapped'],image='adapter',selected_only=True,capture=dict(fd='rdi',buffer='rsi',abi='rdx'))
+    s['entry_device_compare']=dict(vm=a['compare'],image='csi',selected_only=True,capture=dict(actual='rax & 0xffffffff',expected='word(rbx+0x700) & 0xffffffff',instructions='opaque(rip,16)'),static_add=['entry_device_match','entry_device_mismatch'])
+    s['entry_device_match']=dict(vm=a['match'],image='csi',selected_only=True,remove=['entry_device_mismatch'],static_add=['public_bulk','public_dirents'])
+    s['entry_device_mismatch']=dict(vm=a['mismatch'],image='csi',selected_only=True,capture=dict(instructions='opaque(rip,16)'),remove=['entry_device_match'],static_add=['entry_mismatch_code'])
+    s['entry_mismatch_code']=dict(vm=a['code'],image='csi',selected_only=True,capture=dict(code='rax & 0xffffffff'),static_add=['entry_error_store'])
+    s['entry_error_store']=dict(vm=a['store'],image='csi',selected_only=True,remember=True,capture=dict(code='rax & 0xffffffff',entry='r13'),next_address='rip+4',add=['entry_error_stored'])
+    s['entry_error_stored']=dict(vm=0,selected_only=True,capture=dict(code="word(saved['entry_error_store']['entry']+0x28) & 0xffffffff"))
+    s['directory_return']['remove']+=['fstat_bound_entry','fstat_dispatch','legacy_fstat32','legacy_fstat64','legacy_fstat_return','mapped_fstat','entry_device_compare','entry_device_match','entry_device_mismatch','entry_mismatch_code','entry_error_store','entry_error_stored']
+    return s
 
 def capture(directory,candidate,qualification):
     from tools import run_filesystem_identity_kernel as r
@@ -485,12 +535,13 @@ def capture(directory,candidate,qualification):
                 if path:directory_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=0 if role=='provider' else 16384)
             if len(directory_images)!=4:continue
             images.update(directory_images)
-            guest=sha(candidate/'libxsim_kernel_sim.dylib')=='69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be'
+            root=sha(candidate/'libxsim_kernel_sim.dylib')=='b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d'
+            guest=root or sha(candidate/'libxsim_kernel_sim.dylib')=='69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be'
             repaired=guest or sha(candidate/'libxsim_kernel_sim.dylib')=='c224633627de3a889772de37389103b496ed00ed1dd47a5e3435e88e8d263213'
-            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=pinned_guest_device(candidate) if guest else pinned_packed_directory(candidate) if repaired else pinned_directory_initialization(candidate))
+            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=pinned_root_consumption(candidate) if root else pinned_guest_device(candidate) if guest else pinned_packed_directory(candidate) if repaired else pinned_directory_initialization(candidate))
             objc=proc/'root'/images['objc']['image'].lstrip('/')
             config['stages'].update(fault_stages(MachO.open(objc).symbols['_objc_exception_throw'],0x6c8f))
-            config.update(directory_contract=True,fullpath_repair=repaired,guest_device=guest,initial=['system_result','exception','personality'])
+            config.update(directory_contract=True,fullpath_repair=repaired,guest_device=guest,root_consumption=root,initial=['system_result','exception','personality'])
             config['main_image']=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=pins['lsd'])
             config.update(images['cs'])
             # Return sites belong to original libc or the original shim.

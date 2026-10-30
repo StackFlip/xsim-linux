@@ -30,10 +30,23 @@ class DeviceRepairBuildTests(unittest.TestCase):
     def test_current_source_and_reused_receipt(self):
         from tools import build_device_identity_repair as d
         import json
-        d.source_contract(d.ROOT/'native/filesystem.c')
+        d.source_contract(d.OUT/'snapshot/device-identity-build/source/filesystem.c')
         record=json.loads((d.OUT/'snapshot/device-identity-build/device-build.json').read_text())
         self.assertTrue(record['baseline_receipt_verified'])
         self.assertEqual(len(record['commands']),3)
         self.assertEqual(set(record['provider_changes']),{'libxsim_kernel.dylib','libxsim_kernel_sim.dylib'})
         prior=json.loads((d.INPUT/'fullpath-repair-build/fullpath-build.json').read_text())
         self.assertEqual(record['unchanged_objects'],prior['unchanged_objects'])
+
+class RootRepairBuildTests(unittest.TestCase):
+    def test_current_source_and_baseline_receipt(self):
+        from tools import build_device_identity_repair as d
+        import json
+        d.source_contract(d.ROOT/'native/filesystem.c',d.ROOT_SOURCE_PIN)
+        prior=json.loads((d.ROOT_INPUT/'device-identity-build/device-build.json').read_text())
+        self.assertEqual(prior['candidate_source_sha256'],d.SOURCE_PIN)
+        self.assertEqual(len(prior['commands']),3)
+        with tempfile.TemporaryDirectory(dir=d.OUT.parent) as tmp:
+            p=Path(tmp)/'filesystem.c';shutil.copyfile(d.ROOT/'native/filesystem.c',p)
+            with p.open('a') as f:f.write('\n/* substituted */\n')
+            with self.assertRaisesRegex(ValueError,'source changed'):d.source_contract(p,d.ROOT_SOURCE_PIN)
