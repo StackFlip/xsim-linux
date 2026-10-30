@@ -140,6 +140,47 @@ reason.
   for acceptance check 4 (building a real iOS app to open in the Simulator)
   and for how it unpacks Apple SDK tarballs on Linux; not a build input.
 
+### SpringBoard and Simulator host references (reviewed 2026-10-30)
+
+These user-supplied local repositories are read-only references for current
+measurements and future design. Recheck the pinned source before reuse; neither
+static review changes an owner Blocker or supplies acceptance evidence.
+
+- **SpringBoardTS:** `/home/sal/repo/khanhduytran0/SpringBoardTS`, clean `ios18`
+  at `34bc62bd41c27da2c5a8bf3bdbc2bb3c12ff2656` (2025-06-10).
+  [Source review](../.cache/evidence/coordinator-springboardts-relevance-20261030/report.md).
+  `main.m:33` documents an in-process LaunchServices/SpringBoard entry sequence;
+  `SBLCSceneDelegate.m:13` exposes the scene binder, root window, reciprocal
+  screen scale and bounds. Useful now as display-geometry observation landmarks
+  and later for scene/window attachment, LS container/store selectors and
+  lifecycle integration. Theos defaults to ARM64/iPhoneOS; its optional Simulator
+  metadata path stays ARM64. Assertion/dependency suppression and LS redirects
+  are not backend implementations. The fishhook submodule is uninitialized at
+  `ab23646149fd8594545668754a1b7ded56a1b9af`. There is no project-wide tracked
+  license; individual ElleKit BSD-3-Clause and bundled Substrate GPLv3-or-later
+  notices need separate consideration before code reuse.
+- **LiveSimBooter:** `/home/sal/repo/khanhduytran0/LiveSimBooter`, clean `main`
+  at `3562b77a12b3cc521265fbc9f11e161af5e0eebf`
+  (2026-10-29T22:11:52+07:00), no tracked submodules.
+  [Source review and exact source pins](../.cache/evidence/coordinator-livesimbooter-relevance-20261030/report.md).
+  `Host/DeviceType.m:11` selects primary-display render capabilities;
+  `Host/FramebufferServer.m:357` publishes geometry/mode/scale/DPI. Compare those
+  contracts with actual original display-transformer inputs. Framebuffer fence,
+  stale-generation/dirty-rectangle and Indigo contact/backpressure tests are
+  useful for graphics/input validation. `Host/Broker.m:2214` currently selects
+  17 extra services; its launchd handshake/endpoints provide boot-sequence
+  references, while generated job policy differs from stock. Future references
+  include actual LS registration/proxy verification (`Guest/ApplicationRegistration.m:30`),
+  compiler-service discovery (`Guest/MetalCompilerRegistration.c:109`), confirmed
+  session draining before relaunch (`Host/Broker.m:2383`) and separation of
+  compositor/transport/presentation/compiler/GPU execution. It targets ARM64
+  Simulator26.0/23A343 on a native iPhone with Xcode/signing and Apple GPU
+  frameworks. Darwin syscall forwarding supplies no Linux FULLPATH backend.
+  Apple binary patches/re-signing and entitlement/status substitutions conflict
+  with this project's constraints and are not adopted. Original code is MIT;
+  identified Apple-derived components retain APSL2.0 and separate Apple assets
+  are outside those licenses. No dependency between these two repos was found.
+
 ## REA (MCP front end for the decompilers)
 
 `rea` 6.8.0 (`~/.bun/bin/rea`, `https://github.com/morluto/rea`) is
