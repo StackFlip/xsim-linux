@@ -48,6 +48,18 @@ def render(config,source_root=None):
                 patch+="            if self.role=='directory_enum_open_return': spec=dict(spec,static_add=['entry_open','public_bulk','public_dirents'] if r['rax'] else ['root_enum_errno_read'])\n"
         if config.get('nonempty_bulk'):
             patch+="            if self.role=='bulk_read_result': spec=dict(spec,static_add=['bulk_entry_parser','public_bulk','bulk_call_binding'] if evaluate(spec['capture']['status'],r)==1 else [])\n"
+        if config.get('unprojected_catalog'):
+            patch+="""            if self.role=='preparation_attributes' and string(r['rdi'])==CONFIG['excluded_database_path']:
+                spec=dict(spec,finish=False,remove=list(CONFIG['stages']),add=[],next_address='0',static_add=['directory_call_path','directory_call_url','catalog_query_call','catalog_entry'])
+            if self.role=='catalog_query_return':
+                spec=dict(spec,static_add=['catalog_query_nil'] if r['rax']==0 else ['directory_call_path','directory_call_url','catalog_query_call','catalog_entry'])
+"""
+            # gdb reports registers signed; read the 64-bit address a register
+            # holds so an unreadable one is recorded unavailable, not raised.
+            # The shared reader stays byte-identical for pinned capsules.
+            reader="    return bytes(gdb.selected_inferior().read_memory(a, n))"
+            if script.count(reader)!=1:raise ValueError('catalog memory reader changed')
+            script=script.replace(reader,"    return bytes(gdb.selected_inferior().read_memory(a & 0xffffffffffffffff, n))")
         script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
     elif config.get('preboot_contract'):
         from tools.observe_bootstrap_volume_attributes import render as property_render
@@ -560,6 +572,36 @@ def nonempty_bulk_stages(s):
     return s
 
 
+def catalog_stages(s,a):
+    """Ordinary unprojected startup; exclude only the owned DB comparison.
+
+    The user-container query can abort startup before any runtime directory
+    request. Record its real return, taken null branch and abort call without
+    assigning a lower backend cause. All sites are in the pinned CoreServices.
+    """
+    s=nonempty_bulk_stages(s)
+    watches=['directory_call_path','directory_call_url','catalog_query_call','catalog_entry']
+    s['system_result']['remove']+=['catalog_query_call']
+    s['system_result']['static_add']=watches
+    for k in ['path','url']:
+        s['directory_call_'+k]['remove']+=['catalog_query_call','catalog_entry','catalog_return']
+    s['catalog_query_call']=dict(vm=a['query'],image='cs',select_thread=True,remember=True,
+        capture=dict(query='rdi',args='[rdi,rsi,rdx,rcx,r8,r9]',call_bytes='opaque(rip,8)',stub='opaque(slide+%d,6)'%a['stub'],target='word(slide+%d+6+(((word(slide+%d+2)&0xffffffff)^0x80000000)-0x80000000))'%(a['stub'],a['stub'])),
+        remove=['exception','personality','system_result','catalog_return',*watches],static_add=['catalog_query_return'])
+    s['catalog_query_return']=dict(vm=a['returned'],image='cs',selected_only=True,remember=True,
+        capture=dict(result='rax',query="saved['catalog_query_call']",instructions='opaque(rip,16)'),static_add=[])
+    s['catalog_query_nil']=dict(vm=a['nil'],image='cs',selected_only=True,
+        capture=dict(result='rax',query_return="saved['catalog_query_return']",instructions='opaque(rip,24)'),static_add=['catalog_query_error','catalog_abort'])
+    s['catalog_query_error']=dict(vm=a['error'],image='cs',selected_only=True,
+        capture=dict(value='rax',bytes='opaque(rax,128)',instructions='opaque(rip,16)'))
+    s['catalog_abort']=dict(vm=a['abort'],image='cs',selected_only=True,
+        capture=dict(instructions='opaque(rip,8)',query_return="saved['catalog_query_return']"),remove=['catalog_query_error'],finish=True)
+    s['catalog_entry']=dict(vm=a['catalog'],image='cs',remember=True,
+        capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',caller='word(rsp)'),next_address='word(rsp)',add=['catalog_return'])
+    s['catalog_return']=dict(vm=0,selected_only=False,capture=dict(result='rax & 255',entry="saved['catalog_entry']",instructions='opaque(rip,24)'))
+    return s
+
+
 def mixed_stages(a,direct=False):
     """One real bundle canonical property, mixed packet and original consumers."""
     signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
@@ -646,7 +688,9 @@ def capture(directory,candidate,qualification):
                 if path:directory_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=0 if role=='provider' else 16384)
             if len(directory_images)!=4:continue
             images.update(directory_images)
-            nonempty=bool(r.NONEMPTY_DIRECTORY_FIXTURE or r.RUNTIME_DIRECTORY_PROJECTION)
+            catalog=bool(r.UNPROJECTED_CATALOG)
+            if catalog and (r.NONEMPTY_DIRECTORY_FIXTURE or r.RUNTIME_DIRECTORY_PROJECTION):raise ValueError('catalog capture excludes diagnostic inputs')
+            nonempty=bool(r.NONEMPTY_DIRECTORY_FIXTURE or r.RUNTIME_DIRECTORY_PROJECTION or catalog)
             mixed=not nonempty and sha(candidate/'libxsim_kernel_sim.dylib')=='ed3a13fc6cb98aef853925cb767dc79d4987251b384dbd035032ce9647954cb4'
             root=nonempty or sha(candidate/'libxsim_kernel_sim.dylib') in ['b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d','a7f735dbee32d5a1712570564876409f19407bdc0b3f8817a66a026f29db833e']
             guest=root or sha(candidate/'libxsim_kernel_sim.dylib')=='69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be'
@@ -662,7 +706,14 @@ def capture(directory,candidate,qualification):
                 faults={n:config['stages'][n] for n in ['exception','personality']}
                 config.update(stages=dict(pinned_mixed_stages(candidate),**faults),directory_contract=False,mixed_contract=True,mixed_direct=True,initial=['mixed_attributes','exception','personality'])
             if nonempty:
-                config.update(stages=nonempty_bulk_stages(config['stages']),nonempty_bulk=True)
+                config.update(stages=config['stages'] if catalog else nonempty_bulk_stages(config['stages']),nonempty_bulk=True)
+            if catalog:
+                cm=MachO.open(proc/'root'/images['cs']['image'].lstrip('/'))
+                for vm,code in [(0xc166e,'e82fd31000'),(0xc1673,'4885c0'),(0xc1918,'4989dc'),(0xc192b,'4989c6'),(0xc19cc,'e8c3ce1000'),(0x50f37,'554889e5')]:
+                    at=cm.file_offset(vm)
+                    if cm.data[at:at+len(code)//2]!=bytes.fromhex(code):raise ValueError('native catalog site changed')
+                config.update(stages=catalog_stages(config['stages'],dict(stub=0x1ce9a2,query=0xc166e,returned=0xc1673,nil=0xc1918,error=0xc192b,abort=0xc19cc,catalog=0x50f37)),unprojected_catalog=True,excluded_database_path=str(directory/'device/data/var/db/lsd'),initial=['system_result','catalog_query_call','exception','personality'])
+
             config['main_image']=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=pins['lsd'])
             config.update(images['cs'])
             # Return sites belong to original libc or the original shim.

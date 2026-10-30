@@ -134,6 +134,7 @@ int main(int argc,char **argv){alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY
      if mode!='fault':self.assertIn('handled=2',out)
     finally:
      if child.poll() is None:child.kill();child.wait()
+     child.communicate()
 
 class ConsumptionTests(unittest.TestCase):
  def test_composed_budget(self):
@@ -446,6 +447,7 @@ int main(int argc,char**argv){mode=atoi(argv[3]);alarm(25);prctl(PR_SET_PTRACER,
      self.assertIn('handled=2',child.communicate(timeout=5)[0])
     finally:
      if child.poll() is None:child.kill();child.wait()
+     child.communicate()
 
 class DirectoryTests(unittest.TestCase):
  def test_pinned_directory_sites_and_budget(self):
@@ -1090,6 +1092,7 @@ je dir_failed''')
      self.assertIn('handled=2',child.communicate(timeout=5)[0])
     finally:
      if child.poll() is None:child.kill();child.wait()
+     child.communicate()
 
  def test_root_consumption_sequential_site_budget(self):
   from tools.observe_filesystem_enumeration import pinned_root_consumption
@@ -1302,6 +1305,7 @@ int main(int argc,char**argv){mode=atoi(argv[3]);expanded=argv[4];*(char**)(key+
      self.assertIn('handled=2',child.communicate(timeout=5)[0])
     finally:
      if child.poll() is None:child.kill();child.wait()
+     child.communicate()
  def test_same_call_budget(self):
   from tools.observe_filesystem_enumeration import preboot_stages
   from tests.test_bootstrap_volume_attributes_observer import GetterStageTests
@@ -1436,3 +1440,70 @@ ret
      self.assertIn('handled=2',child.communicate(timeout=5)[0])
     finally:
      if child.poll() is None:child.kill();child.wait()
+     child.communicate()
+
+class UnprojectedCatalogTests(unittest.TestCase):
+ def test_query_return_branch_and_unprojected_selection_signals_fault_detach(self):
+  from tools.observe_filesystem_enumeration import catalog_stages,pinned_root_consumption
+  baseline=Path('/mnt/DATA/xsim-linux-cache/kernel-mixed-fullpath-repair-20261030-r54/snapshot')
+  for mode in [0,1,2]:
+   with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+    d=Path(tmp);source=d/'fixture.c';binary=d/'fixture'
+    source.write_text(r'''
+#define _GNU_SOURCE
+#include <signal.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/prctl.h>
+static int mode,handled;static char *db="/owned/device/data/var/db/lsd",*runtime="/System/Library/CoreServices/Real.app";
+void handler(int n){handled++;}
+__attribute__((noinline)) void unused(void){}
+__attribute__((noinline)) void query_abort(void){}
+__attribute__((noinline)) void *query_error(void){return "query failed";}
+__attribute__((noinline)) void *query_target(void *q){if(mode==2)*(volatile int*)0=1;return mode?(void*)runtime:0;}
+void *binding=query_target;
+extern void query(void),system_stage(void),directory_call(void*),preparation(void*);
+__asm__(".text\n.global query_stub\nquery_stub: jmp *binding(%rip)\n.global query\nquery: push %rbp\nmov %rsp,%rbp\nmov %rbx,%rdi\n.global query_call\nquery_call: call query_stub\n.global query_return\nquery_return: test %rax,%rax\njz query_nil\npop %rbp\nret\n.global query_nil\nquery_nil: mov %rbx,%r12\ncall query_error\n.global query_error_return\nquery_error_return: mov %rax,%r14\n.global query_abort_call\nquery_abort_call: call query_abort\npop %rbp\nret\n.global system_stage\nsystem_stage: ret\n.global directory_call\ndirectory_call: push %rbp\nmov %rsp,%rbp\ncall preparation\npop %rbp\nret\n.global preparation\npreparation: ret\n");
+int main(int argc,char**argv){alarm(25);mode=atoi(argv[3]);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");system_stage();directory_call(db);printf("handled=%d\n",handled);fflush(stdout);query();if(mode)directory_call(runtime);*(volatile int*)0=1;}
+''')
+    subprocess.run(['cc','-static','-O0','-g',str(source),'-o',str(binary)],check=True,capture_output=True)
+    sy={x.split()[2]:int(x.split()[0],16) for x in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(x.split())==3}
+    s=catalog_stages(pinned_root_consumption(baseline),dict(stub=sy['query_stub'],query=sy['query_call'],returned=sy['query_return'],nil=sy['query_nil'],error=sy['query_error_return'],abort=sy['query_abort_call'],catalog=sy['unused']))
+    # ELF fixture uses its real linked virtual addresses; image slide is zero.
+    for name,spec in s.items():
+     if spec.get('vm') and spec['vm']<0x400000:spec['vm']=sy['unused']
+    s['system_result'].update(vm=sy['system_stage'],capture={})
+    s['directory_call_path'].update(vm=sy['directory_call'],capture={})
+    s['directory_call_url']['vm']=sy['unused']
+    s['directory_initialize'].update(vm=sy['preparation'],capture={},static_add=['preparation_attributes'],next_address='word(rsp)',add=[])
+    # Put the selection at the actual executed CString argument. Non-DB
+    # requests finish in this control; production retains the full root/bulk.
+    s['directory_call_path']['static_add']=['preparation_attributes']
+    s['preparation_attributes'].update(vm=sy['preparation'],capture=dict(request="attr_request('getattrlist',r)"),remove=['directory_return'],static_add=[],finish=True)
+    s['preparation_attributes']['add']=[];s['preparation_attributes'].pop('next_address',None)
+    image=dict(image=str(binary),sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
+    cfg=dict(**image,images={k:image for k in ['cs','csi','foundation','mcm','objc','unwind','adapter','bridge','provider','libc']},stages=s,initial=['system_result','catalog_query_call','exception','personality'],directory_contract=True,fullpath_repair=True,root_consumption=True,nonempty_bulk=True,unprojected_catalog=True,excluded_database_path='/owned/device/data/var/db/lsd',release_path=str(d/'go'))
+    cfg['stages'].update(fault_stages(sy['unused'],sy['unused']+1))
+    script=d/'observer.gdb';script.write_text(render(cfg,ROOT))
+    child=subprocess.Popen([str(binary),str(d/'ready'),str(d/'go'),str(mode)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    try:
+     deadline=time.monotonic()+5
+     while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+     result=subprocess.run(['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(script)],capture_output=True,text=True,timeout=20)
+     self.assertEqual(result.returncode,0,result.stderr)
+     v=json.loads(next(l.split(' ',1)[1] for l in result.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+     self.assertIsNone(v['error'],result.stdout+result.stderr);self.assertTrue(v['detach']);self.assertEqual(len(v['traps']),1)
+     kinds=[e['kind'] for e in v['events']]
+     self.assertIn('preparation_attributes',kinds)
+     if mode==0:
+      self.assertEqual(v['outcome'],'following-operation');self.assertIn('catalog_query_nil',kinds);self.assertEqual(kinds[-1],'catalog_abort')
+      self.assertEqual(next(e['result'] for e in v['events'] if e['kind']=='catalog_query_return'),0)
+     elif mode==1:
+      self.assertEqual(v['outcome'],'following-operation');self.assertNotIn('catalog_query_nil',kinds)
+      self.assertEqual([e['request']['path'] for e in v['events'] if e['kind']=='preparation_attributes'],['/owned/device/data/var/db/lsd','/System/Library/CoreServices/Real.app'])
+     else:self.assertEqual(v['outcome'],'fault')
+     self.assertIn('handled=2',child.communicate(timeout=5)[0])
+    finally:
+     if child.poll() is None:child.kill();child.wait()
+     child.communicate()

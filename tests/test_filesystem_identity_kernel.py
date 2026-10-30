@@ -327,7 +327,7 @@ class RuntimeProjectionTests(unittest.TestCase):
             (prior/'owner-namespace.json').write_text(json.dumps(dict(container_id=runner.OWNER_ID)))
             final=dict(Id=runner.OWNER_ID,Name='/xsim-native',State=dict(Running=False),HostConfig=dict(PidMode='',Privileged=False),Mounts=[dict(Destination='/workspace',Source='/home/sal/dev/xsim-linux',RW=True),dict(Destination='/mnt/DATA/xsim-linux-cache',Source='/mnt/DATA/xsim-linux-cache',RW=True),dict(Destination='/runtime-image.dmg',Source='/original',RW=False)])
             (prior/'controller-final.json').write_text(json.dumps(final));marker=prefix/'.init.pid';marker.write_bytes(b'88')
-            with patch.object(runner,'REUSE_RECEIPT',prior),patch.object(runner,'DATA',current),patch.object(runner,'RUNTIME_DIRECTORY_PROJECTION',True):
+            with patch.object(runner,'REUSE_RECEIPT',prior),patch.object(runner,'DATA',current),patch.object(runner,'RUNTIME_DIRECTORY_PROJECTION',False),patch.object(runner,'UNPROJECTED_CATALOG',True):
                 with self.assertRaisesRegex(RuntimeError,'retained owned server'):runner.prepare_run_prefix(prefix)
                 self.assertEqual(marker.read_bytes(),b'88');marker.write_bytes(b'77');runner.prepare_run_prefix(prefix)
                 proof=json.loads((current/'reuse-marker-authenticated.json').read_text());self.assertEqual(proof['retained_pid'],77);self.assertEqual(proof['retained_birth'],'123');self.assertFalse(marker.exists());self.assertEqual(Path(proof['archive']).read_bytes(),b'77')
