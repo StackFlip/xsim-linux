@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## HID qualified successor observer timeout; attach continuation coverage next
+
+On2026-10-30 after kernel86e5837, root accepts [R32 checkpoint review](../.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/coordinator-review.json): corrected wrapper runs strict77/all18 and production5 before one fresh original, with unchanged code from044f56c. The observer times out without a selected CALL; mapped attach PC is host0xea74b with orig_rax257/RAX4, but ptid/raw stack/caller cells were not retained, so neither current caller nor pre-arming invocation coverage or latency is known. R32 closes1/3 incomplete under the old R31 attempt path; R30 actual first comparison remains farther. Independent same-birth30-task live detach/group reap and retained provider/configuration/power/mount/alias checks pass with narrow margin, seven forced kills, census/namespace/zombie limits; no startup/count/GUI clear.
+
+Root grants [distinct R33 attach continuation/arming coverage](../.cache/evidence/coordinator-hid-attach-continuation-20261030-r33/brief.md): bounded raw ptid/frame/continuation and exact mapped byte authentication, pending/completed-before-attach and fresh-after-arm real controls, finalall18/production5 before a new coverage measurement. Attach data never becomes an observed CALL and no unchanged CALL-only retry or timer increase is granted. Kernel R39 follows the composed rejection-emitter gate; auxiliary static producer review is ready for a small no-overwrite receipt fix and narrower executed client-to-import edge. Committed metrics592393b still end atca2c61f and exclude these later owner checkpoints.
+
+
 ## Kernel stopped rejection preserved; actual emitter path composed
 
 On2026-10-30 after auxiliary8a5c89e, root accepts [R38 review/addendum](../.cache/evidence/filesystem-identity-stopped-mapping-20261030-r38/coordinator-review.json): original v4/69 selects178/birth8243701 then diagnostic truncation invokes a callback whose reserved thread key collides with the emitter, losing actual maps. Owner fixes selected_thread and separately qualifies v5/70; no corrected original or selected transaction follows. Failed generations/source-change refusals, final receiver fixture failure, controller-vs-Apple exits and incomplete evidence/census/tail remain distinct. Same-birth child/parent live detach and independent stopped providers/accounts/marker/dependency/namespace restoration pass; later server absence across namespaces is not live detach or natural death.

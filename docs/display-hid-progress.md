@@ -3,6 +3,42 @@ Blocker: Original backboardd compares its first four returned receive bytes, but
 Evidence: .cache/evidence/display-backboardd-hid-header-consumer-20261030-r30/report.md
 Next: Qualify the comparison successor and receive-hook return to an authenticated caller in the same invocation.
 
+## Qualified successor capture bounded timeout, 2026-10-30 round 32
+
+Evidence: `.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/report.md`.
+The corrected disjoint wrapper invocation passes strict77/all18, all declared
+inputs used, zero failures/errors/skips or expected-failure substitutes. Five
+production supervised controls pass success/signals/fault/timeout/client-loss,
+including independent surviving same-birth all-task detach and observer reap.
+R31's four focused tests, original strict refusal2 and parent normal staged70
+remain separate scopes; all168 retained R31 manifest members still match.
+
+One fresh original attempt closes1/3 with bounded timeout and no replay.
+The unchanged controller writes this R32-authorized invocation under the existing
+R31 `attempt1` path; R31 preparation itself remains zero originals. Authenticated
+backboardd63129/birth8253245, NSpid6696, arms the pinned host-dyld CALL but records
+no fresh CALL before the existing deadline. The attach-time registers describe
+an unknown in-flight operation. No selected syscall/return, jne successor,
+saved frame, epilogue/ret or saved caller is measured; no protocol meaning follows.
+Debugger exit124/incomplete and controller exit1/303.778082s remain failure.
+
+Independent live detach finds the same original birth and30 untraced tasks;
+supervised group reap and independent completion finish at registration+239.375572s,
+within240s with0.624428s remaining. Unregister0/unload0 precede seven lifetime-checked
+forced kills; this is not natural shutdown. Independent final verification passes
+retained6816/3894010 and6831/3894019, provider10/snapshot6477baad, all17 configuration
+hashes (no rewrite needed), power3357922/3340533/unit/socket/inhibitor, frozen
+sources, read-only mounts, relative alias and absent private frame/input sockets.
+Fresh host/container queries find80 saved historical/current observer births absent.
+PID-namespace warnings, old zombies and census exclusions remain. R30 stays
+closed1/3 adequate and remains the furthest selected-call measurement; the Status,
+metrics and all acceptance claims remain unchanged. No executable source change,
+timer increase, provider/Apple/server/prefix edit, input, delegation, broad discovery,
+Git staging/commit/push or technical Claude work occurs. Next work must account
+for this bounded no-CALL outcome before choosing another narrow measurement.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Root R31 wrapper-path correction and preparation checkpoint, 2026-10-30
 
 The [review/addendum](../.cache/evidence/display-backboardd-hid-compare-successor-return-20261030-r31/coordinator-review.json) accepts only preparation:168 manifest entries and18 frozen inputs match, four focused tests witness both successors/saved callers on authored host fixtures, but strict qualification exits2 before any test due to wrapper-reserved output collision. No production controls or originals run. Root preserves that exact failure and the owner note preimage, and writes a concrete prospective structured invocation with disjoint wrapper qualification-launch1.* and launcher qualification1.* paths in the [R32 command](../.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/qualification-command.json). It captures wrapper streams before writing them to their distinct paths; the launcher exclusively reserves its own sidecars. This recipe has not run and proves no final-source or original readiness. Fresh all18 plus production controls remain required; normal staged checks are a separate later scope, R30 remains farther and all acceptance/Blocker/count statements stay unchanged.
