@@ -28,6 +28,11 @@ DESCRIPTOR_HANDOFF=DATA/'kernel-bootstrap-filesystem-identity-20261030/snapshot'
 def binding_repair_mode():
     """Separate receiving paths; the coordinator supplies the immutable pin."""
     global DESCRIPTOR_ROOT,DESCRIPTOR_HANDOFF
+    if '--mixed-fullpath' in sys.argv:
+        assert '--canonical-receiving' in sys.argv
+        DESCRIPTOR_ROOT=DATA/'bootstrap-mixed-fullpath-repair-receiving-20261030-r12'
+        DESCRIPTOR_HANDOFF=DATA/'kernel-mixed-fullpath-repair-20261030-r54/snapshot'
+        return
     if '--canonical-receiving' in sys.argv:
         DESCRIPTOR_ROOT=DATA/'bootstrap-canonical-resource-receiving-20261030-r11'
         DESCRIPTOR_HANDOFF=DATA/'kernel-truthful-device-identity-20261030-r50/snapshot'
@@ -51,6 +56,7 @@ def descriptor_mode(pin=None):
     if '--bundle-access-condition' in sys.argv: OUT=DATA/'bootstrap-bundle-access-condition-20261030-r10/artifacts'
     PREFIX=DATA/('bcr5p' if '--covered-mounts' in sys.argv else 'bfr3p' if '--binding-repair' in sys.argv else 'bdfip')
     if '--canonical-receiving' in sys.argv: PREFIX=DATA/'bcr11p';OUT=DESCRIPTOR_ROOT/'artifacts'
+    if '--mixed-fullpath' in sys.argv: PREFIX=DATA/'bcr12p'
     receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
     if pin is None:pin=receiving['handoff']
     assert c.sha(DESCRIPTOR_HANDOFF/'snapshot.json')==pin
@@ -59,14 +65,20 @@ def descriptor_mode(pin=None):
     assert {str(p.relative_to(DESCRIPTOR_HANDOFF)) for p in DESCRIPTOR_HANDOFF.rglob('*') if p.is_file()}==set(manifest['files'])|{'snapshot.json'}
     assert all(c.sha(DESCRIPTOR_HANDOFF/n)==h for n,h in manifest['files'].items())
     if '--covered-mounts' in sys.argv:
-        assert pin==('b35ad03b595e83ecfcaa029716b32141f319338690e25edbb9e3109ed8dad28b' if '--canonical-receiving' in sys.argv else '373d7d575bff5acccca276d306d253bf047fe5e64d5f5630ba418e4948567990')
+        assert pin==('83d46f4827e1e3f4dee86036922e6bda08a98e88db3f3775db98e4f291022cab' if '--mixed-fullpath' in sys.argv else 'b35ad03b595e83ecfcaa029716b32141f319338690e25edbb9e3109ed8dad28b' if '--canonical-receiving' in sys.argv else '373d7d575bff5acccca276d306d253bf047fe5e64d5f5630ba418e4948567990')
         import stat
         assert all(stat.S_IMODE((DESCRIPTOR_HANDOFF/n).stat().st_mode)==int(mode,8) for n,mode in manifest['modes'].items())
+        if '--mixed-fullpath' in sys.argv:
+            modes= c.ROOT/'.cache/evidence/kernel-mixed-fullpath-repair-20261030-r54/recipient-modes.json'
+            assert c.sha(modes)=='612bb78c23627413700d9ca13efe0cc937fd29ba395968816c237d5c407682bb'
+            rows=json.loads(modes.read_text())['payloads']
+            assert set(rows)==set(manifest['files']) and len(rows)==1251
+            assert all(row['sha256']==manifest['files'][n] and stat.S_IMODE((DESCRIPTOR_HANDOFF/n).stat().st_mode)==int(row['mode'],8) for n,row in rows.items())
     PROVIDER=pin if receiving is None else receiving['provider']
     for path in [DESCRIPTOR_HANDOFF,*DESCRIPTOR_HANDOFF.rglob('*')]:
         assert not path.is_symlink() and not path.stat().st_mode & 0o222,str(path)
     assert manifest['files']['darlingserver']=='71be144d94ad318d0a9167bdf69cdc5b3eb127f19dbf24df2478601fe74459da'
-    ADAPTERS={n:manifest['files'][n] for n in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib','darlingserver')}
+    ADAPTERS={n:manifest['files'][n] for n in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib','darlingserver',*(['libsystem_sim_kernel.dylib'] if '--mixed-fullpath' in sys.argv else []))}
     return manifest
 
 def cold_prefix_clone_command(source,destination):
@@ -368,6 +380,7 @@ def install_routing():
         if '--registration-origin' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-origin')
         if '--registration-producer' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-producer')
         if '--canonical-receiving' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--canonical-receiving')
+        if '--mixed-fullpath' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--mixed-fullpath')
         if '--bundle-access-condition' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--bundle-access-condition')
         if '--registration-data' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-data')
         if '--covered-mounts' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--covered-mounts')
@@ -501,6 +514,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts','--file-resource','--registration-origin','--registration-producer','--registration-data','--bundle-access-condition','--canonical-receiving')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts','--file-resource','--registration-origin','--registration-producer','--registration-data','--bundle-access-condition','--canonical-receiving','--mixed-fullpath')]
     return c.main()
 if __name__=='__main__':main()

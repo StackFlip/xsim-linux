@@ -663,7 +663,7 @@ class RegistrationDataTests(unittest.TestCase):
         peak,armed=previous.GetterStageTests().simulate(s,[(k,dynamic.get(k)) for k in early],['call'])
         self.assertLessEqual(peak,4)
 
-    def fixture(self,mode,access_mode=None,canonical_mode=None):
+    def fixture(self,mode,access_mode=None,canonical_mode=None,mixed=False):
         from tools.observe_bootstrap_stat_route import registration_data
         d=Path(tempfile.mkdtemp(prefix='registration-data-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
         c=r'''#define _GNU_SOURCE
@@ -896,6 +896,8 @@ ret
             asm=asm[:start]+CANONICAL_ASM+asm[end:]
             c += '\nvoid *early_slot;\n'
             asm=asm.replace('earlier_after: call directory', 'earlier_after: push %rbx\npush %r12\npush %r14\npush %r15\nlea url(%rip),%rdi\nlea access_key(%rip),%rsi\nlea early_slot(%rip),%rdx\nxor %ecx,%ecx\ncall access_cf\npop %r15\npop %r14\npop %r12\npop %rbx\ncall directory')
+            if mixed:
+                asm=asm.replace('c_guard_fullpath: test $0x77fffff5,%ebx\njne c_guard_reject', 'xor %edx,%edx\nxor %esi,%esi\ncmp $0x08000000,%ebx\nje mixed_valid\nmov $1,%edx\nmov $1,%esi\nmixed_valid:\nc_guard_fullpath: test %sil,%dl\njne c_guard_reject')
         (d/'fixture.c').write_text(c.replace('MODE',str(mode)));(d/'fixture.S').write_text(asm)
         subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c'),str(d/'fixture.S')],check=True,capture_output=True)
         sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
@@ -913,7 +915,8 @@ ret
                 elif name.startswith('a_') and spec.get('vm'):spec['vm']=sym[name]
             if canonical_mode is not None:
                 from tools.observe_bootstrap_stat_route import canonical_receiving
-                cfg=StatRouteTests().config();canonical_receiving(cfg,Path('/mnt/DATA/xsim-linux-cache/bootstrap-canonical-resource-receiving-20261030-r11/prepared'));s=cfg['stages']
+                root='bootstrap-mixed-fullpath-repair-receiving-20261030-r12' if mixed else 'bootstrap-canonical-resource-receiving-20261030-r11'
+                cfg=StatRouteTests().config();canonical_receiving(cfg,Path('/mnt/DATA/xsim-linux-cache')/root/'prepared',mixed=mixed);s=cfg['stages']
                 for name,spec in s.items():
                     spec.pop('image',None)
                     if name in mapping:spec['vm']=sym[mapping[name]]
@@ -1041,6 +1044,24 @@ ret
     def test_canonical_lower_failure_and_success_continuation(self):
         for lower_mode,access_mode in [(0,2),(1,7),(2,2)]:
             with self.subTest(lower_mode=lower_mode):self.fixture(6,access_mode,lower_mode)
+
+    def test_mixed_fullpath_current_binding_signals_failure_success_refusal_detach(self):
+        for lower_mode,access_mode in [(0,2),(1,7),(2,2)]:
+            with self.subTest(lower_mode=lower_mode):self.fixture(6,access_mode,lower_mode,mixed=True)
+
+    def test_mixed_fullpath_composed_four_sites(self):
+        from tools.observe_bootstrap_stat_route import canonical_receiving
+        cfg=StatRouteTests().config();canonical_receiving(cfg,Path('/mnt/DATA/xsim-linux-cache/bootstrap-mixed-fullpath-repair-receiving-20261030-r12/prepared'),mixed=True);s=cfg['stages']
+        self.assertEqual(s['c_guard_fullpath']['vm'],0x3c77)
+        self.assertNotIn('c_guard_directory',s)
+        for prefix in ('c','e'):
+            seq=['call','d_bundle_call']
+            if prefix=='c':
+                seq+=['d_data_call','d_data_entry','d_action','d_node_call','d_node_return','d_predicate_call','d_predicate_return','d_url_call','b_entry','b_check_call','a_read','a_wrapper','a_wrapper_token','a_wrapper_tail','a_entry','a_resource','a_cf','c_path','c_path_return','c_attributes']
+            else:seq+=['e_cf']
+            seq += [prefix+k for k in ('_adapter','_modern','_guard_options','_guard_fullpath','_linux','_linux_return','_adapter_return')]
+            resolve={'d_action':'d_node_call','d_node_return':'d_predicate_call','d_predicate_return':'d_url_call','a_wrapper':'a_wrapper_token','a_wrapper_token':'a_wrapper_tail','a_entry':'a_resource',prefix+'_guard_options':prefix+'_guard_fullpath'}
+            peak,_=previous.GetterStageTests().simulate(s,[(k,resolve.get(k)) for k in seq],['call']);self.assertEqual(peak,4)
 
     def test_access_composed_four_site_bound(self):
         from tools.observe_bootstrap_stat_route import bundle_access_condition

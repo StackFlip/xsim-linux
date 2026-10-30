@@ -263,6 +263,28 @@ class RegistrationDataReceivingTests(unittest.TestCase):
                 self.assertNotIn('--prepare',run.call_args.args[1])
 
 class CanonicalReceivingTests(unittest.TestCase):
+    def test_mixed_exact_snapshot_and_current_roles(self):
+        from unittest.mock import patch
+        import json,plistlib
+        from pathlib import Path
+        names=('DESCRIPTOR_ROOT','DESCRIPTOR_HANDOFF','OUT','PREPARED','PREFIX','PROVIDER','ADAPTERS')
+        saved={n:getattr(r,n) for n in names}
+        try:
+            with patch.object(r.sys,'argv',['receiver','--binding-repair','--covered-mounts','--canonical-receiving','--mixed-fullpath']):
+                r.binding_repair_mode();manifest=r.descriptor_mode()
+                self.assertEqual(r.PREFIX.name,'bcr12p')
+                state=json.loads((r.PREPARED/'candidate-state.json').read_text())
+                self.assertEqual(state['providers'],{n:manifest['files'][n] for n in state['providers']})
+                self.assertEqual(r.ADAPTERS['libsystem_sim_kernel.dylib'],'7a2941c505969d694b8d59f9d78fda4c6f2ce35deb2a0a82f1a129d45ba18d99')
+                env=plistlib.loads((r.PREPARED/'configuration/jobs/com.apple.lsd.plist').read_bytes())['EnvironmentVariables']
+                self.assertEqual(env['SIMULATOR_ROOT'],'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/bootstrap-covered-mount-repair-receiving-20261030-r5/prepared/overlay')
+                self.assertEqual(env['DYLD_ROOT_PATH'],'/Volumes/SystemRoot'+str(r.PREPARED/'overlay'))
+                with patch.object(r.c,'run') as run:
+                    with self.assertRaises(AssertionError):r.prepare_descriptor('0'*64)
+                    run.assert_not_called()
+        finally:
+            for n,v in saved.items():setattr(r,n,v)
+
     def test_sealed_pin_refuses_before_lifecycle_and_uses_new_prefix(self):
         from unittest.mock import patch
         names=('DESCRIPTOR_ROOT','DESCRIPTOR_HANDOFF','OUT','PREPARED','PREFIX','PROVIDER','ADAPTERS')

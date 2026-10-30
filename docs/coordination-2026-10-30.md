@@ -501,3 +501,25 @@ and edits no tools/tests. The prior R47 Status remains the measured frontier.
 R48 remains held: its three-attempt round is closed, all prior scoped Claude
 technical exceptions are consumed, and the GLM long-task hold remains. No
 additional original or provider reroute is inferred. Other owner rounds continue.
+
+## Bootstrap R12 canonical success and R13 filter hold, 2026-10-30
+
+[Original R12 receiving](../.cache/evidence/bootstrap-mixed-fullpath-repair-receiving-20261030-r12/report.md)
+returns public0 and actual CF/NSURL true/nonnull on the exact retained request,
+with identical396-byte packets and111 fresh checks. The later observer read0xbf
+and strict controller failure are retained; independent live detach and accepted
+restoration pass. No following registration or whole-capture success is inferred.
+
+The separate unchanged [R13 brief stop](../.cache/evidence/bootstrap-post-canonical-registration-20261030-r13/filter-stop.json)
+is a Codex provider filter after21.262 seconds. Complete activity contains only
+two read-only commands; all seven owner files remain equal to the R12 export and
+no original/controller or source mutation occurred. R12's completed restoration
+is retained, not relabeled as a fresh audit. No cleanup replay or separate
+note-only round is performed. R13 remains held under provider rules; prior
+Claude R9/R23/R11 original allowances are consumed and GLM remains restricted.
+
+HID R48's failed105-test normal hook and exact unchanged focused2-test pass are
+preserved separately from its normal retry; no race fix, technical completion or
+new original is claimed. Both filtered technical briefs retain their original
+hashes. Kernel R55 and display R27 continue independently while fallback
+permission is unresolved. Counts remain the committed75/64/11, GUI0/4.

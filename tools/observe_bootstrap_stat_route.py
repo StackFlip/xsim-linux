@@ -158,7 +158,7 @@ def follow(address,offsets,n):
 
 def configure(original,prepared):
     config=base_configure(original,prepared);s=config['stages'];config['max_events']=1024
-    if '--canonical-receiving' in sys.argv:return canonical_receiving(config,prepared)
+    if '--canonical-receiving' in sys.argv:return canonical_receiving(config,prepared,mixed='--mixed-fullpath' in sys.argv)
     if '--bundle-access-condition' in sys.argv:return bundle_access_condition(config)
     if '--registration-data' in sys.argv:return registration_data(config)
     if '--registration-producer' in sys.argv:return registration_producer(config)
@@ -503,7 +503,7 @@ def bundle_access_condition(config):
     return config
 
 
-def canonical_receiving(config,prepared):
+def canonical_receiving(config,prepared,mixed=False):
     """R11: exact canonical key's fill/producer on the sealed R50 binding."""
     from xsim.macho import MachO
     import hashlib
@@ -511,7 +511,8 @@ def canonical_receiving(config,prepared):
     adapter=Path(prepared)/'overlay/usr/lib/system/libxsim_kernel.dylib'
     m=MachO.open(adapter);k=MachO.open(Path(prepared)/'provider/libsystem_kernel.dylib')
     digest=hashlib.sha256(adapter.read_bytes()).hexdigest()
-    if digest!='69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be':raise ValueError('R11 requires sealed R50 Simulator adapter')
+    expected='ed3a13fc6cb98aef853925cb767dc79d4987251b384dbd035032ce9647954cb4' if mixed else '69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be'
+    if digest!=expected:raise ValueError('canonical receiving adapter drift')
     config['images']['adapter'].update(image=str(adapter),sha256=digest)
     def site(vm,image,capture=None,**kw):return dict(vm=vm,image=image,selected_only=True,remember=True,capture=dict(instructions='opaque(rip,32)',**(capture or {})),**kw)
     signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
@@ -530,6 +531,7 @@ def canonical_receiving(config,prepared):
     s['c_modern']=site(m.symbols['_attr_modern'],'adapter',dict(args='[rdi,rsi,rdx,rcx,r8]',attributes='opaque(rsp+8,24)',frame='rsp-8'),static_add=['c_guard_options'])
     # These PCs are tied to the digest above and opcode-checked below.
     checks={'c_guard_options':(0x3a0f,'48f7c3d2ffffff'),'c_guard_fullpath':(0x3c79,'f7c3f5ffff77'),'c_guard_common':(0x3cb9,'f7c3f061e021')}
+    if mixed:checks={'c_guard_options':(0x3a0f,'48f7c3d2ffffff'),'c_guard_fullpath':(0x3c77,'4084f2'),'c_guard_reject':(0x4523,'48c7042400000000'),'c_guard_exit':(0x4542,'4c89f84881c498440000')}
     for name,(vm,raw) in checks.items():
         if m.data[m.file_offset(vm):m.file_offset(vm)+len(bytes.fromhex(raw))]!=bytes.fromhex(raw):raise ValueError('R50 guard opcode drift: '+name)
     s['c_guard_options']=site(0x3a0f,'adapter',dict(options='rbx'),next_stage="'c_guard_exit' if rbx & 0xffffffffffffffd2 else 'c_guard_route'")
@@ -541,6 +543,12 @@ def canonical_receiving(config,prepared):
     s['c_guard_common']=site(0x3cb9,'adapter',dict(common='rbx & 0xffffffff',rejected_bits='rbx & 0x21e061f0'),next_stage="'c_guard_reject' if rbx & 0x21e061f0 else None")
     s['c_guard_reject']=site(0x4235,'adapter',dict(pending_signed='(r15 & 0xffffffff)-0x100000000 if r15 & 0x80000000 else r15 & 0xffffffff'))
     s['c_guard_exit']=site(0x4254,'adapter',dict(pending_signed='(r15 & 0xffffffff)-0x100000000 if r15 & 0x80000000 else r15 & 0xffffffff'))
+    if mixed:
+        for name in ('c_guard_route','c_guard_volume','c_guard_directory','c_guard_combined','c_guard_common'):s.pop(name)
+        s['c_guard_options']['next_stage']="'c_guard_exit' if rbx & 0xffffffffffffffd2 else 'c_guard_fullpath'"
+        s['c_guard_fullpath']=site(0x3c77,'adapter',dict(common='r14 & 0xffffffff',volume='rcx & 0xffffffff',fullpath_volume_rejected='(rdx & rsi & 255)!=0'),next_stage="'c_guard_reject' if rdx & rsi & 255 else None")
+        s['c_guard_reject']['vm']=0x4523
+        s['c_guard_exit']['vm']=0x4542
     lows=[name for name in s if name.startswith('c_guard')]+['c_modern','c_linux','c_linux_return']
     s['c_adapter_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result=signed,response="attr_result(saved['c_adapter']['request'],rax)"),remove=lows,next_stage="'c_errno' if rax & 0x80000000 else None")
     errno=m.symbols['_xsim_identity_public_getattrlist']+0x1a

@@ -1,7 +1,47 @@
 ## Status
-Blocker: Original lsd's NSURLCanonicalPathKey request for MobileCoreTypes.bundle fails because the Simulator kernel adapter's getattrlist refuses ATTR_CMN_FULLPATH combined with 14 other requested common attributes with ENOTSUP (45), so CoreFoundation returns false and item-information rejects registration with -10817.
-Evidence: `.cache/evidence/bootstrap-canonical-resource-receiving-20261030-r11/report.md`.
-Next: The kernel workstream supplies a frozen adapter that packs FULLPATH together with the other requested common attributes from the real backing file (XNU `bsd/vfs/vfs_attrlist.c:2091`), and bootstrap receives it on the same URL.
+Blocker: Original lsd obtains NSURLCanonicalPathKey for MobileCoreTypes.bundle, but the following path-result and bundle-registration continuation are unmeasured because the observer fails reading address 0xbf.
+Evidence: `.cache/evidence/bootstrap-mixed-fullpath-repair-receiving-20261030-r12/report.md`.
+Next: Qualify raw and opaque observation at CoreServices 0x13264 before continuing original lsd beyond the successful canonical-property caller.
+
+## R12 mixed FULLPATH receiving succeeds on the retained URL, 2026-10-30
+
+OpenAI gpt-6.1-sol receives frozen R54 snapshot83d46f48 as composition25ad679f
+on new owned bcr12p. All1251 payload hashes and actual readonly/executable modes
+verify; stale summary hashes remain provenance and current sealed file entries
+determine installed roles. Against R5, the host adapter, Simulator adapter and
+canonical bridge change. Runtime-root fields retain the R5 overlay; the loader
+uses the separate R12 composition. Fresh qualification passes111 focused tests
+on the exact six executed inputs before the single original attempt.
+
+Original lsd37593/birth12266166 asks for NSURLCanonicalPathKey on the exact
+retained R10 MobileCoreTypes.bundle URL with common0xd81f9e0d/vol0/dir5/file1/
+extended0x240/options0x25/capacity1962. Real openat/statx succeed. Adapter/public0
+return identical396-byte packets, and the matching early CF return is true with
+a nonnull property and null error. A later access-window URL object differs and
+resolves to the actual canonical runtime path. That window's original parser
+consumes the identical396 bytes, and its creator, CF and NSURL caller all return
+true with the same nonnull output. No errno store executes; no clearing is
+inferred. This clears R11's exact-request refusal within receiving scope.
+
+Immediately after the successful caller return, the inherited observer's
+string(rax) read at CoreServices0x13264 fails at address0xbf. The debugger exits0
+and detaches live; an independent same-birth read confirms TracerPid0. Strict
+completion validation refuses the observer-error and the original controller
+later exits1 for the absent validation receipt. No subsequent path value/type,
+sandbox answer, bundle result or registration result is assigned. There is no
+second original or unchanged timing replay. The next question is the following
+boundary, not another kernel FULLPATH repair.
+
+Automatic restoration passes settled21 after preserved transient membership
+refusals. Independent readback restores accepted37821/birth12326211, all10
+provider bytes/modes/uid/gid and companion absence, accounts, assets72,
+inventory22, all43 mounts and protected FUSE identities. Bridge23307/birth73178
+and its socket/listener match entry; originals/tracers are empty. Later original
+ENOENT is separate from live detach. Candidate37457/birth12238351 is Z/PPid1
+with inaccessible namespace, retired without a reaping claim. Evidence is the
+Status report, measured-canonical-result.json and restoration-verification.json.
+No native/provider/server or Apple edits, other-owner live access, delegation,
+Git/index operation, shared PORTING/coordination/metrics edit or GUI acceptance.
 
 ## R11 canonical-path producer measured on sealed b35ad03b, 2026-10-30
 
