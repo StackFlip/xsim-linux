@@ -70,7 +70,7 @@ def current_lifetimes(baseline):
     return json.loads(subprocess.check_output(D+['python3','/workspace/tools/run_display_hid_aux.py','identity','--baseline',path],text=True))
 
 def topic_paths(post_read, parent_operation=False, registration_first=False, selected_header=False, startup_first=False, parent_withheld=False, post_marker=False,startup_census=False):
-    if startup_census:return ('display-backboardd-hid-startup-census-20261030-r26','startup-census-r26-attempt')
+    if startup_census:return ('display-backboardd-hid-syscall-state-20261030-r27','syscall-state-r27-attempt')
     if post_marker:return ('display-backboardd-hid-material-controls-20261030-r25','material-controls-r25-attempt')
     if parent_withheld:return ('display-backboardd-hid-parent-withheld-20261029-r20','parent-withheld-r20-attempt')
     if startup_first:return ('display-backboardd-hid-startup-first-20261029-r19','startup-first-r19-attempt')

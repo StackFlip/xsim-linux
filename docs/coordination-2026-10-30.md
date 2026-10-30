@@ -1,6 +1,15 @@
 # Coordination, 2026-10-30
 
 
+## HID Apple loader sample and selected host syscall observer next
+
+On2026-10-30 after metrics96e5111, root accepts [R27 review](../.cache/evidence/display-backboardd-hid-syscall-state-20261030-r27/coordinator-review.json): source4/frozen18 and1043 evidence hashes verify, exact71/18 precedes one original, and restoration passes with four forced survivor kills. The actual PC is Apple dyld_sim Universal::isUniversal+19, orig_rax-1/RAX0; requested host syscall number/arguments/result remain unmeasured. RSP=RBP means generic [rsp] is a saved-frame cell; compatibleSlice+71 from[rbp+8] is only a static stack candidate without authenticated unwind or live caller bytes. R27 closes1/3; no main/startup/HID/GUI/backend inference follows.
+
+Root grants the [R28 selected hardware syscall mode](../.cache/evidence/coordinator-hid-selected-syscall-20261030-r28/brief.md) in the same four paths, queued for a free background slot. Authenticate host dyld call0x105087/syscall0xea749/caller-return0x10508c and exact SP/thread/lifetime/bytes; qualify real entry/argument/caller-return plus attach-time/restart distinctions and ordinary/hardware trap/fault handling before another original. Existing point-snapshot modes stay strict, the old20s host default is not an arbitrary new site-wait requirement, and observation still fits existing registration+240/outer410 plus lifecycle bounds without refreshed time.
+
+Kernel R32 is dispatched for the distinct aligned backend ingress/completion question. AUX29 private read-only exposure succeeds but parent wrapper reports exec errno2 before lsd; its fresh technical/path/restoration-order review is dispatched, no missing file or mapped-candidate proof is inferred. Metrics96e5111 reconcile six prior results throughcd187fc at75/63/12 across19rows/GUI0/4; kernel029d5b5 and these later owner outputs remain outside that fixed scope.
+
+
 ## Kernel qualified receive handoff remains pending; selected backend scope next
 
 After HIDcd187fc on2026-10-30, root checkpoints [R31](../.cache/evidence/filesystem-identity-receive-continuation-20261030-r31/coordinator-review.json): real fixtures qualify receive-to-saved-transport/API stage switching, but original attempt2 only sends56 then remains in receive24.003657s (full capture37.316450s). No transport/API/805 or backend response is established. Attempt1 selects its fresh child but GDB never attaches because169232-byte environment configuration hits E2BIG; a hashed-file configuration and fresh48/all14 qualification precede attempt2, separate from earlier47 and refused source drift. Both stopped restoration sets pass; R31 closes2/3 and no further unchanged timing replay is authorized.

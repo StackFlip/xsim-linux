@@ -1,7 +1,57 @@
 ## Status
-Blocker: Original backboardd's authenticated process samples Darling host dyld, while Apple main/startup and its next operation remain unmeasured.
-Evidence: .cache/evidence/display-backboardd-hid-startup-census-20261030-r26/report.md
-Next: Qualify syscall-number, argument-register and current-caller sampling at the authenticated host dyld boundary before a distinct startup snapshot.
+Blocker: Original backboardd was sampled in Apple's simulator loader at Universal::isUniversal, with no host syscall or authenticated caller identified.
+Evidence: .cache/evidence/display-backboardd-hid-syscall-state-20261030-r27/report.md
+Next: Qualify a site-selected syscall-entry observer with known argument and caller controls before another original sample.
+
+## Syscall-state qualification and distinct original stop, 2026-10-30 round 27
+
+R27 closes1/3 without replay; R26 remains closed2/3. Original backboardd49418,
+birth7170678/NSpid5336, has one current PC0x75fa63776897 in authenticated Apple
+dyld_sim SHA25645e2b52ae13d2b86ed8e8076d7339dd3dc2bf64f61d1ab35d150d043a9775e9b.
+Its preferred VM0x4f897 is mach_o::Universal::isUniversal+19, not the requested
+host _linux_syscall+9. Actual orig_rax=-1/RAX0 supplies no syscall number here;
+all fourteen registers are retained, with no register-read errors. No recvmsg
+metadata or fd inference was attempted. The original backboardd image remains
+f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f.
+
+RSP=RBP; their32 overlapping bytes match. Under conventional frame interpretation
+[rsp] is a saved frame pointer, while [rbp+8] gives the frame-consistent
+MachOFile::compatibleSlice+71 candidate, VM0x2fb55. Immutable segment/slice
+translation and static direct-call bytes support this candidate. Live bytes at
+that return site and an authenticated unwind were not captured. Raw generic
+stack_candidate remains explicitly a stack cell, not a caller assertion.
+No syscall entry/return, normal return, latency, main/startup, HID, GUI or
+acceptance inference follows from this stop. GDB's PID-namespace warning persists;
+independent current-birth one-task untraced checks retain their narrow scope.
+
+Final suite-v1 passes71 tests/all18 used inputs, zero failures/errors/skips.
+The new real multithread host and actual supervised owned-container startup-census
+route block in authored recvmsg47 and independently verify fd/header pointer,
+flags0, stopped PC and bounded header capacity/socket identity. Real RTMIN+1/trap,
+fault, stale identity/image, marker, deadline and supervision refusals remain.
+Unavailable register, bad extent/count and stale stack/code tests pass. Container
+success/attached-timeout/supervisor-client-loss intervals0.867680080/2.189762750/
+2.746250552s include independent detach/reap within unchanged2.817838347s simulated
+remainder; these examples establish no worst-case reserve. The first qualification
+launcher refused an output-name collision before testing; qualification2 is the
+only final original authority. All18 source files are frozen read-only under
+.cache/large/display-backboardd-hid-syscall-state-r27-qualified18.
+
+Raw capture precedes detach. Registration+38.893976026s completes remote group
+reap; the independent live check is separately recorded in post-marker-completion.
+Controller exits0/93.798924907s within410, capture within240;120/130/160 limits
+remain. Unregister0/unload0 and four forced survivor kills precede independent
+idle/provider10/configuration17/power/retained6816/3894010 and6831/3894019/mount/
+alias checks and observer-birth absence. Forced kills are not natural shutdown.
+Disk floors pass before fixture/original/cleanup-original launches. Default
+post-marker mode remains strict; no entry fallback, server trace or timing replay.
+Only the four granted tracked paths change, UNSTAGED; no Git/index, delegation,
+broad suite, Apple/provider/server/prefix/configuration/other-owner/shared-doc
+edits or Qt/Indigo input. XNU reference bsd/kern/kern_sig.c:1268-1269 remains
+unmaskable-signal context, not Darwin semantics proved by Linux fixtures.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Authenticated startup-census snapshot, 2026-10-30 round 26
 

@@ -186,6 +186,79 @@ def clock_identity():
                 offsets=Path('/proc/self/timens_offsets').read_text().split())
 
 
+SNAPSHOT_REGISTERS = ('rip','rsp','rbp','rax','orig_rax','rdi','rsi','rdx','r10','r8','r9','rcx','r11','eflags')
+
+def sample_registers(evaluate):
+    values={};errors={}
+    for name in SNAPSHOT_REGISTERS:
+        try:values[name]=int(evaluate('$'+name))
+        except Exception as ex:values[name]=None;errors[name]=str(ex)
+    return values,errors
+
+def bounded_read(read,maps,address,size):
+    if not isinstance(address,int) or address<=0 or size<0 or size>4096 or address+size>2**64:
+        raise ValueError('invalid bounded extent')
+    if not any('r' in row.split()[1] and int(row.split('-')[0],16)<=address and
+               address+size<=int(row.split('-')[1].split()[0],16) for row in maps.splitlines()):
+        raise ValueError('extent outside readable mapping')
+    data=bytes(read(address,size))
+    if len(data)!=size:raise ValueError('short bounded read')
+    return data
+
+def recvmsg_metadata(regs,read,maps,pid):
+    import struct
+    if regs.get('orig_rax')!=47:return dict(decoded=False,reason='actual orig_rax is not recvmsg (47)')
+    result=dict(decoded=True,scope='point-in-time header capacity, not received data or credentials')
+    try:
+        fd=regs['rdi'] & 0xffffffff;fd=fd-2**32 if fd>=2**31 else fd
+        flags=regs['rdx'] & 0xffffffff;flags=flags-2**32 if flags>=2**31 else flags
+        result.update(fd=fd,flags=flags,msghdr_address=regs['rsi'])
+        header=bounded_read(read,maps,regs['rsi'],56)
+        name,namelen,iov,count,control,capacity,msgflags=struct.unpack('<QI4xQQQQi4x',header)
+        result.update(name=name,namelen=namelen,iov=iov,iovlen=count,control=control,control_capacity=capacity,msg_flags=msgflags)
+        if count>16:raise ValueError('iov count exceeds 16')
+        cells=bounded_read(read,maps,iov,count*16) if count else b''
+        result['iovecs']=[dict(base=a,length=b) for a,b in struct.iter_unpack('<QQ',cells)]
+        # No payload or ancillary contents: entry capacity supplies no received cmsg.
+        if capacity and control:result['control_extent_readable']=any('r' in r.split()[1] and int(r.split('-')[0],16)<=control and control+min(capacity,16)<=int(r.split('-')[1].split()[0],16) for r in maps.splitlines())
+    except Exception as ex:result['metadata_error']=str(ex)
+    if 'fd' in result:
+        root=Path('/proc')/str(pid)
+        try:
+            result['fd_identity']=os.readlink(root/'fd'/str(result['fd']))
+            with (root/'fdinfo'/str(result['fd'])).open() as stream:result['fdinfo']=stream.read(4097)
+            if len(result['fdinfo'])>4096:raise ValueError('fdinfo exceeds bound')
+        except Exception as ex:result['fd_error']=str(ex)
+    return result
+
+
+def validate_dyld_candidate(raw,module,data):
+    """Authenticate captured code/stack consistency, never claim an unwind."""
+    import struct
+    from xsim.macho import MachO
+    pinned='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
+    if module['sha256']!=pinned or hashlib.sha256(data).hexdigest()!=pinned:
+        raise ValueError('host dyld pin mismatch')
+    image=MachO(data);offset=module['file_offset']
+    segment=next(s for s in image.segments if s.file_offset<=offset<s.file_offset+s.file_size)
+    vm=segment.address+offset-segment.file_offset;slide=raw['registers']['rip']-vm
+    if vm!=image.symbols['_linux_syscall']+9:raise ValueError('not linux_syscall+9')
+    if bytes.fromhex(raw['rip_bytes'])!=data[offset:offset+32]:raise ValueError('stale PC bytes')
+    stack=bytes.fromhex(raw['rsp_bytes']);caller=struct.unpack_from('<Q',stack)[0]
+    if caller!=raw['stack_candidate']['address']:raise ValueError('stale stack candidate')
+    callvm=caller-slide;calloff=image.file_offset(callvm-5)
+    code=bytes.fromhex(raw['stack_candidate']['call_bytes'])
+    if code!=data[calloff:calloff+21]:raise ValueError('candidate code mismatch')
+    if code[0]!=0xe8 or callvm+struct.unpack_from('<i',code,1)[0]!=image.symbols['_linux_syscall']:
+        raise ValueError('candidate is not direct call to linux_syscall')
+    rbp=raw['registers']['rbp'];rsp=raw['registers']['rsp']
+    return dict(preferred_vm=vm,slide=slide,return_vm=callvm,call_file_offset=calloff,
+                caller_symbol=max((v,k) for k,v in image.symbols.items() if v<=callvm)[1],
+                stack_number_low32=struct.unpack_from('<I',stack,8)[0],frame_delta=rbp-rsp,
+                frame_bytes=raw.get('rbp_bytes'),
+                scope='authenticated current code and stack-consistent candidate; current caller/unwind unproved')
+
+
 def snapshot_pcs(deadline, hold=False):
     """GDB entry. Raw data only; no names, unwind, parse or backing-file hash."""
     import gdb
@@ -196,16 +269,22 @@ def snapshot_pcs(deadline, hold=False):
     emit('RAW_MAPS',dict(maps=maps,monotonic=time.monotonic()))
     for thread in gdb.selected_inferior().threads():
         if time.monotonic()>=deadline:raise TimeoutError('raw sample deadline')
-        thread.switch();registers={}
-        for name in ('rip','rsp','rbp'):
-            registers[name]=int(gdb.parse_and_eval('$'+name))
-        row=dict(ptid=thread.ptid,registers=registers,monotonic=time.monotonic(),
+        thread.switch();registers,errors=sample_registers(gdb.parse_and_eval)
+        row=dict(ptid=thread.ptid,registers=registers,register_errors=errors,monotonic=time.monotonic(),
                  image_proof='unknown; raw PC selects no API or full stack')
         for name,size in (('rip',32),('rsp',128),('rbp',32)):
             address=registers[name]
+            if address is None:continue
             row[name+'_mapping']=next((l for l in maps.splitlines() if int(l.split('-')[0],16)<=address<int(l.split('-')[1].split()[0],16)),None)
-            try:row[name+'_bytes']=bytes(gdb.selected_inferior().read_memory(address,size)).hex()
+            try:row[name+'_bytes']=bounded_read(gdb.selected_inferior().read_memory,maps,address,size).hex()
             except Exception as ex:row[name+'_error']=str(ex)
+        row['recvmsg']=recvmsg_metadata(registers,gdb.selected_inferior().read_memory,maps,gdb.selected_inferior().pid)
+        try:
+            import struct
+            caller=struct.unpack('<Q',bytes.fromhex(row['rsp_bytes'])[:8])[0]
+            row['stack_candidate']=dict(address=caller,call_bytes=bounded_read(gdb.selected_inferior().read_memory,maps,caller-5,21).hex(),
+                scope='current stack cell and code bytes; no authenticated unwind or executed caller')
+        except Exception as ex:row['stack_candidate_error']=str(ex)
         emit('RAW_PC',row)
     emit('RAW_SAMPLE_COMPLETE',dict(monotonic=time.monotonic()))
     # Synthetic timeout qualification only: entered after attached-ready and raw flush.
@@ -320,6 +399,18 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                 modules[path]['authenticated_monotonic']=time.monotonic()
                 remaining()
             receipt['post_detach_pc_modules']=modules
+            candidates=[]
+            for line in receipt['stdout'].splitlines():
+                if not line.startswith('RAW_PC '):continue
+                raw=json.loads(line.split(' ',1)[1]);mapping=raw.get('rip_mapping')
+                if not mapping:continue
+                path=mapping.split(maxsplit=5)[-1];module=modules.get(path)
+                if module and module['sha256']=='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f':
+                    try:
+                        data=(Path('/proc')/str(expected['pid'])/'root'/path.lstrip('/')).read_bytes()
+                        candidates.append(validate_dyld_candidate(raw,module,data))
+                    except Exception as ex:candidates.append(dict(error=str(ex)))
+            receipt['caller_candidates']=candidates
         receipt['success']=True;persist();return receipt
     except Exception as ex:
         receipt['error']=str(ex);phase('failure')

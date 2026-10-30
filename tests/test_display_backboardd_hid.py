@@ -411,6 +411,7 @@ class PostMarker(unittest.TestCase):
                     result=h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
                         deadline=time.monotonic()+2.817838347,clock=h.clock_identity(),evidence=p/'success')
                     frames=[json.loads(l.split(' ',1)[1]) for l in result['stdout'].splitlines() if l.startswith('RAW_PC ')]
+                    assert_known_read(frames,log.read_text())
                     self.assertGreaterEqual(len(frames),2);self.assertGreaterEqual(len(result['untraced_tasks']),2)
                     self.assertTrue(all(r['tracer']=='0' for r in result['untraced_tasks']))
                     self.assertTrue(all(r['registers']['rip'] and r['registers']['rsp'] for r in frames))
@@ -511,7 +512,61 @@ class DeadlineDispatch(unittest.TestCase):
             self.assertIn('sentinel',(root/'timeout.stdout').read_text())
             with self.assertRaises(TimeoutError):m.deadline_record('expired',[sys.executable,'-c',"raise Exception('must not launch')"],time.monotonic()-.1)
 
-CONTAINER_FIXTURE = '\n#include <pthread.h>\n#include <signal.h>\n#include <stdio.h>\n#include <unistd.h>\n#include <sys/prctl.h>\n#include <sys/resource.h>\nvolatile sig_atomic_t rt,tr,done;\nvoid handler(int s){if(s==SIGTRAP)tr++;else rt++;}\nvoid *worker(void *x){while(!done)usleep(1000);return 0;}\nint main(int c,char **v){if(c>2 && !freopen(v[2],"a",stderr))return 2;struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);\nprctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);\npthread_t t;pthread_create(&t,0,worker,0);raise(SIGRTMIN+1);raise(SIGTRAP);\ndprintf(2,"backboardd[%d] StartWindowServer: main display info: synthetic\\n",getpid());\nwhile(access(v[1],F_OK))usleep(1000);\nraise(SIGRTMIN+1);raise(SIGTRAP);done=1;pthread_join(t,0);\nprintf("HANDLERS %d %d\\n",rt,tr);fflush(stdout);*(volatile int*)0=1;\n}\n'
+def assert_known_read(frames,log):
+    expected=next(l.split()[1:] for l in log.splitlines() if l.startswith('EXPECTED_RECVMSG '))
+    fd,buffer,pc=map(int,expected)
+    row=next(r for r in frames if r['registers']['orig_rax']==47 and r['registers']['rdi']==fd)
+    regs=row['registers']
+    assert regs['rsi']==buffer and regs['rdx']==0 and regs['rip']==pc,(regs,expected)
+    assert all(k in regs for k in __import__('observe_display_backboardd_hid').SNAPSHOT_REGISTERS)
+    assert row['recvmsg']['decoded'] and 'metadata_error' not in row['recvmsg']
+    assert row['recvmsg']['iovlen']==1 and row['recvmsg']['control_capacity']==128
+    assert row['recvmsg']['fd_identity'].startswith('socket:[')
+
+class SyscallState(unittest.TestCase):
+    def test_unavailable_register_and_invalid_extents(self):
+        import observe_display_backboardd_hid as h
+        def evaluate(name):
+            if name=='$orig_rax':raise ValueError('unavailable test register')
+            return 1
+        regs,errors=h.sample_registers(evaluate)
+        self.assertIsNone(regs['orig_rax']);self.assertIn('unavailable',errors['orig_rax'])
+        def forbidden(a,n):raise AssertionError('invalid pointer read')
+        self.assertFalse(h.recvmsg_metadata(regs,forbidden,'',0)['decoded'])
+        for pointer in (0,-1,2**64-8):
+            with self.assertRaises(ValueError):h.bounded_read(forbidden,'',pointer,56)
+        bad=h.recvmsg_metadata(dict(orig_rax=47,rdi=-1,rsi=0,rdx=0),forbidden,'',0)
+        self.assertIn('metadata_error',bad);self.assertEqual(bad['fd'],-1)
+
+    def test_dyld_candidate_segment_translation_and_stale_stack_image(self):
+        import observe_display_backboardd_hid as h
+        import struct,copy,hashlib
+        data=Path('/mnt/DATA/xsim-linux-cache/display-host-bridge-installable-v3/provider/dyld').read_bytes()
+        slide=0x700000000000;caller=slide+0x10508c
+        raw=dict(registers=dict(rip=slide+0xea74b,rsp=0x1000,rbp=0x1048),
+                 rip_bytes=data[0xea74b:0xea74b+32].hex(),rsp_bytes=struct.pack('<QQ',caller,47).hex(),
+                 rbp_bytes='00'*32,stack_candidate=dict(address=caller,call_bytes=data[0x105087:0x105087+21].hex()))
+        module=dict(sha256=hashlib.sha256(data).hexdigest(),file_offset=0xea74b)
+        proof=h.validate_dyld_candidate(raw,module,data)
+        self.assertEqual(proof['slide'],slide);self.assertEqual(proof['return_vm'],0x10508c)
+        stale=copy.deepcopy(raw);stale['rsp_bytes']=struct.pack('<QQ',caller+1,47).hex()
+        with self.assertRaisesRegex(ValueError,'stale stack'):h.validate_dyld_candidate(stale,module,data)
+        stale=copy.deepcopy(raw);stale['stack_candidate']['call_bytes']='00'*21
+        with self.assertRaisesRegex(ValueError,'code mismatch'):h.validate_dyld_candidate(stale,module,data)
+        with self.assertRaisesRegex(ValueError,'pin mismatch'):h.validate_dyld_candidate(raw,dict(module,sha256='0'*64),data)
+
+    def test_recvmsg_header_capacity_and_count_bounds(self):
+        import observe_display_backboardd_hid as h
+        import struct,os
+        maps='1000-2000 rw-p 0 00:00 0 test'
+        header=struct.pack('<QI4xQQQQi4x',0,0,0x1100,17,0,4096,0)
+        calls=[]
+        def read(a,n):calls.append((a,n));return header
+        row=h.recvmsg_metadata(dict(orig_rax=47,rdi=-1,rsi=0x1000,rdx=-1),read,maps,os.getpid())
+        self.assertEqual(calls,[(0x1000,56)]);self.assertIn('exceeds 16',row['metadata_error'])
+        self.assertEqual(row['flags'],-1);self.assertIn('not received',row['scope'])
+
+CONTAINER_FIXTURE = '\n#include <pthread.h>\n#include <signal.h>\n#include <stdio.h>\n#include <unistd.h>\n#include <sys/socket.h>\n#include <sys/prctl.h>\n#include <sys/resource.h>\nvolatile sig_atomic_t rt,tr,done;\nint pipes[2];char sample_byte;char control[128];struct iovec iov={&sample_byte,1};struct msghdr message={.msg_iov=&iov,.msg_iovlen=1,.msg_control=control,.msg_controllen=128};\nextern char fixture_after_syscall;\nvoid handler(int s){if(s==SIGTRAP)tr++;else rt++;}\nvoid *worker(void *x){while(!done){long result;asm volatile("syscall\\n.globl fixture_after_syscall\\nfixture_after_syscall:" : "=a"(result) : "a"(47L),"D"((long)pipes[0]),"S"(&message),"d"(0L) : "rcx","r11","memory");}return 0;}\nint main(int c,char **v){if(c>2 && !freopen(v[2],"a",stderr))return 2;struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);\nprctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);\nsocketpair(AF_UNIX,SOCK_DGRAM,0,pipes);pthread_t t;pthread_create(&t,0,worker,0);raise(SIGRTMIN+1);raise(SIGTRAP);\ndprintf(2,"EXPECTED_RECVMSG %d %lu %lu\\n",pipes[0],(unsigned long)&message,(unsigned long)&fixture_after_syscall);\ndprintf(2,"backboardd[%d] StartWindowServer: main display info: synthetic\\n",getpid());\nwhile(access(v[1],F_OK))usleep(1000);\nraise(SIGRTMIN+1);raise(SIGTRAP);done=1;write(pipes[1],"x",1);pthread_join(t,0);\nprintf("HANDLERS %d %d\\n",rt,tr);fflush(stdout);*(volatile int*)0=1;\n}\n'
 
 def qualify_container_path(evidence,startup=False):
     """Explicit live qualification, invoked separately from the ordinary hook."""
@@ -602,6 +657,7 @@ def qualify_container_path(evidence,startup=False):
                     assert failure is None,failure
                     captured=json.loads((case/'post-marker-durable/result.json').read_text())
                     assert captured['success'] and 'RAW_PC ' in captured['stdout']
+                    assert_known_read([json.loads(l.split(' ',1)[1]) for l in captured['stdout'].splitlines() if l.startswith('RAW_PC ')],log.read_text())
                     if startup:assert captured['post_detach_pc_modules']
                 results.append(dict(case=label,started=started,deadline=deadline,finished=time.monotonic(),error=failure))
                 # Supervisor continues after local client loss; keep the SAME deadline.
