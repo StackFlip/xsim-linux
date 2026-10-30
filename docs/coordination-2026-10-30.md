@@ -1,6 +1,15 @@
 # Coordination, 2026-10-30
 
 
+## Kernel selected send completion and qualified continuation handoff
+
+After metrics17a98bb on2026-10-30, root accepts [R30 review](../.cache/evidence/filesystem-identity-selected-send-route-20261030-r30/coordinator-review.json) for the exact three owned paths. Attempt2 authenticates original launchctl guest46/Linux173/birth6933658, raw RPC56 sendmsg46 at0x6a85c with named110-byte peer and paired0x6a861 signed56; same-fd recvmsg47 remains pending19.435413s versus full observer36.424139s. No server delivery/transaction, received payload/control credentials, transport/API return or805 is proved. Two originals close2/3; fresh47/all14 precedes each, controller0/helper1/candidate124 are distinct, and independent stopped restorations pass. The review rehashes510 manifest entries; overwritten earliest strict diagnostics, reconstructed initial-test provenance and historical red-suite/terminal/tail/time limits remain.
+
+Root grants a distinct [R31 receive-to-client-continuation mode](../.cache/evidence/coordinator-kernel-receive-continuation-20261030-r31/brief.md) in the same three paths. Existing wire mode disables the old API returns and drops context on first non-S2C nonnegative receive, so it cannot establish continuation even if that receive completes. Qualify real wire-to-saved-transport/API stage switching and error/invalid-reply branches before one new bounded original; unchanged pending replay is not a new dependency. Root does not grant server hooks here; any server inference still needs separately authenticated ingress/channel/lifetime/response binding. No Blocker/count/GUI clear follows.
+
+Auxiliary R27 reports a frozen AUX48 provider764cbe71 and complete offline comparison; its independent Codex review is dispatched before any receiving grant. HID R26 is dispatched for the explicitly authorized authenticated startup-census PC snapshot before the absent marker. Opus remains permitted only for normal-speed blocker updates, and committed metrics17a98bb still ends at5e007ba with75/63/12 across19rows/GUI0/4, excluding these later results.
+
+
 ## HID material-control checkpoint and earlier startup snapshot
 
 On2026-10-30 after auxiliaryebedb923, root accepts [R25 review](../.cache/evidence/display-backboardd-hid-material-controls-20261030-r25/coordinator-review.json) as a bounded original absence: owned backboardd36225/birth6883850 is present, no fresh main-display marker occurs, and no original attachment/current-PC snapshot follows. Attempt1/3 closes; cleanup+240.003855s is a retained failure, not grace, and controller1/300.255529s is inside410. Qualification3's68/18 ran before this original; final corrected qualification4's68/18 and complete0.809379/2.157343/2.773599s controls are later source scopes. All selected original/final-control receipts and both18-input exports rehash in root review; root does not claim a full5826-entry manifest rehash. Independent idle/provider/configuration restoration passes; six forced kills/zombies are not natural shutdown or original live-detach proof.

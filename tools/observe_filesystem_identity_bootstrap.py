@@ -239,13 +239,12 @@ def run():
                     if kind.endswith('_entry'):
                         if len(wire_serial)>=2000:raise ValueError('wire event ceiling')
                         if slot in wire_pending:raise ValueError('wire pending collision')
-                        if not c.get('selected_caller'):
-                            call=memory(reg('rip'),5)
-                            if call[0]!=0xe8:raise ValueError('wire primitive is not a direct call')
-                            target=reg('rip')+5+struct.unpack('<i',call[1:])[0]
-                            primitive=auth(target)
-                            if memory(target,10)!=bytes.fromhex('8b4424084989ca0f05c3'):
-                                raise ValueError('wire primitive bytes mismatch')
+                        call=memory(reg('rip'),5)
+                        if call[0]!=0xe8:raise ValueError('wire primitive is not a direct call')
+                        target=reg('rip')+5+struct.unpack('<i',call[1:])[0]
+                        primitive=auth(target)
+                        if memory(target,10)!=bytes.fromhex('8b4424084989ca0f05c3'):
+                            raise ValueError('wire primitive bytes mismatch')
                         number=word(rsp)&0xffffffff
                         if number!={'send':46,'receive':47}[direction]:raise ValueError('wire syscall number mismatch')
                         frame=wire_message(memory,reg('rsi'),None if direction=='send' else 0)
@@ -690,6 +689,24 @@ def selected_child_request(rows, helper_rows):
     return None
 
 
+SELECTED_WIRE_VMS = [('wire_send_entry',0x6a85c),('wire_send_return',0x6a861),
+                     ('wire_receive_entry',0x6a8d7),('wire_receive_return',0x6a8dc)]
+SELECTED_CLIENT_SHA = 'c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61'
+
+
+def selected_wire_route(read, relocate):
+    """Authenticate the selected direct route, including the duplicate wrapper."""
+    for vm, expected in [(0x791c6,'e86516ffff'),(0x6a855,'c704242e000000'),
+                         (0x6a85c,'e8e136feff'),(0x4df42,'8b4424084989ca0f05c3')]:
+        if read(vm,len(bytes.fromhex(expected))) != bytes.fromhex(expected):
+            raise ValueError('selected wire route bytes mismatch at '+hex(vm))
+    for vm,target in [(0x791c6,0x6a830),(0x6a85c,0x4df42),(0x6a8d7,0x4df42)]:
+        call=read(vm,5)
+        if call[0]!=0xe8 or vm+5+struct.unpack('<i',call[1:])[0]!=target:
+            raise ValueError('selected wire rel32 route mismatch')
+    return [dict(name=name,address=relocate(vm)) for name,vm in SELECTED_WIRE_VMS]
+
+
 def configure_selected_child(pid, directory, identity=None):
     from xsim.macho import MachO
     maps=Path('/proc',str(pid),'maps').read_text();images={};sites=[];raw_images={};wire_sites=[]
@@ -712,13 +729,20 @@ def configure_selected_child(pid, directory, identity=None):
                 address=int(row[0].split('-')[0],16)+off-int(row[2],16)
                 if int(row[0].split('-')[0],16)<=address<int(row[0].split('-')[1],16):
                     sites.append(dict(name=name,address=address,symbol=symbol))
-        if names and pin=='c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61':
-            for name,vm in [('wire_send_entry',0x4c9dc),('wire_send_return',0x4c9e1),('wire_receive_entry',0x6a8d7),('wire_receive_return',0x6a8dc)]:
+        if names:
+            if pin!=SELECTED_CLIENT_SHA or hashlib.sha256(raw).hexdigest()!=SELECTED_CLIENT_SHA:
+                raise ValueError('selected wire image pin mismatch')
+            def read(vm,size):
                 off=raw.find(m.data[:32])+m.file_offset(vm)
-                address=int(row[0].split('-')[0],16)+off-int(row[2],16)
-                if int(row[0].split('-')[0],16)<=address<int(row[0].split('-')[1],16):
-                    wire_sites.append(dict(name=name,address=address))
+                return raw[off:off+size]
+            def relocate(vm):
+                off=raw.find(m.data[:32])+m.file_offset(vm)
+                return int(row[0].split('-')[0],16)+off-int(row[2],16)
+            for site in selected_wire_route(read,relocate):
+                if int(row[0].split('-')[0],16)<=site['address']<int(row[0].split('-')[1],16):
+                    wire_sites.append(site)
     if len(sites)!=3:raise ValueError('selected child Mach image set incomplete')
+    if len(wire_sites)!=4:raise ValueError('selected child wire mapping incomplete')
     stat=Path('/proc',str(pid),'stat').read_text()
     return dict(pid=pid,starttime=stat[stat.rindex(')')+2:].split()[19],directory=str(directory),images=images,sites=sites,selected_header_only=True,selected_wire=len(wire_sites)==4,wire_sites=wire_sites)
 

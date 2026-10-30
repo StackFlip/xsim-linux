@@ -35,8 +35,33 @@ class BootstrapObserverTests(unittest.TestCase):
         macho.file_offset.side_effect=lambda vm:vm
         stat=Path('/proc/self/stat').read_text()
         with patch('pathlib.Path.read_text',lambda p:maps if p.name=='maps' else stat),patch('pathlib.Path.read_bytes',return_value=b'abcd'+b'0'*100),patch('xsim.macho.MachO',return_value=macho):
+            with self.assertRaisesRegex(ValueError,'image pin mismatch'):
+                configure_selected_child(os.getpid(),'/unused')
+
+
+    def test_pinned_production_selected_route_and_refusals(self):
+        from unittest.mock import patch
+        from tools.observe_filesystem_identity_bootstrap import configure_selected_child, selected_wire_route
+        from xsim.macho import MachO
+        image=ROOT/'.cache/large/filesystem-identity-recipient-route-20261029-r2/narrow-candidate/libsystem_kernel.dylib'
+        raw=image.read_bytes();m=MachO(raw);base=raw.find(m.data[:32])
+        text=Path.read_text;binary=Path.read_bytes
+        maps='100000-200000 r-xp 00000000 00:01 1 /libsystem_kernel.dylib'
+        def get_text(p,*a,**kw):return maps if p.name=='maps' else text(p,*a,**kw)
+        def get_bytes(p,*a,**kw):return raw if str(p).startswith('/proc/') else binary(p,*a,**kw)
+        with patch('pathlib.Path.read_text',get_text),patch('pathlib.Path.read_bytes',get_bytes):
             config=configure_selected_child(os.getpid(),'/unused')
-        self.assertEqual([s['address'] for s in config['sites']],[0x1010,0x1020,0x1030])
+        expected=[0x6a85c,0x6a861,0x6a8d7,0x6a8dc]
+        self.assertTrue(config['selected_wire'])
+        self.assertEqual([v['address'] for v in config['wire_sites']],[0x100000+base+m.file_offset(v) for v in expected])
+        def read(vm,n):return raw[base+m.file_offset(vm):base+m.file_offset(vm)+n]
+        for vm in [0x791c6,0x6a855,0x6a85c,0x4df42,0x6a8d7]:
+            with self.subTest(vm=vm),self.assertRaisesRegex(ValueError,'route'):
+                selected_wire_route(lambda v,n: b'X'*n if v==vm else read(v,n),lambda v:v)
+        maps='100000-150000 r-xp 00000000 00:01 1 /libsystem_kernel.dylib'
+        with patch('pathlib.Path.read_text',get_text),patch('pathlib.Path.read_bytes',get_bytes):
+            with self.assertRaisesRegex(ValueError,'incomplete'):
+                configure_selected_child(os.getpid(),'/unused')
 
     def test_selected_child_requires_successful_same_pid_before_705(self):
         import struct
@@ -327,14 +352,17 @@ if(mode==9)raise(SIGALRM);else *(volatile int*)0=1;}
 ''')
 
         if wire:
-            source=src.read_text().replace('#include <signal.h>', '#define _GNU_SOURCE\n#include <signal.h>\n#include <sys/socket.h>\n#include <sys/syscall.h>\n#include <pthread.h>\n#include <string.h>\n#include <errno.h>')
+            source=src.read_text().replace('#include <signal.h>', '#define _GNU_SOURCE\n#include <signal.h>\n#include <sys/socket.h>\n#include <sys/syscall.h>\n#include <sys/un.h>\n#include <pthread.h>\n#include <string.h>\n#include <errno.h>')
             start=source.index('__attribute__((noinline)) long transport(')
             end=source.index('__attribute__((noinline)) long mach_overwrite',start)
             source=source[:start]+r"""
 long ws(long,void*,long);long wr(long,void*,long);
-__asm__(".text\nrawcall: mov 8(%rsp),%rax\nsyscall\nret\n"
-".global ws\nws: push %rbp\nmov %rsp,%rbp\nsub $16,%rsp\nmovq $46,(%rsp)\n.global wire_send_entry\nwire_send_entry: call rawcall\n.global wire_send_return\nwire_send_return: leave\nret\n"
-".global wr\nwr: push %rbp\nmov %rsp,%rbp\nsub $16,%rsp\nmovq $47,(%rsp)\n.global wire_receive_entry\nwire_receive_entry: call rawcall\n.global wire_receive_return\nwire_receive_return: leave\nret\n");
+__asm__(".section .route,\"ax\"\n.org 0x4c9b0\n.global oldws\noldws: push %rbp\nmov %rsp,%rbp\nsub $16,%rsp\nmovl $46,(%rsp)\ncall rawcall\nleave\nret\n"
+".org 0x4df42\nrawcall: .byte 0x8b,0x44,0x24,0x08,0x49,0x89,0xca,0x0f,0x05,0xc3\n"
+".org 0x6a830\n.global ws\nws: push %rbp\nmov %rsp,%rbp\nsub $16,%rsp\n.org 0x6a855,0x90\nmovl $46,(%rsp)\n.global wire_send_entry\nwire_send_entry: call rawcall\n.global wire_send_return\nwire_send_return: leave\nret\n"
+".org 0x6a880\n.global wr\nwr: push %rbp\nmov %rsp,%rbp\nsub $16,%rsp\nmovl $47,(%rsp)\n.org 0x6a8d7,0x90\n.global wire_receive_entry\nwire_receive_entry: call rawcall\n.global wire_receive_return\nwire_receive_return: leave\nret\n"
+".org 0x791c6\n.global rpcsend\nrpcsend: call ws\nret\n.text\n");
+long rpcsend(long,void*,long);long oldws(long,void*,long);
 int sockets[2],pending_mode;pthread_t target;
 void *feed(void *unused){usleep(500000);pthread_kill(target,SIGUSR1);usleep(100000);
 uint32_t internal[2]={0x052cca11,2};struct iovec other={internal,8};struct msghdr om={.msg_iov=&other,.msg_iovlen=1};ws(sockets[1],&om,0);send(sockets[1],internal,8,0);send(sockets[1],internal,8,0);
@@ -344,8 +372,10 @@ if(((uint32_t*)p)[5]==200)return 0;
 pending_mode=timeout==17;socketpair(AF_UNIX,SOCK_DGRAM,0,sockets);int yes=1;setsockopt(sockets[0],SOL_SOCKET,SO_PASSCRED,&yes,sizeof(yes));
 struct sigaction sa={0};sa.sa_handler=h;sigaction(SIGUSR1,&sa,0);
 uint32_t envelope[14]={38,0,0,2};memcpy(envelope+4,&p,8);
-struct iovec si={envelope,56};struct msghdr sm={.msg_iov=&si,.msg_iovlen=1};
-ws(sockets[0],&sm,0);ws(sockets[0],&sm,0);
+struct sockaddr_un peer={.sun_family=AF_UNIX};snprintf(peer.sun_path+1,sizeof(peer.sun_path)-1,"xsim-fixture-%d",getpid());
+if(bind(sockets[1],(struct sockaddr*)&peer,sizeof(peer)))abort();
+struct iovec si={envelope,56};struct msghdr sm={.msg_name=&peer,.msg_namelen=sizeof(peer),.msg_iov=&si,.msg_iovlen=1};
+oldws(sockets[0],&sm,0);rpcsend(sockets[0],&sm,0);rpcsend(sockets[0],&sm,0);
 char receive[64],control[128];struct iovec ri={receive,64};struct msghdr rm={.msg_iov=&ri,.msg_iovlen=1,.msg_control=control,.msg_controllen=128};
 wr(-1,&rm,0);target=pthread_self();pthread_t t;pthread_create(&t,0,feed,0);
 for(int i=0;i<5;i++){rm.msg_controllen=128;wr(sockets[0],&rm,0);}pthread_join(t,0);
@@ -355,7 +385,7 @@ return 0;}
             source=source.replace('for(int i=0;i<2;i++)','for(int i=0;i<1;i++)')
             source=source.replace('p[3],0));}', 'p[3],mode==10?17:0));}')
             src.write_text(source)
-        subprocess.run(['gcc','-pthread','-O0','-g','-no-pie','-fno-omit-frame-pointer',str(src),'-o',str(binary)],check=True,capture_output=True)
+        subprocess.run(['gcc','-pthread','-O0','-g','-no-pie','-fno-omit-frame-pointer',str(src),'-o',str(binary),*(['-Wl,--section-start=.route=0x500000'] if wire else [])],check=True,capture_output=True)
         symbols={r.split()[2]:int(r.split()[0],16) for r in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(r.split())==3}
         mode={'success':0,'id':1,'options':2,'send':3,'remote':4,'local':5,'disposition':6,'complex':7,'caller':8,'alarm':9,'detach':10,'pending':10,'birth':0,'hash':0}[case]
         ready=out/'ready';go=out/'go'
@@ -373,7 +403,12 @@ return 0;}
             raw=Path('/proc',str(p.pid),'stat').read_text()
             config=dict(pid=p.pid,starttime=raw[raw.rindex(')')+2:].split()[19],directory=str(out),seconds=.3 if case=='detach' else 5,fixture_go=None if case=='detach' else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},selected_header_only=True,selected_caller=caller,sites=[dict(name=n,address=symbols[n]) for n in ['mach_api','mach_overwrite','transport']])
             if wire:
-                config.update(selected_wire=True,wire_sites=[dict(name=n,address=symbols[n]) for n in ['wire_send_entry','wire_send_return','wire_receive_entry','wire_receive_return']])
+                from tools.observe_filesystem_identity_bootstrap import selected_wire_route
+                # Same fixed VM layout and route validator as production Mach-O configuration.
+                route_offset=next(int(r.split()[5],16) for r in subprocess.check_output(['objdump','-h',str(binary)],text=True).splitlines() if len(r.split())>6 and r.split()[1]=='.route')
+                config.update(selected_wire=True,wire_sites=selected_wire_route(lambda vm,n:data[route_offset+vm:route_offset+vm+n],lambda vm:0x500000+vm))
+                self.assertEqual(config['wire_sites'][0]['address'],symbols['wire_send_entry'])
+                self.assertNotEqual(config['wire_sites'][0]['address'],symbols['oldws'])
                 if case=='pending':config['seconds']=2
                 if case=='birth':config['starttime']='0'
                 if case=='hash':config['images'][str(binary)]['sha256']='0'*64
@@ -402,6 +437,8 @@ return 0;}
                 self.assertEqual(sum(r['s2c_magic'] for r in returns),3)
                 sends=[r['entry'] for r in returns if r['entry']['direction']=='send']
                 self.assertEqual(sends[0]['message'],sends[1]['message'])
+                self.assertEqual(sends[0]['message']['namelen'],110)
+                self.assertIn(b'xsim-fixture-',bytes.fromhex(sends[0]['message']['peer_hex']))
                 self.assertEqual(len(bytes.fromhex(sends[0]['mach_point'])),24)
                 self.assertTrue(returns[-1]['message']['control_hex'])
                 self.assertFalse([r for r in rows if r['kind']=='mach_api_return'])

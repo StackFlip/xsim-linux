@@ -1,7 +1,43 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/report.md
-Next: Qualify the selected sendmsg wrapper's authenticated call and return sites, then capture its actual send and receive results within the existing owned bounds.
+Evidence: .cache/evidence/filesystem-identity-selected-send-route-20261030-r30/report.md
+Next: Qualify a handoff from the selected receive into its saved transport and original API returns, then measure that continuation within the existing owned bounds.
+
+
+## Corrected selected sendmsg return and pending receive, 2026-10-30 r30
+
+Evidence: `.cache/evidence/filesystem-identity-selected-send-route-20261030-r30/report.md`.
+Production route now authenticates c063's direct0x791c6-to0x6a830 duplicate wrapper,
+sendmsg46 call/return0x6a85c/0x6a861 and exact stack-number/RCX-to-R10 thunk;
+receive0x6a8d7/0x6a8dc and four hardware sites stay. Wrong hash/bytes/rel32 or
+incomplete mappings refuse without downgrade. Pinned Mach-O configuration and
+real fixed-offset selected/unselected Unix-socket fixture qualify47/all14/zero-unused
+before each original. Exact thunk checks also run for selected_caller fixtures.
+Repeated sends, named peer, EINTR-4/EBADF-9, internal/interleaved frames, bounds,
+truncation, pending, refusals, RT/trap/fault/alarm and Demand/F1/F2 controls pass.
+
+R30 closes2/3, stop adequate. Attempt1 child authentication exhausts the existing
+selection bound; no child capture. Attempt2 selects original launchctl guest46/
+Linux173/birth6933658 and notify ID1023 API37/transport38. Actual sendmsg46 on
+fd1023/socket13073884 has one56-byte iovec, peer110/control0 and paired signed
+return56. Following recvmsg47 has capacity48/control24 and remains pending at
+detach for19.435413seconds; full observer36.424139seconds is separate. Control
+entry sample is not received credentials. No received data, receive return,
+API/transport return, exact server transaction/right lifetime or805 is proved.
+Apple launchctl def78b103 is distinct from Linux mldr c14abf16. Raw envelope and
+exact commands/streams/hashes are retained; no server/backend repair follows.
+
+Controllers exit0/330.336305s and0/318.644881s; helper exits1 remain separate.
+Each controller floor plus five inner floors passes. Both provider/marker/
+dependency/account/alias reversals and independent stopped bytes/mode/uid/gid
+readbacks pass; owner stopped. Same fir5p/8f06def6/server71be144d. Preparation
+failures and earliest console-only/overwritten diagnostics, reconstructed initial
+source limits, historical red suites/provenance/timestamps/tail/alarm limits are
+recorded in the report. No broad suite/hook repeat, staging, commit, delegation,
+new prefix, Blocker clearance, shared-doc, metric or acceptance change. All old
+rounds remain closed. Next measures the actual receive result and continuation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Coordinator R29 image, timing and selected-route corrections, 2026-10-30
