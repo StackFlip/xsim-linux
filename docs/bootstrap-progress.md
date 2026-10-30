@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original lsd's server item-information registration returns -10817 with a null fourth argument; bundle registration wraps that status in the NSError consumed by its outer return.
-Evidence: `.cache/evidence/bootstrap-registration-error-producer-20261030-r8/report.md`.
-Next: Preserve the unchanged registration-data brief and resume it only through an eligible provider after the recorded filter stop; the kernel packing repair is a separate handoff.
+Blocker: Original lsd's registration-data creator returns NULL because its bundle helper's sandbox read check (`-[FSNode canReadFromSandboxWithAuditToken:]`, NULL token) returns false; `_LSServerItemInfoRegistration` then rejects the NULL data argument with -10817.
+Evidence: `.cache/evidence/bootstrap-registration-data-failure-20261030-r9/attempt2-report.md`.
+Next: Sample which gate inside `+[FSNode canAccessURL:withAuditToken:operation:]` (self audit token, canonical-path resource value, real path, or the sandbox check result) returns false for that node; hand kernel a request only if that gate is a backend operation.
+
+## R9 registration-data failure measured, 2026-10-30
+
+Claude Opus 5.5 ran the one additional original under the user's exception.
+Evidence is `.cache/evidence/bootstrap-registration-data-failure-20261030-r9/attempt2-report.md`
+and `attempt2-creator-helper-validation-join.json`. On unchanged
+373d7d57/87bb4885/reused bcr5p, original lsd33774/birth10965762 enters
+`__LSCreateRegistrationData` (action 203). Node creation succeeds and
+`isDirectory` returns 1. `-[FSNode copyCFBundleWithError:]` (error pointer NULL)
+then calls `canReadFromSandboxWithAuditToken:` with a NULL token at 0x12303. That
+check returns AL0, takes the 0x12392 false branch with no error store and returns
+NULL; `_CFBundleCreateUnique` is never reached. The creator returns NULL, the
+operation receives it as its fourth argument, and the saved-argument test at
+0x161d0a takes the reject branch 0x161c45 with -10817; the store lookup was
+non-null. The earlier slot object comes from one actual store at 0xf985 in
+`getResourceValue:forKey:options:error:` (caller `canonical:pathWithError:`),
+with measured fields 256/`NSCocoaErrorDomain`. Its key and inner producer are
+unsampled and no link to the false check is claimed. Which gate inside the
+sandbox check returns false is unsampled, so no kernel request is handed off.
+Qualification passed 100 tests before attachment. The dispatch exits 1 only on
+the immediate transient launchctl membership refusal; the original, the debugger
+(actual detach, TracerPid0) and the later settled check all exit 0. Independent
+closing restores accepted 33992, providers10, assets72/inventory22, 43 mounts,
+protected FUSE and bridge23307. lsd33774 is later ENOENT; candidate33650 is Z,
+with no reaping claim. GUI0/4.
 
 ## R9 filtered capture preserved and accepted state restored, 2026-10-30
 

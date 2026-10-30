@@ -397,3 +397,24 @@ repair through an original run and frozen handoff; HID R45 continues balanced
 input dispatch completion, including its owner-side R44 fixture correction.
 The failed R44 hook/tree and exact source versions are preserved. No review or
 metrics refresh is started; current counts remain75/64/11 and GUI0/4.
+
+
+## Two explicit normal-speed Claude technical exceptions, 2026-10-30
+
+The user explicitly permits normal-speed Claude for the unchanged bootstrap R9
+and display R23 briefs only, with one additional original run per brief.
+[The exact authorization](../.cache/evidence/coordinator-filtered-provider-exception-20261030/authorization.json)
+binds both original brief hashes and retains prior attempts; the display grant
+allows one new original beyond its three closed attempts, not a reset.
+Both tasks are dispatched on claude-opus-5-5/high/fastMode:false, after completed
+source preservation and accepted restoration. General Claude technical work
+remains restricted and the GLM long-work hold is unchanged. Kernel R49 and HID
+R46 continue separately on Codex; no review or metrics refresh is added.
+
+Bootstrap R9's scoped Claude exception is now complete: one additional
+original33774/birth10965762 traces the actual failed read helper through null
+registration data and its null-argument rejection, with100 pre-attach controls
+and independent accepted restoration. The actual internal access-check guard
+remains unmeasured; no backend cause is assigned. The next separately measured
+condition question is dispatched to default Codex; this adds no Claude exception
+and grants no further original under the completed R9 brief.

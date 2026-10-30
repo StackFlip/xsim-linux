@@ -92,6 +92,11 @@ def render(config,source_root=None):
         try: return checked_image_site(pid,maps,declared['image'],pc,declared['sha256'],memory)
         except (ValueError,OSError): pass
     raise ValueError('registration error writer lacks authenticated image')
+def follow(address,offsets,n):
+    try:
+        for offset in offsets: address=word(address+offset)
+        return opaque(address,n)
+    except gdb.error as error: return dict(address=address,unavailable=str(error))
 """
         script=script.replace('def add(name, address=None):',helper+'def add(name, address=None):')
         script=script.replace('bound=bound,','bound=bound, watched_writer=watched_writer,') if 'bound=bound,' in script else script
@@ -105,12 +110,15 @@ def render(config,source_root=None):
             if self.role=='d_data_return' and frame!=saved['d_data_call']['registers']['rbp']: return False
             if self.role in ('d_operation','d_operation_return') and frame!=saved['d_data_call']['registers']['rbp']: return False
             if self.role in ('d_validation','d_reject','d_nonnull','d_type_call','d_type_test','d_accept','d_early_reject') and word(frame)!=saved['d_operation']['frame']: return False
+            if self.role=='b_entry' and (word(int(gdb.parse_and_eval('$rsp')))!=saved['d_url_call']['registers']['rip']+6 or int(gdb.parse_and_eval('$rdi'))!=saved['d_url_call']['registers']['rdi']): return False
+            if self.role.startswith('b_') and self.role!='b_entry' and frame!=saved['b_entry']['frame']: return False
 """
         script=script.replace(needle,patch+needle)
         patch="""            if self.role=='d_operation' and r['rcx']!=saved['d_data_return']['data']['address']: raise ValueError('registration data argument transfer refusal')
+            if self.role=='b_create_call' and r['rsi']!=saved['b_url_return']['registers']['rax']: raise ValueError('bundle URL argument transfer refusal')
 """
         script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
-        script=script.replace('attrlist=attrlist,','attrlist=attrlist, watched_writer=watched_writer,',1)
+        script=script.replace('attrlist=attrlist,','attrlist=attrlist, watched_writer=watched_writer, follow=follow,',1)
     return script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bound=bound,')
 
 
@@ -383,7 +391,7 @@ def registration_data(config):
     status='(r15 & 0xffffffff)-0x100000000 if r15 & 0x80000000 else r15 & 0xffffffff'
     call.update(remember=True,static_add=['d_bundle_call']);call['capture']['callee_frame']='rsp-16'
     s['d_bundle_call']=site(0x15939d,dict(error_out='word(rsp+24)',before='opaque(word(rsp+24),8)',frame='rsp-16'),remember=True,next_address='word(rsp+24)',add=['d_error_write'],static_add=['d_data_call'])
-    s['d_error_write']=dict(vm=0,watch=True,once=False,selected_only=True,remember=True,capture=dict(slot="saved['d_bundle_call']['error_out']",object="opaque(word(saved['d_bundle_call']['error_out']),256)",after="opaque(saved['d_bundle_call']['error_out'],8)",writer_bytes='opaque(rip-16,32)',writer_image='watched_writer(rip)',caller='word(rbp+8)',frame_bytes='opaque(rbp,16)'))
+    s['d_error_write']=dict(vm=0,watch=True,once=False,selected_only=True,remember=True,capture=dict(slot="saved['d_bundle_call']['error_out']",object="opaque(word(saved['d_bundle_call']['error_out']),256)",after="opaque(saved['d_bundle_call']['error_out'],8)",writer_bytes='opaque(rip-16,32)',writer_image='watched_writer(rip)',caller='word(rbp+8)',frame_bytes='opaque(rbp,16)',outer_frame_bytes='follow(rbp,[0],16)',domain_object="follow(saved['d_bundle_call']['error_out'],[0,24],32)",domain_chars="follow(saved['d_bundle_call']['error_out'],[0,24,16],64)"))
     s['d_data_call']=site(0x1641aa,dict(args='[rdi,rsi,rdx,rcx,r8]',registration_info='opaque(rsi,512)',url='opaque(rdx,256)',array_out='opaque(r8,8)',error_object="opaque(word(saved['d_bundle_call']['error_out']),256)",return_address='rip+5'),remember=True,static_add=['d_data_entry','d_data_return'])
     s['d_data_entry']=site(0x1631cb,dict(args='[rdi,rsi,rdx,rcx,r8]',caller='word(rsp)',frame='rsp-8'),remember=True,static_add=['d_action'])
     s['d_action']=site(0x16322a,dict(action='rax & 0xffffffff'),next_stage="'d_other_action' if (rax & 0xffffffff) not in (203,204) else 'd_node_call' if saved['d_data_entry']['args'][2] else 'd_input_nil'")
@@ -396,8 +404,18 @@ def registration_data(config):
     s['d_predicate_call']=site(0x163289,objc,remember=True,next_address='rip+6',add=['d_predicate_return'])
     s['d_predicate_return']=dict(vm=0,selected_only=True,capture=dict(result_bool='rax & 255'),next_stage="'d_url_call' if rax & 255 else 'd_node_false'")
     s['d_node_false']=site(0x16362b,dict(receiver='opaque(word(rbp-0x78),256)'))
-    s['d_url_call']=site(0x1632a4,objc,remember=True,next_address='rip+6',add=['d_url_return'])
-    s['d_url_return']=dict(vm=0,selected_only=True,capture=dict(url='opaque(rax,256)'),next_stage="'d_dir_call' if rax else 'd_node_false'")
+    s['d_url_call']=site(0x1632a4,objc,remember=True,next_address='rip+6',add=['d_url_return'],static_add=['b_entry'])
+    # Inside the helper actually selected at d_url_call (-[FSNode copyCFBundleWithError:] in this image).
+    s['b_entry']=site(0x122e9,dict(args='[rdi,rsi,rdx]',selector='string(rsi)',error_out='rdx',caller='word(rsp)',frame='rsp-8'),remember=True,static_add=['b_check_call'])
+    s['b_check_call']=site(0x12303,objc,next_address='rip+6',add=['b_check_return'])
+    s['b_check_return']=dict(vm=0,selected_only=True,capture=dict(result_bool='rax & 255'),next_stage="'b_url_call' if rax & 255 else 'b_check_false'")
+    s['b_check_false']=site(0x12392,dict(error_out='rbx'))
+    s['b_url_call']=site(0x12325,objc,next_address='rip+6',add=['b_url_return'])
+    s['b_url_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(url='opaque(rax,256)',url_string='follow(rax,[24],256)'),static_add=['b_create_call'])
+    s['b_create_call']=site(0x1233c,dict(args='[rdi,rsi]',allocator='rdi',url='opaque(rsi,256)'),next_address='rip+5',add=['b_create_return'])
+    s['b_create_return']=dict(vm=0,selected_only=True,capture=dict(bundle='opaque(rax,256)'),next_stage="'b_create_nil' if not rax else None")
+    s['b_create_nil']=site(0x123c3,dict(error_out='rbx',bundle='r14'))
+    s['d_url_return']=dict(vm=0,selected_only=True,capture=dict(url='opaque(rax,256)'),next_stage="'d_dir_call' if rax else 'd_node_false'",remove=[k for k in s if k.startswith('b_')])
     s['d_dir_call']=site(0x16330d,dict(args='[rdi,rsi,rdx,rcx,r8,r9]',stack_argument='word(rsp)'),remember=True,next_address='rip+5',add=['d_dir_return'])
     s['d_dir_return']=dict(vm=0,selected_only=True,capture=dict(data='opaque(rax,256)'))
     s['d_data_return']=site(0x1641af,dict(data='opaque(rax,256)',error_out="saved['d_bundle_call']['error_out']",error_object="opaque(word(saved['d_bundle_call']['error_out']),256)",last_write="saved['d_error_write'] if 'd_error_write' in saved else None"),remember=True,static_add=['d_operation'])

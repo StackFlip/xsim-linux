@@ -652,6 +652,16 @@ class RegistrationDataTests(unittest.TestCase):
         peak,armed=previous.GetterStageTests().simulate(s,[(k,dynamic.get(k)) for k in seq],['call'])
         self.assertLessEqual(peak,4)
         self.assertNotIn('d_error_write',dict(armed)['d_data_return'])
+        inner=['call','d_bundle_call','d_data_call','d_data_entry','d_action','d_node_call','d_node_return','d_predicate_call','d_predicate_return','d_url_call','b_entry','b_check_call','b_check_return','b_url_call','b_url_return','b_create_call','b_create_return','b_create_nil','d_url_return','d_node_false','d_data_return','d_operation','d_validation','d_reject','d_operation_return']
+        dynamic.update({'d_predicate_return':'d_url_call','b_check_return':'b_url_call','b_create_return':'b_create_nil','d_url_return':'d_node_false'})
+        peak,armed=previous.GetterStageTests().simulate(s,[(k,dynamic.get(k)) for k in inner],['call'])
+        self.assertEqual(peak,4)
+        self.assertEqual(dict(armed)['b_create_nil'],['d_data_return','d_error_write','d_url_return'])
+        self.assertFalse([k for k in dict(armed)['d_url_return'] if k.startswith('b_')])
+        early=inner[:13]+['b_check_false','d_url_return','d_node_false']
+        dynamic['b_check_return']='b_check_false'
+        peak,armed=previous.GetterStageTests().simulate(s,[(k,dynamic.get(k)) for k in early],['call'])
+        self.assertLessEqual(peak,4)
 
     def fixture(self,mode):
         from tools.observe_bootstrap_stat_route import registration_data
@@ -662,12 +672,17 @@ class RegistrationDataTests(unittest.TestCase):
 #include <unistd.h>
 #include <sys/prctl.h>
 static int handled;void handler(int s){handled++;}
-char context[256],info[512],node[512],url[256],dictionary[256],other_data[256],earlier[256],other_error[256],nested_slot[8];
-char init_selector[]="initWithURL:flags:error:",predicate_selector[]="isDirectory",url_selector[]="URL";
-int mode=MODE,depth;
+char context[256],info[512],node[512],url[256],dictionary[256],other_data[256],other_error[256],nested_slot[8],bundle_object[256];
+struct constant_string{void*isa;long info;const char*chars;long length;} domain={0,0,"FixtureDomain",13};
+struct error_object{void*isa;long reserved;long code;void*domain;void*info;char pad[216];} earlier={0,0,256,&domain,0};
+char init_selector[]="initWithURL:flags:error:",predicate_selector[]="isDirectory",url_selector[]="copyCFBundleWithError:",check_selector[]="isBundle",node_url_selector[]="URL";
+int mode=MODE,depth,nested;
 void *node_init(void*a,void*b,void*c,long f,void*e){return mode==4?0:node;}
 int predicate(void*a,void*b){return mode!=0;}
-void *get_url(void*a,void*b,long x){return url;}
+extern void *copy_bundle(void*,void*,void*);
+int bundle_check(void*a,void*b,long x){if(!nested){nested=1;copy_bundle(node,url_selector,0);}return mode!=6;}
+void *node_url(void*a,void*b){return url;}
+void *create_unique(void*allocator,void*u){return mode==1?bundle_object:0;}
 void *directory_data(void*a,void*b,void*c,void*d,void*e,void*f){return dictionary;}
 long type_id(void*a){return 0x42;}
 extern int invoke(void*,void*,void*,void*,void*,void*);
@@ -676,7 +691,9 @@ int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,
         asm=r'''.data
 node_imp: .quad node_init
 predicate_imp: .quad predicate
-url_imp: .quad get_url
+url_imp: .quad copy_bundle
+check_imp: .quad bundle_check
+node_url_imp: .quad node_url
 .text
 .global invoke,invoke_call,invoke_return
 invoke: push %rbp
@@ -796,6 +813,42 @@ add $152,%rsp
 pop %r14
 pop %rbp
 ret
+.global copy_bundle,bundle_entry,check_call,check_false,url_get_call,create_call,create_nil
+copy_bundle:
+bundle_entry: push %rbp
+mov %rsp,%rbp
+push %rbx
+push %r12
+push %r14
+sub $8,%rsp
+mov %rdx,%rbx
+mov %rdi,%r12
+lea check_selector(%rip),%rsi
+xor %edx,%edx
+check_call: call *check_imp(%rip)
+test %al,%al
+je check_false
+mov %r12,%rdi
+lea node_url_selector(%rip),%rsi
+url_get_call: call *node_url_imp(%rip)
+mov %rax,%r12
+xor %edi,%edi
+mov %r12,%rsi
+create_call: call create_unique
+mov %rax,%r14
+test %r14,%r14
+je create_nil
+jmp bundle_done
+check_false: xor %r14d,%r14d
+jmp bundle_done
+create_nil: xor %r14d,%r14d
+bundle_done: mov %r14,%rax
+add $8,%rsp
+pop %r14
+pop %r12
+pop %rbx
+pop %rbp
+ret
 item_operation: push %rbp
 mov %rsp,%rbp
 sub $16,%rsp
@@ -837,7 +890,7 @@ ret
         subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c'),str(d/'fixture.S')],check=True,capture_output=True)
         sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
         cfg=StatRouteTests().config();registration_data(cfg);s=cfg['stages']
-        mapping=dict(call='invoke_call',d_bundle_call='bundle_call',d_data_call='data_call',d_data_entry='data_entry',d_action='action',d_other_action='other_action',d_input_nil='input_nil',d_node_call='node_call',d_node_nil='node_nil',d_predicate_call='predicate_call',d_node_false='node_false',d_url_call='url_call',d_dir_call='dir_call',d_data_return='data_result',d_operation='operation_call',d_operation_return='operation_result',d_validation='validation_test',d_reject='reject',d_nonnull='nonnull',d_type_call='type_call',d_type_test='type_test',d_accept='accept',d_early_reject='early_reject')
+        mapping=dict(call='invoke_call',d_bundle_call='bundle_call',d_data_call='data_call',d_data_entry='data_entry',d_action='action',d_other_action='other_action',d_input_nil='input_nil',d_node_call='node_call',d_node_nil='node_nil',d_predicate_call='predicate_call',d_node_false='node_false',d_url_call='url_call',d_dir_call='dir_call',d_data_return='data_result',d_operation='operation_call',d_operation_return='operation_result',d_validation='validation_test',d_reject='reject',d_nonnull='nonnull',d_type_call='type_call',d_type_test='type_test',d_accept='accept',d_early_reject='early_reject',b_entry='bundle_entry',b_check_call='check_call',b_check_false='check_false',b_url_call='url_get_call',b_create_call='create_call',b_create_nil='create_nil')
         for name,spec in s.items():
             spec.pop('image',None)
             if name in mapping:spec['vm']=sym[mapping[name]]
@@ -866,6 +919,23 @@ ret
                 self.assertEqual(rows['d_error_write']['object']['address'],sym['earlier'])
                 self.assertEqual(rows['d_error_write']['registers']['rip'],sym['earlier_after'])
                 self.assertEqual(rows['d_data_return']['error_object']['address'],sym['earlier'])
+                self.assertEqual(bytes.fromhex(rows['d_error_write']['domain_chars']['bytes'])[:14],b'FixtureDomain\0')
+                self.assertEqual(rows['d_error_write']['domain_object']['address'],sym['domain'])
+                for kind in ('b_entry','b_check_call','b_check_return','b_url_call','b_url_return','b_create_call','b_create_return','b_create_nil','b_check_false'):
+                    self.assertLessEqual(sum(e['kind']==kind for e in r['events']),1,kind)
+                if mode in (1,5):
+                    self.assertEqual(rows['b_entry']['registers']['rip'],sym['bundle_entry']);self.assertEqual(rows['b_entry']['error_out'],0)
+                    self.assertEqual(rows['b_check_call']['selector'],'isBundle');self.assertEqual(rows['b_check_return']['result_bool'],1)
+                    self.assertEqual(rows['b_check_return']['registers']['rbp'],rows['b_entry']['frame'])
+                    self.assertEqual(rows['b_url_return']['url']['address'],sym['url'])
+                    self.assertEqual(rows['b_create_call']['url']['address'],sym['url']);self.assertEqual(rows['b_create_call']['allocator'],0)
+                    self.assertEqual(rows['b_create_return']['bundle']['address'],sym['bundle_object'] if mode==1 else 0)
+                    self.assertEqual(rows['d_url_return']['url']['address'],sym['bundle_object'] if mode==1 else 0)
+                    self.assertEqual('b_create_nil' in rows,mode==5)
+                elif mode==6:
+                    self.assertEqual(rows['b_check_return']['result_bool'],0);self.assertIn('b_check_false',rows);self.assertNotIn('b_create_call',rows)
+                    self.assertEqual(rows['d_url_return']['url']['address'],0)
+                else:self.assertNotIn('b_entry',rows)
                 self.assertEqual(rows['d_operation']['data']['address'],rows['d_data_return']['data']['address'])
                 if mode==1:
                     self.assertEqual(rows['d_data_return']['data']['address'],sym['dictionary']);self.assertIn('d_accept',rows);self.assertEqual(rows['d_operation_return']['status'],0)
@@ -880,3 +950,5 @@ ret
     def test_mismatched_data_argument_refused_and_detached(self):self.fixture(2)
     def test_unrelated_watch_address_refused_and_detached(self):self.fixture(3)
     def test_initial_node_creation_failure(self):self.fixture(4)
+    def test_bundle_creation_null_with_nested_helper_call(self):self.fixture(5)
+    def test_bundle_check_false_branch(self):self.fixture(6)
