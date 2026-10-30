@@ -118,27 +118,51 @@ reason.
   CoreText and Onyx2D. Reference for how Darling draws to a host surface;
   not a build input, and not a substitute for the Apple frameworks in the
   runtime.
-- gnustep libs-quartzcore: `/home/sal/repo/gnustep/libs-quartzcore`, clean
-  clone at `25f73e6` (2026-09-25, branch `master`). GNUstep's open-source
-  Core Animation (CALayer, CARenderer, CAAppKitBridge). Reference for the
-  display owner's CA software renderer and layer-tree semantics; not a
-  build input.
-- GNUstep libs-base: `/home/sal/repo/gnustep/libs-base`, clean `master` at
-  `9acebf6e1962aa7a5dccac3ce2a65baf84273b91`, verified 2026-10-28. The user
-  supplied this read-only Foundation/NSURL reference. Entry points include
-  `Source/NSURL.m`, `Headers/Foundation/NSURL.h` and
-  `Source/Additions/NSURL+GNUstepBase.m`. [Source review, 2026-10-28](gnustep-base-reference-20261028.md)
-  verifies URL construction/escaping, basic file-resource getters and bundle
-  language/defaults lookup as implementation comparisons. Volume/file identity
-  keys are exported but unsupported by the URL getter; file-reference and alias
-  handling are stubs. Its stat-based identity and local GNUstep preferences do
-  not establish Apple's VolumeID/CSI or cfprefsd contracts. Not a build input;
-  no runtime result follows from this read-only review.
 - xtool: `/home/sal/repo/xtool-org/xtool`, clean clone at `aa6ba75`
   (2026-10-20, branch `main`). Cross-platform Xcode replacement that
   builds, signs and installs iOS apps from Linux with SwiftPM. Reference
   for acceptance check 4 (building a real iOS app to open in the Simulator)
   and for how it unpacks Apple SDK tarballs on Linux; not a build input.
+
+### GNUstep references
+
+All three local checkouts below are read-only implementation or tooling
+references, rechecked clean on 2026-10-30. Their revisions and inspected source
+hashes are recorded in
+[the local inventory](../.cache/evidence/coordinator-gnustep-reference-index-20261030/metadata.json).
+They are not currently provider build inputs or evidence that an Apple private
+API works on Linux.
+
+- **libs-quartzcore:** `/home/sal/repo/gnustep/libs-quartzcore`, `master` at
+  `25f73e6a8b152dc7dad1ed076a444e7a058775f1` (2026-09-25).
+  Core Animation implementation reference: `Source/CALayer.m`,
+  `Source/CARenderer.m`, `Source/CATransaction.m`, public headers under
+  `Headers/QuartzCore/`, and the `CAAppKitBridge/` view bridge. Useful for layer
+  geometry, transactions, animation timing and future renderer/host integration;
+  `Tests/headless/` supplies test-design examples. The README's feature-status
+  section is dated 2012, so inspect current source/tests before relying on a
+  stated limitation. This does not implement Apple's private compositor,
+  IOSurface or Simulator display protocol.
+- **libs-base:** `/home/sal/repo/gnustep/libs-base`, `master` at
+  `9acebf6e1962aa7a5dccac3ce2a65baf84273b91` (2026-10-28).
+  Foundation implementation reference for URL parsing/resource getters,
+  `NSFileManager`, bundle/defaults lookup, errors, collections and run loops.
+  [The existing source review](gnustep-base-reference-20261028.md) records
+  `Source/NSURL.m`, `Source/NSBundle.m` and GNUstep additions with exact
+  implementation limits. Volume/file identity getters and file-reference/alias
+  stubs do not establish Apple's CSI/VolumeID or cfprefsd contracts. Useful for
+  current API comparisons and future Foundation/host-tool behavior.
+- **libs-xcode:** `/home/sal/repo/gnustep/libs-xcode`, `master` at
+  `b76ebbdb763015b261965ab8ad4fce5d182da98e` (2026-10-26).
+  Xcode project/workspace models and build tooling: `XCode/PBXProject.h:38`,
+  `XCode/XCWorkspaceParser.m:69`, `Tools/buildtool/ToolDelegate.m:40`,
+  `Generators/` (Makefile/CMake/ProjectCenter/ProjectBuilder) and the Ycode IDE.
+  Useful for future project ingestion, dependency/build-setting inspection and
+  Linux-side app build orchestration. Command-line compatibility options such
+  as `-sdk`/`-destination` being accepted do not establish an Apple SDK build
+  backend. It supplies no SDK, Simulator service or runtime framework; consult
+  implementation/tests rather than old roadmap statements. Library/framework
+  and tool/application licenses are distinct as documented in its README.
 
 ### SpringBoard and Simulator host references (reviewed 2026-10-30)
 

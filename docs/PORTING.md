@@ -3079,6 +3079,10 @@ shared cache tools (ipsw, ktool, LIEF), tracers (gdb, bpftrace, perf, rr),
 the analysis venv and the darling-cocotron reference clone are listed with
 verified versions in `docs/host-tooling.md`.
 
+The user-provided GNUstep `libs-quartzcore`, `libs-base` and `libs-xcode`
+checkouts, with current and future uses and revision pins, are listed under
+[GNUstep references](host-tooling.md#gnustep-references).
+
 [The Apple Wiki](https://theapplewiki.com/wiki/Main_Page) is a community
 Apple-platform reference for devices and software. The read-only XNU checkout
 above remains our source for kernel semantics.
