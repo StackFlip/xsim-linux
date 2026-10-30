@@ -457,3 +457,24 @@ and stages only exact attributed read-only source. R10's independent measured
 result remains the Status frontier. Both earlier Claude technical exceptions
 are consumed; this technical brief remains held pending an eligible-provider
 route. Kernel R52, display R24 and auxiliary HID R47 continue independently.
+
+## R11 scoped Claude authorization consumed by measured producer, 2026-10-30
+
+The user explicitly granted normal-speed Claude the unchanged bootstrap R11
+brief only, with one additional original. The [authorization](../.cache/evidence/coordinator-r11-provider-exception-20261030/authorization.json)
+and [completion](../.cache/evidence/coordinator-r11-provider-exception-20261030/completion.json)
+bind that third narrow exception separately from the consumed R9/R23 grants.
+Original36303/birth11597289 is the sole extra original; actual source remains
+checkpoint1b9b49e, fresh108 pre-attach checks pass, and accepted state is restored.
+All filter/preservation and failed108-test prior qualification records remain.
+
+The [measured R11 report](../.cache/evidence/bootstrap-canonical-resource-receiving-20261030-r11/report.md)
+joins successful real backing open/stat to the adapter's mixed FULLPATH guard,
+raw-45/errno45/public-1 and canonicalCF false/null on the exact R10 URL. This is
+an unsupported authored attribute contract, not a sandbox-policy diagnosis.
+Kernel receives the complete tuple as its next immutable-provider dependency
+while finishing its separate active R53 bulk-enumeration run. Default Codex
+R12 prepares the receiving transaction and remains pending the exact frozen
+mixed-request snapshot; it must not run an unchanged provider or poll kernel.
+General Claude remains blocker-only and GLM's long-task hold is unchanged.
+No further R11 original, provider-wide qualification or GUI acceptance is granted.

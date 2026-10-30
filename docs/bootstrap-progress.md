@@ -1,7 +1,27 @@
 ## Status
-Blocker: Original lsd's bundle access check returns false when its NSURLCanonicalPathKey request returns false with a null value; its registration-data creator consequently returns NULL and item-information rejects it with -10817.
-Evidence: `.cache/evidence/bootstrap-bundle-access-condition-20261030-r10/report.md`.
-Next: Follow the selected CFURLCopyResourcePropertyForKey canonical-path request to its first internal failure; the sandbox backend is not reached and no kernel cause is assigned.
+Blocker: Original lsd's NSURLCanonicalPathKey request for MobileCoreTypes.bundle fails because the Simulator kernel adapter's getattrlist refuses ATTR_CMN_FULLPATH combined with 14 other requested common attributes with ENOTSUP (45), so CoreFoundation returns false and item-information rejects registration with -10817.
+Evidence: `.cache/evidence/bootstrap-canonical-resource-receiving-20261030-r11/report.md`.
+Next: The kernel workstream supplies a frozen adapter that packs FULLPATH together with the other requested common attributes from the real backing file (XNU `bsd/vfs/vfs_attrlist.c:2091`), and bootstrap receives it on the same URL.
+
+## R11 canonical-path producer measured on sealed b35ad03b, 2026-10-30
+
+Claude Opus 5.5 ran the one authorized original (run2, lsd 36303/birth11597289)
+on the sealed b35ad03b handoff, derived composition 90d118ba and prefix
+bcr11p. It used the exact R10 URL after run1's runtime-root correction.
+Fresh qualification passed 108 tests on the current bytes. Both
+NSURLCanonicalPathKey requests (the early CF window and the access-check
+window) reach the adapter's real backend. Openat and statx of the read-only
+runtime bundle succeed. The FULLPATH guard at adapter 0x3c79 then rejects
+common mask 0xd81f9e0d (rejected bits 0x501f9e05) with -45, giving errno 45,
+public getattrlist -1, CF false/NULL and resource false. The sandbox check
+returns false, the bundle is NULL, the creator is never reached, and
+registration gets -10817. The early window's CFError code 256 is the exact
+object written into the bundle helper's error slot, which joins the earlier
+Cocoa 256. The provider does not repair the failure; no policy denial is
+involved. Observer detach was validated live with TracerPid 0. The outer
+exit 1 is the transient accepted-membership check; final-settled and
+independent checks restore all accepted state. The R11 Claude allowance
+is consumed.
 
 ## Bootstrap R11 provider-filter preservation, 2026-10-30
 
