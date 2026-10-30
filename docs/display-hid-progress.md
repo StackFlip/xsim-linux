@@ -1,7 +1,67 @@
 ## Status
-Blocker: Original backboardd was sampled in Apple's simulator loader at Universal::isUniversal, with no host syscall or authenticated caller identified.
-Evidence: .cache/evidence/display-backboardd-hid-syscall-state-20261030-r27/report.md
-Next: Qualify a site-selected syscall-entry observer with known argument and caller controls before another original sample.
+Blocker: Original backboardd returns 12 from the host receive-message syscall, but its following loader operation and main/startup remain unobserved.
+Evidence: .cache/evidence/display-backboardd-hid-selected-syscall-20261030-r28/report.md
+Next: Qualify the receive-message caller's next branch and matched reply header before another original capture.
+
+## Root retained-frame qualification for R28, 2026-10-30
+
+The [R28 review](../.cache/evidence/display-backboardd-hid-selected-syscall-20261030-r28/coordinator-review.json) accepts the matched CALL0x105087/syscall0xea749 RAX47/caller0x10508c RAX12 component, with retained SP/RBP/thread/lifetime and actual site bytes. Qualified code checked the entry-SP eight bytes against the selected return address but neither raw event nor summary emits that cell; the report's all-frame-facts wording is too broad. Full validated pre-syscall stub bytes are likewise not emitted in full. Preserve the original report/attempts; emit those bytes on a future separately qualified observer, with no R28 replay.
+
+All3/3 originals remain closed, final74/18 and separate container-controls7 preserve their scopes, observed .018645658s includes debugger stops, and attach-time state is not an entry witness. No raw reply/header, executed branch, Apple main/startup, input/HID/GUI/backend/count claim follows from returned12. A distinct next scope measures the immediate caller branch/successor and bounded same-invocation reply header, with explicit stack/ABI receipts and the same hardware/deadline/owner/restoration limits.
+
+## Selected host syscall and actual caller return, 2026-10-30 round 28
+
+R28 exhausts3/3. Attempt3 authenticates original backboardd55816/birth7399271,
+NSpid5715, original SHA256f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f.
+Mapped Darling host dyld SHA256d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f,
+slide0x7a1ed71c1000, supplies actual hardware CALL0x105087, SYSCALL0xea749,
+and caller return0x10508c before its store. Thread55816, pre-call SP0x7fffffdff850,
+entry SP=C-8, actual [SP]=slide+0x10508c, unchanged RBP and lifetime join them.
+Actual entry RAX47 has RDI1023/RSI0x7fffffdff9f8/RDX0/R10=0/R8=0/R9=0;
+orig_rax=-1 before execution is not the new syscall number. Actual caller RAX12
+is observed. No payload/control decode or meaning beyond raw return is asserted.
+The .018645658s entry-to-return observation interval includes debugger stops;
+it is not syscall execution latency. Raw attach RAX-512/orig_rax47 remains
+unknown current-call state, separate from the later observed CALL/entry/return.
+
+Final qualification6 passes74 tests/all18 inputs, zero failures/errors/skips,
+with read-only final exports. Host controls exercise the actual three-site ABI,
+known six arguments, positive/raw-negative returns, held call, blocked/completed
+attachment without invented entry, ordinary RT/trap alongside consumed hardware
+traps, genuine attached SIGSEGV, timeout detach, and identity/order/bytes/module/
+slide/register refusals. Exact final container-controls7 passes actual supervised
+success/attached-timeout/client-loss and independent same-birth all-task detach/
+reap. These bounded examples establish no worst-case guarantee. Tests preserve
+all failed preparations. Early forwarded hardware traps and a fixture trigger-path
+collision were fixed before originals. Container-controls1 refused a host-path
+registration receipt; corrected controls remain separate generations.
+
+Attempt1's qualified73/18 generation fails before arming on a shared constant
+name collision; attempt2's qualified74/18 generation fails before arming on GDB's
+missing xsim import path. Both raw attachment states remain unknown. Independent
+completion is registration+35.691947028s and+43.421079496s respectively; both
+restore17 configuration files and pass idle checks. Final import routing is also
+exercised by real fixture GDB, the immutable host-module constants/ABI are tested,
+and only CALL initially enables observation; entry and return enable on CALL.
+Unrelated library mappings may change while the authenticated dyld mapping must
+remain identical. Qualification1/4/5 test passes were refused for source drift;
+none authorizes an original. Source generations and every attempt remain recorded.
+
+Attempt3 independent same-live-birth one-task detach/group reap completes at
+registration+43.467242432s, inside240; controller exits0/98.929425384s inside410.
+Existing120/130/160 bounds and the remaining registration deadline are unchanged.
+Unregister0/unload0 and four forced survivor kills precede independent final
+provider10/configuration17/power/inhibitor/retained6816/3894010 and6831/3894019/
+mount/alias/idle verification and saved observer-birth absence. All disk floors
+pass. Forced kills and zombies are not natural shutdown. Provider6477baad stays
+unchanged. GDB's PID-namespace warning limits the recorded independent task scope.
+No Apple main/startup, HID/GUI/backend/acceptance/count clear follows. XNU read-only
+bsd/kern/kern_sig.c:1268-1269 remains signal-mask context, not a Linux-fixture proof
+of Darwin semantics. Only the four granted paths change, UNSTAGED; no delegation,
+provider/prefix/Apple/shared-document edits, broad discovery, commit, staging or push.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Syscall-state qualification and distinct original stop, 2026-10-30 round 27
 

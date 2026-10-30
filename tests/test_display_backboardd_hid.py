@@ -754,3 +754,225 @@ def qualify_remote_blocked_io(evidence):
         check=subprocess.run(checkcmd,capture_output=True,text=True,timeout=2)
         assert check.returncode==0
         (evidence/'result.json').write_text(json.dumps(dict(command=command,started=started,deadline=deadline,finished=time.monotonic(),supervision=row,independent_command=checkcmd,independent_exit=check.returncode,local_client_exit=client.returncode),indent=2))
+
+SELECTED_FIXTURE = r'''
+#define _GNU_SOURCE
+#include <pthread.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <stdlib.h>
+volatile int rt=0,tr=0;
+char *release,*fault;
+int pipefd[2],blocked=0;
+void handler(int s){if(s==SIGTRAP)tr++;else rt++;}
+void *worker(void *x){while(access(fault,F_OK)){if(blocked && !access(release,F_OK)){write(pipefd[1],"x",1);blocked=0;}usleep(1000);} *(volatile int*)0=1;return 0;}
+extern long invoke(long,long,long,long,long,long,long);
+__asm__(".text\n.global invoke,selected_call,selected_entry,selected_return\n"
+"invoke:\n push %rbp\n mov %rsp,%rbp\n sub $16,%rsp\n"
+"mov 16(%rbp),%eax\n mov %eax,(%rsp)\n"
+"selected_call: call selected_stub\n"
+"selected_return: mov %rax,-8(%rbp)\n leave\n ret\n"
+"selected_stub: mov 8(%rsp),%eax\n mov %rcx,%r10\n"
+"selected_entry: syscall\n ret\n");
+int main(int n,char **v){
+ prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);setbuf(stdout,0);
+ signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+ release=v[1];fault=v[2];if(n>4 && v[4][0]=='b'){pipe(pipefd);blocked=1;}pthread_t t;pthread_create(&t,0,worker,0);
+ printf("READY %d\n",getpid());
+ if(blocked){char b;printf("BLOCKING\n");long r=invoke(pipefd[0],(long)&b,1,44,55,66,0);printf("RELEASED %ld\n",r);while(1)pause();}
+ if(n>4){long r=invoke(-1,22,33,44,55,66,3);printf("EARLY %ld\n",r);}
+ while(access(release,F_OK))usleep(1000);
+ long r=invoke(-1,22,33,44,55,66,atol(v[3]));
+ printf("RESULT %ld SIGNALS %d %d\n",r,rt,tr);
+ while(1)pause();
+}
+'''
+
+class SelectedHardware(unittest.TestCase):
+    def test_actual_host_module_site_constants_and_segments(self):
+        import observe_display_backboardd_hid as h
+        import hashlib,struct
+        from xsim.macho import MachO
+        self.assertEqual(h.HOST_RECEIVE_SITES,dict(call=0x105087,entry=0xea749,**{'return':0x10508c}))
+        data=Path('/mnt/DATA/xsim-linux-cache/display-host-bridge-installable-v3/provider/dyld').read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(),h.HOST_DYLD_SHA)
+        image=MachO(data)
+        call=image.file_offset(h.HOST_RECEIVE_SITES['call'])
+        self.assertEqual(data[call:call+5],bytes.fromhex('e8b656feff'))
+        stub=h.HOST_RECEIVE_SITES['call']+5+struct.unpack_from('<i',data,call+1)[0]
+        self.assertEqual(stub+7,h.HOST_RECEIVE_SITES['entry'])
+        self.assertEqual(data[image.file_offset(stub):image.file_offset(stub)+10],bytes.fromhex('8b4424084989ca0f05c3'))
+        self.assertEqual(data[image.file_offset(h.HOST_RECEIVE_SITES['return']):][:4],bytes.fromhex('488945e0'))
+
+    def test_state_join_refusals(self):
+        import observe_display_backboardd_hid as h
+        import struct
+        sites=dict(call=100,entry=200,return_=105);sites['return']=sites.pop('return_')
+        life=dict(birth='1');base={k:0 for k in h.SNAPSHOT_REGISTERS};base.update(rip=100,rsp=1000,rbp=1100)
+        state=h.SelectedCall(life,sites)
+        read=lambda a,n:struct.pack('<Q',105)
+        with self.assertRaisesRegex(ValueError,'unobserved'):state.hit('entry',dict(base,rip=200,rsp=992),[1],life,read)
+        state.hit('call',base,[1],life,read)
+        for change,thread,lifetime,reader,reason in [({'rip':201},[1],life,read,'site'),({},[2],life,read,'thread'),({},[1],{},read,'lifetime'),({'rax':None},[1],life,read,'unavailable'),({'rsp':991},[1],life,read,'frame'),({},[1],life,lambda a,n:bytes(8),'stack')]:
+            with self.assertRaisesRegex(ValueError,reason):state.hit('entry',dict(dict(base,rip=200,rsp=992),**change),thread,lifetime,reader)
+        with self.assertRaisesRegex(ValueError,'before entry'):state.hit('return',dict(base,rip=105),[1],life,read)
+        state.hit('entry',dict(base,rip=200,rsp=992,rax=47),[1],life,read)
+        result=state.hit('return',dict(base,rip=105,rax=-4),[1],life,read)
+        self.assertEqual(result['registers']['rax'],-4)
+
+    def test_real_selected_hardware_route(self):
+        import tempfile,subprocess,hashlib,json,os,time,signal
+        import observe_display_backboardd_hid as h
+        root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+        with tempfile.TemporaryDirectory(dir=root,prefix='selected-r28-') as d:
+            p=Path(d);src=p/'fixture.c';exe=p/'fixture';src.write_text(SELECTED_FIXTURE)
+            subprocess.run(['cc','-g','-O0','-no-pie','-pthread','-o',str(exe),str(src)],check=True,capture_output=True)
+            exe.chmod(0o555);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
+            nm=subprocess.check_output(['nm','-n',str(exe)],text=True)
+            sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+symbol)),16) for phase,symbol in [('call','call'),('entry','entry'),('return','return')]}
+            fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
+            (p/'pins.json').write_text(json.dumps(dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
+            try:
+                for label,number in [('positive',39),('negative',3),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39)]:
+                    case=p/label;case.mkdir();release=case/'release';fault=case/'fault-trigger'
+                    floor=subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],capture_output=True,text=True)
+                    (case/'disk.json').write_text(json.dumps(dict(exit_code=floor.returncode,stdout=floor.stdout,stderr=floor.stderr)))
+                    self.assertEqual(floor.returncode,0)
+                    before=time.monotonic();birth_floor=int(float(Path('/proc/uptime').read_text().split()[0])*os.sysconf('SC_CLK_TCK'));time.sleep(.02)
+                    with (case/'fixture.stdout').open('w') as out:
+                        proc=subprocess.Popen([str(exe),str(release),str(fault),str(number)]+(['early'] if label=='completed-attach' else ['blocked'] if label=='blocked-attach' else []),stdout=out)
+                        try:
+                            until=time.monotonic()+5
+                            while 'READY' not in (case/'fixture.stdout').read_text() and time.monotonic()<until:time.sleep(.005)
+                            life=h.process_lifetime(proc.pid)
+                            context=startup_fixture_context(case,label,birth_floor,life['namespace']);context['baseline']['monotonic']=before
+                            if label=='positive':
+                                import copy
+                                for badlabel in ('caller','module','slide'):
+                                    bad=copy.deepcopy(fixture)
+                                    if badlabel=='caller':bad['sites']['call']+=1
+                                    if badlabel=='module':bad['sha256']='0'*64
+                                    if badlabel=='slide':bad['slide']=1
+                                    with self.assertRaisesRegex(RuntimeError,'snapshot incomplete'):
+                                        h.post_marker_snapshot(None,label,life,str(exe),digest,deadline=time.monotonic()+5,
+                                            evidence=case/('bad-'+badlabel),startup_context=context,selected=True,selected_fixture=bad)
+                                    self.assertNotIn('SELECTED_ARMED ',(case/('bad-'+badlabel)/'raw.stdout').read_text())
+                            action=[]
+                            def on_stream(e,debugger):
+                                raw=(e/'raw.stdout').read_text()
+                                if 'SELECTED_ARMED ' in raw and not action:
+                                    os.kill(proc.pid,signal.SIGRTMIN+1);os.kill(proc.pid,signal.SIGTRAP)
+                                    if label=='fault':fault.touch()
+                                    elif label not in ('timeout','completed-attach'):release.touch()
+                                    action.append(True)
+                            started=time.monotonic()
+                            try:
+                                result=h.post_marker_snapshot(None,label,life,str(exe),digest,deadline=started+5,
+                                    evidence=case/'capture',startup_context=context,selected=True,selected_fixture=fixture,on_stream=on_stream)
+                            except RuntimeError as ex:
+                                if label not in ('fault','timeout','completed-attach','blocked-attach'):raise
+                                result=json.loads((case/'capture/result.json').read_text())
+                            self.assertTrue(action,result)
+                            raw=(case/'capture/raw.stdout').read_text()
+                            if label in ('positive','negative'):
+                                events={k:json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('SELECTED_'+k.upper()+' '))) for k in ('call','entry','return')}
+                                r=events['entry']['registers'];self.assertEqual([r[k] for k in ('rax','rdi','rsi','rdx','r10','r8','r9')],[number,-1,22,33,44,55,66])
+                                self.assertEqual(events['return']['registers']['rax'],proc.pid if label=='positive' else -9)
+                                self.assertIn('SIGNALS 1 1',(case/'fixture.stdout').read_text())
+                            elif label=='fault':
+                                proc.wait(timeout=5);self.assertEqual(proc.returncode,-signal.SIGSEGV);self.assertIn('"signo": 11',raw)
+                            else:
+                                self.assertNotIn('SELECTED_ENTRY ',raw);self.assertTrue(result['timed_out'])
+                            if label!='fault':
+                                self.assertEqual(h.process_lifetime(proc.pid),life)
+                                statuses=[(t/'status').read_text() for t in Path('/proc',str(proc.pid),'task').iterdir()]
+                                self.assertTrue(statuses);self.assertTrue(all(next(l.split()[1] for l in st.splitlines() if l.startswith('TracerPid:'))=='0' for st in statuses))
+                        finally:
+                            if proc.poll() is None:proc.kill();proc.wait()
+                            (case/'fixture-exit.json').write_text(json.dumps(dict(exit_code=proc.returncode)))
+            finally:
+                if os.environ.get('HID_QUALIFICATION_EVIDENCE'):
+                    import shutil
+                    shutil.copytree(p,Path(os.environ['HID_QUALIFICATION_EVIDENCE'])/p.name)
+
+def qualify_selected_container(evidence):
+    """Actual supervised production route on the owned container, no Apple launch."""
+    import subprocess,time,json,os,hashlib,threading,signal
+    import observe_display_backboardd_hid as h
+    evidence=Path(evidence);evidence.mkdir(parents=True,exist_ok=False)
+    root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')/evidence.name
+    root.mkdir(exist_ok=False);src=root/'fixture.c';exe=root/'fixture';src.write_text(SELECTED_FIXTURE)
+    m.E=evidence;m.owner.E=evidence
+    def run(name,cmd,check=True):
+        t=time.monotonic();r=subprocess.run(cmd,capture_output=True,text=True,timeout=20)
+        m.save(name,dict(command=cmd,exit_code=r.returncode,stdout=r.stdout,stderr=r.stderr,elapsed_seconds=time.monotonic()-t))
+        if check and r.returncode:raise RuntimeError(name+': '+r.stderr)
+        return r
+    run('compile',['cc','-static','-no-pie','-g','-O0','-pthread','-o',str(exe),str(src)])
+    exe.chmod(0o555);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
+    nm=run('nm',['nm','-n',str(exe)]).stdout
+    sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+phase)),16) for phase in ('call','entry','return')}
+    fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
+    m.save('fixture-pins',dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest()))
+    for label in ('success','timeout','client-loss'):
+        case=evidence/label;case.mkdir();m.E=case;m.owner.E=case
+        release=root/(label+'-release');fault=root/(label+'-fault');log=root/(label+'-log');log.touch()
+        run('disk-floor',[sys.executable,str(m.ROOT/'tools/disk_floor.py')])
+        before=time.monotonic();baseline=json.loads(run('baseline',m.D+['python3','-c',"import os,json;print(json.dumps(dict(namespace=os.readlink('/proc/self/ns/pid'),birth_floor=int(float(open('/proc/uptime').read().split()[0])*os.sysconf('SC_CLK_TCK')))))"]).stdout)
+        time.sleep(.02)
+        out=(case/'fixture.stdout').open('w');proc=subprocess.Popen(m.D+[str(exe),str(release),str(fault),'39'],stdout=out)
+        target=None;thread=None;stop=threading.Event();actions=[]
+        try:
+            limit=time.monotonic()+10
+            while 'READY' not in (case/'fixture.stdout').read_text() and time.monotonic()<limit:time.sleep(.005)
+            pid=int((case/'fixture.stdout').read_text().split()[1])
+            code="import sys,json;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;print(json.dumps(h.process_lifetime(int(sys.argv[1]))))"
+            target=json.loads(run('target',m.D+['python3','-c',code,str(pid)]).stdout)
+            context=startup_fixture_context(case,label,baseline['birth_floor'],baseline['namespace']);context['baseline'].update(monotonic=before,owner_host=target)
+            context['registration_gate']='/workspace/'+str(Path(context['registration_gate']).relative_to(m.ROOT))
+            deadline=time.monotonic()+6
+            request=dict(mode='selected-hardware',attempt=label,lifetime=target,startup_context=context,
+                synthetic_image=dict(path=str(exe),sha256=digest,size=exe.stat().st_size),selected_fixture=fixture,
+                deadline=deadline,clock=h.clock_identity(),evidence='/workspace/'+str((case/'capture').relative_to(m.ROOT)),reserve=1.)
+            req=case/'request.json';req.write_text(json.dumps(request))
+            def act():
+                try:
+                    while not stop.is_set() and time.monotonic()<deadline:
+                        raw=case/'capture/raw.stdout'
+                        if raw.exists() and 'SELECTED_ARMED ' in raw.read_text():
+                            if label=='success':release.touch()
+                            elif label=='client-loss':
+                                ownership=json.loads(next(l.split(' ',1)[1] for l in (case/'client.stderr').read_text().splitlines() if l.startswith('REMOTE_OWNERSHIP ')))
+                                run('stop-worker',m.D+['python3','-c',"import os,signal,sys;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);assert h.process_lifetime(p)['birth']==sys.argv[2];os.kill(p,signal.SIGSTOP)",str(ownership['worker']['pid']),ownership['worker']['birth']])
+                                client.kill()
+                            actions.append(True);return
+                        stop.wait(.005)
+                except Exception as ex:actions.append(str(ex))
+            cmd=m.D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str(req.relative_to(m.ROOT)),'--absolute-deadline',str(deadline)]
+            t=time.monotonic()
+            with (case/'client.stdout').open('w') as cout,(case/'client.stderr').open('w') as cerr:
+                client=subprocess.Popen(cmd,stdout=cout,stderr=cerr);thread=threading.Thread(target=act);thread.start();client.wait(timeout=8)
+            thread.join(timeout=2);assert actions and actions==[True],actions
+            m.save('client',dict(command=cmd,exit_code=client.returncode,elapsed_seconds=time.monotonic()-t))
+            supervision=req.with_suffix('.supervision.json')
+            while not supervision.exists() and time.monotonic()<deadline:time.sleep(.005)
+            sr=json.loads(supervision.read_text());assert sr['group_reaped']
+            raw=(case/'capture/raw.stdout').read_text();assert 'SELECTED_ATTACH_UNKNOWN ' in raw
+            if label=='success':assert 'SELECTED_RETURN ' in raw and client.returncode==0
+            else:assert 'SELECTED_ENTRY ' not in raw and client.returncode!=0
+            check="import sys,json,pathlib;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);r=h.process_lifetime(p);assert r['birth']==sys.argv[2];s=[(t/'status').read_text() for t in pathlib.Path('/proc',str(p),'task').iterdir()];assert s and all(next(l.split()[1] for l in x.splitlines() if l.startswith('TracerPid:'))=='0' for x in s);print(json.dumps(dict(lifetime=r,tasks=s)))"
+            run('independent-detach',m.D+['python3','-c',check,str(pid),target['birth']])
+            absence="import sys,pathlib;assert all(not pathlib.Path('/proc',p).exists() or pathlib.Path('/proc',p,'stat').read_text().rsplit(')',1)[1].split()[19]!=b for p,b in zip(sys.argv[1::2],sys.argv[2::2]))"
+            run('independent-reap',m.D+['python3','-c',absence,*[str(v) for r in [sr['worker'],sr['supervisor']] for v in (r['pid'],r['birth'])]])
+            m.save('complete',dict(deadline=deadline,completed=time.monotonic(),actions=actions))
+            assert time.monotonic()<deadline
+        finally:
+            stop.set()
+            if thread:thread.join(timeout=2)
+            if target:
+                run('fixture-owned-stop',m.D+['python3','-c',"import os,sys,signal;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);assert h.process_lifetime(p)['birth']==sys.argv[2];signal.pidfd_send_signal(os.pidfd_open(p),signal.SIGKILL)",str(target['pid']),target['birth']],False)
+            proc.wait(timeout=10);out.close();m.save('fixture-exit',dict(exit_code=proc.returncode))
+    m.E=evidence;m.owner.E=evidence

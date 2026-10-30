@@ -259,6 +259,122 @@ def validate_dyld_candidate(raw,module,data):
                 scope='authenticated current code and stack-consistent candidate; current caller/unwind unproved')
 
 
+HOST_DYLD_SHA='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
+HOST_RECEIVE_SITES={'call':0x105087,'entry':0xea749,'return':0x10508c}
+
+class SelectedCall:
+    """Only an observed call can establish entry ownership; attachment cannot."""
+    def __init__(self,lifetime,sites):
+        self.lifetime=lifetime;self.sites=sites;self.call=None;self.entry=None
+    def hit(self,phase,regs,thread,lifetime,read):
+        import struct
+        if lifetime!=self.lifetime:raise ValueError('selected birth/lifetime changed')
+        if any(regs.get(k) is None for k in SNAPSHOT_REGISTERS):raise ValueError('selected register unavailable')
+        if regs['rip']!=self.sites[phase]:raise ValueError('selected slide/site mismatch')
+        if phase=='call':
+            if self.call is not None:raise ValueError('selected call order')
+            self.call=dict(registers=regs,thread=thread)
+        else:
+            if self.call is None:raise ValueError('selected entry unobserved')
+            c=self.call['registers']
+            if thread!=self.call['thread']:raise ValueError('selected thread mismatch')
+            if regs['rbp']!=c['rbp'] or regs['rsp']!=c['rsp']-(8 if phase=='entry' else 0):
+                raise ValueError('selected frame ownership mismatch')
+            if phase=='entry':
+                if self.entry is not None:raise ValueError('selected entry order')
+                if struct.unpack('<Q',bytes(read(regs['rsp'],8)))[0]!=self.sites['return']:
+                    raise ValueError('selected caller stack mismatch')
+                self.entry=regs
+            elif self.entry is None:raise ValueError('selected return before entry')
+        return dict(phase=phase,registers=regs,thread=thread,lifetime=lifetime,
+                    monotonic=time.monotonic(),scope='observed hardware site; interval includes debugger stops')
+
+def selected_syscall(deadline,expected,fixture=None):
+    """Three hardware sites, ordinary traps delivered; raw attachment stays unknown."""
+    import gdb,struct,sys
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from xsim.macho import MachO  # Also required by the real fixture route.
+    from observer_mapped_image import checked_image_site
+    pid=gdb.selected_inferior().pid
+    def emit(kind,row):gdb.write(kind+' '+json.dumps(row)+'\n');gdb.flush()
+    maps=Path('/proc',str(pid),'maps').read_text()
+    regs,errors=sample_registers(gdb.parse_and_eval)
+    emit('SELECTED_ATTACH_UNKNOWN',dict(registers=regs,errors=errors,lifetime=process_lifetime(pid),
+         entry_observed=False,current_call='unknown',duration='unknown'))
+    if process_lifetime(pid)!=expected:raise ValueError('selected attach lifetime mismatch')
+    suffix=fixture['path'] if fixture else '/dyld';digest=fixture['sha256'] if fixture else HOST_DYLD_SHA
+    rows=[r.split(maxsplit=5) for r in maps.splitlines() if len(r.split(maxsplit=5))==6 and r.split(maxsplit=5)[5].endswith(suffix) and 'x' in r.split()[1]]
+    if not fixture:
+        rows=[r for r in rows if int(r[2],16)<=HOST_RECEIVE_SITES['call']<int(r[2],16)+int(r[0].split('-')[1],16)-int(r[0].split('-')[0],16)]
+    if len(rows)!=1:raise ValueError('selected module mapping not unique')
+    row=rows[0];data=Path('/proc',str(pid),'root',row[5].lstrip('/')).read_bytes()
+    if hashlib.sha256(data).hexdigest()!=digest:raise ValueError('selected module pin mismatch')
+    if fixture:
+        if fixture['slide']!=0:raise ValueError('selected fixture slide mismatch')
+        sites=fixture['sites'];slide=fixture['slide']
+    else:
+        image=MachO(data);offset=int(row[2],16)
+        segment=next(s for s in image.segments if s.file_offset<=offset<s.file_offset+s.file_size)
+        slide=int(row[0].split('-')[0],16)-(segment.address+offset-segment.file_offset)
+        sites={k:slide+v for k,v in HOST_RECEIVE_SITES.items()}
+        if image.file_offset(HOST_RECEIVE_SITES['call'])!=0x105087:raise ValueError('selected segment mismatch')
+    read=gdb.selected_inferior().read_memory
+    def proof(phase):
+        current=Path('/proc',str(pid),'maps').read_text()
+        result=checked_image_site(pid,current,suffix,sites[phase],digest,read)
+        if result['mapping']!=' '.join(row):raise ValueError('selected module mapping changed')
+        return result
+    proofs={k:proof(k) for k in sites}
+    call=bytes(read(sites['call'],5));stub=sites['call']+5+struct.unpack_from('<i',call,1)[0]
+    if call[0]!=0xe8 or stub+7!=sites['entry'] or sites['return']!=sites['call']+5:
+        raise ValueError('selected caller ABI mismatch')
+    if bytes(read(stub,10))!=bytes.fromhex('8b4424084989ca0f05c3'):
+        raise ValueError('selected stub ABI mismatch')
+    state=SelectedCall(expected,sites);hits=[];hooks=[]
+    class Hook(gdb.Breakpoint):
+        def __init__(self,phase):
+            super().__init__('*'+hex(sites[phase]),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+            self.phase=phase
+        def stop(self):hits.append(self.phase);return True
+    try:
+        hooks=[Hook(k) for k in sites]
+        by_phase={hook.phase:hook for hook in hooks}
+        by_phase['entry'].enabled=False;by_phase['return'].enabled=False
+        emit('SELECTED_ARMED',dict(sites=sites,slide=slide,proofs=proofs,deadline=deadline))
+        action='continue';rejects=0
+        while gdb.selected_inferior().pid and time.monotonic()<deadline:
+            hits.clear();gdb.execute(action);action='continue'
+            if not gdb.selected_inferior().pid:break
+            if hits:
+                if len(hits)!=1:raise ValueError('selected ambiguous hardware hit')
+                phase=hits[0];proof(phase)
+                regs,errors=sample_registers(gdb.parse_and_eval)
+                try:event=state.hit(phase,regs,list(gdb.selected_thread().ptid),process_lifetime(pid),read)
+                except ValueError as ex:
+                    emit('SELECTED_REJECT',dict(phase=phase,reason=str(ex),registers=regs))
+                    # In-flight attach has no entry; keep waiting for a future CALL.
+                    rejects+=1
+                    if state.call is None and rejects<16:continue
+                    raise
+                event['proof']=proofs[phase];emit('SELECTED_'+phase.upper(),event)
+                if phase=='call':
+                    by_phase['call'].enabled=False;by_phase['entry'].enabled=True;by_phase['return'].enabled=True
+                elif phase=='entry':by_phase['entry'].enabled=False
+                if phase=='return':break
+            else:
+                signo=int(gdb.parse_and_eval('$_siginfo.si_signo'))
+                code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+                emit('SELECTED_SIGNAL',dict(signo=signo,code=code))
+                if signo==5 and code>0:raise ValueError('unowned hardware trap')
+                if signo==5:action='signal SIGTRAP'
+                # Ordinary traps are explicitly delivered; owned hardware traps are consumed.
+        emit('RAW_SAMPLE_COMPLETE',dict(selected_return=state.entry is not None and bool(hits) and hits[-1]=='return',
+             entry_observed=state.entry is not None,monotonic=time.monotonic()))
+    finally:
+        for hook in hooks:
+            if hook.is_valid():hook.delete()
+
+
 def snapshot_pcs(deadline, hold=False):
     """GDB entry. Raw data only; no names, unwind, parse or backing-file hash."""
     import gdb
@@ -294,7 +410,7 @@ def snapshot_pcs(deadline, hold=False):
 
 def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                          deadline=None,clock=None,evidence=None,reserve=1.0,hold=False,
-                         on_stream=None,startup_context=None):
+                         on_stream=None,startup_context=None,selected=False,selected_fixture=None):
     """One absolute deadline includes authentication, GDB and live verification.
 
     Files, rather than pipes, retain bytes even if a postcheck raises. Optional
@@ -340,13 +456,13 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
         token=os.pidfd_open(expected['pid'])
         present_image(expected,suffix,digest);remaining(reserve)
         if startup_context is not None:startup_census_gate(startup_context,attempt,expected,suffix,digest)
-        sample_deadline=min(deadline,started+timeout)-reserve
+        sample_deadline=(deadline if selected else min(deadline,started+timeout))-reserve
         command=['gdb','-q','-nx','-batch','-ex','set pagination off',
                  '-ex','set auto-load off','-ex','set debuginfod enabled off',
                  '-ex','set auto-solib-add off',
-                 '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP nostop noprint pass',
+                 '-ex','handle SIG35 nostop noprint pass','-ex',('handle SIGTRAP stop print nopass' if selected else 'handle SIGTRAP nostop noprint pass'),
                  '-ex','attach '+str(expected['pid']),
-                 '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_backboardd_hid as h;h.snapshot_pcs("+repr(sample_deadline)+",hold="+repr(hold)+")",'-ex','detach']
+                 '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_backboardd_hid as h;"+("h.selected_syscall("+repr(sample_deadline)+","+repr(expected)+",fixture="+repr(selected_fixture)+")" if selected else "h.snapshot_pcs("+repr(sample_deadline)+",hold="+repr(hold)+")"),'-ex','detach']
         receipt['command']=command;phase('dispatch');remaining(reserve)
         with (evidence/'raw.stdout').open('wb',buffering=0) as out,(evidence/'raw.stderr').open('wb',buffering=0) as err:
             remaining(reserve)
@@ -786,7 +902,7 @@ def execute_marker_request(path, request=None):
     cursor=None
     try:
         mode=request.get('mode','post-marker')
-        if mode not in ('post-marker','startup-census'):raise ValueError('unknown snapshot mode')
+        if mode not in ('post-marker','startup-census','selected-hardware'):raise ValueError('unknown snapshot mode')
         if mode=='post-marker':
             cursor=MarkerCursor(request['log'],request['attempt'])
             cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
@@ -795,7 +911,9 @@ def execute_marker_request(path, request=None):
         suffix,digest='/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA
         if image is not None:
             suffix,digest=validate_synthetic_image(image)
-        print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],suffix,digest,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'],hold=request.get('synthetic_hold',False) if image else False,startup_context=request['startup_context'] if mode=='startup-census' else None)),flush=True)
+            if request.get('selected_fixture') and any(request['selected_fixture'].get(k)!=image[k] for k in ('path','sha256')):
+                raise ValueError('selected fixture image mismatch')
+        print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],suffix,digest,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'],hold=request.get('synthetic_hold',False) if image else False,startup_context=request['startup_context'] if mode in ('startup-census','selected-hardware') else None,selected=mode=='selected-hardware',selected_fixture=request.get('selected_fixture') if image else None)),flush=True)
     except Exception as ex:
         directory=Path(request['evidence']);directory.mkdir(parents=True,exist_ok=True)
         with (directory/'request-failure.json').open('x') as out:

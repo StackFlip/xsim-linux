@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## HID selected receive and caller return; branch/header next
+
+On2026-10-30 after kernel4f3e966, root accepts [HID R28 review](../.cache/evidence/display-backboardd-hid-selected-syscall-20261030-r28/coordinator-review.json): original55816/birth7399271/NSpid5715 records CALL0x105087 -> syscall0xea749 RAX47 arguments1023/0x7fffffdff9f8/0/0/0/0 -> caller0x10508c RAX12. Actual SP/RBP/thread/lifetime/site bytes support the sequence; the qualified entry-SP return-cell check succeeded but its bytes are not retained, narrowing original all-frame-facts wording. Attach-time restart-like state does not establish this fresh invocation; debugger-inclusive interval is not syscall latency. R28 exhausts3/3, qualification generations73/74 and final74/18 remain separate from production container-controls7; failed arming/source generations persist. Independent detach/reap/provider10/config17/retained6816 and6831/power/mount/alias restoration passes, with four forced kills.
+
+Root grants the [distinct R29 branch/header scope](../.cache/evidence/coordinator-hid-receive-branch-header-20261030-r29/brief.md), queued after this checkpoint: preserve <=4 staged hardware sites and qualify actual compare/branch/successor plus bounded matched msghdr/iovec header, emitting entry-stack/stub bytes prospectively. No reply success, rights/backend, Apple main/startup or HID/GUI count is inferred. Kernel R35 is dispatched with every required native check completing before controller startup; auxiliary R31 review accepts actual trampoline-path openat ENOENT but missing component/namespace cause remains unproved. Committed metrics2d02dc4 end at70b9a02 and exclude later owner results.
+
+
 ## Kernel native-client fixture cache and corrected prelaunch ordering
 
 On2026-10-30 after metrics2d02dc4, root accepts [R34 partial qualification review](../.cache/evidence/filesystem-identity-complete-publication-20261030-r34/coordinator-review.json). Native selected-client gcc is absent, strict57/two native fixtures are partial readiness, and controller was started before that remaining check. It is stopped during candidate startup before original parent/attachment/readiness/publication; missing candidate-start receipt prevents assigning its exit/streams. Temporary candidate installation reverses and independent stopped archives pass; incomplete42-entry census is not exhaustive live detachment.
