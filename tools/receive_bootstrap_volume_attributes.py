@@ -28,6 +28,10 @@ DESCRIPTOR_HANDOFF=DATA/'kernel-bootstrap-filesystem-identity-20261030/snapshot'
 def binding_repair_mode():
     """Separate receiving paths; the coordinator supplies the immutable pin."""
     global DESCRIPTOR_ROOT,DESCRIPTOR_HANDOFF
+    if '--canonical-receiving' in sys.argv:
+        DESCRIPTOR_ROOT=DATA/'bootstrap-canonical-resource-receiving-20261030-r11'
+        DESCRIPTOR_HANDOFF=DATA/'kernel-truthful-device-identity-20261030-r50/snapshot'
+        return
     DESCRIPTOR_ROOT=DATA/'bootstrap-filesystem-binding-repair-20261030-r3'
     DESCRIPTOR_HANDOFF=DATA/'kernel-bootstrap-filesystem-enumeration-20261030-r42/snapshot'
     if '--covered-mounts' in sys.argv:
@@ -46,6 +50,7 @@ def descriptor_mode(pin=None):
     if '--registration-data' in sys.argv: OUT=DATA/'bootstrap-registration-data-failure-20261030-r9/artifacts'
     if '--bundle-access-condition' in sys.argv: OUT=DATA/'bootstrap-bundle-access-condition-20261030-r10/artifacts'
     PREFIX=DATA/('bcr5p' if '--covered-mounts' in sys.argv else 'bfr3p' if '--binding-repair' in sys.argv else 'bdfip')
+    if '--canonical-receiving' in sys.argv: PREFIX=DATA/'bcr11p';OUT=DESCRIPTOR_ROOT/'artifacts'
     receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
     if pin is None:pin=receiving['handoff']
     assert c.sha(DESCRIPTOR_HANDOFF/'snapshot.json')==pin
@@ -54,7 +59,7 @@ def descriptor_mode(pin=None):
     assert {str(p.relative_to(DESCRIPTOR_HANDOFF)) for p in DESCRIPTOR_HANDOFF.rglob('*') if p.is_file()}==set(manifest['files'])|{'snapshot.json'}
     assert all(c.sha(DESCRIPTOR_HANDOFF/n)==h for n,h in manifest['files'].items())
     if '--covered-mounts' in sys.argv:
-        assert pin=='373d7d575bff5acccca276d306d253bf047fe5e64d5f5630ba418e4948567990'
+        assert pin==('b35ad03b595e83ecfcaa029716b32141f319338690e25edbb9e3109ed8dad28b' if '--canonical-receiving' in sys.argv else '373d7d575bff5acccca276d306d253bf047fe5e64d5f5630ba418e4948567990')
         import stat
         assert all(stat.S_IMODE((DESCRIPTOR_HANDOFF/n).stat().st_mode)==int(mode,8) for n,mode in manifest['modes'].items())
     PROVIDER=pin if receiving is None else receiving['provider']
@@ -84,10 +89,13 @@ def prepare_descriptor(pin):
     else:assert not PREFIX.exists()
     old=DATA/('bootstrap-filesystem-binding-repair-20261030-r3/prepared' if '--covered-mounts' in sys.argv else 'bootstrap-volume-attributes-receiving-20261028-r1/prepared')
     source_prefix=DATA/('bfr3p' if '--covered-mounts' in sys.argv else 'bv1p')
+    if '--canonical-receiving' in sys.argv:
+        old=DATA/'bootstrap-covered-mount-repair-receiving-20261030-r5/prepared'
+        source_prefix=DATA/'bcr5p'
     state=json.loads((old/'candidate-state.json').read_text())
     # Only frozen receiving bytes are eligible; all installed roles are explicit.
     for name in state['providers']:assert name in manifest['files']
-    PREPARED.mkdir(parents=True,exist_ok=resuming);OUT.mkdir(parents=True,exist_ok=resuming)
+    PREPARED.mkdir(parents=True,exist_ok=resuming);OUT.mkdir(parents=True,exist_ok=True)
     c.OUT=OUT
     def relocate(v):
         if isinstance(v,str):return v.replace(str(old),str(PREPARED)).replace(str(source_prefix),str(PREFIX))
@@ -104,7 +112,16 @@ def prepare_descriptor(pin):
         command=cold_prefix_clone_command(src,dst) if '--covered-mounts' in sys.argv else c.DOCKER+['cp','-a','--reflink=always',str(src),str(dst)]
         c.run(label,command)
     marker=PREFIX/'.init.pid'
-    if marker.exists():marker.rename(PREFIX/'.init.pid.retained-copy')
+    if marker.exists():
+        if '--canonical-receiving' in sys.argv:
+            previous=candidate_marker_lifetime(OUT,old,str(source_prefix))
+            assert previous and int(marker.read_text())==previous['pid']
+            assert marker.read_bytes()==(source_prefix/'.init.pid').read_bytes()
+            current=next((p for p in c.census() if p['pid']==previous['pid'] and p['start']==previous['start']),None)
+            assert current is None or current['state']=='Z','source prefix still live'
+            c.save(OUT/'clone-source-marker.json',dict(source_prefix=str(source_prefix),process=previous,raw=marker.read_text(),new_prefix=str(PREFIX)))
+            marker.rename(OUT/'clone-source-init.pid')
+        else:marker.rename(PREFIX/'.init.pid.retained-copy')
     for name in ('overlay','configuration','device'):
         if resuming and name!='device' and (PREPARED/name).exists():continue
         if name=='device':
@@ -141,6 +158,10 @@ def prepare_descriptor(pin):
     for path in (PREPARED/'configuration').rglob('*'):
         if path.suffix=='.plist':path.write_bytes(plistlib.dumps(relocate(plistlib.loads(path.read_bytes())),sort_keys=False))
         elif path.suffix=='.json':c.save(path,relocate(json.loads(path.read_text())))
+    if '--canonical-receiving' in sys.argv:
+        for path in (PREPARED/'configuration').rglob('*'):
+            if path.suffix=='.plist':path.write_bytes(plistlib.dumps(canonical_roots(plistlib.loads(path.read_bytes()),old,PREPARED),sort_keys=False))
+            elif path.suffix=='.json':c.save(path,canonical_roots(json.loads(path.read_text()),old,PREPARED))
     spec=relocate(json.loads((old/'run-spec.json').read_text()))
     spec.update(manifest_sha256=c.sha(PREPARED/'configuration/manifest.json'),job_sha256=c.sha(PREPARED/'configuration/jobs/com.apple.lsd.plist'))
     c.save(PREPARED/'run-spec.json',spec)
@@ -152,6 +173,39 @@ def prepare_descriptor(pin):
         path=source/name;path.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(c.ROOT/name,path)
     base.freeze(source,dict(kind='Descriptor receiving dependencies'))
     c.save(PREPARED/'receiving.json',dict(provider=c.sha(provider/'snapshot.json'),handoff=pin,prefix=str(PREFIX),experimental=True,coverage_qualified=False))
+
+
+def canonical_roots(value,previous,prepared):
+    """Keep LS's runtime identity while the loader uses the new provider root."""
+    if isinstance(value,list):return [canonical_roots(v,previous,prepared) for v in value]
+    if not isinstance(value,dict):return value
+    result={k:canonical_roots(v,previous,prepared) for k,v in value.items()}
+    for key in ('SIMULATOR_ROOT','IPHONE_SIMULATOR_ROOT','SimulatorRuntimeRoot'):
+        if key in result and isinstance(result[key],str):result[key]=result[key].replace(str(prepared/'overlay'),str(previous/'overlay'))
+    return result
+
+
+def correct_canonical_roots():
+    """Correct only authored configuration after R11's measured URL mismatch."""
+    assert '--canonical-receiving' in sys.argv and PREFIX==DATA/'bcr11p'
+    assert c.sha(PREPARED/'provider/snapshot.json')==json.loads((PREPARED/'receiving.json').read_text())['provider']
+    old=DATA/'bootstrap-covered-mount-repair-receiving-20261030-r5/prepared'
+    backup=PREPARED.parent/'configuration-before-root-correction'
+    shutil.copytree(PREPARED/'configuration',backup)
+    shutil.copy2(PREPARED/'run-spec.json',backup/'run-spec.json')
+    before={str(p.relative_to(PREPARED/'configuration')):c.sha(p) for p in (PREPARED/'configuration').rglob('*') if p.is_file()}
+    for path in (PREPARED/'configuration').rglob('*'):
+        if path.suffix=='.plist':path.write_bytes(plistlib.dumps(canonical_roots(plistlib.loads(path.read_bytes()),old,PREPARED),sort_keys=False))
+        elif path.suffix=='.json':c.save(path,canonical_roots(json.loads(path.read_text()),old,PREPARED))
+    manifest_path=PREPARED/'configuration/manifest.json';manifest=json.loads(manifest_path.read_text())
+    for name in manifest.get('generated_files',{}):
+        path=PREPARED/'configuration'/name
+        if path.is_file():manifest['generated_files'][name]=c.sha(path)
+    c.save(manifest_path,manifest)
+    spec=json.loads((PREPARED/'run-spec.json').read_text());spec.update(manifest_sha256=c.sha(manifest_path),job_sha256=c.sha(PREPARED/'configuration/jobs/com.apple.lsd.plist'))
+    c.save(PREPARED/'run-spec.json',spec)
+    after={str(p.relative_to(PREPARED/'configuration')):c.sha(p) for p in (PREPARED/'configuration').rglob('*') if p.is_file()}
+    c.save(PREPARED.parent/'artifacts/root-correction.json',dict(reason='R11 run1 observed a new-overlay URL; Bootstrap Self/Child/SimulatorRuntimeRoot had remained relocated',before=before,after=after,backup=str(backup),prefix=str(PREFIX),provider_unchanged=c.sha(PREPARED/'provider/snapshot.json')))
 
 
 def companion_files(reverse=False):
@@ -279,6 +333,7 @@ def candidate_marker_lifetime(output, prepared, prefix):
            *(DATA/'bootstrap-file-resource-identifier-20261030-r6/artifacts').glob('run*/candidate-owner.stdout'),
            *(DATA/'bootstrap-registration-error-origin-20261030-r7/artifacts').glob('run*/candidate-owner.stdout'),
            *(DATA/'bootstrap-registration-error-producer-20261030-r8/artifacts').glob('run*/candidate-owner.stdout'),
+           *(DATA/'bootstrap-bundle-access-condition-20261030-r10/artifacts').glob('run*/candidate-owner.stdout'),
            *(DATA/'bootstrap-registration-data-failure-20261030-r9/artifacts').glob('run*/candidate-owner.stdout'),
            *(DESCRIPTOR_ROOT/'artifacts').glob('run*/candidate-owner.stdout')]
     matches=[]
@@ -312,6 +367,7 @@ def install_routing():
         if '--file-resource' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--file-resource')
         if '--registration-origin' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-origin')
         if '--registration-producer' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-producer')
+        if '--canonical-receiving' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--canonical-receiving')
         if '--bundle-access-condition' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--bundle-access-condition')
         if '--registration-data' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-data')
         if '--covered-mounts' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--covered-mounts')
@@ -438,12 +494,13 @@ def main():
     elif '--filesystem-route' in sys.argv:OUT=DATA/'bootstrap-filesystem-lifetime-routing-20261029-r1/artifacts'
     elif '--mount-identity' in sys.argv:OUT=DATA/'bootstrap-runtime-mount-identity-20261028-r1/artifacts'
     elif '--zero-fsid' in sys.argv:OUT=DATA/'bootstrap-zero-fsid-consumer-20261028-r1/artifacts'
+    if '--correct-canonical-roots' in sys.argv:return correct_canonical_roots()
     if '--recover-owned' in sys.argv:return recover_owned()
     if '--prepare' in sys.argv:return prepare()
     if '--independent' in sys.argv:return independent()
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts','--file-resource','--registration-origin','--registration-producer','--registration-data','--bundle-access-condition')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts','--file-resource','--registration-origin','--registration-producer','--registration-data','--bundle-access-condition','--canonical-receiving')]
     return c.main()
 if __name__=='__main__':main()

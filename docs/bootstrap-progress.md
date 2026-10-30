@@ -3,6 +3,27 @@ Blocker: Original lsd's bundle access check returns false when its NSURLCanonica
 Evidence: `.cache/evidence/bootstrap-bundle-access-condition-20261030-r10/report.md`.
 Next: Follow the selected CFURLCopyResourcePropertyForKey canonical-path request to its first internal failure; the sandbox backend is not reached and no kernel cause is assigned.
 
+## Bootstrap R11 provider-filter preservation, 2026-10-30
+
+Codex stopped the unchanged R11 brief with a provider filter. The exact brief
+hash, model, verbatim rejection and elapsed time are retained in
+[the stop record](../.cache/evidence/bootstrap-canonical-resource-receiving-20261030-r11/filter-stop.json).
+The scoped [preservation report](../.cache/evidence/bootstrap-r11-filter-preservation-20261030/report.md)
+and read-only export bind completed source and historical run evidence. R11
+remains technically incomplete; its original run1 is retained without a new
+accepted diagnosis, and attempt2 qualification retains108 tests with one
+TimeoutExpired error and launcher refusal. Receiving/controller changes made
+after run1 have no passing qualification for those exact bytes. A normal staged
+hook is a separate checkpoint check, not an original-run qualification.
+
+Existing cleanup and independent accepted verification pass, with no live R11
+controller, original or tracer remaining. The historical candidate is a zombie
+with inaccessible namespace; reaping is not claimed. Root edits no tools/tests
+and stages only exact attributed read-only source. R10's independent measured
+result remains the Status frontier. Both earlier Claude technical exceptions
+are consumed; this technical brief remains held pending an eligible-provider
+route. Kernel R52, display R24 and auxiliary HID R47 continue independently.
+
 ## R10 actual bundle access condition measured, 2026-10-30
 
 OpenAI gpt-6.1-sol measured one original lsd34553/birth11116348 on unchanged

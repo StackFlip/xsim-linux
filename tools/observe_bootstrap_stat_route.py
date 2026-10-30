@@ -131,11 +131,34 @@ def follow(address,offsets,n):
             if self.role=='a_cf_return' and (frame!=saved['a_cf']['registers']['rbp'] or int(gdb.parse_and_eval('$rsp'))!=saved['a_cf']['registers']['rsp']+8): return False
 """
         script=script.replace(needle,patch+needle)
+    if config.get('canonical_receiving'):
+        patch="""            frame=int(gdb.parse_and_eval('$rbp'))
+            if self.role=='e_cf':
+                if string(word(int(gdb.parse_and_eval('$rsi'))+16))!='NSURLCanonicalPathKey': return False
+                u=int(gdb.parse_and_eval('$rdi'))
+                if CONFIG.get('early_fixture_url'):
+                    if u!=CONFIG['early_fixture_url']: return False
+                elif memory(word(u+24)+17,len(CONFIG['canonical_target_url']))!=CONFIG['canonical_target_url'].encode(): return False
+            if self.role=='e_cf_return' and (frame!=saved['e_cf']['registers']['rbp'] or int(gdb.parse_and_eval('$rsp'))!=saved['e_cf']['registers']['rsp']+8): return False
+            if self.role=='e_adapter_return' and (frame!=saved['e_adapter']['registers']['rbp'] or int(gdb.parse_and_eval('$rsp'))!=saved['e_adapter']['registers']['rsp']+8): return False
+            if self.role=='e_modern' and frame!=saved['e_adapter']['registers']['rsp']-8: return False
+            if self.role.startswith('e_guard') and frame!=saved['e_modern']['frame']: return False
+            if self.role=='c_path' and int(gdb.parse_and_eval('$rdi'))!=saved['a_resource']['url']['address']: return False
+            if self.role=='c_creator' and int(gdb.parse_and_eval('$rdi'))!=saved['a_resource']['url']['address']: return False
+            if self.role in ('c_attributes','c_attributes_return','c_parse') and frame!=saved['c_path']['registers']['rbp']: return False
+            if self.role=='c_adapter' and string(int(gdb.parse_and_eval('$rsi')))!=saved['c_path_return']['path']: return False
+            if self.role=='c_adapter_return' and (frame!=saved['c_adapter']['registers']['rbp'] or int(gdb.parse_and_eval('$rsp'))!=saved['c_adapter']['registers']['rsp']+8): return False
+            if self.role=='c_modern' and frame!=saved['c_adapter']['registers']['rsp']-8: return False
+            if self.role.startswith('c_guard') and frame!=saved['c_modern']['frame']: return False
+            if self.role=='c_creator_return' and (frame!=saved['c_creator']['registers']['rbp'] or int(gdb.parse_and_eval('$rsp'))!=saved['c_creator']['registers']['rsp']+8): return False
+"""
+        script=script.replace(needle,patch+needle)
     return script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bound=bound,')
 
 
 def configure(original,prepared):
     config=base_configure(original,prepared);s=config['stages'];config['max_events']=1024
+    if '--canonical-receiving' in sys.argv:return canonical_receiving(config,prepared)
     if '--bundle-access-condition' in sys.argv:return bundle_access_condition(config)
     if '--registration-data' in sys.argv:return registration_data(config)
     if '--registration-producer' in sys.argv:return registration_producer(config)
@@ -477,6 +500,87 @@ def bundle_access_condition(config):
     s['a_result']=site(0x1332d,dict(result_bool='rbx & 255'))
     s['d_data_return']['remove']+= [k for k in s if k.startswith('a_')]
     s['d_operation_return']['remove']+= [k for k in s if k.startswith('a_')]
+    return config
+
+
+def canonical_receiving(config,prepared):
+    """R11: exact canonical key's fill/producer on the sealed R50 binding."""
+    from xsim.macho import MachO
+    import hashlib
+    bundle_access_condition(config);config['canonical_receiving']=True;s=config['stages']
+    adapter=Path(prepared)/'overlay/usr/lib/system/libxsim_kernel.dylib'
+    m=MachO.open(adapter);k=MachO.open(Path(prepared)/'provider/libsystem_kernel.dylib')
+    digest=hashlib.sha256(adapter.read_bytes()).hexdigest()
+    if digest!='69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be':raise ValueError('R11 requires sealed R50 Simulator adapter')
+    config['images']['adapter'].update(image=str(adapter),sha256=digest)
+    def site(vm,image,capture=None,**kw):return dict(vm=vm,image=image,selected_only=True,remember=True,capture=dict(instructions='opaque(rip,32)',**(capture or {})),**kw)
+    signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+    # Retire outer returns temporarily; re-arm the same saved addresses after CF.
+    s['a_resource']['remove']=['b_check_return','d_data_return']
+    s['a_cf']['static_add']=['c_path','c_creator']
+    s['a_resource_result']['remove']+=['c_path','c_path_return','c_creator','c_creator_return']
+    s['a_resource_result'].update(next_address="saved['b_check_call']['registers']['rip']+6",add=['b_check_return'],static_add=['d_data_return'])
+    s['b_check_call']['remember']=True
+    s['c_path']=site(0x19f51,'csi',dict(url='rdi',resolve='rsi',buffer='rdx',capacity='rcx'),remove=['c_creator'],static_add=['c_path_return'])
+    s['c_path_return']=site(0x19f56,'csi',dict(result_bool='rax & 255',path="string(saved['c_path']['buffer']) if rax & 255 else None"),static_add=['c_attributes'])
+    s['c_attributes']=site(0x19fe6,'csi',dict(request="attr_request('getattrlist',r)"),remove=['a_resource_result','a_cf_return'],static_add=['c_attributes_return','c_adapter'])
+    s['c_adapter']=site(m.symbols['_xsim_sys_getattrlistat'],'adapter',dict(request="attr_request('getattrlistat',r)",caller='word(rsp)',frame='rsp-8',frame_bytes='opaque(rbp,16)',parent_frame='follow(rbp,[0],16)'),remove=['a_cf_return'],next_address='word(rsp)',add=['c_adapter_return'],static_add=['c_linux','c_modern'])
+    s['c_linux']=site(k.symbols['___linux_syscall'],'provider',dict(number='rdi',args='[rsi,rdx,rcx,r8,r9,word(rsp+8)]',path='string(rdx) if rdi==257 else None',caller='word(rsp)'),next_address='word(rsp)',add=['c_linux_return'])
+    s['c_linux_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result=signed,entry="saved['c_linux']",statx="opaque(saved['c_linux']['args'][4],256) if saved['c_linux']['number']==332 else opaque(0)"),static_add=['c_linux'])
+    s['c_modern']=site(m.symbols['_attr_modern'],'adapter',dict(args='[rdi,rsi,rdx,rcx,r8]',attributes='opaque(rsp+8,24)',frame='rsp-8'),static_add=['c_guard_options'])
+    # These PCs are tied to the digest above and opcode-checked below.
+    checks={'c_guard_options':(0x3a0f,'48f7c3d2ffffff'),'c_guard_fullpath':(0x3c79,'f7c3f5ffff77'),'c_guard_common':(0x3cb9,'f7c3f061e021')}
+    for name,(vm,raw) in checks.items():
+        if m.data[m.file_offset(vm):m.file_offset(vm)+len(bytes.fromhex(raw))]!=bytes.fromhex(raw):raise ValueError('R50 guard opcode drift: '+name)
+    s['c_guard_options']=site(0x3a0f,'adapter',dict(options='rbx'),next_stage="'c_guard_exit' if rbx & 0xffffffffffffffd2 else 'c_guard_route'")
+    s['c_guard_route']=site(0x3c30,'adapter',dict(common='rbx & 0xffffffff',attrs='opaque(rbp+16,24)'),next_stage="'c_guard_fullpath' if rbx & 0x08000000 else 'c_guard_common'")
+    s['c_guard_fullpath']=site(0x3c79,'adapter',dict(common='rbx & 0xffffffff',rejected_bits='rbx & 0x77fffff5'),next_stage="'c_guard_reject' if rbx & 0x77fffff5 else 'c_guard_volume'")
+    s['c_guard_volume']=site(0x3c89,'adapter',dict(volume='word(rdx+8) & 0xffffffff'),next_stage="'c_guard_reject' if word(rdx+8) & 0xffffffff else 'c_guard_directory'")
+    s['c_guard_directory']=site(0x3c93,'adapter',dict(directory='word(rdx+12) & 0xffffffff'),next_stage="'c_guard_reject' if word(rdx+12) & 0xffffffff else 'c_guard_combined'")
+    s['c_guard_combined']=site(0x3cab,'adapter',dict(rejected_bits='rcx & 0xffffffff'),next_stage="'c_guard_reject' if rcx & 0xffffffff else None")
+    s['c_guard_common']=site(0x3cb9,'adapter',dict(common='rbx & 0xffffffff',rejected_bits='rbx & 0x21e061f0'),next_stage="'c_guard_reject' if rbx & 0x21e061f0 else None")
+    s['c_guard_reject']=site(0x4235,'adapter',dict(pending_signed='(r15 & 0xffffffff)-0x100000000 if r15 & 0x80000000 else r15 & 0xffffffff'))
+    s['c_guard_exit']=site(0x4254,'adapter',dict(pending_signed='(r15 & 0xffffffff)-0x100000000 if r15 & 0x80000000 else r15 & 0xffffffff'))
+    lows=[name for name in s if name.startswith('c_guard')]+['c_modern','c_linux','c_linux_return']
+    s['c_adapter_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result=signed,response="attr_result(saved['c_adapter']['request'],rax)"),remove=lows,next_stage="'c_errno' if rax & 0x80000000 else None")
+    errno=m.symbols['_xsim_identity_public_getattrlist']+0x1a
+    if m.data[m.file_offset(errno):m.file_offset(errno)+2]!=bytes.fromhex('8918'):raise ValueError('R50 errno ABI drift')
+    s['c_errno']=site(errno,'adapter',dict(pointer='rax',before='opaque(rax,4)',value='rbx & 0xffffffff'),next_address='rip+2',add=['c_errno_written'])
+    s['c_errno_written']=dict(vm=0,selected_only=True,remember=True,capture=dict(after="opaque(saved['c_errno']['pointer'],4)"))
+    s['c_attributes_return']=site(0x19feb,'csi',dict(public_result=signed,response="attr_result(saved['c_attributes']['request'],rax)"),remove=lows+['c_adapter','c_adapter_return','c_errno','c_errno_written'],next_address="saved['a_cf']['caller']",add=['a_cf_return'],static_add=['a_resource_result','c_parse'])
+    s['c_parse']=site(0x1c485,'csi',dict(path='string(rsi)',masks='attrlist(rdx)',raw='opaque(rcx,512)',attributes='opaque(r9,256)'),static_add=['c_creator'])
+    s['c_creator']=site(0x19443,'csi',dict(url='rdi',attributes='opaque(rsi,256)',flags='word(rsi)',canonical='opaque(word(rsi+0xe8),128)',output='rdx',before='opaque(rdx,8)',caller='word(rsp)'),next_address='word(rsp)',add=['c_creator_return'])
+    s['c_creator_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result_bool='rax & 255',value="opaque(word(saved['c_creator']['output']),256)"))
+    s['d_operation_return'].pop('finish',None)
+    s['d_operation_return'].update(next_address="saved['d_bundle_call']['registers']['rip']+5",add=['c_bundle_result'])
+    s['c_bundle_result']=dict(vm=0,selected_only=True,remember=True,capture=dict(result_bool='rax & 255'),next_address="saved['call']['registers']['rip']+5",add=['c_registration_result'])
+    s['c_registration_result']=dict(vm=0,selected_only=True,remember=True,capture=dict(result=signed),finish=True)
+    s['d_data_return']['remove'] += [k for k in s if k.startswith('c_') and k not in ('c_bundle_result','c_registration_result')]
+    s['a_resource_result']['remove'] += [k for k in s if k.startswith('c_') and k not in ('c_bundle_result','c_registration_result')]
+    from copy import deepcopy
+    # The first same-key/same-URL CF request can precede the bundle helper and
+    # populate its cache. Observe that real request as a separate early window.
+    target='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/bootstrap-covered-mount-repair-receiving-20261030-r5/prepared/overlay/System/Library/CoreServices/MobileCoreTypes.bundle'
+    config.update(canonical_target_url='file://'+target,canonical_target_path=target)
+    if config['images']['corefoundation']['sha256']!='ec19d9e032c9bb066183cdcc90b40b1519002f5eaf62d264685f423932ecfbc9':raise ValueError('canonical CF image drift')
+    s['d_bundle_call']['static_add'] += ['e_cf']
+    s['e_cf']=site(0xf93d9,'corefoundation',dict(url='opaque(rdi,64)',key='rsi',key_text='string(word(rsi+16))',value_out='rdx',error_out='rcx',caller='word(rsp)',frame='rsp-8'),next_address='word(rsp)',add=['e_cf_return'],static_add=['e_adapter'])
+    names=['c_adapter','c_adapter_return','c_linux','c_linux_return','c_modern','c_errno','c_errno_written']+[k for k in s if k.startswith('c_guard')]
+    def early(value):
+        if isinstance(value,str):
+            for name in sorted(names,key=len,reverse=True):value=value.replace(name,'e_'+name[2:])
+            return value
+        if isinstance(value,list):return [early(x) for x in value]
+        if isinstance(value,dict):return {k:early(v) for k,v in value.items()}
+        return value
+    for name in names:s['e_'+name[2:]]=early(deepcopy(s[name]))
+    s['e_adapter']['remove']=['d_error_write','d_data_call']
+    s['e_adapter_return']['static_add']=['e_public_return']
+    s['e_public_return']=site(0x19feb,'csi',dict(public_result=signed,response="attr_result(saved['e_adapter']['request'],rax)"),remove=['e_errno','e_errno_written'])
+    s['e_cf_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result_bool='rax & 255',value="opaque(word(saved['e_cf']['value_out']),256)",error="opaque(word(saved['e_cf']['error_out']),64) if saved['e_cf']['error_out'] else opaque(0)"),remove=['d_error_write','d_data_call']+[k for k in s if k.startswith('e_') and k!='e_cf_return'],next_address="saved['d_bundle_call']['error_out']",add=['d_error_write'],static_add=['d_data_call'])
+    s['d_data_call']['remove']=['e_cf','e_adapter']
+    s['d_data_return']['remove'] += [k for k in s if k.startswith('e_')]
+    config['canonical_binding']=dict(adapter_sha256=digest,producer=m.symbols['_xsim_sys_getattrlistat'],modern=m.symbols['_attr_modern'],errno=errno,linux=k.symbols['___linux_syscall'],checks=checks)
     return config
 
 

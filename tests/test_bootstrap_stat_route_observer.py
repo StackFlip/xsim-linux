@@ -663,7 +663,7 @@ class RegistrationDataTests(unittest.TestCase):
         peak,armed=previous.GetterStageTests().simulate(s,[(k,dynamic.get(k)) for k in early],['call'])
         self.assertLessEqual(peak,4)
 
-    def fixture(self,mode,access_mode=None):
+    def fixture(self,mode,access_mode=None,canonical_mode=None):
         from tools.observe_bootstrap_stat_route import registration_data
         d=Path(tempfile.mkdtemp(prefix='registration-data-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
         c=r'''#define _GNU_SOURCE
@@ -890,6 +890,12 @@ ret
             c += '\nchar access_path[]="/fixture/selected",operation[]="file-read-data",key_chars[]="NSURLCanonicalPathKey"; struct constant_string access_key={0,0,key_chars,21}; char token[32]; int access_mode='+str(access_mode)+';\n'
             asm=asm.replace('check_imp: .quad bundle_check','check_imp: .quad access_read')
             asm += ACCESS_ASM
+        if canonical_mode is not None:
+            c += '\nint canonical_mode='+str(canonical_mode)+'; unsigned char canonical_attrs[256], canonical_masks[24]={5,0,0,0,0,0,0,136}; unsigned char canonical_output[128]; int canonical_errno=2;\n'
+            start=asm.index('access_cf:');end=asm.index('access_real:',start)
+            asm=asm[:start]+CANONICAL_ASM+asm[end:]
+            c += '\nvoid *early_slot;\n'
+            asm=asm.replace('earlier_after: call directory', 'earlier_after: push %rbx\npush %r12\npush %r14\npush %r15\nlea url(%rip),%rdi\nlea access_key(%rip),%rsi\nlea early_slot(%rip),%rdx\nxor %ecx,%ecx\ncall access_cf\npop %r15\npop %r14\npop %r12\npop %rbx\ncall directory')
         (d/'fixture.c').write_text(c.replace('MODE',str(mode)));(d/'fixture.S').write_text(asm)
         subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c'),str(d/'fixture.S')],check=True,capture_output=True)
         sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
@@ -905,11 +911,27 @@ ret
                 spec.pop('image',None)
                 if name in mapping:spec['vm']=sym[mapping[name]]
                 elif name.startswith('a_') and spec.get('vm'):spec['vm']=sym[name]
+            if canonical_mode is not None:
+                from tools.observe_bootstrap_stat_route import canonical_receiving
+                cfg=StatRouteTests().config();canonical_receiving(cfg,Path('/mnt/DATA/xsim-linux-cache/bootstrap-canonical-resource-receiving-20261030-r11/prepared'));s=cfg['stages']
+                for name,spec in s.items():
+                    spec.pop('image',None)
+                    if name in mapping:spec['vm']=sym[mapping[name]]
+                    elif name=='e_cf':spec['vm']=sym['access_cf']
+                    elif name=='e_public_return':spec['vm']=sym['c_attributes_return']
+                    elif name.startswith('e_') and spec.get('vm'):spec['vm']=sym['c_'+name[2:]]
+                    elif name.startswith(('a_','c_')) and spec.get('vm'):spec['vm']=sym[name]
+                # Preserve the 5-byte fixture call; original is its authenticated 6-byte indirect call.
+                s['a_resource_result']['next_address']=str(sym['check_call']+6)
             s['a_resource']['next_address']=str(sym['access_cf'])
         if mode==3:s['d_bundle_call']['next_address']='word(rsp+24)+8'
         s['d_operation_return']['finish']=False;s['d_operation_return']['static_add']=['fault_anchor'];s['fault_anchor']=dict(vm=sym['main'],capture={})
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['call'],stages=s,registration_data=True,release_path=str(d/'go'),helper_directory=str(HELPER.parent),max_events=1024)
         if access_mode is not None:config.update(bundle_access_condition=True,access_read_call_size=5)
+        if canonical_mode is not None:
+            config.update(canonical_receiving=True,early_fixture_url=sym['url'])
+            if canonical_mode==2:s['c_adapter']['vm']=0xdeadbeef
+            s['c_registration_result']['finish']=False
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:
@@ -922,8 +944,8 @@ ret
             r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
             self.assertTrue(r['detach']);self.assertEqual(len(r['traps']),1)
             rows={e['kind']:e for e in r['events']}
-            if mode in (2,3):
-                self.assertEqual(r['outcome'],'observer-error');self.assertIn('refus',r['error'])
+            if mode in (2,3) or canonical_mode==2:
+                self.assertEqual(r['outcome'],'observer-error');self.assertTrue('refus' in r['error'] or 'mapping' in r['error'])
                 self.assertNotIn('d_operation',rows)
             else:
                 self.assertIsNone(r['error'],p.stdout+p.stderr);self.assertEqual(r['outcome'],'fault')
@@ -936,6 +958,23 @@ ret
                 self.assertEqual(rows['d_error_write']['domain_object']['address'],sym['domain'])
                 for kind in ('b_entry','b_check_call','b_check_return','b_url_call','b_url_return','b_create_call','b_create_return','b_create_nil','b_check_false'):
                     self.assertLessEqual(sum(e['kind']==kind for e in r['events']),1,kind)
+                if canonical_mode is not None:
+                    self.assertEqual(rows['e_adapter_return']['result'],-45 if canonical_mode==0 else 0)
+                    self.assertEqual(rows['e_cf']['key_text'],'NSURLCanonicalPathKey')
+                    self.assertEqual(rows['e_cf_return']['result_bool'],int(canonical_mode!=0))
+                    self.assertEqual(rows['c_adapter_return']['result'],-45 if canonical_mode==0 else 0)
+                    self.assertEqual(rows['c_attributes_return']['public_result'],-1 if canonical_mode==0 else 0)
+                    self.assertEqual(rows['c_adapter']['request']['path'],'/fixture/selected')
+                    self.assertEqual(rows['c_adapter']['request']['options'],0x25)
+                    if canonical_mode==0:
+                        self.assertEqual(bytes.fromhex(rows['c_errno_written']['after']['bytes']),b'\x2d\x00\x00\x00')
+                        self.assertTrue(rows['c_adapter_return']['response']['buffer_unchanged'])
+                    else:
+                        self.assertFalse(rows['c_adapter_return']['response']['buffer_unchanged'])
+                        self.assertEqual(rows['c_adapter_return']['response']['buffer_after']['bytes'],rows['c_attributes_return']['response']['buffer_after']['bytes'])
+                        self.assertEqual(rows['c_creator_return']['result_bool'],1)
+                        self.assertIn('a_lower_result',rows)
+                    self.assertIn('c_registration_result',rows)
                 if access_mode is not None:
                     self.assertEqual(rows['a_wrapper']['token'],0)
                     if access_mode!=11:self.assertEqual(rows['a_wrapper_token']['own_token'],0 if access_mode==1 else sym['token'])
@@ -983,6 +1022,25 @@ ret
     def test_initial_node_creation_failure(self):self.fixture(4)
     def test_bundle_creation_null_with_nested_helper_call(self):self.fixture(5)
     def test_bundle_check_false_branch(self):self.fixture(6)
+
+    def test_canonical_composed_four_site_bound(self):
+        from tools.observe_bootstrap_stat_route import canonical_receiving
+        cfg=StatRouteTests().config();canonical_receiving(cfg,Path('/mnt/DATA/xsim-linux-cache/bootstrap-canonical-resource-receiving-20261030-r11/prepared'));s=cfg['stages']
+        prefix=['call','d_bundle_call','d_data_call','d_data_entry','d_action','d_node_call','d_node_return','d_predicate_call','d_predicate_return','d_url_call','b_entry','b_check_call','a_read','a_wrapper','a_wrapper_token','a_wrapper_tail','a_entry','a_resource','a_cf','c_path','c_path_return','c_attributes','c_adapter','c_modern','c_guard_options','c_guard_route','c_guard_fullpath']
+        resolve={'d_action':'d_node_call','d_node_return':'d_predicate_call','d_predicate_return':'d_url_call','a_wrapper':'a_wrapper_token','a_wrapper_token':'a_wrapper_tail','a_entry':'a_resource','c_guard_options':'c_guard_route','c_guard_route':'c_guard_fullpath','c_guard_fullpath':'c_guard_reject','c_adapter_return':'c_errno','a_resource_result':'a_false_resource','b_check_return':'b_check_false','d_url_return':'d_node_false'}
+        suffix=['c_guard_reject','c_adapter_return','c_errno','c_errno_written','c_attributes_return','a_cf_return','a_resource_result','a_false_resource','a_result','b_check_return','b_check_false','d_url_return','d_node_false','d_data_return','d_operation','d_validation','d_reject','d_operation_return','c_bundle_result','c_registration_result']
+        peak,_=previous.GetterStageTests().simulate(s,[(k,resolve.get(k)) for k in prefix+suffix],['call']);self.assertEqual(peak,4)
+        success=prefix+['c_guard_volume','c_guard_directory','c_guard_combined','c_linux','c_linux_return','c_adapter_return','c_attributes_return','c_parse','c_creator','c_creator_return','a_cf_return','a_resource_result','a_path_probe','a_real_call','a_real_result','a_real_probe','a_representation','a_lower','a_lower_result','a_result','b_check_return','b_check_false','d_url_return','d_node_false','d_data_return','d_operation','d_validation','d_reject','d_operation_return','c_bundle_result','c_registration_result']
+        resolve.update(c_guard_fullpath='c_guard_volume',c_guard_volume='c_guard_directory',c_guard_directory='c_guard_combined',c_adapter_return=None,a_resource_result='a_path_probe',a_path_probe='a_real_call',a_real_result='a_real_probe',a_real_probe='a_representation',a_representation='a_lower')
+        peak,_=previous.GetterStageTests().simulate(s,[(k,resolve.get(k)) for k in success],['call']);self.assertEqual(peak,4)
+        early=['call','d_bundle_call','e_cf','e_adapter','e_modern','e_guard_options','e_guard_route','e_guard_fullpath','e_guard_reject','e_adapter_return','e_errno','e_errno_written','e_public_return','e_cf_return']
+        er={'e_guard_options':'e_guard_route','e_guard_route':'e_guard_fullpath','e_guard_fullpath':'e_guard_reject','e_adapter_return':'e_errno'}
+        peak,_=previous.GetterStageTests().simulate(s,[(k,er.get(k)) for k in early],['call']);self.assertEqual(peak,4)
+
+
+    def test_canonical_lower_failure_and_success_continuation(self):
+        for lower_mode,access_mode in [(0,2),(1,7),(2,2)]:
+            with self.subTest(lower_mode=lower_mode):self.fixture(6,access_mode,lower_mode)
 
     def test_access_composed_four_site_bound(self):
         from tools.observe_bootstrap_stat_route import bundle_access_condition
@@ -1152,4 +1210,109 @@ cmpl $8,access_mode(%rip)
 jne lower_done
 xor %eax,%eax
 lower_done: ret
+'''
+
+CANONICAL_ASM=r'''
+.global access_cf,c_path,c_path_return,c_attributes,c_attributes_return,c_adapter,c_modern,c_linux,c_guard_options,c_guard_route,c_guard_fullpath,c_guard_common,c_guard_volume,c_guard_directory,c_guard_combined,c_guard_reject,c_guard_exit,c_parse,c_creator,c_errno
+access_cf: push %rbp
+mov %rsp,%rbp
+sub $64,%rsp
+mov %rdx,-8(%rbp)
+lea access_path(%rip),%rdx
+mov $128,%ecx
+mov $1,%esi
+c_path: call cf_path_api
+c_path_return: nop
+lea access_path(%rip),%rdi
+lea canonical_masks(%rip),%rsi
+lea canonical_output(%rip),%rdx
+mov $128,%ecx
+mov $0x25,%r8
+c_attributes: call canonical_public
+c_attributes_return: test %eax,%eax
+jne canonical_cf_false
+lea access_path(%rip),%rsi
+lea canonical_masks(%rip),%rdx
+lea canonical_output(%rip),%rcx
+lea canonical_attrs(%rip),%r9
+c_parse: nop
+lea url(%rip),%rdi
+lea canonical_attrs(%rip),%rsi
+movq $256,(%rsi)
+lea access_path(%rip),%rax
+mov %rax,232(%rsi)
+mov -8(%rbp),%rdx
+call c_creator
+leave
+ret
+canonical_cf_false: xor %eax,%eax
+leave
+ret
+cf_path_api: mov $1,%eax
+ret
+canonical_public: push %rbp
+mov %rsp,%rbp
+sub $32,%rsp
+mov %r8,%r9
+mov %rcx,%r8
+mov %rdx,%rcx
+mov %rsi,%rdx
+mov %rdi,%rsi
+mov $-2,%edi
+call c_adapter
+test %eax,%eax
+jns canonical_public_done
+neg %eax
+mov %eax,%ebx
+lea canonical_errno(%rip),%rax
+c_errno: mov %ebx,(%rax)
+mov $-1,%eax
+canonical_public_done: leave
+ret
+c_adapter: push %rbp
+mov %rsp,%rbp
+sub $32,%rsp
+mov %r9,%r8
+call c_modern
+leave
+ret
+c_modern: push %rbp
+mov %rsp,%rbp
+sub $32,%rsp
+mov %rcx,-8(%rbp)
+mov %r8,%rbx
+c_guard_options: nop
+mov $0x08000000,%ebx
+cmpl $0,canonical_mode(%rip)
+jne mask_valid
+or $0x100,%ebx
+mask_valid:
+c_guard_route: nop
+c_guard_fullpath: test $0x77fffff5,%ebx
+jne c_guard_reject
+lea canonical_masks(%rip),%rdx
+c_guard_volume: nop
+c_guard_directory: nop
+xor %ecx,%ecx
+c_guard_combined: nop
+mov $257,%edi
+mov $-100,%esi
+lea access_path(%rip),%rdx
+call c_linux
+mov -8(%rbp),%rax
+incl (%rax)
+xor %eax,%eax
+leave
+ret
+c_guard_common: jmp c_guard_reject
+c_guard_reject: mov $-45,%r15
+c_guard_exit: mov %r15,%rax
+leave
+ret
+c_linux: mov $9,%eax
+ret
+c_creator: lea access_path(%rip),%rax
+mov %rax,(%rdx)
+mov $1,%eax
+ret
 '''

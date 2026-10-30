@@ -261,3 +261,56 @@ class RegistrationDataReceivingTests(unittest.TestCase):
                 r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
                 self.assertIn('--registration-data',run.call_args.args[1])
                 self.assertNotIn('--prepare',run.call_args.args[1])
+
+class CanonicalReceivingTests(unittest.TestCase):
+    def test_sealed_pin_refuses_before_lifecycle_and_uses_new_prefix(self):
+        from unittest.mock import patch
+        names=('DESCRIPTOR_ROOT','DESCRIPTOR_HANDOFF','OUT','PREPARED','PREFIX','PROVIDER','ADAPTERS')
+        saved={n:getattr(r,n) for n in names}
+        try:
+            with patch.object(r.sys,'argv',['receiver','--binding-repair','--covered-mounts','--canonical-receiving']),patch.object(r.c,'run') as run:
+                r.binding_repair_mode()
+                with self.assertRaises(AssertionError):r.prepare_descriptor('0'*64)
+                run.assert_not_called();self.assertEqual(r.PREFIX.name,'bcr11p')
+                self.assertEqual(r.DESCRIPTOR_HANDOFF.parent.name,'kernel-truthful-device-identity-20261030-r50')
+        finally:
+            for n,v in saved.items():setattr(r,n,v)
+
+    def test_candidate_derived_roles_and_exact_selected_root(self):
+        import json,plistlib
+        from pathlib import Path
+        data=Path('/mnt/DATA/xsim-linux-cache');new=data/'bootstrap-canonical-resource-receiving-20261030-r11/prepared';old=data/'bootstrap-covered-mount-repair-receiving-20261030-r5/prepared'
+        a=json.loads((old/'candidate-state.json').read_text());b=json.loads((new/'candidate-state.json').read_text())
+        self.assertEqual({k for k in a['providers'] if a['providers'][k]!=b['providers'][k]},{'libxsim_kernel.dylib','libxsim_kernel_sim.dylib'})
+        self.assertEqual(b['names']['prefix'],str(data/'bcr11p'))
+        env=plistlib.loads((new/'configuration/jobs/com.apple.lsd.plist').read_bytes())['EnvironmentVariables']
+        self.assertEqual(env['SIMULATOR_ROOT'],'/Volumes/SystemRoot'+str(old/'overlay'))
+        self.assertEqual(env['DYLD_ROOT_PATH'],'/Volumes/SystemRoot'+str(new/'overlay'))
+        bootstrap=plistlib.loads((new/'configuration/launchd_bootstrap.plist').read_bytes())['Bootstrap']
+        self.assertEqual(bootstrap['SimulatorRuntimeRoot'],'/Volumes/SystemRoot'+str(old/'overlay'))
+        for role in ('Self','Child'):
+            self.assertEqual(bootstrap[role]['SIMULATOR_ROOT'],'/Volumes/SystemRoot'+str(old/'overlay'))
+            self.assertEqual(bootstrap[role]['DYLD_ROOT_PATH'],'/Volumes/SystemRoot'+str(new/'overlay'))
+
+        marker=json.loads((new.parent/'artifacts/clone-source-marker.json').read_text())
+        self.assertEqual(marker['source_prefix'],str(data/'bcr5p'));self.assertEqual(marker['process']['argv'][1],marker['source_prefix'])
+        self.assertEqual(marker['new_prefix'],str(data/'bcr11p'))
+
+    def test_new_flag_reaches_both_controller_and_observer(self):
+        from unittest.mock import patch
+        with patch.object(r,'DEPENDENCIES',[]),patch.object(r.sys,'argv',['receiver','--descriptor-identity','--binding-repair','--canonical-receiving']),patch.object(r.c,'container_action'),patch.object(r.c,'pinned_platform_state'),patch.object(r.c,'run') as run:
+            r.install_routing()
+            for target in (r.SELF,'/workspace/tools/observe_bootstrap_stat_route.py'):
+                r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
+                self.assertIn('--canonical-receiving',run.call_args.args[1])
+
+    def test_root_identity_correction_recurses_defaults_without_changing_loader(self):
+        from pathlib import Path
+        previous=Path('/old');prepared=Path('/new')
+        value={'Bootstrap':{'Self':{'SIMULATOR_ROOT':'/new/overlay','DYLD_ROOT_PATH':'/new/overlay'},'Child':{'IPHONE_SIMULATOR_ROOT':'/new/overlay'},'SimulatorRuntimeRoot':'/new/overlay','Paths':['/new/configuration/jobs']}}
+        result=r.canonical_roots(value,previous,prepared)
+        self.assertEqual(result['Bootstrap']['SimulatorRuntimeRoot'],'/old/overlay')
+        self.assertEqual(result['Bootstrap']['Self']['SIMULATOR_ROOT'],'/old/overlay')
+        self.assertEqual(result['Bootstrap']['Self']['DYLD_ROOT_PATH'],'/new/overlay')
+        self.assertEqual(result['Bootstrap']['Paths'],value['Bootstrap']['Paths'])
+        self.assertEqual(value['Bootstrap']['Self']['SIMULATOR_ROOT'],'/new/overlay')
