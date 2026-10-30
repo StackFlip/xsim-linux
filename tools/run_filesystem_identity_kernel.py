@@ -323,6 +323,7 @@ ACCOUNT_PROFILE=None
 ENUMERATION_QUALIFICATION=None
 PROJECT_CACHE=True
 NONEMPTY_DIRECTORY_FIXTURE=False
+RUNTIME_DIRECTORY_PROJECTION=False
 CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
 
 def replacement_paths(candidate=None):
@@ -468,7 +469,9 @@ def recipient_inner(action):
     durable_json(DATA/'launch-inputs.json',hashes)
     for name in ['tmp','Library/Logs','var/run']:(DATA/'device/data'/name).mkdir(parents=True,exist_ok=True)
     prepare_launch_data(DATA,prefix,'org.xsim.device.cf147007-324f-4105-8197-3b6723d1e046.launchd_sim')
+    if NONEMPTY_DIRECTORY_FIXTURE and RUNTIME_DIRECTORY_PROJECTION:raise ValueError('fixture and runtime projection are exclusive')
     if NONEMPTY_DIRECTORY_FIXTURE:stage_enumeration_fixture(DATA)
+    projection=project_runtime_bundle(DATA,rt) if RUNTIME_DIRECTORY_PROJECTION else None
     validation=DATA/'validation';validation.mkdir()
     env=['env','DPREFIX='+str(prefix),'DSERVER_LOG_LEVEL=debug','XSIM_LSD_RUNTIME_ROOT='+str(rt),'XSIM_LSD_VALIDATION_DIRECTORY='+str(validation)]
     checked_reverse('disk-floor-candidate',['python3','/workspace/tools/disk_floor.py'])
@@ -479,6 +482,10 @@ def recipient_inner(action):
     proc=Path('/proc')/str(servers[0]['pid'])
     if sha(proc/'exe')!=sha(CANDIDATE/'darlingserver'):raise RuntimeError('server executable mismatch')
     durable_json(DATA/'server-identity.json',dict(process=servers[0],sha256=sha(proc/'exe'),mountinfo=(proc/'mountinfo').read_text()))
+    if RUNTIME_DIRECTORY_PROJECTION:
+        raw=marker.read_bytes()
+        if raw!=str(servers[0]['pid']).encode():raise RuntimeError('new owned server marker mismatch')
+        durable_json(DATA/'current-owner-marker.json',dict(bytes_hex=raw.hex(),sha256=hashlib.sha256(raw).hexdigest(),process=servers[0],owner_namespace=json.loads((DATA/'owner-namespace.json').read_text())))
     ns=['nsenter','--target',proc.name,'--mount','--']
     before=(proc/'mountinfo').read_text()
     if any(line.split()[4]=='/ios-mount' for line in before.splitlines()):raise RuntimeError('protected runtime alias')
@@ -570,6 +577,7 @@ def recipient_inner(action):
         checked_reverse('server-alias-reverse',ns+['umount','/ios-mount'])
         if (proc/'mountinfo').read_text()!=before:raise RuntimeError('server alias reversal mismatch')
         durable_json(DATA/'server-namespace-restored.json',dict(passed=True))
+        if projection:reverse_runtime_bundle(projection,ns,before,proc)
         log=prefix/'private/var/log/dserver.log'
         if log.exists():
             capture_server_log(log,DATA/'dserver.log')
@@ -587,7 +595,7 @@ def recipient_round():
     if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
     durable_json(DATA/'controller-entry.json',entry)
     def inner_code(action):
-        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.PROJECT_CACHE='+repr(PROJECT_CACHE)+';r.NONEMPTY_DIRECTORY_FIXTURE='+repr(NONEMPTY_DIRECTORY_FIXTURE)+';r.recipient_inner('+repr(action)+')'
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.PROJECT_CACHE='+repr(PROJECT_CACHE)+';r.NONEMPTY_DIRECTORY_FIXTURE='+repr(NONEMPTY_DIRECTORY_FIXTURE)+';r.RUNTIME_DIRECTORY_PROJECTION='+repr(RUNTIME_DIRECTORY_PROJECTION)+';r.recipient_inner('+repr(action)+')'
     def start(action):
         checked_reverse(action+'-start',['docker','start',OWNER_ID])
         validate_owner(inspect(),True)
@@ -607,6 +615,62 @@ def recipient_round():
             finally:checked_reverse('restore-stop',['docker','stop','--time','15',OWNER_ID],35)
         verify_stopped_owner()
         durable_json(DATA/'controller-final.json',inspect())
+
+
+RUNTIME_BUNDLE_RELATIVE='System/Library/CoreServices/SystemIntents.app'
+
+def runtime_bundle_plan(root,runtime):
+    """One genuine read-only app directory, never copied or populated."""
+    import stat
+    root=Path(root);runtime=Path(runtime);source=runtime/RUNTIME_BUNDLE_RELATIVE
+    if root.is_symlink() or not root.is_dir():raise ValueError('projection root absent or redirected')
+    if not source.is_dir() or source.is_symlink() or not source.resolve().is_relative_to(runtime.resolve()):raise ValueError('runtime source absent or redirected')
+    if not os.statvfs(source).f_flag&os.ST_RDONLY:raise ValueError('runtime source is not read-only')
+    target=root
+    for component in ['device','data','var','db','lsd']:
+        target=target/component
+        if target.is_symlink() or (target.exists() and not target.is_dir()):raise ValueError('projection target redirected')
+    if target.exists() and any(target.iterdir()):raise ValueError('projection target occupied')
+    rows={}
+    for path in [source,*sorted(source.rglob('*'))]:
+        st=path.lstat()
+        if stat.S_ISLNK(st.st_mode) or not (stat.S_ISREG(st.st_mode) or stat.S_ISDIR(st.st_mode)):raise ValueError('unsupported runtime source object')
+        rows[str(path.relative_to(source))]=dict(device=st.st_dev,inode=st.st_ino,mode=st.st_mode,uid=st.st_uid,gid=st.st_gid,size=st.st_size,sha256=hashlib.sha256(path.read_bytes()).hexdigest() if stat.S_ISREG(st.st_mode) else None)
+    if not 1<=len(list(source.iterdir()))<=8:raise ValueError('runtime source exceeds focused directory bound')
+    return dict(source=str(source),target=str(target),relative=RUNTIME_BUNDLE_RELATIVE,rows=rows,authored=False,runtime_content=True,diagnostic_projection=True)
+
+def runtime_projection_facts(path):
+    fd=os.open(path,os.O_PATH|os.O_CLOEXEC)
+    try:
+        st=os.fstat(fd)
+        return dict(device=st.st_dev,inode=st.st_ino,mode=st.st_mode,fdinfo=Path('/proc/self/fdinfo/'+str(fd)).read_text())
+    finally:os.close(fd)
+
+def project_runtime_bundle(root,runtime):
+    plan=runtime_bundle_plan(root,runtime);target=Path(plan['target']);target.mkdir(parents=True,exist_ok=True)
+    plan['parent_mountinfo']=Path('/proc/self/mountinfo').read_text()
+    durable_json(Path(root)/'runtime-projection-plan.json',plan)
+    checked_reverse('runtime-projection-bind',['mount','--bind',plan['source'],plan['target']])
+    try:checked_reverse('runtime-projection-readonly',['mount','-o','remount,bind,ro',plan['target']])
+    except BaseException:
+        checked_reverse('runtime-projection-rollback',['umount',plan['target']]);raise
+    a=Path(plan['source']).stat();b=target.stat()
+    if (a.st_dev,a.st_ino)!=(b.st_dev,b.st_ino) or not os.statvfs(target).f_flag&os.ST_RDONLY:raise RuntimeError('runtime projection identity/read-only mismatch')
+    plan['source_descriptor']=runtime_projection_facts(plan['source'])
+    plan['target_descriptor']=runtime_projection_facts(plan['target'])
+    plan['parent_projected_mountinfo']=Path('/proc/self/mountinfo').read_text()
+    durable_json(Path(root)/'runtime-projection-ready.json',dict(plan,source_target_device_inode_equal=True,readonly=True))
+    return plan
+
+def reverse_runtime_bundle(plan,ns,before,proc):
+    target=plan['target'];rows=before.splitlines();matches=[r for r in rows if r.split()[4]==target]
+    if len(matches)!=1 or any(r.split()[4].startswith(target+'/') for r in rows):raise RuntimeError('unexpected runtime projection mounts')
+    checked_reverse('runtime-projection-server-reverse',ns+['umount',target])
+    expected=''.join(r+'\n' for r in rows if r not in matches)
+    if (proc/'mountinfo').read_text()!=expected:raise RuntimeError('server projection reversal mismatch')
+    checked_reverse('runtime-projection-parent-reverse',['umount',target])
+    if Path('/proc/self/mountinfo').read_text()!=plan['parent_mountinfo']:raise RuntimeError('parent projection reversal mismatch')
+    durable_json(DATA/'runtime-projection-restored.json',dict(passed=True,server_mountinfo_equal_without_projection=True,parent_mountinfo_equal=True,source_unmodified=True))
 
 
 def stage_enumeration_fixture(root):
@@ -665,7 +729,20 @@ def prepare_run_prefix(prefix):
         if pins['provider_snapshot_sha256']!=CANDIDATE_PIN or entry['process']['argv'][1]!=str(prefix):
             raise RuntimeError('reuse composition mismatch')
         if prefix.is_symlink() or not prefix.is_dir():raise RuntimeError('reuse prefix absent or redirected')
-        durable_json(DATA/'prefix-reuse.json',dict(prefix=str(prefix),predecessor=str(prior),snapshot=CANDIDATE_PIN,new_prefix=False))
+        marker_receipt=None
+        if RUNTIME_DIRECTORY_PROJECTION:
+            validate_owner(json.loads((prior/'controller-final.json').read_text()),False)
+            if json.loads((prior/'owner-namespace.json').read_text())['container_id']!=OWNER_ID:raise RuntimeError('reuse marker owner mismatch')
+            marker=prefix/'.init.pid'
+            if marker.is_symlink() or not marker.is_file():raise RuntimeError('reuse marker redirected or absent')
+            raw=marker.read_bytes();st=marker.lstat();owner=prefix.stat()
+            if (st.st_uid,st.st_gid)!=(owner.st_uid,owner.st_gid) or raw!=str(entry['process']['pid']).encode():raise RuntimeError('reuse marker does not match retained owned server')
+            archive=prefix/('.init.pid.before-'+DATA.name)
+            if archive.exists():raise RuntimeError('reuse marker archive occupied')
+            marker_receipt=dict(bytes_hex=raw.hex(),sha256=hashlib.sha256(raw).hexdigest(),mode=st.st_mode,uid=st.st_uid,gid=st.st_gid,retained_pid=entry['process']['pid'],retained_birth=entry['process']['start'],archive=str(archive),limit='Marker has no birth field; no current PID is signalled or inferred from it.')
+            durable_json(DATA/'reuse-marker-authenticated.json',marker_receipt)
+            marker.rename(archive)
+        durable_json(DATA/'prefix-reuse.json',dict(prefix=str(prefix),predecessor=str(prior),snapshot=CANDIDATE_PIN,new_prefix=False,marker=marker_receipt))
     else:
         if prefix.exists():raise RuntimeError('existing prefix requires authenticated reuse')
         checked_reverse('clone-prefix',['cp','-a','--reflink=always',str(LARGE/'native-sandbox-v54-r1-prefix'),str(prefix)])

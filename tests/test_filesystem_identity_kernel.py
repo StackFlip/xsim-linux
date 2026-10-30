@@ -291,3 +291,57 @@ class NonemptyStagingTests(unittest.TestCase):
             self.assertEqual(list(outside.iterdir()),[])
             (root/'device').unlink();(root/'device').write_bytes(b'file')
             with self.assertRaisesRegex(ValueError,'not a directory'):runner.stage_enumeration_fixture(root)
+
+class RuntimeProjectionTests(unittest.TestCase):
+    def test_plan_uses_actual_readonly_runtime_objects_and_refuses_bad_inputs(self):
+        import os
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            root=Path(work);runtime=root/'RuntimeRoot';source=runtime/runner.RUNTIME_BUNDLE_RELATIVE;source.mkdir(parents=True)
+            (source/'Info.plist').write_bytes(b'real test backing');(source/'_CodeSignature').mkdir()
+            with patch.object(runner.os,'statvfs',return_value=SimpleNamespace(f_flag=os.ST_RDONLY)):
+                plan=runner.runtime_bundle_plan(root,runtime)
+                self.assertEqual(plan['source'],str(source));self.assertFalse(plan['authored']);self.assertTrue(plan['runtime_content']);self.assertTrue(plan['diagnostic_projection'])
+                self.assertEqual(plan['rows']['Info.plist']['inode'],(source/'Info.plist').stat().st_ino)
+                self.assertEqual(plan['target'],str(root/'device/data/var/db/lsd'))
+                (source/'link').symlink_to('Info.plist')
+                with self.assertRaisesRegex(ValueError,'source object'):runner.runtime_bundle_plan(root,runtime)
+                (source/'link').unlink();(root/'device').symlink_to(runtime)
+                with self.assertRaisesRegex(ValueError,'target redirected'):runner.runtime_bundle_plan(root,runtime)
+            with patch.object(runner.os,'statvfs',return_value=SimpleNamespace(f_flag=0)):
+                with self.assertRaisesRegex(ValueError,'not read-only'):runner.runtime_bundle_plan(root,runtime)
+    def test_real_runtime_plan_hashes_are_readonly_content(self):
+        runtime=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            plan=runner.runtime_bundle_plan(Path(work),runtime)
+            self.assertEqual({Path(p).name for p in plan['rows'] if '/' not in p and p!='.'},{'_CodeSignature','SystemIntents','Info.plist','PkgInfo'})
+            self.assertTrue(plan['rows']['SystemIntents']['sha256']);self.assertTrue(plan['rows']['Info.plist']['sha256'])
+            facts=runner.runtime_projection_facts(plan['source']);self.assertEqual(facts['inode'],plan['rows']['.']['inode']);self.assertIn('mnt_id:',facts['fdinfo'])
+    def test_owned_marker_is_exact_before_archive_without_signalling(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            root=Path(work);prior=root/'prior';prior.mkdir();current=root/'current';current.mkdir();prefix=root/'prefix';prefix.mkdir()
+            (prior/'original-pins.json').write_text(json.dumps(dict(provider_snapshot_sha256=runner.CANDIDATE_PIN)))
+            (prior/'server-identity.json').write_text(json.dumps(dict(process=dict(pid=77,start='123',argv=['darlingserver',str(prefix)]))))
+            (prior/'owner-namespace.json').write_text(json.dumps(dict(container_id=runner.OWNER_ID)))
+            final=dict(Id=runner.OWNER_ID,Name='/xsim-native',State=dict(Running=False),HostConfig=dict(PidMode='',Privileged=False),Mounts=[dict(Destination='/workspace',Source='/home/sal/dev/xsim-linux',RW=True),dict(Destination='/mnt/DATA/xsim-linux-cache',Source='/mnt/DATA/xsim-linux-cache',RW=True),dict(Destination='/runtime-image.dmg',Source='/original',RW=False)])
+            (prior/'controller-final.json').write_text(json.dumps(final));marker=prefix/'.init.pid';marker.write_bytes(b'88')
+            with patch.object(runner,'REUSE_RECEIPT',prior),patch.object(runner,'DATA',current),patch.object(runner,'RUNTIME_DIRECTORY_PROJECTION',True):
+                with self.assertRaisesRegex(RuntimeError,'retained owned server'):runner.prepare_run_prefix(prefix)
+                self.assertEqual(marker.read_bytes(),b'88');marker.write_bytes(b'77');runner.prepare_run_prefix(prefix)
+                proof=json.loads((current/'reuse-marker-authenticated.json').read_text());self.assertEqual(proof['retained_pid'],77);self.assertEqual(proof['retained_birth'],'123');self.assertFalse(marker.exists());self.assertEqual(Path(proof['archive']).read_bytes(),b'77')
+    def test_projection_reverse_checks_both_owned_views(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            root=Path(work);proc=root/'proc';proc.mkdir();target=str(root/'device/data/var/db/lsd')
+            base='1 0 0:1 / / rw - overlay none rw\n';mounted=base+'2 1 0:2 /SystemIntents.app '+target+' ro - fuse image ro\n';(proc/'mountinfo').write_text(mounted)
+            original=Path.read_text
+            def read(p,*a,**k):return base if str(p)=='/proc/self/mountinfo' else original(p,*a,**k)
+            calls=[]
+            def reverse(name,command):
+                calls.append(command)
+                if name=='runtime-projection-server-reverse':(proc/'mountinfo').write_text(base)
+            with patch.object(runner,'DATA',root),patch.object(runner,'checked_reverse',side_effect=reverse),patch.object(Path,'read_text',read):
+                runner.reverse_runtime_bundle(dict(target=target,parent_mountinfo=base),['nsenter','--target','77','--mount','--'],mounted,proc)
+            self.assertEqual(calls[0][-2:],['umount',target]);self.assertEqual(calls[1],['umount',target]);self.assertTrue(json.loads((root/'runtime-projection-restored.json').read_text())['passed'])

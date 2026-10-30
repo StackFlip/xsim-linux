@@ -646,7 +646,7 @@ def capture(directory,candidate,qualification):
                 if path:directory_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=0 if role=='provider' else 16384)
             if len(directory_images)!=4:continue
             images.update(directory_images)
-            nonempty=bool(r.NONEMPTY_DIRECTORY_FIXTURE)
+            nonempty=bool(r.NONEMPTY_DIRECTORY_FIXTURE or r.RUNTIME_DIRECTORY_PROJECTION)
             mixed=not nonempty and sha(candidate/'libxsim_kernel_sim.dylib')=='ed3a13fc6cb98aef853925cb767dc79d4987251b384dbd035032ce9647954cb4'
             root=nonempty or sha(candidate/'libxsim_kernel_sim.dylib') in ['b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d','a7f735dbee32d5a1712570564876409f19407bdc0b3f8817a66a026f29db833e']
             guest=root or sha(candidate/'libxsim_kernel_sim.dylib')=='69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be'

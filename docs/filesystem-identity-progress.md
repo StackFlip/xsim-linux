@@ -1,7 +1,75 @@
 ## Status
-Blocker: Original bootstrap lsd's combined canonical-path lookup still lacks a receiving result with the repaired provider; original native lsd now consumes that exact request and returns a nonnull canonical property.
-Evidence: .cache/evidence/kernel-nonempty-bulk-consumption-20261030-r55/report.md
-Next: Follow a genuine runtime application/catalog directory using the qualified nonempty consumer; bootstrap receiving remains a separate owner result.
+Blocker: Original native lsd's application/catalog traversal in its ordinary namespace remains unmeasured after successful consumption of genuine runtime bundle entries in a diagnostic view.
+Evidence: .cache/evidence/kernel-runtime-directory-consumption-20261030-r56/report.md
+Next: Follow a separately scoped unprojected native catalog operation; retain the cleared same-URL canonical receiving scope and keep held briefs outside this work.
+
+## R56 genuine runtime entries consumed through explicit projection, 2026-10-30
+
+Evidence: .cache/evidence/kernel-runtime-directory-consumption-20261030-r56/report.md
+and native-runtime-consumer-join.json. One original native lsd135/birth12543648
+consumes all four immutable SystemIntents.app entries: _CodeSignature,
+SystemIntents, Info.plist and PkgInfo. This is a genuine runtime-content result
+through an explicit read-only diagnostic bind at the owned var/db/lsd pathname,
+not unprojected application discovery, registration or copied/authored content.
+The ordinary original LaunchServices directory operation drives the request.
+The runtime app remains backed by the original read-only DMG; inventory records
+all actual file hashes, modes/uid/gid/inodes, including CodeResources.
+
+The controller projects only this bounded app directory before Darling starts.
+Parent-namespace source/target share device136/inode224569 but have distinct
+mount IDs1808/1809; actual server/client projection is mount1929. These are
+namespace attachments, not interchangeable identities. Source/target readonly
+and inode equality are checked. Both server and parent views reverse in place;
+private cache projection and accepted restoration remain intact. Reuse strictly
+checks prior stopped owner/prefix/snapshot/marker25 against retained birth12296019,
+archives that marker without signalling it, then checks the new actual server29/
+birth12528578 marker. Marker alone has no birth field; none is invented.
+
+Explicit DPREFIX reuses /mnt/DATA/xsim-linux-cache/mfp54/prefix; owned runrtb56,
+disk floor254.7GiB, real validator runtime/output settings and unchanged sealed
+R54 snapshot83d46f4827e1e3f4dee86036922e6bda08a98e88db3f3775db98e4f291022cab.
+No provider/bridge/registry/native source, builder, policy or Apple byte changes.
+Stale summaries stay sealed; current payloads remain authoritative snapshot.files.
+
+Actual opened fd17 and coherent public stat/device1 match root FSID1; no Linux
+device136 substitution. Original canonical bulk bridge7a2941c5/0x810 calls
+Simulator ed3a13fc/0x53f0, common0xa004000d/directory4/other groups0,
+capacity16440/options0x20. Real held-directory getdents returns144 bytes with
+four runtime names/inodes and cookies40/80/120/152. Child descriptor statx data
+matches the immutable app inventory. Producer/public4 return identical272 bytes,
+SHA8fd9e832933687489e50effb498ca2f5fdadbc98ded2ec56523b9f781a4ba5f9.
+Records72/72/64/64 bytes have actual FSID[1,1398755541], types2/1/1/1 and
+returned common0x8000000d. FLAGS is unavailable/omitted, not advertised as zero;
+only the directory returns directory-mask4/MOUNTSTATUS0. The projected root's
+mountpoint fact is also retained, not hidden.
+
+Original parser0x256d0 receives each exact record at public-buffer offsets
+0/72/144/208, returns AL1/error0, matching names/lengths, device1 and types.
+Original read statuses1,1,1,1 then actual next bulk EOF0/status2 follow at the
+committed opaque offset152. Outer directory result is nonnull/error-slot0;
+class/array count is not inferred. No producer error occurs on this selected
+path and no provider repair is justified. No outer CF, registration or GUI
+result follows. Bootstrap's supplied R12 same-URL canonical CF/NSURL receiving
+success is separate and clears that old blocker; its later observer stop and
+held R13/HID briefs are not retried or interpreted here.
+
+Fresh exact suite-v1 passes44 before attachment, including real immutable-runtime
+four-record production/backend/parser/EOF controls, ordinary RT/trap/fault/
+refusal/detach, marker/path/readonly refusals and composed four-site limits.
+Native capture101 events, errornull/following-operation/69.064s; actual same-birth
+live detach/TracerPid0. One original, controller0/372.404s, inner0/338.504s;
+warm-up124/40.102s and request-wrapper0/107.489s remain separate. No broad discovery.
+
+Automatic and second independent stopped readbacks pass accepted10 providers/
+3 accounts/marker/dependency/mounts/namespaces/Docker config; xsim-native stopped.
+An optional source-after read ran in the fresh restoration namespace and refused
+with ValueError because the source was absent; no same-namespace post-run hash
+or Linux errno is inferred. No candidate-wide zombie census/global reaping or
+historical atime/ctime restoration is claimed. Final64MiB of2267438652-byte log
+is an explicit extent limit. Exact final five paths are exported read-only under
+.cache/large/kernel-runtime-directory-consumption-20261030-r56/owned-source;
+manifest and evidence hashes are in kernel-handoff.json. No provider snapshot
+is rebuilt or resealed and no other-owner activity or index operation occurs.
 
 ## R55 original native nonempty entries consumed, 2026-10-30
 

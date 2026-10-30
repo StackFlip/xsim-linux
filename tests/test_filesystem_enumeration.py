@@ -481,12 +481,13 @@ class DirectoryTests(unittest.TestCase):
   self.assertIn(b'#include "../native/filesystem.c"',(ROOT/'tests/fullpath_extended_fixture.c').read_bytes())
   for n in ['tests/device_identity_fixture.c','tests/device_identity_registry.cpp','native/filesystem_identity.c','native/filesystem_private_dispatch.c','native/darlingserver/filesystem-identity.hpp','native/filesystem_enumeration_bridge.c']:
    self.assertTrue((ROOT/n).read_bytes())
-  for mode in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21]:
+  for mode in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]:
    with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
     d=Path(tmp);selected=d/'empty' if mode==20 else d
     if mode==20:selected.mkdir()
     if mode==21:
      selected=d/'nonempty';selected.mkdir();(selected/'real-file').write_bytes(b'real entry');(selected/'real-directory').mkdir()
+    if mode==22:selected=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/CoreServices/SystemIntents.app')
     source=d/'fixture.c';binary=d/'fixture'
     asm=r'''
 .text
@@ -918,8 +919,8 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
     c+='\n#include '+json.dumps(str(ROOT/('tests/device_identity_fixture.c' if mode>=13 else 'tests/fullpath_extended_fixture.c')))+'\n'
     if mode>=17:asm=asm.replace('call entry_stat','call fixture_public_fstat')
     if mode>=18:
-     asm=asm.replace('cmpl $17,mode(%rip)\nje old_directory','cmpl $17,mode(%rip)\nje old_directory\ncmpl $18,mode(%rip)\nje old_directory\ncmpl $19,mode(%rip)\nje old_directory\ncmpl $20,mode(%rip)\nje old_directory\ncmpl $21,mode(%rip)\nje old_directory')
-     asm=asm.replace('cmpl $17,mode(%rip)\nje new_entry_open','cmpl $17,mode(%rip)\nje new_entry_open\ncmpl $18,mode(%rip)\nje new_entry_open\ncmpl $19,mode(%rip)\nje new_entry_open\ncmpl $20,mode(%rip)\nje new_entry_open\ncmpl $21,mode(%rip)\nje new_entry_open')
+     asm=asm.replace('cmpl $17,mode(%rip)\nje old_directory','cmpl $17,mode(%rip)\nje old_directory\ncmpl $18,mode(%rip)\nje old_directory\ncmpl $19,mode(%rip)\nje old_directory\ncmpl $20,mode(%rip)\nje old_directory\ncmpl $21,mode(%rip)\nje old_directory\ncmpl $22,mode(%rip)\nje old_directory')
+     asm=asm.replace('cmpl $17,mode(%rip)\nje new_entry_open','cmpl $17,mode(%rip)\nje new_entry_open\ncmpl $18,mode(%rip)\nje new_entry_open\ncmpl $19,mode(%rip)\nje new_entry_open\ncmpl $20,mode(%rip)\nje new_entry_open\ncmpl $21,mode(%rip)\nje new_entry_open\ncmpl $22,mode(%rip)\nje new_entry_open')
      asm=asm.replace('lea attrs(%rip),%rsi\nlea buffer(%rip),%rdx\nmov $512,%ecx\nmov $0x69,%r8d\ncall public_bulk','lea rootattrs(%rip),%rsi\nlea buffer(%rip),%rdx\nmov $512,%ecx\nmov $0x20,%r8d\n.global bulk_call_fixture\nbulk_call_fixture:\ncall getattrlistbulk')
      asm=asm.replace('after_enumeration:\ntest %rax,%rax\njs dir_failed','''after_enumeration:
 test %eax,%eax
@@ -943,7 +944,7 @@ cmp $3,%eax
 je dir_failed''')
      c=c.replace('if(mode==15)fixture_fail(16,5);','if(mode==15)fixture_fail(16,5);if(mode==19)fixture_fail(217,5);')
      c+='\nlong consume_first(void){unsigned error=0,device=0,type=0;char *name=0,s1,s2,s3;long length=0;return root_parser((unsigned char*)buffer,&error,&name,&length,&device,&type,&s1,&s2,&s3)?1:0;}\n'
-    if mode==21:
+    if mode in [21,22]:
      from tools.observe_filesystem_enumeration import nonempty_bulk_stages
      c=c.replace('long consume_first(void){','unsigned bulk_left;unsigned char *bulk_cursor;long consume_first(void){').replace('root_parser((unsigned char*)buffer,&error,','root_parser(bulk_cursor,&error,').replace('return root_parser(bulk_cursor,&error,&name,&length,&device,&type,&s1,&s2,&s3)?1:0;','int ok=root_parser(bulk_cursor,&error,&name,&length,&device,&type,&s1,&s2,&s3);bulk_cursor+=*(unsigned*)bulk_cursor;return ok?1:0;')
      asm=asm.replace('.global bulk_positive_fixture','mov %eax,bulk_left(%rip)\nlea buffer(%rip),%rax\nmov %rax,bulk_cursor(%rip)\n.global bulk_positive_fixture',1)
@@ -981,9 +982,9 @@ je dir_failed''')
      s['enumeration_errno']['vm']=stores[0];s['enumeration_errno']['capture']['value']='rdx & 0xffffffff'
      s['bulk_read_result']['capture']['status']='rax & 0xffffffff'
      s['bulk_linux_return']['capture']['result']='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
-    if mode==21:s=nonempty_bulk_stages(s)
+    if mode in [21,22]:s=nonempty_bulk_stages(s)
     image=dict(image=str(binary),sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
-    cfg=dict(**image,images={n:image for n in ['mcm','foundation','libc','provider','csi','adapter','bridge']},directory_contract=True,fullpath_repair=mode>=8,guest_device=mode>=13,root_consumption=mode>=14,nonempty_bulk=mode==21,initial=['system_result'],stages=s,release_path=str(d/'go'),max_events=128)
+    cfg=dict(**image,images={n:image for n in ['mcm','foundation','libc','provider','csi','adapter','bridge']},directory_contract=True,fullpath_repair=mode>=8,guest_device=mode>=13,root_consumption=mode>=14,nonempty_bulk=mode in [21,22],initial=['system_result'],stages=s,release_path=str(d/'go'),max_events=128)
     script=d/'observer.gdb';script.write_text(render(cfg,ROOT));child=subprocess.Popen([str(binary),str(d/'ready'),str(d/'go'),str(mode),str(selected)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
      end=time.monotonic()+5
@@ -994,8 +995,8 @@ je dir_failed''')
      es=a['events'];E={e['kind']:e for e in es};self.assertEqual(es[0]['kind'],'system_result')
      if mode in [2,7,10]:self.assertEqual(a['outcome'],'fault')
      else:
-      self.assertEqual(a['outcome'],'following-operation');self.assertEqual(E['directory_return']['result'],0x12345000 if mode in [18,20,21] else 0)
-      if mode not in [18,20,21]:self.assertEqual(E['directory_return']['error_slot']['bytes'],'0060341200000000')
+      self.assertEqual(a['outcome'],'following-operation');self.assertEqual(E['directory_return']['result'],0x12345000 if mode in [18,20,21,22] else 0)
+      if mode not in [18,20,21,22]:self.assertEqual(E['directory_return']['error_slot']['bytes'],'0060341200000000')
       if mode>=8:
        self.assertEqual(E['file_adapter_return']['result'],-2 if mode==9 else 0)
        self.assertEqual(E['preparation_attributes_return']['public_result'],-1 if mode==9 else 0)
@@ -1006,7 +1007,7 @@ je dir_failed''')
         self.assertEqual(E['directory_packet_consumer']['device_read'],device);self.assertEqual(E['directory_packet_consumer']['type_read'],2)
         if mode>=13:
          self.assertGreater(device,0)
-         if mode!=21:
+         if mode not in [21,22]:
           self.assertEqual(E['guest_rpc_return']['result'],0);self.assertEqual(E['guest_rpc_return']['low'],device)
           self.assertEqual(E['guest_identity_return']['result'],0)
           self.assertEqual(int.from_bytes(bytes.fromhex(E['guest_identity_return']['pair']['bytes'])[:4],'little'),device)
@@ -1029,13 +1030,13 @@ je dir_failed''')
          self.assertEqual(E['root_enum_errno_read']['bytes']['bytes'],'05000000' if mode==15 else '2d000000')
          self.assertEqual(E['root_enum_error_call']['code'],5 if mode==15 else 45)
          self.assertNotIn('enumeration_dispatch',E)
-        elif mode in [14,16,17,18,19,20,21]:
+        elif mode in [14,16,17,18,19,20,21,22]:
          self.assertEqual(E['root_adapter_return']['result'],0);self.assertEqual(E['root_attributes_return']['public_result'],0)
          self.assertEqual(E['root_parser_return']['result'],1);self.assertEqual(E['root_parser_return']['device'],device);self.assertEqual(E['root_parser_return']['type'],2)
          self.assertEqual(E['root_parser_return']['name'],selected.name);self.assertNotEqual(E['directory_enum_open_return']['result'],0)
          self.assertGreaterEqual(E['entry_open_return']['result'],0);self.assertEqual(E['entry_fstat_return']['result'],0)
          stat_device=int.from_bytes(bytes.fromhex(E['entry_fstat_return']['stat']['bytes'])[:4],'little')
-         if mode in [14,17,18,19,20,21]:
+         if mode in [14,17,18,19,20,21,22]:
           self.assertEqual(stat_device,device);self.assertIn('entry_device_match',E);self.assertIn('mapped_fstat',E)
           self.assertEqual(E['mapped_fstat_return']['result'],0);self.assertEqual(E['mapped_fstat_return']['stat']['bytes'],E['entry_fstat_return']['stat']['bytes'])
          else:
@@ -1061,9 +1062,9 @@ je dir_failed''')
        self.assertNotIn('enumeration_dispatch',E);self.assertIn('bulk_adapter',E)
        self.assertEqual(E['public_bulk']['attributes']['common'],0xa004000d);self.assertEqual(E['public_bulk']['options'],32)
        self.assertEqual(E['bulk_linux']['number'],217)
-       if mode==21:
-        parsed=[e for e in es if e['kind']=='bulk_entry_parser_return'];self.assertEqual({e['name'] for e in parsed},{'real-file','real-directory'});self.assertTrue(all(e['result']==1 for e in parsed))
-        self.assertEqual([e['result'] for e in es if e['kind']=='enumeration_return'],[2,0]);self.assertEqual([e['status'] for e in es if e['kind']=='bulk_read_result'],[1,1,2])
+       if mode in [21,22]:
+        expected={p.name for p in selected.iterdir()};parsed=[e for e in es if e['kind']=='bulk_entry_parser_return'];self.assertEqual({e['name'] for e in parsed},expected);self.assertTrue(all(e['result']==1 for e in parsed))
+        self.assertEqual([e['result'] for e in es if e['kind']=='enumeration_return'],[len(expected),0]);self.assertEqual([e['status'] for e in es if e['kind']=='bulk_read_result'],[1]*len(expected)+[2])
         first=next(e for e in es if e['kind']=='enumeration_producer_return');pub=next(e for e in es if e['kind']=='enumeration_return');self.assertEqual(first['buffer_after']['bytes'],pub['buffer_after']['bytes'])
         self.assertTrue(any(e['kind']=='bulk_linux' and e['number']==257 for e in es));self.assertTrue(any(e['kind']=='bulk_linux_return' and e['entry']['number']==332 and e['result']==0 for e in es))
        elif mode==18:
@@ -1130,7 +1131,7 @@ class NonemptyBudgetTests(unittest.TestCase):
   # The render-time status branch re-arms these three sites only for status1.
   s['bulk_read_result']['static_add']=['bulk_entry_parser','public_bulk','bulk_call_binding']
   row=['bulk_entry_parser','bulk_entry_parser_return','bulk_read_result']
-  path=before+bulk+['bulk_positive']+row+row+bulk+['bulk_eof']
+  path=before+bulk+['bulk_positive']+row*4+bulk+['bulk_eof']
   # Stop before the EOF read to avoid modeling a positive-status re-arm there.
   peak,active=GetterStageTests().simulate(s,[(n,None) for n in path],['system_result','exception','personality'])
   self.assertLessEqual(peak,4);self.assertIn('bulk_read_result',active[-1][1])
