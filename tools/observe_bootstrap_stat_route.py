@@ -131,6 +131,18 @@ def follow(address,offsets,n):
             if self.role=='a_cf_return' and (frame!=saved['a_cf']['registers']['rbp'] or int(gdb.parse_and_eval('$rsp'))!=saved['a_cf']['registers']['rsp']+8): return False
 """
         script=script.replace(needle,patch+needle)
+        # Classify each probe's return from its authenticated selector before
+        # any capture reads memory; refuse rather than guess on a mismatch.
+        patch="""            if self.role in CONFIG.get('access_return_abi',{}):
+                abi=CONFIG['access_return_abi'][self.role]
+                try:
+                    selector=word(slide+abi['selref']);name=string(selector)
+                except (gdb.error,ValueError) as error: raise ValueError('path probe return ABI refusal: unreadable selector '+repr(error))
+                if name!=abi['selector']: raise ValueError('path probe return ABI refusal: selector '+repr(name))
+                if abi['selector']=='length' and r['r13']!=selector: raise ValueError('path probe return ABI refusal: r13 is not the length selector')
+                if r[abi['receiver']]!=saved[abi['anchor']]['registers'][abi['receiver']]: raise ValueError('path probe receiver identity refusal')
+"""
+        script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
     if config.get('canonical_receiving'):
         patch="""            frame=int(gdb.parse_and_eval('$rbp'))
             if self.role=='e_cf':
@@ -488,11 +500,17 @@ def bundle_access_condition(config):
     s['a_cf']=dict(vm=0,selected_only=True,remember=True,capture=dict(url='rdi',key='rsi',key_text='string(word(rsi+16))',value_out='rdx',error_out='rcx',caller='word(rsp)',instructions='opaque(rip,32)'),next_address='word(rsp)',add=['a_cf_return'])
     s['a_cf_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result_bool='rax & 255',value="opaque(word(saved['a_cf']['value_out']),64)",error="opaque(word(saved['a_cf']['error_out']),64) if saved['a_cf']['error_out'] else opaque(0)"))
     s['a_resource_result']=site(0x13248,dict(result_bool='r15 & 255',value='opaque(r12,64)',slot='opaque(rbp-0x30,8)'),remove=['a_cf','a_cf_return'],next_stage="'a_path_probe' if r15 & 255 else 'a_false_resource'")
-    s['a_path_probe']=site(0x13264,dict(result='rax',path='string(rax)'),next_stage="'a_real_call' if rax else 'a_false_resource'")
+    # CoreServices f5c71c6e sends -length through selref 0x2a7cd8 (held in r13)
+    # at 0x1325e and 0x1329d: rax is an NSUInteger, never a pointer. Only
+    # 0x132ba's -fileSystemRepresentation (selref 0x2a7f78) returns a C string.
+    config['access_return_abi']=dict(a_path_probe=dict(selref=0x2a7cd8,selector='length',receiver='r12',anchor='a_resource_result'),
+        a_real_probe=dict(selref=0x2a7cd8,selector='length',receiver='r15',anchor='a_real_result'),
+        a_representation=dict(selref=0x2a7f78,selector='fileSystemRepresentation',receiver='r15',anchor='a_real_result'))
+    s['a_path_probe']=site(0x13264,dict(return_abi="'NSUInteger -length'",length='rax',canonical_value='opaque(r12,64)'),next_stage="'a_real_call' if rax else 'a_false_resource'")
     s['a_real_call']=site(0x13272,dict(path_object='opaque(rdi,64)',argument='rsi'),static_add=['a_real_result'])
     s['a_real_result']=site(0x1328b,dict(result='r15',object='opaque(r15,64)'),next_stage="'a_real_probe' if r15 else 'a_false_real'")
-    s['a_real_probe']=site(0x132a3,dict(result='rax',path='string(rax)'),next_stage="'a_representation' if rax else 'a_false_path'")
-    s['a_representation']=site(0x132c0,dict(result='rax',path='string(rax)'),next_stage="'a_lower' if rax else 'a_false_path'")
+    s['a_real_probe']=site(0x132a3,dict(return_abi="'NSUInteger -length'",length='rax',real_value='opaque(r15,64)'),next_stage="'a_representation' if rax else 'a_false_path'")
+    s['a_representation']=site(0x132c0,dict(return_abi="'const char * -fileSystemRepresentation'",result='rax',path='string(rax)'),next_stage="'a_lower' if rax else 'a_false_path'")
     s['a_lower']=site(0x13304,dict(operation='string(rdi)',flags='rsi',path='string(rdx)',token='opaque(rsp,32)',args='[rdi,rsi,rdx,rcx,r8,r9]'),static_add=['a_lower_result'])
     s['a_lower_result']=site(0x13309,dict(signed_result='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'),static_add=['a_result'])
     for name,vm in [('a_false',0x13310),('a_false_resource',0x13314),('a_false_real',0x1331f),('a_false_path',0x13318)]:
