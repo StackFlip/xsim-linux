@@ -1,0 +1,51 @@
+# Held and unverified blockers: why each is not counted
+
+Written 2026-10-30 from the blocker tree (`.cache/visuals/blocker-tree.html`,
+refreshed 2026-10-30 11:19), `docs/metrics/current-blockers.md` and
+`docs/metrics/blocker-ledger.md`. Dated claims; add a new line when a status
+changes, do not rewrite the old one.
+
+Definitions used by the tree:
+
+- **held**: a measured failure refused its own ledger line because either
+  (a) it may be the same obstacle as one already counted and equality or
+  distinctness is unproved (duplicate guard), or (b) no failing operation in
+  an original Apple process has been joined to the symptom.
+- **unverified (stale)**: a node marked cleared earlier whose clearing
+  evidence the 2026-10-28 review found to be an authored probe, not an
+  original process. It keeps its cleared count and carries one queued
+  re-measurement question.
+
+## Held (7)
+
+| Tree id | Title | Owner | Why held (as of 2026-10-30) | What resolves it |
+| --- | --- | --- | --- | --- |
+| `enum45` | Directory enumeration Cocoa256 / POSIX45 | bootstrap | Duplicate guard against open `dirfailure` (80ebb11): same `var/db/lsd` path and errno 45, no matched options/attrlist/backend tuple. | Merges into or splits from `dirfailure` once that producer is joined. No independent action. |
+| `auxreturn` | Aux lsd directory options 0x29 rejected, errno 45 | kernel aux | Same symptom as `dirfailure` on the auxiliary container; R36 has static producer candidates only, no original. | Same as `enum45`. |
+| `kernrecv` | Native enumeration -13 / count -1 | kernel | Explicit duplicate of bootstrap's count failure reproduced in the native namespace; bootstrap R5 (7b6cd74) not imported there. | Import R5 into the native composition, re-measure. Follows bootstrap. |
+| `bvpaths` | Two later bv1p-path preparations fail | bootstrap receiving | Parent `mountattrs` cleared on the primary path; the two later requests return -1 with zero buffers and no proved distinct lower cause. | Sample those two requests' producer in the next bootstrap lsd run (the same run `fileids` needs). |
+| `r8panic` | Display r8 semaphore panic | display | Identity: not proved distinct from the counted `semaphore_block` panic (ledger line 1277; READY-only r9 sinks are censored-inconclusive). | Compare the r8 and counted panic records; duplicate or new. Possibly read-only. |
+| `logdkill` | r46 logd and parent SIGKILL | bootstrap | Sender unknown; a SIGKILL without a sender is not a failing operation. Dated 2026-10-25, nothing built on it. | Rerun r46's configuration under the shutdown-lifecycle observer, or leave parked. |
+| `hidparent` | Aux HID backboardd main-thread recvmsg wait | display aux HID | Never-counted startup scope: 40 rounds of narrowing, latest a sampled recvmsg/semaphore/kevent wait with no completed syscall joined. | Live display-aux workstream, not a verification item. |
+
+## Unverified (4)
+
+| Tree id | Title | Owner | Queued question | Cost |
+| --- | --- | --- | --- | --- |
+| `udata` | backboardd SIGSEGV in `__dispatch_kevent_mach_msg_recv` (udata owner 0) | bootstrap | Does backboardd keep the udata owner through deletion and terminal ack? 2026-10-28 attempt (2380ca5) ran original backboardd without observing the delete/delivery/receive tuple. | Observer on any bootstrap backboardd run. |
+| `hidwake` | NULL-port Close SIGSEGV in IONotificationPortSetDispatchQueue | display | Does original backboardd teardown call that Close, or another release path? | Observer at teardown on the same backboardd run as `udata`. |
+| `senddead` | Send-dead source callbacks | display | Does original SFB run its registration and send-dead handlers? Only the authored `mach-send-dead-probe-sim` has passed. | One original SFB run on `xsim-display`. |
+| `wpeperm` | v26 WATCHPORTS EPERM | kernel aux | Does the unchanged exec still return 1, and from which branch? Two attempts (2026-10-28 replay, 18d9851 fixture) ended before an original executable. | Third attempt with the existing fixture. |
+
+## Recommended order, 2026-10-30
+
+1. `r8panic` record comparison (no run).
+2. `udata` + `hidwake` in one bootstrap backboardd run with both observers.
+3. `senddead` in one original SFB run.
+4. `bvpaths` rides on bootstrap's next `fileids` run.
+5. `wpeperm` third attempt.
+6. `enum45`, `auxreturn`, `kernrecv`: review-only once `dirfailure` joins its producer.
+7. `logdkill` parked; `hidparent` is live work.
+
+Numbers do not change from 1-5 unless a stale node fails on re-measurement
+(then +1 new). The value is confidence in the 64 cleared.
