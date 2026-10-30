@@ -597,6 +597,279 @@ def raw_exports(image):
     return exports
 
 
+def diagnostic_link_map(command, expected_command, environment, expected_image, output):
+    """Only output directory and a map sidecar may differ from the qualified link.
+
+    A map is evidence only after the complete linked image reproduces. The caller
+    authenticates the sealed inputs and expected command before this operation.
+    No compile, provider replacement or snapshot creation occurs here.
+    """
+    require(command == expected_command, 'diagnostic executed command substitution')
+    require(command.count('-o') == 1 and '-map' not in command, 'diagnostic link grammar')
+    require(output.name == Path(command[command.index('-o')+1]).name, 'diagnostic basename')
+    require(not output.parent.exists(), 'diagnostic output must be new')
+    output.parent.mkdir(parents=True)
+    argv = command[:]
+    argv[argv.index('-o')+1] = str(output)
+    map_path = output.with_suffix('.map')
+    argv.extend(['-map', str(map_path)])
+    started = time.monotonic()
+    process = subprocess.run(argv, env=environment, capture_output=True)
+    receipt = dict(command=argv, original_command=command, exit_code=process.returncode,
+        elapsed_seconds=time.monotonic()-started, stdout=process.stdout.decode(errors='replace'),
+        stderr=process.stderr.decode(errors='replace'), expected_image_sha256=sha(expected_image),
+        output_sha256=sha(output) if output.exists() else None, map_qualified=False)
+    receipt['map_qualified'] = process.returncode == 0 and receipt['output_sha256'] == receipt['expected_image_sha256'] and map_path.is_file()
+    if map_path.is_file(): receipt['map_sha256'] = sha(map_path)
+    (output.parent/'diagnostic-receipt.json').write_text(json.dumps(receipt, indent=2)+'\n')
+    require(receipt['map_qualified'], 'diagnostic map changed complete output or link failed; mapping unusable')
+    return receipt
+
+
+def qualified_map(path, image, objects, receipt_pin):
+    """Read lld's map only when its adjacent whole-output receipt qualifies it."""
+    receipt_path=path.parent/'diagnostic-receipt.json'
+    require(receipt_pin and sha(receipt_path)==receipt_pin,'diagnostic receipt pin')
+    receipt=json.loads(receipt_path.read_text())
+    require(receipt['map_qualified'] and receipt['exit_code']==0, 'unqualified map')
+    require(receipt['map_sha256']==sha(path), 'map digest')
+    require(receipt['output_sha256']==receipt['expected_image_sha256']==image['sha256'], 'map image identity')
+    return parse_link_map(path.read_text(), image, objects)
+
+
+def parse_link_map(text, image, objects):
+    files={};atoms=[];sections=[];mode=None
+    for line in text.splitlines():
+        if line.startswith('# Object files:'):mode='files';continue
+        if line.startswith('# Sections:'):mode='sections';continue
+        if line.startswith('# Symbols:'):mode='symbols';continue
+        if line.startswith('#') or not line:continue
+        if mode=='files':
+            m=re.fullmatch(r'\[\s*(\d+)\] (.+)',line)
+            require(m is not None,'map object syntax');idx=int(m[1]);require(idx not in files,'map duplicate object')
+            files[idx]=m[2]
+        elif mode=='sections':
+            m=re.fullmatch(r'0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+(\S+)\s+(\S+)',line)
+            require(m is not None,'map section syntax')
+            sections.append((int(m[1],16),int(m[2],16),m[3],m[4]))
+        elif mode=='symbols':
+            m=re.fullmatch(r'0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\] (.+)',line)
+            require(m is not None,'map atom syntax');addr,size,idx=int(m[1],16),int(m[2],16),int(m[3])
+            require(idx in files,'map missing object')
+            matches=[sec for sec in image['sections'] if sec['address']<=addr<sec['address']+sec['size'] and addr+size<=sec['address']+sec['size']]
+            require(len(matches)==1,'map atom section bounds');sec=matches[0]
+            file=files[idx];name=file.split('/build/objects/',1)[-1] if '/build/objects/' in file else file.rsplit('/',1)[-1]
+            if file.endswith('.o'):require(name in objects,'map undeclared object')
+            key=(name,sec['segment'],sec['section'],m[4])
+            atoms.append(dict(key=list(key),address=addr,size=size,object_index=idx,name=m[4],object=name,
+                section=sec['section'],segment=sec['segment'],file_offset=None if sec['flags']&255 in (1,12,18) else sec['offset']+addr-sec['address']))
+        else:raise AssertionError('map unknown block')
+    require(sections==[(s['address'],s['size'],s['segment'],s['section']) for s in image['sections']], 'map section inventory')
+    for sec in image['sections']:
+        spans=sorted((a['address'],a['address']+a['size']) for a in atoms if a['size'] and (a['segment'],a['section'])==(sec['segment'],sec['section']))
+        require(all(a[1]<=b[0] for a,b in zip(spans,spans[1:])), 'map overlapping atom bounds')
+    return atoms
+
+
+def exact_platform_pair(host, simulator):
+    """Independently account for every byte in the authored platform transform."""
+    data=host.read_bytes();actual=simulator.read_bytes();image=raw_image(host)
+    commands=[bytes.fromhex(c['bytes']) for c in image['commands'] if c['kind'] not in (0x24,0x25,0x2f,0x30,0x32)]
+    content=b''.join(commands)+struct.pack('<6I',0x32,24,7,0x0d0000,0x0d0000,0)
+    old_size=struct.unpack_from('<I',data,20)[0];extent=max(old_size,len(content))
+    require(len(data)>=32+extent,'platform command bounds')
+    require(len(content)<=old_size or not any(data[32+old_size:32+len(content)]),'platform expansion padding')
+    expected=bytearray(data);expected[32:32+extent]=content.ljust(extent,b'\0')
+    struct.pack_into('<II',expected,16,len(commands)+1,len(content))
+    require(bytes(expected)==actual,'simulator differs from exact platform transformation')
+    return dict(host_sha256=sha(host),sim_sha256=sha(simulator),command_extent=extent,body_sha256=hashlib.sha256(data[32+extent:]).hexdigest())
+
+
+def mapped_relocation_comparison(base_root, provider, artifact, work, old, old_map, new_map, receipt_pins):
+    """Compare original object-qualified atoms; an unknown byte stays held.
+
+    The reproduced baseline identifies the old link. Relocation fields are
+    accepted only when their concrete destination has the same qualified atom
+    identity and offset in the new link. Object records supply field bounds;
+    untouched residual bytes must match. This supplements, never erases, the
+    legacy comparator's unresolved records.
+    """
+    left=raw_image(base_root/'libxsim_kernel.dylib');right=raw_image(provider/'libxsim_kernel.dylib')
+    require(len(receipt_pins)==2,'two diagnostic receipt pins required')
+    la=qualified_map(old_map,left,old['object_sha256'],receipt_pins[0]);ra=qualified_map(new_map,right,old['object_sha256'],receipt_pins[1])
+    lb=(base_root/'libxsim_kernel.dylib').read_bytes();rb=(provider/'libxsim_kernel.dylib').read_bytes()
+    report=dict(schema='xsim-mapped-atoms-v1',old_image=left['sha256'],new_image=right['sha256'],
+                maps=[sha(old_map),sha(new_map)],accepted=[],held=[],atom_comparison_passed=False,complete_pair_passed=False)
+    def identity(atoms,value):
+        matches=[a for a in atoms if a['address']<=value<a['address']+a['size']]
+        require(len(matches)==1, 'target has no unique bounded map atom: '+hex(value))
+        a=matches[0];return a['key'],value-a['address']
+    def counterpart(atom):
+        matches=[a for a in ra if a['key']==atom['key'] and a['size']==atom['size']]
+        require(len(matches)==1, 'new atom absent/ambiguous or resized')
+        return matches[0]
+    for name,digest in old['object_sha256'].items():
+        if name=='filesystem.o':continue
+        before=artifact/'build/objects'/name;after=work/'build/objects'/name
+        require(sha(before)==sha(after)==digest,'mapped unrelated object pin')
+        obj=raw_image(before);ob=before.read_bytes()
+        for atom in [a for a in la if a['object']==name and a['size'] and a['file_offset'] is not None and a['section'] not in ('__cstring',)]:
+            entry=dict(atom=atom,object_sha256=digest,old_image=left['sha256'],new_image=right['sha256'])
+            try:
+                other=counterpart(atom);entry['new_atom']=other
+                x=lb[atom['file_offset']:atom['file_offset']+atom['size']];y=rb[other['file_offset']:other['file_offset']+other['size']]
+                require(len(x)==len(y)==atom['size'],'linked atom extent')
+                if x==y:
+                    entry['class']='identical bounded atom';report['accepted'].append(entry);continue
+                anchors=[s for s in obj['symbols'] if s['name']==atom['name'] and s['kind']&0xe==0xe and s['section'] and obj['sections'][s['section']-1]['section']==atom['section']]
+                require(len(anchors)==1,'input atom absent/ambiguous')
+                anchor=anchors[0];sec=obj['sections'][anchor['section']-1];start=anchor['value']-sec['address']
+                require(0<=start and start+atom['size']<=sec['size'],'input atom bounds')
+                relocs=[r for r in sec['relocations'] if start<=r['offset']<start+atom['size']]
+                patched=bytearray(y);fields=[];occupied=set()
+                for r in relocs:
+                    off=r['offset']-start;w=r['width'];typ=r['type']
+                    require(off+w<=len(x),'relocation crosses atom')
+                    require(not occupied.intersection(range(off,off+w)),'overlapping relocation fields')
+                    occupied.update(range(off,off+w))
+                    if x[off:off+w]==y[off:off+w]:continue
+                    require(typ in (0,1,2,3,4,6,7,8,9),'relocation requires distinct paired semantics')
+                    require((typ==0 and not r['pcrel'] and w==8) or (typ!=0 and r['pcrel'] and w==4),'relocation type/width/pcrel')
+                    bias={6:1,7:2,8:4}.get(typ,0)
+                    ov=int.from_bytes(x[off:off+w],'little',signed=bool(r['pcrel']));nv=int.from_bytes(y[off:off+w],'little',signed=bool(r['pcrel']))
+                    ot=ov+(atom['address']+off+w+bias if r['pcrel'] else 0)
+                    nt=nv+(other['address']+off+w+bias if r['pcrel'] else 0)
+                    original=ob[sec['offset']+r['offset']:sec['offset']+r['offset']+w]
+                    addend=int.from_bytes(original,'little',signed=bool(r['pcrel']))+bias
+                    target=obj['symbols'][r['symbol']] if r['external'] else None
+                    entry['pending_field']=dict(relocation=r,old_target=ot,new_target=nt,original_target=target,input_addend=addend)
+                    if target is not None:
+                        oi=identity(la,ot-addend);ni=identity(ra,nt-addend)
+                        require(oi==ni,'relocation destination identity/addend changed')
+                        require(oi[0][3]==target['name'] or oi[0][3]=='non-lazy-pointer-to-local: '+target['name'], 'relocation target differs from original symbol')
+                    else:
+                        require(0<r['symbol']<=len(obj['sections']),'local relocation section index')
+                        ts=obj['sections'][r['symbol']-1]
+                        if ts['flags']&255 in (3,4,14):
+                            width={3:4,4:8,14:16}[ts['flags']&255]
+                            input_target=addend+(sec['address']+r['offset']+w+bias if r['pcrel'] else 0)
+                            delta=input_target-ts['address']
+                            require(0<=delta and delta+width<=ts['size'] and delta%width==0,'input literal extent/alignment')
+                            value=ob[ts['offset']+delta:ts['offset']+delta+width]
+                            for im,body,destination in ((left,lb,ot),(right,rb,nt)):
+                                target_sections=[ss for ss in im['sections'] if ss['section']=='__literals' and ss['address']<=destination and destination+width<=ss['address']+ss['size']]
+                                require(len(target_sections)==1,'linked literal bounds')
+                                ss=target_sections[0];offset=ss['offset']+destination-ss['address']
+                                require(destination%width==0 and body[offset:offset+width]==value,'literal target value/alignment differs from exact input')
+                            oi=('coalesced literal',width,value.hex());ni=oi
+                        else:
+                            oi=identity(la,ot);ni=identity(ra,nt)
+                            require(oi==ni,'local relocation destination changed')
+                    fields.append(dict(relocation=r,input_offset=sec['offset']+r['offset'],input_bytes=ob[sec['offset']+r['offset']:sec['offset']+r['offset']+w].hex(),
+                        original_target=target,input_addend=addend,old_value=ov,new_value=nv,old_target=ot,new_target=nt,target_identity=oi,
+                        old_bytes=x[off:off+w].hex(),new_bytes=y[off:off+w].hex()))
+                    patched[off:off+w]=x[off:off+w]
+                require(bytes(patched)==x,'residual nonrelocation bytes differ')
+                entry.update({'class':'typed relocation destinations and exact residual bytes','fields':fields})
+                report['accepted'].append(entry)
+            except (AssertionError,IndexError) as error:
+                entry['reason']=str(error);report['held'].append(entry)
+    report['platform']=[exact_platform_pair(root/'libxsim_kernel.dylib',root/'libxsim_kernel_sim.dylib') for root in (base_root,provider)]
+    # This atom ledger alone must never authorize a complete provider freeze.
+    report['atom_comparison_passed']=not report['held']
+    return report
+
+
+def mapped_pointer_sections(image_path, image, atoms):
+    """Decode pointer/stub sites into qualified map identities and offsets."""
+    data=image_path.read_bytes();records=[]
+    def identity(value):
+        found=[a for a in atoms if a['address']<=value<a['address']+max(a['size'],1)]
+        require(len(found)==1,'pointer target map ambiguity: '+hex(value))
+        return [found[0]['key'],value-found[0]['address']]
+    def read(fmt,at):
+        size=struct.calcsize(fmt);require(0<=at and at+size<=len(data),'pointer read bounds');return struct.unpack_from(fmt,data,at)
+    dys=[bytes.fromhex(c['bytes']) for c in image['commands'] if c['kind']==0xb]
+    require(len(dys)==1,'indirect symbol command');fields=struct.unpack('<20I',dys[0]);off,count=fields[14:16]
+    require(off+count*4<=len(data),'indirect table extent')
+    indirect=read('<'+str(count)+'I',off)
+    for sec in image['sections']:
+        typ=sec['flags']&255;start=sec['offset'];address=sec['address']
+        if typ in (6,7,8):
+            width=sec['reserved'][1] if typ==8 else 8
+            require(width==6 if typ==8 else width==8,'stub/pointer stride')
+            require(sec['size']%width==0,'indirect section size')
+            for i in range(sec['size']//width):
+                idx=sec['reserved'][0]+i;require(idx<len(indirect),'indirect index bounds');symbol=indirect[idx]
+                if symbol&0xc0000000:
+                    require(symbol in (0x80000000,0xc0000000),'indirect marker');route=['marker',symbol]
+                else:
+                    require(symbol<len(image['symbols']),'indirect symbol bounds');sym=image['symbols'][symbol]
+                    route=[sym['name'],sym['kind'],sym['desc']]
+                at=start+i*width;vm=address+i*width
+                if typ==8:
+                    require(data[at:at+2]==b'\xff\x25','stub opcode')
+                    value=vm+6+read('<i',at+2)[0]
+                else:value=read('<Q',at)[0]
+                records.append(dict(section=sec['section'],index=i,route=route,target=identity(value) if value else ['zero']))
+        elif sec['section']=='__interpose':
+            require(sec['size']%16==0,'interpose tuple bounds')
+            for i in range(sec['size']//8):
+                value=read('<Q',start+i*8)[0];records.append(dict(section='__interpose',index=i,target=identity(value) if value else ['zero']))
+        elif typ==19:
+            require(sec['size']%24==0,'TLS descriptor width')
+            for i in range(sec['size']//24):
+                thunk,key,offset=read('<3Q',start+i*24)
+                records.append(dict(section=sec['section'],index=i,thunk=identity(thunk) if thunk else ['zero'],key=key,template_offset=offset))
+        elif typ in (18,12,1):
+            records.append(dict(section=sec['section'],zero_fill_size=sec['size'],align=sec['align'],flags=sec['flags']))
+        elif sec['section']=='__stub_helper':
+            require(sec['size']>=16 and (sec['size']-16)%10==0,'lazy helper extent')
+            require(data[start:start+3]==b'\x4c\x8d\x1d' and data[start+7:start+10]==b'\x41\x53\xff' and data[start+10]==0x25,'helper header opcode')
+            records.append(dict(section='__stub_helper',header_private=identity(address+7+read('<i',start+3)[0]),binder=identity(address+15+read('<i',start+11)[0]),tail=data[start+15:start+16].hex()))
+            for i in range((sec['size']-16)//10):
+                at=start+16+10*i;vm=address+16+10*i
+                require(data[at]==0x68 and data[at+5]==0xe9,'lazy helper opcode')
+                target=vm+10+read('<i',at+6)[0];require(target==address,'lazy helper branch target')
+                stream=read('<I',at+1)[0];require(stream<len(bytes.fromhex(image['dyld']['lazy'])),'lazy stream index bounds')
+                records.append(dict(section='__stub_helper',index=i,stream_offset=stream,branch_offset=target-address))
+    return records
+
+
+def compact_unwind_records(path, image, atoms):
+    """Decode compressed unwind pages; bind function starts to map identities."""
+    sec=next(s for s in image['sections'] if s['section']=='__unwind_info')
+    raw=path.read_bytes()[sec['offset']:sec['offset']+sec['size']]
+    def read(fmt,at):
+        require(0<=at and at+struct.calcsize(fmt)<=len(raw),'unwind record bounds');return struct.unpack_from(fmt,raw,at)
+    version,co,cn,po,pn,io,ic=read('<7I',0);require(version==1 and ic>=2,'unwind header')
+    common=list(read('<'+str(cn)+'I',co));personalities=list(read('<'+str(pn)+'I',po))
+    def identity(value):
+        found=[a for a in atoms if a['address']==value and a['section']=='__text' and a['size']]
+        require(len(found)==1,'unwind function map ambiguity: '+hex(value));return found[0]['key']
+    indexes=[read('<3I',io+12*i) for i in range(ic)];entries=[];lsdas=[]
+    for i,(function,page,lsda) in enumerate(indexes[:-1]):
+        limit=indexes[i+1][2];require(limit>=lsda and (limit-lsda)%8==0,'LSDA index bounds')
+        for at in range(lsda,limit,8):
+            f,l=read('<2I',at);lsdas.append([identity(f),l])
+        kind=read('<I',page)[0]
+        if kind==3:
+            eo,en,encoff,encn=read('<4H',page+4);enc=common+list(read('<'+str(encn)+'I',page+encoff))
+            for j in range(en):
+                packed=read('<I',page+eo+4*j)[0];idx=packed>>24;require(idx<len(enc),'unwind encoding index')
+                value=function+(packed&0xffffff);entries.append([identity(value),enc[idx]])
+        elif kind==2:
+            eo,en=read('<2H',page+4)
+            for j in range(en):
+                value,encoding=read('<2I',page+eo+8*j);entries.append([identity(value),encoding])
+        else:raise AssertionError('unknown unwind page kind')
+    # The sentinel ends unwind coverage, which can precede the end of text.
+    text=next(s for s in image['sections'] if s['section']=='__text')
+    require(text['address']<=indexes[-1][0]<=text['address']+text['size'],'unwind sentinel text extent')
+    sentinel=identity(indexes[-1][0])
+    return dict(entries=entries,personalities=personalities,lsdas=lsdas,common_encodings=common,sentinel=sentinel)
+
+
 def compare_changed_pair(base_root, provider, artifact, work, old):
     """Conservative independent evidence, with unresolved proof obligations fatal.
 

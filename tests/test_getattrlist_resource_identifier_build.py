@@ -310,3 +310,133 @@ class BuildTests(unittest.TestCase):
         for bad in (data[:-1],b'\x00\x01_a\x00\x00',b'\x80'*11):
             with self.assertRaises(AssertionError):b.raw_exports({'dyld':{'export':bad.hex()}})
         with self.assertRaisesRegex(AssertionError,'missing export'):b.raw_exports({'dyld':{}})
+
+    def test_map_parser_binds_object_section_and_atom_bounds(self):
+        image={'sections':[{'address':4096,'size':16,'segment':'__TEXT','section':'__text','offset':256,'flags':0}]}
+        text='# Object files:\n[ 7] /immutable/build/objects/a.o\n# Sections:\n0x1000 0x10 __TEXT __text\n# Symbols:\n0x1000 0x10 [ 7] _local\n'
+        got=b.parse_link_map(text,image,{'a.o':'hash'})
+        self.assertEqual(got[0]['key'],['a.o','__TEXT','__text','_local'])
+        self.assertEqual(got[0]['file_offset'],256)
+        for bad,reason in ((text.replace('0x1000 0x10 [','0x1008 0x10 ['),'bounds'),
+                           (text.replace('[ 7] _local','[ 8] _local'),'missing object'),
+                           (text+'0x1008 0x8 [ 7] _overlap\n','overlapping'),
+                           (text.replace('/a.o','/undeclared.o'),'undeclared object'),
+                           (text.replace('0x10 __TEXT','0x20 __TEXT'),'section inventory')):
+            with self.subTest(reason=reason),self.assertRaisesRegex(AssertionError,reason):
+                b.parse_link_map(bad,image,{'a.o':'hash'})
+
+    def test_exact_platform_pair_rejects_simulator_body_mutation(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            host=Path(d)/'host';sim=Path(d)/'sim'
+            commands=struct.pack('<8I',0x32,32,1,0x0b0000,0x0b0000,1,3,0x130000)
+            commands+=struct.pack('<6I',2,24,88,0,88,1)
+            host.write_bytes(struct.pack('<8I',0xfeedfacf,0x1000007,3,6,2,len(commands),0,0)+commands+b'\0payload')
+            sim.write_bytes(host.read_bytes());b.set_platform(sim,7)
+            receipt=b.exact_platform_pair(host,sim)
+            self.assertEqual(receipt['command_extent'],56)
+            data=bytearray(sim.read_bytes());data[-1]^=1;sim.write_bytes(data)
+            with self.assertRaisesRegex(AssertionError,'exact platform transformation'):
+                b.exact_platform_pair(host,sim)
+
+    def test_diagnostic_map_whole_hash_and_command_refusals(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);original=root/'original';original.write_bytes(b'qualified output')
+            command=['ld','-o','/old/libxsim_kernel.dylib']
+            for same in (True,False):
+                out=root/str(same)/'libxsim_kernel.dylib'
+                def execute(argv,**kw):
+                    Path(argv[argv.index('-o')+1]).write_bytes(original.read_bytes() if same else b'changed')
+                    Path(argv[argv.index('-map')+1]).write_text('map')
+                    return SimpleNamespace(returncode=0,stdout=b'',stderr=b'')
+                with patch.object(b.subprocess,'run',side_effect=execute):
+                    if same:self.assertTrue(b.diagnostic_link_map(command,command,{},original,out)['map_qualified'])
+                    else:
+                        with self.assertRaisesRegex(AssertionError,'changed complete output'):
+                            b.diagnostic_link_map(command,command,{},original,out)
+                receipt=json.loads((out.parent/'diagnostic-receipt.json').read_text())
+                self.assertEqual(receipt['map_qualified'],same)
+            with patch.object(b.subprocess,'run') as run:
+                with self.assertRaisesRegex(AssertionError,'substitution'):
+                    b.diagnostic_link_map(['wrong'],command,{},original,root/'bad/libxsim_kernel.dylib')
+                run.assert_not_called()
+
+    def test_mapped_relocation_uses_qualified_atoms_and_rejects_wrong_target(self):
+        import struct
+        def image(path,base,target,object_file=False,corrupt=0,residual=False):
+            # Minimal real x86_64 Mach-O, one section and two local nlists.
+            section_offset=208;symbols_offset=224;strings_offset=256
+            names=b'\0_caller\0_value\0'
+            value=0 if object_file else target-(base+4)+corrupt
+            body=struct.pack('<i',value)+bytes([0x91 if residual else 0x90])*4+b'12345678'
+            reloc=struct.pack('<iI',0,1|(1<<24)|(2<<25)|(1<<27)|(1<<28)) if object_file else b''
+            symoff=symbols_offset+len(reloc);stroff=strings_offset+len(reloc)
+            cmd=struct.pack('<II16sQQQQiiII',0x19,152,b'__TEXT',base,16,section_offset,16,7,5,1,0)
+            cmd+=struct.pack('<16s16sQQ8I',b'__text',b'__TEXT',base,16,section_offset,2,224 if object_file else 0,int(object_file),0,0,0,0)
+            cmd+=struct.pack('<6I',2,24,symoff,2,stroff,len(names))
+            symbols=struct.pack('<IBBHQ',1,14,1,0,base)+struct.pack('<IBBHQ',9,14,1,0,target)
+            path.write_bytes(struct.pack('<8I',0xfeedfacf,0x1000007,3,1 if object_file else 6,2,len(cmd),0,0)+cmd+body+reloc+symbols+names)
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);base=root/'old';new=root/'new'
+            for p in (base,new):(p/'build/objects').mkdir(parents=True)
+            image(base/'build/objects/a.o',0,8,True)
+            (new/'build/objects/a.o').write_bytes((base/'build/objects/a.o').read_bytes())
+            old={'object_sha256':{'a.o':b.sha(base/'build/objects/a.o')}}
+            image(base/'libxsim_kernel.dylib',4096,4104)
+            for corrupt,residual in ((0,False),(1,False),(0,True)):
+                image(new/'libxsim_kernel.dylib',8192,8200,corrupt=corrupt,residual=residual)
+                maps=[]
+                for directory,address in ((base,4096),(new,8192)):
+                    (directory/'libxsim_kernel_sim.dylib').write_bytes((directory/'libxsim_kernel.dylib').read_bytes())
+                    mp=directory/'libxsim_kernel.map'
+                    mp.write_text('# Object files:\n[ 7] /fixed/build/objects/a.o\n# Sections:\n'+f'0x{address:x} 0x10 __TEXT __text\n# Symbols:\n0x{address:x} 0x8 [ 7] _caller\n0x{address+8:x} 0x8 [ 7] _value\n')
+                    digest=b.sha(directory/'libxsim_kernel.dylib')
+                    (directory/'diagnostic-receipt.json').write_text(json.dumps(dict(map_qualified=True,exit_code=0,map_sha256=b.sha(mp),output_sha256=digest,expected_image_sha256=digest)))
+                    maps.append(mp)
+                from unittest.mock import patch
+                # The relocation comparison itself and raw/map parsers are real;
+                # platform transformation is exercised independently above.
+                with patch.object(b,'exact_platform_pair',return_value={}):
+                    result=b.mapped_relocation_comparison(base,new,base,new,old,*maps,[b.sha(mp.parent/'diagnostic-receipt.json') for mp in maps])
+                self.assertEqual(not result['held'],not (corrupt or residual))
+
+    def test_pointer_targets_and_indirect_indexes_are_decoded(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'raw';body=bytearray(64)
+            struct.pack_into('<Q',body,0,0x3000);struct.pack_into('<I',body,32,0)
+            dys=[0xb,80]+[0]*18;dys[14:16]=[32,1]
+            image={'commands':[{'kind':0xb,'bytes':struct.pack('<20I',*dys).hex()}],
+                   'symbols':[{'name':'_import','kind':1,'desc':256}],
+                   'sections':[{'section':'__got','offset':0,'address':0x2000,'size':8,'flags':6,'reserved':[0,0,0]}]}
+            atoms=[{'address':0x3000,'size':8,'key':['a.o','__DATA','__data','_value']}]
+            p.write_bytes(body);got=b.mapped_pointer_sections(p,image,atoms)
+            self.assertEqual(got[0]['target'],[atoms[0]['key'],0])
+            self.assertEqual(got[0]['route'],['_import',1,256])
+            struct.pack_into('<Q',body,0,0x4000);p.write_bytes(body)
+            with self.assertRaisesRegex(AssertionError,'target map ambiguity'):b.mapped_pointer_sections(p,image,atoms)
+            struct.pack_into('<Q',body,0,0x3000);struct.pack_into('<I',body,32,2);p.write_bytes(body)
+            with self.assertRaisesRegex(AssertionError,'indirect symbol bounds'):b.mapped_pointer_sections(p,image,atoms)
+
+    def test_compact_unwind_decodes_encoding_and_checks_function_target(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'raw';body=bytearray(80)
+            struct.pack_into('<7I',body,0,1,28,1,32,0,32,2)
+            struct.pack_into('<I',body,28,0x01000000)
+            struct.pack_into('<3I',body,32,0x1000,56,56)
+            struct.pack_into('<3I',body,44,0x1010,0,56)
+            struct.pack_into('<I4H',body,56,3,12,1,16,0)
+            struct.pack_into('<I',body,68,0)
+            p.write_bytes(body)
+            image={'sections':[{'section':'__unwind_info','offset':0,'size':80},
+                               {'section':'__text','address':0x1000,'size':32}]}
+            atoms=[{'section':'__text','address':v,'size':16,'key':['a.o','__TEXT','__text',n]} for v,n in ((0x1000,'_first'),(0x1010,'_last'))]
+            got=b.compact_unwind_records(p,image,atoms)
+            self.assertEqual(got['entries'],[[atoms[0]['key'],0x01000000]])
+            struct.pack_into('<I',body,68,1);p.write_bytes(body)
+            with self.assertRaisesRegex(AssertionError,'function map ambiguity'):b.compact_unwind_records(p,image,atoms)
+            struct.pack_into('<I',body,68,0xff000000);p.write_bytes(body)
+            with self.assertRaisesRegex(AssertionError,'encoding index'):b.compact_unwind_records(p,image,atoms)

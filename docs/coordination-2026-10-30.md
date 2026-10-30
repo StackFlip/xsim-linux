@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary mapped comparison checkpoint and remaining freeze implementation
+
+After kernel5e007ba on2026-10-30, root accepts [R26 preparation](../.cache/evidence/native-fullpath-map-comparison-20261030-r26/coordinator-review.json) as partial implementation. Both diagnostic map links preserve full old/candidate hashes;462 object-qualified atoms,1300 changed relocation fields,337 pointer records and104 unwind entries pass scoped checks. Exact48-object inventories still change only filesystem.o;66 targeted executions are distinct from the normal staged suite. Whole-pair comparison remains false: complete residual/load-command/linkedit coverage, narrow changed-filesystem source/object/flags/helper/fixture attestation and complete AUX48 freeze/refusal gates remain unfinished. No wrong target or unrecoverable mapping was observed, so this is continuing implementation rather than a new runtime blocker. No provider snapshot/install, Status/count or acceptance change follows.
+
+Root's [next authorized continuation](../.cache/evidence/coordinator-aux-complete-comparison-20261030-r27/brief.md) reuses the unchanged actual pair and qualified maps to finish those concrete interfaces; no new production compile or diagnostic relink is needed merely for comparison. Normal-speed Opus is dispatched only for the fixed blocker batch through5e007ba and excludes this uncommitted/later result. Kernel R30 and HID R25 continue independently on Codex; existing receiving/display47/protocol/provider/GUI and red-suite holds persist.
+
+
 ## Kernel pending physical receive and authenticated send-route correction
 
 On2026-10-30 after the auxiliary R25 preparation checkpoint, root accepts [kernel R29 review](../.cache/evidence/filesystem-identity-client-wire-20261030-r29/coordinator-review.json) for a component checkpoint. Original recvmsg47/fd1023/iovec48/control24 enters without a captured return; full capture36.566581s differs from21.393678s entry-to-detach. Linux mldr c14abf16 and Apple launchctl def78b103 are distinct; original report/hash evidence is retained and corrections are additive. No completed send, API return, server transaction or805 is proved. Strict46/all14 and normal staged checks remain separate; R29 closes1/3 and all prior stops remain.

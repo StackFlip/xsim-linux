@@ -4,6 +4,42 @@ Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-r
 Next: Prepare a truthful full-path packed-attribute repair with tested packing and frozen provider provenance before receiving it on the owned auxiliary container.
 
 
+## Object-qualified map comparison preparation, R26, 2026-10-30
+
+Evidence: `.cache/evidence/native-fullpath-map-comparison-20261030-r26/report.md`.
+Two authorized diagnostic links add only a map sidecar and a new output path.
+Both whole outputs reproduce exactly: old host f2ef2d5f and candidate1f9d559c;
+no filesystem compile or production relink occurs. Original R25 seals and
+candidate remain unchanged. Map receipts bind exact commands, complete output
+hashes and sidecar hashes; the reader requires externally pinned receipts.
+
+The new bounded object-qualified comparison accepts462 atoms from the47 exact
+unchanged objects, with1300 changed relocation fields and exact residual bytes.
+It resolves duplicate local names, direct/import branches, GOT/GOT_LOAD, TLV,
+SIGNED bias/addends and input-qualified coalesced literal targets. No changed
+SUBTRACTOR field is claimed proved. Pointer decoding compares337 records for
+stubs/indirect imports, GOT, lazy helper offsets/branches, interpose tuples,
+TLS descriptors and zero-fill allocations. Compressed unwind decoding compares
+104 function/encoding entries plus common encodings, personality/LSDA arrays
+and the map-qualified sentinel. Exact independently reconstructed host-to-sim
+platform transforms pass on both full pairs.
+
+This is component preparation: complete_pair_passed remains explicitly false.
+The new atom ledger does not replace the historical54-gap comparator or prove
+complete per-byte coverage of load commands/linkedit, all input literal/unwind
+representation, filesystem repair/helper/flags/fixture attestation or a complete
+freeze receipt gate. Those implementations remain unfinished; no actual bad
+target or unrecoverable map was observed. No complete snapshot is created and
+no receiving dependency is released. Final targeted tests are24 builder plus
+9 fullpath,9 common and24 volume (66 executions); no broad suite is claimed.
+Final comparison source lineage is a new seal, separate from R25 seal2's
+compile/link. All original attempt/receiving/DEVID/FSID/FUSE/display F2/red-suite
+holds, protocol pins and provider restrictions remain. No Git/index, original,
+container/proc, install, new prefix, display47 or Status/metrics change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Historical output basename baseline and unfrozen candidate, R25, 2026-10-30
 
 Evidence: `.cache/evidence/native-fullpath-historical-basename-20261030-r25/report.md`.
