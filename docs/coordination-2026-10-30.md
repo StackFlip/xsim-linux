@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary direct-open deadline checkpoint and child-only transfer next
+
+On2026-10-30 after metrics055bcfa, root accepts [R32 scoped failure review](../.cache/evidence/native-open-visibility-20261030-r32/coordinator-review.json). Two controller invocations/one candidate/one parent load produce no selected entry/return; fresh137/all28 does not qualify busy parent/client/worker progression during selected-descendant tracing. Direct30s is an implementation limit, not a user window or proven interference cause. All17 tracked identities detach before census, final accepted bytes/metadata/tree/mount/quiet state restores after retained immediate active mismatch, owner stops. R31 actual trampoline openat ENOENT remains farther.
+
+Root fixes the small mutable-ready-event defect: nested data is copied at emission, after a regression reproduces later descendants appearing in earlier membership; before/after receipts and original source5/events remain. New code is preparation, not original visibility. Root grants [R33 authored parent progress and child-only handoff](../.cache/evidence/coordinator-aux-child-only-open-20261030-r33/brief.md), queued after checkpoint, preserving actual fork/exec ownership, unselected parent/worker progress, one inherited deadline and strict detach/restore gates. Kernel R36 returned a selection-authentication ceiling overrun with no selected publication/ownership result and its fresh review is dispatched; R35 ingress remains farther. HID R30 continues the actual first-consumer question. Committed metrics055bcfa end at1782a32 and exclude these later results.
+
+
 ## HID actual branch and bounded raw bytes; first consumer next
 
 On2026-10-30 after kernelc779ce2, root accepts [R29 review](../.cache/evidence/display-backboardd-hid-receive-branch-20261030-r29/coordinator-review.json): original58221/birth7646007/NSpid6006 records matched CALL/syscall47/caller12/jge0x105095 ->target0x1050a8 with raw12 bytes240000000000000003020000. Same frame/module/site/descriptor evidence and msghdr/iovec entry/post capacities bound the sample; short is relative to32-byte sampling cap, not a known protocol length. Entry-stack return cell/stub bytes are emitted prospectively, without filling R28's gap. Final target hit precedes target instruction; next length successor/first payload consumer and byte meaning remain absent. R29 closes1/3 adequate, qualification75/all18 and separate production controls pass, independent detach/group/provider/configuration/power/mount/alias checks pass with forced-kill/census/timing limits.

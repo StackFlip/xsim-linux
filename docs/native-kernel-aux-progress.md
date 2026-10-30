@@ -1,7 +1,69 @@
 ## Status
 Blocker: Original lsd's directory enumeration returns null after its installed attribute adapter rejects packed invalid attributes with raw -45, errno45 and public -1; the error-object construction remains unmeasured.
 Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json
-Next: Measure the issuing child's namespace, root and component visibility at its failing original-trampoline open before directory receiving.
+Next: Qualify a child-only selected-open handoff with measured parent and worker progress, then capture the issuing child's failure-time path visibility.
+
+
+## Root R32 event snapshot correction and progress gap, 2026-10-30
+
+The [review](../.cache/evidence/native-open-visibility-20261030-r32/coordinator-review.json) accepts a closed observer-interface failure:137/all28 precedes one parent load after two controller invocations, but no selected open entry/return occurs before the direct30s deadline. The fixture selects an open in its attached parent, not the required busy-parent/worker/selected-descendant handoff. Broad syscall stepping is source fact, not a demonstrated delay cause; R31's actual ENOENT remains farther. All17 tracked task identities detach before census, observer reaps, immediate active mismatch settles and independent accepted bytes/metadata/tree/mount/quiet restoration passes.
+
+Historical ready.tasks aliases the live tracking dictionary and gains later descendants; it is not immutable attach-time membership. Root preserves old events and source5, reproduces this alias in one regression, then copies nested data at emission; the regression passes. This later source is preparation and no original uses it. A new authored load-parent/worker/client progression fixture and qualified child-only transfer must pass before another original, with inherited absolute deadlines and strict restoration unchanged. No missing component, namespace cause, original execution, receiving/count/GUI result is added.
+
+## R32 direct selected-open deadline and restored owner, 2026-10-30
+
+Evidence: `.cache/evidence/native-open-visibility-20261030-r32/report.json`.
+No Blocker, receiving, backend, metric or acceptance change. R31 remains the
+accepted Linux openat/ENOENT fact; this round captures no selected-open entry
+or return and establishes no failure-time child visibility or missing component.
+
+The opt-in direct syscall observer preserves default strace and refuses dual
+tracing. It holds an exact selected absolute open at entry/return, retaining
+process-root component descriptors, symlink bytes, mount records, credentials,
+namespaces and issuing mapped-file identity using explicitly observer access.
+Its synthetic qualification proves this interface, not original execution.
+The controller excludes the lsd debugger watcher in this route and closes after
+parent load, holding receiving even if that command succeeds.
+
+Final suite6 passes137 checks with zero skips and zero unused inputs before
+controller2. Real controls include ordinary RTMIN+1, actual int3, fork/exec,
+fault delivery, selected visible/missing opens, private user/mount/PID
+namespaces, stopped-target/birth/deadline refusals, and multi-thread timeout
+with every task detached before an independent census. Suite5's failed
+multi-thread detach check is retained; its ordering fix is qualified by suite6.
+Earlier suite2/3/4 passes134/135/136 and preparation failures remain distinct.
+Suite3 had only a kill-generated direct SIGTRAP; setup1 was explicitly stopped
+at101.046576s before candidate start, parent load or original attachment to
+correct that gap. Its exit137 and independent full accepted-state equality
+are preserved. There is no claim that setup1 met the final qualification.
+
+Controller2 exits1 after151.410611s. Candidate-start1 and load-original1
+(exit0,30.340292s) use unchanged fp28p/frozen764cbe71 with private same-DMG
+read-only exposure. The direct observer's30-second deadline expires after
+ready, three descendant events and two Linux exec events, without the
+selected path boundary. Load completion follows observer detach; these times
+do not establish a cause. Actual failure-time visibility, first missing
+component and Darwin internals remain unmeasured. No after-exit scan substitutes
+for them. This concrete observation failure closes the round without replay:
+two controller invocations, one candidate start, one parent load and zero
+receiving attempts. No remaining attempt is inferred from the maximum3 grant.
+
+All17 tracked task identities have independent untraced receipts and the
+observer is reaped (exit1). Private exposure and owned directories unwind;
+strict restoration barriers precede provider writes. Immediate equality is
+false only for the active-process list; providers/metadata, protected trees,
+raw mounts and tracers already match. Settled independent root comparison
+matches all five fields, with accepted host7c5938c5 and final stopped owner
+Runningfalse/Pid0/ExitCode137. Protected trees were compared only. Historical
+R30 raw inequality and R31 raw equality, every prior failure/source generation,
+and all packed/directory/receiving/display47/GUI holds remain unchanged.
+
+Work remains unstaged in exactly the five granted paths. No Apple/provider/
+server build, new prefix, other-owner action, delegation, shared-document edit,
+staging, commit or push was performed.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 
 ## Root R31 Linux open boundary checkpoint, 2026-10-30

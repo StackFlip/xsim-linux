@@ -12,6 +12,23 @@ from tools.observe_native_exec_path import Trace, digest, identity, tasks_untrac
 
 
 class ExecPathControls(unittest.TestCase):
+    def test_ready_event_keeps_original_nested_task_membership(self):
+        from tools.observe_native_exec_path import SelectedOpenStop
+        with tempfile.TemporaryDirectory() as directory:
+            control=SelectedOpenStop([{'pid':1,'birth':'original'}],Path(directory)/'trace',b'/selected')
+            control.live={1:{'pid':1,'birth':'original'}}
+            control.emit('ready',targets=control.targets,tasks=control.live)
+            control.live[2]={'pid':2,'birth':'later'}
+            control.live[1]['birth']='changed'
+            control.targets[0]['birth']='changed'
+            control.emit('descendant',tid=2)
+            record=json.loads((control.out/'events.json').read_text())[0]
+            self.assertEqual(set(record['tasks']),{'1'})
+            self.assertEqual(record['tasks']['1']['birth'],'original')
+            self.assertEqual(record['targets'][0]['birth'],'original')
+            control.live.clear()
+            self.assertEqual(control.events[0]['tasks'][1]['birth'],'original')
+
     def test_prefix_mapped_provider_is_hashed_through_process_root(self):
         from tools.observe_native_exec_path import mapped_provider_files
         with tempfile.TemporaryDirectory() as directory:
@@ -27,14 +44,14 @@ class ExecPathControls(unittest.TestCase):
 
     def test_signals_error_success_exec_fault_detach_reap(self):
         with tempfile.TemporaryDirectory() as d:
-            code='''import ctypes,os,signal,sys
+            code='''import ctypes,os,signal,sys,mmap
 ctypes.CDLL(None).prctl(0x59616d61,-1,0,0,0)
 signal.signal(signal.SIGRTMIN+1,lambda *a:None)
 signal.signal(signal.SIGTRAP,lambda *a:None)
 print('ready',flush=True)
 sys.stdin.readline()
 os.kill(os.getpid(),signal.SIGRTMIN+1)
-os.kill(os.getpid(),signal.SIGTRAP)
+trap=mmap.mmap(-1,2,prot=mmap.PROT_READ|mmap.PROT_WRITE|mmap.PROT_EXEC);trap.write(bytes.fromhex('ccc3'));ctypes.CFUNCTYPE(None)(ctypes.addressof(ctypes.c_char.from_buffer(trap)))()
 for executable in ('/missing-xsim-exec-control','/bin/true'):
  pid=os.fork()
  if pid==0:
@@ -114,3 +131,134 @@ ctypes.string_at(0)
             finally:
                 if hasattr(controller,'EXEC_TRACE'):controller.EXEC_TRACE.finish()
                 child.kill();child.wait();child.stdout.close()
+
+class DirectStopControls(unittest.TestCase):
+    def test_selected_missing_open_signals_fork_exec_fault_order_and_live_detach(self):
+        from tools.observe_native_exec_path import DirectTrace
+        with tempfile.TemporaryDirectory() as directory:
+            d=Path(directory);visible=d/'visible';visible.mkdir();(visible/'link').symlink_to('/missing-xsim-r32/leaf')
+            selected=os.fsencode(visible/'link')
+            code='''import ctypes,os,signal,sys,mmap
+ctypes.CDLL(None).prctl(0x59616d61,-1,0,0,0)
+signal.signal(signal.SIGRTMIN+1,lambda *a:None)
+signal.signal(signal.SIGTRAP,lambda *a:None)
+print('ready',flush=True);sys.stdin.readline()
+os.kill(os.getpid(),signal.SIGRTMIN+1);trap=mmap.mmap(-1,2,prot=mmap.PROT_READ|mmap.PROT_WRITE|mmap.PROT_EXEC);trap.write(bytes.fromhex('ccc3'));ctypes.CFUNCTYPE(None)(ctypes.addressof(ctypes.c_char.from_buffer(trap)))()
+pid=os.fork()
+if pid==0:os.execv('/bin/true',['/bin/true'])
+os.waitpid(pid,0)
+try:os.open(sys.argv[1],os.O_RDONLY)
+except OSError as e:print('errno',e.errno,flush=True)
+sys.stdin.readline()
+ctypes.string_at(0)
+'''
+            child=subprocess.Popen([sys.executable,'-u','-c',code,os.fsdecode(selected)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            trace=None
+            try:
+                self.assertEqual(child.stdout.readline(),'ready\n');target=identity(child.pid)
+                trace=DirectTrace([child.pid],d/'direct',selected,5)
+                child.stdin.write('\n');child.stdin.flush()
+                self.assertEqual(child.stdout.readline(),'errno 2\n')
+                trace.child.wait(timeout=10);trace.finish()
+                events=json.loads((d/'direct/events.json').read_text())
+                kinds=[e['kind'] for e in events]
+                self.assertLess(kinds.index('selected-entry'),kinds.index('selected-return'))
+                self.assertIn('exec',kinds);self.assertIn('descendant',kinds)
+                self.assertEqual([e['signal'] for e in events if e['kind']=='signal' and e['signal']!=signal.SIGCHLD],[signal.SIGRTMIN+1,signal.SIGTRAP])
+                event=next(e for e in events if e['kind']=='selected-return')
+                self.assertEqual(event['errno'],2)
+                self.assertEqual(event['context']['identity'],target)
+                self.assertEqual(event['context']['components'][-1]['errno'],2)
+                self.assertTrue(any('symlink_hex' in row for row in event['context']['components']))
+                self.assertIn('sha256',event['context']['issuing_mapping'])
+                self.assertEqual(tasks_untraced(target)['tasks'],{str(child.pid):0})
+                child.stdin.write('\n');child.stdin.flush();self.assertEqual(child.wait(timeout=5),-signal.SIGSEGV)
+            finally:
+                if trace and not trace.finished:trace.finish()
+                if child.poll() is None:child.kill();child.wait()
+                for stream in (child.stdin,child.stdout,child.stderr):stream.close()
+
+    def test_real_timeout_detaches_same_birth(self):
+        from tools.observe_native_exec_path import DirectTrace
+        with tempfile.TemporaryDirectory() as directory:
+            child=subprocess.Popen([sys.executable,'-u','-c',"import ctypes,time,threading;threading.Thread(target=lambda:time.sleep(20),daemon=True).start();ctypes.CDLL(None).prctl(0x59616d61,-1,0,0,0);print('ready',flush=True);time.sleep(20)"],stdout=subprocess.PIPE)
+            try:
+                self.assertEqual(child.stdout.readline(),b'ready\n');target=identity(child.pid)
+                trace=DirectTrace([child.pid],Path(directory)/'timeout',b'/missing-selected-r32',.2)
+                trace.child.wait(timeout=5)
+                with self.assertRaisesRegex(RuntimeError,'observer failed'):trace.finish()
+                self.assertIsNone(child.poll());self.assertEqual(len(tasks_untraced(target)['tasks']),2);self.assertFalse(any(tasks_untraced(target)['tasks'].values()))
+            finally:child.kill();child.wait();child.stdout.close()
+
+    def test_actual_fault_and_attach_birth_and_busy_refusals(self):
+        from tools.observe_native_exec_path import DirectTrace, SelectedOpenStop
+        with tempfile.TemporaryDirectory() as directory:
+            d=Path(directory)
+            child=subprocess.Popen([sys.executable,'-u','-c',"import ctypes,sys;ctypes.CDLL(None).prctl(0x59616d61,-1,0,0,0);print('ready',flush=True);sys.stdin.readline();ctypes.string_at(0)"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+            try:
+                self.assertEqual(child.stdout.readline(),'ready\n');target=identity(child.pid)
+                bad=SelectedOpenStop([dict(target,birth='0')],d/'bad',b'/missing-r32')
+                with self.assertRaisesRegex(RuntimeError,'attach lifetime'):bad.run()
+                trace=DirectTrace([child.pid],d/'fault',b'/missing-r32',3)
+                with self.assertRaisesRegex(RuntimeError,'remains attached'):
+                    DirectTrace([child.pid],d/'busy',b'/missing-r32')
+                child.stdin.write('\n');child.stdin.flush();trace.child.wait(timeout=5);trace.finish()
+                self.assertEqual(child.wait(timeout=5),-signal.SIGSEGV)
+                events=json.loads((d/'fault/events.json').read_text())
+                self.assertIn(signal.SIGSEGV,[e['signal'] for e in events if e['kind']=='signal'])
+                self.assertIn('terminal',[e['kind'] for e in events])
+            finally:
+                if child.poll() is None:child.kill();child.wait()
+                child.stdin.close();child.stdout.close()
+
+    def test_actual_private_user_mount_pid_namespaces(self):
+        # Execute the exact production stop + fork/exec/root traversal fixture in
+        # independently created namespaces, rather than simulating proc records.
+        env=dict(os.environ,PYTHONPATH=str(Path(__file__).resolve().parent)+os.pathsep+str(Path(__file__).resolve().parents[1]))
+        result=subprocess.run(['unshare','-Urmpf','--mount-proc',sys.executable,'-B','-m','unittest',
+            'test_native_exec_path.DirectStopControls.test_selected_missing_open_signals_fork_exec_fault_order_and_live_detach'],
+            env=env,capture_output=True,timeout=20)
+        self.assertEqual(result.returncode,0,result.stderr.decode())
+
+    def test_real_attach_deadline_detaches(self):
+        from tools.observe_native_exec_path import SelectedOpenStop
+        with tempfile.TemporaryDirectory() as directory:
+            child=subprocess.Popen([sys.executable,'-u','-c',"import ctypes,time;ctypes.CDLL(None).prctl(0x59616d61,-1,0,0,0);print('ready',flush=True);time.sleep(20)"],stdout=subprocess.PIPE)
+            try:
+                self.assertEqual(child.stdout.readline(),b'ready\n');target=identity(child.pid)
+                control=SelectedOpenStop([target],Path(directory)/'late',b'/missing-r32',.000001)
+                with self.assertRaises(TimeoutError):control.run()
+                self.assertEqual(tasks_untraced(target)['tasks'],{str(child.pid):0})
+            finally:child.kill();child.wait();child.stdout.close()
+
+    def test_selected_visible_file_actual_return(self):
+        from tools.observe_native_exec_path import DirectTrace
+        with tempfile.TemporaryDirectory() as directory:
+            d=Path(directory);path=d/'visible';path.write_bytes(b'known authored fixture')
+            child=subprocess.Popen([sys.executable,'-u','-c',"import ctypes,sys,os;ctypes.CDLL(None).prctl(0x59616d61,-1,0,0,0);print('ready',flush=True);sys.stdin.readline();fd=os.open(sys.argv[1],os.O_RDONLY);print(os.read(fd,99),flush=True);sys.stdin.readline()",str(path)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+            trace=None
+            try:
+                self.assertEqual(child.stdout.readline(),'ready\n');trace=DirectTrace([child.pid],d/'trace',os.fsencode(path),5)
+                child.stdin.write('\n');child.stdin.flush();self.assertEqual(child.stdout.readline(),"b'known authored fixture'\n")
+                trace.child.wait(timeout=5);trace.finish()
+                events=json.loads((d/'trace/events.json').read_text());result=next(e for e in events if e['kind']=='selected-return')
+                self.assertGreaterEqual(result['result'],0);self.assertEqual(result['errno'],0)
+                self.assertEqual(result['context']['components'][-1]['inode'],path.stat().st_ino)
+                self.assertEqual(tasks_untraced(identity(child.pid))['tasks'],{str(child.pid):0})
+            finally:
+                if trace and not trace.finished:trace.finish()
+                if child.poll() is None:child.kill();child.wait()
+                child.stdin.close();child.stdout.close()
+
+    def test_actual_stopped_attach_refusal_preserves_stop(self):
+        from tools.observe_native_exec_path import SelectedOpenStop
+        with tempfile.TemporaryDirectory() as directory:
+            child=subprocess.Popen([sys.executable,'-u','-c',"import ctypes,time;ctypes.CDLL(None).prctl(0x59616d61,-1,0,0,0);print('ready',flush=True);time.sleep(20)"],stdout=subprocess.PIPE)
+            try:
+                self.assertEqual(child.stdout.readline(),b'ready\n');target=identity(child.pid)
+                os.kill(child.pid,signal.SIGSTOP);os.waitpid(child.pid,os.WUNTRACED)
+                control=SelectedOpenStop([target],Path(directory)/'stopped',b'/missing-r32')
+                with self.assertRaisesRegex(RuntimeError,'attach-time target already stopped'):control.run()
+                self.assertIn('State:\tT',Path('/proc',str(child.pid),'status').read_text())
+                self.assertEqual(tasks_untraced(target)['tasks'],{str(child.pid):0})
+            finally:child.kill();child.wait();child.stdout.close()

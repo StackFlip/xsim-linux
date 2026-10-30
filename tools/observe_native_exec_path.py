@@ -5,6 +5,7 @@ This observes Linux syscall boundaries only. It does not infer mldr_path RPC
 output or a Darwin wrapper's internal operations from matching path strings.
 """
 import hashlib
+import copy
 import json
 import os
 from pathlib import Path
@@ -130,6 +131,15 @@ def start_capture(r,host_paths):
         mapped.append(dict(identity=identity(row['pid']),maps=maps,files=files))
         targets.append(row['pid'])
     r.save('exec-mapped-parents',mapped)
+    direct=os.environ.get('XSIM_EXEC_SELECTED_OPEN')=='1'
+    if direct and os.environ.get('XSIM_EXEC_STRACE_SHA256'):
+        raise ValueError('incompatible dual tracing requested')
+    if direct:
+        if hasattr(r,'USER_WATCH_THREAD'):raise ValueError('incompatible debugger watcher')
+        trace_out=r.OUT/'selected-open'
+        r.EXEC_TRACE=DirectTrace(targets,trace_out,os.fsencode(images['sbin/launchd_sim_trampoline']['path']))
+        r.save('exec-trace-ready',dict(targets=r.EXEC_TRACE.targets,command=r.EXEC_TRACE.command))
+        return
     pin=os.environ.get('XSIM_EXEC_STRACE_SHA256')
     if not pin:raise RuntimeError('qualified strace pin required')
     trace_out=r.DATA/'native-parent-exec-path-20261030-r30'/r.OUT.name/'exec-trace'
@@ -137,3 +147,250 @@ def start_capture(r,host_paths):
     if (r.OUT/'exec-trace').resolve()!=trace_out.resolve():
         (r.OUT/'exec-trace').symlink_to(trace_out)
     r.save('exec-trace-ready',dict(targets=r.EXEC_TRACE.targets,command=r.EXEC_TRACE.command))
+
+# Opt-in direct selected-open control. The default Trace above stays strace.
+import ctypes
+import errno
+import struct
+import sys
+
+_LIBC=ctypes.CDLL(None,use_errno=True)
+_LIBC.ptrace.restype=ctypes.c_long
+_LIBC.ptrace.argtypes=(ctypes.c_uint,ctypes.c_int,ctypes.c_void_p,ctypes.c_void_p)
+
+
+def _ptrace(request,pid,address=0,data=0):
+    ctypes.set_errno(0)
+    result=_LIBC.ptrace(request,pid,address,data)
+    error=ctypes.get_errno()
+    if result==-1 and error:raise OSError(error,os.strerror(error))
+    return result
+
+
+def component_visibility(pid,path):
+    """Resolve bounded components from a held process root using observer creds.
+
+    O_PATH descriptors keep traversal under that root, including absolute links.
+    This is observer access, never an impersonation of the child's fs credentials.
+    """
+    if not path.startswith(b'/') or b'\0' in path:raise ValueError('absolute path required')
+    root=os.open('/proc/%d/root'%pid,os.O_PATH|os.O_DIRECTORY)
+    stack=[root];pending=path.split(b'/');rows=[];links=0
+    try:
+        while pending:
+            part=pending.pop(0)
+            if part in (b'',b'.'):continue
+            if part==b'..':
+                if len(stack)>1:os.close(stack.pop())
+                continue
+            row=dict(component_hex=part.hex(),depth=len(stack)-1)
+            rows.append(row)
+            if len(rows)>256:raise RuntimeError('component bound')
+            try:
+                fd=os.open(part,os.O_PATH|os.O_NOFOLLOW,dir_fd=stack[-1])
+                s=os.fstat(fd)
+                row.update(mode=s.st_mode,uid=s.st_uid,gid=s.st_gid,device=s.st_dev,inode=s.st_ino,
+                    fdinfo=Path('/proc/self/fdinfo',str(fd)).read_text())
+                import stat
+                if stat.S_ISLNK(s.st_mode):
+                    target=os.readlink(part,dir_fd=stack[-1]);row['symlink_hex']=target.hex()
+                    os.close(fd);links+=1
+                    if links>40:raise RuntimeError('symlink bound')
+                    if target.startswith(b'/'):
+                        while len(stack)>1:os.close(stack.pop())
+                    pending=target.split(b'/')+pending
+                else:stack.append(fd)
+            except OSError as error:
+                row.update(errno=error.errno,error=str(error));break
+        return rows
+    finally:
+        for fd in reversed(stack):os.close(fd)
+
+
+def stopped_context(tid,path,ip):
+    before=identity(tid);p=Path('/proc',str(tid))
+    status=(p/'status').read_text();maps=(p/'maps').read_text()
+    result=dict(identity=before,tid=tid,status=status,maps=maps,mountinfo=(p/'mountinfo').read_text(),
+        namespaces={n:os.readlink(p/'ns'/n) for n in ('mnt','pid','user')},
+        root=os.readlink(p/'root'),cwd=os.readlink(p/'cwd'),
+        observer_status=Path('/proc/self/status').read_text(),
+        observation='O_PATH metadata through held child root using observer credentials; not child access checks',
+        components=component_visibility(tid,path),ip=ip,unix_ns=time.time_ns(),monotonic_ns=time.monotonic_ns())
+    result['exe']=dict(link=os.readlink(p/'exe'),sha256=digest(p/'exe'))
+    for line in maps.splitlines():
+        fields=line.split(None,5);low,high=[int(x,16) for x in fields[0].split('-')]
+        if low<=ip<high:
+            witness=dict(raw=line)
+            try:witness['sha256']=digest(p/'map_files'/fields[0]);witness['route']='map_files'
+            except OSError as error:
+                witness['map_files_errno']=error.errno
+                if len(fields)==6 and fields[5].startswith('/'):
+                    try:
+                        backing=p/'root'/fields[5].lstrip('/');s=backing.stat()
+                        if s.st_ino!=int(fields[4]) or '%02x:%02x'%(os.major(s.st_dev),os.minor(s.st_dev))!=fields[3]:
+                            raise RuntimeError('mapped backing inode/device differs')
+                        witness.update(sha256=digest(backing),route='process-root inode/device verified')
+                    except OSError as other:witness['unavailable']=str(other)
+            result['issuing_mapping']=witness;break
+    if identity(tid)!=before:raise RuntimeError('boundary lifetime changed')
+    return result
+
+
+class SelectedOpenStop:
+    """One bounded selected open, fork descendants only; no instruction writes."""
+    def __init__(self,targets,out,path,seconds=30):
+        if sys.platform!='linux' or os.uname().machine!='x86_64':raise ValueError('Linux x86_64 required')
+        if not 0<seconds<=60:raise ValueError('deadline must be within 60 seconds')
+        if not path.startswith(b'/'):raise ValueError('absolute selected path required')
+        self.targets=targets;self.out=Path(out);self.path=path;self.deadline=time.monotonic()+seconds
+        self.live={};self.stopped=set();self.pending={};self.calls={};self.events=[];self.stop=False
+        self.out.mkdir(parents=True,exist_ok=False)
+
+    def emit(self,kind,**data):
+        self.events.append(copy.deepcopy(dict(kind=kind,unix_ns=time.time_ns(),monotonic_ns=time.monotonic_ns(),**data)))
+        (self.out/'events.json').write_text(json.dumps(self.events,indent=2)+'\n')
+
+    def wait(self,deadline):
+        while time.monotonic()<deadline:
+            for tid in list(self.live):
+                try:got,status=os.waitpid(tid,os.WNOHANG|0x40000000)
+                except ChildProcessError:continue
+                if got:return got,status
+            time.sleep(.001)
+        raise TimeoutError('direct selected-open stop deadline')
+
+    def attach(self):
+        for target in self.targets:
+            if identity(target['pid'])!=target:raise RuntimeError('attach lifetime changed')
+            tasks_untraced(target)
+            status=Path('/proc',str(target['pid']),'status').read_text()
+            if any(line.startswith('State:') and line.split()[1] in ('T','t') for line in status.splitlines()):
+                raise RuntimeError('attach-time target already stopped')
+            for task in Path('/proc',str(target['pid']),'task').iterdir():
+                tid=int(task.name);expected=identity(tid)
+                _ptrace(0x4206,tid,data=1|2|4|8|16)
+                self.live[tid]=expected;_ptrace(0x4207,tid)
+        while set(self.live)!=self.stopped:
+            tid,status=self.wait(min(self.deadline,time.monotonic()+3))
+            if not os.WIFSTOPPED(status) or status>>16!=128:raise RuntimeError('unexpected attach-time stop')
+            if identity(tid)!=self.live[tid]:raise RuntimeError('attach birth changed')
+            self.stopped.add(tid)
+        self.emit('ready',targets=self.targets,tasks=self.live)
+        (self.out/'ready').touch()
+        for tid in list(self.stopped):self.resume(tid)
+
+    def resume(self,tid,signo=0):
+        _ptrace(24,tid,data=signo);self.stopped.discard(tid);self.pending.pop(tid,None)
+
+    def syscall(self,tid):
+        value=ctypes.create_string_buffer(128)
+        size=_ptrace(0x420e,tid,128,ctypes.addressof(value))
+        op=value.raw[0];arch=struct.unpack_from('I',value.raw,4)[0]
+        if arch!=0xc000003e:raise RuntimeError('non-x86_64 syscall')
+        ip=struct.unpack_from('Q',value.raw,8)[0]
+        if op==1:
+            number,*args=struct.unpack_from('7Q',value.raw,24)
+            if number not in (2,257):return
+            address=args[0] if number==2 else args[1]
+            with open('/proc/%d/mem'%tid,'rb',buffering=0) as mem:
+                path=os.pread(mem.fileno(),4096,address).split(b'\0',1)[0]
+            if path!=self.path:return
+            if tid in self.calls:raise RuntimeError('selected entry order violation')
+            self.calls[tid]=dict(number=number,path_hex=path.hex(),dirfd=None if number==2 else ctypes.c_int(args[0]).value,
+                flags=args[1] if number==2 else args[2],entry=stopped_context(tid,path,ip))
+            self.emit('selected-entry',tid=tid,**self.calls[tid])
+        elif op==2 and tid in self.calls:
+            call=self.calls.pop(tid);result=struct.unpack_from('q',value.raw,24)[0]
+            self.emit('selected-return',tid=tid,call=call,result=result,errno=-result if -4095<=result<0 else 0,
+                context=stopped_context(tid,self.path,ip));self.stop=True
+        elif op not in (1,2):raise RuntimeError('syscall info unavailable size%d op%d'%(size,op))
+
+    def run(self):
+        try:
+            self.attach()
+            while not self.stop and self.live:
+                tid,status=self.wait(self.deadline)
+                if os.WIFEXITED(status) or os.WIFSIGNALED(status):
+                    self.emit('terminal',tid=tid,status=status);self.live.pop(tid);continue
+                self.stopped.add(tid);sig=os.WSTOPSIG(status);event=status>>16
+                if event in (1,2,3):
+                    child=ctypes.c_ulonglong();_ptrace(0x4201,tid,data=ctypes.addressof(child))
+                    self.live[child.value]=identity(child.value);self.emit('descendant',tid=tid,child=self.live[child.value])
+                elif event==4:self.emit('exec',tid=tid,identity=identity(tid))
+                elif event==128:
+                    if sig!=signal.SIGTRAP:raise RuntimeError('group stop requires separate qualification')
+                elif sig==signal.SIGTRAP|0x80:self.syscall(tid)
+                else:
+                    self.pending[tid]=sig;self.emit('signal',tid=tid,signal=sig)
+                if not self.stop:self.resume(tid,self.pending.get(tid,0))
+        finally:self.finish()
+
+    def finish(self):
+        deadline=time.monotonic()+3
+        for tid in set(self.live)-self.stopped:
+            try:_ptrace(0x4207,tid)
+            except ProcessLookupError:pass
+        while set(self.live)-self.stopped:
+            tid,status=self.wait(deadline)
+            if os.WIFSTOPPED(status):
+                self.stopped.add(tid)
+                if status>>16 in (1,2,3):
+                    child=ctypes.c_ulonglong();_ptrace(0x4201,tid,data=ctypes.addressof(child))
+                    self.live[child.value]=identity(child.value)
+                sig=os.WSTOPSIG(status)
+                if not status>>16 and sig!=(signal.SIGTRAP|0x80):self.pending[tid]=sig
+            else:self.live.pop(tid)
+        detached=[]
+        for tid in list(self.live):
+            if identity(tid)!=self.live[tid]:raise RuntimeError('detach lifetime changed')
+            _ptrace(17,tid,data=self.pending.get(tid,0))
+        # Every task must detach before an independent whole-process census.
+        detached=[tasks_untraced(target) for target in self.live.values()]
+        self.emit('detached',tasks=detached)
+        self.live.clear();self.stopped.clear()
+
+
+class DirectTrace:
+    def __init__(self,targets,out,path,seconds=30):
+        self.targets=[identity(pid) for pid in targets]
+        if not self.targets:raise ValueError('no authenticated parent trace targets')
+        self.out=Path(out);self.finished=False
+        for target in self.targets:tasks_untraced(target)
+        self.command=[sys.executable,'-B',str(Path(__file__).resolve()),'--selected-open',
+            json.dumps(self.targets),str(out),os.fsdecode(path),str(seconds)]
+        self.err=Path(str(out)+'.stderr').open('xb')
+        self.child=subprocess.Popen(self.command,stdout=subprocess.DEVNULL,stderr=self.err)
+        self.tracer=identity(self.child.pid)
+        deadline=time.monotonic()+5
+        try:
+            while not (self.out/'ready').exists():
+                if self.child.poll() is not None:raise RuntimeError('direct observer exited before readiness')
+                if time.monotonic()>deadline:raise TimeoutError('direct readiness deadline')
+                time.sleep(.01)
+        except BaseException:self.finish();raise
+
+    def finish(self):
+        if self.finished:return
+        if self.child.poll() is None:
+            if identity(self.child.pid)!=self.tracer:raise RuntimeError('direct tracer lifetime changed')
+            self.child.send_signal(signal.SIGINT)
+        try:code=self.child.wait(timeout=5)
+        except subprocess.TimeoutExpired:raise RuntimeError('direct detach/reap deadline; restoration refused')
+        finally:self.err.close()
+        detached=[tasks_untraced(t) for t in self.targets]
+        events=json.loads((self.out/'events.json').read_text()) if (self.out/'events.json').exists() else []
+        if not events or events[-1]['kind']!='detached':raise RuntimeError('direct descendant detach receipt missing')
+        (self.out/'receipt.json').write_text(json.dumps(dict(command=self.command,exit_code=code,
+            targets=self.targets,detached=detached,reaped=True,events_sha256=digest(self.out/'events.json')),indent=2)+'\n')
+        self.finished=True
+        if code:raise RuntimeError('direct observer failed; inspect retained events/stderr')
+
+
+if __name__=='__main__':
+    if len(sys.argv)!=6 or sys.argv[1]!='--selected-open':raise SystemExit('explicit selected-open arguments required')
+    control=SelectedOpenStop(json.loads(sys.argv[2]),sys.argv[3],os.fsencode(sys.argv[4]),float(sys.argv[5]))
+    def interrupted(*args):
+        raise InterruptedError('controller requested detach')
+    signal.signal(signal.SIGINT,interrupted)
+    try:control.run()
+    except InterruptedError:pass

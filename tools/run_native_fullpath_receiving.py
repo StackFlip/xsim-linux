@@ -218,6 +218,18 @@ def guarded_run(run):
     return guarded
 
 
+def selected_open_run(run,trace):
+    def bounded(name,argv,timeout=120,check=True):
+        result=run(name,argv,timeout,check)
+        if name=='load-original':
+            observer=trace()
+            observer.child.wait(timeout=35)
+            observer.finish()
+            raise RuntimeError('selected-open attempt closed after parent load; receiving held')
+        return result
+    return bounded
+
+
 def relocate_runtime_links(overlay, runtime):
     old=DATA/'native-credentials-runtime-mount'/('root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
     changes=[]
@@ -267,7 +279,16 @@ def receiving_layout(out):
     return prefix,work
 
 
+def selected_open_mode(exec_path):
+    selected=os.environ.get('XSIM_EXEC_SELECTED_OPEN')
+    if selected not in (None,'1'):raise ValueError('invalid selected-open mode')
+    if selected and (not exec_path or os.environ.get('XSIM_EXEC_STRACE_SHA256')):
+        raise ValueError('incompatible dual tracing or missing explicit exec route')
+    return selected=='1'
+
+
 def inner(out, exec_path=False):
+    selected_open_mode(exec_path)
     from tools import run_native_lsd_resource_identifier as r
     from tools import run_native_lsd_volume_attributes as v
     out=Path(out)
@@ -303,6 +324,7 @@ def inner(out, exec_path=False):
     write(out/'exposure-inputs.json',dict(dmg_sha256=r.DMG_PIN,apfs_sha256=apfs_pin,prior=prior))
     raw_run=r.run
     r.run=guarded_run(raw_run)
+    if selected_open_mode(exec_path):r.run=selected_open_run(r.run,lambda:r.EXEC_TRACE)
     def qualified_daemons():
         if daemon is None:return []
         if daemon_stopped(daemon['pid'],daemon['start']):
@@ -312,8 +334,9 @@ def inner(out, exec_path=False):
         return [daemon['pid']]
     v.daemon_pids=qualified_daemons
     def prepare_observer():
-        observer.prepare_capture(r,candidate_pin=manifest['files']['libxsim_kernel_sim.dylib'])
-        observer.start_capture(r)
+        if not selected_open_mode(exec_path):
+            observer.prepare_capture(r,candidate_pin=manifest['files']['libxsim_kernel_sim.dylib'])
+            observer.start_capture(r)
         if exec_path:
             from tools.observe_native_exec_path import start_capture
             start_capture(r,HOST_PATHS)
@@ -416,6 +439,7 @@ def command(out, name, argv, timeout=120):
 def preflight(out, owner=OWNER, recover_from=None, exec_path=False):
     if owner != OWNER:
         raise ValueError('foreign owner refused')
+    selected_open_mode(exec_path)
     verify_provider()
     out = Path(out)
     out.mkdir(parents=True, exist_ok=False)
@@ -428,7 +452,7 @@ def preflight(out, owner=OWNER, recover_from=None, exec_path=False):
         if r.returncode:
             raise RuntimeError('container start failed')
         started = True
-        return command(out, 'accepted-preflight', ['docker', 'exec', '--user', 'root', *(['-e','XSIM_EXEC_STRACE_SHA256='+os.environ['XSIM_EXEC_STRACE_SHA256']] if exec_path else []), OWNER, PYTHON, '-B',
+        return command(out, 'accepted-preflight', ['docker', 'exec', '--user', 'root', *(['-e','XSIM_EXEC_SELECTED_OPEN=1'] if selected_open_mode(exec_path) else ['-e','XSIM_EXEC_STRACE_SHA256='+os.environ['XSIM_EXEC_STRACE_SHA256']] if exec_path else []), OWNER, PYTHON, '-B',
                         '/workspace/tools/run_native_fullpath_receiving.py', '--inner', '--output', str(Path('/workspace')/out.resolve().relative_to(ROOT)) if out.resolve().is_relative_to(ROOT) else str(out), *(['--recover-from',str(recover_from)] if recover_from else []), *(['--exec-path'] if exec_path else [])], 800).returncode
     finally:
         if started:

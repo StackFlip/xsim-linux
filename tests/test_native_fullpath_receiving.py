@@ -300,3 +300,24 @@ class ActualInnerRestoreControls(unittest.TestCase):
                     self.assertEqual(r.entry(target),original)
 
 if __name__=='__main__':unittest.main()
+
+class SelectedModeTests(unittest.TestCase):
+    def test_dual_tracing_refused_before_container(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ,{'XSIM_EXEC_SELECTED_OPEN':'1','XSIM_EXEC_STRACE_SHA256':'pin'}):
+            with self.assertRaisesRegex(ValueError,'incompatible dual tracing'):
+                r.preflight('/must-not-create')
+        with patch.dict(os.environ,{'XSIM_EXEC_SELECTED_OPEN':'1'},clear=True):
+            self.assertTrue(r.selected_open_mode(True))
+            with self.assertRaises(ValueError):r.selected_open_mode(False)
+
+    def test_selected_load_closes_before_receiving(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        run=Mock(return_value=0);trace=SimpleNamespace(child=Mock(),finish=Mock())
+        bounded=r.selected_open_run(run,lambda:trace)
+        self.assertEqual(bounded('candidate-start',['authored']),0)
+        with self.assertRaisesRegex(RuntimeError,'receiving held'):bounded('load-original',['authored'])
+        trace.child.wait.assert_called_once_with(timeout=35);trace.finish.assert_called_once()
+        self.assertEqual([c.args[0] for c in run.call_args_list],['candidate-start','load-original'])
