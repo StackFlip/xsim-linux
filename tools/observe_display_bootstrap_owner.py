@@ -105,8 +105,8 @@ def collect(kind, first, second, result, field, ptr, gdb, message_ids=None):
 
 
 def extend(script):
-    script = script.replace('def memory(a, n):', 'from tools.observe_display_bootstrap_owner import snapshot, transaction_snapshot\ndef memory(a, n):')
-    script = script.replace('word=word, string=string,', 'transaction_snapshot=transaction_snapshot, owner_snapshot=snapshot, word=word, string=string,')
+    script = script.replace('def memory(a, n):', 'from tools.observe_display_bootstrap_owner import snapshot, transaction_snapshot, copyout_snapshot, fill_return_snapshot\ndef memory(a, n):')
+    script = script.replace('word=word, string=string,', 'fill_return_snapshot=fill_return_snapshot, copyout_snapshot=copyout_snapshot, transaction_snapshot=transaction_snapshot, owner_snapshot=snapshot, word=word, string=string,')
     return script.replace("            if spec.get('remember'): saved[self.role]", "            if spec.get('skip_empty') and values.get('owner') is None: return False\n            if spec.get('remember'): saved[self.role]")
 
 
@@ -173,6 +173,89 @@ def delivery_context(gdb):
     return row
 
 
+def impersonated_owner(gdb):
+    """Read the real receiver owner; a worker PID is never a procfs identity."""
+    worker=gdb.parse_and_eval('currentThreadVar')['_M_ptr']
+    thread=worker['_impersonating']['_M_ptr']
+    if not int(thread): raise ValueError('delivery has no impersonated owner')
+    process=thread['_process']['_M_ptr']; pid=int(process['_pid']); tid=int(thread['_tid'])
+    if pid <= 0 or tid <= 0: raise ValueError('impersonated owner has no Linux identity')
+    raw=Path('/proc/%d/stat'%pid).read_text()
+    traw=Path('/proc/%d/task/%d/stat'%(pid,tid)).read_text()
+    call=thread['_activeCall']['_M_ptr']
+    dt=process['_dtapeTask']
+    row=dict(worker=int(worker),thread=int(thread),process=int(process),pid=pid,tid=tid,
+        birth=raw[raw.rindex(')')+2:].split()[19],
+        thread_birth=traw[traw.rindex(')')+2:].split()[19],
+        pid_namespace=Path('/proc/%d/ns/pid'%pid).readlink().as_posix(),
+        dtape=int(dt),process_reciprocal=int(dt['context'])==int(process),call=int(call))
+    if not row['process_reciprocal']: raise ValueError('wrong reciprocal Process owner')
+    if int(call):
+        row.update(call_thread=int(call['_thread']['_M_ptr']),call_type=str(call.dynamic_type))
+        if row['call_thread']!=int(thread): raise ValueError('wrong reciprocal Call owner')
+    return row
+
+
+def fill_activation(gdb, destination, size, owner):
+    """Find the selected copyout's live enclosing receive operation, bounded to 24 frames."""
+    frame=gdb.newest_frame()
+    for _ in range(24):
+        if frame is None: break
+        if frame.name()=='dtape_kqchan_mach_port_fill':
+            channel=frame.read_var('kqchan');reply=frame.read_var('reply')
+            start=int(frame.read_var('default_buffer'));capacity=int(frame.read_var('default_buffer_size'))
+            ext=[int(channel['knote']['kn_kevent']['kei_ext'][n]) for n in range(2)]
+            task=channel['task']
+            if int(task)!=owner['dtape'] or int(task['context'])!=owner['process']:
+                raise ValueError('fill has wrong task owner')
+            if not any(a and a<=destination and destination+size<=a+n for a,n in [(start,capacity),tuple(ext)]):
+                raise ValueError('selected destination is outside active fill buffers')
+            return dict(channel=int(channel),reply=int(reply),task=int(task),
+                default_buffer=start,capacity=capacity,kn_ext=ext,
+                return_pc=int(frame.older().pc()),frame_sp=int(frame.read_register('rsp')))
+        frame=frame.older()
+    raise ValueError('selected copyout has no active channel fill within 24 frames')
+
+
+def fill_return_snapshot(status):
+    import gdb
+    t=_transaction
+    if not t or not t.get('fill') or t.get('fill_retired'): return None
+    if delivery_context(gdb)['thread']!=t['worker']: return None
+    owner=impersonated_owner(gdb)
+    if owner!=t['receiver_owner']: raise ValueError('fill return changed receiver owner or thread')
+    if t['live']: raise ValueError('fill returned before selected kmsg retirement')
+    fill=t['fill'];reply=gdb.Value(fill['reply']).cast(gdb.lookup_type('dserver_kqchan_reply_mach_port_read_t').pointer())
+    kev=reply['kev']
+    row=dict(kind='fill_return',status=status & 0xff,owner=owner,fill=dict(fill),
+        reply_header=str(reply['header']),
+        event={name:int(kev[name]) for name in ('ident','filter','flags','fflags','data','udata')},
+        ext=[int(kev['ext'][n]) for n in range(4)],kmsg_live=t['live'],
+        scope='selected active fill returned; channel reply-to-Apple handler handoff remains unmeasured')
+    t['fill_retired']=True
+    return row
+
+
+def copyout_snapshot(kind, first, second, size):
+    import gdb
+    global _transaction
+    t=_transaction
+    if not t or not t['live'] or not t.get('put'): return None
+    context=delivery_context(gdb)
+    if context['thread']!=t['worker']: return None
+    owner=impersonated_owner(gdb)
+    if owner!=t['receiver_owner']: raise ValueError('delivery owner changed during copyout')
+    if kind=='copyout':
+        if second!=t['destination']: return None
+        t['copyout']=dict(source=first,destination=second,size=size)
+        t['fill']=fill_activation(gdb,second,size,owner)
+        return dict(kind=kind,owner=owner,copyout=dict(t['copyout']),fill=dict(t['fill']),lifetime=dict(t))
+    if not t.get('copyout'): return None
+    return dict(kind=kind,status=first & 0xffffffff,owner=owner,
+        copyout=dict(t['copyout']),lifetime=dict(t),
+        scope='executed copyout return; original receiver invocation and reply remain unjoined')
+
+
 def selected_call(context, selected):
     return (context['pid'],context['birth'],context['pid_namespace'],context['tid'],
             context['body']['msg'],context['body']['send_size'],context['call_thread']) == (
@@ -222,7 +305,8 @@ def transaction_snapshot(kind, first, second, selection, destination=0):
             header=gdb.Value(pointer).cast(gdb.lookup_type('struct ipc_kmsg').pointer())['ikm_header']
             row.update(delivery_context=delivery_context(gdb),destination=destination,
                 header_bytes=bytes(gdb.selected_inferior().read_memory(int(header),min(int(header['msgh_size']),4096))).hex())
-            _transaction['put']=True
+            _transaction.update(put=True,destination=destination,worker=row['delivery_context']['thread'],receiver_owner=impersonated_owner(gdb))
+            row['receiver_owner']=_transaction['receiver_owner']
         elif kind == 'free':
             _transaction['live']=False
         row['lifetime']=dict(_transaction)
@@ -239,6 +323,14 @@ def transaction_config(selection):
     stages['copyin']['static_add']=['send','free']
     stages['send']['static_add']=['dequeue','put']
     stages['put']['remove']=['dequeue']
+    stages['put']['static_add']=['copyout']
+    stages['copyout']=dict(vm=0x13d1a0,skip_empty=True,remember=True,
+        capture=dict(owner="copyout_snapshot('copyout',rdi,rsi,rdx)"),
+        next_address='word(rsp)',add=['copyout_return'])
+    stages['copyout_return']=dict(skip_empty=True,
+        capture=dict(owner="copyout_snapshot('copyout_return',rax,0,0)"),
+        next_address='saved["copyout"]["owner"]["fill"]["return_pc"]',add=['fill_return'])
+    stages['fill_return']=dict(skip_empty=True,capture=dict(owner='fill_return_snapshot(rax)'))
     stages['free']['once']=False
     return dict(image='/usr/bin/darlingserver',sha256=SERVER_SHA,text_vm=0,fat_offset=0,
         bootstrap_owner=True,initial=['copyin'],stages=stages,max_events=32)

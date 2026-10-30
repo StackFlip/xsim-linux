@@ -106,6 +106,7 @@ class TransactionLiveTests(unittest.TestCase):
 #include <unistd.h>
 #include <sys/prctl.h>
 #include <memory>
+#include <string.h>
 struct token {unsigned val[8];};
 struct task {token audit_token;};
 struct dtape_task {void *context;unsigned saved_pid;task xnu_task;};
@@ -120,15 +121,23 @@ struct Call::MachMsgOverwrite:Call {struct {unsigned long msg;int option;unsigne
 struct Thread {int _tid;std::shared_ptr<Process> _process;std::shared_ptr<Call> _activeCall;std::shared_ptr<Thread> _impersonating;};
 }
 thread_local std::shared_ptr<DarlingServer::Thread> currentThreadVar;
-extern "C" __attribute__((noinline)) void put(ipc_kmsg*k,int options,unsigned long destination){asm volatile("nop");}
+extern "C" __attribute__((noinline)) int copyoutmsg(void*s,unsigned long d,unsigned n){memmove((void*)d,s,n);return 0;}
+extern "C" __attribute__((noinline)) void put(ipc_kmsg*k,int options,unsigned long destination){copyoutmsg(k->ikm_header,destination,48);}
 extern "C" __attribute__((noinline)) void dequeue(void*q,ipc_kmsg*k){asm volatile("nop");}
 extern "C" __attribute__((noinline)) void retire(ipc_kmsg*k){asm volatile("nop");}
 static volatile sig_atomic_t handled;
 static void handler(int s){handled++;}
 extern "C" __attribute__((noinline)) void copyin(ipc_kmsg*k,ipc_space*s){asm volatile("nop");}
 extern "C" __attribute__((noinline)) void send(void*q,ipc_kmsg*k){asm volatile("nop");}
+struct kevent_qos_s {unsigned long ident;short filter;unsigned short flags;unsigned fflags;long data;unsigned long udata,ext[4];};
+struct dserver_kqchan_reply_mach_port_read_t {struct {unsigned number,code;} header;kevent_qos_s kev;};
+static char fixture_mode;
+struct channel {dtape_task*task;struct {struct {unsigned long kei_ext[4];} kn_kevent;} knote;};
+extern "C" __attribute__((noinline)) bool dtape_kqchan_mach_port_fill(channel*kqchan,dserver_kqchan_reply_mach_port_read_t*reply,unsigned long default_buffer,unsigned long default_buffer_size,ipc_kmsg*k){
+ put(k,0,default_buffer);retire(k);if(fixture_mode=='h'){auto w=currentThreadVar;w->_impersonating=std::make_shared<DarlingServer::Thread>(*w->_impersonating);w->_impersonating->_activeCall.reset();}reply->kev.ext[0]=default_buffer;reply->kev.ext[1]=48;return true;
+}
 int main(int argc,char**argv){
- alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+ fixture_mode=argv[3][0];alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
  signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
  dtape_task dt={};DarlingServer::Process p={getpid(),125,&dt};dt.context=&p;dt.saved_pid=125;dt.xnu_task.audit_token.val[5]=125;dt.xnu_task.audit_token.val[7]=169;
  ipc_space space={&dt.xnu_task};struct {header h;char name[24];} message={{0,48,0,0,0,0x40000324},"com.apple.diagnosticd"};ipc_kmsg k={&message.h};
@@ -136,13 +145,13 @@ int main(int argc,char**argv){
  t->_tid=getpid();t->_process=std::make_shared<DarlingServer::Process>(p);t->_activeCall=c;c->_thread=t;c->_body.msg=123;c->_body.send_size=48;currentThreadVar=t;
  FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
  while(access(argv[2],F_OK))usleep(1000);
- raise(SIGRTMIN+1);asm volatile("int3");copyin(&k,&space);send(0,&k);dequeue(0,&k);t->_process->_pid=-1;put(&k,0,456);retire(&k);copyin(&k,&space);send(0,&k);dequeue(0,&k);t->_process->_pid=-1;put(&k,0,456);
+ raise(SIGRTMIN+1);asm volatile("int3");copyin(&k,&space);send(0,&k);dequeue(0,&k);auto w=std::make_shared<DarlingServer::Thread>();w->_tid=-1;w->_process=std::make_shared<DarlingServer::Process>(p);w->_process->_pid=-1;w->_impersonating=t;currentThreadVar=w;dt.context=t->_process.get();char destination[128]={};channel ch={&dt,{}};dtape_task wrong={};if(fixture_mode=='w')ch.task=&wrong;dserver_kqchan_reply_mach_port_read_t reply={};dtape_kqchan_mach_port_fill(&ch,&reply,(unsigned long)destination,sizeof(destination),&k);memset(destination,0,sizeof(destination));copyin(&k,&space);send(0,&k);dequeue(0,&k);t->_process->_pid=-1;put(&k,0,(unsigned long)destination);
  printf("handled=%d\n",handled);fflush(stdout);
  if(argv[3][0]=='s')while(1)pause();
  *(volatile int*)0=1;
 }
 '''
-        for mode in ('fault','stay'):
+        for mode in ('fault','stay','wrong','handoff'):
             d=Path(tempfile.mkdtemp(prefix='transaction-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
             print('transaction fixture: '+str(d),file=sys.stderr)
             (d/'fixture.cpp').write_text(source)
@@ -165,23 +174,36 @@ int main(int argc,char**argv){
                 (d/'selected-send.json').write_text(json.dumps(selected))
                 c=owner.transaction_config(d/'selected-send.json')
                 c.update(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,release_path=str(d/'go'))
-                for kind in ('copyin','send','put','free','dequeue'):c['stages'][kind]['vm']=symbols['retire' if kind=='free' else kind]
+                for kind in ('copyin','send','put','free','dequeue','copyout'):c['stages'][kind]['vm']=symbols['retire' if kind=='free' else 'copyoutmsg' if kind=='copyout' else kind]
                 code='import json,sys;from tools.observe_display_container_error import attach;attach(int(sys.argv[1]),sys.argv[2],3,sys.argv[3],config_override=json.loads(sys.argv[4]))'
                 run=subprocess.run([sys.executable,'-c',code,str(child.pid),str(d),birth,json.dumps(c)],capture_output=True,text=True,timeout=20)
-                self.assertEqual(run.returncode,0,run.stderr)
+                self.assertEqual(run.returncode,1 if mode in ('wrong','handoff') else 0,run.stderr)
                 lines=(d/'gdb.stdout').read_text().splitlines()
                 events=[json.loads(l.split(' ',1)[1]) for l in lines if l.startswith('XSIM_REGISTRATION_EVENT ')]
                 result=[json.loads(l.split(' ',1)[1]) for l in lines if l.startswith('XSIM_REGISTRATION_RESULT ')][0]
+                if mode in ('wrong','handoff'):
+                    self.assertIn('wrong task owner' if mode=='wrong' else 'changed receiver owner',result['error'])
+                    self.assertIn('detach',result)
+                    out,err=child.communicate(timeout=5)
+                    (d/'fixture.stdout').write_bytes(out);(d/'fixture.stderr').write_bytes(err)
+                    self.assertEqual(child.returncode,-signal.SIGSEGV)
+                    self.assertIn(b'handled=2',out)
+                    continue
                 self.assertIsNone(result['error']);self.assertIn('detach',result)
                 self.assertEqual(len(result['traps']),1)
-                events=[e for e in events if e['kind'] in ('copyin','send','put','free','dequeue')]
-                self.assertEqual([e['kind'] for e in events],['copyin','send','dequeue','put','free'])
+                events=[e for e in events if e['kind'] in ('copyin','send','put','free','dequeue','copyout','copyout_return','fill_return')]
+                self.assertEqual([e['kind'] for e in events],['copyin','send','dequeue','put','copyout','copyout_return','free','fill_return'])
                 a,b=[e['owner'] for e in events[:2]]
                 self.assertEqual(a['kmsg_pointer'],b['kmsg_pointer'])
                 self.assertEqual(a['call_context']['birth'],birth)
-                self.assertEqual(events[3]['owner']['destination'],456)
+                self.assertGreater(events[3]['owner']['destination'],0)
                 self.assertEqual(events[3]['owner']['delivery_context']['pid'],-1)
-                self.assertFalse(events[4]['owner']['lifetime']['live'])
+                self.assertEqual(events[3]['owner']['receiver_owner']['pid'],child.pid)
+                self.assertEqual(events[5]['owner']['status'],0)
+                self.assertEqual(events[4]['owner']['copyout']['destination'],events[7]['owner']['ext'][0])
+                self.assertFalse(events[7]['owner']['kmsg_live'])
+                self.assertEqual(events[7]['owner']['status'],1)
+                self.assertFalse(events[6]['owner']['lifetime']['live'])
                 if mode=='stay':
                     self.assertIsNone(child.poll());child.terminate()
                 out,err=child.communicate(timeout=5)
@@ -221,3 +243,37 @@ class SelectedOwnershipRefusals(unittest.TestCase):
                     self.assertIsNone(owner.transaction_snapshot('send',0,100,path))
                     self.assertIsNone(owner.transaction_snapshot('put',100,0,path))
             finally: owner._transaction=previous
+
+class CopyoutRefusals(unittest.TestCase):
+    def test_wrong_owner_and_retired_destination(self):
+        previous=owner._transaction
+        try:
+            owner._transaction=dict(live=True,put=True,worker=1,destination=2,receiver_owner={'thread':3})
+            with patch.dict(sys.modules,{'gdb':object()}), patch.object(owner,'delivery_context',return_value={'thread':1}), patch.object(owner,'impersonated_owner',return_value={'thread':4}):
+                with self.assertRaisesRegex(ValueError,'owner changed'):
+                    owner.copyout_snapshot('copyout',10,2,48)
+            owner._transaction['live']=False
+            with patch.dict(sys.modules,{'gdb':object()}):
+                self.assertIsNone(owner.copyout_snapshot('copyout',10,2,48))
+        finally: owner._transaction=previous
+
+class FillReturnRefusals(unittest.TestCase):
+    def test_thread_handoff_and_recycled_fill_refuse(self):
+        previous=owner._transaction
+        try:
+            owner._transaction=dict(fill={},fill_retired=True)
+            with patch.dict(sys.modules,{'gdb':object()}):
+                self.assertIsNone(owner.fill_return_snapshot(1))
+            owner._transaction=dict(fill={'reply':2},worker=1,receiver_owner={'tid':3},live=False)
+            with patch.dict(sys.modules,{'gdb':object()}),patch.object(owner,'delivery_context',return_value={'thread':1}),patch.object(owner,'impersonated_owner',return_value={'tid':4}):
+                with self.assertRaisesRegex(ValueError,'thread'):
+                    owner.fill_return_snapshot(1)
+        finally: owner._transaction=previous
+
+class InstalledFillLayout(unittest.TestCase):
+    def test_selected_channel_extent_field_without_attachment(self):
+        command=['gdb','-q','-nx','-batch','/mnt/DATA/xsim-linux-cache/display-lsd-r10/capsule/darlingserver',
+            '-ex','ptype ((struct knote*)0)->kn_kevent.kei_ext']
+        result=subprocess.run(command,capture_output=True,text=True,timeout=10)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('[4]',result.stdout)

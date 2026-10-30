@@ -103,6 +103,18 @@ class MemoryGeneratedData(unittest.TestCase):
    row=json.loads((out/'memory-restored.json').read_text());self.assertEqual(len(row['already_absent']),2)
 
 class InstallationAdapterTests(unittest.TestCase):
+    def configuration(self, out):
+        import json, plistlib, hashlib
+        config=out/'config';(config/'jobs').mkdir(parents=True)
+        template=plistlib.dumps(dict(Label='com.apple.lsd',EnvironmentVariables=dict(
+            XSIM_RUNTIME_HOST_INIT='1',XSIM_AUTHORED_FIXTURE='installation-adapter')),sort_keys=False)
+        (config/'jobs/com.apple.lsd.plist').write_bytes(template)
+        (config/'manifest.json').write_text(json.dumps(dict(
+            darwin_runtime_root='/Volumes/SystemRoot/authored-test-runtime',source_files=[],
+            generated_files={'jobs/com.apple.lsd.plist':hashlib.sha256(template).hexdigest()})))
+        self.assertFalse((config/'jobs/com.apple.mobile.installd.plist').exists())
+        return config
+
     def test_adapter_preserves_job_semantics_and_restores_configuration(self):
         import shutil, plistlib
         import sys
@@ -111,14 +123,34 @@ class InstallationAdapterTests(unittest.TestCase):
         rt=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
         if not (rt/'usr/libexec/installd').exists(): self.skipTest('read-only original runtime unavailable')
         with tempfile.TemporaryDirectory() as tmp:
-            out=Path(tmp); config=out/'config'
-            shutil.copytree('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration',config)
+            out=Path(tmp); config=self.configuration(out)
             before=(config/'manifest.json').read_bytes()
+            files_before={str(p.relative_to(config)):p.read_bytes() for p in config.rglob('*') if p.is_file()}
             installation_job_transaction(config,out,rt)
             original=plistlib.loads((rt/'System/Library/LaunchDaemons/com.apple.mobile.installd.plist').read_bytes())
             job=plistlib.loads((config/'jobs/com.apple.mobile.installd.plist').read_bytes())
             for key in ('Label','MachServices','UserName','GroupName','LaunchEvents','EnableTransactions','EnablePressuredExit'):
                 self.assertEqual(job[key],original[key])
+            expected=dict(original)
+            expected.update(ProgramArguments=['/Volumes/SystemRoot/authored-test-runtime/usr/libexec/installd'],
+                RootedSimulatorPath=True,EnvironmentVariables=dict(XSIM_RUNTIME_HOST_INIT='0',XSIM_AUTHORED_FIXTURE='installation-adapter'))
+            self.assertEqual(job,expected)
             installation_job_transaction(config,out,rt,restore=True)
             self.assertEqual((config/'manifest.json').read_bytes(),before)
             self.assertFalse((config/'jobs/com.apple.mobile.installd.plist').exists())
+
+            self.assertEqual({str(p.relative_to(config)):p.read_bytes() for p in config.rglob('*') if p.is_file()},files_before)
+
+    def test_existing_job_or_receipt_refuses_without_mutation(self):
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+        from tools.run_display_ls_client import installation_job_transaction
+        for existing in ('job','receipt'):
+            with self.subTest(existing=existing),tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp);config=self.configuration(out)
+                target=config/'jobs/com.apple.mobile.installd.plist' if existing=='job' else out/'installation-staging-baseline.json'
+                target.write_bytes(b'authored existing input must survive')
+                before={str(p.relative_to(out)):p.read_bytes() for p in out.rglob('*') if p.is_file()}
+                with self.assertRaises(AssertionError):
+                    installation_job_transaction(config,out,out/'runtime-must-not-be-read')
+                self.assertEqual({str(p.relative_to(out)):p.read_bytes() for p in out.rglob('*') if p.is_file()},before)

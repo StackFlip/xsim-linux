@@ -1,8 +1,52 @@
 ## Status
 Blocker: Original lsd consumes error 3 from its diagnosticd reply, but its selected request and consumed reply remain unjoined to a unique receiver delivery.
-Evidence: .cache/evidence/display-diagnosticd-delivery-ownership-20261030-r21/report.md
-Next: Bind the measured delivery worker and its impersonated owner to the original receiver buffer, then bind the serialized reply to the selected receive Call.
+Evidence: .cache/evidence/display-diagnosticd-receiver-copyout-20261030-r22/report.md
+Next: Keep the filtered receiver-handoff investigation held at its exhausted three-attempt bound while preserving the measured copyout frontier and exact source generations.
 
+
+
+## Interrupted R23 handler handoff and preservation, 2026-10-30
+
+[Preservation report](../.cache/evidence/display-r23-filter-preservation-20261030/report.md) binds the unchanged [brief](../.cache/evidence/display-diagnosticd-receiver-handler-20261030-r23/brief.md) and [filter stop](../.cache/evidence/display-diagnosticd-receiver-handler-20261030-r23/filter-stop.json), exact Codex gpt-6.1-sol high/priority generation and verbatim rejection. All three R23 attempts are retained: actual installed-layout observer errors in runs1/2 despite strict137, then strict139 run3 with zero selected ownership events and an original lsd fault, cancelled through its existing controller after the filter. The selected handler/serialized-reply chain remains unproved; R22's identified receiver/copyout return0 remains farther measured evidence. No fourth R23 original, technical retry or inferred fault cause follows.
+
+Existing automatic and independent accepted restoration pass; candidate stopped, accepted ten providers/687 assets/retained bridge restored, and three inherited managed-removal errors remain. Exact source generations and raw outputs are read-only; host controls do not retroactively qualify failed original transitions. The known source-final observer/test and isolated installation fixture are preserved in this change without claiming an original handoff success.
+
+The installation-fixture correction uses its own authored configuration, preserves the complete original job semantics/round-trip bytes and verifies existing-job/receipt refusal. A populated authored preimage reproduces the prior failure; seven corrected tests pass with live configuration reads/copying forbidden. The earlier normal R22 run140/1 remains retained, and later normal checks use these corrected bytes as a separate scope. No production installation policy or Apple bytes change.
+
+Claude remains permitted only for blocker updates, the GLM long-capture restriction remains, and the R23 capture cap is exhausted; technical reroute is held rather than silently reset. All four GUI acceptance checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Diagnosticd impersonated owner and successful copyout measured, 2026-10-30
+
+Selected original lsd36508/birth9577106 owns Call104034102807440 and consumes
+transport0/lower0/getter3/API3/caller3. Seven records follow kmsg128755670547888
+through send, queue removal, put, copyout entry/return0 and free. The PID-1 worker
+actually impersonates Thread104034102499392, Process104034102409440 owned by
+original launchd_sim36387/birth9537779, TID36431/birth9542400, reciprocal dtape
+context verified. Impersonated activeCall0; no /proc/-1 identity is invented.
+
+Copyout source128755670484440/destination134422881316424/size240 returns0 with
+unchanged worker/owner before free. Original candidate handler TID36642/birth9606811
+receives wire140241921929608, decodes804/sets3/demux0/reply0. The transition into
+that invocation and serialized reply-to-selected-consumption remain unmeasured.
+Blocker unchanged because those missing edges still prevent naming its reply producer.
+
+One original attempt exits0/1014.884s after fresh frozen strict136/136 and native
+PID-1 impersonation/copyout/signals/trap/fault/timeout/detach and refusal controls.
+Maximum sites3/budget32 remain. Client/receiver following-operation and backend
+bounded detach all have null errors; authenticated deliberate controller stop follows
+complete consumer return. Original launch helper exits1; later lsd progress is measured
+independently. Initial preparation errors retained. No provider/server/Apple changes.
+
+Automatic and independent1 accepted restoration pass supervisor36848/server36857,
+ten providers/687 assets, accepted bytes/metadata/accounts/inventory/input/Mach/
+mount/quiet/bridge. Empty observer cleanup errors; three inherited managed-removal
+errors and red1684/44/16 remain. No broad suite, delegation, shared gate/metrics,
+Git/index/staging/commit/push, other-owner action or GUI claim.
+
+Evidence: `.cache/evidence/display-diagnosticd-receiver-copyout-20261030-r22/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Diagnosticd selected Call and request lifetime measured, 2026-10-30
 
