@@ -403,8 +403,9 @@ if(((int32_t*)receive)[1])return ((int32_t*)receive)[1];
 """+source[end:]
             source=source.replace('p[3],0));}', 'p[3],mode>=10?mode+7:0));}')
             src.write_text(source)
-        subprocess.run(['gcc','-pthread','-O0','-g','-no-pie','-fno-omit-frame-pointer',str(src),'-o',str(binary),*(['-Wl,--section-start=.route=0x500000'] if wire else [])],check=True,capture_output=True)
-        symbols={r.split()[2]:int(r.split()[0],16) for r in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(r.split())==3}
+        from test_filesystem_identity_receiver import compile_fixture
+        compiled=compile_fixture(['gcc','-pthread','-O0','-g','-no-pie','-fno-omit-frame-pointer',str(src),'-o',str(binary),*(['-Wl,--section-start=.route=0x500000'] if wire else [])],source=src,binary=binary,symbols=True)
+        symbols=compiled['symbols']
         mode={'success':0,'id':1,'options':2,'send':3,'remote':4,'local':5,'disposition':6,'complex':7,'caller':8,'alarm':9,'detach':10,'pending':10,'birth':0,'hash':0,'negative':11,'invalid':12,'short':13,'receive_error':14,'ceiling':0,'stack':15,'selection':16}[case]
         ready=out/'ready';go=out/'go'
         with (out/'host.stdout').open('wb') as host_out,(out/'host.stderr').open('wb') as host_err:

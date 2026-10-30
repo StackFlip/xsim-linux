@@ -183,24 +183,68 @@ class CompletePublicationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'already used'): selected_backend_boundary(path, 2, 47, {})
                 self.assertEqual(final.read_bytes(), raw)
 
-def compile_fixture(command):
+def compile_fixture(command, *, source=None, binary=None, symbols=False):
     """Permit the runtime container to execute a host-built, source-pinned fixture."""
-    cache=os.environ.get('XSIM_FIXTURE_CACHE')
-    if not cache:return subprocess.run(command,check=True,capture_output=True)
-    source=Path(command[-3]);binary=Path(command[-1])
-    key=hashlib.sha256(source.read_bytes()).hexdigest()
-    target=Path(cache)/key;receipt=Path(cache)/(key+'.json')
-    if os.environ.get('XSIM_INSIDE_NATIVE'):
-        pin=json.loads(receipt.read_text())
-        if pin['source_sha256']!=key or hashlib.sha256(target.read_bytes()).hexdigest()!=pin['binary_sha256']:
-            raise ValueError('prebuilt fixture identity mismatch')
-        import shutil
-        shutil.copy2(target,binary)
-        return
-    subprocess.run(command,check=True,capture_output=True)
     import shutil
-    target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(binary,target)
-    receipt.write_text(json.dumps(dict(source_sha256=key,binary_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),command=command)))
+    output=command.index('-o')
+    source=Path(source if source is not None else command[output-1])
+    binary=Path(binary if binary is not None else command[output+1])
+    recipe=[str(value) for value in command]
+    recipe[output-1]='<source>';recipe[output+1]='<binary>'
+    source_pin=hashlib.sha256(source.read_bytes()).hexdigest()
+    identity=dict(source_sha256=source_pin,recipe=recipe,symbols_requested=symbols)
+    key=hashlib.sha256(json.dumps(identity,sort_keys=True).encode()).hexdigest()
+    cache=os.environ.get('XSIM_FIXTURE_CACHE')
+    if cache and os.environ.get('XSIM_INSIDE_NATIVE'):
+        target=Path(cache)/key;receipt=Path(cache)/(key+'.json')
+        pin=json.loads(receipt.read_text())
+        if any(pin.get(k)!=v for k,v in identity.items()) or hashlib.sha256(target.read_bytes()).hexdigest()!=pin['binary_sha256']:
+            raise ValueError('prebuilt fixture identity mismatch')
+        if symbols and not pin.get('symbols'):raise ValueError('prebuilt fixture symbols missing')
+        shutil.copy2(target,binary)
+        return pin
+    subprocess.run(command,check=True,capture_output=True)
+    pin=dict(identity,binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),command=command)
+    if symbols:
+        pin['symbols']={r.split()[2]:int(r.split()[0],16) for r in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(r.split())==3}
+    if cache:
+        target=Path(cache)/key;receipt=Path(cache)/(key+'.json')
+        target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(binary,target)
+        receipt.write_text(json.dumps(pin))
+    return pin
+
+
+class FixtureCacheTests(unittest.TestCase):
+    def test_trailing_link_flags_and_native_symbols_use_pinned_cache(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);src=root/'client.c';binary=root/'client';cache=root/'cache'
+            src.write_text('int selected_return(void){return VALUE;} int main(void){return selected_return();}\n')
+            command=['gcc','-O0','-g',str(src),'-o',str(binary),'-DVALUE=7','-Wl,--section-start=.route=0x500000']
+            with patch.dict(os.environ,{'XSIM_FIXTURE_CACHE':str(cache),'XSIM_INSIDE_NATIVE':''}):
+                pin=compile_fixture(command,source=src,binary=binary,symbols=True)
+            self.assertIn('selected_return',pin['symbols']);binary.unlink()
+            with patch.dict(os.environ,{'XSIM_FIXTURE_CACHE':str(cache),'XSIM_INSIDE_NATIVE':'1'}),patch('subprocess.run',side_effect=AssertionError('native compiler invoked')),patch('subprocess.check_output',side_effect=AssertionError('native nm invoked')):
+                self.assertEqual(compile_fixture(command,source=src,binary=binary,symbols=True),pin)
+            self.assertEqual(hashlib.sha256(binary.read_bytes()).hexdigest(),pin['binary_sha256'])
+            self.assertEqual(subprocess.run([str(binary)]).returncode,7)
+            with patch.dict(os.environ,{'XSIM_FIXTURE_CACHE':str(cache),'XSIM_INSIDE_NATIVE':'1'}):
+                with self.assertRaises(FileNotFoundError):compile_fixture([*command[:-2],'-DVALUE=8',command[-1]],symbols=True)
+
+    def test_native_cache_refuses_modified_source_recipe_or_binary(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);src=root/'client.c';binary=root/'client';cache=root/'cache'
+            src.write_text('int main(void){return 0;}\n');command=['gcc',str(src),'-o',str(binary)]
+            with patch.dict(os.environ,{'XSIM_FIXTURE_CACHE':str(cache),'XSIM_INSIDE_NATIVE':''}):compile_fixture(command)
+            receipt=next(cache.glob('*.json'));pin=json.loads(receipt.read_text());target=receipt.with_suffix('')
+            with patch.dict(os.environ,{'XSIM_FIXTURE_CACHE':str(cache),'XSIM_INSIDE_NATIVE':'1'}):
+                data=target.read_bytes();target.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError,'identity mismatch'):compile_fixture(command)
+                target.write_bytes(data);pin['recipe']=['wrong'];receipt.write_text(json.dumps(pin))
+                with self.assertRaisesRegex(ValueError,'identity mismatch'):compile_fixture(command)
+                src.write_text('int main(void){return 1;}\n')
+                with self.assertRaises(FileNotFoundError):compile_fixture(command)
 
 
 class ReceiverTests(unittest.TestCase):

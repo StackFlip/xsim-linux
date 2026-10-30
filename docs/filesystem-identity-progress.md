@@ -5,6 +5,40 @@ Next: Qualify complete one-use pre-send boundary publication and receiver readba
 
 
 
+## Root R34 fixture-cache correction and qualification ordering, 2026-10-30
+
+The [R34 review](../.cache/evidence/filesystem-identity-complete-publication-20261030-r34/coordinator-review.json) accepts partial qualification only: strict57/all14 and exact debugger/two native fixtures pass, selected native rendezvous fails on missing gcc. Controller started before that final required check and was stopped during candidate startup; candidate-start receipt is absent and its result remains unknown, original parent/attachment/readiness/publication0. Independent stopped provider/account/marker/dependency restoration passes; incomplete42-entry attachment census and temporary installation remain explicit limits.
+
+Root routes the selected client through the existing host-built source/binary-pinned cache, resolves explicit source/output paths so the trailing wire linker flag is preserved, keys the recipe including flags and carries host-produced symbol metadata bound to that binary. Two cache regressions pass: native path invokes neither compiler nor nm, and altered source/recipe/binary or absent cache refuses. All required exact-native readback, two signal/trap/fault/backend fixtures, selected native rendezvous and fresh full declared-input qualification must finish successfully on final bytes BEFORE controller startup. Earlier strict57 is not that readiness; no R34 reopening or original result is claimed.
+
+## Complete-publication qualification stops at native rendezvous compiler, 2026-10-30 r34
+
+Evidence: `.cache/evidence/filesystem-identity-complete-publication-20261030-r34/report.md`.
+Committed root bytes pass the exact native debugger file-only check, two native
+signal/trap/fault/backend lifecycle checks, and a fresh suite-v1:57 tests,
+all14 inputs used, zero failures/errors/skips. These scopes remain separate
+from normal57 and R33 source52/fixture3. The additional native rendezvous
+fails at the selected client fixture's direct gcc invocation: gcc is absent.
+Its host-built fixture support does not cover this client. Exact traceback
+and all streams are retained; no source fix or replay follows.
+
+The controller was started before that final native rendezvous check, an
+ordering error. It was stopped during candidate startup on the concrete
+qualification failure, before original parent staging or any original attach.
+No complete readiness/pre-send publication or raw ingress is measured.
+Inner measurement137 and outer restoration0 remain separate. Controller and
+independent stopped archive readbacks pass provider/account bytes/mode/uid/gid,
+marker and dependency checks; owner is stopped/Pid0. No live same-birth detach
+is claimed; original observers never attached. Alias staging was not reached.
+The reused fir5p/frozen provider composition is restored. transaction_join=false;
+queue/TLS/805/helper/backend-cause/gate/GUI claims remain unproved.
+
+No observer or test source changes. Status remains the prior measured blocker.
+Next qualify a source/binary-pinned selected client fixture in the native
+container, then complete qualification in order before any original capture.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Root complete-publication preparation after R33 review, 2026-10-30
 
 R33's original source52/all14 and actual-container fixture3 remain frozen and distinct from these later fixes. The first normal staged52 fails because the exact-debugger test bypasses the configured fixture container. The corrected route exposes a second portability dependency (nm absent in the fixture container) and the real rendezvous fixture reproduces the boundary JSON reader error; both failed52 receipts and retained exports remain unchanged. The test now uses the configured fixture container and passes only seven independently collected host-ELF symbol records into GDB, preserving exact-image/address assertions.

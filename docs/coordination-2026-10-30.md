@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Kernel native-client fixture cache and corrected prelaunch ordering
+
+On2026-10-30 after metrics2d02dc4, root accepts [R34 partial qualification review](../.cache/evidence/filesystem-identity-complete-publication-20261030-r34/coordinator-review.json). Native selected-client gcc is absent, strict57/two native fixtures are partial readiness, and controller was started before that remaining check. It is stopped during candidate startup before original parent/attachment/readiness/publication; missing candidate-start receipt prevents assigning its exit/streams. Temporary candidate installation reverses and independent stopped archives pass; incomplete42-entry census is not exhaustive live detachment.
+
+Root makes the small fixture cache correction, preserving original five-file preimages: explicit source/output locations preserve trailing wire linker flags, cache identity includes source/recipe/binary, and host-produced symbol metadata avoids native nm. Two real cache controls pass. R35 will first finish every required native fixture and fresh full declared-input qualification before any controller launch, then a distinct bounded raw capture on unchanged providers. This preparation changes no Blocker/count/GUI claim. HID R28 review accepts the selected recvmsg47/caller12 component with missing retained entry-stack bytes; AUX31 review accepts a Linux openat ENOENT boundary while missing component/namespace cause remains unproved; both checkpoints await root integration.
+
+
 ## Auxiliary observer setup checkpoint and distinct parent load next
 
 On2026-10-30 afterfd37277, root accepts [R30 review](../.cache/evidence/native-parent-exec-path-20261030-r30/coordinator-review.json): three controller setup invocations/one candidate start/zero parent loads, genuine starts or lsd receiving. EXDEV, output permission and self-symlink failures remain. Capture126/final unused127 have separate observer/test hashes; tracer detach/reap and global quiet/provider metadata/protected-tree equality pass, raw mount equality fails across restart and pinned persistent semantics match. Trees are compared only; transient followed-thread lifetime coverage remains bounded.
