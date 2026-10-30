@@ -102,9 +102,19 @@ def config(trigger=None):
         stages['diagnostic_decoded']['accept'] += ' and (rsi & 0xffffffff) == 804'
         stages['diagnostic_demux_return']['accept'] += ' and rbx == saved["diagnostic_decoded"]["request"]'
         stages['diagnostic_reply_send']['accept'] += ' and rbx == saved["diagnostic_decoded"]["request"]'
+        # The original libdispatch handoff from the kevent buffer into the message
+        # object the handler receives; retired once the handler has the object.
+        from tools.observe_display_bootstrap_owner import DISPATCH_IMAGE, dispatch_handoff_stages
+        stages.update(dispatch_handoff_stages(trigger))
+        stages['ownership']['static_add'].append('diagnostic_merge')
+        stages['diagnostic_receive']['remove']=['diagnostic_merge','diagnostic_created','diagnostic_dispose']
+        images=dict(dispatch=DISPATCH_IMAGE)
+    else: images={}
 
-    return dict(image='/sbin/launchd_sim', sha256=SHA, text_vm=0, fat_offset=16384,
-                bootstrap_domain=True, initial=['admission','inserted'], stages=stages, max_events=32)
+    c=dict(image='/sbin/launchd_sim', sha256=SHA, text_vm=0, fat_offset=16384,
+           bootstrap_domain=True, initial=['admission','inserted'], stages=stages, max_events=32)
+    if images: c['images']=images
+    return c
 
 
 def main():

@@ -1,7 +1,18 @@
 ## Status
-Blocker: Original lsd consumes error 3 from its diagnosticd reply, but its selected request and consumed reply remain unjoined to a unique receiver delivery.
-Evidence: .cache/evidence/display-diagnosticd-receiver-copyout-20261030-r22/report.md
-Next: Keep the filtered receiver-handoff investigation held at its exhausted three-attempt bound while preserving the measured copyout frontier and exact source generations.
+Blocker: In original launchd_sim, libdispatch on thread 41438 copies lsd's selected diagnosticd request out of the darlingserver channel buffer and runs the handler that sets error 3, but darlingserver filled that buffer while impersonating thread 41224, so how the channel reply reached thread 41438, and the reply's path back to lsd, are unmeasured.
+Evidence: .cache/evidence/display-diagnosticd-receiver-handler-20261030-r23/report.md
+Next: Record which client thread requested and received the selected channel read: the requester argument of `Kqchan::MachPort::_read` in darlingserver, or the reply receipt in launchd_sim.
+
+## Diagnosticd copyout traced into the original handler except the reading thread, 2026-10-30
+
+[Report](../.cache/evidence/display-diagnosticd-receiver-handler-20261030-r23/report.md). This is the single user-authorized additional R23 original (overall attempt 4), run by Claude Opus 5.5. Selected lsd 41304's request is copied out (return 0) into channel buffer D=132222230109768, 240 bytes, by a worker impersonating launchd_sim TID 41224. The enclosing fill returns at its single call site with reply `ext` [D,240], port 6159. Original libdispatch `_dispatch_mach_merge_msg` then reads D on TID 41438, after that reply. It creates dispatch_mach_msg 140471602006080 with an inline copy, and that object is not disposed before the handler. The handler on TID 41438 receives that object at +0x58, decodes 804 and sets error 3. lsd consumes 3. Four later fills for TID 41224 rewrite D only after the merge.
+
+The join stops at `merge_owner_thread`. D is the channel's registered receive buffer, not a thread buffer. The server impersonated 41224, and which client thread received the selected fill reply is unmeasured. The serialized reply to lsd was not attempted. Blocker narrowed accordingly.
+
+Fresh strict qualification passed 148/148 before the controller started. Native controls cover the fill return, wrong owner, impersonation handoff, refill, recycled message object, signals, trap, fault and timeout/detach. A first launch was refused at qualification because the generation lacked its `.cache` symlink; no original started, and it is preserved separately. The run exits 0 in 1603.870 s. Automatic and independent restoration pass: supervisor 41882/server 41891, ten providers, 687 assets, retained bridge. The three inherited managed-removal errors and red 1684/44/16 remain. No provider, server or Apple change, no new prefix, no other-owner action and no GUI claim.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 

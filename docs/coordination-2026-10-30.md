@@ -418,3 +418,21 @@ and independent accepted restoration. The actual internal access-check guard
 remains unmeasured; no backend cause is assigned. The next separately measured
 condition question is dispatched to default Codex; this adds no Claude exception
 and grants no further original under the completed R9 brief.
+
+Display R23's scoped normal-speed Claude exception is also complete: the
+single additional original (overall4) traces selected copyout/fill into the
+original libdispatch object and error3 handler after148 focused checks and
+independent accepted restoration. The server/client reply-thread handoff and
+serialized reply-to-lsd join remain unmeasured. No further R23 original or
+Claude technical exception is granted. Default Codex R24 instead follows the
+actual lsd caller after that lookup toward installation demand, retaining the
+component gaps without another receiver-proof loop. Both explicit technical
+Claude allowances are now consumed; the general blocker-only permission and
+GLM long-task restriction remain unchanged.
+
+HID R46 independently produces source-authenticated runtime compositor progress
+frames in Qt during original SpringBoard startup. The saved final sequence52
+shows a progress bar, not a proved Home Screen or direct SpringBoard drawing.
+R47 continues one startup beyond the prior progress checkpoint toward genuine
+UI; GUI acceptance remains0/4. Both failed HID normal hooks and the owner
+correction2 remain preserved; root edits no tools/tests.

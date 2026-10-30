@@ -197,42 +197,67 @@ def impersonated_owner(gdb):
 
 
 def fill_activation(gdb, destination, size, owner):
-    """Find the selected copyout's live enclosing receive operation, bounded to 24 frames."""
-    frame=gdb.newest_frame()
-    for _ in range(24):
-        if frame is None: break
-        if frame.name()=='dtape_kqchan_mach_port_fill':
-            channel=frame.read_var('kqchan');reply=frame.read_var('reply')
-            start=int(frame.read_var('default_buffer'));capacity=int(frame.read_var('default_buffer_size'))
-            ext=[int(channel['knote']['kn_kevent']['kei_ext'][n]) for n in range(2)]
-            task=channel['task']
-            if int(task)!=owner['dtape'] or int(task['context'])!=owner['process']:
-                raise ValueError('fill has wrong task owner')
-            if not any(a and a<=destination and destination+size<=a+n for a,n in [(start,capacity),tuple(ext)]):
-                raise ValueError('selected destination is outside active fill buffers')
-            return dict(channel=int(channel),reply=int(reply),task=int(task),
-                default_buffer=start,capacity=capacity,kn_ext=ext,
-                return_pc=int(frame.older().pc()),frame_sp=int(frame.read_register('rsp')))
-        frame=frame.older()
-    raise ValueError('selected copyout has no active channel fill within 24 frames')
+    """Find the selected copyout's live enclosing receive operation, bounded to 24 frames.
+
+    A missing frame or unreadable field is a recorded measurement gap that leaves
+    the backend running; only an actual different channel task owner refuses.
+    """
+    try:
+        frame=gdb.newest_frame()
+        for _ in range(24):
+            if frame is None or frame.name()=='dtape_kqchan_mach_port_fill': break
+            frame=frame.older()
+        if frame is None or frame.name()!='dtape_kqchan_mach_port_fill':
+            return dict(error='selected copyout has no active channel fill within 24 frames')
+        channel=frame.read_var('kqchan');reply=frame.read_var('reply')
+        start=int(frame.read_var('default_buffer'));capacity=int(frame.read_var('default_buffer_size'))
+        ext=[int(channel['knote']['kn_kevent']['kei_ext'][n]) for n in range(2)]
+        task=int(channel['task']);context=int(channel['task']['context'])
+        row=dict(channel=int(channel),reply=int(reply),task=task,
+            default_buffer=start,capacity=capacity,kn_ext=ext,
+            return_pc=int(frame.older().pc()),cfa=int(frame.read_register('rbp'))+16)
+    except Exception as error:
+        return dict(error=repr(error))
+    if task!=owner['dtape'] or context!=owner['process']:
+        raise ValueError('fill has wrong task owner')
+    row['contained']=any(a and a<=destination and destination+size<=a+n for a,n in [(start,capacity),tuple(ext)])
+    return row
 
 
 def fill_return_snapshot(status):
+    """Read the actual reply at the single fill call's return (0x130496).
+
+    The selected fill is the same worker returning to the recorded frame address.
+    Up to four later fills for the same impersonated Thread keep their reply
+    extents, so a later refill of the copied buffer stays visible.
+    """
     import gdb
     t=_transaction
-    if not t or not t.get('fill') or t.get('fill_retired'): return None
-    if delivery_context(gdb)['thread']!=t['worker']: return None
-    owner=impersonated_owner(gdb)
-    if owner!=t['receiver_owner']: raise ValueError('fill return changed receiver owner or thread')
-    if t['live']: raise ValueError('fill returned before selected kmsg retirement')
-    fill=t['fill'];reply=gdb.Value(fill['reply']).cast(gdb.lookup_type('dserver_kqchan_reply_mach_port_read_t').pointer())
-    kev=reply['kev']
-    row=dict(kind='fill_return',status=status & 0xff,owner=owner,fill=dict(fill),
-        reply_header=str(reply['header']),
+    if not t or 'copyout_status' not in t: return None
+    worker=gdb.parse_and_eval('currentThreadVar')['_M_ptr']
+    selected=not t.get('fill_retired')
+    if selected:
+        rsp=int(gdb.parse_and_eval('$rsp'))
+        if int(worker)!=t['worker'] or rsp!=t['fill'].get('cfa'): return None
+        owner=impersonated_owner(gdb)
+        if owner!=t['receiver_owner']: raise ValueError('fill return changed receiver owner or thread')
+    else:
+        if int(worker['_impersonating']['_M_ptr'])!=t['receiver_owner']['thread']: return None
+        if len(t['owner_fills'])>=4: return None
+        owner=impersonated_owner(gdb)
+        if any(owner[k]!=t['receiver_owner'][k] for k in ('pid','tid','birth','thread_birth')): return None
+    reply=gdb.selected_frame().read_var('reply');kev=reply['kev']
+    row=dict(kind='fill_return' if selected else 'owner_fill',status=status & 0xff,owner=owner,
+        reply=int(reply),reply_header=str(reply['header']),
         event={name:int(kev[name]) for name in ('ident','filter','flags','fflags','data','udata')},
-        ext=[int(kev['ext'][n]) for n in range(4)],kmsg_live=t['live'],
-        scope='selected active fill returned; channel reply-to-Apple handler handoff remains unmeasured')
-    t['fill_retired']=True
+        ext=[int(kev['ext'][n]) for n in range(4)],kmsg_live=t['live'])
+    if selected:
+        t['fill_retired']=True
+        row.update(fill=dict(t['fill']),reply_matches_fill=int(reply)==t['fill'].get('reply'),
+            scope='selected fill reply; the client-side receive is measured separately')
+    else:
+        t['owner_fills'].append(dict(ext=row['ext'],status=row['status']))
+        row['scope']='later fill for the same impersonated Thread; a refill candidate only'
     return row
 
 
@@ -248,12 +273,105 @@ def copyout_snapshot(kind, first, second, size):
     if kind=='copyout':
         if second!=t['destination']: return None
         t['copyout']=dict(source=first,destination=second,size=size)
+        try: t['copyout']['source_bytes']=bytes(gdb.selected_inferior().read_memory(first,min(size,4096))).hex()
+        except Exception as error: t['copyout']['source_error']=repr(error)
         t['fill']=fill_activation(gdb,second,size,owner)
+        # Without the enclosing fill there is no selected reply to wait for.
+        t['fill_retired']='error' in t['fill'];t['owner_fills']=[]
         return dict(kind=kind,owner=owner,copyout=dict(t['copyout']),fill=dict(t['fill']),lifetime=dict(t))
     if not t.get('copyout'): return None
+    t['copyout_status']=first & 0xffffffff
     return dict(kind=kind,status=first & 0xffffffff,owner=owner,
         copyout=dict(t['copyout']),lifetime=dict(t),
         scope='executed copyout return; original receiver invocation and reply remain unjoined')
+
+
+# Original iOS 26.5 x86_64 libdispatch receive handoff (fat offset 0x4000):
+# _dispatch_mach_merge_msg calls _dispatch_mach_msg_create_recv at 0x1b859 with
+# rdi=received header and rsi=size; 0x1b85e returns the dispatch_mach_msg in rax.
+# A default destructor (dword +0x48 == 0) copies the header inline at +0x58.
+# _dispatch_mach_msg_dispose at 0x1f7e5 ends that object lifetime.
+DISPATCH_IMAGE=dict(image='/RuntimeRoot/usr/lib/system/libdispatch.dylib',
+    sha256='c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459',text_vm=0,fat_offset=16384)
+
+
+def dispatch_handoff_stages(trigger):
+    name=b'com.apple.diagnosticd'.hex()
+    return dict(
+        diagnostic_merge=dict(image='dispatch',vm=0x1b859,remember=True,
+            accept='(word(rdi+16) >> 32) == 0x40000324 and selected_send_ready() and domain_ready(%r) and %r in mach_message(rdi).get("bytes","")' % (str(trigger),name),
+            capture=dict(hdr='rdi',size='rsi & 0xffffffff',flags='r8 & 0xffffffff',unote='r14',channel='rbx',
+                         wire='mach_message(rdi)',birth='thread_birth()'),
+            static_add=['diagnostic_created']),
+        diagnostic_created=dict(image='dispatch',vm=0x1b85e,remember=True,
+            accept='thread_birth() == saved["diagnostic_merge"]["birth"] and r15 == saved["diagnostic_merge"]["hdr"]',
+            capture=dict(dmsg='rax',hdr='r15',channel='rbx',destructor='word(rax+0x48) & 0xffffffff',
+                         inline='mach_message(rax+0x58)',birth='thread_birth()'),
+            static_add=['diagnostic_dispose']),
+        diagnostic_dispose=dict(image='dispatch',vm=0x1f7e5,
+            accept='rdi == saved["diagnostic_created"]["dmsg"]',
+            capture=dict(dmsg='rdi',destructor='word(rdi+0x48) & 0xffffffff',birth='thread_birth()')))
+
+
+def handoff_join(backend, receiver):
+    """Join the selected copyout to one handler only through measured lifetimes.
+
+    Each edge names the boundary it uses; the first failing edge is the result.
+    Equal bytes are a filter. Ordering uses only stops that hold the causally
+    later thread: a client merge cannot precede the fill reply it consumes, and
+    a later fill for the same Thread cannot precede its own preceding merge.
+    """
+    # Backend rows carry the snapshot kind inside the stage role's capture.
+    backend=[dict(r,kind=r['owner']['kind']) for r in backend if isinstance(r.get('owner'),dict) and r['owner'].get('kind')]
+    def one(rows, kind):
+        found=[r for r in rows if r.get('kind')==kind]
+        return found[0] if len(found)==1 else None
+    edges=[]
+    def edge(name, ok, **detail):
+        edges.append(dict(edge=name,passed=bool(ok),**detail))
+        return bool(ok)
+    def result():
+        failed=next((e['edge'] for e in edges if not e['passed']),None)
+        return dict(joined=failed is None,missing_edge=failed,edges=edges)
+    copy=one(backend,'copyout');done=one(backend,'copyout_return')
+    if not edge('selected_copyout',copy and done and done['owner']['status']==0): return result()
+    owner=copy['owner']['owner'];target=copy['owner']['copyout']
+    destination,size=target['destination'],target['size']
+    fill=one(backend,'fill_return')
+    edge('selected_fill_reply',fill and fill['owner']['ext'][0]==destination,
+         ext=fill['owner']['ext'] if fill else None)
+    merges=[r for r in receiver if r.get('kind')=='diagnostic_merge']
+    merge=merges[0] if len(merges)==1 else None
+    if not edge('single_merge',merge,count=len(merges)): return result()
+    birth=merge['birth']
+    edge('merge_owner_thread',merge['thread'][:2]==[owner['pid'],owner['tid']] and
+         birth.get('start_ticks')==owner['thread_birth'],merge_thread=merge['thread'],owner_tid=owner['tid'])
+    edge('merge_reads_copyout_destination',merge['hdr']==destination,hdr=merge['hdr'],destination=destination)
+    after=(fill or done)['monotonic_ns']
+    edge('merge_after_selected_reply',merge['monotonic_ns']>after)
+    wire=merge['wire'].get('bytes','');copied=target.get('source_bytes','')
+    edge('merged_bytes_filter',wire and copied.startswith(wire))
+    later=[r for r in backend if r.get('kind')=='owner_fill']
+    refill=[r for r in later if r['monotonic_ns']<merge['monotonic_ns'] and
+            r['owner']['ext'][0]<destination+size and destination<r['owner']['ext'][0]+max(r['owner']['ext'][1],1)]
+    covered=len(later)<4 or later[-1]['monotonic_ns']>merge['monotonic_ns']
+    edge('no_refill_before_merge',not refill and covered,later_fills=len(later),refills=len(refill))
+    created=one(receiver,'diagnostic_created')
+    if not edge('message_object_created',created and created['birth']==birth and created['hdr']==merge['hdr']
+                and created['destructor']==0 and created['dmsg']): return result()
+    dmsg=created['dmsg']
+    receive=one(receiver,'diagnostic_receive')
+    if not edge('handler_receives_object',receive and receive['dispatch_message']==dmsg and
+                receive['wire'].get('address')==dmsg+0x58 and receive['monotonic_ns']>created['monotonic_ns'],
+                dispatch_message=receive and receive['dispatch_message'],dmsg=dmsg): return result()
+    disposed=[r for r in receiver if r.get('kind')=='diagnostic_dispose' and r['dmsg']==dmsg
+              and r['monotonic_ns']<receive['monotonic_ns']]
+    edge('object_live_until_handler',not disposed)
+    decoded=one(receiver,'diagnostic_decoded');error=one(receiver,'diagnostic_backend_error')
+    edge('handler_decodes_selected_routine',decoded and decoded['routine']==804 and
+         decoded['birth']==receive['receiver_birth'])
+    edge('handler_sets_error',error and error['error'] & 0xffffffff==3)
+    return result()
 
 
 def selected_call(context, selected):
@@ -328,9 +446,9 @@ def transaction_config(selection):
         capture=dict(owner="copyout_snapshot('copyout',rdi,rsi,rdx)"),
         next_address='word(rsp)',add=['copyout_return'])
     stages['copyout_return']=dict(skip_empty=True,
-        capture=dict(owner="copyout_snapshot('copyout_return',rax,0,0)"),
-        next_address='saved["copyout"]["owner"]["fill"]["return_pc"]',add=['fill_return'])
-    stages['fill_return']=dict(skip_empty=True,capture=dict(owner='fill_return_snapshot(rax)'))
+        capture=dict(owner="copyout_snapshot('copyout_return',rax,0,0)"),static_add=['fill_return'])
+    # The single dtape_kqchan_mach_port_fill call returns here in Kqchan::MachPort::_read.
+    stages['fill_return']=dict(vm=0x130496,once=False,skip_empty=True,capture=dict(owner='fill_return_snapshot(rax)'))
     stages['free']['once']=False
     return dict(image='/usr/bin/darlingserver',sha256=SERVER_SHA,text_vm=0,fat_offset=0,
         bootstrap_owner=True,initial=['copyin'],stages=stages,max_events=32)

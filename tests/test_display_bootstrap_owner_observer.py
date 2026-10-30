@@ -96,6 +96,12 @@ class TransferTests(unittest.TestCase):
         raw[46]=19;self.assertIsNone(owner.transferred_port(raw.hex()))
         self.assertIsNone(owner.transferred_port('00'))
 
+def fill_return_site(binary):
+    lines=subprocess.check_output(['objdump','-d','--no-show-raw-insn',str(binary)],text=True).splitlines()
+    calls=[i for i,l in enumerate(lines) if 'call' in l and '<dtape_kqchan_mach_port_fill>' in l]
+    assert len(calls)==1,calls
+    return int(lines[calls[0]+1].split(':')[0],16)
+
 class TransactionLiveTests(unittest.TestCase):
     def test_selected_task_process_and_kmsg_real_signals_fault_and_timeout(self):
         import os, signal
@@ -134,7 +140,10 @@ struct dserver_kqchan_reply_mach_port_read_t {struct {unsigned number,code;} hea
 static char fixture_mode;
 struct channel {dtape_task*task;struct {struct {unsigned long kei_ext[4];} kn_kevent;} knote;};
 extern "C" __attribute__((noinline)) bool dtape_kqchan_mach_port_fill(channel*kqchan,dserver_kqchan_reply_mach_port_read_t*reply,unsigned long default_buffer,unsigned long default_buffer_size,ipc_kmsg*k){
- put(k,0,default_buffer);retire(k);if(fixture_mode=='h'){auto w=currentThreadVar;w->_impersonating=std::make_shared<DarlingServer::Thread>(*w->_impersonating);w->_impersonating->_activeCall.reset();}reply->kev.ext[0]=default_buffer;reply->kev.ext[1]=48;return true;
+ if(k){put(k,0,default_buffer);retire(k);}if(k&&fixture_mode=='h'){auto w=currentThreadVar;w->_impersonating=std::make_shared<DarlingServer::Thread>(*w->_impersonating);w->_impersonating->_activeCall.reset();}reply->kev.ext[0]=default_buffer;reply->kev.ext[1]=48;return true;
+}
+extern "C" __attribute__((noinline)) bool kqchan_read(channel*ch,dserver_kqchan_reply_mach_port_read_t*reply,unsigned long buffer,unsigned long size,ipc_kmsg*k){
+ return dtape_kqchan_mach_port_fill(ch,reply,buffer,size,k);
 }
 int main(int argc,char**argv){
  fixture_mode=argv[3][0];alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
@@ -145,7 +154,7 @@ int main(int argc,char**argv){
  t->_tid=getpid();t->_process=std::make_shared<DarlingServer::Process>(p);t->_activeCall=c;c->_thread=t;c->_body.msg=123;c->_body.send_size=48;currentThreadVar=t;
  FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
  while(access(argv[2],F_OK))usleep(1000);
- raise(SIGRTMIN+1);asm volatile("int3");copyin(&k,&space);send(0,&k);dequeue(0,&k);auto w=std::make_shared<DarlingServer::Thread>();w->_tid=-1;w->_process=std::make_shared<DarlingServer::Process>(p);w->_process->_pid=-1;w->_impersonating=t;currentThreadVar=w;dt.context=t->_process.get();char destination[128]={};channel ch={&dt,{}};dtape_task wrong={};if(fixture_mode=='w')ch.task=&wrong;dserver_kqchan_reply_mach_port_read_t reply={};dtape_kqchan_mach_port_fill(&ch,&reply,(unsigned long)destination,sizeof(destination),&k);memset(destination,0,sizeof(destination));copyin(&k,&space);send(0,&k);dequeue(0,&k);t->_process->_pid=-1;put(&k,0,(unsigned long)destination);
+ raise(SIGRTMIN+1);asm volatile("int3");copyin(&k,&space);send(0,&k);dequeue(0,&k);auto w=std::make_shared<DarlingServer::Thread>();w->_tid=-1;w->_process=std::make_shared<DarlingServer::Process>(p);w->_process->_pid=-1;w->_impersonating=t;currentThreadVar=w;dt.context=t->_process.get();char destination[128]={};channel ch={&dt,{}};dtape_task wrong={};if(fixture_mode=='w')ch.task=&wrong;dserver_kqchan_reply_mach_port_read_t reply={};kqchan_read(&ch,&reply,(unsigned long)destination,sizeof(destination),&k);auto other=std::make_shared<DarlingServer::Thread>(*t);w->_impersonating=other;kqchan_read(&ch,&reply,(unsigned long)destination,sizeof(destination),nullptr);w->_impersonating=t;kqchan_read(&ch,&reply,(unsigned long)destination,sizeof(destination),nullptr);memset(destination,0,sizeof(destination));copyin(&k,&space);send(0,&k);dequeue(0,&k);t->_process->_pid=-1;put(&k,0,(unsigned long)destination);
  printf("handled=%d\n",handled);fflush(stdout);
  if(argv[3][0]=='s')while(1)pause();
  *(volatile int*)0=1;
@@ -164,6 +173,9 @@ int main(int argc,char**argv){
             else:
                 subprocess.run(['c++','-g','-O0','-no-pie',str(d/'fixture.cpp'),'-o',str(d/'fixture')],check=True,capture_output=True)
                 symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+                # The installed server has one fill call; the fixture's single
+                # call in kqchan_read supplies the same static return site.
+                symbols['fill_return_site']=fill_return_site(d/'fixture')
                 (d/'symbols.json').write_text(json.dumps(symbols))
             child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go'),mode],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
             try:
@@ -175,6 +187,7 @@ int main(int argc,char**argv){
                 c=owner.transaction_config(d/'selected-send.json')
                 c.update(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,release_path=str(d/'go'))
                 for kind in ('copyin','send','put','free','dequeue','copyout'):c['stages'][kind]['vm']=symbols['retire' if kind=='free' else 'copyoutmsg' if kind=='copyout' else kind]
+                c['stages']['fill_return']['vm']=symbols['fill_return_site']
                 code='import json,sys;from tools.observe_display_container_error import attach;attach(int(sys.argv[1]),sys.argv[2],3,sys.argv[3],config_override=json.loads(sys.argv[4]))'
                 run=subprocess.run([sys.executable,'-c',code,str(child.pid),str(d),birth,json.dumps(c)],capture_output=True,text=True,timeout=20)
                 self.assertEqual(run.returncode,1 if mode in ('wrong','handoff') else 0,run.stderr)
@@ -192,7 +205,15 @@ int main(int argc,char**argv){
                 self.assertIsNone(result['error']);self.assertIn('detach',result)
                 self.assertEqual(len(result['traps']),1)
                 events=[e for e in events if e['kind'] in ('copyin','send','put','free','dequeue','copyout','copyout_return','fill_return')]
-                self.assertEqual([e['kind'] for e in events],['copyin','send','dequeue','put','copyout','copyout_return','free','fill_return'])
+                self.assertEqual([e['kind'] for e in events],['copyin','send','dequeue','put','copyout','copyout_return','free','fill_return','fill_return'])
+                self.assertEqual(events[7]['owner']['kind'],'fill_return')
+                self.assertTrue(events[7]['owner']['reply_matches_fill'])
+                self.assertTrue(events[4]['owner']['fill']['contained'])
+                # The wrong-owner fill is ignored; the same owner's later fill is a refill candidate.
+                self.assertEqual(events[8]['owner']['kind'],'owner_fill')
+                self.assertEqual(events[8]['owner']['ext'][0],events[4]['owner']['copyout']['destination'])
+                self.assertEqual(events[8]['owner']['owner']['tid'],child.pid)
+                self.assertTrue(events[4]['owner']['copyout']['source_bytes'].startswith('00000000300000'))
                 a,b=[e['owner'] for e in events[:2]]
                 self.assertEqual(a['kmsg_pointer'],b['kmsg_pointer'])
                 self.assertEqual(a['call_context']['birth'],birth)
@@ -258,16 +279,40 @@ class CopyoutRefusals(unittest.TestCase):
         finally: owner._transaction=previous
 
 class FillReturnRefusals(unittest.TestCase):
-    def test_thread_handoff_and_recycled_fill_refuse(self):
+    def fake(self, worker, impersonating, rsp):
+        class V(dict):
+            def __int__(self): return self['_value']
+            def __getitem__(self, k): return dict.__getitem__(self, k)
+        thread=V(_value=worker,_impersonating=V(_M_ptr=V(_value=impersonating)))
+        values={'currentThreadVar':V(_M_ptr=thread),'$rsp':rsp}
+        return type('G',(),{'parse_and_eval':staticmethod(lambda e: values[e])})
+    def test_thread_handoff_wrong_owner_and_recycled_fill(self):
         previous=owner._transaction
+        receiver={'thread':3,'pid':5,'tid':6,'birth':'7','thread_birth':'8'}
         try:
-            owner._transaction=dict(fill={},fill_retired=True)
-            with patch.dict(sys.modules,{'gdb':object()}):
+            # Before copyout return no fill can be the selected one.
+            owner._transaction=dict(fill={'cfa':9},worker=1,receiver_owner=receiver,live=False)
+            with patch.dict(sys.modules,{'gdb':self.fake(1,3,9)}):
                 self.assertIsNone(owner.fill_return_snapshot(1))
-            owner._transaction=dict(fill={'reply':2},worker=1,receiver_owner={'tid':3},live=False)
-            with patch.dict(sys.modules,{'gdb':object()}),patch.object(owner,'delivery_context',return_value={'thread':1}),patch.object(owner,'impersonated_owner',return_value={'tid':4}):
+            owner._transaction['copyout_status']=0
+            # Another worker or another activation is not the selected fill return.
+            for worker,rsp in ((2,9),(1,10)):
+                with patch.dict(sys.modules,{'gdb':self.fake(worker,3,rsp)}):
+                    self.assertIsNone(owner.fill_return_snapshot(1))
+            # The selected activation returning with a changed owner refuses.
+            with patch.dict(sys.modules,{'gdb':self.fake(1,3,9)}),patch.object(owner,'impersonated_owner',return_value=dict(receiver,thread=4)):
                 with self.assertRaisesRegex(ValueError,'thread'):
                     owner.fill_return_snapshot(1)
+            # After retirement, other impersonated Threads and same-pointer recycled
+            # Threads of another Linux thread are not refill candidates; the bound holds.
+            owner._transaction.update(fill_retired=True,owner_fills=[])
+            with patch.dict(sys.modules,{'gdb':self.fake(2,4,0)}):
+                self.assertIsNone(owner.fill_return_snapshot(1))
+            with patch.dict(sys.modules,{'gdb':self.fake(2,3,0)}),patch.object(owner,'impersonated_owner',return_value=dict(receiver,tid=60,thread_birth='80')):
+                self.assertIsNone(owner.fill_return_snapshot(1))
+            owner._transaction['owner_fills']=[{}]*4
+            with patch.dict(sys.modules,{'gdb':self.fake(2,3,0)}):
+                self.assertIsNone(owner.fill_return_snapshot(1))
         finally: owner._transaction=previous
 
 class InstalledFillLayout(unittest.TestCase):
@@ -277,3 +322,54 @@ class InstalledFillLayout(unittest.TestCase):
         result=subprocess.run(command,capture_output=True,text=True,timeout=10)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertIn('[4]',result.stdout)
+
+class HandoffJoin(unittest.TestCase):
+    D=0x7a4100001000; DMSG=0x7f8c00002000
+    def chain(self):
+        owner=dict(pid=10,tid=11,birth='5',thread_birth='6',thread=1)
+        wire='12110000ac000000'
+        backend=[dict(kind='copyout',monotonic_ns=100,owner=dict(kind='copyout',owner=owner,copyout=dict(source=1,destination=self.D,size=240,source_bytes=wire+'ff'))),
+                 dict(kind='copyout_return',monotonic_ns=110,owner=dict(kind='copyout_return',status=0)),
+                 dict(kind='free',monotonic_ns=115,owner=dict(kind='free')),
+                 dict(kind='fill_return',monotonic_ns=120,owner=dict(kind='fill_return',ext=[self.D,240,0,0]))]
+        birth=dict(ptid=[10,11,0],start_ticks='6');handler=dict(ptid=[10,12,0],start_ticks='7')
+        receiver=[dict(kind='diagnostic_merge',monotonic_ns=130,thread=[10,11,0],birth=birth,hdr=self.D,wire=dict(bytes=wire)),
+                  dict(kind='diagnostic_created',monotonic_ns=131,thread=[10,11,0],birth=birth,hdr=self.D,dmsg=self.DMSG,destructor=0),
+                  dict(kind='diagnostic_receive',monotonic_ns=140,thread=[10,12,0],receiver_birth=handler,dispatch_message=self.DMSG,wire=dict(address=self.DMSG+0x58)),
+                  dict(kind='diagnostic_decoded',monotonic_ns=141,birth=handler,routine=804),
+                  dict(kind='diagnostic_backend_error',monotonic_ns=142,birth=handler,error=3)]
+        return backend,receiver
+    def test_chain_joins_across_thread_handoff(self):
+        r=owner.handoff_join(*self.chain())
+        self.assertTrue(r['joined'],r);self.assertIsNone(r['missing_edge'])
+    def failing(self,backend,receiver):
+        return owner.handoff_join(backend,receiver)['missing_edge']
+    def test_wrong_owner_thread(self):
+        b,r=self.chain();r[0]=dict(r[0],thread=[10,13,0],birth=dict(ptid=[10,13,0],start_ticks='6'))
+        r[1]=dict(r[1],birth=r[0]['birth'])
+        self.assertEqual(self.failing(b,r),'merge_owner_thread')
+    def test_recycled_copyout_buffer(self):
+        b,r=self.chain();b.append(dict(kind='fill_return',monotonic_ns=125,owner=dict(kind='owner_fill',ext=[self.D+24,48,0,0])))
+        self.assertEqual(self.failing(b,r),'no_refill_before_merge')
+        b,r=self.chain();b.append(dict(kind='fill_return',monotonic_ns=135,owner=dict(kind='owner_fill',ext=[self.D,48,0,0])))
+        self.assertTrue(owner.handoff_join(b,r)['joined'])
+        b,r=self.chain();b+=[dict(kind='fill_return',monotonic_ns=121+n,owner=dict(kind='owner_fill',ext=[0x1000,48,0,0])) for n in range(4)]
+        self.assertEqual(self.failing(b,r),'no_refill_before_merge')
+    def test_recycled_message_object(self):
+        b,r=self.chain();r.insert(2,dict(kind='diagnostic_dispose',monotonic_ns=135,dmsg=self.DMSG))
+        self.assertEqual(self.failing(b,r),'object_live_until_handler')
+    def test_handler_holds_another_object(self):
+        b,r=self.chain();r[2]=dict(r[2],dispatch_message=self.DMSG+0x100,wire=dict(address=self.DMSG+0x158))
+        self.assertEqual(self.failing(b,r),'handler_receives_object')
+        b,r=self.chain();r[1]=dict(r[1],destructor=1)
+        self.assertEqual(self.failing(b,r),'message_object_created')
+    def test_merge_before_selected_reply_or_other_destination(self):
+        b,r=self.chain();r[0]=dict(r[0],monotonic_ns=118)
+        self.assertEqual(self.failing(b,r),'merge_after_selected_reply')
+        b,r=self.chain();r[0]=dict(r[0],hdr=self.D+8);r[1]=dict(r[1],hdr=self.D+8)
+        self.assertEqual(self.failing(b,r),'merge_reads_copyout_destination')
+    def test_missing_reply_and_failed_copyout(self):
+        b,r=self.chain();b.pop()
+        self.assertEqual(self.failing(b,r),'selected_fill_reply')
+        b,r=self.chain();b[1]['owner']['status']=5
+        self.assertEqual(self.failing(b,r),'selected_copyout')

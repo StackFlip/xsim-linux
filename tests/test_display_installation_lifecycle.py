@@ -30,6 +30,28 @@ class LifecycleTests(unittest.TestCase):
         with patch.dict('os.environ', XSIM_DISPLAY_DATABASE_BOOTSTRAP='1'):
             self.capture(False, diagnostic=True)
 
+    def test_diagnostic_recycled_object_refuses_join(self):
+        from unittest.mock import patch
+        with patch.dict('os.environ', XSIM_DISPLAY_DATABASE_BOOTSTRAP='1'):
+            self.capture(False, diagnostic=True, recycled=True)
+
+    def test_diagnostic_handoff_identity_guards(self):
+        from unittest.mock import patch
+        with patch.dict('os.environ',XSIM_DISPLAY_DATABASE_BOOTSTRAP='1'):
+            c=config('/tmp/auth')
+        stages=c['stages'];self.assertEqual(c['images']['dispatch']['fat_offset'],16384)
+        birth={'ptid':[1,2,0],'start_ticks':'3'}
+        saved={'diagnostic_merge':{'birth':birth,'hdr':100},'diagnostic_created':{'dmsg':200}}
+        created=stages['diagnostic_created']['accept']
+        self.assertTrue(eval(created,{'__builtins__':{}},dict(saved=saved,thread_birth=lambda:birth,r15=100)))
+        # Another thread's return, or the same thread's other header, is not this creation.
+        self.assertFalse(eval(created,{'__builtins__':{}},dict(saved=saved,thread_birth=lambda:{'ptid':[1,9,0],'start_ticks':'3'},r15=100)))
+        self.assertFalse(eval(created,{'__builtins__':{}},dict(saved=saved,thread_birth=lambda:birth,r15=101)))
+        dispose=stages['diagnostic_dispose']['accept']
+        self.assertTrue(eval(dispose,{'__builtins__':{}},dict(saved=saved,rdi=200)))
+        self.assertFalse(eval(dispose,{'__builtins__':{}},dict(saved=saved,rdi=201)))
+        self.assertEqual(stages['diagnostic_receive']['remove'],['diagnostic_merge','diagnostic_created','diagnostic_dispose'])
+
     def test_diagnostic_no_setter_signals_fault(self):
         from unittest.mock import patch
         with patch.dict('os.environ', XSIM_DISPLAY_DATABASE_BOOTSTRAP='1'):
@@ -70,14 +92,14 @@ class LifecycleTests(unittest.TestCase):
                 self.assertFalse(eval(expression,{'__builtins__':{}},dict(env,thread_birth=lambda:wrong)))
             self.assertFalse(eval(expression,{'__builtins__':{}},dict(env,**({'rsi':805} if name=='diagnostic_decoded' else {'rbx':124}))))
 
-    def capture(self, failed_domain, diagnostic=False, no_setter=False):
+    def capture(self, failed_domain, diagnostic=False, no_setter=False, recycled=False):
         self.assertFalse(no_setter and not diagnostic)
         base=Path('/mnt/DATA/xsim-linux-cache/r53-fixtures');base.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base) as tmp:
             d=Path(tmp);(d/'auth/lifetime').mkdir(parents=True);(d/'auth/lifetime/authentication.json').touch()
             c=config(d/'auth');order=ORDER
             if diagnostic:
-                order=ORDER[:ORDER.index('ownership')+1]+['diagnostic_receive','diagnostic_decoded','diagnostic_backend_error','diagnostic_demux_return','diagnostic_demux_error','diagnostic_reply_send','diagnostic_reply_sent']
+                order=ORDER[:ORDER.index('ownership')+1]+['diagnostic_merge','diagnostic_created']+(['diagnostic_dispose'] if recycled else [])+['diagnostic_receive','diagnostic_decoded','diagnostic_backend_error','diagnostic_demux_return','diagnostic_demux_error','diagnostic_reply_send','diagnostic_reply_sent']
             installed_order=list(order)
             setters={'diagnostic_backend_error','diagnostic_demux_error'}
             if no_setter:order=[name for name in order if name not in setters]
@@ -104,7 +126,11 @@ class LifecycleTests(unittest.TestCase):
                              'mov %rax,0x10(%rbp)','mov %rax,-0x30(%rbp)','mov %rax,-0x48(%rbp)','mov %rax,-0x78(%rbp)','mov $0,%rcx','lea label(%rip),%rax','mov %rax,-0x480(%rbp)',
                              '.global s%d'%i,'s%d: nop'%i]
                 if n=='host_registration':assembly[-2:-2]=['lea host(%rip),%rsi']
-                if n in ('receive','diagnostic_receive'):assembly[-2:-2]=['lea wire(%rip),%rax']
+                if n=='receive':assembly[-2:-2]=['lea wire(%rip),%rax']
+                if n=='diagnostic_receive':assembly[-2:-2]=['lea dmsg_wire(%rip),%rax','lea dmsg(%rip),%r12']
+                if n=='diagnostic_merge':assembly[-2:-2]=['lea wire(%rip),%rdi','mov $64,%esi']
+                if n=='diagnostic_created':assembly[-2:-2]=['lea dmsg(%rip),%rax','lea wire(%rip),%r15']
+                if n=='diagnostic_dispose':assembly[-2:-2]=['lea dmsg(%rip),%rdi']
                 if n=='diagnostic_decoded':assembly[-2:-2]=['mov $804,%esi']
                 if n in ('diagnostic_backend_error','diagnostic_demux_error'):
                     assembly[-2:-2]=['lea error_key(%rip),%rsi','movabs $0x1234567800000003,%rdx']
@@ -118,7 +144,8 @@ class LifecycleTests(unittest.TestCase):
                        'host: .asciz "com.apple.CoreSimulator.host.bootstrap_port"','label: .asciz "com.apple.mobile.installd"','wire: .long 0x1513,64,1799,43011,0,0x40000324','.asciz "com.apple.mobile.installd"','.zero 15','.section .fixture,"aw"','.zero 0x850','.quad data','.zero 0x118','.quad data']
             if diagnostic:
                 assembly=[line.replace('.asciz "com.apple.mobile.installd"','.asciz "com.apple.diagnosticd"') if i>assembly.index('wire: .long 0x1513,64,1799,43011,0,0x40000324') else line for i,line in enumerate(assembly)]
-                assembly+=['.data','error_key: .asciz "error"']
+                assembly+=['.data','error_key: .asciz "error"','dmsg: .zero 0x48','.long 0','.zero 12',
+                           'dmsg_wire: .long 0x1513,64,1799,43011,0,0x40000324','.asciz "com.apple.diagnosticd"','.zero 64']
             protected=[]
             for ins in assembly:
                 if ins=='leave':
@@ -156,6 +183,8 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                 kind,flags,offset,vaddr=struct.unpack_from('<IIQQ',data,phoff+j*phsize)
                 if kind==1 and flags & 1:
                     c['text_vm']=vaddr-offset;break
+            if diagnostic:
+                c['images']['dispatch']=dict(image=c['image'],sha256=c['sha256'],text_vm=c['text_vm'],fat_offset=0)
             (d/'gdb').write_text(render(c))
             child=subprocess.Popen([str(d/'a'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             try:
@@ -184,6 +213,24 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                     else:
                         self.assertEqual(events['diagnostic_backend_error']['error'],0x1234567800000003)
                         self.assertEqual(events['diagnostic_demux_error']['key'],'error')
+                    merge,created,receive=events['diagnostic_merge'],events['diagnostic_created'],events['diagnostic_receive']
+                    self.assertEqual(created['hdr'],merge['hdr']);self.assertEqual(created['destructor'],0)
+                    self.assertEqual(receive['dispatch_message'],created['dmsg'])
+                    self.assertEqual(receive['wire']['address'],created['dmsg']+0x58)
+                    # The real captured receiver rows through the same join, behind a
+                    # synthetic selected copyout into the merged header.
+                    from tools.observe_display_bootstrap_owner import handoff_join
+                    birth=merge['birth'];t=merge['monotonic_ns']-2
+                    held=dict(pid=birth['ptid'][0],tid=birth['ptid'][1],thread_birth=birth['start_ticks'])
+                    backend=[dict(monotonic_ns=t,owner=dict(kind='copyout',owner=held,copyout=dict(destination=merge['hdr'],size=64,source_bytes=merge['wire']['bytes']))),
+                             dict(monotonic_ns=t,owner=dict(kind='copyout_return',status=0)),
+                             dict(monotonic_ns=t+1,owner=dict(kind='fill_return',ext=[merge['hdr'],64,0,0]))]
+                    joined=handoff_join(backend,row['events'])
+                    if recycled:
+                        self.assertEqual(events['diagnostic_dispose']['dmsg'],created['dmsg'])
+                        self.assertEqual(joined['missing_edge'],'object_live_until_handler',joined)
+                    elif not no_setter:
+                        self.assertTrue(joined['joined'],joined)
                 self.assertEqual(row['outcome'],'fault',r.stdout+r.stderr+repr(child.poll()));self.assertEqual(len(row['traps']),1)
                 out,_=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(out,'handled=2\n')
             finally:
