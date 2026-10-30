@@ -418,6 +418,17 @@ class PostMarker(unittest.TestCase):
                     marker_bytes=log.read_bytes();log.write_bytes(cursor.prefix+b'host census fixture without display marker\n')
                     context=startup_fixture_context(p,'attempt1',birth_floor,expected['namespace'])
                     context['baseline']['monotonic']=baseline_time
+                    early=dict(context)
+                    reservation=Path(context['registration_gate']).parent/'original-reserved.json'
+                    early.pop('registration_gate')
+                    early['registration_launch']=dict(command=['fixture','register-parent','client','service'],
+                        monotonic=context['baseline']['monotonic'],reservation=str(reservation),
+                        reservation_sha256=hashlib.sha256(reservation.read_bytes()).hexdigest())
+                    self.assertEqual(h.startup_census_gate(early,'attempt1',expected,suffix,digest)['registration']['phase'],'registration-in-flight')
+                    reservation.write_text('changed')
+                    with self.assertRaisesRegex(RuntimeError,'reservation mismatch'):
+                        h.startup_census_gate(early,'attempt1',expected,suffix,digest)
+                    reservation.write_text('{}')
                     # No main-display marker: actual new gate, same live authored process.
                     for label,change in [('birth',dict(birth='0')),('namespace',dict(namespace='pid:[0]'))]:
                         from unittest.mock import patch
@@ -1129,3 +1140,100 @@ class EnclosingReturnGuards(unittest.TestCase):
             state.hit('saved_caller',dict(base,rip=3000,rsp=1016,rbp=2000),[1],life,lambda a,n:bytes(n))
         hit('saved_caller',rbp=2000,rsp=1016,rax=12)
         with self.assertRaisesRegex(ValueError,'order'):hit('call')
+
+OPENAT_FIXTURE = r'''
+#define _GNU_SOURCE
+#include <sys/prctl.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <signal.h>
+int pipes[2];char *release;
+void *writer(void *unused){while(access(release,F_OK))usleep(1000);write(pipes[1],"x",1);return 0;}
+extern long wrapper(int);
+__asm__(".text\n.global wrapper,o_continuation,o_stored,o_branch,o_negative,o_positive,o_epilogue,o_ret,o_caller,o_wrapper_ret,o_stub\n"
+"wrapper: push %rbp\n mov %rsp,%rbp\n sub $16,%rsp\n call callee\n"
+"o_caller: add $16,%rsp\n pop %rbp\no_wrapper_ret: ret\n"
+"callee: push %rbp\n mov %rsp,%rbp\n sub $0x1050,%rsp\n lea -0x1010(%rbp),%rsi\n movq $120,(%rsi)\n mov $1,%edx\n movl $0,(%rsp)\n call o_stub\n"
+"o_continuation: mov %eax,-0x1034(%rbp)\n"
+"o_stored: cmpl $0,-0x1034(%rbp)\n"
+"o_branch: .byte 0x0f,0x8d\n .long o_positive-.-4\n"
+"o_negative: mov -0x1034(%rbp),%edi\n .space 11,0x90\n"
+"o_positive: movslq -0x1034(%rbp),%rax\n mov %rax,-0x1048(%rbp)\n"
+"o_epilogue: mov -0x1048(%rbp),%rax\n add $0x1050,%rsp\n pop %rbp\no_ret: ret\n"
+"o_stub: mov 8(%rsp),%eax\n mov %rcx,%r10\n syscall\n ret\n");
+int main(int n,char **v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);setbuf(stdout,0);pipe(pipes);release=v[1];pthread_t t;pthread_create(&t,0,writer,0);printf("READY\n");long r=wrapper(pipes[0]);printf("RESULT %ld\n",r);while(1)pause();}
+'''
+
+class OpenatCoverage(unittest.TestCase):
+    def test_bounded_path_and_descriptor(self):
+        import observe_display_backboardd_hid as h
+        import os
+        maps='1000-2000 rw-p 0 00:00 0'
+        data=b'x\0'+bytes(254)
+        read=lambda a,n:data[a-0x1000:a-0x1000+n]
+        self.assertEqual(h.stable_pathname(0x1000,read,maps)['status'],'nul-terminated')
+        self.assertEqual(h.stable_pathname(0x1000,lambda a,n:b'x'*n,maps)['status'],'truncated')
+        self.assertEqual(h.stable_pathname(0x3000,read,maps)['status'],'unavailable')
+        calls=[]
+        def changed(a,n):
+            calls.append(1);return b'\0' if len(calls)==1 else b'x'
+        self.assertEqual(h.stable_pathname(0x1000,changed,maps)['status'],'unavailable')
+        life=h.process_lifetime(os.getpid())
+        self.assertEqual(h.descriptor_object(os.getpid(),-9,life)['status'],'raw-negative')
+        self.assertEqual(h.descriptor_object(os.getpid(),9999999,life)['status'],'unavailable')
+        self.assertEqual(h.descriptor_object(os.getpid(),1,{})['status'],'unavailable')
+        self.assertEqual(h.descriptor_object(os.getpid(),1,life)['status'],'stable')
+
+    def test_real_continuation_to_outer(self):
+        import tempfile,subprocess,hashlib,json,time,os
+        import observe_display_backboardd_hid as h
+        root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+        with tempfile.TemporaryDirectory(dir=root,prefix='openat-r34-') as d:
+            p=Path(d);src=p/'fixture.c';src.write_text(OPENAT_FIXTURE);exe=p/'fixture'
+            try:
+                build=subprocess.run(['cc','-g','-O0','-no-pie','-pthread','-o',str(exe),str(src)],capture_output=True,text=True)
+                (p/'build.json').write_text(json.dumps(dict(command=build.args,exit_code=build.returncode,stdout=build.stdout,stderr=build.stderr)))
+                self.assertEqual(build.returncode,0,build.stderr)
+                nm=subprocess.check_output(['nm','-n',str(exe)],text=True)
+                addr=lambda k:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' o_'+k)),16)
+                fixture=dict(openat=True,path=str(exe),sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),stub=addr('stub'),sites={k:addr(k) for k in h.HOST_OPENAT_SITES})
+                (p/'pins.json').write_text(json.dumps(fixture))
+                floor=subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],capture_output=True,text=True)
+                (p/'disk.json').write_text(json.dumps(dict(exit_code=floor.returncode,stdout=floor.stdout,stderr=floor.stderr)));self.assertEqual(floor.returncode,0)
+                before=time.monotonic();birth_floor=int(float(Path('/proc/uptime').read_text().split()[0])*os.sysconf('SC_CLK_TCK'));time.sleep(.02)
+                with (p/'target.stdout').open('w') as out:
+                    proc=subprocess.Popen([str(exe),str(p/'release')],stdout=out)
+                    try:
+                        until=time.monotonic()+3
+                        while 'READY' not in (p/'target.stdout').read_text() and time.monotonic()<until:time.sleep(.005)
+                        time.sleep(.03);life=h.process_lifetime(proc.pid)
+                        context=startup_fixture_context(p,'openat',birth_floor,life['namespace']);context['baseline']['monotonic']=before
+                        import copy
+                        for badlabel in ('module','caller','frame'):
+                            bad=copy.deepcopy(fixture)
+                            if badlabel=='module':bad['sha256']='0'*64
+                            elif badlabel=='caller':bad['sites']['caller']+=1
+                            else:bad['sites']['continuation']+=1
+                            with self.assertRaisesRegex(RuntimeError,'snapshot incomplete'):
+                                h.post_marker_snapshot(None,'openat',life,str(exe),fixture['sha256'],deadline=time.monotonic()+5,evidence=p/('bad-'+badlabel),startup_context=context,selected=True,selected_fixture=bad)
+                            self.assertNotIn('OPENAT_ARMED ',(p/('bad-'+badlabel)/'raw.stdout').read_text())
+                        action=[]
+                        def on_stream(e,g):
+                            if 'OPENAT_ARMED ' in (e/'raw.stdout').read_text() and not action:(p/'release').touch();action.append(True)
+                        result=h.post_marker_snapshot(None,'openat',life,str(exe),fixture['sha256'],deadline=time.monotonic()+6,evidence=p/'capture',startup_context=context,selected=True,selected_fixture=fixture,on_stream=on_stream)
+                        self.assertTrue(result['success'])
+                        raw=(p/'capture/raw.stdout').read_text();self.assertIn('"openat_outer_caller": true',raw)
+                        phases=[json.loads(l.split(' ',1)[1])['phase'] for l in raw.splitlines() if l.startswith('OPENAT_HIT ')]
+                        self.assertEqual(phases,['continuation','stored','branch','positive','epilogue','ret','caller','wrapper_ret','outer'])
+                        self.assertEqual(h.process_lifetime(proc.pid),life)
+                        tasks=[(t/'status').read_text() for t in Path('/proc',str(proc.pid),'task').iterdir()]
+                        self.assertTrue(tasks);self.assertTrue(all('TracerPid:\t0' in t for t in tasks))
+                        (p/'independent-detach.json').write_text(json.dumps(dict(lifetime=life,tasks=tasks)))
+                    finally:
+                        if proc.poll() is None:proc.kill()
+                        proc.wait();(p/'exit.json').write_text(json.dumps(dict(exit_code=proc.returncode)))
+            finally:
+                if os.environ.get('HID_QUALIFICATION_EVIDENCE'):
+                    import shutil
+                    shutil.copytree(p,Path(os.environ['HID_QUALIFICATION_EVIDENCE'])/p.name)

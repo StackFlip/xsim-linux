@@ -70,7 +70,7 @@ def current_lifetimes(baseline):
     return json.loads(subprocess.check_output(D+['python3','/workspace/tools/run_display_hid_aux.py','identity','--baseline',path],text=True))
 
 def topic_paths(post_read, parent_operation=False, registration_first=False, selected_header=False, startup_first=False, parent_withheld=False, post_marker=False,startup_census=False,selected_hardware=False):
-    if selected_hardware:return ('display-backboardd-hid-attach-continuation-20261030-r33','attach-continuation-r33-attempt')
+    if selected_hardware:return ('display-backboardd-hid-comparison-successor-20261030-r35','comparison-successor-r35-attempt')
     if startup_census:return ('display-backboardd-hid-syscall-state-20261030-r27','syscall-state-r27-attempt')
     if post_marker:return ('display-backboardd-hid-material-controls-20261030-r25','material-controls-r25-attempt')
     if parent_withheld:return ('display-backboardd-hid-parent-withheld-20261029-r20','parent-withheld-r20-attempt')
@@ -340,10 +340,20 @@ def main():
                 return next(c for c in candidates if c['pid']==suffix['matched'][0])
         if options.selection:
             registration_tick=time.monotonic();registration=start('register-parent',registrar)
+            early_selected=None
             while registration.poll() is None and time.monotonic()-registration_tick<160:
                 rows=census('during-registration-'+str(time.monotonic_ns()))
+                if options.selected_hardware and early_selected is None:
+                    candidates=[r for r in rows if r['argv'].strip().endswith('/usr/libexec/backboardd')]
+                    if candidates:
+                        launch=dict(command=registrar,monotonic=registration_tick,
+                                    reservation='/workspace/'+str((E/'original-reserved.json').relative_to(ROOT)),
+                                    reservation_sha256=sha(E/'original-reserved.json'))
+                        context=dict(baseline=baseline,prefix=str(P),census_monotonic=time.monotonic(),registration_launch=launch)
+                        phase_marker('early-selected-dispatch')
+                        early_selected=dispatch_fresh_marker(marker_cursor,candidates[0],registration_tick+120,startup_context=context,selected_hardware=True)
                 if options.startup_first and not options.startup_census and startup_witness is None:startup_witness=collect_startup(rows)
-                time.sleep(2)
+                time.sleep(.02 if options.selected_hardware else 2)
             if registration.poll() is None:registration.kill();registration.wait()
             registration_completed=time.monotonic()
             for stream in streams:stream.flush()
@@ -357,6 +367,8 @@ def main():
             open_registration_gate(E,registrar,client,m['parent_service'],completed,None if options.parent_withheld else start_parent)
             if (options.post_marker or options.startup_census) and not (E/'registration-gate.json').exists():raise RuntimeError('post-marker registration refused')
             if options.parent_withheld:phase_marker('parent-observer-withheld')
+            if options.selected_hardware and early_selected is not None:
+                save('measurement',dict(early_selected=True,acceptance=[False]*4));return
         startup_log=A/'oslog/com.apple.backboardd.stderr.log'
         while bb is None and time.monotonic()<end:
             rows=(json.loads(deadline_record('census-'+str(time.monotonic_ns()),D+['python3','/workspace/tools/observe_display_backboardd_hid.py'],end)) if (options.post_marker or options.startup_census) else census('census-'+str(time.monotonic_ns())))

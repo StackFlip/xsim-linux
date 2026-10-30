@@ -151,7 +151,16 @@ def marker_gate(cursor,attempt,expected,suffix,digest):
 def startup_census_gate(context,attempt,expected,suffix,digest):
     """Distinct registered current-attempt census authority, never a marker waiver."""
     from observe_display_hid_parent import registration_guard
-    gate=registration_guard(context['registration_gate'],attempt)
+    if 'registration_launch' in context:
+        # Early mapping authority is launch/reservation, not registration success.
+        launch=context['registration_launch']
+        reservation=Path(launch['reservation'])
+        if reservation.parent.name!=attempt or hashlib.sha256(reservation.read_bytes()).hexdigest()!=launch['reservation_sha256']:
+            raise RuntimeError('startup launch reservation mismatch')
+        if launch['command'].count('register-parent')!=1:
+            raise RuntimeError('startup registration launch command mismatch')
+        gate=dict(completed_monotonic=launch['monotonic'],phase='registration-in-flight',launch=launch)
+    else:gate=registration_guard(context['registration_gate'],attempt)
     baseline=context['baseline']
     if baseline['attempt']!=attempt or baseline['originals'] or baseline['prefix']!=context['prefix']:
         raise RuntimeError('startup baseline/attempt mismatch')
@@ -364,6 +373,141 @@ def attach_continuation(regs,read,maps,prove,sites,stub):
     return result
 
 
+
+HOST_OPENAT_SITES=dict(continuation=0xf3d28,stored=0xf3d2e,branch=0xf3d35,negative=0xf3d3b,positive=0xf3d4c,epilogue=0xf3d7f,ret=0xf3d8e,caller=0xf3a88,wrapper_ret=0xf3a8d)
+
+def stable_pathname(address,read,maps,cap=256):
+    """Raw NUL extent only, no decoding or path resolution assumption."""
+    row=dict(address=address,cap=cap,status='unavailable')
+    try:
+        raw=b''
+        for i in range(cap):
+            value=bounded_read(read,maps,address+i,1);raw+=value
+            if value==b'\0':break
+        row['raw_hex']=raw.hex()
+        if bounded_read(read,maps,address,len(raw))!=raw:raise ValueError('pathname changed')
+        row['status']='nul-terminated' if raw.endswith(b'\0') else 'truncated'
+    except Exception as ex:row['error']=str(ex)
+    return row
+
+def descriptor_object(pid,number,expected):
+    row=dict(raw_return=number,namespace='same target /proc fd table',status='unavailable')
+    if number<0:row['status']='raw-negative';return row
+    try:
+        if number>0x7fffffff:raise ValueError('return outside descriptor bounds')
+        if process_lifetime(pid)!=expected:raise ValueError('descriptor birth changed')
+        path=Path('/proc',str(pid),'fd',str(number))
+        def sample():
+            st=path.stat()
+            return dict(link=os.readlink(path),device=st.st_dev,inode=st.st_ino,mode=st.st_mode,rdev=st.st_rdev,
+                        fdinfo=Path('/proc',str(pid),'fdinfo',str(number)).read_text())
+        first=sample()
+        if sample()!=first:raise ValueError('descriptor object changed')
+        if process_lifetime(pid)!=expected:raise ValueError('descriptor birth changed')
+        row.update(status='stable',object=first,lifetime=expected)
+    except Exception as ex:row['error']=str(ex)
+    return row
+
+def openat_coverage(deadline,expected,regs,thread,attach,sites,prove,read,emit):
+    """Separate hardware continuation route. No historical CALL/entry ownership."""
+    import gdb,struct
+    pid=gdb.selected_inferior().pid;hooks=[];hits=[]
+    maps=lambda:Path('/proc',str(pid),'maps').read_text()
+    def stable(a,n):
+        first=bounded_read(read,maps(),a,n)
+        if bounded_read(read,maps(),a,n)!=first:raise ValueError('openat changed cells')
+        return first
+    frame=stable(regs['rbp'],16);saved_rbp,saved_pc=struct.unpack('<QQ',frame)
+    if attach.get('continuation')!=sites['continuation'] or attach.get('relation')=='unavailable':
+        emit('OPENAT_REFUSAL',dict(reason='actual attach is not openat continuation',attach=attach))
+        raise ValueError('actual attach is not openat continuation; no forced R33 frame')
+    if saved_pc!=sites['caller'] or regs['rsp']+8!=regs['rbp']-0x1050:
+        raise ValueError('openat saved caller/frame mismatch')
+    if regs['rsi']!=regs['rbp']-0x1010:raise ValueError('openat pathname operand mismatch')
+    proofs={k:prove(v) for k,v in sites.items()}
+    expected_code={'continuation':'8985ccefffff','stored':'83bdccefffff00','branch':'0f8d11000000',
+        'negative':'8bbdccefffff','positive':'486385ccefffff','epilogue':'488b85b8efffff4881c4501000005dc3',
+        'ret':'c3','caller':'4883c4105dc3','wrapper_ret':'c3'}
+    for k,hexcode in expected_code.items():
+        if stable(sites[k],len(bytes.fromhex(hexcode))).hex()!=hexcode:raise ValueError('openat ABI mismatch '+k)
+    path=stable_pathname(regs['rsi'],read,maps());emit('OPENAT_PATHNAME',path)
+    if path['status']!='nul-terminated':raise ValueError('openat pathname '+path['status'])
+    class Site(gdb.Breakpoint):
+        def __init__(self,k):
+            super().__init__('*'+hex(sites[k]),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True);self.phase=k
+        def stop(self):hits.append(self.phase);return True
+    def arm(keys):
+        for h in hooks:
+            if h.is_valid():h.delete()
+        hooks.clear()
+        if len(keys)>4:raise ValueError('openat hardware budget')
+        hooks.extend(Site(k) for k in keys)
+        emit('OPENAT_ARMED',dict(sites=keys,thread=thread,monotonic=time.monotonic(),deadline=deadline))
+    phase='continuation';raw_return=None;ret_rax=None;outer=None;outer_cells=None;return_slot=None
+    try:
+        arm([phase]);action='continue'
+        while time.monotonic()<deadline:
+            hits.clear();gdb.execute(action);action='continue'
+            if not hits:
+                signo=int(gdb.parse_and_eval('$_siginfo.si_signo'));code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+                emit('OPENAT_SIGNAL',dict(signo=signo,code=code))
+                if signo==5 and code>0:raise ValueError('openat unowned hardware trap')
+                if signo in (11,7):raise ValueError('openat attached fault')
+                if signo==5:action='signal SIGTRAP'
+                continue
+            now,errors=sample_registers(gdb.parse_and_eval);phase=hits[0]
+            if len(hits)!=1 or errors:raise ValueError('openat ambiguous hit/register error')
+            if process_lifetime(pid)!=expected or list(gdb.selected_thread().ptid)!=thread:raise ValueError('openat birth/ptid mismatch')
+            if stable(regs['rbp'],16)!=frame:raise ValueError('openat frame cells changed')
+            for k in proofs:
+                if prove(sites[k])!=proofs[k]:raise ValueError('openat mapped image changed '+k)
+            if outer_cells is not None and stable(saved_rbp,16)!=outer_cells:raise ValueError('wrapper saved cells changed')
+            rbp=regs['rbp'];rsp=rbp-0x1050
+            if phase=='ret':rbp=saved_rbp;rsp=regs['rbp']+8
+            if phase=='caller':rbp=saved_rbp;rsp=regs['rbp']+16
+            if phase=='wrapper_ret':rbp=outer[0];rsp=saved_rbp+8
+            if phase=='outer':rbp=outer[0];rsp=saved_rbp+16
+            if now['rip']!=sites[phase] or now['rbp']!=rbp or now['rsp']!=rsp:raise ValueError('openat actual frame restoration mismatch')
+            event=dict(phase=phase,registers=now,thread=thread,lifetime=expected,proof=proofs[phase],frame_hex=frame.hex(),monotonic=time.monotonic(),entry_observed=False,duration='unknown')
+            if phase=='continuation':
+                raw_return=now['rax'];event['descriptor']=descriptor_object(pid,raw_return,expected)
+                if stable_pathname(regs['rsi'],read,maps())!=path:raise ValueError('openat pathname changed after continuation')
+                next_sites=['stored']
+            elif phase=='stored':
+                value=stable(regs['rbp']-0x1034,4);event['stored_hex']=value.hex()
+                if int.from_bytes(value,'little')!=raw_return&0xffffffff:raise ValueError('openat executed store mismatch')
+                next_sites=['branch']
+            elif phase=='branch':next_sites=['negative','positive']
+            elif phase in ('negative','positive'):
+                event['actual_successor']=phase;next_sites=['epilogue']
+            elif phase=='epilogue':
+                return_slot=stable(regs['rbp']-0x1048,8);event['return_slot_hex']=return_slot.hex();next_sites=['ret']
+            elif phase=='ret':
+                if struct.unpack('<Q',stable(now['rsp'],8))[0]!=saved_pc:raise ValueError('openat ret cell mismatch')
+                if now['rax']&0xffffffffffffffff!=int.from_bytes(return_slot,'little'):raise ValueError('epilogue reload mismatch')
+                ret_rax=now['rax'];next_sites=['caller']
+            elif phase=='caller':
+                if now['rax']!=ret_rax:raise ValueError('openat caller RAX mismatch')
+                outer_cells=stable(saved_rbp,16);outer=struct.unpack('<QQ',outer_cells)
+                event['wrapper_saved_cells_hex']=outer_cells.hex()
+                sites['outer']=outer[1];proofs['outer']=prove(outer[1]);event['outer_proof']=proofs['outer']
+                next_sites=['wrapper_ret']
+            elif phase=='wrapper_ret':
+                if struct.unpack('<Q',stable(now['rsp'],8))[0]!=outer[1] or now['rax']!=ret_rax:raise ValueError('wrapper ret mismatch')
+                next_sites=['outer']
+            else:
+                if now['rax']!=ret_rax:raise ValueError('outer RAX mismatch')
+                event['boundary']='actual outer caller reached; outer object operands unmeasured'
+                emit('OPENAT_HIT',event)
+                emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,selected_return=False,entry_observed=False,openat_outer_caller=True,outer_object=False))
+                return
+            emit('OPENAT_HIT',event);arm(next_sites)
+        raise ValueError('openat phase deadline '+phase)
+    finally:
+        for h in hooks:
+            if h.is_valid():h.delete()
+
+
 class SelectedCall:
     """Only an observed call can establish entry ownership; attachment cannot."""
     def __init__(self,lifetime,sites):
@@ -426,6 +570,13 @@ def selected_syscall(deadline,expected,fixture=None):
     emit('SELECTED_ATTACH_UNKNOWN',dict(registers=regs,errors=errors,lifetime=process_lifetime(pid),thread=attach_thread,monotonic=attach_monotonic,
          entry_observed=False,current_call='unknown',duration='unknown'))
     if process_lifetime(pid)!=expected:raise ValueError('selected attach lifetime mismatch')
+    if fixture and fixture.get('openat'):
+        read=gdb.selected_inferior().read_memory
+        from observer_mapped_image import checked_image_site
+        prove=lambda a:checked_image_site(pid,Path('/proc',str(pid),'maps').read_text(),fixture['path'],a,fixture['sha256'],read)
+        attach=attach_continuation(regs,read,maps,prove,{'return':0},fixture['stub'])
+        emit('SELECTED_ATTACH_CONTINUATION',attach)
+        return openat_coverage(deadline,expected,regs,attach_thread,attach,dict(fixture['sites']),prove,read,emit)
     suffix=fixture['path'] if fixture else '/dyld';digest=fixture['sha256'] if fixture else HOST_DYLD_SHA
     rows=[r.split(maxsplit=5) for r in maps.splitlines() if len(r.split(maxsplit=5))==6 and r.split(maxsplit=5)[5].endswith(suffix) and 'x' in r.split()[1]]
     if not fixture:
@@ -498,7 +649,7 @@ def selected_syscall(deadline,expected,fixture=None):
             self.phase=phase
         def stop(self):hits.append(self.phase);return True
     try:
-        if not fixture or fixture.get('coverage_only'):
+        if fixture and fixture.get('coverage_only'):
             # A separate attach-return seam cannot establish SelectedCall ownership.
             if attach['relation'] not in ('selected','unrelated'):
                 raise ValueError('attach continuation unavailable; no guessed receive frame or CALL-only wait')

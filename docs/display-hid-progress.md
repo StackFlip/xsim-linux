@@ -1,7 +1,95 @@
 ## Status
-Blocker: Original backboardd compares its first four returned receive bytes, but the comparison's chosen branch and enclosing receive-hook return remain unobserved.
-Evidence: .cache/evidence/display-backboardd-hid-header-consumer-20261030-r30/report.md
-Next: Qualify the comparison successor and receive-hook return to an authenticated caller in the same invocation.
+Blocker: Original backboardd's selected receive comparison and enclosing hook return are now measured; no backend failure is assigned by this scoped observation.
+Evidence: .cache/evidence/coordinator-hid-comparison-successor-20261030-r35/report.md
+Next: Root selects the next bounded original backboardd question from the authenticated saved caller.
+
+## Selected receive comparison successor and saved caller, 2026-10-30 round 35
+
+Evidence: `.cache/evidence/coordinator-hid-comparison-successor-20261030-r35/report.md`.
+One adequate original attempt, controller0/107.953885s. Original backboardd71048/
+birth8680487/NSpid7502/thread71048 hits fresh CALL0x105087, syscall0xea749/RAX47,
+return0x10508c/RAX12, comparison0x1050c6, jne0x1050cc, actual unequal successor
+0x1057b1, epilogue0x1057be, ret0x1057ca and saved caller0x10f46c with RAX12.
+All offsets are relative to authenticated host dyld slide0x7431819aa000;
+actual saved caller is0x743181ab946c. Same lifetime/thread/frame cells, current
+mapped-descriptor/hash/live bytes and caller proof join every phase. Raw operand
+21000000 and returned210000000000000003010000 receive no protocol interpretation.
+Restored RBP and RSP=original RBP+16 authenticate the executed saved-caller hit.
+At most3 hardware slots; no historical PC/frame is injected.
+
+Original mode now uses the existing selected receive route rather than R34's
+separate openat route, which remains preserved for its authored controls. The
+controller can dispatch at first mapping during registration, authenticated by
+launch/reservation rather than claiming successful registration. This attempt
+finds no original backboardd mapping during registration; its actual selected
+arming uses the existing first-mapping post-registration gate. Thus earlier
+in-flight arming is qualified preparation, not original coverage proved here.
+Attachment itself is unknown until the fresh CALL. No universal startup/new-thread
+coverage, later caller behavior, backend repair, HID delivery or GUI follows.
+
+Fresh strict80/all18 passes in94.311987s with zero failures/errors/skips; five
+production controls pass on identical frozen sources before original launch.
+Disjoint wrapper streams, raw fixtures and readonly18 exports are retained.
+A post-qualification reporting assertion counted input groups as paths; corrected
+closure checks all18 paths without source change or rerunning qualification.
+Independent same-live-birth detach finds1 untraced task; supervised reap and
+completion leave192.612120s of240. Unregister0/unload0 precede four forced original
+kills, not natural shutdown. Final independent owner checks pass retained6816/
+3894010 and6831/3894019, provider10/snapshot6477baad, configuration17 equality,
+power3357922/3340533, readonly mounts, relative alias and private sockets. Fresh
+host/container queries find222 saved observer births absent. Namespace warnings,
+bounded census exclusions/old zombies and unsaved-birth limits remain. All four
+acceptance checks remain false. No other-owner, Apple/provider/server/native/
+prefix/shared PORTING/metrics edits, input, delegation, staging, commit or push.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+
+## Openat caller/object route and different-operation refusal, 2026-10-30 round 34
+
+Evidence: `.cache/evidence/coordinator-hid-openat-caller-object-20261030-r34/report.md`.
+R34 closes1/3 at its first precise refusal; no replay. Final strict80/all18
+passes with zero failures/errors/skips in88.837122s, followed by five fresh
+production controls on the same frozen executable generation. Disjoint wrapper
+and launcher streams, all raw cases and readonly18 exports remain. A reporting
+assertion mistook the receipt's three input groups for path count before any
+production launch; the corrected check joins all18 used paths. It is not a
+qualification failure or substitute. Earlier focused2 is preparation only.
+
+The separate route bounds/repeats raw pathname reads at256, authenticates target
+fd objects independently and stages at most2 hardware sites for executed store,
+actual successor, epilogue/ret, saved wrapper and outer caller. The authored host
+fixture reaches all nine phases with real hardware hits; it uses a blocked read
+and matching authored frame/instructions, not an Apple openat execution. Wrong
+module/caller/continuation controls refuse before arming. Existing pending,
+completed/fresh CALL, ordinary RT/trap, fault, timeout/cancellation/detach controls
+remain. No late-created-thread hit or universal hardware coverage is claimed.
+
+Fresh image-associated backboardd67802/birth8559827/NSpid7334 attaches on
+ptid[67802,67802,0] at raw RIP0x46135d, orig_rax47/RAX-512. Its raw mapping names
+mldr, with16 live bytes and bounded RSP8/RBP16 cells retained. The pinned dyld
+site proof refuses that PC. No mapped-descriptor/hash join authenticates executing
+mldr here; final installed-provider equality does not supply that missing join.
+The observer records the exact missing openat continuation and refuses, without
+forcing R33's frame or arming a generic CALL wait. No pathname/fd object/store/
+branch/return, entry/duration, selected receive, startup or Apple main follows.
+
+Controller1/96.858620s and debugger0 remain a scoped observation failure, without
+timeout. Independent live same-birth detach checks one untraced task; supervised
+group reap and completion leave197.673314s of240 before cleanup. Unregister0/
+unload0 and forced original cleanup do not prove natural shutdown. Independent
+final checks pass retained6816/6831, provider10/snapshot6477baad, config17 equal
+without rewrite, power3357922/3340533/unit/socket/inhibitor, frozen sources,
+readonly mounts, relative alias and private sockets. Separate fresh container
+and host queries find179 saved observer births absent. Namespace warnings,
+bounded census/old zombies and unsaved-birth limits persist. Status, gates,
+metrics and four acceptance checks stay unchanged; R30 stays furthest for its
+selected invocation. Root chooses a new narrow authenticated boundary question;
+R34 grants no repeat. No Apple/provider/server/prefix changes, input, delegation,
+Git/index mutations, broad discovery or technical Claude work occurred.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Authenticated unrelated attach continuation, 2026-10-30 round 33
 
