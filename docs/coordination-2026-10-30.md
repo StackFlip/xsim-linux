@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary private exposure checkpoint and qualified exec boundary next
+
+After HIDc96e483 on2026-10-30, root accepts the [R29 component review](../.cache/evidence/native-fullpath-private-runtime-20261030-r29/coordinator-review.json) with explicit limits: all846 frozen payloads and source5 verify; private same-DMG ro,allow_other exposure/unwind passes; one parent load gives wrapper exec errno2 after path expansion, but no raw failing call/missing component, mapped-candidate rehash or authenticated lsd receiving. Accepted gc2p/host7c5938c5 is separate from rollback65425a4d; final settled equality passes after retained immediate and recovery failures. No retained proof establishes a live overwrite.
+
+Capture121 and final recovery122 use separate source generations. The review identifies missing debugger/tracer barriers before every restoration write and same-content metadata recovery; root holds another capture until those concrete controls pass, then grants a newly instrumented parent exec/path boundary on the same fp28p/frozen764cbe71 composition. No provider rebuild or prefix regeneration is needed. Kernel R32 has returned a container-GDB nested-type readiness failure and its fresh technical review is dispatched; selected original ingress remains unmeasured. HID R28 is dispatched for qualified selected hardware syscall/argument/caller-return observation. Metrics96e5111 remain fixed throughcd187fc, excluding these later owner results.
+
+
 ## HID Apple loader sample and selected host syscall observer next
 
 On2026-10-30 after metrics96e5111, root accepts [R27 review](../.cache/evidence/display-backboardd-hid-syscall-state-20261030-r27/coordinator-review.json): source4/frozen18 and1043 evidence hashes verify, exact71/18 precedes one original, and restoration passes with four forced survivor kills. The actual PC is Apple dyld_sim Universal::isUniversal+19, orig_rax-1/RAX0; requested host syscall number/arguments/result remain unmeasured. RSP=RBP means generic [rsp] is a saved-frame cell; compatibleSlice+71 from[rbp+8] is only a static stack candidate without authenticated unwind or live caller bytes. R27 closes1/3; no main/startup/HID/GUI/backend inference follows.

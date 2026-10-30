@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Auxiliary receiving preflight; refuse unusable existing runtime exposure.
-
-This phase deliberately performs no provider install or original launch. A failed
-prerequisite closes receiving before the qualified capture transaction is needed.
-"""
+"""Owned fullpath receiving transaction with private read-only runtime exposure."""
 import argparse
 import hashlib
 import json
@@ -13,11 +9,13 @@ import shutil
 import subprocess
 import sys
 import time
+import signal
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from tools import observe_native_user_container as observer
 DATA = Path('/mnt/DATA/xsim-linux-cache')
-TOPIC = 'native-fullpath-receiving-20261030-r28'
+TOPIC = 'native-fullpath-private-runtime-20261030-r29'
 PROVIDER = DATA / 'native-fullpath-complete-comparison-20261030-r27/provider'
 PIN = '764cbe7135508d92b0fd6eb54af0c0685d944724b77f68204e29dbcffb42e06d'
 OWNER = 'xsim-native-aux'
@@ -135,39 +133,216 @@ def write(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + '\n')
 
 
+def compare_restoration(before, after):
+    if before != after:
+        raise RuntimeError('independent accepted-state comparison mismatch')
+
+
+def owned_daemon(pid, birth, target, executable_pin):
+    from tools.run_native_lsd_resource_identifier import processes
+    rows = [row for row in processes() if row['pid'] == pid]
+    if len(rows) != 1 or rows[0]['start'] != str(birth):
+        raise ValueError('private daemon lifetime changed')
+    argv = (Path('/proc') / str(pid) / 'cmdline').read_bytes().split(b'\0')
+    if str(target).encode() not in argv or str(DATA/'runtime26-original-readonly.dmg').encode() not in argv:
+        raise ValueError('foreign private daemon arguments')
+    if sha(Path('/proc') / str(pid) / 'exe') != executable_pin:
+        raise ValueError('private daemon executable differs')
+    return dict(rows[0], session=os.getsid(pid), executable_sha256=executable_pin)
+
+
+def guarded_run(run):
+    def guarded(name, argv, timeout=120, check=True):
+        if name in ('candidate-start','load-original','genuine-start','unload-original','shutdown-candidate'):
+            if run('disk-floor-before-'+name,[PYTHON,str(ROOT/'tools/disk_floor.py')],30,False):
+                raise RuntimeError('disk floor refused '+name)
+        return run(name,argv,timeout,check)
+    return guarded
+
+
+def relocate_runtime_links(overlay, runtime):
+    old=DATA/'native-credentials-runtime-mount'/('root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
+    changes=[]
+    for p in Path(overlay).rglob('*'):
+        if not p.is_symlink():continue
+        target=Path(os.path.normpath(str(p.parent/os.readlink(p))))
+        if target.is_relative_to(old):
+            replacement=Path(runtime)/target.relative_to(old)
+            before=os.readlink(p);p.unlink();p.symlink_to(os.path.relpath(replacement,p.parent))
+            changes.append(dict(path=str(p),before=before,after=os.readlink(p)))
+    if not changes:raise ValueError('no private runtime links relocated')
+    return changes
+
+
+def authenticate_image(path,expected):
+    measured=sha(path)
+    if measured!=expected:raise ValueError('wrong runtime DMG')
+    return measured
+
+
+class RuntimePaths:
+    """Explicitly configure the historical runner's runtime mount path only."""
+    def __init__(self,root,runtime_mount):
+        self.root=Path(root);self.runtime_mount=Path(runtime_mount)
+    def __truediv__(self,name):
+        return self.runtime_mount if name=='native-credentials-runtime-mount' else self.root/name
+
+
+def daemon_stopped(pid,birth):
+    try:raw=Path('/proc',str(pid),'stat').read_text()
+    except FileNotFoundError:return True
+    fields=raw[raw.rindex(')')+2:].split()
+    if fields[19]!=str(birth):raise ValueError('private daemon lifetime changed')
+    return fields[0]=='Z'
+
+
+def receiving_layout(out):
+    config=DATA/TOPIC/'receiving-layout.json'
+    if config.exists():
+        value=json.loads(config.read_text())
+        prefix=Path(value['prefix']);work=Path(value['work'])
+        if value['provider_pin']!=PIN or value['owner']!=OWNER or prefix.parent!=DATA or not prefix.name.startswith('fp28p') or work.parent!=DATA/TOPIC:
+            raise ValueError('foreign receiving layout')
+        return prefix,work
+    prefix=choose_prefix(DATA);work=DATA/TOPIC/Path(out).name
+    write(config,dict(owner=OWNER,prefix=str(prefix),work=str(work),provider_pin=PIN))
+    return prefix,work
+
+
 def inner(out):
-    out = Path(out)
-    manifest = verify_provider()
-    write(out / 'prefix-choice.json', dict(prefix=str(choose_prefix()),created=False,provider_pin=PIN))
-    before = state()
-    write(out / 'accepted-before.json', before)
-    bundle = DATA / TOPIC / 'rollback-capture' / out.name
+    from tools import run_native_lsd_resource_identifier as r
+    from tools import run_native_lsd_volume_attributes as v
+    out=Path(out)
+    manifest=verify_provider()
+    before=state();write(out/'accepted-before.json',before)
+    compatible(before,manifest)
+    bundle=DATA/TOPIC/'rollback-capture'/out.name
     bundle.mkdir(parents=True)
-    for name, path in HOST_PATHS.items():
-        shutil.copy2(path, bundle / name)
-    write(bundle / 'accepted-metadata.json', before)
+    for name,path in HOST_PATHS.items():shutil.copy2(path,bundle/name)
+    write(bundle/'accepted-metadata.json',before)
+    prefix,work=receiving_layout(out)
+    write(out/'prefix-choice.json',dict(prefix=str(prefix),created=False,provider_pin=PIN))
+    work.mkdir(parents=True,exist_ok=True)
+    build=work/'frozen-input';build.mkdir(exist_ok=True)
+    if not (build/'provider').exists():(build/'provider').symlink_to(PROVIDER)
+    rollback=DATA/'native-fullpath-historical-basename-20261030-r25/build-attempt2/rollback'
+    if not (build/'rollback').exists():(build/'rollback').symlink_to(rollback)
+    r.OUT=out;r.PREFIX=prefix;r.PREPARED=work/'prepared';r.FROZEN=build
+    r.PREPARED_PROVIDER_PIN=PIN;r.PIN=sha(rollback/'snapshot.json')
+    r.OLD=ACCEPTED;r.BOUNDARY=True;r.BOUNDARY_GRACE=180;r.USER_CONTAINER=True
+    v.OUT=work;v.STAGE=r.PREPARED;v.PREFIX=prefix;v.BUILD=build
+    v.TARGET=prefix/'mnt/DATA/xsim-linux-cache/host-runtime-mount'
+    r.RT=v.TARGET/v.RUNTIME_ROOT
+    r.DATA=RuntimePaths(DATA,v.TARGET)
+    r.retained=lambda: state()
+    r.CAPTURE=v.boundary_capture
+    daemon=None
+    apfs_pin=sha(v.APFS)
+    prior=json.loads((v.PREVIOUS/'attempt2/original-pins.json').read_text())
+    # Fresh full DMG authentication, independent of provider rollback metadata.
+    r.DMG_PIN=authenticate_image(v.DMG,prior['dmg_sha256'])
+    write(out/'exposure-inputs.json',dict(dmg_sha256=r.DMG_PIN,apfs_sha256=apfs_pin,prior=prior))
+    raw_run=r.run
+    r.run=guarded_run(raw_run)
+    def qualified_daemons():
+        if daemon is None:return []
+        if daemon_stopped(daemon['pid'],daemon['start']):
+            write(out/'private-daemon-stopped.json',dict(pid=daemon['pid'],birth=daemon['start'],stopped=True))
+            return []
+        owned_daemon(daemon['pid'],daemon['start'],v.TARGET,apfs_pin)
+        return [daemon['pid']]
+    v.daemon_pids=qualified_daemons
+    def prepare_observer():
+        observer.prepare_capture(r,candidate_pin=manifest['files']['libxsim_kernel_sim.dylib'])
+        observer.start_capture(r)
+    r.AFTER_START=prepare_observer
+    r.AFTER_MOUNT=None
+    r.BEFORE_RESTORE=lambda: (observer.finish_capture(r),v.unwind_layers())
     try:
-        compatible(before, manifest)
-        access = runtime_access()
-        write(out / 'runtime-access.json', access)
-        if not access['usable']:
-            raise RuntimeError('existing read-only runtime connection unusable: errno %s; new FUSE connection outside grant' % access['errno'])
+        if not r.PREPARED.exists():
+            v.prepare()
+            write(out/'private-runtime-links.json',relocate_runtime_links(r.PREPARED/'overlay',r.RT))
+        else:
+            if sha(r.PREPARED/'overlay/usr/lib/system/libxsim_kernel.dylib')!=manifest['files']['libxsim_kernel_sim.dylib']:
+                raise ValueError('prepared simulator provider differs')
+            if (r.PREPARED/'overlay/sbin').resolve()!=r.RT/'sbin':
+                raise ValueError('prepared private runtime link differs')
+        # The historical helper first retains EACCES from the original bind,
+        # unwinds it, and creates only the explicitly authorized private FUSE.
+        try:v.expose_selected_mount()
+        finally:
+            matches=[row for row in r.processes() if str(v.TARGET) in row['argv'] and 'apfs-fuse' in row['argv']]
+            if len(matches)>1:raise RuntimeError('ambiguous private daemon ownership')
+            if matches:
+                row=matches[0];daemon=owned_daemon(row['pid'],row['start'],v.TARGET,apfs_pin)
+                write(out/'owned-private-daemon.json',daemon)
+        exposure=json.loads((out/'selected-exposure.json').read_text())
+        if exposure.get('layer')=='fuse' and daemon is None:raise RuntimeError('untracked private daemon')
+        write(out/'private-mountinfo.json',dict(raw=Path('/proc/self/mountinfo').read_text(),target=str(v.TARGET)))
+        r.inner()
         return 0
     finally:
-        after = state()
-        write(out / 'accepted-after.json', after)
-        equal = before == after
-        write(out / 'independent-restoration.json', dict(equal=equal, providers_written=False,
-              original_launches=0, new_prefix_created=False, private_mounts_created=False,
-              timestamp_limits='atime is not compared; ctime cannot be reversed; mtime is compared'))
+        observer.finish_capture(r)
+        live=[row for row in r.processes() if row['comm'] in ('darlingserver','mldr','gdb')]
+        write(out/'cleanup-census.json',live)
+        if live:raise RuntimeError('candidate remains live; restoration refused')
+        v.unwind_layers()
+        # Independently restore actual accepted bytes, even if the inner
+        # controller failed between install and its own restore operation.
+        for name,path in HOST_PATHS.items():
+            original=before['providers'][name]
+            if sha(path)!=original['sha256']:
+                Path(path).write_bytes((bundle/name).read_bytes())
+                os.chmod(path,original['mode']);os.chown(path,original['uid'],original['gid'])
+                os.utime(path,ns=(Path(path).stat().st_atime_ns,original['mtime_ns']))
+        after=state();write(out/'accepted-after.json',after)
+        write(out/'independent-restoration.json',dict(equal=before==after,
+              timestamp_limits='atime excluded; ctime cannot be reversed; mtime compared'))
         verify_provider()
-        if not equal:
-            raise RuntimeError('independent accepted-state comparison mismatch')
+        compare_restoration(before,after)
+        r.run=raw_run
+
+
+def recovery_staging(prior):
+    prior=Path(prior)
+    pending=prior/'live-staging.json'
+    return json.loads((pending if pending.exists() else prior/'selected-exposure.json').read_text())
+
+
+def recovery(out,prior):
+    out=Path(out);prior=Path(prior)
+    verify_provider()
+    before=json.loads((prior/'accepted-before.json').read_text())
+    after=state()
+    def canonical(value):
+        result=dict(value)
+        result['mounts']=sorted(' '.join(line.split()[2:]) for line in value['mounts'].splitlines())
+        return result
+    compare_restoration(canonical(before),canonical(after))
+    staging=recovery_staging(prior)
+    target=Path(staging['target'])
+    prefix=Path(json.loads((prior/'prefix-choice.json').read_text())['prefix'])
+    if prefix.parent!=DATA or not prefix.name.startswith('fp28p') or target!=prefix/'mnt/DATA/xsim-linux-cache/host-runtime-mount':raise ValueError('foreign recovery target')
+    if any(line.split()[4]==str(target) for line in after['mounts'].splitlines()):raise RuntimeError('private exposure remains mounted')
+    for directory in staging['created_directories']:
+        path=Path(directory)
+        if not path.is_relative_to(prefix):raise ValueError('foreign recovery directory')
+        if path.exists():path.rmdir()
+    write(out/'recovery-restoration.json',dict(equal=True,before=before,after=after,
+        mount_comparison='all device/root/target/options/source fields; namespace mount/parent IDs excluded across container restart',
+        daemon='previous container stopped; old namespace PIDs never signalled',
+        providers_written=False,original_launches=0,
+        timestamp_limits='atime excluded; ctime cannot be reversed; meaningful mtime compared'))
+    verify_provider()
+    return 0
 
 
 def command(out, name, argv, timeout=120):
     start = time.monotonic()
-    result = subprocess.run(argv, capture_output=True, timeout=timeout)
+    try:
+        result = subprocess.run(argv, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        result = subprocess.CompletedProcess(argv,124,error.stdout or b'',error.stderr or b'')
     (out / (name + '.stdout')).write_bytes(result.stdout)
     (out / (name + '.stderr')).write_bytes(result.stderr)
     write(out / (name + '.json'), dict(command=argv, exit_code=result.returncode,
@@ -176,7 +351,7 @@ def command(out, name, argv, timeout=120):
     return result
 
 
-def preflight(out, owner=OWNER):
+def preflight(out, owner=OWNER, recover_from=None):
     if owner != OWNER:
         raise ValueError('foreign owner refused')
     verify_provider()
@@ -192,7 +367,7 @@ def preflight(out, owner=OWNER):
             raise RuntimeError('container start failed')
         started = True
         return command(out, 'accepted-preflight', ['docker', 'exec', '--user', 'root', OWNER, PYTHON, '-B',
-                        '/workspace/tools/run_native_fullpath_receiving.py', '--inner', '--output', str(out)], 800).returncode
+                        '/workspace/tools/run_native_fullpath_receiving.py', '--inner', '--output', str(Path('/workspace')/out.resolve().relative_to(ROOT)) if out.resolve().is_relative_to(ROOT) else str(out), *(['--recover-from',str(recover_from)] if recover_from else [])], 800).returncode
     finally:
         if started:
             command(out, 'container-stop', ['docker', 'stop', OWNER])
@@ -207,10 +382,12 @@ def main():
     p.add_argument('--inner', action='store_true')
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--owner', default=OWNER)
+    p.add_argument('--recover-from',type=Path)
     args = p.parse_args()
     if args.owner != OWNER:
         raise ValueError('foreign owner refused')
-    return inner(args.output) if args.inner else preflight(args.output, args.owner)
+    if args.inner:return recovery(args.output,args.recover_from) if args.recover_from else inner(args.output)
+    return preflight(args.output,args.owner,args.recover_from)
 
 
 if __name__ == '__main__':

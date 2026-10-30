@@ -570,14 +570,14 @@ def render(config,source_root=None):
     return script.replace("state['elapsed_seconds']=time.monotonic()-started", "state['user_pending']=list(user_pending.values())\n    state['elapsed_seconds']=time.monotonic()-started")
 
 
-def prepare_capture(controller):
+def prepare_capture(controller,candidate_pin=None):
     """Finish expensive immutable configuration before launching the parent/helper."""
     import json
     from tools.observe_native_volume_attributes import configure as volume_config
     r=controller
     original=json.loads((r.DATA/'bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
     config=configure(volume_config(original,r.PREPARED),r.FROZEN/'provider/libsystem_kernel.dylib')
-    r.USER_CONFIG=stage_explicit_send(stage_selected_issuer(stage_directory_producer(stage_readiness(config,r.RT/'usr/libexec/lsd'),r.FROZEN/'provider'),r.FROZEN/'provider/libsystem_kernel.dylib'),r.FROZEN/'provider/libsystem_kernel.dylib')
+    r.USER_CONFIG=stage_explicit_send(stage_selected_issuer(stage_directory_producer(stage_readiness(config,r.RT/'usr/libexec/lsd'),r.FROZEN/'provider',candidate_pin=candidate_pin),r.FROZEN/'provider/libsystem_kernel.dylib'),r.FROZEN/'provider/libsystem_kernel.dylib')
     r.USER_DEBUGGER=r.DATA/'bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb'
     assert r.sha(r.USER_DEBUGGER)=='fe31575e5f07065869db9d9b1e1b49892370a18dd8771d019443aa2fd59d2074'
     r.save('user-prepared',dict(config=r.USER_CONFIG,debugger_sha256=r.sha(r.USER_DEBUGGER)))

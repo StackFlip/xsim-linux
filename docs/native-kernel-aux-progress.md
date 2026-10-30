@@ -4,6 +4,12 @@ Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-r
 Next: Receive the frozen full-path packed-attribute provider on a new owned prefix and measure original lsd consuming its reply through the directory return.
 
 
+## Root review of private runtime parent exec refusal, 2026-10-30
+
+The [R29 review](../.cache/evidence/native-fullpath-private-runtime-20261030-r29/coordinator-review.json) supports private same-DMG read-only allow_other exposure/unwind and final settled accepted equality. One parent load returns0; fresh numeric-wrapper output reports exec errno2 after successful vchroot path expansion, with genuine-start0 and authenticated receiving-lsd0. The raw failing operation, missing component and installed-live/mapped-candidate hashes remain unmeasured. Stale metadata paths are not an authenticated cause.
+
+Capture qualification6's121 checks and final recovery qualification7's122 checks use their separately retained source generations; neither is a broad-suite pass. The historical inner write has a server/loader quiet guard, but no all-write debugger/tracer barrier; independent recovery repairs metadata only when bytes differ. These are future restoration/qualification gaps, not proof of a live overwrite or failure of the final settled equality. Before another capture, qualify the strict barrier and metadata-only recovery, then instrument the actual wrapper-to-trampoline exec boundary. All packing, directory, receiving, provider and GUI holds remain.
+
 ## Complete offline AUX48 comparison and freeze, R27, 2026-10-30
 
 Evidence: `.cache/evidence/native-fullpath-complete-comparison-20261030-r27/report.md`.
@@ -7074,5 +7080,55 @@ prerequisite within an explicit mount scope, then complete and qualify the
 receiving transaction before its first original launch. Keep the existing
 protocol/identity/DEVID/FSID/FUSE/enumeration-13/displayF2/red-suite and closed
 attempt holds; no display47 handoff, metric or GUI acceptance change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Private runtime exposure and measured parent failure, R29, 2026-10-30
+
+Evidence: `.cache/evidence/native-fullpath-private-runtime-20261030-r29/report.json`.
+The private bind retains EACCES13 and unwinds. A separately owned read-only
+allow_other FUSE connection serves the same full-hash e27aaecf DMG at
+fp28p/mnt/DATA/xsim-linux-cache/host-runtime-mount. Actual daemon PID/birth/session,
+executable606cec69, mount device/source/options and served launchd_sim8ec3/lsdc805/
+liblaunchfc04 hashes are retained. The shared connection is untouched. Only frozen
+complete764cbe71 supplies host1f9d/simulator7f2e; accepted host7c5938c5 remains the
+independent rollback target, distinct from historical rollback65425a4d.
+
+Installation and candidate-start succeed. One bounded parent-load invocation
+returns0, but original launchd_sim is absent at the inherited two-second check.
+The measured parent stdout extends the exact baseline by751 bytes, ending in
+numeric_darwin_exec exec_failed errno=2 while launching the original trampoline;
+parent stderr has no new bytes. The missing component and raw exec return are
+not isolated. No genuine-start helper, lsd attachment, exact0x29/cap1084 buffer,
+original directory return or first continuation is measured. This is one parent
+load attempt and zero lsd receiving originals, with no replay after this failure.
+No current Blocker, acceptance, metrics or other-owner gate advances.
+
+The exact live GDB wrapper passes the pre-capture121-test suite-v1 with no skips
+or unused declared inputs, including success/error signal/trap/fault fixtures,
+real floor refusals, lifecycle subprocess controls and mount/owner/restoration
+controls. Actual installation/capture subsequently fails at parent startup; a
+suite pass is not an original-consumption claim. Initial path-translation and
+historical fixed-mount assertion failures, a source-drift refusal and a failing
+isolated layout test remain retained separately. Their originals count is zero.
+The final recovery-only receipt fallback has its own focused test and later
+qualification; it is not retroactively attributed to the earlier live capture.
+
+Unload/shutdown return0, watcher completes without errors, the private mount
+unwinds and its exact daemon exits without a foreign signal. Immediate accepted
+comparison retains two server/loader process entries and fails; after the owned
+container stops, an independent read-only recovery compares all accepted provider
+bytes/mode/uid/gid/mtime, prefix/overlay/device/configuration, full mount fields
+(excluding namespace mount IDs across restart), live/tracer state and complete
+846-file frozen inventory successfully. Container finishes stopped/PID0; Docker
+exit137 is retained. Atime and irreversible ctime remain excluded; no timestamp
+reversal or forced-cleanup success is invented. Full authored server log and
+baseline/measured device logs remain under the large-cache topic.
+
+Next: isolate the numeric wrapper's fresh ENOENT when resolving/executing the
+private original trampoline before requesting another receiving original. Keep
+all existing identity/protocol/DEVID/FSID/FUSE/enumeration-13/displayF2/red-suite
+and acceptance holds; no display47 handoff, shared-doc, Git/index or delegation.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
