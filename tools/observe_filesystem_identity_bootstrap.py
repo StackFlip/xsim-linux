@@ -129,6 +129,26 @@ def wire_message(memory, address, extent=None, original=None):
     return result
 
 
+def selected_backend_boundary(directory, client_pid, guest, send):
+    """Flush a boundary while the selected client's qualified send site is stopped.
+
+    Prepared backend hooks already cover this interval. This does not allocate
+    another clock or assert ingress/queue ownership.
+    """
+    from tools.observe_filesystem_identity_receiver import backend_identity
+    out=Path(directory);raw=(out/'backend-ready.json').read_bytes();ready=json.loads(raw)
+    if not ready.get('ready'):raise ValueError('selected backend not ready')
+    server=backend_identity(ready['server']['pid'])
+    if server!=ready['server']:raise ValueError('selected backend server identity changed')
+    client=backend_identity(client_pid)
+    if (out/'pre-send.json').exists():raise ValueError('selected backend boundary already used')
+    record=dict(server=server,client=client,guest=guest,send=send,unix=time.time(),
+                backend_ready_sha256=hashlib.sha256(raw).hexdigest(),
+                endpoints=Path('/proc/net/unix').read_text(),transaction_join=False)
+    with (out/'pre-send.json').open('x') as f:json.dump(record,f);f.flush()
+    return record
+
+
 def bootstrap_command(config_path, pid):
     path=Path(config_path)
     return ['env','XSIM_BOOTSTRAP_CONFIG_FILE='+str(path),
@@ -306,6 +326,10 @@ def run():
                         try:item['fd_target']=os.readlink('/proc/%d/fd/%d'%(inf.pid,item['fd']))
                         except OSError as error:item['fd_error']=str(error)
                         wire_serial.append(item['occurrence']);wire_pending[slot]=item
+                        if direction=='send' and c.get('selected_backend'):
+                            boundary=selected_backend_boundary(c['selected_backend'],inf.pid,c['selected_join']['guest'],item)
+                            emit('backend_pre_send',boundary=boundary)
+                            c.pop('selected_backend')
                         emit('wire_entry',entry=item)
                     else:
                         item=wire_pending.pop(slot,None)
@@ -882,6 +906,7 @@ def observe_returned_child(directory):
     (target/'coverage.json').write_text(json.dumps(dict(refusals=refusals,elapsed=time.monotonic()-started,selection_missing=selection is None),indent=2)+'\n')
     (target/'selection.json').write_text(json.dumps(selection,indent=2)+'\n')
     if selection is None:return
+    if (out.parent/'selected-backend.json').exists():config['selected_backend']=str(out.parent/'receiver')
     config.update(seconds=child_capture_seconds(time.monotonic()-started),selected_join=child_join_reference(selection,target/'selection.json'))
     (target/'config.json').write_text(json.dumps(config,indent=2)+'\n')
     command=bootstrap_command(target/'config.json',selection['pid'])

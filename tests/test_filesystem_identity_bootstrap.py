@@ -329,7 +329,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
         for case in ['success','negative','invalid','short','receive_error','stack','selection','ceiling','pending','alarm','birth','hash','caller','id']:
             with self.subTest(case=case):self.selected_fixture(case,wire=True)
 
-    def selected_fixture(self,case,wire=False):
+    def selected_fixture(self,case,wire=False,backend_directory=None):
         import struct
         out=Path(tempfile.mkdtemp(prefix='selected-notify-fixture-',dir='/mnt/DATA/xsim-linux-cache'))
         binary=out/'fixture';src=out/'fixture.c'
@@ -386,7 +386,8 @@ struct sigaction sa={0};sa.sa_handler=h;sigaction(SIGUSR1,&sa,0);
 uint32_t envelope[14]={38,0,0,2};memcpy(envelope+4,&p,8);
 struct sockaddr_un peer={.sun_family=AF_UNIX};snprintf(peer.sun_path+1,sizeof(peer.sun_path)-1,"xsim-fixture-%d",getpid());
 if(bind(sockets[1],(struct sockaddr*)&peer,sizeof(peer)))abort();
-struct iovec si={envelope,56};struct msghdr sm={.msg_name=&peer,.msg_namelen=sizeof(peer),.msg_iov=&si,.msg_iovlen=1};
+struct sockaddr_un destination=peer;if(getenv("FIXTURE_BACKEND_SOCKET")){memset(&destination,0,sizeof(destination));destination.sun_family=AF_UNIX;snprintf(destination.sun_path,sizeof(destination.sun_path),"%s",getenv("FIXTURE_BACKEND_SOCKET"));}
+struct iovec si={envelope,56};struct msghdr sm={.msg_name=&destination,.msg_namelen=sizeof(destination),.msg_iov=&si,.msg_iovlen=1};
 oldws(sockets[0],&sm,0);rpcsend(sockets[0],&sm,0);
 if(timeout==22)((uintptr_t*)__builtin_frame_address(0))[1]^=1;
 if(timeout==23){FILE*f=fopen(getenv("FIXTURE_SELECTION"),"w");fputs("changed",f);fclose(f);}
@@ -407,7 +408,7 @@ if(((int32_t*)receive)[1])return ((int32_t*)receive)[1];
         mode={'success':0,'id':1,'options':2,'send':3,'remote':4,'local':5,'disposition':6,'complex':7,'caller':8,'alarm':9,'detach':10,'pending':10,'birth':0,'hash':0,'negative':11,'invalid':12,'short':13,'receive_error':14,'ceiling':0,'stack':15,'selection':16}[case]
         ready=out/'ready';go=out/'go'
         with (out/'host.stdout').open('wb') as host_out,(out/'host.stderr').open('wb') as host_err:
-            p=subprocess.Popen([str(binary),str(ready),str(go),str(mode)],stdout=host_out,stderr=host_err,env={**os.environ,'FIXTURE_SELECTION':str(out/'selection.json')})
+            p=subprocess.Popen([str(binary),str(ready),str(go),str(mode)],stdout=host_out,stderr=host_err,env={**os.environ,'FIXTURE_SELECTION':str(out/'selection.json'),**({'FIXTURE_BACKEND_SOCKET':str(Path(backend_directory).parent/'socket')} if backend_directory else {})})
         try:
             deadline=time.monotonic()+5
             while not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
@@ -431,6 +432,9 @@ if(((int32_t*)receive)[1])return ((int32_t*)receive)[1];
                 if case=='birth':config['starttime']='0'
                 if case=='hash':config['images'][str(binary)]['sha256']='0'*64
             selection_file=out/'selection.json';selection_file.write_text('frozen selection')
+            if backend_directory:
+                config['selected_backend']=str(backend_directory)
+                config['selected_join']=dict(guest=0,selection=str(selection_file),sha256=hashlib.sha256(selection_file.read_bytes()).hexdigest())
             if wire and case=='selection':config['selected_join']=dict(selection=str(selection_file),sha256=hashlib.sha256(selection_file.read_bytes()).hexdigest())
             if wire:config['fixture_padding']='x'*150000
             (out/'config.json').write_text(json.dumps(config))
@@ -468,7 +472,8 @@ if(((int32_t*)receive)[1])return ((int32_t*)receive)[1];
                 sends=[r['entry'] for r in returns if r['entry']['direction']=='send']
                 self.assertEqual(sends[0]['message'],sends[1]['message'])
                 self.assertEqual(sends[0]['message']['namelen'],110)
-                self.assertIn(b'xsim-fixture-',bytes.fromhex(sends[0]['message']['peer_hex']))
+                self.assertIn(b'/socket' if backend_directory else b'xsim-fixture-',bytes.fromhex(sends[0]['message']['peer_hex']))
+                if backend_directory:self.assertEqual(len([r for r in rows if r['kind']=='backend_pre_send']),1)
                 self.assertEqual(len(bytes.fromhex(sends[0]['mach_point'])),24)
                 self.assertTrue(all(r['active_sites']<=4 for r in rows if r['kind'] in ('wire_stage','wire_continuation_stage')))
                 if case=='receive_error':self.assertEqual(returns[-1]['message']['control_hex'],'')

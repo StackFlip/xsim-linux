@@ -1,6 +1,15 @@
 # Coordination, 2026-10-30
 
 
+## Kernel container-debugger readiness refusal and exact type correction next
+
+After auxiliary0ea8e96 on2026-10-30, root accepts the [R32 preservation review](../.cache/evidence/filesystem-identity-selected-backend-20261030-r32/coordinator-review.json): five owned hashes,14 frozen/current inputs,195 manifest entries,988 synthetic artifacts and54 receipt streams verify. Receiver authenticates server24/birth7279433/image71be144d but exact ptype /o DarlingServer::Call::MachMsgOverwrite fails before readiness; no selected original child or backend ingress/transaction is observed. Receiver detaches, independent stopped provider/account/namespace restoration passes, and R32 closes1/3. Outer restoration exit0 does not convert the inner readiness exit1 into capture success.
+
+Exact ELF debug data supports base Call208, derived264/body40-at224 and current sites, but not the actual debugger's lookup. Root grants a minimal same-five-path R33 correction: qualify explicit C++/quoted nested lookup and typed address/site formation with the exact container debugger before any fresh original; preserve failure receipts before readiness. Successful qualification permits one bounded raw aligned-backend capture under existing limits. Raw records remain unjoined unless concrete queue-to-Call and active/interrupted-Call ownership is separately observed; no body/code/address proximity substitutes for it.
+
+HID R28 is dispatched for selected host syscall entry/arguments/caller return. Auxiliary R30 is dispatched to qualify strict restoration barriers and actual parent exec/path failure on unchanged fp28p/frozen764cbe71. Normal-speed Opus remains limited to blocker updates; metrics96e5111 end atcd187fc and exclude kernel029d5b5, HIDc96e483, auxiliary0ea8e96 and this checkpoint until a separate reconciliation.
+
+
 ## Auxiliary private exposure checkpoint and qualified exec boundary next
 
 After HIDc96e483 on2026-10-30, root accepts the [R29 component review](../.cache/evidence/native-fullpath-private-runtime-20261030-r29/coordinator-review.json) with explicit limits: all846 frozen payloads and source5 verify; private same-DMG ro,allow_other exposure/unwind passes; one parent load gives wrapper exec errno2 after path expansion, but no raw failing call/missing component, mapped-candidate rehash or authenticated lsd receiving. Accepted gc2p/host7c5938c5 is separate from rollback65425a4d; final settled equality passes after retained immediate and recovery failures. No retained proof establishes a live overwrite.

@@ -168,3 +168,140 @@ ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,404,418,504,
         with self.assertRaisesRegex(ValueError,'server lifetime'):sample_retained_right({**schema,'server_birth':'0'},513,os.getpid(),birth)
         with self.assertRaisesRegex(ValueError,'table bound'):sample_retained_right(schema,4097,os.getpid(),birth)
         with self.assertRaisesRegex(ValueError,'table bound'):sample_retained_right(schema,-1,os.getpid(),birth)
+
+class SelectedBackendTests(unittest.TestCase):
+    def test_namespace_translation(self):
+        from tools.observe_filesystem_identity_receiver import namespace_pid
+        self.assertEqual(namespace_pid('NSpid:\t900 173 45','NSpid:\t800 101'),173)
+        self.assertEqual(namespace_pid('NSpid:\t900 173 45','NSpid:\t800 101 1'),45)
+        with self.assertRaises(ValueError):namespace_pid('NSpid:\t900','NSpid:\t800 101')
+
+    def test_adversarial_backend_lifecycles(self):
+        for case in ['credentials','interleaved','wrong_thread','wrong_namespace','missing_boundary','missing_reply','pending','normal_return','overlap','channel_reuse','rendezvous']:
+            with self.subTest(case=case):self.test_real_backend_lifecycle(case)
+
+    def test_real_backend_lifecycle(self,case='normal'):
+        from tools.observe_filesystem_identity_receiver import backend_identity
+        from tools.observe_filesystem_identity_bootstrap import selected_backend_boundary
+        root=Path(__file__).resolve().parents[1]
+        out=Path(tempfile.mkdtemp(prefix='selected-backend-',dir='/mnt/DATA/xsim-linux-cache'))
+        receiver=out/'receiver';receiver.mkdir();src=out/'fixture.cpp';binary=out/'fixture'
+        src.write_text(r'''
+#define _GNU_SOURCE
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <signal.h>
+#include <memory>
+#include <thread>
+#include <cstdio>
+#include <cstring>
+#include <new>
+#include <cstdlib>
+int mode;
+struct dserver_rpc_callhdr {unsigned number,pid,tid,architecture;};
+namespace DarlingServer {
+struct Address {sockaddr_un _address;size_t _size;};
+struct Process {int _pid,_nspid;};
+struct Thread {std::shared_ptr<Process> _process;int _nstid;static void syscallReturn(int);};
+struct Message {msghdr _header;};
+class Call {public: std::weak_ptr<Thread> _thread;Address _replyAddress;dserver_rpc_callhdr _header;
+__attribute__((noinline)) Call(std::shared_ptr<Thread> t,Address a,dserver_rpc_callhdr*h):_thread(t),_replyAddress(a),_header(*h){}
+__attribute__((noinline)) virtual ~Call(){}
+struct MachMsgOverwrite;
+};
+struct Call::MachMsgOverwrite:Call {struct {uint64_t msg;unsigned option,send_size,rcv_size,rcv_name,timeout,priority;uint64_t rcv_msg;} _body;
+MachMsgOverwrite(std::shared_ptr<Thread>t,dserver_rpc_callhdr*h):Call(t,{},h),_body{}{}
+__attribute__((noinline)) void processCall();
+__attribute__((noinline)) void _sendReply(int r){asm volatile(""::"r"(r):"memory");}
+};
+__attribute__((noinline)) void Thread::syscallReturn(int r){asm volatile(""::"r"(r):"memory");}
+struct MessageQueue {__attribute__((noinline)) bool receiveMany(int);};
+}
+extern "C" __attribute__((noinline)) int dtape_mach_msg_overwrite(void*,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,void*) {return mode==8?0:-9;}
+void DarlingServer::Call::MachMsgOverwrite::processCall(){dtape_mach_msg_overwrite(0,3,24,56,513,0,0,0);DarlingServer::Thread::syscallReturn(mode==8?0:-9);if(mode!=6)_sendReply(mode==8?0:-9);}
+int client_pid;
+bool DarlingServer::MessageQueue::receiveMany(int fd){
+char data[16][128],control[16][64];sockaddr_un peer[16];iovec iov[16];mmsghdr m[16]={};
+for(int i=0;i<16;i++){iov[i]={data[i],128};m[i].msg_hdr={&peer[i],110,&iov[i],1,control[i],64,0};}
+int n=recvmmsg(fd,m,16,MSG_DONTWAIT,nullptr);
+for(int i=0;i<n;i++) {auto p=std::make_shared<DarlingServer::Process>();p->_pid=((ucred*)CMSG_DATA(CMSG_FIRSTHDR(&m[i].msg_hdr)))->pid;p->_nspid=((dserver_rpc_callhdr*)data[i])->pid;
+auto t=std::make_shared<DarlingServer::Thread>();t->_process=p;t->_nstid=((dserver_rpc_callhdr*)data[i])->tid;
+alignas(DarlingServer::Call::MachMsgOverwrite) static char storage[sizeof(DarlingServer::Call::MachMsgOverwrite)];
+auto c=new(storage) DarlingServer::Call::MachMsgOverwrite(t,(dserver_rpc_callhdr*)data[i]);
+c->processCall();if(mode!=9)c->~MachMsgOverwrite();}
+return n>0;}
+volatile sig_atomic_t signals=0;void handler(int){signals++;}
+int main(int argc,char**argv){mode=atoi(argv[4]);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+DarlingServer::Message sample{};asm volatile(""::"r"(&sample):"memory");
+int fd=socket(AF_UNIX,SOCK_DGRAM,0),one=1;setsockopt(fd,SOL_SOCKET,SO_PASSCRED,&one,sizeof(one));sockaddr_un a={AF_UNIX};snprintf(a.sun_path,sizeof(a.sun_path),"%s/socket",argv[1]);bind(fd,(sockaddr*)&a,sizeof(a));
+client_pid=fork();if(!client_pid){while(access(argv[2],F_OK))usleep(1000);int s=socket(AF_UNIX,SOCK_DGRAM,0);unsigned packet[14]={38,777,777,2};
+if(mode==11){sleep(10);return 0;}if(mode==1){int extra=fork();if(extra){waitpid(extra,nullptr,0);sleep(10);return 0;}}
+std::thread worker([&]{if(mode==7)return;if(mode==2)packet[1]=778;if(mode==3)packet[2]=778;
+sendto(s,packet,56,0,(sockaddr*)&a,sizeof(a));if(mode==2)packet[1]=777;if(mode==10){close(s);s=socket(AF_UNIX,SOCK_DGRAM,0);}sendto(s,packet,56,0,(sockaddr*)&a,sizeof(a));});worker.join();if(mode!=1)sleep(10);return 0;}
+FILE*f=fopen(argv[3],"w");fprintf(f,"%d",client_pid);fclose(f);while(access(argv[2],F_OK))usleep(1000);
+std::thread worker([&]{DarlingServer::MessageQueue q;for(int i=0;i<(mode==11?250:20);i++){q.receiveMany(fd);usleep(10000);}});worker.join();if(mode==7)sleep(10);
+raise(SIGRTMIN+1);asm volatile("int3");printf("handled=%d\n",signals);fflush(stdout);*(volatile int*)0=1;
+}
+''')
+        subprocess.run(['g++','-g','-O0','-no-pie','-pthread',str(src),'-o',str(binary)],check=True,capture_output=True)
+        mode=['normal','credentials','interleaved','wrong_thread','wrong_namespace','missing_boundary','missing_reply','pending','normal_return','overlap','channel_reuse','rendezvous'].index(case)
+        p=subprocess.Popen([str(binary),str(out),str(out/'go'),str(out/'child'),str(mode)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        child=None
+        try:
+            deadline=time.monotonic()+5
+            while not (out/'child').exists() and time.monotonic()<deadline:time.sleep(.01)
+            child=int((out/'child').read_text());pin=hashlib.sha256(binary.read_bytes()).hexdigest()
+            (out/'selected-backend.json').write_text(json.dumps(dict(server_sha256=pin)))
+            config=dict(directory=str(receiver),starttime=backend_identity(p.pid)['birth'],sha256=pin,seconds=4,backend_only=True)
+            cmd=['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(root/'tools/observe_filesystem_identity_receiver.py')]
+            started=time.monotonic();g=subprocess.Popen(cmd,env={**os.environ,'XSIM_RECEIVER_CONFIG':json.dumps(config),'PYTHONPATH':str(root)},stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            while not (receiver/'backend-ready.json').exists() and g.poll() is None and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue((receiver/'backend-ready.json').exists(),str(out))
+            if case not in ('missing_boundary','rendezvous'):selected_backend_boundary(receiver,child,777,dict(occurrence=1,payload='synthetic'))
+            if case=='wrong_namespace':
+                path=receiver/'pre-send.json';b=json.loads(path.read_text());b['client']['namespace']='pid:[wrong]';path.write_text(json.dumps(b))
+            (out/'go').touch()
+            if case=='rendezvous':
+                from tests.test_filesystem_identity_bootstrap import BootstrapObserverTests
+                BootstrapObserverTests().selected_fixture('success',wire=True,backend_directory=receiver)
+            stdout,stderr=g.communicate(timeout=10)
+            (out/'gdb.stdout').write_bytes(stdout);(out/'gdb.stderr').write_bytes(stderr)
+            (out/'receipt.json').write_text(json.dumps(dict(command=cmd,exit_code=g.returncode,elapsed=time.monotonic()-started,sha256=pin)))
+            rows=[json.loads(l) for l in (receiver/'events.jsonl').read_text().splitlines()]
+            if case in ('wrong_namespace','overlap'):
+                self.assertIn('backend_error',[r['kind'] for r in rows],str(out));self.assertIn('detach',[r['kind'] for r in rows]);return
+            errors=[r for r in rows if r['kind'] in ('error','backend_error')]
+            if case=='rendezvous':
+                self.assertTrue(all('No such file or directory' in r['error'] and '/exe' in r['error'] for r in errors),str(out))
+            else:self.assertFalse(errors,str(out))
+            if case in ('missing_boundary','pending'):
+                self.assertFalse([r for r in rows if r['kind']=='backend_ingress_raw'],str(out));self.assertIn('detach',[r['kind'] for r in rows]);return
+            ingress=[r for r in rows if r['kind']=='backend_ingress_raw']
+            if case=='rendezvous':
+                self.assertGreaterEqual(len(ingress),4,str(out));self.assertTrue(all(r['credential_pid_matches'] for r in ingress));self.assertFalse(any(r.get('transaction_join') for r in rows));return
+            self.assertEqual(len(ingress),2,str(out))
+            self.assertEqual(all(r['credential_pid_matches'] for r in ingress),case!='credentials')
+            for kind in ['process','reply','destroy','dtape','dtape_return','syscall_return']:
+                expected=2
+                if kind in ('process','reply','destroy'):
+                    if case=='wrong_thread':expected=0
+                    if case=='interleaved':expected=1
+                if kind=='reply' and case=='missing_reply':expected=0
+                self.assertEqual(len([r for r in rows if r['kind']=='backend_'+kind+'_raw']),expected,str(out))
+            returns=[r['result'] for r in rows if r['kind']=='backend_dtape_return_raw']
+            self.assertEqual(returns,[0,0] if case=='normal_return' else [-9,-9])
+            calls=[r for r in rows if r['kind']=='backend_process_raw']
+            if len(calls)==2:
+                self.assertEqual(calls[0]['call'],calls[1]['call']);self.assertNotEqual(calls[0]['lifetime']['lifetime'],calls[1]['lifetime']['lifetime'])
+            self.assertFalse(any(r.get('transaction_join') for r in rows))
+            self.assertIn(11,[r['signal'] for r in rows if r['kind']=='signal'])
+            self.assertIn('detach',[r['kind'] for r in rows])
+            with self.assertRaisesRegex(ValueError,'already used'):selected_backend_boundary(receiver,child,777,{})
+        finally:
+            if child:
+                try:os.kill(child,9)
+                except ProcessLookupError:pass
+            p.kill();p.communicate()

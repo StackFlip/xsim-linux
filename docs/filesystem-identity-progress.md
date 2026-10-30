@@ -1,7 +1,39 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-receive-continuation-20261030-r31/report.md
-Next: Scope an authenticated selected backend ingress-to-completion observation with channel alignment to explain the original client receive that remains pending.
+Evidence: .cache/evidence/filesystem-identity-selected-backend-20261030-r32/report.md
+Next: Qualify the container debugger's nested MachMsgOverwrite type readback before the selected backend observer can arm and measure original ingress.
+
+
+## Selected backend observer stops before readiness, 2026-10-30 r32
+
+Evidence: `.cache/evidence/filesystem-identity-selected-backend-20261030-r32/report.md`.
+R32 closes1/3 on a concrete debugger interface failure; no replay. The owned
+server24 authenticates and resolves the existing RPC sites. Its base Call layout
+prints, then container GDB rejects the nested MachMsgOverwrite layout with
+`No type "Call" within class or namespace "DarlingServer".` Receiver detaches;
+no armed/backend-ready receipt or selected original client capture exists.
+Inner measurement1 and outer restoration0/113.490126s are distinct. No fresh
+selected ingress/Call operation/return/805 or backend defect is established.
+
+Fresh suite-v1 passes51/all14/zero-unused/zero-skip on the four granted source
+files. Real multithread Unix sockets exercise returned credentials, NSpid mapping,
+pre-send readiness under the actual client hook, duplicate/interleaved requests,
+foreign credential PID, wrong namespace/thread, missing boundary/reply, normal/
+error/pending return, channel reuse, Call destruction/address reuse and overlap,
+RT/trap/fault/detach. Exact ELF destructor lookup fixes a preserved fixture alias
+failure. Raw records always deny a transaction join: queue-to-Call ownership and
+TLS active-Call binding remain unimplemented. The live type-readback failure is
+not qualified by synthetic success. Historical failures and source/timestamp/
+terminal/tail/red-suite limitations remain; no broad suite or hook repeat.
+
+The floor checks pass. Alias/provider/marker/dependency/account/namespace reversals
+and independent stopped bytes/mode/uid/gid readbacks pass; owner stopped. Same
+fir5p/8f06def6/server71be144d, no build, repair, new prefix, Apple edit, delegation,
+Git/index/shared-doc action or commit. Five granted paths remain unstaged.
+Next qualify the exact container debugger type readback before new measurement;
+no Blocker/metric/acceptance clearance or GUI claim follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Selected receive continuation qualified; original receive pending, 2026-10-30 r31
