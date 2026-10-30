@@ -448,7 +448,8 @@ def recipient_inner(action):
     durable_json(DATA/'launch-inputs.json',hashes)
     for name in ['tmp','Library/Logs','var/run']:(DATA/'device/data'/name).mkdir(parents=True,exist_ok=True)
     prepare_launch_data(DATA,prefix,'org.xsim.device.cf147007-324f-4105-8197-3b6723d1e046.launchd_sim')
-    env=['env','DPREFIX='+str(prefix),'DSERVER_LOG_LEVEL=debug']
+    validation=DATA/'validation';validation.mkdir()
+    env=['env','DPREFIX='+str(prefix),'DSERVER_LOG_LEVEL=debug','XSIM_LSD_RUNTIME_ROOT='+str(rt),'XSIM_LSD_VALIDATION_DIRECTORY='+str(validation)]
     checked_reverse('disk-floor-candidate',['python3','/workspace/tools/disk_floor.py'])
     record('candidate-start',env+['timeout','--kill-after=3','30','darling','shell','/usr/bin/id'],40)
     from tools.run_bootstrap_lsd_user_container import census
@@ -504,7 +505,11 @@ def recipient_inner(action):
                     stop.set();births.result()
         elif ENUMERATION_QUALIFICATION:
             import concurrent.futures
-            from tools.observe_filesystem_enumeration import capture
+            receipt=json.loads(Path(ENUMERATION_QUALIFICATION).read_text())
+            if any(Path(p).name=='observe_system_container_identity.py' for p in receipt['inputs']['observers']):
+                from tools.observe_system_container_identity import capture
+            else:
+                from tools.observe_filesystem_enumeration import capture
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
                 observation=pool.submit(capture,DATA,CANDIDATE,ENUMERATION_QUALIFICATION)
                 record('original-request',command,150)
@@ -544,7 +549,13 @@ def recipient_inner(action):
         if (proc/'mountinfo').read_text()!=before:raise RuntimeError('server alias reversal mismatch')
         durable_json(DATA/'server-namespace-restored.json',dict(passed=True))
         log=prefix/'private/var/log/dserver.log'
-        if log.exists():capture_server_log(log,DATA/'dserver.log')
+        if log.exists():
+            capture_server_log(log,DATA/'dserver.log')
+            if ENUMERATION_QUALIFICATION:
+                # Preserve early committed-image/identity joins omitted by tail.
+                with log.open('rb') as source,(DATA/'identity-server.log').open('xb') as target:
+                    for line in source:
+                        if b'XSIM_' in line or b'dserver_callnum_csops_status' in line:target.write(line)
         record('candidate-shutdown',env+['timeout','--kill-after=3','30','darling','shutdown'],40)
 
 

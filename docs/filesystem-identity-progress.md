@@ -1,7 +1,43 @@
 ## Status
-Blocker: Original lsd receives NOT_CODESIGNED for its system-container query and throws an exception before any observed candidate filesystem enumeration.
-Evidence: .cache/evidence/kernel-filesystem-enumeration-binding-20261030-r42/continuation/report.md
-Next: Measure the code-sign identity rejection on the original system-container request before another enumeration attempt.
+Blocker: Original lsd resolves its system container, then reports operation-not-supported while fetching its var/db/lsd directory contents; that later filesystem operation is not diagnosed here.
+Evidence: .cache/evidence/kernel-system-container-identity-20261030-r43/report.md
+Next: Integrate the measured native validator staging correction and keep bootstrap's separate filesystem producer investigation separate.
+
+## R43 original system-container identity succeeds, 2026-10-30
+
+Evidence: `.cache/evidence/kernel-system-container-identity-20261030-r43/report.md`.
+Original lsd137/birth9378571/guest81 returns a concrete System container path
+for com.apple.lsd at original libsystem_containermanager VM0x23a2c. Qualified
+GDB captures the identifier/path, exits0 and actually detaches; same-birth
+TracerPid0 follows. System manager172/birth9384043/guest102 issues audited
+IDENTITY11 twice for81; the server joins both to target137/audit81/version89
+and returns0 with22 real identifier bytes. This is a measured original result,
+not an inference from helper exit1 or matching logs alone.
+
+The native controller omitted XSIM_LSD_RUNTIME_ROOT and
+XSIM_LSD_VALIDATION_DIRECTORY, both required by the existing scoped validator.
+R42's logged target87 matched the original read-only lsd image but recorded
+crypto_error95/valid0; its audited IDENTITY requests returned-22. Source confines
+that result to the invalid signing-state gate for these nonnull audit/1032-byte
+requests, matching XNU kern_proc.c:3954-3957. That logged87 is not silently
+replaced by R42's later exception observer136. Staging the two existing settings
+lets the unchanged validator ACCEPT the original image and records crypto0/valid1.
+No identifier, entitlement, trust/platform flag, Apple byte or server policy is added.
+
+Two original attempts use unchanged259dbaa0 and the reused fer42 prefix. Attempt1
+accepts validation but fails before observer attachment on a nonexistent adapter
+symbol; busy alias reversal refuses and the outer fallback restores/stops the owner.
+Attempt2 captures the actual path. Its idle adapter-RPC hook records zero calls,
+so lower results come from explicit server request/identity/reply records; no executed
+binding claim follows from that hook. It is retired through existing cleanup after
+success. Both observers actually detach. Four final signal/trap/fault/detach controls
+and18 controller tests pass; preparatory qualification failures remain recorded.
+No third original, broad suite, R40/other-owner work, provider/new-prefix change,
+Git/index action, shared PORTING/metrics edit or enumeration-repair claim occurs.
+Restoration and exact commands, timings, source/image/provider hashes are in the report.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## R42 controlled continuation classifies the earlier exception, 2026-10-30
 
