@@ -600,3 +600,112 @@ class SelectedIssuerTests(__import__('unittest').TestCase):
         for name in ['system_path_call','issuer_call','issuer_raw_return','issuer_public_return','system_path_return']:
             active.discard(name);active.difference_update(stages[name].get('remove',[]));active.update(stages[name].get('static_add',[]))
             self.assertLessEqual(len(active),4)
+
+class CandidateDirectoryTests(DirectoryProducerTests):
+    def production(self):
+        import json
+        from pathlib import Path
+        from tools.observe_native_user_container import stage_directory_producer
+        old=Path('/mnt/DATA/xsim-linux-cache/native-post-directory-null-20261029-r18/claude-continuation/run/attempt2/volume-config.json')
+        return stage_directory_producer(json.loads(old.read_text()),Path('/mnt/DATA/xsim-linux-cache/native-fullpath-complete-comparison-20261030-r27/provider'),candidate_pin='7f2e377bb69204491763cbc340899f355929dc4f0bb990afde6a0c0775b8754f')
+
+    def test_frozen_sites_and_four_slot_schedule(self):
+        c=self.production();s=c['stages'];d=c['directory_derived']
+        self.assertEqual((d['sim'],d['at']),(0x3f20,0x2330))
+        self.assertEqual(d['route'],'candidate-direct-returns')
+        active={'user_entry','readiness_rpc_entry','readiness_rpc_return','post_default_contents_call'}
+        for name in ['post_default_contents_call','directory_public','directory_sim','directory_at','directory_raw','directory_public_return','post_default_contents_return']:
+            self.assertIn(name,active)
+            spec=s[name];active.difference_update([name]+spec.get('remove',[]));active.update(spec.get('static_add',[])+spec.get('add',[]))
+            self.assertLessEqual(len(active),4)
+        self.assertIn('post_contents_retain_call',active)
+        self.assertNotIn('directory_cerror',active)
+
+    def test_exact_capture_expressions_widths_outputs_and_refusals(self):
+        from tools.observe_native_user_container import HELPERS
+        ns={};exec(HELPERS,ns)
+        key=(9,'10',11,'12');request=dict(lifetime=key,entry_rsp=100,return_address=200)
+        ns.update(user_key=lambda:key,attr_result=lambda req,rax:dict(raw=rax))
+        self.assertEqual(ns['directory_response'](request,dict(rsp=100,rip=99,rax=0),False)['raw'],0)
+        self.assertEqual(ns['directory_response'](request,dict(rsp=108,rip=200,rax=0),True)['public_signed32'],0)
+        self.assertEqual(ns['directory_response'](request,dict(rsp=108,rip=200,rax=0xffffffff),True)['public_signed32'],-1)
+        for registers in [dict(rsp=109,rip=200,rax=0),dict(rsp=108,rip=201,rax=0)]:
+            with self.assertRaises(ValueError):ns['directory_response'](request,registers,True)
+        ns['user_key']=lambda:(9,'10',11,'13')
+        with self.assertRaises(ValueError):ns['directory_response'](request,dict(rsp=100,rip=99,rax=0),False)
+
+    def test_wrong_candidate_pin(self):
+        import json
+        from pathlib import Path
+        from tools.observe_native_user_container import stage_directory_producer
+        old=Path('/mnt/DATA/xsim-linux-cache/native-post-directory-null-20261029-r18/claude-continuation/run/attempt2/volume-config.json')
+        with self.assertRaisesRegex(ValueError,'wrong candidate'):
+            stage_directory_producer(json.loads(old.read_text()),Path('/mnt/DATA/xsim-linux-cache/native-fullpath-complete-comparison-20261030-r27/provider'),candidate_pin='0'*64)
+
+    def test_candidate_direct_return_route_on_signal_trap_fault_host(self):
+        import hashlib,json,os,shutil,subprocess,tempfile,time
+        from pathlib import Path
+        from tools.observe_native_user_container import render
+        root=Path('/mnt/DATA/xsim-linux-cache/native-fullpath-receiving-20261030-r28/prepared/qualification');root.mkdir(parents=True,exist_ok=True)
+        d=Path(tempfile.mkdtemp(dir=root))
+        source=r'''
+#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static void handler(int n){}
+static uint32_t attr[6]={5,0x8800000a,0,0,0,0};
+static unsigned char output[1084];
+static int failure;
+__attribute__((noinline)) long lower(int fd,const char*p,void*a,void*b,long n,long o){uint32_t*q=b;q[0]=44;q[1]=0x88000008;q[2]=q[3]=q[4]=q[5]=q[6]=0;q[7]=2;q[8]=8;q[9]=3;((char*)b)[40]='/';((char*)b)[41]='x';return failure?-45:0;}
+__attribute__((noinline)) long simulator(const char*p,void*a,void*b,long n,long o){return lower(-2,p,a,b,n,o);}
+__attribute__((naked,noinline)) long wrapper(const char*p,void*a,void*b,long n,long o){asm volatile("call simulator; test %rax,%rax; jns 1f; mov $-1,%rax; 1: ret");}
+__attribute__((noinline)) void* directory(void){long r=wrapper("/x",attr,output,1084,0x29);return r?(void*)0:(void*)output;}
+__attribute__((noinline)) void continuation(void*p){asm volatile(""::"r"(p):"memory");}
+int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);failure=argc>3;signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);asm volatile("int3");void*p=directory();continuation(p);*(volatile int*)0=1;}
+'''
+        (d/'fixture.c').write_text(source)
+        subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],capture_output=True,check=True)
+        symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        dis=subprocess.check_output(['objdump','-d',str(d/'fixture')],text=True)
+        def call(name):return int(next(l for l in dis.splitlines() if '\tcall' in l and '<'+name+'>' in l).split(':')[0],16)
+        production=self.production()['stages']
+        names=dict(post_default_contents_call=call('directory'),post_default_contents_return=call('directory')+5,
+                   directory_public=symbols['wrapper'],directory_sim=symbols['simulator'],directory_at=symbols['lower'],
+                   directory_raw=call('simulator')+5,directory_public_return=0,post_contents_retain_call=call('continuation'))
+        stages={name:dict(production[name],vm=vm) for name,vm in names.items()}
+        for spec in stages.values():spec.pop('image',None)
+        stages['post_default_contents_call']['capture']=dict(owner='owner_begin(r)',error_slot='0')
+        stages['post_default_contents_call']['remove']=[]
+        stages['post_default_contents_return']['capture']=dict(owner='owner_end(r)',value='rax')
+        stages['post_contents_retain_call'].update(capture=dict(value='rdi'),static_add=[],once=False)
+        for failed in (False,True):
+            run=d/str(failed);run.mkdir()
+            config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,
+                        initial=['post_default_contents_call'],stages=stages,release_path=str(run/'go'))
+            (run/'observer.gdb').write_text(render(config))
+            child=subprocess.Popen([str(d/'fixture'),str(run/'ready'),str(run/'go')]+(['fail'] if failed else []),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                end=time.monotonic()+4
+                while not (run/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+                result=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(run/'observer.gdb')],capture_output=True,text=True,timeout=20)
+                (run/'stdout').write_text(result.stdout);(run/'stderr').write_text(result.stderr)
+                records=[json.loads(l.removeprefix('XSIM_REGISTRATION_RESULT ')) for l in result.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')]
+                self.assertEqual(len(records),1,result.stdout+result.stderr)
+                record=records[0];self.assertIsNone(record['error'],result.stdout+result.stderr)
+                self.assertEqual(record['outcome'],'fault');self.assertEqual(len(record['traps']),1)
+                events={e['kind']:e for e in record['events']}
+                self.assertEqual(events['directory_raw']['response']['raw_result_signed64'],-45 if failed else 0)
+                self.assertEqual(events['directory_public_return']['response']['public_signed32'],-1 if failed else 0)
+                self.assertEqual(events['post_default_contents_return']['value'],0 if failed else symbols['output'])
+                self.assertEqual(events['post_contents_retain_call']['value'],events['post_default_contents_return']['value'])
+                owner=events['post_default_contents_return']['owner']
+                self.assertTrue(owner['stack_matches']);self.assertTrue(owner['lifetime_matches'])
+                if not failed:
+                    from tools.run_native_fullpath_receiving import decode_packed
+                    self.assertEqual(decode_packed(bytes.fromhex(events['directory_raw']['response']['buffer_after']['bytes']))['fullpath'],'/x')
+            finally:
+                if child.poll() is None:child.kill()
+                child.communicate(timeout=3)

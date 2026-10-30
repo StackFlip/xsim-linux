@@ -1,6 +1,15 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary receiving preflight refusal and private runtime exposure scope
+
+After freezee4e682c on2026-10-30, R28 [preflight review](../.cache/evidence/native-fullpath-receiving-20261030-r28/coordinator-review.json) records root EACCES13 reading original lsd through the UID1000 FUSE connection without allow_other. Originals0/3, prefix uncreated and providers uninstalled; all three structured preflights independently preserve accepted gc2p/revision-2 state and host adapter7c5938c5, distinct from candidate rollback65425a4d. Qualification4's103 component tests do not qualify the unfinished full receiving transaction. No original packed reply, directory return, backend/count/acceptance advance follows; container remains stopped.
+
+Root now grants [R29 private runtime receiving](../.cache/evidence/coordinator-aux-private-runtime-receiving-20261030-r29/brief.md): explicitly permit the existing helper's narrow second read-only FUSE connection of the same pinned DMG, with allow_other only at the newly owned prefix's private path after the refused bind is unwound. Do not alter the shared connection or claim the new connection has its object identity. Record exact private daemon/mount ownership and image hashes, then finish/qualify the actual frozen764cbe71 installation/capture/accepted-restoration transaction and measure original consumption. This scope supersedes R28's existing-connection-only restriction; no new user approval slot is needed for reversible owned setup. All other provider/Apple/ownership/receiving/display47/identity/red-suite constraints remain.
+
+HID R26 review and offline analysis authenticate host dyld _linux_syscall+9 at file/VM0xea74b; the ret after syscall is not a normal-return or operation/cause witness. Its raw stack suggests a receive-message caller but actual orig_rax/arguments/caller must be sampled separately. Kernel R31 continues the qualified receive-to-client handoff on Codex. Blocker metrics17a98bb remain fixed through5e007ba until a separate reconciliation.
+
+
 ## Complete AUX48 frozen packing repair and concrete receiving grant
 
 After kernele535dce on2026-10-30, root accepts the [R27 offline review](../.cache/evidence/native-fullpath-complete-comparison-20261030-r27/coordinator-review.json): complete comparisone50056d1 has zero unknown spans,542 spans/image,3991 fields/462 atoms,337 pointers and104 unwind records. Full old pairf2ef/94f reproduces; new1f9d/7f2e replaces only filesystem.o/source/build record over47 unchanged objects. Frozen764cbe7135508d92b0fd6eb54af0c0685d944724b77f68204e29dbcffb42e06d contains846 read-only payloads with five replacements; all other841, publicc063, outer serverb894 and protocols remain exact against65425a4d. The reviewer independently rehashes the full composition/rollback/seals. Root separately verifies exact returned paths against R26 parent blobs and the actual Git diff, closing the review's Git-prohibition limit. Recorded28 builder+42 packing/common/volume executions and ten real gate refusals remain their own scopes; no broad-suite or original receiving pass follows.

@@ -3,6 +3,18 @@ from copy import deepcopy
 from tools.observe_native_launchctl_reply import configure as transport_config
 
 HELPERS = r'''
+def directory_response(request,r,public):
+    expected=request['entry_rsp']+(8 if public else 0)
+    if request['lifetime']!=user_key() or r['rsp']!=expected:
+        raise ValueError('directory return lifetime/stack mismatch')
+    if public and r['rip']!=request['return_address']:
+        raise ValueError('directory return PC mismatch')
+    result=attr_result(request,r['rax'])
+    if public:
+        v=r['rax'] & 0xffffffff
+        result['public_signed32']=v-0x100000000 if v & 0x80000000 else v
+    return result
+
 def directory_request(kind,r):
     owner=user_owners.get(user_key())
     if not owner or r['rsp']>=owner['rsp']:
@@ -407,7 +419,7 @@ def stage_url_consumer(config,image):
     stages["user_entry"].setdefault("remove",[]).extend(sites)
     return config
 
-def stage_directory_producer(config,provider):
+def stage_directory_producer(config,provider,candidate_pin=None):
     """Retire transport watches during one directory lifetime; rotate one lower site."""
     import hashlib,struct
     from xsim.macho import MachO
@@ -423,6 +435,8 @@ def stage_directory_producer(config,provider):
     checked(kernel,wrapper+10,'483d01f0ffff720b')
     public=adapter.symbols['_xsim_sys_getattrlist'];at=adapter.symbols['_xsim_sys_getattrlistat']
     checked(adapter,public,'554889e54d89c14989c84889d14889f24889febffeffffff5de9')
+    if candidate_pin is not None:
+        return stage_candidate_directory(config, kernel, adapter, raw, wrapper, public, at, candidate_pin)
     # Derive the fullpath option test from this installed body's unique bytes.
     begin=adapter.file_offset(at);end=adapter.file_offset(public)
     pattern=bytes.fromhex('48f7c3daffffff0f85')
@@ -461,6 +475,45 @@ def stage_directory_producer(config,provider):
     stage('errno_done',cerror+65,'provider',dict(tls_storage="opaque(saved['directory_errno_tls']['pointer'],4)"))
     stage('public_return',0,'provider',dict(response="attr_result(saved['directory_public']['request'],rax)",signed32='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff',stack_matches="rsp==saved['directory_public']['request']['entry_rsp']+8"))
     config['directory_derived']=dict(public=wrapper,sim=public,at=at,branch=branch,taken=taken,adapter_sha256=hashlib.sha256(raw).hexdigest())
+    return config
+
+
+def stage_candidate_directory(config,kernel,adapter,raw,wrapper,public,at,pin):
+    """Observe candidate returns directly, including success without cerror."""
+    import hashlib
+    expected='7f2e377bb69204491763cbc340899f355929dc4f0bb990afde6a0c0775b8754f'
+    if pin!=expected or hashlib.sha256(raw).hexdigest()!=expected:
+        raise ValueError('wrong candidate directory image pin')
+    checks=[(at,'554889e54157415641554154534883ec58'),
+            (public,'554889e54d89c14989c84889d14889f24889febffeffffff5de9')]
+    for vm,h in checks:
+        b=bytes.fromhex(h);off=adapter.file_offset(vm)
+        if adapter.data[off:off+len(b)]!=b:
+            raise ValueError('candidate directory site bytes differ')
+    text=next(x for x in adapter.segments if x.name=='__TEXT')
+    config['images']['directory_sim']=dict(image=config['images']['adapter']['image'],sha256=expected,
+        text_vm=text.address,fat_offset=raw.find(adapter.data[:32]))
+    s=config['stages']
+    call=s['post_default_contents_call']
+    call.update(select_thread=True,scope=True,remember=True,
+        remove=['readiness_rpc_entry','readiness_rpc_return'],
+        static_add=['post_default_contents_return','directory_public'])
+    call['capture']['error_slot']='r9'
+    names=['directory_public','directory_sim','directory_at','directory_raw','directory_public_return']
+    s['post_default_contents_return'].update(remove=names,static_add=['post_contents_retain_call'])
+    s['post_default_contents_return']['capture']['error_slot']="opaque(saved['post_default_contents_call']['error_slot'],8)"
+    for name,vm,image,expr,following in [
+        ('public',wrapper,'provider',dict(request="directory_request('getattrlist',r)"),'sim'),
+        ('sim',public,'directory_sim',dict(request="directory_request('getattrlist',r)"),'at'),
+        ('at',at,'directory_sim',dict(request="directory_request('getattrlistat',r)"),'raw'),
+        ('raw',wrapper+10,'provider',dict(response="directory_response(saved['directory_public']['request'],r,False)"),None),
+        ('public_return',0,'provider',dict(response="directory_response(saved['directory_public']['request'],r,True)"),None)]:
+        s['directory_'+name]=dict(vm=vm,image=image,selected_only=True,capture=expr)
+        if following:s['directory_'+name]['static_add']=['directory_'+following]
+    s['directory_public']['remember']=True
+    s['directory_at']['remember']=True
+    s['directory_raw'].update(next_address="saved['directory_public']['request']['return_address']",add=['directory_public_return'])
+    config['directory_derived']=dict(public=wrapper,sim=public,at=at,adapter_sha256=expected,route='candidate-direct-returns')
     return config
 
 def stage_selected_issuer(config,kernel):
@@ -507,7 +560,7 @@ def render(config,source_root=None):
     script=script.replace('def memory(a, n):',
         'from tools.observe_native_trampoline import packet\n'+HELPERS+'\ndef memory(a, n):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
-        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, directory_request=directory_request, outer_begin=outer_begin, outer_end=outer_end, system_begin=system_begin, system_end=system_end, issuer_begin=issuer_begin, issuer_return=issuer_return, explicit_begin=explicit_begin, explicit_send=explicit_send, explicit_send_return=explicit_send_return, explicit_return=explicit_return, higher_begin=higher_begin, higher_return=higher_return,')
+        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, directory_request=directory_request, directory_response=directory_response, outer_begin=outer_begin, outer_end=outer_end, system_begin=system_begin, system_end=system_end, issuer_begin=issuer_begin, issuer_return=issuer_return, explicit_begin=explicit_begin, explicit_send=explicit_send, explicit_send_return=explicit_send_return, explicit_return=explicit_return, higher_begin=higher_begin, higher_return=higher_return,')
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     # Stamp arming in the watcher's clock domain (CLOCK_MONOTONIC is shared).

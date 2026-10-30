@@ -7030,3 +7030,49 @@ The [R24 review](../.cache/evidence/native-fullpath-empirical-baseline-20261030-
 The separate [UUID audit](../.cache/evidence/coordinator-fullpath-uuid-provenance-20261030/report.md) statically predicts both full UUIDs using the emitted buffer and output basename. `baseline.dylib` predicts4c4c447d55553144a162a604dea0c0c7; historical `libxsim_kernel.dylib` predicts4c4c44e955553144a1abe5d314ab2de8. Root independently rechecked all four artifact hashes and the exact differing offsets1907/1913–1919. Sections and dyld streams match in the audit; frozen post-link platform conversion reproduces both simulator outputs. Matching LLVM19 source explains the basename input, with Ubuntu/local source-build equivalence still unproved. This is not a byte-normalization waiver or a second link.
 
 Next use the historical output basename in a fresh pinned baseline, retaining the FULL raw host/simulator byte gates. Only after those actual bytes match may the one-object candidate and independent comparison run. Basename-only experiment inputs/source/seal must be explicit; no final-source retroactive link claim, old-output UUID patch or Apple edit. Source/receipt/report preimages remain under `.cache/large/coordinator-aux-r24-preimage-20261030/`. Measured Status, installed providers, all original attempts, protocols/identity/receiving/displayF2/red-suite holds remain unchanged.
+
+## Fullpath receiving runtime-access prerequisite, R28, 2026-10-30
+
+Evidence: `.cache/evidence/native-fullpath-receiving-20261030-r28/report.md`.
+The auxiliary container's existing read-only host runtime FUSE connection denies
+its root controller opening original lsd with EACCES (13). Its mount row has
+user_id/group_id1000 and lacks allow_other. No new FUSE connection was opened:
+this grant permits only the existing connection and private bind, whereas the
+historical helper would create a second connection after this refusal. Receiving
+stops before provider installation, prefix creation, private bind or original
+launch. This is an exposure prerequisite, not an Apple getattrlist failure.
+The existing original-process Status and acceptance holds remain unchanged.
+
+The new preflight captures the actual accepted installed bytes separately from
+rollback65425a4d, with provider metadata and complete accepted prefix/overlay/
+device/configuration inventories, mount table and active/tracer census. Its
+independent before/after comparison passes, and xsim-native-aux finishes stopped.
+The frozen846-file764cbe71 inventory is rehashed before and after. Candidate
+host1f9d/simulator7f2e remain uninstalled; fp28p is only an unused planned path.
+No impossible ctime reversal or exact atime claim is made; mtime is compared.
+Docker's stopped137 outcome and all diagnostic/preflight/failed qualification
+logs remain retained. No disk floor or original-image run receipt is claimed,
+because zero original launches occurred (0/3).
+
+Candidate observation preparation authenticates exact7f2e bytes and symbols,
+rotates directly through raw/public returns within four hardware slots, checks
+return lifetime/stack/PC and retains the original directory return plus first
+continuation. Success requires neither cerror nor errno clearing. The production
+renderer runs these expressions on real synthetic success/error hosts with
+SIGRTMIN+1, a breakpoint trap and a final fault; bounded packed decode verifies
+mask0x88000008, invalid-DEVID zero, measured type and self-relative full path.
+The final narrow suite-v1 qualification passes103 tests without skips, including
+these real synthetic success/error routes and the affected historical runners
+and launcher. These are component fixtures, not original consumption proof. The new controller
+currently implements the receiving prerequisite only; installation/capture and
+full transaction lifecycle qualification remain unexecuted and must be completed
+before an original run. Strict qualification receipts delimit their own inputs;
+no full original receiving-controller qualification is claimed.
+
+Next: resolve the existing auxiliary runtime connection's measured access
+prerequisite within an explicit mount scope, then complete and qualify the
+receiving transaction before its first original launch. Keep the existing
+protocol/identity/DEVID/FSID/FUSE/enumeration-13/displayF2/red-suite and closed
+attempt holds; no display47 handoff, metric or GUI acceptance change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
