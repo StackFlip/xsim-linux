@@ -663,7 +663,7 @@ class RegistrationDataTests(unittest.TestCase):
         peak,armed=previous.GetterStageTests().simulate(s,[(k,dynamic.get(k)) for k in early],['call'])
         self.assertLessEqual(peak,4)
 
-    def fixture(self,mode):
+    def fixture(self,mode,access_mode=None):
         from tools.observe_bootstrap_stat_route import registration_data
         d=Path(tempfile.mkdtemp(prefix='registration-data-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
         c=r'''#define _GNU_SOURCE
@@ -886,6 +886,10 @@ pop %rbp
 ret
 .section .note.GNU-stack,"",@progbits
 '''
+        if access_mode is not None:
+            c += '\nchar access_path[]="/fixture/selected",operation[]="file-read-data",key_chars[]="NSURLCanonicalPathKey"; struct constant_string access_key={0,0,key_chars,21}; char token[32]; int access_mode='+str(access_mode)+';\n'
+            asm=asm.replace('check_imp: .quad bundle_check','check_imp: .quad access_read')
+            asm += ACCESS_ASM
         (d/'fixture.c').write_text(c.replace('MODE',str(mode)));(d/'fixture.S').write_text(asm)
         subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c'),str(d/'fixture.S')],check=True,capture_output=True)
         sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
@@ -894,9 +898,18 @@ ret
         for name,spec in s.items():
             spec.pop('image',None)
             if name in mapping:spec['vm']=sym[mapping[name]]
+        if access_mode is not None:
+            from tools.observe_bootstrap_stat_route import bundle_access_condition
+            cfg=StatRouteTests().config();bundle_access_condition(cfg);s=cfg['stages']
+            for name,spec in s.items():
+                spec.pop('image',None)
+                if name in mapping:spec['vm']=sym[mapping[name]]
+                elif name.startswith('a_') and spec.get('vm'):spec['vm']=sym[name]
+            s['a_resource']['next_address']=str(sym['access_cf'])
         if mode==3:s['d_bundle_call']['next_address']='word(rsp+24)+8'
         s['d_operation_return']['finish']=False;s['d_operation_return']['static_add']=['fault_anchor'];s['fault_anchor']=dict(vm=sym['main'],capture={})
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['call'],stages=s,registration_data=True,release_path=str(d/'go'),helper_directory=str(HELPER.parent),max_events=1024)
+        if access_mode is not None:config.update(bundle_access_condition=True,access_read_call_size=5)
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:
@@ -923,6 +936,23 @@ ret
                 self.assertEqual(rows['d_error_write']['domain_object']['address'],sym['domain'])
                 for kind in ('b_entry','b_check_call','b_check_return','b_url_call','b_url_return','b_create_call','b_create_return','b_create_nil','b_check_false'):
                     self.assertLessEqual(sum(e['kind']==kind for e in r['events']),1,kind)
+                if access_mode is not None:
+                    self.assertEqual(rows['a_wrapper']['token'],0)
+                    if access_mode!=11:self.assertEqual(rows['a_wrapper_token']['own_token'],0 if access_mode==1 else sym['token'])
+                    if access_mode in (1,11):
+                        self.assertIn('a_wrapper_false',rows);self.assertNotIn('a_entry',rows)
+                    else:
+                        self.assertEqual(rows['a_entry']['token'],0 if access_mode in (9,10) else sym['token'])
+                        if access_mode in (9,10):self.assertEqual(rows['a_token']['own_token'],0 if access_mode==9 else sym['token'])
+                        deciding={0:'a_false',2:'a_false_resource',3:'a_false_resource',4:'a_false_real',5:'a_false_path',6:'a_false_path',7:'a_lower_result',8:'a_lower_result',9:'a_false',10:'a_lower_result'}[access_mode]
+                        self.assertIn(deciding,rows)
+                        if access_mode>=2 and access_mode!=9:
+                            self.assertEqual(rows['a_resource']['key_text'],'NSURLCanonicalPathKey')
+                            self.assertEqual(rows['a_cf_return']['result_bool'],int(access_mode!=2))
+                        if access_mode in (7,8,10):
+                            self.assertEqual(rows['a_lower']['path'],'/fixture/selected')
+                            self.assertEqual(rows['a_lower_result']['signed_result'],-45 if access_mode in (7,10) else 0)
+                        else:self.assertNotIn('a_lower',rows)
                 if mode in (1,5):
                     self.assertEqual(rows['b_entry']['registers']['rip'],sym['bundle_entry']);self.assertEqual(rows['b_entry']['error_out'],0)
                     self.assertEqual(rows['b_check_call']['selector'],'isBundle');self.assertEqual(rows['b_check_return']['result_bool'],1)
@@ -933,7 +963,8 @@ ret
                     self.assertEqual(rows['d_url_return']['url']['address'],sym['bundle_object'] if mode==1 else 0)
                     self.assertEqual('b_create_nil' in rows,mode==5)
                 elif mode==6:
-                    self.assertEqual(rows['b_check_return']['result_bool'],0);self.assertIn('b_check_false',rows);self.assertNotIn('b_create_call',rows)
+                    self.assertEqual(rows['b_check_return']['result_bool'],int(access_mode==8));
+                    if access_mode!=8:self.assertIn('b_check_false',rows);self.assertNotIn('b_create_call',rows)
                     self.assertEqual(rows['d_url_return']['url']['address'],0)
                 else:self.assertNotIn('b_entry',rows)
                 self.assertEqual(rows['d_operation']['data']['address'],rows['d_data_return']['data']['address'])
@@ -952,3 +983,173 @@ ret
     def test_initial_node_creation_failure(self):self.fixture(4)
     def test_bundle_creation_null_with_nested_helper_call(self):self.fixture(5)
     def test_bundle_check_false_branch(self):self.fixture(6)
+
+    def test_access_composed_four_site_bound(self):
+        from tools.observe_bootstrap_stat_route import bundle_access_condition
+        cfg=StatRouteTests().config();bundle_access_condition(cfg);stages=cfg['stages']
+        prefix=['call','d_bundle_call','d_data_call','d_data_entry','d_action','d_node_call','d_node_return','d_predicate_call','d_predicate_return','d_url_call','b_entry','b_check_call','a_read','a_wrapper','a_wrapper_token','a_wrapper_tail','a_entry']
+        resolved={'d_action':'d_node_call','d_node_return':'d_predicate_call','d_predicate_return':'d_url_call','a_wrapper':'a_wrapper_token','a_wrapper_token':'a_wrapper_tail','a_entry':'a_resource','a_resource_result':'a_path_probe','a_path_probe':'a_real_call','a_real_result':'a_real_probe','a_real_probe':'a_representation','a_representation':'a_lower','b_check_return':'b_check_false','d_url_return':'d_node_false'}
+        full=prefix+['a_resource','a_cf','a_cf_return','a_resource_result','a_path_probe','a_real_call','a_real_result','a_real_probe','a_representation','a_lower','a_lower_result','a_result','b_check_return','b_check_false','d_url_return','d_node_false','d_data_return','d_operation','d_validation','d_reject','d_operation_return']
+        peak,_=previous.GetterStageTests().simulate(stages,[(k,resolved.get(k)) for k in full],['call']);self.assertEqual(peak,4)
+
+    def test_access_actual_guards_fallback_and_lower_results(self):
+        for access_mode in range(12):
+            with self.subTest(access_mode=access_mode):self.fixture(6,access_mode)
+
+ACCESS_ASM=r'''
+.text
+.global access_read,a_read,a_wrapper,a_wrapper_token,a_wrapper_tail,a_wrapper_false,a_entry,a_token,a_resource,a_resource_result,a_path_probe,a_real_call,a_real_result,a_real_probe,a_representation,a_lower,a_lower_result,a_false,a_false_resource,a_false_real,a_false_path,a_result,access_cf
+access_read: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+lea url(%rip),%rdx
+xor %ecx,%ecx
+cmpl $11,access_mode(%rip)
+jne read_nonnull
+xor %edx,%edx
+read_nonnull:
+a_read: call access_readurl
+leave
+ret
+access_readurl: lea operation(%rip),%r8
+jmp a_wrapper
+a_wrapper: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+mov %rdx,%r14
+mov %rcx,%r15
+test %rdx,%rdx
+je a_wrapper_false
+cmpl $1,access_mode(%rip)
+je own_null
+lea token(%rip),%rax
+jmp a_wrapper_token
+own_null: xor %eax,%eax
+a_wrapper_token: test %rax,%rax
+je a_wrapper_false
+mov %rax,%rcx
+mov %rdx,%r14
+cmpl $0,access_mode(%rip)
+jne keep_url
+xor %edx,%edx
+keep_url: leave
+a_wrapper_tail: push %rdx
+push %rcx
+push %r8
+call unrelated_access
+pop %r8
+pop %rcx
+pop %rdx
+cmpl $9,access_mode(%rip)
+je clear_token
+cmpl $10,access_mode(%rip)
+jne call_access
+clear_token: xor %ecx,%ecx
+call_access: jmp a_entry
+unrelated_access: push %rbp
+mov %rsp,%rbp
+push %rbx
+push %r12
+push %r14
+push %r15
+call a_entry
+pop %r15
+pop %r14
+pop %r12
+pop %rbx
+leave
+ret
+a_wrapper_false: xor %eax,%eax
+leave
+ret
+a_entry: push %rbp
+mov %rsp,%rbp
+sub $96,%rsp
+mov %rcx,%r14
+test %rcx,%rcx
+jne entry_token_present
+xor %eax,%eax
+cmpl $9,access_mode(%rip)
+je a_token
+lea token(%rip),%rax
+jmp a_token
+entry_token_present:
+cmpl $0,access_mode(%rip)
+je a_false
+jmp setup_resource
+a_token: test %rax,%rax
+je a_false
+mov %rax,%r14
+setup_resource: lea url(%rip),%rdi
+lea access_key(%rip),%rcx
+lea -48(%rbp),%rdx
+movq $0,(%rdx)
+xor %r8d,%r8d
+lea check_selector(%rip),%rsi
+a_resource: mov %rcx,%rsi
+xor %ecx,%ecx
+call access_cf
+mov %eax,%r15d
+mov -48(%rbp),%r12
+a_resource_result: test %r15b,%r15b
+je a_false_resource
+cmpl $3,access_mode(%rip)
+je path_null
+lea access_path(%rip),%rax
+jmp a_path_probe
+path_null: xor %eax,%eax
+a_path_probe: test %rax,%rax
+je a_false_resource
+mov %r12,%rdi
+xor %esi,%esi
+a_real_call: call access_real
+mov %rax,%r15
+a_real_result: test %r15,%r15
+je a_false_real
+cmpl $5,access_mode(%rip)
+je real_null
+lea access_path(%rip),%rax
+jmp a_real_probe
+real_null: xor %eax,%eax
+a_real_probe: test %rax,%rax
+je a_false_path
+cmpl $6,access_mode(%rip)
+je representation_null
+lea access_path(%rip),%rax
+jmp a_representation
+representation_null: xor %eax,%eax
+a_representation: test %rax,%rax
+je a_false_path
+lea operation(%rip),%rdi
+mov $1,%esi
+lea access_path(%rip),%rdx
+a_lower: call access_lower
+a_lower_result: test %eax,%eax
+sete %bl
+jmp a_result
+a_false:
+a_false_resource:
+a_false_real:
+a_false_path: xor %ebx,%ebx
+a_result: mov %ebx,%eax
+leave
+ret
+access_cf: cmpl $2,access_mode(%rip)
+je cf_false
+lea access_path(%rip),%rax
+mov %rax,(%rdx)
+mov $1,%eax
+ret
+cf_false: xor %eax,%eax
+ret
+access_real: xor %eax,%eax
+cmpl $4,access_mode(%rip)
+je real_done
+lea access_path(%rip),%rax
+real_done: ret
+access_lower: mov $-45,%eax
+cmpl $8,access_mode(%rip)
+jne lower_done
+xor %eax,%eax
+lower_done: ret
+'''

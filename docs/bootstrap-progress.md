@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original lsd's registration-data creator returns NULL because its bundle helper's sandbox read check (`-[FSNode canReadFromSandboxWithAuditToken:]`, NULL token) returns false; `_LSServerItemInfoRegistration` then rejects the NULL data argument with -10817.
-Evidence: `.cache/evidence/bootstrap-registration-data-failure-20261030-r9/attempt2-report.md`.
-Next: Sample which gate inside `+[FSNode canAccessURL:withAuditToken:operation:]` (self audit token, canonical-path resource value, real path, or the sandbox check result) returns false for that node; hand kernel a request only if that gate is a backend operation.
+Blocker: Original lsd's bundle access check returns false when its NSURLCanonicalPathKey request returns false with a null value; its registration-data creator consequently returns NULL and item-information rejects it with -10817.
+Evidence: `.cache/evidence/bootstrap-bundle-access-condition-20261030-r10/report.md`.
+Next: Follow the selected CFURLCopyResourcePropertyForKey canonical-path request to its first internal failure; the sandbox backend is not reached and no kernel cause is assigned.
+
+## R10 actual bundle access condition measured, 2026-10-30
+
+OpenAI gpt-6.1-sol measured one original lsd34553/birth11116348 on unchanged
+373d7d57/87bb4885/reused bcr5p. Evidence is
+`.cache/evidence/bootstrap-bundle-access-condition-20261030-r10/report.md`
+and `selected-access-condition-join.json`. The exact selected MobileCoreTypes.bundle
+URL and incoming NULL token enter the fromSandbox wrapper. Its own-token fallback
+returns nonnull and is passed into canAccessURL. The actual
+`getResourceValue:forKey:error:` call requests NSURLCanonicalPathKey with a NULL
+error pointer. Its matching CFURLCopyResourcePropertyForKey invocation has the
+same URL, key and output slot, returns AL0/null, and the NSURL result is also false.
+The executed R15b test at0x13248 takes0x13314. The real-path and sandbox backend
+stages are never reached. Helper false, creator NULL and validation-10817 remain
+joined in the same33-event capture. Earlier Cocoa256 is separate and unjoined;
+no errno or backend/policy cause is inferred.
+
+Qualification passes102 focused tests, including the twelve access scenarios,
+RT/trap/fault/refusal/detach and composed four-site bound. The receiver consumes
+R9 marker33650 through its unchanged unique PID/prefix/duplicate guards on the
+first try. The original and debugger exit0 with actual live detach/TracerPid0;
+the dispatch's immediate membership refusal is retained separately from the
+later successful settled restoration. See the report for independent closing
+checks and candidate retirement. No provider or Apple change, new prefix,
+shared PORTING/metrics, index/staging/commit/push or GUI acceptance result.
 
 ## R9 registration-data failure measured, 2026-10-30
 

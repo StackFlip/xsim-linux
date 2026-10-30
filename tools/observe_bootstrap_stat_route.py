@@ -119,11 +119,24 @@ def follow(address,offsets,n):
 """
         script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
         script=script.replace('attrlist=attrlist,','attrlist=attrlist, watched_writer=watched_writer, follow=follow,',1)
+    if config.get('bundle_access_condition'):
+        patch="""            frame=int(gdb.parse_and_eval('$rbp'))
+            if self.role=='a_read' and word(frame)!=saved['b_entry']['frame']: return False
+            if self.role in ('a_wrapper','a_entry') and (frame!=saved['a_read']['registers']['rbp'] or word(int(gdb.parse_and_eval('$rsp')))!=saved['a_read']['registers']['rip']+CONFIG.get('access_read_call_size',3)): return False
+            if self.role=='a_wrapper_tail' and frame!=saved['a_read']['registers']['rbp']: return False
+            if self.role.startswith('a_') and self.role not in ('a_read','a_wrapper','a_entry','a_cf','a_cf_return','a_wrapper_tail'):
+                anchor='a_entry' if self.role not in ('a_wrapper_token','a_wrapper_tail','a_wrapper_false') else 'a_wrapper'
+                if frame!=saved[anchor]['frame']: return False
+            if self.role=='a_cf' and (int(gdb.parse_and_eval('$rdi'))!=saved['a_resource']['url']['address'] or int(gdb.parse_and_eval('$rsi'))!=saved['a_resource']['key']['address']): return False
+            if self.role=='a_cf_return' and (frame!=saved['a_cf']['registers']['rbp'] or int(gdb.parse_and_eval('$rsp'))!=saved['a_cf']['registers']['rsp']+8): return False
+"""
+        script=script.replace(needle,patch+needle)
     return script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bound=bound,')
 
 
 def configure(original,prepared):
     config=base_configure(original,prepared);s=config['stages'];config['max_events']=1024
+    if '--bundle-access-condition' in sys.argv:return bundle_access_condition(config)
     if '--registration-data' in sys.argv:return registration_data(config)
     if '--registration-producer' in sys.argv:return registration_producer(config)
     if '--registration-origin' in sys.argv:return registration_origin(config)
@@ -430,6 +443,40 @@ def registration_data(config):
     s['d_operation_return']=site(0x164209,dict(status=signed,entry="saved['d_operation']"),finish=True)
     s['d_data_return']['remove']=[k for k in s if k not in ('call','d_bundle_call','d_data_return','d_operation','d_operation_return','d_validation','d_early_reject','d_nonnull','d_type_call','d_type_test','d_accept','d_reject')]
     s['d_operation_return']['remove']=[k for k in s if k!='d_operation_return']
+    return config
+
+
+def bundle_access_condition(config):
+    """Follow the selected read's actual guards, never call the inferior."""
+    registration_data(config);config['bundle_access_condition']=True;s=config['stages']
+    def site(vm,capture=None,**kw):
+        return dict(vm=vm,selected_only=True,remember=True,capture=dict(instructions='opaque(rip,32)',**(capture or {})),**kw)
+    s['b_check_call'].update(remove=['d_error_write','d_url_return'],static_add=['a_read'])
+    s['b_check_return'].update(next_address="saved['d_url_call']['registers']['rip']+6",add=['d_url_return'])
+    s['a_read']=site(0x13633,dict(url='opaque(rdx,64)',url_string='follow(rdx,[24],256)',incoming_token='rcx',selector='string(rsi)'),static_add=['a_wrapper'])
+    args=dict(url='opaque(rdx,64)',token='rcx',token_bytes='opaque(rcx,32)',operation='string(r8)',caller='word(rsp)',frame='rsp-8')
+    s['a_wrapper']=site(0x1335c,args,next_stage="'a_wrapper_token' if rdx and not rcx else 'a_wrapper_tail' if rdx else 'a_wrapper_false'")
+    s['a_wrapper_token']=site(0x13382,dict(own_token='rax',token_bytes='opaque(rax,32)'),next_stage="'a_wrapper_tail' if rax else 'a_wrapper_false'")
+    s['a_wrapper_tail']=site(0x133ad,dict(url='opaque(rdx,64)',token='rcx',token_bytes='opaque(rcx,32)',operation='string(r8)'),static_add=['a_entry'])
+    s['a_wrapper_false']=site(0x133b3,dict(url='r14',token='r15'))
+    s['a_entry']=site(0x131d4,args,next_stage="'a_token' if rdx and not rcx else 'a_resource' if rdx else 'a_false'")
+    s['a_token']=site(0x13201,dict(own_token='rax',token_bytes='opaque(rax,32)'),next_stage="'a_resource' if rax else 'a_false'")
+    s['a_resource']=site(0x13232,dict(url='opaque(rdi,64)',selector='string(rsi)',key='opaque(rcx,32)',key_text='string(word(rcx+16))',value_out='rdx',before='opaque(rdx,8)',error_out='r8',token='r14',token_bytes='opaque(r14,32)'),next_address='bound(slide+0x1ce3c6)',add=['a_cf'],static_add=['a_resource_result'])
+    s['a_cf']=dict(vm=0,selected_only=True,remember=True,capture=dict(url='rdi',key='rsi',key_text='string(word(rsi+16))',value_out='rdx',error_out='rcx',caller='word(rsp)',instructions='opaque(rip,32)'),next_address='word(rsp)',add=['a_cf_return'])
+    s['a_cf_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result_bool='rax & 255',value="opaque(word(saved['a_cf']['value_out']),64)",error="opaque(word(saved['a_cf']['error_out']),64) if saved['a_cf']['error_out'] else opaque(0)"))
+    s['a_resource_result']=site(0x13248,dict(result_bool='r15 & 255',value='opaque(r12,64)',slot='opaque(rbp-0x30,8)'),remove=['a_cf','a_cf_return'],next_stage="'a_path_probe' if r15 & 255 else 'a_false_resource'")
+    s['a_path_probe']=site(0x13264,dict(result='rax',path='string(rax)'),next_stage="'a_real_call' if rax else 'a_false_resource'")
+    s['a_real_call']=site(0x13272,dict(path_object='opaque(rdi,64)',argument='rsi'),static_add=['a_real_result'])
+    s['a_real_result']=site(0x1328b,dict(result='r15',object='opaque(r15,64)'),next_stage="'a_real_probe' if r15 else 'a_false_real'")
+    s['a_real_probe']=site(0x132a3,dict(result='rax',path='string(rax)'),next_stage="'a_representation' if rax else 'a_false_path'")
+    s['a_representation']=site(0x132c0,dict(result='rax',path='string(rax)'),next_stage="'a_lower' if rax else 'a_false_path'")
+    s['a_lower']=site(0x13304,dict(operation='string(rdi)',flags='rsi',path='string(rdx)',token='opaque(rsp,32)',args='[rdi,rsi,rdx,rcx,r8,r9]'),static_add=['a_lower_result'])
+    s['a_lower_result']=site(0x13309,dict(signed_result='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'),static_add=['a_result'])
+    for name,vm in [('a_false',0x13310),('a_false_resource',0x13314),('a_false_real',0x1331f),('a_false_path',0x13318)]:
+        s[name]=site(vm,dict(url='r15',canonical_value='r12',token='r14'),static_add=['a_result'])
+    s['a_result']=site(0x1332d,dict(result_bool='rbx & 255'))
+    s['d_data_return']['remove']+= [k for k in s if k.startswith('a_')]
+    s['d_operation_return']['remove']+= [k for k in s if k.startswith('a_')]
     return config
 
 
