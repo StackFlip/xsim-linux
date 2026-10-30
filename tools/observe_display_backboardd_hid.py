@@ -274,6 +274,40 @@ HOST_RECEIVE_SITES={'call':0x105087,'entry':0xea749,'return':0x10508c}
 HOST_BRANCH_SITES={'branch':0x105095,'fallthrough':0x10509b,'target':0x1050a8}
 HOST_CONSUMER_SITES=dict(length_branch=0x1050ad,length_short=0x1057b6,length_ok=0x1050b3,consumer=0x1050c6,consumed=0x1050cc,unequal=0x1057b1,equal=0x1050d2,epilogue=0x1057be,ret=0x1057ca)
 
+
+HOST_RPC_SITES=dict(rpc_id=0x10f5af,rpc_length=0x10f65b,rpc_output=0x10f717,rpc_result=0x10f72b,rpc_epilogue=0x10f731,rpc_ret=0x10f75f)
+
+class ReceiveCaller:
+    """One task_self RPC frame derived from the executed receive hook return."""
+    def __init__(self,regs,thread,lifetime,sites,read):
+        import struct
+        self.rbp=regs['rbp'];self.rsp=regs['rsp'];self.thread=thread;self.life=lifetime;self.sites=sites
+        if self.rsp!=self.rbp-0x150:raise ValueError('RPC frame ABI mismatch')
+        self.frame=bytes(read(self.rbp,16));self.parent,self.pc=struct.unpack('<QQ',self.frame)
+        self.output=struct.unpack('<Q',bytes(read(self.rbp-0x30,8)))[0]
+        sites['rpc_caller']=self.pc;self.last='saved_caller';self.result=None
+    def hit(self,phase,regs,thread,lifetime,read):
+        if lifetime!=self.life or thread!=self.thread:raise ValueError('RPC lifetime/thread mismatch')
+        if regs['rip']!=self.sites[phase]:raise ValueError('RPC site mismatch')
+        if bytes(read(self.rbp,16))!=self.frame:raise ValueError('RPC saved frame changed')
+        restored=phase in ('rpc_ret','rpc_caller')
+        if regs['rbp']!=(self.parent if restored else self.rbp) or regs['rsp']!=(self.rbp+(16 if phase=='rpc_caller' else 8) if restored else self.rsp):
+            raise ValueError('RPC frame mismatch')
+        required=dict(rpc_id='saved_caller',rpc_length='rpc_id',rpc_output='rpc_length',rpc_result='rpc_output',rpc_ret='rpc_epilogue',rpc_caller='rpc_ret')
+        if phase in required and self.last!=required[phase]:raise ValueError('RPC order mismatch')
+        row=dict(phase=phase,registers=regs,thread=thread,lifetime=lifetime,saved_frame_hex=self.frame.hex(),
+                 saved_caller=self.pc,output_address=self.output,monotonic=time.monotonic())
+        if not restored:
+            row['reply_hex']=bytes(read(self.rbp-0x70,12)).hex()
+            row['receive_result_hex']=bytes(read(self.rbp-0x118,8)).hex()
+            row['status_cell_hex']=bytes(read(self.rbp-0x24,4)).hex()
+        if phase in ('rpc_result','rpc_epilogue','rpc_ret','rpc_caller') and self.output:
+            row['output_hex']=bytes(read(self.output,4)).hex()
+        if phase=='rpc_ret':self.result=regs['rax']
+        if phase=='rpc_caller' and regs['rax']!=self.result:raise ValueError('RPC caller result changed')
+        self.last=phase
+        return row
+
 def selected_header(regs,read,maps):
     """Linux x86_64 msghdr/iovec ABI; raw bytes, four iovecs maximum."""
     import struct
@@ -635,7 +669,7 @@ def selected_syscall(deadline,expected,fixture=None):
                   threads=[dict(ptid=list(t.ptid),number=t.global_num) for t in gdb.selected_inferior().threads()])
     if attach['lifetime']!=expected:raise ValueError('attach sample lifetime changed')
     emit('SELECTED_ATTACH_CONTINUATION',attach)
-    state=SelectedCall(expected,sites);hits=[];hooks=[];entry_header=None;post_header=None;returned=None;completed=False;caller_proof=None
+    state=SelectedCall(expected,sites);hits=[];hooks=[];entry_header=None;post_header=None;returned=None;completed=False;caller_proof=None;rpc=None;rpc_proofs={}
     def staging():
         enabled=[h.phase for h in hooks if h.is_valid() and h.enabled]
         if len(enabled)>4:raise ValueError('hardware slot budget exceeded')
@@ -691,6 +725,22 @@ def selected_syscall(deadline,expected,fixture=None):
                 if len(hits)!=1:raise ValueError('selected ambiguous hardware hit')
                 phase=hits[0];proof(phase)
                 regs,errors=sample_registers(gdb.parse_and_eval)
+                if phase.startswith('rpc_'):
+                    if proof(phase)!=rpc_proofs[phase] or proof('saved_caller')!=caller_proof or proof('rpc_caller')!=rpc_proofs['rpc_caller']:
+                        raise ValueError('RPC mapped backing changed')
+                    event=rpc.hit(phase,regs,list(gdb.selected_thread().ptid),process_lifetime(pid),read)
+                    if phase=='rpc_id':
+                        if event['reply_hex']!=rpc_reply_hex:raise ValueError('RPC reply bytes changed')
+                    event.update(proof=proof(phase),saved_caller_proof=caller_proof,operation_caller_proof=rpc_proofs['rpc_caller'])
+                    emit('SELECTED_'+phase.upper(),event)
+                    for hook in hooks:
+                        if hook.is_valid():hook.delete()
+                    if phase=='rpc_caller':completed=True;break
+                    next_phase=dict(rpc_id='rpc_length',rpc_length='rpc_output',rpc_output='rpc_result',
+                                    rpc_result='rpc_epilogue',rpc_epilogue='rpc_ret',rpc_ret='rpc_caller')[phase]
+                    hooks=[Hook(next_phase),Hook('call')]
+                    if next_phase not in ('rpc_epilogue','rpc_ret','rpc_caller'):hooks.append(Hook('rpc_epilogue'))
+                    staging();continue
                 try:event=state.hit(phase,regs,list(gdb.selected_thread().ptid),process_lifetime(pid),read)
                 except ValueError as ex:
                     emit('SELECTED_REJECT',dict(phase=phase,reason=str(ex),registers=regs))
@@ -759,7 +809,27 @@ def selected_syscall(deadline,expected,fixture=None):
                     for hook in hooks:
                         if hook.phase=='ret':hook.delete()
                 elif phase=='saved_caller':
-                    completed=True;break
+                    if fixture and not fixture.get('rpc'):
+                        completed=True;break
+                    rpc_sites=fixture['rpc'] if fixture else {k:slide+v for k,v in HOST_RPC_SITES.items()}
+                    expected_caller=fixture['rpc_start'] if fixture else slide+0x10f46c
+                    if regs['rip']!=expected_caller:raise ValueError('different receive caller operation')
+                    sites.update(rpc_sites)
+                    rpc=ReceiveCaller(regs,list(gdb.selected_thread().ptid),process_lifetime(pid),sites,read)
+                    if returned!=12 or not entry_header or entry_header.get('unavailable'):
+                        raise ValueError('RPC selected reply extent unavailable')
+                    if not fixture and entry_header['iovecs'][0]['base']!=rpc.rbp-0x70:
+                        raise ValueError('RPC reply storage mismatch')
+                    rpc_reply_hex=bytes(read(entry_header['iovecs'][0]['base'],12)).hex()
+                    rpc_proofs={k:proof(k) for k in [*rpc_sites,'rpc_caller']}
+                    if not fixture:
+                        for k in rpc_sites:
+                            off=image.file_offset(sites[k]-slide)
+                            if bytes(read(sites[k],16))!=data[off:off+16]:raise ValueError('RPC pinned live ABI mismatch')
+                    emit('SELECTED_RPC_ARMED',dict(sites=rpc_sites,frame_hex=rpc.frame.hex(),caller=rpc.pc,proofs=rpc_proofs))
+                    for hook in hooks:
+                        if hook.is_valid():hook.delete()
+                    hooks=[Hook('rpc_id'),Hook('rpc_epilogue'),Hook('call')]
                 staging()
             else:
                 signo=int(gdb.parse_and_eval('$_siginfo.si_signo'))

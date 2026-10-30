@@ -791,6 +791,21 @@ __asm__(".text\n.global invoke,selected_call,selected_entry,selected_return,sele
 "selected_return: mov %rax,-32(%rbp)\n cmpq $0,-32(%rbp)\nselected_branch: .byte 0x0f,0x8d\n .long selected_target-.-4\nselected_fallthrough: nop\n jmp selected_done\nselected_target: cmpq $8,-32(%rbp)\nselected_length_branch: .byte 0x0f,0x82\n .long selected_length_short-.-4\nselected_length_ok: mov -24(%rbp),%rax\n mov 16(%rax),%rax\n mov (%rax),%rax\n mov %rax,-40(%rbp)\n mov -40(%rbp),%rax\nselected_consumer: cmpl $0x052cca11,(%rax)\nselected_consumed: .byte 0x0f,0x85\n .long selected_unequal-.-4\nselected_equal: nop\n jmp selected_done\nselected_unequal: nop\n jmp selected_done\nselected_length_short: nop\nselected_done:\nselected_epilogue: mov -32(%rbp),%rax\n leave\nselected_ret: ret\n"
 "selected_stub: mov 8(%rsp),%eax\n mov %rcx,%r10\n"
 "selected_entry: syscall\n ret\n");
+
+extern long rpc_invoke(long,long,long,long,long,long,long);
+__asm__(".text\n.global rpc_invoke,rpc_start,rpc_id,rpc_length,rpc_output,rpc_result,rpc_epilogue,rpc_ret\n"
+"rpc_invoke: push %rbp\n mov %rsp,%rbp\n sub $0x150,%rsp\n"
+"lea -0x140(%rbp),%rax\n mov %rax,-0x30(%rbp)\n mov %rsi,-0x48(%rbp)\n"
+"mov 16(%rbp),%eax\n mov %eax,(%rsp)\n call invoke\n"
+"rpc_start: mov %rax,-0x118(%rbp)\n"
+"mov -0x48(%rbp),%rax\n mov 16(%rax),%rax\n mov (%rax),%rax\n"
+"mov (%rax),%rcx\n mov %rcx,-0x70(%rbp)\n mov 8(%rax),%ecx\n mov %ecx,-0x68(%rbp)\n"
+"rpc_id: cmpl $0x21,-0x70(%rbp)\n"
+"rpc_length: cmpq $12,-0x118(%rbp)\n"
+"rpc_output: cmpq $0,-0x30(%rbp)\n"
+"mov -0x68(%rbp),%ecx\n mov -0x30(%rbp),%rax\n mov %ecx,(%rax)\n"
+"rpc_result: mov -0x6c(%rbp),%eax\n mov %eax,-0x24(%rbp)\n"
+"rpc_epilogue: mov -0x24(%rbp),%eax\n add $0x150,%rsp\n pop %rbp\nrpc_ret: ret\n");
 int main(int n,char **v){
  prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);setbuf(stdout,0);
  signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
@@ -801,10 +816,10 @@ int main(int n,char **v){
  while(access(release,F_OK))usleep(1000);
  pthread_t late;pthread_create(&late,0,worker,0);
  long r;
- if(atol(v[3])==47 || atol(v[3])==48 || atol(v[3])==49 || atol(v[3])==50 || atol(v[3])==51){
+ if(atol(v[3])==52 || atol(v[3])==47 || atol(v[3])==48 || atol(v[3])==49 || atol(v[3])==50 || atol(v[3])==51){
   int sv[2];socketpair(AF_UNIX,SOCK_DGRAM,0,sv);char bytes[64]={0};struct iovec iov={bytes,sizeof(bytes)};struct msghdr msg={0};msg.msg_iov=&iov;msg.msg_iovlen=1;
   printf("ABI %zu %zu %zu %zu %zu\n",sizeof(msg),sizeof(iov),offsetof(struct msghdr,msg_iov),offsetof(struct msghdr,msg_iovlen),offsetof(struct msghdr,msg_flags));
-  write(sv[0],atol(v[3])==51?"\x11\xca\x2c\x05ijklmnop":"abcdefghijkl",atol(v[3])==47 || atol(v[3])==51?12:atol(v[3])==49?8:atol(v[3])==50?7:3);r=invoke(sv[1],(long)&msg,0,44,55,66,47);
+  if(atol(v[3])==52){write(sv[0],"\x21\0\0\0\0\0\0\0\x03\x01\0\0",12);r=rpc_invoke(sv[1],(long)&msg,0,44,55,66,47);}else {write(sv[0],atol(v[3])==51?"\x11\xca\x2c\x05ijklmnop":"abcdefghijkl",atol(v[3])==47 || atol(v[3])==51?12:atol(v[3])==49?8:atol(v[3])==50?7:3);r=invoke(sv[1],(long)&msg,0,44,55,66,47);}
  }else r=invoke(-1,22,33,44,55,66,atol(v[3]));
  printf("RESULT %ld SIGNALS %d %d\n",r,rt,tr);
  while(1)pause();
@@ -880,7 +895,7 @@ class SelectedHardware(unittest.TestCase):
             fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
             (p/'pins.json').write_text(json.dumps(dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
             try:
-                for label,number in [('positive',24),('negative',3),('matched',47),('equal',51),('short',48),('eight',49),('seven',50),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39),('pending-coverage',39)]:
+                for label,number in [('positive',24),('negative',3),('matched',47),('rpc',52),('equal',51),('short',48),('eight',49),('seven',50),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39),('pending-coverage',39)]:
                     case=p/label;case.mkdir();release=case/'release';fault=case/'fault-trigger'
                     floor=subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],capture_output=True,text=True)
                     (case/'disk.json').write_text(json.dumps(dict(exit_code=floor.returncode,stdout=floor.stdout,stderr=floor.stderr)))
@@ -920,7 +935,7 @@ class SelectedHardware(unittest.TestCase):
                             started=time.monotonic()
                             try:
                                 result=h.post_marker_snapshot(None,label,life,str(exe),digest,deadline=started+5,
-                                    evidence=case/'capture',startup_context=context,selected=True,selected_fixture=dict(fixture,coverage_only=True) if label=='pending-coverage' else fixture,on_stream=on_stream)
+                                    evidence=case/'capture',startup_context=context,selected=True,selected_fixture=dict(fixture,coverage_only=True) if label=='pending-coverage' else dict(fixture,rpc={k:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' '+k)),16) for k in h.HOST_RPC_SITES},rpc_start=int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' rpc_start')),16)) if label=='rpc' else fixture,on_stream=on_stream)
                             except RuntimeError as ex:
                                 if label not in ('fault','timeout','completed-attach','blocked-attach'):raise
                                 result=json.loads((case/'capture/result.json').read_text())
@@ -961,6 +976,12 @@ class SelectedHardware(unittest.TestCase):
                                 self.assertIn('SELECTED_SAVED_CALLER ',raw)
                                 self.assertIn('SELECTED_RET ',raw)
                                 self.assertIn('SIGNALS 1 1',(case/'fixture.stdout').read_text())
+                            elif label=='rpc':
+                                rpc_events=[json.loads(l.split(' ',1)[1]) for l in raw.splitlines() if l.startswith('SELECTED_RPC_') and not l.startswith('SELECTED_RPC_ARMED ')]
+                                self.assertEqual([x['phase'] for x in rpc_events],[*h.HOST_RPC_SITES,'rpc_caller'])
+                                self.assertEqual(rpc_events[-1]['registers']['rax'],0)
+                                self.assertEqual(rpc_events[-1]['output_hex'],'03010000')
+                                self.assertIn('SIGNALS 1 1',(case/'fixture.stdout').read_text())
                             elif label=='pending-coverage':
                                 self.assertIn('ATTACH_CONTINUATION_HIT ',raw)
                                 self.assertNotIn('SELECTED_CALL ',raw)
@@ -998,7 +1019,7 @@ def qualify_selected_container(evidence):
     exe.chmod(0o555);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
     nm=run('nm',['nm','-n',str(exe)]).stdout
     sites={phase:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' selected_'+phase)),16) for phase in ('call','entry','return','branch','target','fallthrough',*h.HOST_CONSUMER_SITES)}
-    fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
+    fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0,rpc={k:int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' '+k)),16) for k in h.HOST_RPC_SITES},rpc_start=int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' rpc_start')),16))
     m.save('fixture-pins',dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest()))
     for label in ('success','signals','fault','timeout','client-loss'):
         case=evidence/label;case.mkdir();m.E=case;m.owner.E=case
@@ -1006,7 +1027,7 @@ def qualify_selected_container(evidence):
         run('disk-floor',[sys.executable,str(m.ROOT/'tools/disk_floor.py')])
         before=time.monotonic();baseline=json.loads(run('baseline',m.D+['python3','-c',"import os,json;print(json.dumps(dict(namespace=os.readlink('/proc/self/ns/pid'),birth_floor=int(float(open('/proc/uptime').read().split()[0])*os.sysconf('SC_CLK_TCK')))))"]).stdout)
         time.sleep(.02)
-        out=(case/'fixture.stdout').open('w');proc=subprocess.Popen(m.D+[str(exe),str(release),str(fault),'24'],stdout=out)
+        out=(case/'fixture.stdout').open('w');proc=subprocess.Popen(m.D+[str(exe),str(release),str(fault),'52'],stdout=out)
         target=None;thread=None;stop=threading.Event();actions=[]
         try:
             limit=time.monotonic()+10
@@ -1050,6 +1071,7 @@ def qualify_selected_container(evidence):
             raw=(case/'capture/raw.stdout').read_text();assert 'SELECTED_ATTACH_UNKNOWN ' in raw
             if label in ('success','signals'):
                 assert 'SELECTED_RETURN ' in raw and 'SELECTED_BRANCH ' in raw and 'SELECTED_TARGET ' in raw and client.returncode==0
+                assert 'SELECTED_RPC_CALLER ' in raw
                 if label=='signals':
                     assert 'SIGNALS 1 1' in (case/'fixture.stdout').read_text()
                     assert '"signo": 5' in raw

@@ -1,7 +1,41 @@
 ## Status
-Blocker: Original backboardd's selected receive comparison and enclosing hook return are now measured; no backend failure is assigned by this scoped observation.
-Evidence: .cache/evidence/coordinator-hid-comparison-successor-20261030-r35/report.md
-Next: Root selects the next bounded original backboardd question from the authenticated saved caller.
+Blocker: Original backboardd completes the selected task-self RPC with status zero and output259; its later startup remains unmeasured.
+Evidence: .cache/evidence/coordinator-hid-receive-caller-result-20261030-r36/report.md
+Next: Select the next original startup boundary after the authenticated task-self RPC completion.
+
+## Selected receive caller RPC completion, 2026-10-30 round 36
+
+Evidence: `.cache/evidence/coordinator-hid-receive-caller-result-20261030-r36/report.md`.
+One adequate original attempt, controller0/161.087957s. Fresh backboardd74161/
+birth8749738/NSpid7620/thread74161 executes the selected receive CALL0x105087,
+syscall47, return12 and saved hook caller0x10f46c on host dyld slide0x760acf56b000.
+Offline exact pinned dyld resolves that caller to dserver_rpc_explicit_task_self_trap.
+The same operation reaches ID comparison0x10f5af, length comparison0x10f65b,
+output-pointer test0x10f717, result load0x10f72b, epilogue0x10f731, ret0x10f75f,
+and freshly saved caller0x10f7a6 in dserver_rpc_task_self_trap, RAX0.
+Raw reply210000000000000003010000 stays separate from demonstrated instruction
+uses: ID0x21 passes, length12 passes, +8 word259 is written through the nonnull
+output pointer, +4 status0 becomes the returned operation result. No independent
+Mach-right validity or server-side interpretation follows. Fresh frame, namespace,
+task, mapped backing/hash/live bytes and selected iovec storage authenticate this
+chain; neither R35's PC nor its frame is injected. Maximum3 hardware slots.
+
+Strict80/all18 passes, zero failures/errors/skips,99.896393s. The added real host
+RPC path and five production controls exercise completion/RT/trap/fault/timeout/
+client-loss on final frozen sources. Existing branch/caller controls remain.
+Independent live same-birth detach checks1 untraced task; supervised group reap
+leaves167.186972s of240 before cleanup. Unregister0/unload0 precede four forced
+original kills, not natural shutdown. Fresh final verification passes config17
+equality without rewrite, provider10/snapshot6477baad, retained6816/6831 births,
+power3357922/3340533, readonly mounts, relative alias and sockets. Separate host
+and container checks find266 saved observer births absent. Unsaved births,
+bounded census exclusions/old zombies and namespace warnings remain limitations.
+No later startup/main, HID callback, input, Simulator boot or GUI is established;
+all four acceptance checks stay false. Only four owned HID paths changed.
+No Apple/provider/server/prefix/other-owner/shared PORTING/metrics edits, new
+files outside evidence, delegation, staging, commit or push.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Selected receive comparison successor and saved caller, 2026-10-30 round 35
 
