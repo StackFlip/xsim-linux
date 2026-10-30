@@ -523,3 +523,8 @@ preserved separately from its normal retry; no race fix, technical completion or
 new original is claimed. Both filtered technical briefs retain their original
 hashes. Kernel R55 and display R27 continue independently while fallback
 permission is unresolved. Counts remain the committed75/64/11, GUI0/4.
+
+
+## Held-blocker verification pass; r8panic reviewed as duplicate
+
+On 2026-10-30 ~20:10Z, with Codex out of usage, root (claude-fable-5-1) wrote [docs/metrics/held-blockers.md](metrics/held-blockers.md) (why each of 7 held and 4 unverified nodes is not counted, and the cheapest order to verify them) and had the blocker tree cards show that text (claude-opus-5-5, `.cache/visuals/blocker-tree.html`, untracked). Read-only review [display-r8-panic-identity-review-20261030](../.cache/evidence/display-r8-panic-identity-review-20261030/report.md) (claude-opus-5-5, medium) finds display r8's abort identical to the counted `semaphore_block` sync_sema.c:635 abort on every identity field; verdict duplicate, no new count. Open ledger decision for the next metrics refresh: whether a 2026-10-26 recurrence reopens the v80 clear. Dispatched and still running: bootstrap backboardd capture for `udata`+`hidwake` (claude-opus-5-5, medium) and display SFB capture for `senddead` (opencode-go/beam-free; its output gets an independent review before acceptance, user rule).
