@@ -443,3 +443,176 @@ int main(int argc,char**argv){mode=atoi(argv[3]);alarm(25);prctl(PR_SET_PTRACER,
      self.assertIn('handled=2',child.communicate(timeout=5)[0])
     finally:
      if child.poll() is None:child.kill();child.wait()
+
+class PrebootTests(unittest.TestCase):
+ def test_component_walk_matches_normal_link_and_nofollow_resolution(self):
+  import os,stat,errno
+  from tools.observe_filesystem_enumeration import preboot_components
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+   d=Path(tmp);(d/'real').mkdir();(d/'real/sub').mkdir();(d/'real/file').write_text('x');(d/'relative').symlink_to('real');(d/'absolute').symlink_to(d/'real');(d/'dangling').symlink_to('missing_target/child')
+   for name,flags in [('relative/sub',0x2a0000),('absolute/sub',0x2a0000),('relative/../absolute/sub',0x2a0000),('dangling',0x2a0000),('dangling',0x280000),('dangling/sub',0x2a0000),('real/file/sub',0x2a0000),('absolute/sub/',0x2a0000),('real/file/',0x2a0000),('real/absent',0x2a0000)]:
+    path=str(d)+'/'+name;actual=preboot_components(os.getpid(),path,flags)
+    try:
+     fd=os.open(path,flags)
+     try:
+      st=os.fstat(fd);self.assertTrue(actual['resolved'],actual);self.assertEqual((actual['object']['device'],actual['object']['inode']),(st.st_dev,st.st_ino))
+     finally:os.close(fd)
+    except OSError as e:
+     self.assertFalse(actual['resolved'],actual);self.assertEqual(actual['first_failure']['error']['errno'],e.errno)
+   missing=preboot_components(os.getpid(),str(d/'dangling/sub'),0x2a0000)
+   self.assertEqual(missing['first_failure']['component'],'missing_target')
+ def test_same_call_open_path_refusal_success_fault(self):
+  import os
+  from tools.observe_filesystem_enumeration import preboot_stages
+  for mode in [0,1,2]:
+   with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+    d=Path(tmp);prefix=d/'prefix';(prefix/'private').mkdir(parents=True)
+    if mode==1:(prefix/'private/preboot').mkdir()
+    binary=d/'fixture';source=d/'fixture.c'
+    asm=r'''
+.text
+.global sequence
+sequence:
+push %rbp
+mov %rsp,%rbp
+lea node(%rip),%rdi
+lea selector(%rip),%rsi
+lea output(%rip),%rdx
+lea key(%rip),%rcx
+xor %r8,%r8
+xor %r9,%r9
+call resource_entry
+.global resource_done
+resource_done:
+leave
+ret
+.global resource_entry
+resource_entry:
+push %rbp
+mov %rsp,%rbp
+sub $256,%rsp
+lea darwin(%rip),%rdi
+lea key(%rip),%rsi
+lea output(%rip),%rdx
+xor %rcx,%rcx
+.global url_entry
+url_entry:
+nop
+call csi
+.global url_return
+url_return:
+nop
+leave
+ret
+csi:
+push %rbp
+mov %rsp,%rbp
+sub $256,%rsp
+lea darwin(%rip),%rdi
+mov %rdi,%rdx
+mov $4096,%rcx
+mov $1,%rsi
+.global preparation_path
+preparation_path:
+nop
+mov $1,%eax
+.global preparation_path_return
+preparation_path_return:
+nop
+lea darwin(%rip),%rdi
+lea attrs(%rip),%rsi
+lea buffer(%rip),%rdx
+mov $954,%rcx
+mov $0x25,%r8
+.global preparation_attributes
+preparation_attributes:
+nop
+call public_attr
+.global preparation_attributes_return
+preparation_attributes_return:
+nop
+test %eax,%eax
+sete %al
+movzbl %al,%eax
+leave
+ret
+public_attr:
+push %rbp
+mov %rsp,%rbp
+push %rbx
+sub $8,%rsp
+mov %r8,%r9
+mov %rcx,%r8
+mov %rdx,%rcx
+mov %rsi,%rdx
+mov %rdi,%rsi
+mov $-2,%rdi
+call file_adapter
+test %rax,%rax
+jns public_done
+neg %eax
+mov %rax,%rbx
+call geterror
+.global file_errno
+file_errno:
+mov %ebx,(%rax)
+.global file_errno_written
+file_errno_written:
+mov $-1,%eax
+public_done:
+add $8,%rsp
+pop %rbx
+leave
+ret
+'''
+    c=r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <errno.h>
+#include <unistd.h>
+#include <sys/syscall.h>
+#include <sys/prctl.h>
+char node[128],selector[128]="getResourceValue",key[32],name[]="NSURLFileResourceIdentifierKey",darwin[4096]="/private/preboot",buffer[1024],*expanded;long output;int mode,handled,errcell;
+struct {unsigned short count,pad;unsigned common,volume,directory,file,fork;} attrs={5,0,0xd61f9e0d,0,5,1,0x350};
+void handler(int n){handled++;}int*geterror(void){return &errcell;}
+__attribute__((noinline)) long file_open(long n,long a,long b,long c,long d,long e,long f){long r=syscall(n,a,b,c,d,e,f);return r==-1?-errno:r;}
+__attribute__((noinline)) long file_adapter(int dir,const char *p,void*a,void*b,long cap,long opts){if(mode==2)*(volatile int*)0=1;long r=file_open(257,-100,(long)expanded,0x2a0000,0,0,0);if(r<0)return r;close(r);output=0x12345000;return 0;}
+extern void sequence(void);
+int main(int argc,char**argv){mode=atoi(argv[3]);expanded=argv[4];*(char**)(key+16)=name;alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",handled);fflush(stdout);sequence();*(volatile int*)0=1;}
+'''
+    source.write_text(c+'\n__asm__('+json.dumps(asm)+');\n');subprocess.run(['cc','-static','-O0','-g',str(source),'-o',str(binary)],check=True,capture_output=True)
+    syms={x.split()[2]:int(x.split()[0],16) for x in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(x.split())==3}
+    s=preboot_stages(Path('/mnt/DATA/xsim-linux-cache/kernel-filesystem-visible-mounts-20261030-r44/snapshot'))
+    for n,v in s.items():
+     if n not in ['resource_return','file_open_return','file_adapter_return']:v['vm']=syms[n]
+    image=dict(image=str(binary),sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
+    cfg=dict(**image,images={n:image for n in ['cs','csi','adapter']},initial=['resource_entry'],preboot_contract=True,preboot_caller=syms['resource_done'],stages=s,release_path=str(d/'go'),max_events=128)
+    script=d/'observer.gdb';script.write_text(render(cfg,ROOT));child=subprocess.Popen([str(binary),str(d/'ready'),str(d/'go'),str(mode),str(prefix/'private/preboot')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    try:
+     end=time.monotonic()+5
+     while not (d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+     self.assertTrue((d/'ready').exists());p=subprocess.run(['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(script)],capture_output=True,text=True,timeout=20)
+     a=json.loads(next(l.split(' ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+     self.assertEqual(p.returncode,0,p.stderr);self.assertIsNone(a['error'],p.stdout+p.stderr);self.assertTrue(a['detach']);self.assertEqual(len(a['traps']),1)
+     E={e['kind']:e for e in a['events']}
+     if mode==2:self.assertEqual(a['outcome'],'fault')
+     else:
+      self.assertEqual(a['outcome'],'following-operation');opening=E['file_open_return'];self.assertEqual(opening['entry']['args'][2],0x2a0000)
+      self.assertEqual(E['file_adapter']['request']['path'],'/private/preboot')
+      diag=opening['diagnosis']['expanded'];self.assertEqual(diag['resolved'],mode==1)
+      if mode==0:
+       self.assertEqual(opening['result'],-2);self.assertEqual(diag['first_failure']['component'],'preboot');self.assertEqual(diag['first_failure']['error']['errno'],2)
+       self.assertEqual(E['file_errno']['value'],2);self.assertEqual(E['file_errno_written']['after']['bytes'],'02000000');self.assertEqual(E['preparation_attributes_return']['public_result'],-1)
+      else:self.assertNotIn('file_errno',E)
+     self.assertIn('handled=2',child.communicate(timeout=5)[0])
+    finally:
+     if child.poll() is None:child.kill();child.wait()
+ def test_same_call_budget(self):
+  from tools.observe_filesystem_enumeration import preboot_stages
+  from tests.test_bootstrap_volume_attributes_observer import GetterStageTests
+  s=preboot_stages(Path('/mnt/DATA/xsim-linux-cache/kernel-filesystem-visible-mounts-20261030-r44/snapshot'))
+  path=['resource_entry','url_entry','preparation_path','preparation_path_return','preparation_attributes','file_adapter','file_open','file_open_return','file_adapter_return','file_errno','file_errno_written','preparation_attributes_return','url_return','resource_return']
+  peak,_=GetterStageTests().simulate(s,[(n,'file_errno' if n=='file_adapter_return' else None) for n in path],['resource_entry','exception','personality'])
+  self.assertEqual(peak,4)

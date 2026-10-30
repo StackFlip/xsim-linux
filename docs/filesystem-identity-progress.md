@@ -1,7 +1,50 @@
 ## Status
-Blocker: Original native lsd's registration return after its successful same-URL VolumeID lookup remains unmeasured.
-Evidence: .cache/evidence/kernel-native-identity-consumption-20261030-r46/report.md
-Next: Preserve the native identity-consumption join and require a concrete selected-path producer/registration join before assigning another backend change.
+Blocker: Original native lsd's /private/preboot attribute open returns ENOENT because the preboot leaf is absent from its owned prefix; its registration cause remains unmeasured.
+Evidence: .cache/evidence/kernel-preboot-path-contract-20261030-r47/report.md
+Next: Retain the truthful missing-path result and require a concrete registration producer join before assigning a repair or registration cause.
+
+## R47 native preboot translation and absent leaf, 2026-10-30
+
+Evidence: `.cache/evidence/kernel-preboot-path-contract-20261030-r47/report.md`.
+One original native lsd135/birth10453210 executes the selected
+NSURLFileResourceIdentifierKey request from CoreServices caller0xe686. CSI
+returns `/private/preboot`; the actual Simulator adapter receives dirfd-2,
+common0xd61f9e0d/volume0/directory5/file1/fork0x350, capacity954/options0x25.
+Its Linux openat257 uses AT_FDCWD-100 and flags0x2a0000 on
+`/mnt/DATA/xsim-linux-cache/fvm44b/prefix/private/preboot`, returning-2.
+
+At that executed return, a read-only held-descriptor walk in the original's
+root reaches every directory through `private`, without a symlink, then the
+individual `preboot` component returns ENOENT. Parent device134/inode8 lists
+only etc/tmp/var. `/v` and the owned prefix root share device134/inode2;
+`/v/private` is the same parent inode and also lacks preboot. The mounted
+read-only RuntimeRoot's private directory independently lacks that same leaf
+and lists etc/var. Original and pinned same-birth server share mount namespace
+4026533381. Translation reaches the correct owned backing; no existing required
+preboot backing is demonstrated, so no directory, mount, provider or metadata
+is added. This is not a statx or unsupported-packing failure.
+
+Actual adapter-2 -> errno22 overwritten by executed store2 -> public-1 ->
+CF/FSNode AL0/null is joined in20 events. Both caller and CF error-out arguments
+are NULL. The earlier selected `/` control returns AL1/nonzero. No registration
+return/cause is inferred; bootstrap's separate registration investigation stays
+separate. R46's completed native VolumeID result remains valid in its lifetime.
+
+The exact final observer qualifies10 focused tests, including ordinary RT/trap,
+fault, refusal, detach, composed positive/absent-leaf paths, <=4 hardware sites,
+intermediate/absolute/relative symlinks, final no-follow, trailing slash and
+ENOTDIR controls. Original observer0/178.578seconds/errornull actually detaches;
+immediate same-birth TracerPid0 is recorded. No second original is needed.
+
+Unchanged373d7d57 and reused fvm44b/prefix retain initial private cache projection,
+real validator runtime/output settings, explicit DPREFIX and disk-floor>=50GiB.
+No provider, controller, Apple, signing, bootstrap/R40 or auxiliary files change.
+Accepted provider/account/namespace restoration and independent stopped readbacks
+are recorded in the report; historical timestamp and host-zombie/reaping limits
+remain. Only the native observer/test and this note change, without Git/index,
+other-owner, delegation, PORTING/metrics or Claude actions.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R46 native table identity consumed into VolumeID, 2026-10-30
 

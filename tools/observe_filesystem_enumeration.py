@@ -8,7 +8,19 @@ from tools.observe_bootstrap_container_result import controlled_debugger
 from xsim.macho import MachO
 
 def render(config,source_root=None):
-    if config.get('identity_consumption'):
+    if config.get('preboot_contract'):
+        from tools.observe_bootstrap_volume_attributes import render as property_render
+        script=property_render(config,source_root)
+        script=script.replace('def memory(a, n):','from tools.observe_filesystem_enumeration import preboot_diagnosis\ndef memory(a, n):')
+        script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, preboot_diagnosis=preboot_diagnosis, CONFIG=CONFIG,')
+        needle="            if len(state['events'])>=CONFIG.get('max_events',128):"
+        script=script.replace(needle,"            if self.role=='resource_entry' and (string(word(int(gdb.parse_and_eval('$rcx'))+16))!='NSURLFileResourceIdentifierKey' or word(int(gdb.parse_and_eval('$rsp')))-slide!=CONFIG['preboot_caller']): return False\n            if self.role=='file_open' and int(gdb.parse_and_eval('$rdi'))!=257: return False\n"+needle)
+        patch="""            if self.role=='resource_entry': saved.pop('preparation_path_return',None)
+            if self.role=='preparation_path_return' and (not (r['rax'] & 0xff) or string(saved['preparation_path']['buffer'])!='/private/preboot'): spec=dict(spec,static_add=[])
+            if self.role=='resource_return' and saved.get('preparation_path_return',{}).get('path')!='/private/preboot': spec=dict(spec,finish=False,static_add=['resource_entry'])
+"""
+        script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
+    elif config.get('identity_consumption'):
         from tools.observe_bootstrap_volume_attributes import render as property_render
         script=property_render(config,source_root)
         patch="""            if self.role=='resource_entry': saved.pop('url_entry',None)
@@ -129,6 +141,116 @@ def consumption_stages(bridge):
     s['resource_return']['remove']+=['volume_getter','number_call','number_return','enum_entry','enum_return']
     return s
 
+def preboot_components(pid,path,flags):
+    """One stopped call's absolute pathname: held directories and normal symlinks.
+
+    No host-prefix concatenation and no writes. Intermediate links are followed;
+    O_PATH|O_NOFOLLOW preserves a final link. Diagnostic limits are explicit.
+    """
+    import os,stat,errno
+    result=dict(path=path,flags=flags,method='process root fd; component O_PATH|O_NOFOLLOW; intermediate symlink expansion',components=[])
+    if not path.startswith('/') or flags&0x200000==0:
+        return dict(result,diagnostic_error='requires absolute O_PATH request')
+    held=[];names=[];queue=path.split('/')+(['.'] if path.endswith('/') else []);links=0
+    def info(fd):
+        s=os.fstat(fd)
+        return dict(device=s.st_dev,inode=s.st_ino,mode=s.st_mode,uid=s.st_uid,gid=s.st_gid,fdinfo=Path('/proc/self/fdinfo',str(fd)).read_text())
+    try:
+        held=[os.open('/proc/'+str(pid)+'/root',os.O_PATH|os.O_DIRECTORY|os.O_CLOEXEC)]
+        result['root']=info(held[0])
+        for step in range(128):
+            if not queue:return dict(result,resolved=True,object=info(held[-1]),resolved_components=names)
+            part=queue.pop(0)
+            if not part or part=='.':continue
+            if part=='..':
+                if len(held)>1:os.close(held.pop());names.pop()
+                result['components'].append(dict(component=part,resolved_components=list(names)))
+                continue
+            item=dict(component=part,parent_components=list(names),parent=info(held[-1]),remaining=list(queue))
+            try:fd=os.open(part,os.O_PATH|os.O_NOFOLLOW|os.O_CLOEXEC,dir_fd=held[-1])
+            except OSError as error:
+                item['error']=dict(errno=error.errno,message=str(error));result['components'].append(item)
+                try:
+                    listing=os.open('.',os.O_RDONLY|os.O_DIRECTORY|os.O_CLOEXEC,dir_fd=held[-1])
+                    try:
+                        entries=sorted(os.listdir(listing));item['parent_entries']=entries[:64];item['parent_entry_count']=len(entries)
+                    finally:os.close(listing)
+                except OSError as error:item['listing_error']=dict(errno=error.errno,message=str(error))
+                return dict(result,resolved=False,first_failure=item)
+            try:
+                item['object']=info(fd);result['components'].append(item)
+                if stat.S_ISLNK(item['object']['mode']) and (any(x for x in queue) or not flags&os.O_NOFOLLOW):
+                    links+=1
+                    item['symlink_target']=os.readlink('',dir_fd=fd)
+                    if links>40:return dict(result,resolved=False,diagnostic_error='symlink limit',first_failure=item)
+                    target=item['symlink_target']
+                    if target.startswith('/'):
+                        while len(held)>1:os.close(held.pop())
+                        names=[]
+                    queue=target.split('/')+(['.'] if target.endswith('/') else [])+queue
+                    continue
+                if not any(x for x in queue):return dict(result,resolved=True,object=item['object'],resolved_components=names+[part])
+                if not stat.S_ISDIR(item['object']['mode']):
+                    item['error']=dict(errno=errno.ENOTDIR,message='intermediate component is not a directory')
+                    return dict(result,resolved=False,first_failure=item)
+                held.append(fd);names.append(part);fd=None
+            finally:
+                if fd is not None:os.close(fd)
+        return dict(result,resolved=False,diagnostic_error='component limit')
+    except OSError as error:return dict(result,diagnostic_error=dict(errno=error.errno,message=str(error)))
+    finally:
+        for fd in reversed(held):os.close(fd)
+
+
+def preboot_diagnosis(pid,path,flags,settings):
+    """Read only this original, its pinned server, prefix and runtime layout."""
+    import os
+    proc=Path('/proc')/str(pid)
+    result=dict(pid=pid,stat=(proc/'stat').read_text(),status=(proc/'status').read_text(),namespace=os.readlink(proc/'ns/mnt'),root=os.readlink(proc/'root'),cwd=os.readlink(proc/'cwd'),expanded=preboot_components(pid,path,flags))
+    server=settings.get('preboot_server')
+    if server:
+        root=Path('/proc')/str(server['pid']);raw=(root/'stat').read_text()
+        if raw[raw.rindex(')')+2:].split()[19]!=str(server['start']):raise ValueError('server birth changed')
+        result['server']=dict(pid=server['pid'],stat=raw,namespace=os.readlink(root/'ns/mnt'),argv=[x.decode(errors='replace') for x in (root/'cmdline').read_bytes().split(b'\0')[:-1]])
+    prefix=settings.get('owned_prefix');rt=settings.get('owned_runtime_root')
+    if prefix:
+        result['prefix_root']=preboot_components(pid,prefix,0x280000)
+        result['virtual_root']=preboot_components(pid,'/v',0x280000)
+        result['virtual_preboot']=preboot_components(pid,'/v/private/preboot',flags)
+    if rt:result['runtime_preboot']=preboot_components(pid,rt+'/private/preboot',flags)
+    return result
+
+
+def preboot_stages(candidate):
+    from copy import deepcopy
+    adapter=MachO.open(candidate/'libxsim_kernel_sim.dylib')
+    if sha(candidate/'libxsim_kernel_sim.dylib')!='02c00d0cb9ba1692fec2d0994341490bedc2460d4a5bb99bb7ba2ce0238acfef':raise ValueError('preboot adapter changed')
+    s=consumption_stages(0)
+    names=['resource_entry','resource_return','url_entry','url_return','preparation_path','preparation_path_return','preparation_attributes','preparation_attributes_return']
+    s={n:deepcopy(s[n]) for n in names}
+    for v in s.values():
+        for k in ['remove','static_add','next_stage','add','next_address','finish']:v.pop(k,None)
+    s['resource_entry'].update(selected_only=False,select_thread=True,remove=['exception','personality'],next_address='word(rsp)',add=['resource_return'],static_add=['url_entry'])
+    s['resource_return'].update(remove=[n for n in names if n not in ['resource_entry','resource_return']],finish=True)
+    s['url_entry']['static_add']=['url_return','preparation_path']
+    s['url_return'].update(vm=0xf85c,remove=['preparation_path','preparation_path_return','preparation_attributes','preparation_attributes_return'])
+    s['preparation_path']['static_add']=['preparation_path_return']
+    s['preparation_path_return'].update(remember=True,static_add=['preparation_attributes'])
+    s['preparation_attributes']['static_add']=['preparation_attributes_return','file_adapter']
+    signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+    s['file_adapter']=dict(vm=adapter.symbols['_xsim_sys_getattrlistat'],image='adapter',selected_only=True,remember=True,remove=['preparation_attributes_return'],capture=dict(request="attr_request('getattrlistat',r)",args='[rdi,rsi,rdx,rcx,r8,r9]',caller='word(rsp)'),next_address='word(rsp)',add=['file_adapter_return'],static_add=['file_open'])
+    s['file_open']=dict(vm=0x80ae,image='adapter',selected_only=True,remember=True,capture=dict(number='rdi',args='[rsi,rdx,rcx,r8,r9,word(rsp+8)]',path='string(rdx)',caller='word(rsp)'),next_address='word(rsp)',add=['file_open_return'])
+    s['file_open_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,entry="saved['file_open']",diagnosis="preboot_diagnosis(pid,saved['file_open']['path'],saved['file_open']['args'][2],CONFIG)"),static_add=['file_open'])
+    s['file_adapter_return']=dict(vm=0,selected_only=True,remove=['file_open','file_open_return'],capture=dict(result=signed),static_add=['preparation_attributes_return'],next_stage="'file_errno' if rax & 0x80000000 else None")
+    s['file_errno']=dict(vm=0x806a,image='adapter',selected_only=True,remember=True,capture=dict(pointer='rax',value='rbx & 0xffffffff',before='opaque(rax,4)'),next_address='rip+2',add=['file_errno_written'])
+    s['file_errno_written']=dict(vm=0,selected_only=True,capture=dict(after="opaque(saved['file_errno']['pointer'],4)"))
+    s['preparation_attributes_return']['capture']['public_result']=signed
+    lower=['file_adapter','file_adapter_return','file_open','file_open_return','file_errno','file_errno_written']
+    s['preparation_attributes_return']['remove']=lower
+    s['url_return']['remove']+=lower
+    s['resource_return']['remove']+=lower
+    return s
+
 def capture(directory,candidate,qualification):
     from tools import run_filesystem_identity_kernel as r
     receipt=json.loads(Path(qualification).read_text())
@@ -171,10 +293,10 @@ def capture(directory,candidate,qualification):
                 if path:property_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=16384)
             if len(property_images)!=2:continue
             images.update(property_images)
-            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=consumption_stages(MachO.open(candidate/'libsystem_sim_kernel.dylib').symbols['_getfsstat']))
+            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=preboot_stages(candidate))
             objc=proc/'root'/images['objc']['image'].lstrip('/')
             config['stages'].update(fault_stages(MachO.open(objc).symbols['_objc_exception_throw'],0x6c8f))
-            config.update(identity_consumption=True,initial=['call','exception','personality'])
+            config.update(preboot_contract=True,preboot_caller=0xe686,initial=['resource_entry','exception','personality'],owned_prefix=str(r.RUN_PREFIX or directory/'prefix'),owned_runtime_root=str(directory/'runtime/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'),preboot_server=json.loads((directory/'server-identity.json').read_text())['process'])
             config['main_image']=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=pins['lsd'])
             config.update(images['cs'])
             # Return sites belong to original libc or the original shim.
