@@ -225,7 +225,7 @@ def input_command(name,command,deadline,cleanup=False):
     return r.stdout
 
 
-def prepare_qt_input(display,viewer,frame,deadline):
+def prepare_qt_input(display,viewer,frame,deadline,label_fixture=False):
     from observe_display_backboardd_hid import process_lifetime
     run=lambda name,args:input_command(name,['env','DISPLAY='+display,'xdotool',*args],deadline)
     # Send only the labelled transport fixture before querying its title.
@@ -237,6 +237,7 @@ def prepare_qt_input(display,viewer,frame,deadline):
     geometry=run('qt-geometry',['getwindowgeometry','--shell',window]);geo=dict(l.split('=',1) for l in geometry.splitlines())
     w,h=int(geo['WIDTH']),int(geo['HEIGHT']);fit=min(w,h)
     result=dict(window=window,viewer=process_lifetime(viewer.pid),display=display,x=(w-fit)//2+fit//4,y=(h-fit)//2+fit*3//4,fixture='Grey Linux transport fixture; not an Apple frame or iOS screen')
+    if label_fixture:run('qt-fixture-label',['set_window','--name','Linux transport fixture (not Apple GUI)',window])
     save('qt-input-geometry',result);return result
 
 
@@ -259,16 +260,55 @@ def qt_pointer_click(geometry,deadline):
 
 
 
-def authenticate_qt_peer(endpoint,geometry,deadline,name):
+
+def prepare_peer_tool():
+    """Readonly copies of installed ss/loader/libs, outside prefix/provider state."""
+    import shutil,re
+    directory=B/'hid-whole-startup-ss-tool-20261030';manifest=directory/'manifest.json'
+    if not manifest.exists():
+        directory.mkdir(exist_ok=False)
+        binary=Path('/usr/bin/ss');loader=Path('/lib64/ld-linux-x86-64.so.2')
+        deps=subprocess.check_output(['ldd',str(binary)],text=True)
+        files=[binary,loader]+[Path(x) for x in re.findall(r'=> (/[^ ]+)',deps)]
+        rows={}
+        for source in files:
+            target=directory/source.name;shutil.copyfile(source,target);target.chmod(0o555 if source in (binary,loader) else 0o444)
+            rows[target.name]=dict(source=str(source),sha256=sha(target))
+        manifest.write_text(json.dumps(rows,indent=2));manifest.chmod(0o444)
+    rows=json.loads(manifest.read_text())
+    if manifest.stat().st_mode&0o222 or any(sha(directory/name)!=row['sha256'] or (directory/name).stat().st_mode&0o222 for name,row in rows.items()):raise RuntimeError('peer diagnostic tool hash/mode drift')
+    result=dict(directory=str(directory),loader=str(directory/'ld-linux-x86-64.so.2'),ss=str(directory/'ss'),manifest_sha256=sha(manifest),files=rows)
+    save('peer-diagnostic-tool',result);return result
+
+def authenticate_qt_peer(endpoint,geometry,deadline,name,wait=False):
     from observe_display_backboardd_hid import process_lifetime
-    viewer=geometry['viewer']
-    if process_lifetime(viewer['pid'])!=viewer:raise RuntimeError('endpoint Qt viewer identity changed')
-    text=input_command(name,['ss','-xnpH'],deadline)
-    inodes={str(row['inode']) for row in endpoint['connected']}
-    rows=[l for l in text.splitlines() if 'ESTAB' in l and 'pid='+str(viewer['pid'])+',' in l and inodes.intersection(l.split())]
-    if len(rows)!=1:raise RuntimeError('endpoint Qt/bridge socket peer not unique')
-    result=dict(viewer=viewer,peer_row=rows[0],bridge_inodes=sorted(inodes),input_socket=endpoint['input_socket'])
-    save(name+'-join',result);return result
+    viewer=geometry['viewer'];attempt=0
+    tool=prepare_peer_tool() if wait and D else None
+    while True:
+        if process_lifetime(viewer['pid'])!=viewer:raise RuntimeError('endpoint Qt viewer identity changed')
+        viewer_fds=[]
+        if wait:
+            for fd in Path('/proc',str(viewer['pid']),'fd').iterdir():
+                try:target=os.readlink(fd)
+                except OSError:continue
+                if target.startswith('socket:['):viewer_fds.append(dict(fd=fd.name,inode=target[8:-1]))
+        if tool:
+            code="import os,sys;assert os.readlink('/proc/self/ns/net')==sys.argv[1];os.execv(sys.argv[2],sys.argv[2:])"
+            command=D+['python3','-c',code,endpoint['network_namespace'],tool['loader'],'--library-path',tool['directory'],tool['ss'],'-xneH']
+        else:command=['ss','-xenpH'] if wait else ['ss','-xnpH']
+        text=input_command(name+('-'+str(attempt) if wait else ''),command,deadline)
+        inodes={str(row['inode']) for row in endpoint['connected']};viewer_inodes={row['inode'] for row in viewer_fds}
+        if wait:
+            rows=[l for l in text.splitlines() if len(l.split())>=8 and l.split()[1]=='ESTAB' and l.split()[5] in viewer_inodes and l.split()[7] in inodes]
+        else:rows=[l for l in text.splitlines() if 'ESTAB' in l and 'pid='+str(viewer['pid'])+',' in l and inodes.intersection(l.split())]
+        if len(rows)>1 or (not rows and not wait):raise RuntimeError('endpoint Qt/bridge socket peer not unique')
+        if rows:
+            if process_lifetime(viewer['pid'])!=viewer:raise RuntimeError('endpoint Qt viewer birth changed during peer proof')
+            result=dict(viewer=viewer,peer_row=rows[0],bridge_inodes=sorted(inodes),viewer_fds=viewer_fds,input_socket=endpoint['input_socket'],observations=attempt+1,
+                        network_namespace=endpoint.get('network_namespace'),scope='owned viewer FD inode joined to registered bridge stream peer in its actual network namespace' if wait else 'owned viewer PID and peer inode')
+            save(name+'-join',result);return result
+        if time.monotonic()>=deadline:raise TimeoutError('actual Qt/bridge peer absent at input deadline')
+        attempt+=1;time.sleep(min(.05,max(0,deadline-time.monotonic())))
 
 def run_input_consumer(request_path,ready,geometry,deadline,fixture=None):
     """Qualified supervised hardware renderer and existing real Qt/XTEST route."""
@@ -276,7 +316,11 @@ def run_input_consumer(request_path,ready,geometry,deadline,fixture=None):
     from observe_display_backboardd_hid import process_lifetime
     request=json.loads(request_path.read_text());expected=request['lifetime']
     if not ready.get('ready') or ready['lifetime']!=expected:raise RuntimeError('consumer readiness identity mismatch')
-    endpoint=dict(ready['endpoint']);endpoint['qt_peer']=authenticate_qt_peer(endpoint,geometry,deadline-request['reserve'],'qt-peer-before-arm')
+    endpoint=dict(ready['endpoint']);endpoint['qt_peer']=authenticate_qt_peer(endpoint,geometry,deadline-request['reserve'],'qt-peer-before-arm',wait=request.get('whole_startup',False))
+    if request.get('whole_startup'):
+        endpoint['input_complete']=('/workspace/'+str((E/'qt-controlled-event.json').relative_to(ROOT))) if D else str(E/'qt-controlled-event.json')
+        endpoint['input_transport']=dict(log=request['input_log'],before=request['input_log_before'])
+    if request.get('dispatch_completion'):endpoint['dispatch_completion']=True
     request.update(mode='selected-hardware',consumer_endpoint=endpoint,bridge_lifetime=endpoint['bridge'],deadline=deadline,
         evidence=('/workspace/'+str((E/'consumer-capture').relative_to(ROOT))) if D else str(E/'consumer-capture'))
     if fixture:request['selected_fixture']=fixture
@@ -295,8 +339,8 @@ def run_input_consumer(request_path,ready,geometry,deadline,fixture=None):
                         if row['lifetime']!=expected or row['endpoint']!=endpoint or set(row['proofs'])!={'decode','service','dispatch'}:raise RuntimeError('consumer armed identity mismatch')
                         code="import sys,json;sys.path.insert(0,sys.argv[1]);import observe_display_backboardd_hid as h;r=json.load(open(sys.argv[2]));b=r['input_log_before'];f=open(r['input_log'],'rb');s=__import__('os').fstat(f.fileno());assert (s.st_dev,s.st_ino)==(b['device'],b['inode']) and s.st_size>=b['offset'];f.seek(b['offset']);print(json.dumps(h.authenticate_input_endpoint(r['lifetime'],r,f.read().decode())))"
                         fresh=json.loads(input_command('endpoint-before-input',D+['python3','-c',code,module,remote(path)],deadline-request['reserve']))
-                        if any(fresh[k]!=endpoint[k] for k in ('original','bridge','port','generation','input_socket')):raise RuntimeError('input endpoint changed after arm')
-                        authenticate_qt_peer(fresh,geometry,deadline-request['reserve'],'qt-peer-before-input')
+                        if any(fresh[k]!=endpoint[k] for k in ('original','bridge','port','generation','input_socket','network_namespace')):raise RuntimeError('input endpoint changed after arm')
+                        authenticate_qt_peer(fresh,geometry,deadline-request['reserve'],'qt-peer-before-input',wait=request.get('whole_startup',False))
                         outcomes.append(qt_pointer_click(geometry,deadline-request['reserve']));return
                 stop.wait(.005)
             raise TimeoutError('consumer arm absent before input deadline')
@@ -312,9 +356,12 @@ def run_input_consumer(request_path,ready,geometry,deadline,fixture=None):
     if not supervision['group_reaped']:raise RuntimeError('consumer group not reaped')
     if len(outcomes)!=1 or 'error' in outcomes[0]:raise RuntimeError('input execution failed: '+repr(outcomes))
     hits=[json.loads(l.split(' ',1)[1]) for l in capture['stdout'].splitlines() if l.startswith('HID_SITE ')]
+    returns=[json.loads(l.split(' ',1)[1]) for l in capture['stdout'].splitlines() if l.startswith('DISPATCH_RETURN ')]
     result=dict(endpoint=endpoint,event=outcomes[0],hits=hits,dispatch_hit=any(h['site']=='dispatch' for h in hits),
         capture=capture,supervision=supervision,acceptance=[False]*4,
         scope='authenticated site hits and raw arguments; no dispatch return or semaphore wake inferred')
+    if request.get('dispatch_completion'):
+        result.update(dispatch_returns=returns,balanced_dispatch_completed=[(r['packet']['sequence'],r['packet']['state']) for r in returns]==[(1,1),(2,2)],scope='actual selected down/up void-method caller continuations where reached; no numeric success status or downstream handling inferred')
     save('input-consumer-result',result);return result
 
 
@@ -329,9 +376,99 @@ def prepare_passive_input(candidate,context,deadline):
         deadline=deadline,reserve=1.,clock=clock_identity(),evidence='/workspace/'+str(anchor.relative_to(ROOT)) if D else str(anchor))
     save('passive-input-request',request);return E/'passive-input-request.json'
 
+
+def startup_window(completed,whole=False):
+    return dict(deadline=completed+(660 if whole else 240),old_checkpoint=completed+240,
+                startup_seconds=660 if whole else 240,outer_seconds=830 if whole else 410,
+                viewer_seconds=1020 if whole else 600,reserve=1.)
+
+
+class OriginalUIStartup:
+    """One existing UI job composition, passive originals and real frame route."""
+    def __init__(self,baseline,viewer,frame):
+        from observe_display_backboardd_hid import process_lifetime
+        self.viewer=process_lifetime(viewer.pid);self.frame=frame;self.known={};self.last=None;self.frames=[];self.retired=False;self.first_failure=None;self.index=0
+        logs={}
+        for path in [*sorted((A/'oslog').glob('*.log')),A/'surface.log',A/'sfb.log',A/'hid.log']:
+            raw=path.read_bytes();st=path.stat();logs[path.name]=dict(path=str(path),device=st.st_dev,inode=st.st_ino,offset=len(raw),prefix_sha256=__import__('hashlib').sha256(raw).hexdigest())
+        sfb=B/'display-hid-touch-property-host-handoff-20261024-sol-r1/sfb-listener'
+        self.request=dict(baseline=baseline,logs=logs,known={},parent_configuration=g(C/'launchd_bootstrap.plist'),host_pins=dict(sfb=dict(path=str(sfb),sha256=sha(sfb))))
+        save('ui-launch-preflight',dict(logs=logs,viewer=self.viewer,viewer_sha256=sha(HAND/'xsim-display'),jobs={name:dict(sha256=sha(C/'jobs'/('com.apple.'+name+'.plist')),plist=plistlib.loads((C/'jobs'/('com.apple.'+name+'.plist')).read_bytes())) for name in ('SpringBoard','backboardd')},staged_paths=[],input_requested=False))
+
+    def poll(self,deadline):
+        from observe_display_backboardd_hid import ui_frame_origin,process_lifetime
+        self.request['known']=self.known;save('ui-probe-request',self.request)
+        name='ui-passive-'+str(self.index);self.index+=1
+        module='/workspace/tools' if D else str(ROOT/'tools');path='/workspace/'+str((E/'ui-probe-request.json').relative_to(ROOT)) if D else str(E/'ui-probe-request.json')
+        result=json.loads(deadline_record(name,D+['python3',module+'/observe_display_backboardd_hid.py','--ui-probe',path],deadline));self.last=result
+        for label,row in result['originals'].items():self.known[label]=row['lifetime']
+        with (E/'ui-passive-samples.jsonl').open('a') as stream:stream.write(json.dumps(dict(monotonic=result['monotonic'],originals={k:dict(lifetime=v['lifetime'],image=v['image'],tasks=v['tasks'],operation=v.get('operation')) for k,v in result['originals'].items()},terminal=result['terminal']))+'\n')
+        for label,row in result['logs'].items():(E/('ui-'+label+'.raw')).write_bytes(bytes.fromhex(row['raw_hex']))
+        sb=result['originals'].get('SpringBoard')
+        if sb and sb['image'] and self.first_failure is None:
+            text=bytes.fromhex(result['logs'].get('com.apple.SpringBoard.stderr.log',{}).get('raw_hex','')).decode(errors='replace')
+            import re
+            lines=[l for l in text.splitlines() if re.search(r'SpringBoard\['+re.escape(sb['lifetime']['nspid'][-1])+r'[:\]]',l) and ('failure in Boolean BKSDisplayServicesStart' in l or 'Terminating app due to uncaught exception' in l)]
+            if lines:
+                self.first_failure=dict(lines=lines,original=sb,monotonic=result['monotonic'],scope='fresh original diagnostic with current descriptor routes; continuing this lifetime to frame/exit/bound')
+                save('ui-first-original-diagnostic',self.first_failure)
+        terminal={k:v for k,v in result['terminal'].items() if k in ('SpringBoard','backboardd')}
+        if terminal:
+            save('ui-first-terminal',terminal);self.retire();return True
+        report_path=E/'frame.json';host=result['originals'].get('sfb')
+        if report_path.exists() and host:
+            try:report=json.loads(report_path.read_text())
+            except json.JSONDecodeError:return False
+            qt=(E/'viewer.stderr').read_text(errors='replace')
+            sfb=bytes.fromhex(result['logs']['sfb.log']['raw_hex']).decode(errors='replace')
+            origin=ui_frame_origin(sfb,qt,report,result['originals'],host)
+            if origin:
+                from PIL import Image
+                import hashlib,io
+                png=B/'coordinator-hid-r46-original-output-20261030/first-frame.png'
+                try:
+                    png_bytes=png.read_bytes()
+                    with Image.open(io.BytesIO(png_bytes)) as pixels:
+                        rgba=pixels.convert('RGBA')
+                        if hashlib.sha256(rgba.tobytes()).hexdigest()!=report['rgba_sha256']:return False
+                        origin['png']=dict(path=str(png),sha256=hashlib.sha256(png_bytes).hexdigest(),rgba_sha256=report['rgba_sha256'],width=rgba.width,height=rgba.height)
+                except (OSError,ValueError):return False
+                if process_lifetime(self.viewer['pid'])!=self.viewer:raise RuntimeError('UI Qt viewer birth changed')
+                endpoint=dict(connected=host['connected'],network_namespace=host['network_namespace'],input_socket=str(self.frame))
+                origin['qt_peer']=authenticate_qt_peer(endpoint,dict(viewer=self.viewer),deadline-1,'ui-frame-peer-'+str(self.index),wait=True)
+                self.frames.append(origin);save('ui-source-authenticated-frame',origin)
+                return origin['source']['label']=='SpringBoard' and origin['genuine_apple_output']
+        return False
+
+    def retire(self):
+        if self.retired:return
+        if not self.last or not self.last['originals'].get('parent',{}).get('image'):return
+        save('ui-retire-request',dict(parent=self.last['originals']['parent']['lifetime'],baseline=self.request['baseline']))
+        record('ui-parent-retirement-stop',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--ui-retire','/workspace/'+str((E/'ui-retire-request.json').relative_to(ROOT))],check=False)
+        save('ui-retire-request',dict(parent=self.last['originals']['parent']['lifetime'],baseline=self.request['baseline'],terminate=True))
+        record('ui-parent-retirement-kill',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--ui-retire','/workspace/'+str((E/'ui-retire-request.json').relative_to(ROOT))],check=False)
+        self.retired=True
+
+    def finish(self,timing):
+        end=timing['deadline'];done=False
+        while time.monotonic()<end-1:
+            done=self.poll(end)
+            if time.monotonic()>=timing['old_checkpoint'] and not (E/'old-240-checkpoint.json').exists():save('old-240-checkpoint',dict(planned=timing['old_checkpoint'],observed=time.monotonic(),continued_same_originals=True,originals=self.known,deadline=end))
+            if done:break
+            time.sleep(min(.5,max(0,end-1-time.monotonic())))
+        result=dict(originals=self.known,last=self.last,frames=self.frames,first_original_diagnostic=self.first_failure,deadline=end,finished=time.monotonic(),ended_on_evidence=done,acceptance=[False]*4,input_generated=False,scope='actual UI lifetime/frame or concrete original boundary; missing frame alone has no backend diagnosis')
+        save('ui-startup-result',result);return result
+
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--startup-verifier',action='store_true');parser.add_argument('--startup-operation',action='store_true');parser.add_argument('--passive-input',action='store_true');parser.add_argument('--genuine-input',action='store_true');parser.add_argument('--selected-hardware',action='store_true');parser.add_argument('--startup-census',action='store_true');parser.add_argument('--post-marker',action='store_true');parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--ui-startup',action='store_true');parser.add_argument('--dispatch-completion',action='store_true');parser.add_argument('--whole-startup',action='store_true');parser.add_argument('--startup-verifier',action='store_true');parser.add_argument('--startup-operation',action='store_true');parser.add_argument('--passive-input',action='store_true');parser.add_argument('--genuine-input',action='store_true');parser.add_argument('--selected-hardware',action='store_true');parser.add_argument('--startup-census',action='store_true');parser.add_argument('--post-marker',action='store_true');parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    if options.ui_startup:
+        if options.dispatch_completion or options.startup_operation or options.startup_verifier:parser.error('ui-startup conflicts with completed input and intermediate tracing modes')
+        options.whole_startup=True
+    if options.dispatch_completion:options.whole_startup=True
+    if options.whole_startup:
+        if options.startup_verifier or options.startup_operation:parser.error('whole-startup conflicts with intermediate operation modes')
+        options.passive_input=True
     if options.startup_verifier:options.startup_operation=True
     if options.startup_operation:options.passive_input=True
     if options.passive_input:
@@ -378,12 +515,15 @@ def main():
     if options.passive_input:E=ROOT/'.cache/evidence/coordinator-hid-passive-input-20261030-r42'/('attempt'+str(options.attempt))
     if options.startup_operation:E=ROOT/'.cache/evidence/coordinator-hid-startup-pending-call-20261030-r43'/('attempt'+str(options.attempt))
     if options.startup_verifier:E=ROOT/'.cache/evidence/coordinator-hid-startup-pending-call-20261030-r43/continuation'/('attempt'+str(options.attempt))
+    if options.whole_startup:E=ROOT/'.cache/evidence/coordinator-hid-startup-to-input-20261030-r44'/('attempt'+str(options.attempt))
+    if options.dispatch_completion:E=ROOT/'.cache/evidence/coordinator-hid-balanced-dispatch-completion-20261030-r45'/('attempt'+str(options.attempt))
+    if options.ui_startup:E=ROOT/'.cache/evidence/coordinator-hid-original-springboard-output-20261030-r46'/('attempt'+str(options.attempt))
     E.mkdir(parents=True,exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(A/(('startup-operation-r43-attempt' if options.startup_operation else 'passive-input-r42-attempt' if options.passive_input else 'genuine-input-r41-attempt' if options.genuine_input else topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    record('previous-logs',D+['tar','-cf',str(A/(('original-ui-r46-attempt' if options.ui_startup else 'dispatch-completion-r45-attempt' if options.dispatch_completion else 'whole-startup-r44-attempt' if options.whole_startup else 'startup-operation-r43-attempt' if options.startup_operation else 'passive-input-r42-attempt' if options.passive_input else 'genuine-input-r41-attempt' if options.genuine_input else topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker,options.startup_census,options.selected_hardware)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
     if not C.exists():raise RuntimeError('existing owner configuration required; setup forbidden')
     m=json.loads((C/'manifest.json').read_text())
     if options.registration_first:save('configuration-before',{str(p.relative_to(C)):dict(sha256=sha(p),hex=p.read_bytes().hex()) for p in C.rglob('*') if p.is_file()})
-    labels=[];streams=[];processes=[];registered=loaded=False;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
+    labels=[];streams=[];processes=[];registered=loaded=False;ui=None;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
     launch=g(BR/'launchctl-context');inject=lambda names:':'.join(g(BR/n) for n in names)
     rv=g(B/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-host-rendezvous');client=g(O/'usr/lib/system/host/liblaunch_sim.dylib')
     def start(name,cmd,env=None):
@@ -403,11 +543,20 @@ def main():
         record('mount-alias',D+['python3','/workspace/tools/run_display_hid_aux.py','alias','--original-sha',sha(B/'host-runtime-mount'/owner.SUFFIX/'usr/lib/system/libsystem_sim_kernel.dylib')]+(['--replace-owned-receipt',str(options.replace_owned_receipt)] if options.replace_owned_receipt else [])+(['--baseline','/workspace/'+str(options.baseline.resolve().relative_to(ROOT))] if options.baseline else []))
         xv=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','800x1000x24','-nolisten','tcp'],stdout=subprocess.PIPE,stderr=(E/'xvfb.stderr').open('w'),text=True);processes.append(xv)
         display=':'+xv.stdout.readline().strip();environment=dict(os.environ,DISPLAY=display,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
-        viewer=start('viewer',[str(HAND/'xsim-display'),'--socket',str(frame),'--input-socket',str(inp),'--report',str(E/'frame.json'),'--timeout','600'],environment)
+        viewer_extra=[]
+        if options.ui_startup:
+            png=B/'coordinator-hid-r46-original-output-20261030/first-frame.png'
+            if png.exists():raise RuntimeError('UI output artifact already exists; one attempt only')
+            png.parent.mkdir(exist_ok=True);viewer_extra=['--save-frame',str(png)]
+        viewer=start('viewer',[str(HAND/'xsim-display'),'--socket',str(frame),'--input-socket',str(inp),'--report',str(E/'frame.json'),'--timeout',str(startup_window(0,options.whole_startup)['viewer_seconds'])]+viewer_extra,environment)
         end=time.monotonic()+15
         while not frame.exists():
             assert viewer.poll() is None and time.monotonic()<end;time.sleep(.1)
-        if options.genuine_input:input_geometry=prepare_qt_input(display,viewer,frame,time.monotonic()+15)
+        if options.ui_startup:
+            windows=input_command('ui-window-search',['env','DISPLAY='+display,'xdotool','search','--sync','--onlyvisible','--pid',str(viewer.pid)],time.monotonic()+15).splitlines()
+            if len(windows)!=1:raise RuntimeError('UI owned Qt window is not unique')
+            input_command('ui-transport-label',['env','DISPLAY='+display,'xdotool','set_window','--name','Linux Qt transport: waiting for authenticated Apple output',windows[0]],time.monotonic()+15)
+        if options.genuine_input and not options.ui_startup:input_geometry=prepare_qt_input(display,viewer,frame,time.monotonic()+15,label_fixture=options.whole_startup)
         base=['XSIM_HOST_BOOTSTRAP_CONTEXT=inherited','DYLD_FORCE_FLAT_NAMESPACE=1','DYLD_FRAMEWORK_PATH='+g(BR)]
         hosts={
             'surface':['DYLD_LIBRARY_PATH='+g(ADD),'DYLD_FRAMEWORK_PATH='+g(ADD)+':'+g(BR),'XSIM_HOST_XPC_STRING_WIRE=1','DYLD_INSERT_LIBRARIES='+inject(['XsimUlock.dylib','XsimXPCShmem.dylib','XsimXPCStringWire.dylib']),g(ADD/'iosurface-remote-server'),'--service','com.apple.IOSurface.Remote'],
@@ -455,7 +604,8 @@ def main():
             wait_text(proxy_ready,'watching',10)
             phase_marker('initialization-observers-ready')
         reserve_original(E)
-        record('status-before-original',['python3',str(ROOT/'tools/status.py')])
+        if not options.ui_startup:record('status-before-original',['python3',str(ROOT/'tools/status.py')])
+        if options.ui_startup:ui=OriginalUIStartup(baseline,viewer,frame)
         record('disk-before-original',['python3',str(ROOT/'tools/disk_floor.py')])
         loaded=True;record('load-original',G+['/bin/launchctl','load',g(C/'parent-job.plist')])
         if options.parent_only:
@@ -486,6 +636,8 @@ def main():
             early_selected=None
             while registration.poll() is None and time.monotonic()-registration_tick<160:
                 rows=census('during-registration-'+str(time.monotonic_ns()))
+                if ui is not None and ui.poll(registration_tick+160):
+                    phase_marker('ui-original-terminal-during-registration');break
                 if options.selected_hardware and not options.passive_input and early_selected is None:
                     candidates=[r for r in rows if r['argv'].strip().endswith('/usr/libexec/backboardd')]
                     if candidates:
@@ -505,10 +657,13 @@ def main():
             record('register-parent',registrar,check=not options.continuation)
             registration_completed=time.monotonic()
         completed=phase_marker('post-registration',registration_completed)['monotonic']
-        end=completed+240;bb=startup_witness;authenticated=set()
+        timing=startup_window(completed,options.whole_startup);end=timing['deadline'];bb=startup_witness;authenticated=set()
+        if options.whole_startup:save('startup-window',timing)
         def readiness():
             request_path=E/('passive-input-request.json' if options.passive_input else 'post-marker-request.json')
             request=json.loads(request_path.read_text());request.update(input_log=str(A/'hid.log'),input_log_before=input_before,input_socket=str(inp),current_operation=options.startup_operation,verifier_profile=options.startup_verifier)
+            if options.whole_startup:request.update(whole_startup=True,old_checkpoint=timing['old_checkpoint'])
+            if options.dispatch_completion:request['dispatch_completion']=True
             request_path.write_text(json.dumps(request))
             result=json.loads(deadline_record('input-readiness',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;print(json.dumps(h.measure_input_readiness(sys.argv[1],float(sys.argv[2]))))",'/workspace/'+str(request_path.relative_to(ROOT)),str(end)],end))
             save('input-readiness-result',result)
@@ -520,11 +675,15 @@ def main():
                     result=json.loads(deadline_record('current-operation',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'current-operation-request.json').relative_to(ROOT)),'--absolute-deadline',str(end)],end))
                 elif result.get('ready'):result=run_input_consumer(request_path,result,input_geometry,end)
                 save('measurement',result)
+                if options.whole_startup and not (E/'old-240-checkpoint.json').exists():save('old-240-checkpoint',dict(planned=timing['old_checkpoint'],finished=time.monotonic(),status='whole operation ended before checkpoint; no retroactive sample'))
             finally:
                 # Preserve host transport output on consumer failure as well.
                 stat=(A/'hid.log').stat()
                 if (stat.st_dev,stat.st_ino)!=(input_before['device'],input_before['inode']):raise RuntimeError('input transport log rotated')
                 with (A/'hid.log').open('rb') as log:log.seek(input_before['offset']);(E/'input-transport.raw').write_bytes(log.read())
+        if options.ui_startup:
+            if registration.returncode==0:open_registration_gate(E,registrar,client,m['parent_service'],completed,None)
+            result=ui.finish(timing);save('measurement',result);return
         if options.registration_first:
             open_registration_gate(E,registrar,client,m['parent_service'],completed,None if options.parent_withheld else start_parent)
             if (options.post_marker or options.startup_census) and not (E/'registration-gate.json').exists():raise RuntimeError('post-marker registration refused')
@@ -537,6 +696,8 @@ def main():
         while bb is None and time.monotonic()<end:
             rows=(json.loads(deadline_record('census-'+str(time.monotonic_ns()),D+['python3','/workspace/tools/observe_display_backboardd_hid.py'],end)) if (options.post_marker or options.startup_census) else census('census-'+str(time.monotonic_ns())))
             candidates=[r for r in rows if r['argv'].strip().endswith('/usr/libexec/backboardd')]
+            if options.whole_startup and not candidates and time.monotonic()>=timing['old_checkpoint'] and not (E/'old-240-checkpoint.json').exists():
+                save('old-240-checkpoint',dict(planned=timing['old_checkpoint'],observed=time.monotonic(),phase='original mapping not yet selected',continued_same_launch=True,deadline=end))
             if options.continuation and not options.startup_first:
                 for candidate in candidates:
                     key=(candidate['pid'],candidate['birth'])
@@ -599,14 +760,17 @@ def main():
     finally:
         if 'marker_cursor' in locals() and marker_cursor is not None:marker_cursor.close()
         phase_marker('cleanup')
+        if ui is not None:ui.retire()
         if options.registration_first and 'startup_before' in locals():
             from observe_display_backboardd_hid import startup_suffix
             save('startup-log-final',startup_suffix(startup_log,startup_before,[]))
         save('cleanup-start',dict(unix=time.time(),monotonic=time.monotonic()))
         record('detach-gdb',D+['pkill','-INT','-x','gdb'],check=False)
         if registered:
-            record('disk-before-unregister',['python3',str(ROOT/'tools/disk_floor.py')])
-            record('unregister',G+['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'unregister-parent',client,m['parent_service']],check=False)
+            if ui is not None and ui.retired:save('unregister-after-ui-retirement',dict(skipped=True,reason='fresh original child launcher forcibly retired to prevent KeepAlive replay; host parent job unload follows, endpoint disappearance independently checked'))
+            else:
+                record('disk-before-unregister',['python3',str(ROOT/'tools/disk_floor.py')])
+                record('unregister',G+['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'unregister-parent',client,m['parent_service']],check=False)
         if loaded:
             record('disk-before-unload',['python3',str(ROOT/'tools/disk_floor.py')])
             record('unload',G+['/bin/launchctl','unload',g(C/'parent-job.plist')],check=False)

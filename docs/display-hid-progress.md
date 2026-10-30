@@ -1,7 +1,175 @@
 ## Status
-Blocker: Original backboardd completes QuartzCore CodeDirectory verification, but genuine SimulatorHID input dispatch has not yet been measured after that return.
-Evidence: .cache/evidence/coordinator-hid-startup-pending-call-20261030-r43/continuation/report.md
-Next: Continue beyond the verified QuartzCore call and measure genuine HID mapping and registration before the scoped input dispatch.
+Blocker: Original backboardd paints genuine runtime progress frames in Qt during SpringBoard startup, but a completed Home Screen and interactive application lifecycle remain unmeasured.
+Evidence: .cache/evidence/coordinator-hid-original-springboard-output-20261030-r46/report.md
+Next: Measure SpringBoard progress beyond the genuine compositor progress screen without treating a frame or a pending event-loop receive as completed startup.
+
+## R46 — genuine runtime progress output during original SpringBoard startup
+
+Evidence: `.cache/evidence/coordinator-hid-original-springboard-output-20261030-r46/report.md`
+and `original-ui-result.json`. Exactly one owned UI attempt starts original
+SpringBoard128225/birth11138776/inner12113 and backboardd128244/birth11138869/
+inner12115 through unchanged original job semantics. Canonical Apple mapping,
+image bytes, namespace and lifetime are authenticated passively. All598 passive
+samples have every current task untraced; no debugger or input is used. The same
+originals continue through +240.682874 to the whole660/reserve1 bound, outer830.
+
+The first source-authenticated presentation is sequence1 at monotonic
+112023.866291300, +633.644139 after registration completion. Its audit source is
+original backboardd/inner12115/generation18500, through pinned SFB host127389/
+birth11133295/inner12083 and the actual Qt socket peer. Payload SHA481fc85d,
+Qt receipt, RGBA SHA68834082, actual nonstale Qt paint and live PNG hash join.
+This is the backboardd compositor's output during the same SpringBoard startup;
+direct SpringBoard drawing is not established. The pixels show a black progress
+screen with a horizontal progress bar. No Linux diagnostic/grey fixture was
+emitted. The viewer received52 frames before producer disconnect during cleanup.
+Its save path overwrites each frame: readonly `authenticated-progress-frame.png`
+retains final sequence52, separately joined to the same-inode fresh SFB stream,
+Qt receipt/paint and PNG RGBA. It is not an immutable first-frame PNG. Exact
+first-presentation and final-image proofs are retained separately.
+
+No original terminal/fatal startup result was measured before the bound. A
+passive SpringBoard main-thread recvmsg observation and unsupported auxiliary
+surface-method logs do not establish a failure or startup cause: genuine output
+subsequently arrived. One launcher nonselection sample retains live S state and
+same birth; subsequent samples reauthenticate it, so it is not an exit. Runtime
+progress output does not prove completed Home Screen, application interaction,
+boot or any complete acceptance check; GUI remains0/4.
+
+Fresh strict105/all18 (no skips) and all five production controls pass before
+original; actual native fixtures cover passive identity/permission refusal,
+job/deadline/cleanup/source origin, ordinary RT/trap/fault and detach/reap.
+Through-R45 hook correction2 independently fixes complete READY acquisition and
+real client-loss/reap publication; deterministic leading noise plus delayed READY
+passes3 focused native tests under the retained hook wrapper. The correction-only
+readonly export against exact frozen test SHA3056ac7d is
+`.cache/large/coordinator-hid-through-r45-hook-correction2-20261030/manifest.json`,
+corrected SHA c34fd55a3e7cebdd5d4430b8ab8b69c6f7c3ae6ce3a4ac158ff2b78530be7b60.
+It contains no R46 features. Earlier failed hooks/candidate/preparation receipts,
+exact reproduced rejection-time bytes and frozen originals remain intact.
+
+Controller0/727.385530s; independent restoration0/8.801819s verifies unchanged
+provider10/snapshot6477baad, config17, retained6816/6831 births, power3357922,
+runtime mounts/alias and sockets. Fresh child launcher is lifetime-checked then
+stopped/killed to prevent KeepAlive replay; original job bytes are unchanged.
+All owned jobs return to entry absence; remove1 means already absent and is
+retained honestly. Qt/Xvfb/register-parent clients are actually waited; no live
+original/tracer/viewer remains. Docker-top host translation checks actual saved
+lifetimes, rather than confusing container PID numbers with host PIDs. All86
+historical GDB zombies remain unchanged with no additions; no namespace zombie
+retirement or original debugger detach is claimed. No retained restart, replay,
+provider/Apple/server/native change, other-owner action, delegation or Git/index
+operation. Owned edits remain unstaged. Blocker changes: genuine compositor
+progress output now reaches Qt; completed SpringBoard UI and app lifecycle remain
+unmeasured.
+
+## R45 — balanced down/up dispatch calls return in the original
+
+Evidence: `.cache/evidence/coordinator-hid-balanced-dispatch-completion-20261030-r45/report.md`.
+Exactly one fresh original124465/birth10772672/inner PID11479 in
+pid:[4026534025] keeps the whole660/reserve1/outer830 mode. All252 passive
+samples have every current task untraced. At+240.263441, mapping and fresh
+registration remain absent; the SAME original continues. Readiness authenticates
+at+309.869926 (observation time, no performance/interference conclusion).
+Bridge123581/birth10768983/inner PID11451, destination4867, original audit
+PID11479/generation17690, actual Qt socket peer and pinned image/sites are
+authenticated before input and rechecked after arming. No startup debugger,
+main/verifier/receive sample or startup-complete prerequisite.
+
+One owned Qt/XTEST move/down/up at108038.596169–108038.618277 is balanced,
+with both352-byte Indigo sends0. Full328-byte
+actual service payload hashes match sequences1/2 down/up, timestamp, endpoint
+and fresh audit generation. Both decode twice, select service and enter genuine
+SimulatorHID dispatchEvent: on original thread125905. Actual entries
+108038.757824/108039.025283 return normally to their pinned saved caller
+0x78c51aa28c34 at108038.844313/108039.103480 respectively. Receiver stays
+0x7f99b0f0af60; distinct actual event pointers are0x78c51a70c670/0x78c51a307930.
+Entry SP0x78c50c4e28c8 advances to0x78c50c4e28d0 at both caller hits; saved
+return, all six callee-saved registers, image/live bytes and thread/lifetime match.
+Targeted callback prologue/packet slot and event-register guards replace any
+generic frame assumption. Method metadata is void; raw RAX has no status meaning.
+The method tail-jumps to IOHIDServiceDispatchEvent, so the actual caller hit
+follows that API's return too. Enclosing callback return and downstream queued/
+application/SpringBoard handling remain unmeasured. Grey transport viewport is
+visibly a Linux fixture, never an Apple frame. All four acceptance checks false.
+
+Dynamic fourth hardware site follows only the selected actual saved caller;
+capture ends after BOTH matched caller hits and balanced transport, not first
+entry. Live detach108039.247092 leaves348.704206s on the existing deadline.
+Fresh strict102/all18 and five production controls pass before original. Real
+Qt/native cases cover down/up caller returns, nonzero RAX on void return,
+unrelated payload/caller rejection, pending method timeout, RT/trap/fault,
+emergency up, client loss and actual group reap. Separate actual Apple-byte/layout
+tests check the original-only ABI/caller/packet guards; no broad discovery.
+
+R44 staged-hook fixture correction parses one complete exact READY record,
+rejecting missing/malformed/duplicate records; deterministic leading noise runs
+through the real native client-loss/balanced-click/reap test. Correction-only
+readonly copy against frozen SHA883490bd is in
+`.cache/large/coordinator-hid-r44-hook-correction-20261030/manifest.json`, corrected
+test SHA384599e5fa08701f8b2b62958d08871b3c57403ae7f9c556453c34588c6316a2.
+Preimage/diff/hashes and focused actual fixture2/2 pass are retained, no R45
+feature mixed into that copy and no prior frozen file changed.
+
+Controller0/384.636608s; independent accepted restoration0/6.414930s verifies
+provider10/snapshot6477baad, config17 equality to R44, retained6816/6831,
+power3357922, mounts/alias/sockets and no live originals/tracers. Live detach
+verifies28 tasks untraced; actual debugger parent wait and remote group reap pass.
+Saved worker/supervisor/debugger births are absent in host/container views.
+Cleaned original remains same-birth namespace Z; all86 historical GDB zombies
+remain unchanged, no additions or namespace retirement claim. No retained
+restart, replay, Apple/provider/server/native edit, other-owner access, review/
+delegation, Git/index/staging/commit/push, shared PORTING/metrics or Claude.
+Owned working edits remain unstaged. Blocker changes: both genuine click dispatch
+calls now return; downstream handling and the real rendered frame remain open.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## R44 — passive whole startup reaches genuine Qt input dispatch
+
+Evidence: `.cache/evidence/coordinator-hid-startup-to-input-20261030-r44/report.md`.
+Exactly one new original121178/birth10575988/inner PID11033 in
+pid:[4026534025] runs without a
+startup debugger. All215 passive samples have every current task untraced.
+At post-registration+240.116567s, genuine SimulatorHID mapping and fresh Indigo
+registration remain absent; the SAME original continues. Endpoint authentication
+finishes at+259.323304s with mapping SHA0647ca27, bridge120226/birth10572838/
+inner PID11006 in the same namespace, destination2819 and original audit
+PID11033/generation17217.
+Current bridge stream18252613 joins owned Qt viewer FD27/inode18259660 in the
+bridge's actual network namespace. Endpoint/peer proof repeats after consumer arm.
+No main-entry or startup-complete marker is required or measured.
+
+One owned Qt/XTEST move/down/up at106020.697967–106020.715735 is balanced.
+Real Indigo down/up sequences1/2 both return send_result0 at x0.25/y0.75;
+actual same-original/thread122497 pinned SimulatorHID hits follow: decode twice,
+serviceForIndigoHIDData: once, dispatchEvent: once at106020.836873. Full image,
+live bytes, registers and bounded argument bytes accompany every hit. The first
+decode data pointer also equals the service's actual RDX argument. Dispatch
+entry is measured; dispatch return, up consumption, semaphore wake, caller
+completion and SpringBoard rendering are not inferred. Grey viewport is visibly
+labelled Linux transport fixture, not Apple GUI. All four acceptance checks false.
+
+Whole mode alone permits660s post-registration, outer830s and existing reserve1;
+old modes retain240/410 and lifecycle bounds. Actual target completion ends the
+consumer capture via qualified same-birth stop/detach, with399.786955s left.
+Fresh strict97/all18 and five production controls pass before original; material
+native cases cover late readiness past checkpoint, composed click, wrong identity/
+port/site, RT/trap/fault, expiry/timeout, emergency up and remote client loss/reap.
+Earlier fixture failures/refusals remain recorded; final executed pins unchanged.
+
+Controller0/324.643817s, independent accepted restoration0/9.904844s verifies
+provider10/snapshot6477baad, config17 equality through R43, retained6816/6831,
+power3357922, mounts/alias/sockets and no live originals/tracers. Actual live
+detach verifies24 tasks untraced; observer/debugger parent waits and remote group
+reap pass. Saved worker122468/supervisor122462/debugger122470 births are absent
+in host/container views. Cleaned original remains a same-birth namespace zombie;
+no namespace retirement claim. All86 historical GDB zombies preserved, no addition.
+No retained restart, replay, Apple/provider/server/native change, other-owner
+action, delegation/review, Git/index/staging/commit/push, shared PORTING/metrics
+or Claude. Owned edits remain unstaged. Blocker changes: genuine original input
+dispatch is now measured; its later completion and real rendered frame remain open.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R43 continuation — measured QuartzCore verifier return
 

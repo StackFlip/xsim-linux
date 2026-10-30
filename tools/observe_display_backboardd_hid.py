@@ -11,6 +11,161 @@ import time
 
 SITES={'decode':0x5e3c,'service':0x9b91,'dispatch':0x814d}
 
+UI_IMAGES={
+    'SpringBoard':('/RuntimeRoot/System/Library/CoreServices/SpringBoard.app/SpringBoard','e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb'),
+    'backboardd':('/RuntimeRoot/usr/libexec/backboardd','f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f'),
+    'parent':('/RuntimeRoot/sbin/launchd_sim','8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3')}
+
+
+def ui_kernel_operation(expected):
+    """Stable current main-thread Linux call, read passively; never errno/unwind."""
+    from observer_mapped_image import checked_image_site
+    import struct
+    pid=expected['pid'];root=Path('/proc',str(pid));path=root/'syscall'
+    if process_lifetime(pid)!=expected:raise ValueError('UI operation lifetime changed')
+    before=path.read_text();result=dict(raw=before,wchan=(root/'wchan').read_text(),monotonic=time.monotonic(),scope='current kernel syscall state; no entry time, completed return or backend cause')
+    words=before.split()
+    if len(words)==9 and int(words[0],0)>=0:
+        values=[int(w,0) for w in words];number=values[0];regs=dict(zip(('orig_rax','rdi','rsi','rdx','r10','r8','r9','rsp','rip'),values));maps=(root/'maps').read_text()
+        result.update(registers=regs,linux_call={0:'read',1:'write',7:'poll',17:'pread64',35:'nanosleep',47:'recvmsg',202:'futex',257:'openat',271:'ppoll',281:'epoll_pwait'}.get(number,'unclassified'))
+        with (root/'mem').open('rb',buffering=0) as mem:
+            def read(a,n):mem.seek(a);return mem.read(n)
+            row=next(l.split(maxsplit=5) for l in maps.splitlines() if int(l.split('-')[0],16)<=regs['rip']<int(l.split('-')[1].split()[0],16))
+            if len(row)==6 and row[5].startswith('/'):
+                image=root/'root'/row[5].lstrip('/');data=image.read_bytes();digest=hashlib.sha256(data).hexdigest()
+                result['pc_proof']=checked_image_site(pid,maps,row[5],regs['rip'],digest,read)
+                # Only the already qualified authored syscall-stub ABI permits
+                # a direct saved continuation; no general frame walk is added.
+                if digest in ('d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f','98906c79be0171ba5c5f10ed5462ec9083edc0c75898cd311e0d5fb364cc1d69'):
+                    stub=regs['rip']-9
+                    if bounded_read(read,maps,stub,10)==bytes.fromhex('8b4424084989ca0f05c3'):
+                        caller=int.from_bytes(bounded_read(read,maps,regs['rsp'],8),'little');code=bounded_read(read,maps,caller-5,5)
+                        if code[0]==0xe8 and caller+int.from_bytes(code[1:],'little',signed=True)==stub:
+                            result['direct_saved_continuation']=dict(address=caller,proof=checked_image_site(pid,maps,row[5],caller,digest,read),scope='pinned direct syscall-stub saved continuation, not observed return or executed unwind')
+                            import sys
+                            sys.path.insert(0,str(Path(__file__).resolve().parents[1]));from xsim.macho import MachO
+                            macho=MachO(data);offset=int(row[2],16)-data.find(macho.data);segment=next(s for s in macho.segments if s.file_offset<=offset<s.file_offset+s.file_size)
+                            slide=int(row[0].split('-')[0],16)-(segment.address+offset-segment.file_offset);vm=caller-slide;address,symbol=max((v,k) for k,v in macho.symbols.items() if v<=vm)
+                            result['direct_saved_continuation'].update(preferred_vm=vm,selected_api_symbol=symbol,symbol_vm=address)
+                if number==47:result['request']=recvmsg_metadata(regs,read,maps,pid)
+                if number in (0,1,17,47,257):
+                    result['descriptor']=descriptor_object(pid,regs['rdi'],expected)
+                    result['descriptor']['argument_fd']=result['descriptor'].pop('raw_return')
+                if number==257:result['pathname']=stable_pathname(regs['rsi'],read,maps)
+                if number==202:result['futex_word']=bounded_read(read,maps,regs['rdi'],4).hex()
+        result['stable']=path.read_text()==before and process_lifetime(pid)==expected
+    else:result['stable']=path.read_text()==before and process_lifetime(pid)==expected
+    return result
+
+
+def ui_probe(request):
+    """Only this owner's two UI originals and fresh child launcher, no attach."""
+    baseline=request['baseline'];known=request.get('known',{});found={};terminal={};images=dict(UI_IMAGES)
+    images.update({k:(v['path'],v['sha256']) for k,v in request.get('host_pins',{}).items()})
+    if request.get('fixture_image'):
+        image=request['fixture_image'];suffix,digest=validate_synthetic_image(image);images={'SpringBoard':(suffix,digest)}
+    for p in Path('/proc').iterdir():
+        if not p.name.isdecimal():continue
+        try:
+            stat=(p/'stat').read_text().rsplit(')',1)[1].split()
+            if stat[0]=='Z' or int(stat[19])<baseline['birth_floor'] or os.readlink(p/'ns/pid')!=baseline['namespace']:continue
+            argv=(p/'cmdline').read_bytes().replace(b'\0',b' ').decode(errors='replace').strip()
+            if not argv:continue
+            label=next((k for k,(suffix,_) in images.items() if (argv.split()[:2]==['xpcproxy_sim','com.apple.'+k] or argv.split()[0].endswith(suffix.split('/RuntimeRoot')[-1]) or (k=='parent' and argv.startswith('launchd_sim ')))),None)
+            if label is None:continue
+            if label=='parent' and request.get('parent_configuration') and argv.split()!=['launchd_sim',request['parent_configuration']]:raise ValueError('UI launcher configuration identity differs')
+            lifetime=process_lifetime(int(p.name));maps=(p/'maps').read_text();suffix,digest=images[label];proof=None
+            if any(l.endswith(suffix) and 'r-x' in l.split()[1] for l in maps.splitlines()):proof=present_image(lifetime,suffix,digest)
+            tasks=passive_input_tasks(lifetime)
+            row=dict(lifetime=lifetime,image=proof,tasks=tasks,stat=(p/'stat').read_text(),status=(p/'status').read_text(),fixture=bool(request.get('fixture_image')))
+            row['log_routes']=[]
+            for fd in (p/'fd').iterdir():
+                try:
+                    s=fd.stat()
+                    for name,log in request.get('logs',{}).items():
+                        if (s.st_dev,s.st_ino)==(log['device'],log['inode']):row['log_routes'].append(dict(name=name,fd=fd.name,inode=s.st_ino,device=s.st_dev))
+                except OSError:pass
+            if label in found:raise ValueError('multiple current UI lifetimes: '+label)
+            if label in known:
+                previous=known[label]
+                if any(lifetime[k]!=previous[k] for k in ('pid','birth','namespace','nspid')):raise ValueError('UI original lifetime replaced: '+label)
+                if lifetime['argv']!=previous['argv'] and not bytes.fromhex(previous['argv']).startswith(b'xpcproxy_sim\0'):raise ValueError('UI original argv changed after execution: '+label)
+            if label=='SpringBoard' and proof:
+                try:row['operation']=ui_kernel_operation(lifetime)
+                except Exception as ex:row['operation']=dict(unavailable=repr(ex),monotonic=time.monotonic())
+            if label=='sfb' and proof:
+                net=(p/'net/unix').read_text();row['connected']=[];row['network_namespace']=os.readlink(p/'ns/net')
+                for fd in (p/'fd').iterdir():
+                    try:target=os.readlink(fd)
+                    except OSError:continue
+                    if target.startswith('socket:['):
+                        inode=target[8:-1]
+                        if any(len(l.split())>=7 and l.split()[6]==inode and l.split()[4:6]==['0001','03'] for l in net.splitlines()[1:]):row['connected'].append(dict(fd=fd.name,inode=inode))
+            found[label]=row
+        except (FileNotFoundError,ProcessLookupError):continue
+        except PermissionError:
+            if any(row['pid']==int(p.name) for row in known.values()):raise
+            continue
+        except RuntimeError as ex:
+            if str(ex)=='process is zombie':continue
+            raise
+    for label,lifetime in known.items():
+        if label in found:continue
+        p=Path('/proc',str(lifetime['pid']));raw=(p/'stat').read_text() if (p/'stat').exists() else None
+        item=dict(lifetime=lifetime,stat=raw,status=(p/'status').read_text() if (p/'status').exists() else None)
+        if raw:
+            parts=raw.rsplit(')',1)[1].split()
+            if parts[19]!=lifetime['birth']:raise ValueError('UI PID reused at terminal sample')
+            if parts[0]=='Z' and len(parts)>49:
+                status=int(parts[49]);item.update(kernel_wait_status=status,exit_status=os.WEXITSTATUS(status) if os.WIFEXITED(status) else None,signal=os.WTERMSIG(status) if os.WIFSIGNALED(status) else None)
+        terminal[label]=item
+    logs={}
+    for name,row in request.get('logs',{}).items():
+        path=Path(row['path'])
+        with path.open('rb') as stream:
+            st=os.fstat(stream.fileno())
+            if (st.st_dev,st.st_ino)!=(row['device'],row['inode']) or st.st_size<row['offset']:raise ValueError('UI fresh log changed: '+name)
+            if hashlib.sha256(stream.read(row['offset'])).hexdigest()!=row['prefix_sha256']:raise ValueError('UI log prefix rewritten: '+name)
+            raw=stream.read(1048577)
+            if len(raw)>1048576:raise ValueError('UI log suffix exceeds bound: '+name)
+        logs[name]=dict(raw_hex=raw.hex(),sha256=hashlib.sha256(raw).hexdigest(),size=st.st_size)
+    return dict(monotonic=time.monotonic(),originals=found,terminal=terminal,logs=logs,debugger_attached=False,input_generated=False)
+
+
+def ui_retire_parent(expected,baseline,fixture_image=None,terminate=False):
+    """Freeze only the fresh child launcher during retirement, preventing replay."""
+    if expected['pid'] in (6816,6831) or int(expected['birth'])<baseline['birth_floor'] or expected['namespace']!=baseline['namespace']:raise ValueError('UI retirement target is not fresh owned child')
+    suffix,digest=validate_synthetic_image(fixture_image) if fixture_image else UI_IMAGES['parent']
+    proof=present_image(expected,suffix,digest);fd=os.pidfd_open(expected['pid'])
+    try:
+        if process_lifetime(expected['pid'])!=expected:raise ValueError('UI parent retirement birth changed')
+        selected=signal.SIGKILL if terminate else signal.SIGSTOP
+        signal.pidfd_send_signal(fd,selected)
+        return dict(lifetime=expected,image=proof,signal='SIGKILL' if terminate else 'SIGSTOP',scope='retirement only; original job bytes unchanged')
+    finally:os.close(fd)
+
+
+def ui_frame_origin(text,qt_text,report,originals,host):
+    """Existing SFB audit/payload -> Qt receipt/paint join, for a real source."""
+    import re
+    if report.get('diagnostic') or not host.get('image'):raise ValueError('UI frame is diagnostic or host unauthenticated')
+    rows=[]
+    for line in text.splitlines():
+        if not line.startswith('SFB frame provenance: '):continue
+        fields=dict(re.findall(r'(\w+)=([^ ]+)',line))
+        if fields.get('payload_sha256')!=report.get('payload_sha256') or fields.get('transport_sequence')!=str(report.get('sequence')):continue
+        if fields.get('host_pid')!=host['lifetime']['nspid'][-1] or fields.get('transfer_result')!='0' or fields.get('audit_available')!='1' or int(fields.get('audit_generation','0'))<=0:raise ValueError('UI frame host/transport/audit mismatch')
+        source=next((dict(label=name,**row) for name,row in originals.items() if name in ('SpringBoard','backboardd') and row.get('image') and row['lifetime']['nspid'][-1]==fields.get('audit_pid')),None)
+        if source is None:raise ValueError('UI frame source is not authenticated current original')
+        marker='sequence='+str(report['sequence'])+' rgba_sha256='+report['rgba_sha256']
+        if not any(l.startswith('Qt paint observation: '+marker) and 'painter_end=1 stale=0 diagnostic=0' in l for l in qt_text.splitlines()):continue
+        if not any(l.startswith('Qt frame provenance: sequence='+str(report['sequence'])+' payload_sha256='+report['payload_sha256']+' rgba_sha256='+report['rgba_sha256']) for l in qt_text.splitlines()):continue
+        genuine=not source.get('fixture',False) and not host.get('fixture',False)
+        if genuine and source['image']['sha256']!=UI_IMAGES[source['label']][1]:raise ValueError('UI frame source Apple image pin differs')
+        rows.append(dict(frame=fields,source=source,host=host,qt_report=report,genuine_apple_output=genuine,scope='source-authenticated Apple frame transport and Qt paint; content/application completion not inferred' if genuine else 'authored native transport fixture; no Apple output'))
+    if len(rows)>1:raise ValueError('UI frame origin ambiguous')
+    return rows[0] if rows else None
+
 def census(image_suffix="/RuntimeRoot/"):
     rows=[]
     for p in Path('/proc').iterdir():
@@ -269,9 +424,64 @@ def authenticate_input_endpoint(expected,request,fresh):
     if not connected:raise RuntimeError('endpoint bridge has no connected Unix stream')
     if process_lifetime(expected['pid'])!=expected or process_lifetime(bridge['pid'])!=bridge:
         raise RuntimeError('endpoint birth changed during authentication')
-    return dict(original=expected,bridge=bridge,bridge_image=proof,port=port,generation=generation,
+    return dict(original=expected,bridge=bridge,bridge_image=proof,network_namespace=os.readlink(Path('/proc',str(bridge['pid']),'ns/net')),port=port,generation=generation,
                 registration=fields,input_socket=str(socket_path),connected=connected,
                 transport_scope='registered bridge send right plus current connected input stream; dispatch must be observed separately')
+
+
+def dispatch_packet(read,maps,data,endpoint,fixture=None):
+    """Join this service's actual bytes to this click's two transport receipts."""
+    import re,struct
+    transport=endpoint['input_transport'];before=transport['before'];path=Path(transport['log'])
+    with path.open('rb') as stream:
+        st=os.fstat(stream.fileno())
+        if (st.st_dev,st.st_ino)!=(before['device'],before['inode']) or st.st_size<before['offset']:raise ValueError('dispatch transport changed')
+        stream.seek(before['offset']);text=stream.read().decode(errors='replace')
+    payload=bounded_read(read,maps,data if fixture else data-8,48 if fixture else 328)
+    digest=hashlib.sha256(payload).hexdigest()
+    for line in text.splitlines(keepends=True):
+        if not line.endswith('\n'):continue
+        fields=dict(re.findall(r'(\w+)=([^ ]+)',line.strip()))
+        if fixture:
+            if not line.startswith('NATIVE_SOURCE ') or fields.get('packet_hex')!=payload.hex():continue
+            sequence=struct.unpack_from('<Q',payload,16)[0];state=struct.unpack_from('<I',payload,44)[0]
+            if struct.unpack_from('<I',payload,12)[0]!=1:continue
+        else:
+            if not line.startswith('Indigo input provenance: ') or fields.get('payload_sha256')!=digest:continue
+            required=dict(host_pid=endpoint['registration']['host_pid'],destination_port=str(endpoint['port']),registration_audit_pid=endpoint['registration']['audit_pid'],registration_audit_generation=str(endpoint['generation']),send_result='0',cleanup_release='0',type='1',payload_bytes='328',message_bytes='352')
+            if any(fields.get(k)!=v for k,v in required.items()):raise ValueError('dispatch payload endpoint mismatch')
+            if payload[:8]!=bytes.fromhex('a000000002000000') or struct.unpack_from('<I',payload,8)[0]!=11:raise ValueError('dispatch touch layout mismatch')
+            sequence=int(fields['input_sequence']);state=1 if struct.unpack_from('<I',payload,76)[0] else 2
+            if fields['state']!=str(state) or int(fields['timestamp'])!=struct.unpack_from('<Q',payload,12)[0]:raise ValueError('dispatch touch state/timestamp mismatch')
+        if (sequence,state) not in ((1,1),(2,2)):raise ValueError('dispatch click sequence/state mismatch')
+        return dict(sequence=sequence,state=state,data=data,payload_sha256=digest,payload_hex=payload.hex(),transport=fields)
+    return None
+
+
+def dispatch_entry_profile(pid,read,maps,base,regs,extra,packet,fixture=None):
+    """Only this pinned method entry and callback ABI; no frame unwinding."""
+    from observer_mapped_image import checked_image_site
+    suffix=fixture['path'] if fixture else '/SimulatorHID.framework/SimulatorHID';digest=fixture['sha256'] if fixture else HID_SHA
+    caller=int.from_bytes(bounded_read(read,maps,regs['rsp'],8),'little')
+    expected_caller=fixture['dispatch_caller'] if fixture else base+0x5c34
+    if caller!=expected_caller:raise ValueError('dispatch saved caller outside selected callback')
+    proof=checked_image_site(pid,maps,suffix,caller,digest,read)
+    if fixture:
+        call=bounded_read(read,maps,caller-5,5)
+        if call[0]!=0xe8 or caller+int.from_bytes(call[1:],'little',signed=True)!=fixture['consumer_sites']['dispatch']:raise ValueError('dispatch fixture call relation changed')
+        if regs['rsp']!=regs['rbp']-24 or extra['r13']!=regs['rdx'] or extra['r14']!=regs['rdi'] or packet['data']!=regs['rdx']:raise ValueError('dispatch fixture event/caller mismatch')
+    else:
+        for address,size,sha in ((base+0x814d,68,'56f8592218ab876f9633455ec15ffb1a4fdbf611f82bea130e08db228b269b83'),(base+0x5883,20,'5f9fdf9f9ce7610ff7063079d6ef3a574357a512e4d3bcec313ab477bbb823e3'),(base+0x5bf6,96,'c2731d0a99ab97fe2b98842912e570d64092bb147d8d35d1eb46f502f4c9f76d')):
+            checked_image_site(pid,maps,suffix,address,digest,read)
+            if hashlib.sha256(bounded_read(read,maps,address,size)).hexdigest()!=sha:raise ValueError('dispatch method/callback layout changed')
+        for address,expected_bytes in ((base+0xe84c,bytes.fromhex('dc6300002c300000f998ffff')),(base+0x1187c,b'v24@0:8^{__IOHIDEvent=}16\0')):
+            checked_image_site(pid,maps,suffix,address,digest,read)
+            if bounded_read(read,maps,address,len(expected_bytes))!=expected_bytes:raise ValueError('dispatch void method metadata changed')
+        if regs['rsp']!=regs['rbp']-0x1878 or extra['r13']!=regs['rdx'] or extra['r14']!=regs['rdi']:raise ValueError('dispatch selected receiver/event/frame mismatch')
+        if int.from_bytes(bounded_read(read,maps,regs['rbp']-0x1850,8),'little')!=packet['data']:raise ValueError('dispatch callback packet changed')
+        selector=b'dispatchEvent:\0'
+        if bounded_read(read,maps,regs['rsi'],len(selector))!=selector:raise ValueError('dispatch selector mismatch')
+    return dict(caller=caller,caller_proof=proof,entry_sp=regs['rsp'],receiver=regs['rdi'],event=regs['rdx'],event_bytes=bounded_read(read,maps,regs['rdx'],48 if fixture else 128).hex(),callee_saved={k:(regs if k=='rbp' else extra)[k] for k in ('rbx','rbp','r12','r13','r14','r15')},packet=packet,return_abi='void',result_status=None)
 
 
 def consumer_watch(deadline,expected,endpoint,fixture=None):
@@ -293,13 +503,14 @@ def consumer_watch(deadline,expected,endpoint,fixture=None):
     if set(sites)!=set(SITES) or len(set(sites.values()))!=3:raise ValueError('consumer sites invalid')
     def proof(pc):return checked_image_site(pid,maps(),suffix,pc,digest,read)
     proofs={k:proof(v) for k,v in sites.items()};hits=[];hooks=[];counts={k:0 for k in sites}
+    completion=endpoint.get('dispatch_completion',False);selected={};active=None;return_hook=None;completed=[]
     class Site(gdb.Breakpoint):
         def __init__(self,label,address):
             self.label=label;super().__init__('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
         def stop(self):hits.append(self.label);return True
     try:
         for label,address in sites.items():hooks.append(Site(label,address))
-        emit('SELECTED_ARMED',dict(consumer=True,lifetime=expected,endpoint=endpoint,proofs=proofs,sites=sites,monotonic=time.monotonic(),maximum=4,active=3))
+        emit('SELECTED_ARMED',dict(consumer=True,lifetime=expected,endpoint=endpoint,proofs=proofs,sites=sites,monotonic=time.monotonic(),maximum=4,active=3,dispatch_completion=completion))
         action='continue'
         while time.monotonic()<deadline:
             gdb.execute(action);action='continue'
@@ -308,12 +519,35 @@ def consumer_watch(deadline,expected,endpoint,fixture=None):
             if hits:
                 label=hits.pop(0)
                 if errors or regs['rip']!=sites[label] or proof(regs['rip'])!=proofs[label]:raise ValueError('consumer site proof changed')
+                thread=list(gdb.selected_thread().ptid)
+                if label=='caller':
+                    if not active or thread!=active['thread'] or regs['rsp']!=active['entry_sp']+8:raise ValueError('dispatch caller hit does not match selected invocation')
+                    extra={k:int(gdb.parse_and_eval('$'+k)) for k in ('rbx','r12','r13','r14','r15')}
+                    if any((regs if k=='rbp' else extra)[k]!=v for k,v in active['callee_saved'].items()):raise ValueError('dispatch return callee-saved registers changed')
+                    if proof(regs['rip'])!=active['caller_proof']:raise ValueError('dispatch return caller image changed')
+                    if int.from_bytes(bounded_read(read,maps(),active['entry_sp'],8),'little')!=active['caller']:raise ValueError('dispatch saved return changed')
+                    row=dict(active,lifetime=expected,monotonic=time.monotonic(),registers=regs,event_bytes_after=bounded_read(read,maps(),active['event'],48 if fixture else 128).hex(),scope='actual same-invocation caller continuation after void method and its tail call; no downstream handling inferred')
+                    emit('DISPATCH_RETURN',row);completed.append(row);selected.pop(thread[1],None);active=None;return_hook.delete();return_hook=None
+                    continue
                 counts[label]+=1
                 arguments={}
                 for name in ('rdi','rsi'):
                     try:arguments[name]=bounded_read(read,maps(),regs[name],128).hex()
                     except Exception as ex:arguments[name]=dict(unreadable=str(ex))
-                emit('HID_SITE',dict(site=label,lifetime=expected,proof=proofs[label],registers=regs,arguments=arguments,thread=list(gdb.selected_thread().ptid),monotonic=time.monotonic(),counts=counts.copy()))
+                emit('HID_SITE',dict(site=label,lifetime=expected,proof=proofs[label],registers=regs,arguments=arguments,thread=thread,monotonic=time.monotonic(),counts=counts.copy()))
+                if completion and label=='service':
+                    packet=dispatch_packet(read,maps(),regs['rdx'],endpoint,fixture)
+                    if packet:selected[thread[1]]=packet;emit('DISPATCH_PACKET',dict(packet,lifetime=expected,thread=thread,monotonic=time.monotonic()))
+                    else:selected.pop(thread[1],None);emit('DISPATCH_REJECTED',dict(edge='service bytes do not match this balanced transport',thread=thread))
+                if completion and label=='dispatch':
+                    packet=selected.get(thread[1])
+                    if packet is None:emit('DISPATCH_REJECTED',dict(edge='dispatch has no selected transport packet',thread=thread));continue
+                    if active:raise ValueError('overlapping selected dispatch exceeds one caller-site bound')
+                    if packet['state']!=len(completed)+1:raise ValueError('dispatch down/up order changed')
+                    extra={k:int(gdb.parse_and_eval('$'+k)) for k in ('rbx','r12','r13','r14','r15')}
+                    active=dispatch_entry_profile(pid,read,maps(),base,regs,extra,packet,fixture);active.update(thread=thread,lifetime=expected,monotonic=time.monotonic())
+                    sites['caller']=active['caller'];proofs['caller']=active['caller_proof'];return_hook=Site('caller',active['caller']);hooks.append(return_hook)
+                    emit('DISPATCH_CALL',active)
                 continue
             signo=int(gdb.parse_and_eval('$_siginfo.si_signo'));code=int(gdb.parse_and_eval('$_siginfo.si_code'))
             emit('SELECTED_SIGNAL',dict(signo=signo,code=code,monotonic=time.monotonic()))
@@ -339,6 +573,42 @@ def passive_input_tasks(expected):
         tasks.append(dict(tid=int(task.name),tracer=tracer))
     if not tasks or process_lifetime(expected['pid'])!=expected:raise RuntimeError('passive input census birth changed')
     return tasks
+
+
+def completed_whole_input(evidence,consumer,expected,fixture=None):
+    """Existing event, transport receipt and authenticated consumer hit, one click."""
+    import re
+    control=consumer.get('input_complete')
+    if not control or not Path(control).exists():return None
+    try:event=json.loads(Path(control).read_text())
+    except json.JSONDecodeError:return None
+    if not event.get('balanced') or any(event.get(k)!=1 for k in ('move','down','up')):return None
+    if event['geometry']['viewer']!=consumer['qt_peer']['viewer']:raise ValueError('whole input completion viewer mismatch')
+    raw=Path(evidence)/'raw.stdout'
+    hits=[json.loads(l.split(' ',1)[1]) for l in raw.read_text(errors='replace').splitlines(keepends=True) if l.endswith('\n') and l.startswith('HID_SITE ')]
+    digest=fixture['sha256'] if fixture else HID_SHA
+    dispatch=[h for h in hits if h.get('site')=='dispatch' and h.get('lifetime')==expected and h.get('proof',{}).get('sha256')==digest]
+    if not dispatch:return None
+    returns=[]
+    if consumer.get('dispatch_completion'):
+        returns=[json.loads(l.split(' ',1)[1]) for l in raw.read_text(errors='replace').splitlines(keepends=True) if l.endswith('\n') and l.startswith('DISPATCH_RETURN ')]
+        if len(returns)!=2 or [(r['packet']['sequence'],r['packet']['state']) for r in returns]!=[(1,1),(2,2)]:return None
+        if any(r['lifetime']!=expected or r['return_abi']!='void' or r['result_status'] is not None for r in returns):raise ValueError('dispatch completion lifetime/ABI mismatch')
+    transport=consumer['input_transport'];log=Path(transport['log']);before=transport['before'];st=log.stat()
+    if (st.st_dev,st.st_ino)!=(before['device'],before['inode']) or st.st_size<before['offset']:raise ValueError('whole input transport log changed')
+    with log.open('rb') as stream:stream.seek(before['offset']);text=stream.read().decode(errors='replace')
+    delivered=[]
+    for line in text.splitlines():
+        if fixture and line.startswith('NATIVE_PACKET '):
+            fields=dict(re.findall(r'(\w+)=([^ ]+)',line))
+            if fields.get('type')=='1' and fields.get('state')=='2':delivered.append(line)
+        elif not fixture and line.startswith('Indigo input provenance: '):
+            fields=dict(re.findall(r'(\w+)=([^ ]+)',line))
+            if (fields.get('host_pid')==consumer['registration']['host_pid'] and fields.get('destination_port')==str(consumer['port']) and
+                fields.get('type')=='1' and fields.get('state')=='2' and fields.get('send_result')=='0'):delivered.append(line)
+    if not delivered:return None
+    return dict(event=event,dispatch=dispatch[0],dispatch_returns=returns,up_transport=delivered[-1],monotonic=time.monotonic(),
+                scope='balanced click, real up transport and actual selected down/up caller continuations; void method has no status and downstream handling is unmeasured' if consumer.get('dispatch_completion') else 'balanced owned Qt click, real up transport receipt and authenticated dispatch hit; no dispatch return inferred')
 
 def measure_input_readiness(path,deadline):
     """Observe readiness after main, or passively without any startup intervention.
@@ -366,7 +636,16 @@ def measure_input_readiness(path,deadline):
     try:
         if not passive:signal.pidfd_send_signal(token,signal.SIGCONT)
         while time.monotonic()<deadline-request['reserve']:
-            if process_lifetime(expected['pid'])!=expected:raise RuntimeError('input original lifetime changed')
+            try:
+                if process_lifetime(expected['pid'])!=expected:raise RuntimeError('input original lifetime changed')
+            except (OSError,RuntimeError) as ex:
+                if not request.get('whole_startup'):raise
+                snapshot={}
+                for name in ('stat','status','cmdline'):
+                    try:snapshot[name]=(Path('/proc',str(expected['pid']))/name).read_bytes().hex()
+                    except OSError as err:snapshot[name]=dict(unavailable=str(err))
+                result=dict(ready=False,outcome='original process exited or identity guard refused',error=str(ex),lifetime=expected,current_proc=snapshot,finished=time.monotonic(),deadline=deadline,pointer_generated=False,consumer_hit=False)
+                (directory/'startup-terminal.json').write_text(json.dumps(result));return result
             stat=log.stat()
             if (stat.st_dev,stat.st_ino)!=(before['device'],before['inode']) or stat.st_size<before['offset']:
                 raise RuntimeError('input log rotated or truncated')
@@ -379,6 +658,9 @@ def measure_input_readiness(path,deadline):
             (directory/'input-readiness-maps.txt').write_text(maps)
             (directory/'input-readiness-log.raw').write_bytes(fresh)
             with (directory/'input-readiness-samples.jsonl').open('a') as out:out.write(json.dumps(sample)+'\n')
+            checkpoint=request.get('old_checkpoint')
+            if checkpoint is not None and time.monotonic()>=checkpoint and not (directory/'old-240-checkpoint.json').exists():
+                (directory/'old-240-checkpoint.json').write_text(json.dumps(dict(planned=checkpoint,observed=time.monotonic(),lifetime=expected,sample=sample,deadline=deadline,continued_same_original=True)))
             if request.get('current_operation'):
                 return dict(ready=False,operation_capture_requested=True,lifetime=expected,passive_selection=selection_proof,started=started,finished=time.monotonic(),final=sample,deadline=deadline)
             if not selection['missing']:
@@ -1656,6 +1938,12 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                         signal.pidfd_send_signal(token,signal.SIGSTOP)
                         receipt['bounded_entry_stop']=dict(monotonic=time.monotonic(),armed=entry_armed,scheduled=stop_at,sample_deadline=sample_deadline,reserve=reserve,lifetime=expected)
                         entry_stopped=True;persist()
+                if consumer is not None and consumer.get('input_complete') and not entry_stopped:
+                    completion=completed_whole_input(evidence,consumer,expected,selected_fixture)
+                    if completion is not None:
+                        if process_lifetime(expected['pid'])!=expected:raise RuntimeError('whole input stop birth changed')
+                        signal.pidfd_send_signal(token,signal.SIGSTOP);entry_stopped=True
+                        receipt['completed_input_stop']=completion;persist()
                 if on_stream is not None:on_stream(evidence,proc)
                 if time.monotonic()>=sample_deadline:
                     receipt['timed_out']=True;proc.kill();break
@@ -2104,7 +2392,9 @@ def execute_marker_request(path, request=None):
     except Exception as ex:
         directory=Path(request['evidence']);directory.mkdir(parents=True,exist_ok=True)
         with (directory/'request-failure.json').open('x') as out:
-            json.dump(dict(error=str(ex),monotonic=time.monotonic()),out);out.flush();os.fsync(out.fileno())
+            # Match successful capture publication: visible bytes, without a
+            # durability-only disk flush inside the unchanged live deadline.
+            json.dump(dict(error=str(ex),monotonic=time.monotonic()),out);out.flush()
         raise
     finally:
         if cursor is not None:cursor.close()
@@ -2195,7 +2485,11 @@ def supervise_marker_request(path, deadline):
 
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--absolute-deadline',type=float);a.add_argument('--synthetic-census',type=Path);a.add_argument('--post-marker-request',type=Path);a.add_argument('--selected-header',action='store_true');a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument('--ui-probe',type=Path);a.add_argument('--ui-retire',type=Path);a.add_argument('--absolute-deadline',type=float);a.add_argument('--synthetic-census',type=Path);a.add_argument('--post-marker-request',type=Path);a.add_argument('--selected-header',action='store_true');a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    if args.ui_probe:
+        print(json.dumps(ui_probe(json.loads(args.ui_probe.read_text()))));raise SystemExit(0)
+    if args.ui_retire:
+        r=json.loads(args.ui_retire.read_text());print(json.dumps(ui_retire_parent(r['parent'],r['baseline'],r.get('fixture_image'),r.get('terminate',False))));raise SystemExit(0)
     if args.synthetic_census:
         suffix,_=validate_synthetic_image(json.loads(args.synthetic_census.read_text()))
         print(json.dumps(census(suffix)));raise SystemExit(0)
