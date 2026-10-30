@@ -8,7 +8,19 @@ from tools.observe_bootstrap_container_result import controlled_debugger
 from xsim.macho import MachO
 
 def render(config,source_root=None):
-    if config.get('preboot_contract'):
+    if config.get('directory_contract'):
+        script=base_render(config,source_root)
+        script=script.replace('def memory(a, n):','from tools.observe_filesystem_enumeration import directory_fd\ndef memory(a, n):')
+        script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bounded_buffer=bounded_buffer, pid=pid, directory_fd=directory_fd,')
+        needle="            if spec.get('remember'): saved[self.role]=dict(values,registers=r,thread=tid)"
+        script=script.replace(needle,"            if self.role in ('directory_call_path','directory_call_url'):\n                saved['directory_request']=dict(values,registers=r,thread=tid)\n            if self.role in ('public_bulk','public_dirents'):\n                saved['enumeration_request']=dict(values,registers=r,thread=tid)\n"+needle)
+        patch="""            if self.role=='directory_return' and r['rax']:
+                spec=dict(spec,finish=False,static_add=['directory_call_path','directory_call_url'])
+            if self.role=='enumeration_return' and not (r['rax'] & 0x80000000):
+                spec=dict(spec,static_add=['public_bulk','public_dirents','directory_open'])
+"""
+        script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
+    elif config.get('preboot_contract'):
         from tools.observe_bootstrap_volume_attributes import render as property_render
         script=property_render(config,source_root)
         script=script.replace('def memory(a, n):','from tools.observe_filesystem_enumeration import preboot_diagnosis\ndef memory(a, n):')
@@ -251,6 +263,85 @@ def preboot_stages(candidate):
     s['resource_return']['remove']+=lower
     return s
 
+def directory_fd(pid,fd):
+    """Read only the selected enumeration argument's actual Linux descriptor."""
+    import os
+    result=dict(fd=fd)
+    try:
+        result['path']=os.readlink('/proc/%d/fd/%d'%(pid,fd))
+        result['fdinfo']=Path('/proc/%d/fdinfo/%d'%(pid,fd)).read_text()
+    except OSError as error:result['unavailable']=str(error)
+    return result
+
+
+def directory_stages(addresses):
+    """System result -> one directory caller -> executed public/producer result."""
+    signed='(rax & 0xffffffffffffffff)-0x10000000000000000 if rax & 0x8000000000000000 else rax'
+    signed32='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+    lows=['public_bulk','public_dirents','directory_open','directory_open_return','enumeration_dispatch','enumeration_producer_bulk','enumeration_producer_dirents','enumeration_producer_return','enumeration_raw','enumeration_errno','enumeration_errno_written','enumeration_return']
+    s=dict(system_result=dict(vm=addresses['system'],image='mcm',remember=True,capture=dict(identifier='string(r12)',path='string(r15)',error_cell='opaque(rbp-0x30,8)'),remove=['exception','personality'],static_add=['directory_call_path','directory_call_url']))
+    for kind in ['path','url']:
+        s['directory_call_'+kind]=dict(vm=addresses['call_'+kind],image='foundation',select_thread=True,scope=True,remember=True,capture=dict(receiver='rdi',selector='string(rsi)',path_object='opaque(rdx,128)',args='[rdi,rsi,rdx,rcx,r8,r9]',error_out='rcx' if kind=='path' else 'r9',caller='word(rsp)'),remove=['directory_call_path','directory_call_url'],next_address='word(rsp)',add=['directory_return'],static_add=['public_bulk','public_dirents','directory_open'])
+    s['directory_return']=dict(vm=0,selected_only=True,capture=dict(result='rax & 0xffffffffffffffff',error_slot="opaque(saved['directory_request']['error_out'],8)",request="saved['directory_request']",instructions='opaque(rip,32)'),remove=lows,finish=True)
+    s['directory_open']=dict(vm=addresses['open'],image='libc',selected_only=True,remember=True,capture=dict(path='string(rdi)',args='[rdi,rsi,rdx,rcx,r8,r9]',caller='word(rsp)'),next_address='word(rsp)',add=['directory_open_return'])
+    s['directory_open_return']=dict(vm=0,selected_only=True,capture=dict(result='rax & 0xffffffffffffffff'))
+    for kind in ['bulk','dirents']:
+        capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',fd='rdi & 0xffffffff',descriptor='directory_fd(pid,rdi & 0xffffffff)',caller='word(rsp)',buffer='rdx' if kind=='bulk' else 'rsi',capacity='rcx' if kind=='bulk' else 'rdx',buffer_before='bounded_buffer(rdx,rcx)' if kind=='bulk' else 'bounded_buffer(rsi,rdx)')
+        if kind=='bulk':capture.update(attributes='attrlist(rsi)',options='r8')
+        s['public_'+kind]=dict(vm=addresses['public_'+kind],image='provider',selected_only=True,remember=True,capture=capture,remove=['public_bulk','public_dirents','directory_open','directory_open_return'],next_address='word(rsp)',add=['enumeration_return'],static_add=['enumeration_dispatch','enumeration_producer_'+kind])
+        s['enumeration_producer_'+kind]=dict(vm=addresses['producer_'+kind],image='provider',selected_only=True,remember=True,capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',caller='word(rsp)'),next_address='word(rsp)',add=['enumeration_producer_return'])
+    s['enumeration_dispatch']=dict(vm=addresses['dispatch'],image='provider',selected_only=True,capture=dict(number='rax',args='[rdi,rsi,rdx,rcx,r8,r9]',caller='word(rsp)'))
+    s['enumeration_producer_return']=dict(vm=0,selected_only=True,remember=True,capture=dict(result=signed,instructions='opaque(rip,24)'),next_stage="'enumeration_errno' if rax & 0x8000000000000000 else None",next_address="saved['enumeration_request']['registers']['rip']+10",add=['enumeration_raw'])
+    s['enumeration_raw']=dict(vm=0,selected_only=True,capture=dict(result=signed,instructions='opaque(rip,24)'))
+    s['enumeration_errno']=dict(vm=addresses['errno'],image='provider',selected_only=True,remember=True,capture=dict(pointer='rax',value='rcx & 0xffffffff',before='opaque(rax,4)'),next_address='rip+2',add=['enumeration_errno_written'])
+    s['enumeration_errno_written']=dict(vm=0,selected_only=True,capture=dict(after="opaque(saved['enumeration_errno']['pointer'],4)"))
+    s['enumeration_return']=dict(vm=0,selected_only=True,capture=dict(result=signed32,buffer_after="bounded_buffer(saved['enumeration_request']['buffer'],saved['enumeration_request']['capacity'])"),remove=['enumeration_errno','enumeration_errno_written','enumeration_raw'])
+    return s
+
+
+def pinned_directory_stages(candidate):
+    provider=candidate/'libsystem_kernel.dylib';m=MachO.open(provider)
+    if sha(provider)!='c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61':raise ValueError('directory provider changed')
+    a=dict(system=0x23a2c,call_path=0x9aadbc,call_url=0x9a8190,open=0x28b47,public_bulk=m.symbols['_getattrlistbulk'],public_dirents=m.symbols['___getdirentries64'],producer_bulk=m.symbols['_sys_getattrlistbulk'],producer_dirents=m.symbols['_sys_getdirentries64'],dispatch=0x5002c,errno=0x3d49f)
+    for vm,code in [(a['producer_bulk'],'554889e548c7c0d3ffffff5dc3'),(a['public_bulk'],'b8cd010000'),(a['public_dirents'],'b858010000'),(a['errno'],'8908')]:
+        o=m.file_offset(vm)
+        if m.data[o:o+len(code)//2]!=bytes.fromhex(code):raise ValueError('directory opcode changed')
+    return directory_stages(a)
+
+
+def directory_initialization_stages(s,lower,addresses):
+    """Observe the enumerator's own preparation, before entry enumeration."""
+    from copy import deepcopy
+    s=deepcopy(s)
+    for kind in ['path','url']:s['directory_call_'+kind]['static_add']=['directory_initialize']
+    s['directory_initialize']=dict(vm=addresses['initialize'],image='csi',selected_only=True,remember=True,capture=dict(enumerator='rdi',state='opaque(rdi,128)',caller='word(rsp)'),next_address='word(rsp)',add=['directory_initialize_return'],static_add=['preparation_attributes'])
+    s['directory_initialize_return']=dict(vm=0,selected_only=True,capture=dict(state="opaque(saved['directory_initialize']['enumerator'],128)"))
+    names=['file_adapter','file_adapter_return','file_errno','file_errno_written','preparation_attributes_return']
+    for name in names:s[name]=deepcopy(lower[name])
+    s['preparation_attributes']=dict(vm=addresses['request'],image='csi',selected_only=True,remember=True,capture=dict(request="attr_request('getattrlist',r)"),remove=['directory_initialize_return'],static_add=['preparation_attributes_return','file_adapter'])
+    s['preparation_attributes_return'].update(vm=addresses['public_return'],remove=['file_adapter','file_adapter_return','file_errno','file_errno_written','directory_options_guard','directory_options_rejected','directory_options_allowed'],static_add=['directory_init_failed','directory_init_succeeded'])
+    s['file_adapter']['static_add']=['directory_options_guard']
+    s['directory_options_guard']=dict(vm=addresses['guard'],image='adapter',selected_only=True,capture=dict(options='rbx',pending_result='r14',instructions='opaque(rip,16)'),static_add=['directory_options_rejected','directory_options_allowed'])
+    for name in ['rejected','allowed']:
+        s['directory_options_'+name]=dict(vm=addresses[name],image='adapter',selected_only=True,capture=dict(options='rbx',pending_result='r14',instructions='opaque(rip,24)'),remove=['directory_options_allowed' if name=='rejected' else 'directory_options_rejected'])
+    s['directory_init_failed']=dict(vm=addresses['failed'],image='csi',selected_only=True,capture=dict(public_result='rax & 0xffffffff'),remove=['directory_init_succeeded'],static_add=['directory_init_errno_read'])
+    s['directory_init_errno_read']=dict(vm=addresses['errno_read'],image='csi',selected_only=True,remember=True,capture=dict(pointer='rax',bytes='opaque(rax,4)'),static_add=['directory_init_errno_used'])
+    s['directory_init_errno_used']=dict(vm=addresses['errno_used'],image='csi',selected_only=True,capture=dict(value='rax & 0xffffffff'),next_address="saved['directory_initialize']['caller']",add=['directory_initialize_return'])
+    s['directory_init_succeeded']=dict(vm=addresses['succeeded'],image='csi',selected_only=True,remove=['directory_init_failed'],capture=dict(public_result='rax & 0xffffffff'),next_address="saved['directory_initialize']['caller']",add=['directory_initialize_return'],static_add=['public_bulk','public_dirents'])
+    extra=['directory_initialize','directory_initialize_return','preparation_attributes',*names,'directory_options_guard','directory_options_rejected','directory_options_allowed','directory_init_failed','directory_init_succeeded','directory_init_errno_read','directory_init_errno_used']
+    s['directory_return']['remove']+=extra
+    return s
+
+
+def pinned_directory_initialization(candidate):
+    a=dict(initialize=0x20f90,request=0x2105f,public_return=0x21064,failed=0x21068,errno_read=0x21074,errno_used=0x21076,succeeded=0x210c5,guard=0x39d6,rejected=0x3d7e,allowed=0x39e3)
+    adapter=MachO.open(candidate/'libxsim_kernel_sim.dylib')
+    for vm,code in [(a['guard'],'48f7c3daffffff'),(a['allowed'],'83e301')]:
+        o=adapter.file_offset(vm)
+        if adapter.data[o:o+len(code)//2]!=bytes.fromhex(code):raise ValueError('directory preparation guard changed')
+    return directory_initialization_stages(pinned_directory_stages(candidate),preboot_stages(candidate),a)
+
+
 def capture(directory,candidate,qualification):
     from tools import run_filesystem_identity_kernel as r
     receipt=json.loads(Path(qualification).read_text())
@@ -293,10 +384,17 @@ def capture(directory,candidate,qualification):
                 if path:property_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=16384)
             if len(property_images)!=2:continue
             images.update(property_images)
-            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=preboot_stages(candidate))
+            directory_images={}
+            for role,relative,digest in [('foundation','System/Library/Frameworks/Foundation.framework/Foundation',None),('mcm','usr/lib/system/libsystem_containermanager.dylib','2167eab207b1773a78f81a46b8ae9eb960eb3767a502f3dae216505eb7967260'),('libc','usr/lib/system/libsystem_c.dylib',None),('provider','usr/lib/system/libsystem_kernel.dylib',sha(candidate/'libsystem_kernel.dylib'))]:
+                if digest is None:digest=sha(directory/'runtime/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'/relative)
+                path=mapped('/'+relative,digest)
+                if path:directory_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=0 if role=='provider' else 16384)
+            if len(directory_images)!=4:continue
+            images.update(directory_images)
+            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=pinned_directory_initialization(candidate))
             objc=proc/'root'/images['objc']['image'].lstrip('/')
             config['stages'].update(fault_stages(MachO.open(objc).symbols['_objc_exception_throw'],0x6c8f))
-            config.update(preboot_contract=True,preboot_caller=0xe686,initial=['resource_entry','exception','personality'],owned_prefix=str(r.RUN_PREFIX or directory/'prefix'),owned_runtime_root=str(directory/'runtime/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'),preboot_server=json.loads((directory/'server-identity.json').read_text())['process'])
+            config.update(directory_contract=True,initial=['system_result','exception','personality'])
             config['main_image']=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=pins['lsd'])
             config.update(images['cs'])
             # Return sites belong to original libc or the original shim.

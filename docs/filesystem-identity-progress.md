@@ -1,7 +1,56 @@
 ## Status
-Blocker: Original native lsd's /private/preboot attribute open returns ENOENT because the preboot leaf is absent from its owned prefix; its registration cause remains unmeasured.
-Evidence: .cache/evidence/kernel-preboot-path-contract-20261030-r47/report.md
-Next: Retain the truthful missing-path result and require a concrete registration producer join before assigning a repair or registration cause.
+Blocker: Original native lsd's directory-contents call returns null because its initializer's FULLPATH attribute request reaches an adapter options guard that returns unsupported error45.
+Evidence: .cache/evidence/kernel-directory-enumeration-producer-20261030-r48/report.md
+Next: Qualify truthful PACK_INVAL_ATTRS packing for this measured FULLPATH request before any provider repair; registration causality remains separate.
+
+## R48 native directory initializer and actual options rejection, 2026-10-30
+
+Evidence: .cache/evidence/kernel-directory-enumeration-producer-20261030-r48/report.md.
+Original native lsd133/birth10675808 returns a concrete System-container path
+for com.apple.lsd, then on that same thread calls Foundation's
+contentsOfDirectoryAtURL:includingPropertiesForKeys:options:error:. Its actual
+URL pointer matches the directory initializer's URL slot. The selected
+initializer getattrlist path is this lifetime's
+/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/den48b/device/data/var/db/lsd,
+not the returned System-container UUID path or Preboot.
+
+Actual request count5/common0x8800000a, all other masks0, capacity1084/options0x29
+reaches Simulator adapter02c00d0c's _xsim_sys_getattrlistat with directory-2.
+At VM0x39d6, actual options41 fail the FULLPATH branch's allowed mask0x25;
+the executed rejection successor0x3d7e retains raw-45. The allowed successor
+does not execute. This proves the option8 rejection on this exact native tuple,
+independently of auxiliary/display compositions. Path expansion/open/statx and
+entry enumeration are not reached on that taken preparation-failure branch.
+
+Adapter-45 -> executed errno2 overwritten with45 -> public-1 -> the initializer's
+failed branch and actual read of that same errno slot are joined. Its error
+pointer at enumerator+0x70 is exactly the pointer stored in the original
+directory caller's error output; the directory result is null. The1084-byte
+buffer is unchanged. No missing descriptor, failed Linux metadata call, packing
+success, or registration cause is inferred. A future producer must implement
+PACK_INVAL_ATTRS semantics for the measured FULLPATH/RETURNED_ATTRS/DEVID/OBJTYPE
+request, rather than merely accept its option bit. No provider repair is made.
+
+First original lsd141/birth10581276 captures System success and the directory
+null return, but the watched bulk/directory-entry shims are unhit; it supplies
+no lower-failure claim. The qualified revision follows the original initializer
+and records the complete16-event join on the second original. One prelaunch
+invocation fails before starting the container because its output directory was
+not created; this is retained separately. No third original or blind replay.
+Both actual observers exit0/errornull/detach and preserve immediate same-birth
+TracerPid0. Exact final qualification passes12 focused tests, including real
+RT/trap/fault/refusal/detach, unrelated property traffic, positive getdents64,
+both preparation-guard branches, errno propagation and <=4-site transitions.
+
+Both actual windows retain unchanged373d7d57, reused fvm44b/prefix, initial private
+cache projection, real validator settings, explicit DPREFIX and disk-floor>=50GiB.
+Only the native observer/test and this note change. Controller/provider/Apple,
+unsafe R40/auxiliary, signing, other-owner, Git/index, PORTING/metrics and Claude
+work are untouched. Restoration and independent stopped provider/account,
+namespace and protected-host checks are retained in the report; historical
+timestamp, later ENOENT and host-zombie/reaping limits remain distinct.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R47 native preboot translation and absent leaf, 2026-10-30
 
