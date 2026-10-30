@@ -305,7 +305,7 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
        ((a.common&~0x8800000aU) || a.volume || a.directory || a.file || a.fork))
         {result=-45;goto out;}
     if(a.volume){result=attr_volume(fd,a,buffer,capacity,options);goto out;}
-    if((!(a.common&0x08000000U) && (a.common&2)) || (a.common&~0xde1f9e0fU) || (a.directory&~5U) ||
+    if((a.common&~0xde1f9e0fU) || (a.directory&~5U) ||
        (a.file&~1U) || (a.fork&~0x350U)) {result=-45;goto out;}
     if(!(st.mask&1)){result=-45;goto out;}
     unsigned type=(st.mode&0170000)==0100000?1:(st.mode&0170000)==0040000?2:
@@ -343,10 +343,25 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     if((a.common&4) || (a.fork&0x40)) {
         error=__linux_syscall(138,fd,(long)fs,0,0,0,0);
         if(error<0){result=translate(error);goto out;}
+    }
+    uint32_t identity[2]={0};
 #ifdef XSIM_FILESYSTEM_IDENTITY
-        uint32_t identity[2];
+    /* XNU kpi_vfs.c:2992-2994 defaults va_fsid to the mount FSID low word;
+     * vfs_attrlist.c:1734-1748 and vfs_vnops.c:1568-1573 use it for DEVID
+     * and st_dev. Use the same checked guest identity as our stat producers,
+     * on this held descriptor, never a Linux device or mount-ID truncation. */
+    if((a.common&6) || (a.fork&0x40)) {
         error=xsim_filesystem_identity(fd,identity);
         if(error){result=error;goto out;}
+    }
+    if(a.common&2) {
+        /* dev_t is a 32-bit bit pattern; NODEV (-1) is reserved. */
+        if(!identity[0] || identity[0]==UINT32_MAX){result=-84;goto out;}
+        common|=2;
+    }
+#endif
+    if((a.common&4) || (a.fork&0x40)) {
+#ifdef XSIM_FILESYSTEM_IDENTITY
         for(size_t i=0;i<8;i++)((unsigned char *)&fs[7])[i]=((unsigned char *)identity)[i];
 #endif
         common|=4;extended|=0x40;
@@ -386,9 +401,8 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     uint32_t pack=(options&8)?a.common:common;
     size_t name_reference=0;
     if(pack&1){name_reference=r.cursor;attr_u32(&r,0);attr_u32(&r,(uint32_t)namelen);}
-    /* No guest DEVID backend: XNU vfs_attrlist.c:2872-2906,3096-3105
-     * retains the invalid four-byte slot with a clear validity bit. */
-    if(pack&2)attr_u32(&r,0);
+    /* Builds without the guest identity backend retain XNU's invalid slot. */
+    if(pack&2)attr_u32(&r,identity[0]);
     if(pack&4)attr_bytes(&r,&fs[7],8);
     if(pack&8)attr_u32(&r,type);
     struct attr_linux_time zero={0};

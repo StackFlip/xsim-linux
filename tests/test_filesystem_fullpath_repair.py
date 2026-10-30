@@ -7,7 +7,7 @@ from tools import build_filesystem_fullpath_repair as b
 
 class FullpathRepairBuildTests(unittest.TestCase):
     def test_source_is_exact_proven_reference_and_rejects_substitution(self):
-        b.source_contract(b.ROOT/'native/filesystem.c')
+        b.source_contract(b.OUT/'snapshot/fullpath-repair-build/source/filesystem.c')
         b.source_contract(b.REFERENCE/'received-handoff/provider/source/native/filesystem.c')
         with tempfile.TemporaryDirectory(dir=b.OUT.parent) as work:
             p=Path(work)/'filesystem.c';shutil.copyfile(b.ROOT/'native/filesystem.c',p)
@@ -25,3 +25,15 @@ class FullpathRepairBuildTests(unittest.TestCase):
             shutil.copyfile(original,p/original.name)
             shutil.copyfile(original,p/'unexpected.o')
             with self.assertRaisesRegex(ValueError,'object changed'):b.unchanged_objects(p,expected)
+
+class DeviceRepairBuildTests(unittest.TestCase):
+    def test_current_source_and_reused_receipt(self):
+        from tools import build_device_identity_repair as d
+        import json
+        d.source_contract(d.ROOT/'native/filesystem.c')
+        record=json.loads((d.OUT/'snapshot/device-identity-build/device-build.json').read_text())
+        self.assertTrue(record['baseline_receipt_verified'])
+        self.assertEqual(len(record['commands']),3)
+        self.assertEqual(set(record['provider_changes']),{'libxsim_kernel.dylib','libxsim_kernel_sim.dylib'})
+        prior=json.loads((d.INPUT/'fullpath-repair-build/fullpath-build.json').read_text())
+        self.assertEqual(record['unchanged_objects'],prior['unchanged_objects'])

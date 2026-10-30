@@ -1,7 +1,53 @@
 ## Status
-Blocker: Original native lsd consumes the repaired directory attributes, then its zero-device-ID check constructs a POSIX error2 and returns null before entry enumeration.
-Evidence: .cache/evidence/kernel-fullpath-packed-invalid-repair-20261030-r49/report.md
-Next: Establish a truthful guest device-ID backend for the measured directory requirement without fabricating identity; registration causality remains separate.
+Blocker: Original native lsd passes its directory device-ID check, then DirEnumOpen's root-attribute request returns producer-45/public-1 and errno45, leaving directory contents null before entry enumeration.
+Evidence: .cache/evidence/kernel-truthful-device-identity-20261030-r50/report.md
+Next: Resolve the measured root request common0xa004000d/directory4/capacity822/options0x25 under XNU semantics; registration causality remains separate.
+
+## R50 descriptor-backed guest DEVID consumed by original native lsd, 2026-10-30
+
+Evidence: .cache/evidence/kernel-truthful-device-identity-20261030-r50/report.md
+and native-device-consumer-join.json. XNU's default va_fsid is the mount FSID
+low word (bsd/vfs/kpi_vfs.c:2989-2994); DEVID and stat.st_dev use that value
+(bsd/vfs/vfs_attrlist.c:1734-1748; bsd/vfs/vfs_vnops.c:1568-1573). The adapter
+now uses the existing checked same-descriptor guest identity already used by
+guest stat and FSID, without a Linux device/mount-ID truncation. Zero, NODEV,
+backend errors and changed epochs remain refusals. The registry, private stat,
+getfsstat, RPC, interpose, server, validator and namespace guards are unchanged.
+
+The complete1077-payload readonly candidate is frozen at
+/mnt/DATA/xsim-linux-cache/kernel-truthful-device-identity-20261030-r50/snapshot,
+manifest SHAb35ad03b595e83ecfcaa029716b32141f319338690e25edbb9e3109ed8dad28b.
+Only the host/Simulator adapter pair changes among provider roles. Immediate
+rollback is R49's sealed1ea05f8813e2711dd8c58a7d934afe4359fd1b6425f8fb3385c626c0dcc1f7e3;
+373d7d57 remains historical and unchanged. The new owned prefix is
+/mnt/DATA/xsim-linux-cache/dvi50/prefix, reused on the focused continuation.
+
+Original lsd131/birth11021487 and continuation lsd138/birth11090310 both execute
+the actual common0x8800000a/capacity1084/options0x29 initializer. In the adequate
+continuation, held fd17 reaches the existing registry RPC, which returns0,
+epoch1863200569492418573 and pair[1,433810187]. The checked client returns0;
+the116-byte packet advertises common0x8800000a with DEVID1/type2 and the checked
+FULLPATH. Producer, public and original consumer bytes agree exactly. CSI reads
+device1 and executes the nonzero successor0x21522 of its zero test0x21519.
+These are this process lifetime's identities, not values borrowed from R49.
+
+The next actual operation is DirEnumOpen's GetattrlistRetry on the same directory
+/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/dvi50b/device/data/var/db/lsd:
+common0xa004000d, volume0, directory4, file/fork0, capacity822, options0x25,
+adapter dirfd-2. Simulator69847f26 returns-45 with the output unchanged. The
+executed errno store changes2 to45; public returns-1; DirEnumOpen returns null;
+original code reads the same errno45 and passes45 plus the same path to its
+error helper before the Foundation directory call returns null. Entry enumeration
+and registration causality remain unmeasured. No further provider repair is made.
+
+Targeted coherence/refusal regressions pass65 tests, build controls pass3, and
+both fresh observer qualifications pass12 with ordinary RT/trap/fault/detach
+and composed stages within four hardware sites. Both originals preserve the
+initial private cache projection and real validator settings. Accepted10 providers,
+3 accounts, namespaces, protected host mount rows and Docker configuration are
+restored; xsim-native is stopped, with independent stopped readbacks. Both selected
+originals are live, same-birth and TracerPid0 immediately after detach. Historical
+timestamp, later ENOENT, candidate zombie and global reaping limits remain distinct.
 
 ## R49 truthful FULLPATH packing received by original native lsd, 2026-10-30
 
