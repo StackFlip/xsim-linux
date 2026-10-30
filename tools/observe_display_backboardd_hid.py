@@ -149,6 +149,52 @@ def marker_gate(cursor,attempt,expected,suffix,digest):
     present_image(expected,suffix,digest)
     return receipt
 
+def observe_service_startup(cursor, expected, deadline, reserve=1.0):
+    """Continue one detached birth; observe the existing diagnostic, no attach."""
+    import re
+    pid=expected['pid'];started=time.monotonic()
+    if process_lifetime(pid)!=expected:raise RuntimeError('startup birth changed')
+    tasks=[(t/'status').read_text() for t in Path('/proc',str(pid),'task').iterdir()]
+    if not tasks or any(next(l.split()[1] for l in s.splitlines() if l.startswith('TracerPid:'))!='0' for s in tasks):
+        raise RuntimeError('startup target still traced')
+    routes=descriptor_routes(pid,cursor)
+    token=os.pidfd_open(pid)
+    try:
+        if process_lifetime(pid)!=expected:raise RuntimeError('startup birth changed before resume')
+        signal.pidfd_send_signal(token,signal.SIGCONT)
+    finally:os.close(token)
+    resumed=time.monotonic();polls=0
+    pattern=rb'backboardd\['+expected['nspid'][-1].encode()+rb'(?::|\])[^\n]*startup complete'
+    while True:
+        if process_lifetime(pid)!=expected:raise RuntimeError('startup birth changed while observing')
+        receipt=cursor.suffix(cursor.attempt);polls+=1
+        matched=bool(re.search(pattern,bytes.fromhex(receipt['raw_hex'])))
+        if matched or time.monotonic()>=deadline-reserve:break
+        time.sleep(min(.1,max(0,deadline-reserve-time.monotonic())))
+    proof=None
+    if matched:
+        row=identity(pid,expected['birth'])
+        proof=startup_suffix(cursor.path,(cursor.stat.st_ino,cursor.offset),[row],strict=True)
+        if proof['matched']!=[pid]:raise RuntimeError('startup diagnostic authentication changed')
+    final_routes=descriptor_routes(pid,cursor)
+    if process_lifetime(pid)!=expected:raise RuntimeError('startup birth changed at completion')
+    return dict(started=started,resumed=resumed,finished=time.monotonic(),deadline=deadline,reserve=reserve,
+                lifetime=expected,polls=polls,matched=matched,raw=receipt,proof=proof,
+                descriptors_before=routes,descriptors_after=final_routes,
+                marker='backboardd[current NSpid] line containing startup complete',
+                attribution_limit='Fresh diagnostic on configured log; descriptor routing does not prove historical writer or logging-frame execution.')
+
+def service_startup_request(path, deadline):
+    request=json.loads(Path(path).read_text())
+    cursor=MarkerCursor(request['log'],request['attempt'])
+    try:
+        cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
+        if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):
+            raise RuntimeError('startup log replaced')
+        return observe_service_startup(cursor,request['lifetime'],deadline,request['reserve'])
+    finally:cursor.close()
+
+
 def startup_census_gate(context,attempt,expected,suffix,digest):
     """Distinct registered current-attempt census authority, never a marker waiver."""
     from observe_display_hid_parent import registration_guard

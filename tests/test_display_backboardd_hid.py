@@ -1282,3 +1282,66 @@ class OpenatCoverage(unittest.TestCase):
                 if os.environ.get('HID_QUALIFICATION_EVIDENCE'):
                     import shutil
                     shutil.copytree(p,Path(os.environ['HID_QUALIFICATION_EVIDENCE'])/p.name)
+
+class ContinuedServiceStartup(unittest.TestCase):
+    def test_resume_then_fresh_marker_or_existing_bound(self):
+        import tempfile,json
+        from unittest.mock import patch
+        import observe_display_backboardd_hid as h
+        expected=dict(pid=12,birth='34',nspid=['12','7'])
+        for fresh in (True,False):
+            with self.subTest(fresh=fresh),tempfile.TemporaryDirectory() as d:
+                log=Path(d)/'log';log.write_text('backboardd[7] startup complete old\n')
+                cursor=h.MarkerCursor(log,'attempt1');clock=[0.];actions=[]
+                def sleep(t):
+                    self.assertEqual(actions,['resume'])
+                    clock[0]+=t
+                    if fresh:
+                        with log.open('a') as out:out.write('backboardd[7:1] startup complete fresh\n')
+                task=__import__('unittest.mock',fromlist=['Mock']).Mock()
+                task.__truediv__=lambda _,name:task
+                task.read_text.return_value='TracerPid: 0\n'
+                with patch.object(h,'process_lifetime',return_value=expected),patch.object(h,'descriptor_routes',return_value=[dict(fd=2,matches_log=True)]),patch.object(h.Path,'iterdir',return_value=iter([task])),patch.object(h.os,'pidfd_open',return_value=99),patch.object(h.os,'close'),patch.object(h.signal,'pidfd_send_signal',side_effect=lambda *a:actions.append('resume')),patch.object(h.time,'monotonic',side_effect=lambda:clock[0]),patch.object(h.time,'sleep',side_effect=sleep),patch.object(h,'identity',return_value={}),patch.object(h,'startup_suffix',return_value=dict(matched=[12])):
+                    result=h.observe_service_startup(cursor,expected,2.,1.)
+                self.assertEqual(result['matched'],fresh)
+                self.assertNotIn('old',bytes.fromhex(result['raw']['raw_hex']).decode())
+                self.assertEqual(result['resumed'],0.)
+                if not fresh:self.assertEqual(result['finished'],1.)
+                cursor.close()
+
+    def test_changed_birth_refused_before_resume(self):
+        from unittest.mock import patch
+        import observe_display_backboardd_hid as h
+        with patch.object(h,'process_lifetime',return_value={}),patch.object(h.signal,'pidfd_send_signal') as resume:
+            with self.assertRaisesRegex(RuntimeError,'birth changed'):h.observe_service_startup(None,dict(pid=12),2.)
+            resume.assert_not_called()
+
+    def test_real_stopped_child_resumes_and_survives_absence_bound(self):
+        import tempfile,subprocess,time,os,signal
+        import observe_display_backboardd_hid as h
+        with tempfile.TemporaryDirectory() as d:
+            log=Path(d)/'stderr';log.touch();cursor=h.MarkerCursor(log,'host')
+            with log.open('a') as output:
+                child=subprocess.Popen([sys.executable,'-c',"import os,signal,time,sys;os.kill(os.getpid(),signal.SIGSTOP);print('fresh resumed child',file=sys.stderr,flush=True);time.sleep(10)"],stderr=output)
+                try:
+                    until=time.monotonic()+2
+                    while 'State:\tT' not in Path('/proc',str(child.pid),'status').read_text():
+                        self.assertLess(time.monotonic(),until);time.sleep(.005)
+                    expected=h.process_lifetime(child.pid)
+                    result=h.observe_service_startup(cursor,expected,time.monotonic()+.5,.1)
+                    self.assertFalse(result['matched']);self.assertIsNone(child.poll())
+                    self.assertIn(b'fresh resumed child',bytes.fromhex(result['raw']['raw_hex']))
+                    self.assertTrue(any(r['fd']==2 and r.get('matches_log') for r in result['descriptors_after']))
+                    self.assertEqual(h.process_lifetime(child.pid),expected)
+                finally:child.kill();child.wait();cursor.close()
+
+
+class ContinuedController(unittest.TestCase):
+    def test_absolute_keyword_deadline_reaches_remote_observation(self):
+        import time,json
+        from unittest.mock import patch
+        with patch.object(m,'E',m.ROOT/'.cache/evidence/host-fixture'),patch.object(m,'deadline_record',return_value=json.dumps(dict(matched=False))) as record,patch.object(m,'save'):
+            deadline=time.monotonic()+1
+            self.assertEqual(m.continue_service_startup(deadline=deadline),dict(matched=False))
+            self.assertEqual(record.call_args.args[2],deadline)
+            self.assertIn('h.service_startup_request',record.call_args.args[1][-3])

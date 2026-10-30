@@ -70,7 +70,7 @@ def current_lifetimes(baseline):
     return json.loads(subprocess.check_output(D+['python3','/workspace/tools/run_display_hid_aux.py','identity','--baseline',path],text=True))
 
 def topic_paths(post_read, parent_operation=False, registration_first=False, selected_header=False, startup_first=False, parent_withheld=False, post_marker=False,startup_census=False,selected_hardware=False):
-    if selected_hardware:return ('display-backboardd-hid-original-entry-20261030-r37','original-entry-r37-attempt')
+    if selected_hardware:return ('coordinator-hid-service-startup-20261030-r38','service-startup-r38-attempt')
     if startup_census:return ('display-backboardd-hid-syscall-state-20261030-r27','syscall-state-r27-attempt')
     if post_marker:return ('display-backboardd-hid-material-controls-20261030-r25','material-controls-r25-attempt')
     if parent_withheld:return ('display-backboardd-hid-parent-withheld-20261029-r20','parent-withheld-r20-attempt')
@@ -201,6 +201,16 @@ def read_marker(cursor,attempt,deadline):
     suffix=cursor.suffix(attempt)
     save('marker-suffix-'+str(time.monotonic_ns()),suffix)
     return suffix
+
+
+@absolute_bound
+def continue_service_startup(deadline):
+    request='/workspace/'+str((E/'post-marker-request.json').relative_to(ROOT))
+    result=json.loads(deadline_record('service-startup',D+['python3','-c',
+        "import sys,json;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;print(json.dumps(h.service_startup_request(sys.argv[1],float(sys.argv[2]))))",
+        request,str(deadline)],deadline))
+    save('service-startup-result',result)
+    return result
 
 
 def main():
@@ -368,7 +378,8 @@ def main():
             if (options.post_marker or options.startup_census) and not (E/'registration-gate.json').exists():raise RuntimeError('post-marker registration refused')
             if options.parent_withheld:phase_marker('parent-observer-withheld')
             if options.selected_hardware and early_selected is not None:
-                save('measurement',dict(early_selected=True,acceptance=[False]*4));return
+                startup=continue_service_startup(deadline=end)
+                save('measurement',dict(early_selected=True,startup=startup,acceptance=[False]*4));return
         startup_log=A/'oslog/com.apple.backboardd.stderr.log'
         while bb is None and time.monotonic()<end:
             rows=(json.loads(deadline_record('census-'+str(time.monotonic_ns()),D+['python3','/workspace/tools/observe_display_backboardd_hid.py'],end)) if (options.post_marker or options.startup_census) else census('census-'+str(time.monotonic_ns())))
@@ -383,7 +394,8 @@ def main():
                     context=dict(baseline=baseline,prefix=str(P),census_monotonic=time.monotonic(),
                                  registration_gate='/workspace/'+str((E/'registration-gate.json').relative_to(ROOT)))
                     dispatch_fresh_marker(marker_cursor,candidates[0],end,startup_context=context,selected_hardware=options.selected_hardware)
-                    save('measurement',dict(startup_census=True,acceptance=[False]*4));return
+                    startup=continue_service_startup(deadline=end) if options.selected_hardware else None
+                    save('measurement',dict(startup_census=True,startup=startup,acceptance=[False]*4));return
             if options.post_marker:
                 import re
                 suffix=read_marker(marker_cursor,E.name,end)

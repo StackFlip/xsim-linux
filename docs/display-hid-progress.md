@@ -1,8 +1,53 @@
 ## Status
-Blocker: Original backboardd reaches its authenticated executable entry; later HID startup and callback delivery remain unmeasured.
-Evidence: .cache/evidence/coordinator-hid-original-entry-20261030-r37/report.md
-Next: Measure original backboardd startup after the authenticated executable entry.
+Blocker: Original backboardd reaches Apple main and logs main display information, but its startup-complete diagnostic remains absent at the existing startup bound.
+Evidence: .cache/evidence/coordinator-hid-service-startup-20261030-r38/report.md
+Next: Measure the original backboardd continuation after its fresh main-display-information diagnostic.
 
+
+
+
+## Continued original service startup, R38
+
+Evidence: `.cache/evidence/coordinator-hid-service-startup-20261030-r38/report.md`.
+Two recorded original attempts. Attempt1 reaches entry and detaches but the new
+controller continuation fails on a positional deadline; cleanup follows, so it
+answers no startup question. The corrected keyword call and controller coverage
+pass final strict85/all18 (zero failures/errors/skips) and five production controls.
+Attempt2 controller0/297.524364s reaches genuine LC_MAIN
+at90395.103116, after46.611312s armed.
+Original90301/birth9030495/NSpid8174 has the pinned Apple image and actual entry
+bytes. Watch retirement, debugger detach and independently supervised group reap
+finish at90395.499126; explicit SIGCONT resumes that same birth at
+90395.588091. Passive lifetime/log observation continues for
+149.149063s, until90544.737154, leaving
+0.991730s of the existing240 window. No added timeout,
+receive/task-self stepping, repeated full snapshot, input or extra attachment.
+
+The fresh8857-byte configured stderr suffix reaches `StartWindowServer: main
+display info:` for8174; it contains no current `startup complete` diagnostic.
+Actual fd2 matches log device58/inode168040485; cursor offset29964 excludes all
+old bytes and prefix/device/inode checks remain. Raw bytes, exact marker semantics
+and descriptor limits are retained; this is bounded absence, not proof that later
+startup is impossible or that any particular call failed. No optional PC sample.
+
+Independent settled verification passes provider10/snapshot6477baad, config17
+unchanged without rewrite, retained6816/6831, power3357922, readonly runtime mounts,
+relative alias and sockets. An earlier idle check during cleanup fails on sockets
+and remains preserved. Unregister0/unload0 precede seven forced lifetime-checked
+original cleanups. Original births87347/9002574 and90301/9030495 persist as zombies
+under retained6831, excluded by the bounded census; this is not natural shutdown
+or complete namespace reaping. Separate host/container queries prove552 saved
+observer births absent; unsaved births and prior namespace limits remain.
+
+The supplemental whole-repository unittest run emits failure indicators and is
+interrupted withSIGINT/exit130; no whole-suite green result is claimed. Strict85
+on final frozen HID sources is green. The earlier qualification1 source-drift
+refusal and every failed/intermediate generation are retained. Only these four
+owned paths change; no staging/commit/push, delegation, Apple/provider/server/
+prefix/other-owner/shared PORTING/metrics changes. All four GUI acceptance checks
+remain false; service startup, callbacks, input and GUI remain unproved.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Original executable entry reached, R37 attempt 3 continuation
