@@ -3,6 +3,62 @@ Blocker: Original lsd's directory enumeration returns null after its installed a
 Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json
 Next: Supply authenticated SubmitJob batch-item acceptance through the host daemon's job object and fork PID before binding the production pre-open child.
 
+
+## Root R36 static producer checkpoint and exclusive refusal receipts, 2026-10-30
+
+The [review](../.cache/evidence/native-semantic-producer-20261030-r36/coordinator-review.json) accepts exact installed static candidates and an owned refusal, separately from dynamic execution:165/all29 and owned12 methods/fifteen child trace controls pass, but executed send/import association, job lifetime and fork witness remain absent. Original loads/acks stay0 and the original guard remains unconditional. Full hashes/symbol/site bytes do not prove mapped slide, executed ABI or semantic material; independent scoped restoration passes with forced137 and historical gaps preserved.
+
+Root preserves all seven reviewed sources and fixes receipt overwrite: semantic-preflight now exclusively creates its output before static lookup, failing on an existing receipt. An actual CLI collision test fails before because host lookup occurs instead of collision refusal, and passes after with original bytes unchanged; no destructive overwrite was executed in that regression. This prospective change needs fresh final-source/owner qualification. Earlier165/all29 and owner12/15 remain historical, not root-byte readiness. Next measures only the actual controlled authored client connection/message -> daemon import item edge; original release/job-fork work remain held and only one tracer owns each target.
+
+## R36 installed request image/site preflight and bounded refusal, 2026-10-30
+
+Evidence: `.cache/evidence/native-semantic-producer-20261030-r36/report.json`.
+The semantic producer and production consumer integration remain incomplete.
+This round adds a static exact-image/site preflight, not an executed request
+observer. The original guard remains unconditional; controlled original loads0.
+No production witness, release or acknowledgement was produced.
+
+The owned installed x86_64 host launchctl hashes to0cda7e7b, host launchd to
+cedfb834 and liblaunch.dylib to b5cc4b46 (complete hashes, architecture/slice,
+metadata and exact bytes in semantic-refusal.json). Installed disassembly
+identifies job_import_bulk's jobmgr_import2 call0x100004ba9, return/store at
+0x100004bae with index[RBP-0x20], job_start's runtime_fork call0x100005e69
+and job+0x1a8 PID store0x100006452. Liblaunch packs at0x3e79 and calls
+sendmsg at0x4055. These are unslid backing addresses and static ABI candidates;
+there is no measured mapped slide, executed entry/return or dynamic ABI proof.
+Reference source names alone were not adopted as installed-site authentication.
+
+The measured owner preflight returns2 after authenticating all three backings.
+Its exact unsupported field is client.send.connection_message_sequence ->
+daemon.import.batch_item at liblaunch sendmsg0x4055 -> host launchd
+job_import_bulk0x100004b30. The smallest implementation dependency remains an
+executed-site producer and bounded launch_data/msghdr decoder that associates
+the actual socket/message with ipc_callback's selected batch item, followed
+by allocation/retirement and same-job Darwin-fork-to-Linux-birth tracking.
+Those mechanisms are not implemented here; absence of a historical join is
+not treated as an approval prerequisite. No new approval or scope is requested.
+
+Strict final-source qualification passes165 tests, zero skips, all29 inputs
+used, in77.104998s. This qualifies existing authored controls and static
+refusal checks only, not real semantic material. Two earlier launcher failures
+occur before tests: output already exists, then missing PYTHONPATH; both are
+retained. Owner runs12 methods (existing7 plus5 static checks) and retains15
+child-only variants with independent consumer refusal/progress/detach/reap
+receipts. Final restoration comparisons and stopped readback are in report.json.
+
+Historical R35 failed146/two errors and unchanged146/all28, owner7/15,
+13 directly unreadable embedded consumer receipts, R34 device75->77,
+raw/strict-semantic restart mount inequality and forced-stop limits remain
+explicit. New static checks do not qualify request mismatch/ambiguity, object
+reuse, connection confusion, dynamic site/ABI, changed-inode or missing/ambiguous
+mount translation controls. R31 original openat ENOENT remains farther; the
+Status Blocker and every receiving/backend/count/display/GUI hold stay unchanged.
+No provider/helper/Apple/new-prefix edits, input, delegation, discovery or Git
+stage/commit/push occurred. Only the two observer/test paths and this note change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## R35 request producer boundary and fresh material qualification, 2026-10-30
 
 Evidence: `.cache/evidence/native-production-request-seam-20261030-r35/report.json`.

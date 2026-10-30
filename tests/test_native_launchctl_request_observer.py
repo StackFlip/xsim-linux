@@ -156,3 +156,73 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");int fd=open("/dev/zero",O_RDONLY);cha
         carry,found=r.attachment_marker(42,carry,b'ached\n')
         self.assertTrue(found)
         self.assertFalse(r.attachment_marker(43,b'',b'strace: Process 42 attached\n')[1])
+
+class StaticRequestPreflightTests(unittest.TestCase):
+    """These qualify static refusals only; no semantic producer is claimed."""
+    def test_cli_preserves_existing_refusal_receipt(self):
+        import subprocess,sys,tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            output=Path(directory)/'receipt.json'
+            prior=b'{"production_ready":false,"generation":"retained"}\n';output.write_bytes(prior)
+            result=subprocess.run([sys.executable,str(Path(r.__file__).resolve()),
+                '--semantic-preflight','--output',str(output)],capture_output=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertEqual(output.read_bytes(),prior)
+            self.assertIn(b'FileExistsError',result.stderr)
+
+    def fixture(self):
+        header=struct.pack('<8I',0xfeedfacf,0x1000007,3,2,1,72,0,0)
+        segment=struct.pack('<II16s4Q4I',0x19,72,b'__TEXT',0x100000000,4096,0,112,7,5,0,0)
+        return header+segment+bytes.fromhex('e800000000c39090')
+
+    def check(self, raw=None, digest=None, symbols=None, sites=None):
+        import hashlib
+        original=self.fixture()
+        return r.authenticate_static_request_image(
+            original if raw is None else raw,
+            hashlib.sha256(original).hexdigest() if digest is None else digest,
+            {} if symbols is None else symbols,
+            [(0x100000068,'e800000000','synthetic call')] if sites is None else sites)
+
+    def test_exact_backing_never_claims_execution(self):
+        row=self.check()
+        self.assertFalse(row['executed'])
+        self.assertFalse(row['dynamic_abi_authenticated'])
+        self.assertIsNone(row['mapped_slide'])
+        self.assertEqual(row['sites'][0]['slice_file_offset'],104)
+
+    def test_changed_image_and_instruction_refuse_separately(self):
+        import hashlib
+        altered=self.fixture()[:-8]+b'\xcc'+self.fixture()[-7:]
+        with self.assertRaisesRegex(ValueError,'image hash mismatch'):self.check(raw=altered)
+        with self.assertRaisesRegex(ValueError,'instruction site mismatch'):
+            self.check(raw=altered,digest=hashlib.sha256(altered).hexdigest())
+
+    def test_wrong_symbol_address_and_unbacked_site_refuse(self):
+        with self.assertRaisesRegex(ValueError,'symbol site mismatch'):
+            self.check(symbols={'_job_start':0x100000068})
+        with self.assertRaisesRegex(ValueError,'not backed'):
+            self.check(sites=[(0x200000000,'90','wrong image location')])
+        with self.assertRaisesRegex(ValueError,'site extent'):
+            self.check(sites=[(0x100000068,'','absent bytes')])
+
+    def test_wrong_architecture_refuses_even_with_matching_digest(self):
+        import hashlib
+        raw=bytearray(self.fixture());struct.pack_into('<I',raw,4,0x100000c)
+        with self.assertRaisesRegex(ValueError,'architecture'):
+            self.check(raw=raw,digest=hashlib.sha256(raw).hexdigest())
+
+    def test_preflight_keeps_material_guard_closed(self):
+        import tempfile,hashlib
+        from unittest.mock import patch
+        raw=self.fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'client').write_bytes(raw)
+            profile={'client':(hashlib.sha256(raw).hexdigest(),{},[(0x100000068,'e800000000','synthetic')])}
+            with patch.object(r,'INSTALLED_REQUEST_IMAGES',profile):
+                row=r.semantic_request_preflight(root)
+            self.assertTrue(row['static_authenticated'])
+            for field in ('production_ready','armed','acknowledged','ptrace_attached'):
+                self.assertFalse(row[field])
+            self.assertEqual(row['original_loads'],0)
+            self.assertIn('connection_message_sequence',row['unsupported_field'])

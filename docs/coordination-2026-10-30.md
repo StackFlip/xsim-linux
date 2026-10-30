@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Auxiliary static producer pins preserved; executed client-to-import edge next
+
+On2026-10-30 after HID2b6e4e0, root accepts [R36 review/addendum](../.cache/evidence/native-semantic-producer-20261030-r36/coordinator-review.json): installed static image/site candidates and bounded owner refusal,165/all29 and12 owner methods/fifteen child traces with scoped restoration. No executed client send/daemon import, dynamic ABI/slide, job/fork association or original load is measured. All prior launcher failures,13 directly unreadable embedded consumers, restart inequalities/provider device changes and forced137 limits remain; source matches at static sites do not imply production readiness.
+
+Root fixes the small CLI overwrite finding with exclusive receipt creation before lookup, preserving seven preimages and an actual collision regression before-fail/after-pass; no actual overwrite was run. [R37 narrow grant](../.cache/evidence/coordinator-aux-executed-request-import-20261030-r37/brief.md) permits one qualified controlled authored load only to join actual client connection/message order to decoded import item, with original-release/job-fork guard held and one tracer per target. No broader server work, timer increase or guessed association. Kernel R39 and HID R33 pursue exact rejection-publication and attach-coverage questions under separate grants; metrics592393b still end atca2c61f and exclude later checkpoints.
+
+
 ## HID qualified successor observer timeout; attach continuation coverage next
 
 On2026-10-30 after kernel86e5837, root accepts [R32 checkpoint review](../.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/coordinator-review.json): corrected wrapper runs strict77/all18 and production5 before one fresh original, with unchanged code from044f56c. The observer times out without a selected CALL; mapped attach PC is host0xea74b with orig_rax257/RAX4, but ptid/raw stack/caller cells were not retained, so neither current caller nor pre-arming invocation coverage or latency is known. R32 closes1/3 incomplete under the old R31 attempt path; R30 actual first comparison remains farther. Independent same-birth30-task live detach/group reap and retained provider/configuration/power/mount/alias checks pass with narrow margin, seven forced kills, census/namespace/zombie limits; no startup/count/GUI clear.

@@ -288,7 +288,92 @@ def sample_current(pid, out, count=40):
         time.sleep(.1)
 
 
+
+# Static pins are deliberately separate from executed-site authentication.  None
+# of these records authorizes ptrace, a load, selection, release or acknowledgement.
+INSTALLED_REQUEST_IMAGES = {
+    'bin/launchctl': ('0cda7e7be703893aa550e17dfab0f783c637ca3484f95f452bbb7213de98b425',
+                     {'_load_and_unload_cmd': 0x1000023d0}, []),
+    'sbin/launchd': ('cedfb834296afea8cc194933f8bfc8f3c530be97463e8266f6fcc990f676b0e9',
+        {'_job_import_bulk': 0x100004b30, '_runtime_fork': 0x100026bb0,
+         '_job_start': 0x100005ad0, '_job_remove': 0x100001be0}, [
+        (0x100004ba9, 'e8a2f9ffff', 'call jobmgr_import2: RDI manager, RSI item; return RAX job candidate'),
+        (0x100004bae, '488b4de8488b55e0488904d1', 'store returned job at batch index: [RBP-0x20], array [RBP-0x18]'),
+        (0x100005e69, 'e8420d0200', 'call runtime_fork; job pointer [RBP-8], return EAX Darwin PID'),
+        (0x10000644b, '8b4d9c488b45f88988a8010000', 'store Darwin PID [RBP-0x64] at job+0x1a8'),
+        (0x100026ccd, 'e84a690000', 'call fork stub; return EAX is not an authenticated Linux PID')]),
+    'usr/lib/system/liblaunch.dylib': ('b5cc4b46156d4c6c3f46658f828f81b3149d54ab3099c7c7a8053107d929917e',
+        {'_launch_msg': 0x45a0, '_launch_msg_internal': 0x4690}, [
+        (0x4835, 'e886dfffff', 'SubmitJob lookup return RAX; key RSI'),
+        (0x3e79, 'e8c2f2ffff', 'launch_data_pack call'),
+        (0x4055, 'e8e0a80000', 'sendmsg stub call: EDI fd, RSI Darwin msghdr, EDX flags')])
+}
+
+
+def authenticate_static_request_image(raw, digest, symbols, sites):
+    """Check a full backing and exact unslid bytes; never infer execution/slide."""
+    from xsim.macho import MachO
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError('request image hash mismatch')
+    image = MachO(raw)
+    for name, address in symbols.items():
+        if image.symbols.get(name) != address:
+            raise ValueError('request symbol site mismatch: '+name)
+    checked = []
+    for address, encoded, abi in sites:
+        expected = bytes.fromhex(encoded)
+        if not 0 < len(expected) <= 64:
+            raise ValueError('request site extent')
+        offset = image.file_offset(address)
+        if image.data[offset:offset+len(expected)] != expected:
+            raise ValueError('request instruction site mismatch: '+hex(address))
+        checked.append(dict(unslid_address=hex(address), slice_file_offset=offset,
+                            bytes=encoded, static_abi_candidate=abi))
+    return dict(sha256=digest, architecture='x86_64', slice_sha256=hashlib.sha256(image.data).hexdigest(),
+                symbols={n:hex(a) for n,a in symbols.items()}, sites=checked,
+                executed=False, mapped_slide=None, dynamic_abi_authenticated=False)
+
+
+def semantic_request_preflight(root=Path('/usr/libexec/darling')):
+    """Read-only installed-image refusal, with the first unsupported edge named.
+
+    This does not attach and cannot manufacture a material production witness.
+    A later producer must independently prove execution, connection association,
+    item acceptance, allocation/retirement and Darwin/Linux lifetime joins.
+    """
+    import stat
+    images = {}
+    for relative, (digest, symbols, sites) in INSTALLED_REQUEST_IMAGES.items():
+        path = Path(root)/relative
+        with path.open('rb') as stream:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_size > 16*1024*1024:
+                raise ValueError('request backing extent/type')
+            raw = stream.read(16*1024*1024+1)
+            checked = authenticate_static_request_image(raw, digest, symbols, sites)
+            after = os.fstat(stream.fileno())
+        fields = ('st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns')
+        if any(getattr(before,n) != getattr(after,n) for n in fields):
+            raise ValueError('request backing changed during authentication')
+        checked.update(path=str(path), metadata={n:getattr(after,n) for n in fields})
+        images[relative] = checked
+    return dict(schema='native-request-static-preflight-v1', images=images,
+        static_authenticated=True, production_ready=False, armed=False,
+        acknowledged=False, ptrace_attached=False, original_loads=0,
+        unsupported_field='client.send.connection_message_sequence -> daemon.import.batch_item',
+        interface='liblaunch _launchd_msg_send sendmsg@0x4055 -> host launchd _job_import_bulk@0x100004b30',
+        minimal_dependency='Executed-site observer and bounded launch_data/msghdr decoder associating the actual client socket/message with daemon ipc_callback and the selected import item; then allocation/retirement and fork-to-Linux lifetime tracking. Static bytes alone cannot provide this edge.')
+
+
 if __name__=='__main__':
     import argparse
-    parser=argparse.ArgumentParser();parser.add_argument('--sample-pid',type=int,required=True);parser.add_argument('--output',required=True)
-    args=parser.parse_args();sample_current(args.sample_pid,args.output)
+    parser=argparse.ArgumentParser();parser.add_argument('--sample-pid',type=int);parser.add_argument('--output',required=True)
+    parser.add_argument('--semantic-preflight',action='store_true')
+    args=parser.parse_args()
+    if args.semantic_preflight:
+        if args.sample_pid is not None:parser.error('choose sample or static semantic preflight')
+        with Path(args.output).open('x') as output:
+            output.write(json.dumps(semantic_request_preflight(),indent=2)+'\n')
+        raise SystemExit(2) # Measured refusal, never a production qualification.
+    if args.sample_pid is None:parser.error('--sample-pid required for passive samples')
+    sample_current(args.sample_pid,args.output)
