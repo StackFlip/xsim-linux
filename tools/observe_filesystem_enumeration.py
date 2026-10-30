@@ -19,6 +19,10 @@ def render(config,source_root=None):
             if self.role=='enumeration_return' and not (r['rax'] & 0x80000000):
                 spec=dict(spec,static_add=['public_bulk','public_dirents','directory_open'])
 """
+        if config.get('fullpath_repair'):
+            patch=patch.replace("if self.role=='directory_return' and r['rax']:","if self.role=='directory_return' and r['rax'] and not CONFIG.get('fullpath_repair'):")
+            needle="            if len(state['events'])>=CONFIG.get('max_events',128):"
+            script=script.replace(needle,"            if self.role=='packed_linux' and int(gdb.parse_and_eval('$rdi')) not in (257,332): return False\n"+needle)
         script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
     elif config.get('preboot_contract'):
         from tools.observe_bootstrap_volume_attributes import render as property_render
@@ -342,12 +346,56 @@ def pinned_directory_initialization(candidate):
     return directory_initialization_stages(pinned_directory_stages(candidate),preboot_stages(candidate),a)
 
 
+def packed_directory_stages(s,producer,errno_site,linux_site):
+    """Same native initializer, actual packed reply and its executed consumers."""
+    signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+    lower=dict(file_adapter=dict(vm=producer,image='adapter',selected_only=True,remember=True,remove=['preparation_attributes_return'],capture=dict(request="attr_request('getattrlistat',r)",args='[rdi,rsi,rdx,rcx,r8,r9]',caller='word(rsp)'),next_address='word(rsp)',add=['file_adapter_return'],static_add=['packed_linux']),
+        file_adapter_return=dict(vm=0,selected_only=True,remove=['packed_linux','packed_linux_return'],capture=dict(result=signed,response="attr_result(saved['file_adapter']['request'],rax)"),static_add=['preparation_attributes_return'],next_stage="'file_errno' if rax & 0x80000000 else None"),
+        file_errno=dict(vm=errno_site,image='adapter',selected_only=True,remember=True,capture=dict(pointer='rax',value='rbx & 0xffffffff',before='opaque(rax,4)'),next_address='rip+2',add=['file_errno_written']),
+        file_errno_written=dict(vm=0,selected_only=True,capture=dict(after="opaque(saved['file_errno']['pointer'],4)")),
+        preparation_attributes_return=dict(vm=0x21064,image='csi',selected_only=True,capture=dict(public_result=signed,response="attr_result(saved['preparation_attributes']['request'],rax)")))
+    a=dict(initialize=0x20f90,request=0x2105f,public_return=0x21064,failed=0x21068,errno_read=0x21074,errno_used=0x21076,succeeded=0x210c5,guard=0,rejected=0,allowed=0)
+    s=directory_initialization_stages(s,lower,a)
+    s['file_adapter']['static_add']=['packed_linux']
+    for n in ['directory_options_guard','directory_options_rejected','directory_options_allowed']:del s[n]
+    s['packed_linux']=dict(vm=linux_site,image='adapter',selected_only=True,remember=True,capture=dict(number='rdi',args='[rsi,rdx,rcx,r8,r9,word(rsp+8)]',path='string(rdx)',descriptor='directory_fd(pid,rsi) if rdi==332 else None'),next_address='word(rsp)',add=['packed_linux_return'])
+    s['packed_linux_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,entry="saved['packed_linux']",statx="opaque(saved['packed_linux']['args'][4],256) if saved['packed_linux']['number']==332 else None"),static_add=['packed_linux'])
+    s['directory_init_succeeded'].update(add=[],static_add=['directory_packet_consumer'])
+    s['directory_packet_consumer']=dict(vm=0x210ee,image='csi',selected_only=True,capture=dict(device_read='r15 & 0xffffffff',type_read='rax & 0xffffffff',buffer='opaque(rbp-0x470,1084)'),static_add=['directory_path_consumer'])
+    s['directory_path_consumer']=dict(vm=0x21113,image='csi',selected_only=True,capture=dict(path='string(rsi)',destination='rdi',capacity='rdx'),next_address="saved['directory_initialize']['caller']",add=['directory_initialize_return'],static_add=['public_bulk','public_dirents'])
+    s['directory_return']['remove']+=['packed_linux','packed_linux_return','directory_packet_consumer','directory_path_consumer']
+    for kind in ['bulk','dirents']:s['public_'+kind]['remove']+=['directory_initialize_return']
+    return s
+
+
+def pinned_packed_directory(candidate):
+    adapter=candidate/'libxsim_kernel_sim.dylib';m=MachO.open(adapter)
+    if sha(adapter)!='c224633627de3a889772de37389103b496ed00ed1dd47a5e3435e88e8d263213':raise ValueError('unqualified FULLPATH adapter')
+    errno_site=m.symbols['_xsim_identity_public_getattrlist']+0x1a
+    if m.data[m.file_offset(errno_site):m.file_offset(errno_site)+2]!=bytes.fromhex('8918'):raise ValueError('new errno store changed')
+    # The exact import thunk is a jump through the second lazy pointer.
+    if m.data[0x7f6e:0x7f70]!=bytes.fromhex('ff25'):raise ValueError('new Linux thunk changed')
+    return directory_device_gate(packed_directory_stages(pinned_directory_stages(candidate),m.symbols['_xsim_sys_getattrlistat'],errno_site,0x7f6e))
+
+
+def directory_device_gate(s):
+    """The actual post-packet original decision, with both successors."""
+    s['directory_path_consumer']['static_add']=['directory_device_decision']
+    s['directory_device_decision']=dict(vm=0x21519,image='csi',selected_only=True,capture=dict(device='r14 & 0xffffffff',directory_flag='r13 & 0xff',instructions='opaque(rip,16)'),static_add=['directory_device_zero','directory_device_nonzero'])
+    s['directory_device_zero']=dict(vm=0x215fe,image='csi',selected_only=True,capture=dict(device='r14 & 0xffffffff'),remove=['directory_device_nonzero'],static_add=['directory_error_call'])
+    s['directory_device_nonzero']=dict(vm=0x21522,image='csi',selected_only=True,capture=dict(device='r14 & 0xffffffff'),remove=['directory_device_zero'],static_add=['public_bulk','public_dirents'])
+    s['directory_error_call']=dict(vm=0x211ac,image='csi',selected_only=True,capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',code='rdx',domain='opaque(rsi,32)',domain_text='opaque(word(rsi+16),64)'),static_add=['directory_error_stored'])
+    s['directory_error_stored']=dict(vm=0x211b5,image='csi',selected_only=True,capture=dict(error='rax & 0xffffffffffffffff',slot='word(rbx+0x70)'))
+    s['directory_return']['remove']+=['directory_device_decision','directory_device_zero','directory_device_nonzero','directory_error_call','directory_error_stored']
+    return s
+
 def capture(directory,candidate,qualification):
     from tools import run_filesystem_identity_kernel as r
     receipt=json.loads(Path(qualification).read_text())
     if not receipt['successful'] or sha(Path(__file__)) not in receipt['inputs']['observers'].values():raise ValueError('unqualified enumeration observer')
     for name,digest in receipt['inputs'].get('dependencies',{}).items():
-        if sha(Path(__file__).with_name(Path(name).name))!=digest:raise ValueError('qualified property dependency changed')
+        relative=Path(name).relative_to('/home/sal/dev/xsim-linux')
+        if sha(Path(__file__).resolve().parents[1]/relative)!=digest:raise ValueError('qualified capture dependency changed')
     deadline=time.monotonic()+420
     from tools.run_bootstrap_lsd_user_container import census
     while time.monotonic()<deadline:
@@ -391,10 +439,11 @@ def capture(directory,candidate,qualification):
                 if path:directory_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=0 if role=='provider' else 16384)
             if len(directory_images)!=4:continue
             images.update(directory_images)
-            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=pinned_directory_initialization(candidate))
+            repaired=sha(candidate/'libxsim_kernel_sim.dylib')=='c224633627de3a889772de37389103b496ed00ed1dd47a5e3435e88e8d263213'
+            config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=pinned_packed_directory(candidate) if repaired else pinned_directory_initialization(candidate))
             objc=proc/'root'/images['objc']['image'].lstrip('/')
             config['stages'].update(fault_stages(MachO.open(objc).symbols['_objc_exception_throw'],0x6c8f))
-            config.update(directory_contract=True,initial=['system_result','exception','personality'])
+            config.update(directory_contract=True,fullpath_repair=repaired,initial=['system_result','exception','personality'])
             config['main_image']=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=pins['lsd'])
             config.update(images['cs'])
             # Return sites belong to original libc or the original shim.

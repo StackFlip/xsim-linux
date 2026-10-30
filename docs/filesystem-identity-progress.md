@@ -1,7 +1,62 @@
 ## Status
-Blocker: Original native lsd's directory-contents call returns null because its initializer's FULLPATH attribute request reaches an adapter options guard that returns unsupported error45.
-Evidence: .cache/evidence/kernel-directory-enumeration-producer-20261030-r48/report.md
-Next: Qualify truthful PACK_INVAL_ATTRS packing for this measured FULLPATH request before any provider repair; registration causality remains separate.
+Blocker: Original native lsd consumes the repaired directory attributes, then its zero-device-ID check constructs a POSIX error2 and returns null before entry enumeration.
+Evidence: .cache/evidence/kernel-fullpath-packed-invalid-repair-20261030-r49/report.md
+Next: Establish a truthful guest device-ID backend for the measured directory requirement without fabricating identity; registration causality remains separate.
+
+## R49 truthful FULLPATH packing received by original native lsd, 2026-10-30
+
+Evidence: .cache/evidence/kernel-fullpath-packed-invalid-repair-20261030-r49/report.md.
+The existing8dde88bb FULLPATH implementation is byte-identical to frozen AUX48's
+source and is reused without changing auxiliary/native source work. R49 rebuilds
+only filesystem.o over373d7d57's latest visible-mount inputs. It first reproduces
+both real baseline adapters byte for byte, then retains every descriptor,
+identity, enumeration, RPC, helper and interpose object unchanged. The complete
+1032-payload candidate is frozen at
+/mnt/DATA/xsim-linux-cache/kernel-fullpath-packed-invalid-repair-20261030-r49/snapshot,
+manifest SHA1ea05f8813e2711dd8c58a7d934afe4359fd1b6425f8fb3385c626c0dcc1f7e3.
+Only the adapter pair changes among provider roles; rollback373d7d57 stays sealed.
+
+Original lsd135/birth10871697 requests the same directory tuple as R48:
+common0x8800000a/remaining masks0/capacity1084/options0x29, on this run's
+/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/fpi49b/device/data/var/db/lsd.
+Actual Linux open returns fd17 and descriptor statx returns0. New Simulator
+adapterc2246336 returns0, public getattrlist returns0, and the same116 meaningful
+bytes reach the original consumer. Returned common0x88000008 advertises valid
+FULLPATH/OBJTYPE/RETURNED_ATTRS and keeps DEVID invalid. The DEVID slot is zero,
+type2 is descriptor-backed, the reference offset is8, path length76 includes
+NUL, and padding is zero. Original code reads device0/type2 and copies that
+exact checked canonical path. No guest DEVID is fabricated from another identity.
+
+The original initializer then tests device0 at CSI0x21519 and executes its
+zero successor0x215fe. Its actual error-helper call supplies
+NSPOSIXErrorDomain/code2; the returned error pointer is identical in the stored
+enumerator error and the null directory caller's error output. This is an
+original caller decision after a successful existing-directory open, not a
+Linux pathname-open ENOENT or another attribute failure. Entry enumeration is
+not reached on this branch. No directory, metadata, registration or GUI success
+is inferred from the repaired packet.
+
+First original lsd137/birth10817550 already proves producer/public0 and exact
+packet consumption, but ends with the later initializer error unjoined. Fresh
+qualification adds the actual deciding branch and constructor for the second
+original; provider/prefix are unchanged between those runs. No third original.
+Both actual observers exit0/errornull/detach, with immediate same-birth TracerPid0.
+Final qualification passes12 focused signal/trap/fault/refusal/detach and composed
+packet/consumer/continuation tests. Packing/build controls44 and identity/interpose
+regressions15 pass; no full-suite discovery. Initial fixture/import/assertion
+preparations are retained and no failed qualification attaches.
+
+One changed-provider prefix fpi49/prefix is created and then reused, with explicit
+DPREFIX, initial private cache projection, real validator settings and disk floors
+above50GiB. Both controllers and independent stopped readbacks restore accepted
+providers/accounts, prefix marker and dependency absence, reverse private aliases,
+preserve protected host rows and stop xsim-native. Timestamp, ordinary candidate
+prefix state, live detach, later ENOENT and host zombie/reaping limits remain.
+Only the repair builder/test, native observer/test and this note change. No
+provider-wide/other-owner qualification, other-owner install, unsafe R40/auxiliary
+edit, Apple edit, Git/index, PORTING/metrics, review/delegation or Claude action.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R48 native directory initializer and actual options rejection, 2026-10-30
 

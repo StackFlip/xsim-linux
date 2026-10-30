@@ -460,9 +460,17 @@ class DirectoryTests(unittest.TestCase):
   path=prefix+['directory_options_rejected','file_adapter_return','file_errno','file_errno_written','preparation_attributes_return','directory_init_failed','directory_init_errno_read','directory_init_errno_used','directory_initialize_return','directory_return']
   peak,_=GetterStageTests().simulate(s,[(n,'file_errno' if n=='file_adapter_return' else None) for n in path],['system_result','exception','personality'])
   self.assertEqual(peak,4)
+  from tools.observe_filesystem_enumeration import pinned_packed_directory
+  s=pinned_packed_directory(Path('/mnt/DATA/xsim-linux-cache/kernel-fullpath-packed-invalid-repair-20261030-r49/snapshot'))
+  path=['system_result','directory_call_url','directory_initialize','preparation_attributes','file_adapter','packed_linux','packed_linux_return','packed_linux','packed_linux_return','file_adapter_return','preparation_attributes_return','directory_init_succeeded','directory_packet_consumer','directory_path_consumer','directory_device_decision','directory_device_nonzero','public_bulk','enumeration_dispatch','enumeration_producer_bulk','enumeration_producer_return','enumeration_raw','enumeration_errno','enumeration_errno_written','enumeration_return','directory_return']
+  peak,_=GetterStageTests().simulate(s,[(n,'enumeration_errno' if n=='enumeration_producer_return' else None) for n in path],['system_result','exception','personality'])
+  self.assertEqual(peak,4)
  def test_composed_directory_call_and_producer(self):
-  from tools.observe_filesystem_enumeration import directory_stages,directory_initialization_stages,preboot_stages
-  for mode in [0,1,2,3,4,5,6,7]:
+  from tools.observe_filesystem_enumeration import directory_stages,directory_initialization_stages,preboot_stages,packed_directory_stages,directory_device_gate
+  from tools.build_filesystem_fullpath_repair import source_contract
+  source_contract(ROOT/'native/filesystem.c')
+  self.assertIn(b'#include "../native/filesystem.c"',(ROOT/'tests/fullpath_extended_fixture.c').read_bytes())
+  for mode in [0,1,2,3,4,5,6,7,8,9,10,11,12]:
    with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
     d=Path(tmp);source=d/'fixture.c';binary=d/'fixture'
     asm=r'''
@@ -506,6 +514,10 @@ cmpl $5,mode(%rip)
 jl old_directory
 call directory_initialize
 cmpl $6,mode(%rip)
+je old_directory
+cmpl $8,mode(%rip)
+je old_directory
+cmpl $12,mode(%rip)
 jne dir_failed
 old_directory:
 cmpl $4,mode(%rip)
@@ -611,6 +623,54 @@ ret
 .global directory_init_succeeded
 directory_init_succeeded:
 nop
+cmpl $8,mode(%rip)
+jl init_done
+mov buffer+24(%rip),%r15d
+mov buffer+28(%rip),%eax
+.global directory_packet_consumer
+directory_packet_consumer:
+nop
+lea buffer+40(%rip),%rsi
+lea path_copy(%rip),%rdi
+mov $4096,%edx
+.global directory_path_consumer
+directory_path_consumer:
+nop
+call strcpy
+cmpl $11,mode(%rip)
+jl init_done
+xor %r14d,%r14d
+mov $1,%r13d
+cmpl $12,mode(%rip)
+jne decide_device
+mov $1,%r14d
+decide_device:
+.global directory_device_decision
+directory_device_decision:
+test %r14d,%r14d
+jnz directory_device_nonzero
+.global directory_device_zero
+directory_device_zero:
+nop
+lea error_domain(%rip),%rsi
+mov $2,%edx
+xor %ecx,%ecx
+lea path(%rip),%r8
+xor %r9d,%r9d
+.global directory_error_call
+directory_error_call:
+call make_directory_error
+mov %rax,error_out(%rip)
+lea node(%rip),%rbx
+mov %rax,0x70(%rbx)
+.global directory_error_stored
+directory_error_stored:
+nop
+jmp init_done
+.global directory_device_nonzero
+directory_device_nonzero:
+nop
+init_done:
 leave
 ret
 public_attr:
@@ -645,6 +705,15 @@ push %rbp
 mov %rsp,%rbp
 push %rbx
 push %r14
+cmpl $8,mode(%rip)
+jl old_adapter
+cmpl $10,mode(%rip)
+jne packed_adapter
+movl $1,0
+packed_adapter:
+call fixture_call
+jmp adapter_done
+old_adapter:
 cmpl $7,mode(%rip)
 jne adapter_check
 movl $1,0
@@ -677,7 +746,7 @@ ret
 #include <errno.h>
 #include <sys/syscall.h>
 #include <sys/prctl.h>
-int mode,fd,handled,errcell=71;long error_out,basep;char node[128],path[4096],buffer[2048],selector[]="contentsOfDirectoryAtPath:error:",identifier[]="com.apple.lsd";
+int mode,fd,handled,errcell=71;long error_out,basep;char node[128],error_domain[32],domain_text[]="NSPOSIXErrorDomain",path[4096],path_copy[4096],buffer[2048],selector[]="contentsOfDirectoryAtPath:error:",identifier[]="com.apple.lsd";
 struct {unsigned short count,pad;unsigned common,volume,directory,file,fork;} attrs={5,0,0x80000001,0,2,0,0};
 void handler(int n){handled++;}
 __attribute__((noinline)) void unrelated_property(void){volatile int n=0;n++;}
@@ -685,18 +754,28 @@ __attribute__((noinline)) long open_stage(char*p){return (long)p;}
 __attribute__((noinline)) long producer_bulk(int f,void*a,void*b,long cap,long opts){if(mode==2)*(volatile int*)0=1;if(mode!=1)return -45;long r=syscall(SYS_getdents64,f,b,cap);return r==-1?-errno:r;}
 __attribute__((noinline)) long producer_dirents(int f,void*b,long cap,void*base){return -45;}
 extern void sequence(void);
-int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s",argv[4]);fd=open(path,O_DIRECTORY|O_RDONLY);if(fd<0)return 3;alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",handled);fflush(stdout);sequence();*(volatile int*)0=1;}
+long make_directory_error(void*a,void*b,long code){return code==2?0x12346000:0;}
+int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s",argv[4]);fd=open(path,O_DIRECTORY|O_RDONLY);if(fd<0)return 3;if(mode>=8){attrs.common=0x8800000a;attrs.directory=0;}if(mode==9)strcat(path,"/missing");alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",handled);fflush(stdout);sequence();*(volatile int*)0=1;}
 '''
+    c=c.replace('mode=atoi(argv[3]);','mode=atoi(argv[3]);*(char**)(error_domain+16)=domain_text;')
+    c+='\n#include '+json.dumps(str(ROOT/'tests/fullpath_extended_fixture.c'))+'\n'
     source.write_text(c+'\n__asm__('+json.dumps(asm)+');\n');subprocess.run(['cc','-static','-O0','-g',str(source),'-o',str(binary)],check=True,capture_output=True)
     syms={x.split()[2]:int(x.split()[0],16) for x in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(x.split())==3}
     names=dict(system='system_stage',call_path='call_path',call_url='call_url',open='open_stage',public_bulk='public_bulk',public_dirents='public_dirents',producer_bulk='producer_bulk',producer_dirents='producer_dirents',dispatch='dispatch_stage',errno='errno_stage')
     s=directory_stages({n:syms[v] for n,v in names.items()})
-    if mode>=5:
+    if 5<=mode<8:
      names=dict(initialize='directory_initialize',request='preparation_attributes',public_return='preparation_attributes_return',failed='directory_init_failed',errno_read='directory_init_errno_read',errno_used='directory_init_errno_used',succeeded='directory_init_succeeded',guard='directory_options_guard',rejected='directory_options_rejected',allowed='directory_options_allowed')
      s=directory_initialization_stages(s,preboot_stages(Path('/mnt/DATA/xsim-linux-cache/kernel-filesystem-visible-mounts-20261030-r44/snapshot')),{n:syms[v] for n,v in names.items()})
      for n in ['file_adapter','file_errno']:s[n]['vm']=syms[n]
+    if mode>=8:
+     s=packed_directory_stages(s,syms['file_adapter'],syms['file_errno'],syms['linux_raw'])
+     for n in ['directory_initialize','preparation_attributes','preparation_attributes_return','directory_init_failed','directory_init_succeeded','directory_init_errno_read','directory_init_errno_used','directory_packet_consumer','directory_path_consumer']:s[n]['vm']=syms[n]
+     s['directory_packet_consumer']['capture']['buffer']='opaque('+str(syms['buffer'])+',1084)'
+     if mode>=11:
+      s=directory_device_gate(s)
+      for n in ['directory_device_decision','directory_device_zero','directory_device_nonzero','directory_error_call','directory_error_stored']:s[n]['vm']=syms[n]
     image=dict(image=str(binary),sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
-    cfg=dict(**image,images={n:image for n in ['mcm','foundation','libc','provider','csi','adapter']},directory_contract=True,initial=['system_result'],stages=s,release_path=str(d/'go'),max_events=128)
+    cfg=dict(**image,images={n:image for n in ['mcm','foundation','libc','provider','csi','adapter']},directory_contract=True,fullpath_repair=mode>=8,initial=['system_result'],stages=s,release_path=str(d/'go'),max_events=128)
     script=d/'observer.gdb';script.write_text(render(cfg,ROOT));child=subprocess.Popen([str(binary),str(d/'ready'),str(d/'go'),str(mode),str(d)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
      end=time.monotonic()+5
@@ -705,11 +784,27 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
      a=json.loads(next(l.split(' ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
      self.assertEqual(p.returncode,0,p.stderr);self.assertIsNone(a['error'],p.stdout+p.stderr);self.assertTrue(a['detach']);self.assertEqual(len(a['traps']),1)
      es=a['events'];E={e['kind']:e for e in es};self.assertEqual(es[0]['kind'],'system_result')
-     if mode in [2,7]:self.assertEqual(a['outcome'],'fault')
+     if mode in [2,7,10]:self.assertEqual(a['outcome'],'fault')
      else:
       self.assertEqual(a['outcome'],'following-operation');self.assertEqual(E['directory_return']['result'],0)
       self.assertEqual(E['directory_return']['error_slot']['bytes'],'0060341200000000')
-      if mode>=5:
+      if mode>=8:
+       self.assertEqual(E['file_adapter_return']['result'],-2 if mode==9 else 0)
+       self.assertEqual(E['preparation_attributes_return']['public_result'],-1 if mode==9 else 0)
+       if mode!=9:
+        packet=bytes.fromhex(E['file_adapter_return']['response']['buffer_after']['bytes'])
+        self.assertEqual(int.from_bytes(packet[4:8],'little'),0x88000008)
+        self.assertEqual(packet[24:28],b'\0'*4)
+        self.assertEqual(E['directory_packet_consumer']['device_read'],0);self.assertEqual(E['directory_packet_consumer']['type_read'],2)
+        self.assertEqual(E['directory_path_consumer']['path'],str(d))
+        if mode==11:
+         self.assertEqual(E['directory_device_decision']['device'],0)
+         self.assertEqual(E['directory_error_call']['code'],2)
+         self.assertEqual(E['directory_error_stored']['slot'],0x12346000)
+         self.assertNotIn('enumeration_dispatch',E)
+        else:self.assertEqual(E['enumeration_producer_return']['result'],-45)
+       else:self.assertEqual(E['file_errno']['value'],2);self.assertEqual(E['directory_init_errno_used']['value'],2)
+      if 5<=mode<8:
        self.assertEqual(E['preparation_attributes']['request']['options'],0x21 if mode==6 else 0x29)
        self.assertEqual(E['file_adapter']['request']['dirfd'],-2)
        self.assertEqual(E['file_adapter_return']['result'],0 if mode==6 else -45)
@@ -720,14 +815,14 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
         self.assertEqual(E['directory_init_errno_used']['value'],45)
         self.assertNotIn('enumeration_dispatch',E)
        else:self.assertIn('directory_options_allowed',E)
-      if mode in [4,5]:self.assertNotIn('enumeration_dispatch',E)
+      if mode in [4,5,9,11]:self.assertNotIn('enumeration_dispatch',E)
       else:
        kind='dirents' if mode==3 else 'bulk'
        self.assertEqual(E['public_'+kind]['descriptor']['path'],str(d))
        self.assertEqual(E['enumeration_dispatch']['number'],344 if mode==3 else 461)
        self.assertEqual(E['enumeration_producer_return']['result'],-45);self.assertEqual(E['enumeration_raw']['result'],-45)
        self.assertEqual(E['enumeration_errno']['value'],45);self.assertEqual(E['enumeration_errno_written']['after']['bytes'],'2d000000');self.assertEqual(E['enumeration_return']['result'],-1)
-       if kind=='bulk':self.assertEqual(E['public_bulk']['options'],0x69);self.assertEqual(E['public_bulk']['attributes']['common'],0x80000001)
+       if kind=='bulk':self.assertEqual(E['public_bulk']['options'],0x69);self.assertEqual(E['public_bulk']['attributes']['common'],0x8800000a if mode>=8 else 0x80000001)
        if mode==1:
         returns=[e['result'] for e in es if e['kind']=='directory_return'];self.assertEqual(returns,[0x12345000,0])
         self.assertGreater(next(e['result'] for e in es if e['kind']=='enumeration_producer_return'),0)
