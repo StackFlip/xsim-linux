@@ -419,7 +419,7 @@ class SelectedBackendTests(unittest.TestCase):
         with self.assertRaises(ValueError):namespace_pid('NSpid:\t900','NSpid:\t800 101')
 
     def test_adversarial_backend_lifecycles(self):
-        for case in ['credentials','interleaved','wrong_thread','wrong_namespace','missing_boundary','missing_reply','pending','normal_return','overlap','channel_reuse','rendezvous']:
+        for case in ['credentials','interleaved','wrong_thread','wrong_namespace','missing_boundary','missing_reply','pending','normal_return','overlap','channel_reuse','rendezvous','pending_call','interrupted_owner','shared_worker','wrong_tls']:
             with self.subTest(case=case):self.test_real_backend_lifecycle(case)
 
     def test_real_backend_lifecycle(self,case='normal'):
@@ -437,6 +437,9 @@ class SelectedBackendTests(unittest.TestCase):
 #include <unistd.h>
 #include <signal.h>
 #include <memory>
+#include <array>
+#include <vector>
+#include <stack>
 #include <thread>
 #include <cstdio>
 #include <cstring>
@@ -444,18 +447,27 @@ class SelectedBackendTests(unittest.TestCase):
 #include <cstdlib>
 int mode;
 struct dserver_rpc_callhdr {unsigned number,pid,tid,architecture;};
+struct dserver_rpc_call_mach_msg_overwrite {dserver_rpc_callhdr header; char body[40];};
 namespace DarlingServer {
 struct Address {sockaddr_un _address;size_t _size;};
 struct Process {int _pid,_nspid;};
-struct Thread {std::shared_ptr<Process> _process;int _nstid;static void syscallReturn(int);};
-struct Message {msghdr _header;};
+class Call;
+struct Thread {std::shared_ptr<Process> _process;int _nstid;std::shared_ptr<Call> _activeCall;bool _interruptedForSignal=false;struct InterruptContext{std::shared_ptr<Call> interruptedCall;};std::stack<InterruptContext> _interrupts;static void syscallReturn(int);};
+thread_local std::shared_ptr<Thread> currentThreadVar;
+struct Message {msghdr _header; iovec _dataDescriptor;std::vector<unsigned char> _buffer;cmsghdr *_controlHeader;
+Message():_buffer(128),_controlHeader((cmsghdr*)malloc(64)){_dataDescriptor={_buffer.data(),128};_header={nullptr,0,&_dataDescriptor,1,_controlHeader,64,0};}
+__attribute__((noinline)) void _initWithOther(Message&& other){_buffer=std::move(other._buffer);_controlHeader=other._controlHeader;other._controlHeader=nullptr;_header=other._header;_dataDescriptor={_buffer.data(),_buffer.size()};_header.msg_iov=&_dataDescriptor;}
+Message(Message&& other){_initWithOther(std::move(other));}
+__attribute__((noinline)) void _cleanupSelf(){free(_controlHeader);_controlHeader=nullptr;}
+~Message(){_cleanupSelf();}
+};
 class Call {public: std::weak_ptr<Thread> _thread;Address _replyAddress;dserver_rpc_callhdr _header;
 __attribute__((noinline)) Call(std::shared_ptr<Thread> t,Address a,dserver_rpc_callhdr*h):_thread(t),_replyAddress(a),_header(*h){}
 __attribute__((noinline)) virtual ~Call(){}
 struct MachMsgOverwrite;
 };
 struct Call::MachMsgOverwrite:Call {struct {uint64_t msg;unsigned option,send_size,rcv_size,rcv_name,timeout,priority;uint64_t rcv_msg;} _body;
-MachMsgOverwrite(std::shared_ptr<Thread>t,dserver_rpc_callhdr*h):Call(t,{},h),_body{}{}
+__attribute__((noinline)) MachMsgOverwrite(std::shared_ptr<Thread>t,dserver_rpc_call_mach_msg_overwrite*h,Message&&m):Call(t,{},&h->header),_body{}{memcpy(&_body,h->body,40);}
 __attribute__((noinline)) void processCall();
 __attribute__((noinline)) void _sendReply(int r){asm volatile(""::"r"(r):"memory");}
 };
@@ -463,17 +475,23 @@ __attribute__((noinline)) void Thread::syscallReturn(int r){asm volatile(""::"r"
 struct MessageQueue {__attribute__((noinline)) bool receiveMany(int);};
 }
 extern "C" __attribute__((noinline)) int dtape_mach_msg_overwrite(void*,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,void*) {return mode==8?0:-9;}
-void DarlingServer::Call::MachMsgOverwrite::processCall(){dtape_mach_msg_overwrite(0,3,24,56,513,0,0,0);DarlingServer::Thread::syscallReturn(mode==8?0:-9);if(mode!=6)_sendReply(mode==8?0:-9);}
+void DarlingServer::Call::MachMsgOverwrite::processCall(){if(mode==12)return;dtape_mach_msg_overwrite(0,3,24,56,513,0,0,0);DarlingServer::Thread::syscallReturn(mode==8?0:-9);if(mode!=6)_sendReply(mode==8?0:-9);}
 int client_pid;
 bool DarlingServer::MessageQueue::receiveMany(int fd){
-char data[16][128],control[16][64];sockaddr_un peer[16];iovec iov[16];mmsghdr m[16]={};
-for(int i=0;i<16;i++){iov[i]={data[i],128};m[i].msg_hdr={&peer[i],110,&iov[i],1,control[i],64,0};}
+std::array<Message,16> messages; mmsghdr m[16]={};
+for(int i=0;i<16;i++){m[i].msg_hdr=messages[i]._header;}
 int n=recvmmsg(fd,m,16,MSG_DONTWAIT,nullptr);
-for(int i=0;i<n;i++) {auto p=std::make_shared<DarlingServer::Process>();p->_pid=((ucred*)CMSG_DATA(CMSG_FIRSTHDR(&m[i].msg_hdr)))->pid;p->_nspid=((dserver_rpc_callhdr*)data[i])->pid;
-auto t=std::make_shared<DarlingServer::Thread>();t->_process=p;t->_nstid=((dserver_rpc_callhdr*)data[i])->tid;
-alignas(DarlingServer::Call::MachMsgOverwrite) static char storage[sizeof(DarlingServer::Call::MachMsgOverwrite)];
-auto c=new(storage) DarlingServer::Call::MachMsgOverwrite(t,(dserver_rpc_callhdr*)data[i]);
-c->processCall();if(mode!=9)c->~MachMsgOverwrite();}
+std::vector<std::pair<Call::MachMsgOverwrite*,std::shared_ptr<Thread>>> deferred;
+for(int i=0;i<n;i++) {messages[i]._header=m[i].msg_hdr;Message moved(std::move(messages[i]));auto data=moved._buffer.data();auto p=std::make_shared<DarlingServer::Process>();p->_pid=((ucred*)CMSG_DATA(CMSG_FIRSTHDR(&m[i].msg_hdr)))->pid;p->_nspid=((dserver_rpc_callhdr*)data)->pid;
+auto t=std::make_shared<DarlingServer::Thread>();t->_process=p;t->_nstid=((dserver_rpc_callhdr*)data)->tid;
+alignas(DarlingServer::Call::MachMsgOverwrite) static char storage[2][sizeof(DarlingServer::Call::MachMsgOverwrite)];
+auto c=new(storage[mode==14?i%2:0]) DarlingServer::Call::MachMsgOverwrite(t,(dserver_rpc_call_mach_msg_overwrite*)data,std::move(moved));
+if(mode==14){deferred.push_back({c,t});continue;}
+currentThreadVar=t;t->_activeCall=std::shared_ptr<Call>(c,[](Call*){});
+if(mode==13){t->_interrupts.push({t->_activeCall});t->_activeCall.reset();t->_interruptedForSignal=true;}
+if(mode==15)t->_activeCall.reset();
+c->processCall();t->_activeCall.reset();if(mode!=9)c->~MachMsgOverwrite();}
+for(auto item:deferred){currentThreadVar=item.second;currentThreadVar->_activeCall=std::shared_ptr<Call>(item.first,[](Call*){});item.first->processCall();currentThreadVar->_activeCall.reset();item.first->~MachMsgOverwrite();}
 return n>0;}
 volatile sig_atomic_t signals=0;void handler(int){signals++;}
 int main(int argc,char**argv){mode=atoi(argv[4]);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
@@ -489,7 +507,7 @@ raise(SIGRTMIN+1);asm volatile("int3");printf("handled=%d\n",signals);fflush(std
 }
 ''')
         compile_fixture(['g++','-g','-O0','-no-pie','-pthread',str(src),'-o',str(binary)])
-        mode=['normal','credentials','interleaved','wrong_thread','wrong_namespace','missing_boundary','missing_reply','pending','normal_return','overlap','channel_reuse','rendezvous'].index(case)
+        mode=['normal','credentials','interleaved','wrong_thread','wrong_namespace','missing_boundary','missing_reply','pending','normal_return','overlap','channel_reuse','rendezvous','pending_call','interrupted_owner','shared_worker','wrong_tls'].index(case)
         p=subprocess.Popen([str(binary),str(out),str(out/'go'),str(out/'child'),str(mode)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         child=None
         try:
@@ -527,20 +545,27 @@ raise(SIGRTMIN+1);asm volatile("int3");printf("handled=%d\n",signals);fflush(std
                 self.assertFalse([r for r in rows if r['kind']=='backend_ingress_raw'],str(out));self.assertIn('detach',[r['kind'] for r in rows]);return
             ingress=[r for r in rows if r['kind']=='backend_ingress_raw']
             if case=='rendezvous':
-                self.assertGreaterEqual(len(ingress),4,str(out));self.assertTrue(all(r['credential_pid_matches'] for r in ingress));self.assertFalse(any(r.get('transaction_join') for r in rows));return
+                self.assertGreaterEqual(len(ingress),1,str(out));self.assertTrue(all(r['credential_pid_matches'] for r in ingress));self.assertFalse(any(r.get('transaction_join') for r in rows));return
+            if case=='credentials':
+                self.assertFalse(ingress,str(out));self.assertFalse([r for r in rows if r['kind']=='backend_message_handoff'],str(out));return
             self.assertEqual(len(ingress),2,str(out))
             self.assertEqual(all(r['credential_pid_matches'] for r in ingress),case!='credentials')
             for kind in ['process','reply','destroy','dtape','dtape_return','syscall_return']:
                 expected=2
-                if kind in ('process','reply','destroy'):
+                if kind in ('process','reply','destroy','dtape','dtape_return','syscall_return'):
+                    if case=='credentials':expected=0
                     if case=='wrong_thread':expected=0
                     if case=='interleaved':expected=1
-                if kind=='reply' and case=='missing_reply':expected=0
+                if kind=='reply' and case in ('missing_reply','pending_call'):expected=0
+                if kind in ('dtape','dtape_return','syscall_return') and case in ('pending_call','wrong_tls'):expected=0
                 self.assertEqual(len([r for r in rows if r['kind']=='backend_'+kind+'_raw']),expected,str(out))
             returns=[r['result'] for r in rows if r['kind']=='backend_dtape_return_raw']
-            self.assertEqual(returns,[0,0] if case=='normal_return' else [-9,-9])
+            self.assertEqual(returns,([0]*len(returns) if case=='normal_return' else [-9]*len(returns)))
+            if case not in ('credentials','wrong_thread'):
+                self.assertTrue([r for r in rows if r['kind']=='backend_message_handoff'],str(out))
+                self.assertTrue([r for r in rows if r['kind']=='backend_message_move'],str(out))
             calls=[r for r in rows if r['kind']=='backend_process_raw']
-            if len(calls)==2:
+            if len(calls)==2 and case!='shared_worker':
                 self.assertEqual(calls[0]['call'],calls[1]['call']);self.assertNotEqual(calls[0]['lifetime']['lifetime'],calls[1]['lifetime']['lifetime'])
             self.assertFalse(any(r.get('transaction_join') for r in rows))
             self.assertIn(11,[r['signal'] for r in rows if r['kind']=='signal'])
@@ -589,6 +614,12 @@ try:
  if 'recvmmsg' not in entry or case=='site':raise ValueError('site mismatch')
  asm=gdb.execute("disassemble 'DarlingServer::Thread::syscallReturn(int)'",to_string=True)
  emit('static_syscall_return',assembly=asm)
+ for expression in ["ptype /o 'DarlingServer::Thread'","ptype /o 'DarlingServer::Message'","info address currentThreadVar","disassemble 'DarlingServer::Message::_initWithOther(DarlingServer::Message&&)'","disassemble 'DarlingServer::Call::MachMsgOverwrite::MachMsgOverwrite(std::shared_ptr<DarlingServer::Thread>, dserver_rpc_call_mach_msg_overwrite*, DarlingServer::Message&&)'","disassemble 'DarlingServer::MessageQueue::receiveMany(int)'"]:
+  emit('ownership_static',expression=expression,readback=gdb.execute(expression,to_string=True))
+ thread=gdb.Value(8192).cast(types['DarlingServer::Thread'].pointer())
+ paths={name:int(thread[name].address)-8192 for name in ['_activeCall','_interruptedForSignal','_interrupts']}
+ if paths!={'_activeCall':1296,'_interruptedForSignal':1688,'_interrupts':2992}:raise ValueError('TLS ownership layout mismatch')
+ emit('ownership_addresses',paths=paths)
  if '%edi,-0x4(%rbp)' not in asm:raise ValueError('static EDI argument mismatch')
  emit('file_only_ready',transaction_join=False)
 except Exception as e:

@@ -1,8 +1,62 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
 Evidence: .cache/evidence/filesystem-identity-native-qualified-ingress-20261030-r35/report.md
-Next: Bind the authenticated incoming Message to its Call lifetime and observe that Call's continuation, result and reply or retirement.
+Next: Authenticate the actual returned original child within the existing selection ceiling, then measure its Message-to-Call handoff and owned continuation result.
 
+
+
+## Root R36 selection qualification and fresh-child distinction, 2026-10-30
+
+The first normal staged59 fails only the shared-worker fixture with KeyboardInterrupt after both synthetic Call result/reply/destruction records and an ordinary SIGTRAP stop. All failed streams/export remain. The focused shared-worker case passes unchanged in that exact retained staged environment (1.772s unittest time); this neither diagnoses the earlier timeout nor weakens assertions. The required full staged check is rerun with identical observer/test bytes, and both scopes remain explicit.
+
+The [review](../.cache/evidence/filesystem-identity-call-continuation-20261030-r36/coordinator-review.json) accepts final-byte local handoff/Call/TLS observer preparation and one original selection refusal. Ordered exact-native controls then59/all14 precede controller startup, but completed selected-child authentication is absent: coverage139.759013s exceeds130 after synchronous broad authentication, no stopped pre-send or original handoff/owned result/reply/retirement follows. R35 raw ingress remains farther; transaction_join=false and the original705/raw35/MIG_NO_REPLY Blocker remain unchanged.
+
+Fresh census PID179/birth7761214/PPid83/NSpid179,49 joins the successful guest49 spawn/parent705 context, while historical log205/guest49 predates this run. The report's later205-absent observation is not a selected-child outcome and does not identify the overrun's cause. No per-candidate phase timing or rejected identity/config was retained. Future bounded authentication must record those phases, reject stale hints cheaply and authenticate required full mapped images under one inherited deadline without weakening checks. Twice-verified stopped restoration, fresh live TracerPid0 subjects versus GDB zombies, incomplete42 census, partial tail and all prior source/timing limits remain separate.
+
+## Selected Call ownership observer and bounded selection refusal, 2026-10-30 r36
+
+Evidence: `.cache/evidence/filesystem-identity-call-continuation-20261030-r36/report.md`.
+The observer now follows the actual indexed receive Message storage through
+explicit move calls, verifies transferred control/vector ownership and the cleared
+source, and records the concrete Message/header arguments to the Call constructor.
+It reads actual active/interrupted TLS ownership for selected continuations and
+keeps Call results, reply entry and retirement separate from delivery. Duplicate
+requests and reused addresses retain separate construction lifetimes. Unrelated
+backend continuation samples are suppressed; transaction_join remains false.
+
+Fresh pinned host fixtures, exact native frozen-ELF debugger/type/site/refusal
+checks, native lifecycle controls and native rendezvous precede fresh suite-v1:
+59 tests, all14 inputs used, zero failures/errors/skips. The ordered manifest
+precedes controller entry; final14 source pins still match. These checks qualify
+observer bytes, not original ownership that was never sampled. Earlier failed
+TLS symbol resolution and all historical R35/older failures remain distinct.
+
+One original attempt closes1/3 on a concrete selection failure, no replay.
+Same fir5p/frozen8f06def6/server71be144d/c063, unchanged deadlines and64MiB tail.
+The live server authenticates eleven sites and publishes complete readiness.
+The child selector records selection authentication exhausting its130-second
+ceiling, then candidate205 absent; elapsed139.759seconds includes the synchronous
+authentication overrun. It publishes no selected pre-send boundary. Consequently
+there is no selected ingress, Message handoff, owned continuation/result, reply
+or retirement. No ownership conclusion follows from the other45 Mach messages.
+No805 send, helper completion, backend cause/repair or acceptance advance follows.
+The existing705/raw35/MIG_NO_REPLY Status blocker remains unchanged.
+
+Independent reads after observer completion find same-birth server24, lookup39
+and original parent83 live with TracerPid0; candidate205 is absent, without a
+completed selected identity. Five GDB zombies and no live GDB are recorded before
+namespace teardown. R35's different-birth server24/lookup39 remain StateZ,
+not independent live-detach proof. The controller reverses alias, namespace,
+account and provider staging; stopped archive verification is recorded separately.
+The42-entry attachment census stays incomplete. Retained server log is64MiB of
+2871054702bytes; historical timestamp/atime/ctime and natural-death limits remain.
+
+Next operation: qualify a narrower bounded authentication of the actual returned
+child before the existing pre-send boundary, then measure the selected Message
+handoff and its Call continuation. No deadline refresh or backend repair is
+assigned. No broad discovery, shared-doc edit, delegation, staging, commit or push.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Root R35 lifecycle wording and next owning continuation, 2026-10-30

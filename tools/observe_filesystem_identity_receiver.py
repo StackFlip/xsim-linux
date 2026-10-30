@@ -128,7 +128,7 @@ def backend_types(emit, exact=False, names=None, expected_size=264):
     import gdb
     emit('backend_language', language=gdb.execute('show language',to_string=True))
     gdb.execute('set language c++',to_string=True)
-    names=names or ['DarlingServer::Call','DarlingServer::Call::MachMsgOverwrite','DarlingServer::Message']
+    names=names or ['DarlingServer::Call','DarlingServer::Call::MachMsgOverwrite','DarlingServer::Message','DarlingServer::Thread']
     types={}
     for name in names:
         expression="ptype /o '"+name+"'"
@@ -161,11 +161,7 @@ def backend_types(emit, exact=False, names=None, expected_size=264):
 
 
 def install_selected_backend(c, emit, breaks, failures):
-    """Real hooks; independent raw facts until queue ownership is proved.
-
-    The Message move/deque path is deliberately not inferred from data pointers.
-    Construction is an allocation interval, not proof of ingress ownership.
-    """
+    """Observe typed receive storage, explicit Message moves and Call ownership."""
     import gdb
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from tools.observe_filesystem_identity_bootstrap import wire_message
@@ -199,6 +195,27 @@ def install_selected_backend(c, emit, breaks, failures):
         if actual!=expected:raise ValueError('selected backend site bytes mismatch')
         return dict(address=a,offset=offset,bytes=actual.hex(),image_sha256=hashlib.sha256(backing.read_bytes()).hexdigest())
     boundary_path=out/'pre-send.json';active={};serial=0;pending={};count=0;boundary_digest=None
+    messages={};handoffs={};message_serial=0
+    message_type=types['DarlingServer::Message']
+    def message(address):return gdb.Value(address).cast(message_type.pointer())
+    def owner():
+        sym=gdb.lookup_static_symbol('currentThreadVar') or gdb.lookup_global_symbol('DarlingServer::currentThreadVar')
+        if sym is None:raise ValueError('actual TLS owner symbol absent')
+        tls=sym.value()
+        thread=tls['_M_ptr']
+        if not int(thread):return None
+        interrupted=bool(thread['_interruptedForSignal'])
+        call=thread['_activeCall']['_M_ptr']
+        if interrupted:
+            impl=thread['_interrupts']['c']['_M_impl'];finish=impl['_M_finish']
+            cursor=finish['_M_cur']
+            if int(cursor)==int(finish['_M_first']):
+                node=finish['_M_node']-1;cursor=node.dereference()+int(finish['_M_last']-finish['_M_first'])
+            call=(cursor-1).dereference()['interruptedCall']['_M_ptr']
+        return dict(thread=int(thread),call=int(call),interrupted=interrupted,tls_address=int(tls.address))
+    retired=[]
+    def summary():
+        emit('backend_selected_summary',pending=[dict(call=a,**life) for a,life in active.items() if life.get('selected')],retired=retired,transaction_join=False,missing_fact='client delivery/consumption and deferred805 are not established by Call results or reply entry')
     def boundary():
         nonlocal boundary_digest
         if not boundary_path.exists():return None
@@ -211,10 +228,36 @@ def install_selected_backend(c, emit, breaks, failures):
         def __init__(self,a,kind,context=None):
             super().__init__('*%d'%a,internal=True);self.kind=kind;self.context=context;breaks.append(self)
         def stop(self):
-            nonlocal serial,count
+            nonlocal serial,count,message_serial
             try:
                 key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp');kind=self.kind
                 b=boundary()
+                if kind=='move_return':
+                    tid,expected_rsp,source,destination,life,control,data=self.context
+                    if key!=tid or rsp!=expected_rsp:return False
+                    dst=message(destination);src=message(source)
+                    if int(dst['_controlHeader'])!=control or int(src['_controlHeader'])!=0 or int(dst['_buffer']['_M_impl']['_M_start'])!=data:
+                        raise ValueError('Message move ownership transfer mismatch')
+                    if messages.get(source)!=life:raise ValueError('Message source lifetime changed')
+                    del messages[source];messages[destination]=life
+                    emit('backend_message_move',source=source,destination=destination,lifetime=life,source_control_after=0,control=control,data=data,transaction_join=False)
+                    self.enabled=False;return False
+                if kind=='message_cleanup':
+                    messages.pop(reg('rdi'),None);return False
+                if kind=='move':
+                    destination,source=reg('rdi'),reg('rsi');life=messages.get(source)
+                    if life:
+                        src=message(source)
+                        Hook(word(rsp),'move_return',(key,rsp+8,source,destination,life,int(src['_controlHeader']),int(src['_buffer']['_M_impl']['_M_start'])))
+                    return False
+                if kind=='handoff':
+                    address,source,header=reg('rdi'),reg('rcx'),reg('rdx');life=messages.get(source)
+                    if life:
+                        msg=message(source);data=int(msg['_buffer']['_M_impl']['_M_start'])
+                        if data!=header:raise ValueError('Message header argument is not owned vector storage')
+                        handoffs[address]=dict(message=source,message_lifetime=life,header=header,body_hex=memory(header+16,40).hex())
+                        emit('backend_message_handoff',call=address,**handoffs[address],transaction_join=False)
+                    return False
                 if kind=='receive_entry':
                     pending[key]=(reg('rsi'),reg('rdx'),reg('rdi'))
                     return False
@@ -235,25 +278,40 @@ def install_selected_backend(c, emit, breaks, failures):
                             if level==1 and typ==2 and length==28:credentials.append(struct.unpack_from('<iii',control,off+16))
                             off+=(length+7)&~7
                         expected=namespace_pid(b['client']['status'],server['status'])
-                        emit('backend_ingress_raw',frame=frame,payload_hex=raw.hex(),header=list(struct.unpack('<4I',raw[:16])) if len(raw)>=16 else None,
+                        matched=len(credentials)==1 and credentials[0][0]==expected
+                        if matched:
+                            # The indexed typed array is the actual receive storage. The
+                            # returned iovec/control must designate that object's members.
+                            array=gdb.selected_frame().read_var('messages')
+                            msg=array['_M_elems'][i]
+                            if int(msg['_dataDescriptor'].address)!=int.from_bytes(memory(address+64*i+16,8),'little') or int(msg['_controlHeader'])!=int.from_bytes(memory(address+64*i+32,8),'little'):
+                                raise ValueError('receive array ownership mismatch')
+                            message_serial+=1
+                            messages[int(msg.address)]=dict(serial=message_serial,boundary_sha256=boundary_digest,credentials=credentials)
+                        if not matched:continue
+                        emit('backend_ingress_raw',message=int(msg.address) if matched else None,message_lifetime=messages.get(int(msg.address)) if matched else None,frame=frame,payload_hex=raw.hex(),header=list(struct.unpack('<4I',raw[:16])) if len(raw)>=16 else None,
                              credentials=credentials,expected_namespace_pid=expected,credential_pid_matches=len(credentials)==1 and credentials[0][0]==expected,
                              fd=fd,fd_target=os.readlink('/proc/%d/fd/%d'%(inf.pid,fd)),boundary_sha256=boundary_digest,transaction_join=False)
                     return False
                 if kind=='construct':
                     address=reg('rdi');serial+=1
                     if address in active:raise ValueError('overlapping Call construction')
-                    active[address]=dict(lifetime=serial,boundary_present=b is not None)
+                    active[address]=dict(lifetime=serial,boundary_present=b is not None,handoff=handoffs.pop(address,None))
                     return False
                 if kind=='destroy':
                     life=active.pop(reg('rdi'),None)
-                    if life and life.get('selected'):emit('backend_destroy_raw',call=reg('rdi'),lifetime=life,transaction_join=False)
+                    if life and life.get('selected'):
+                        retired.append(dict(call=reg('rdi'),**life));emit('backend_destroy_raw',call=reg('rdi'),lifetime=life,transaction_join=False)
                     return False
                 if not b:return False
                 if kind=='dtape_return':
-                    tid,expected_rsp,entry=self.context
+                    tid,expected_rsp,entry,life=self.context
                     if key!=tid or rsp!=expected_rsp:return False
+                    ownership=owner()
+                    current=active.get(ownership['call']) if ownership else None
+                    if not current or current['lifetime']!=life['lifetime']:return False
                     value=reg('rax')&0xffffffff
-                    emit('backend_dtape_return_raw',entry=entry,result=value-(1<<32) if value>>31 else value,transaction_join=False)
+                    emit('backend_dtape_return_raw',lifetime=life,owner=ownership,entry=entry,result=value-(1<<32) if value>>31 else value,transaction_join=False)
                     self.enabled=False
                     return False
                 if kind in ('process','reply'):
@@ -263,18 +321,25 @@ def install_selected_backend(c, emit, breaks, failures):
                     thread=call['_thread']['_M_ptr'];process=thread['_process']['_M_ptr']
                     expected=namespace_pid(b['client']['status'],server['status'])
                     life=active.get(address)
-                    if life:life['selected']=True
+                    if not life or not life.get('handoff'):return False
+                    if kind=='process' and memory(int(call['_body'].address),40).hex()!=life['handoff']['body_hex']:raise ValueError('Call body differs from owned Message')
+                    if int(process['_pid'])!=expected:raise ValueError('Call process differs from Message credentials')
+                    life['selected']=True
+                    if kind=='reply':life['reply_entry_result']=reg('rsi')&0xffffffff
                     emit('backend_'+kind+'_raw',call=address,lifetime=life,header=str(header),body=str(call['_body']),
                          process_pid=int(process['_pid']),expected_namespace_pid=expected,guest_pid=int(process['_nspid']),guest_tid=int(thread['_nstid']),
                          result=reg('rsi')&0xffffffff if kind=='reply' else None,transaction_join=False,
-                         missing_fact='queue-to-Call ownership not observed')
+                         missing_fact='reply delivery and client consumption remain separately unproved')
                 elif kind in ('dtape','syscall_return'):
-                    # TLS active Call can move between kernel worker threads.
-                    # Keep raw registers/backtrace rather than joining by proximity.
+                    ownership=owner()
+                    life=active.get(ownership['call']) if ownership else None
+                    if not life or not life.get('selected'):return False
                     registers={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9','rsp']}
-                    if kind=='dtape':Hook(word(rsp),'dtape_return',(key,rsp+8,registers))
-                    emit('backend_'+kind+'_raw',registers=registers,
-                         stack_arguments=memory(rsp,24).hex(),backtrace=gdb.execute('bt 8',to_string=True),transaction_join=False)
+                    if kind=='dtape':Hook(word(rsp),'dtape_return',(key,rsp+8,registers,dict(life)))
+                    value=reg('rdi')&0xffffffff
+                    if kind=='syscall_return':life['own_result']=value-(1<<32) if value>>31 else value
+                    emit('backend_'+kind+'_raw',owner=ownership,lifetime=life,registers=registers,
+                         result=(value-(1<<32) if value>>31 else value) if kind=='syscall_return' else None,transaction_join=False)
                 count+=1
                 if count>=2000:raise ValueError('selected backend event ceiling')
                 return False
@@ -285,7 +350,9 @@ def install_selected_backend(c, emit, breaks, failures):
     calls=[v for v in instructions if 'call' in v['asm'] and 'recvmmsg' in v['asm']]
     if len(calls)!=1:raise ValueError('selected recvmmsg site ambiguous')
     call=calls[0];sites=[('receive_entry',call['addr']),('receive_return',call['addr']+call['length'])]
-    names=[('construct','_ZN13DarlingServer4CallC2ESt10shared_ptrINS_6ThreadEENS_7AddressEP19dserver_rpc_callhdr'),
+    names=[('message_cleanup','DarlingServer::Message::_cleanupSelf()'),('move','DarlingServer::Message::_initWithOther(DarlingServer::Message&&)'),
+           ('handoff','DarlingServer::Call::MachMsgOverwrite::MachMsgOverwrite(std::shared_ptr<DarlingServer::Thread>, dserver_rpc_call_mach_msg_overwrite*, DarlingServer::Message&&)'),
+           ('construct','_ZN13DarlingServer4CallC2ESt10shared_ptrINS_6ThreadEENS_7AddressEP19dserver_rpc_callhdr'),
            ('destroy','_ZN13DarlingServer4CallD2Ev'),('process','DarlingServer::Call::MachMsgOverwrite::processCall()'),
            ('reply','DarlingServer::Call::MachMsgOverwrite::_sendReply(int)'),('dtape','dtape_mach_msg_overwrite'),
            ('syscall_return','DarlingServer::Thread::syscallReturn(int)')]
@@ -295,9 +362,10 @@ def install_selected_backend(c, emit, breaks, failures):
         pin=dict(kind=kind,**verify(a));pins.append(pin);emit('backend_site',site=pin)
     # Authenticate every byte before planting any software breakpoint.
     for kind,a in sites:Hook(a,kind)
-    receipt=dict(server=server,sites=pins,ready=True,transaction_join=False,missing_fact='queue-to-Call ownership not observed')
+    receipt=dict(server=server,sites=pins,ready=True,transaction_join=False,missing_fact='reply delivery and client consumption remain separately unproved')
     publish_json_once(out/'backend-ready.json',receipt)
     emit('backend_ready',**receipt)
+    return summary
 
 
 def run():
@@ -312,7 +380,7 @@ def run():
         nonlocal events
         events+=1
         stream.write(json.dumps(dict(kind=kind,unix=time.time(),thread=list(gdb.selected_thread().ptid) if gdb.selected_thread() else None,**fields))+'\n');stream.flush()
-    call_type=None
+    call_type=None;backend_summary=None
     def ptr(a,t):return gdb.Value(a).cast(gdb.lookup_type('struct '+t).pointer())
     def reg(n):return int(gdb.parse_and_eval('$'+n))
     def task(space):
@@ -521,7 +589,7 @@ def run():
             emit('debug_type',name=typ,layout=gdb.execute('ptype /o '+typ,to_string=True))
         emit('scope',message_ids=list(MESSAGE_IDS),queue_filter='authenticated selected destination or membership set, independent of argv',unselected_kmsg_reuse_observed=False)
         emit('identity',stat=stat,maps=(proc/'maps').read_text(),sha256=c['sha256'])
-        if (out.parent/'selected-backend.json').exists():install_selected_backend(c,emit,breaks,failures)
+        if (out.parent/'selected-backend.json').exists():backend_summary=install_selected_backend(c,emit,breaks,failures)
         (out/'armed').touch()
         if c.get('fixture_go'):Path(c['fixture_go']).touch()
         timer=subprocess.Popen(['python3',str(Path(__file__).resolve()),'--interrupt',str(os.getpid()),str(c['seconds'])])
@@ -535,6 +603,7 @@ def run():
     except BaseException as e:emit('error',error=repr(e))
     finally:
         if timer:timer.terminate();timer.wait()
+        if backend_summary:backend_summary()
         for bp in breaks:
             if bp.is_valid():bp.delete()
         emit('observer_costs',costs=costs,measurement='Python breakpoint callback wall time; excludes GDB trap, scheduling and resume costs')

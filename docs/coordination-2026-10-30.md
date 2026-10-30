@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Kernel ownership observer prepared; returned-child authentication next
+
+On2026-10-30 after auxiliary44ffe15, root accepts [R36 component checkpoint](../.cache/evidence/filesystem-identity-call-continuation-20261030-r36/coordinator-review.json): typed Message move/constructor lifetime and active/interrupted owner controls pass ordered native checks plus fresh59/all14. One original ends with null selection after139.759013s versus130s ceiling; no selected pre-send/ingress/handoff/owned result/reply/retirement is recorded. Fresh179/birth7761214/parent83/NSpid179,49 differs from historical205 hints; later205 absence is not the current child's outcome, and missing per-phase times prevent assigning the overrun to a process or read. R35 raw ingress remains farther, transaction_join=false and Blocker unchanged.
+
+Root grants [R37 bounded returned-child authentication](../.cache/evidence/coordinator-kernel-bounded-child-auth-20261030-r37/brief.md), queued after checkpoint: current birth/parent/namespace/tracer filtering, required distinct full-image pins/live bytes and bounded I/O/phase receipts under one inherited deadline; no broad identity/server rewrite or ceiling increase. AUX R33 is dispatched for real parent/worker progression and child-only selected-open handoff after44ffe15/normal88, while prior137 and mutable-ready events remain historical. HID R30 continues exact next-consumer observation. Metrics055bcfa remain fixed through1782a32; later checkpoints/WIP are excluded pending next normal-speed blocker update.
+
+
 ## Auxiliary direct-open deadline checkpoint and child-only transfer next
 
 On2026-10-30 after metrics055bcfa, root accepts [R32 scoped failure review](../.cache/evidence/native-open-visibility-20261030-r32/coordinator-review.json). Two controller invocations/one candidate/one parent load produce no selected entry/return; fresh137/all28 does not qualify busy parent/client/worker progression during selected-descendant tracing. Direct30s is an implementation limit, not a user window or proven interference cause. All17 tracked identities detach before census, final accepted bytes/metadata/tree/mount/quiet state restores after retained immediate active mismatch, owner stops. R31 actual trampoline openat ENOENT remains farther.
