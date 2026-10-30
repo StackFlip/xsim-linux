@@ -233,8 +233,9 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
                  '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP nostop noprint pass',
                  '-ex','attach '+str(expected['pid']),
                  '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_backboardd_hid as h;h.snapshot_pcs("+repr(sample_deadline)+",hold="+repr(hold)+")",'-ex','detach']
-        receipt['command']=command;phase('dispatch')
+        receipt['command']=command;phase('dispatch');remaining(reserve)
         with (evidence/'raw.stdout').open('wb',buffering=0) as out,(evidence/'raw.stderr').open('wb',buffering=0) as err:
+            remaining(reserve)
             proc=subprocess.Popen(command,stdout=out,stderr=err)
             receipt['debugger']=process_lifetime(proc.pid)
             receipt['timed_out']=False
@@ -678,52 +679,62 @@ def supervise_marker_request(path, deadline):
             traceback.print_exc();os._exit(1)
         os._exit(0)
     os.close(ackread);os.close(writefd)
-    import select
-    ready=select.select([readfd],[],[],max(0,deadline-time.monotonic()-.25))[0]
-    armed=bool(ready and os.read(readfd,1)==b'1');os.close(readfd)
-    identity=process_lifetime(child) if armed else None
-    if armed:os.write(ackwrite,b'1')
-    os.close(ackwrite)
-    receipt=dict(worker=identity,supervisor=process_lifetime(os.getpid()),deadline=deadline,
-                 attempt_path=str(path),armed=armed,reaped=[],cancelled=False)
-    import sys
-    print('REMOTE_OWNERSHIP '+json.dumps(receipt),file=sys.stderr,flush=True)
-    code=None
-    # Worker gets the original absolute deadline; supervisor reserves .25s to reap.
-    while time.monotonic()<deadline-.25:
-        pid,status=os.waitpid(child,os.WNOHANG)
-        if pid:code=os.waitstatus_to_exitcode(status);receipt['reaped'].append(dict(pid=pid,status=status));break
-        time.sleep(.005)
-    if code is None:
-        receipt['cancelled']=True
-        if armed and process_lifetime(child)==identity and os.getpgid(child)==child:
-            os.killpg(child,signal.SIGKILL)
-        elif not armed:
-            # Before setsid only the forked child is owned; never signal our group.
-            os.kill(child,signal.SIGKILL)
-        while time.monotonic()<deadline:
-            try:pid,status=os.waitpid(-child if armed else child,os.WNOHANG)
-            except ChildProcessError:break
-            if pid:receipt['reaped'].append(dict(pid=pid,status=status))
-            else:time.sleep(.005)
-        code=124
-    # A failed worker may have died between kill and wait of its debugger.
-    # Subreaper adoption keeps that exact session ours after the worker exits.
-    receipt['group_reaped']=False
-    while armed and time.monotonic()<deadline:
-        try:pid,status=os.waitpid(-child,os.WNOHANG)
-        except ChildProcessError:
-            receipt['group_reaped']=True;break
-        if pid:receipt['reaped'].append(dict(pid=pid,status=status))
-        else:
-            try:os.killpg(child,signal.SIGKILL)
-            except ProcessLookupError:pass
+    import select,sys
+    armed=False;code=1
+    receipt=dict(worker=None,deadline=deadline,attempt_path=str(path),armed=False,
+                 reaped=[],cancelled=False,group_reaped=False)
+    try:
+        ready=select.select([readfd],[],[],max(0,deadline-time.monotonic()-.25))[0]
+        armed=bool(ready and os.read(readfd,1)==b'1')
+        receipt.update(armed=armed,worker=process_lifetime(child) if armed else None,
+                       supervisor=process_lifetime(os.getpid()))
+        print('REMOTE_OWNERSHIP '+json.dumps(receipt),file=sys.stderr,flush=True)
+        if armed:os.write(ackwrite,b'1')
+        while time.monotonic()<deadline-.25:
+            pid,status=os.waitpid(child,os.WNOHANG)
+            if pid:
+                code=os.waitstatus_to_exitcode(status)
+                receipt['reaped'].append(dict(pid=pid,status=status));break
             time.sleep(.005)
-    if armed and not receipt['group_reaped']:code=124
-    receipt['finished']=time.monotonic();receipt['overrun']=receipt['finished']>deadline
-    # Does not replace the worker's raw/failure receipts. No power-loss claim.
-    with path.with_suffix('.supervision.json').open('x') as out:
-        json.dump(receipt,out);out.flush();os.fsync(out.fileno())
+        else:receipt['cancelled']=True;code=124
+    except BaseException as ex:
+        receipt['error']=repr(ex);code=1
+    finally:
+        os.close(readfd);os.close(ackwrite)
+        # The unreaped child pins its PID through the handshake. Once setsid
+        # acknowledges, that session and adopted descendants belong to this fork.
+        # No fallible lifetime/output check can skip this drain or signal a
+        # replacement PID. A reaped leader is never individually signalled.
+        leader_reaped=any(r['pid']==child for r in receipt['reaped'])
+        while time.monotonic()<deadline:
+            try:
+                if armed:os.killpg(child,signal.SIGKILL)
+                elif not leader_reaped:os.kill(child,signal.SIGKILL)
+            except ProcessLookupError:pass
+            try:pid,status=os.waitpid(-child if armed else child,os.WNOHANG)
+            except ChildProcessError:
+                receipt['group_reaped']=True;break
+            if pid:
+                receipt['reaped'].append(dict(pid=pid,status=status))
+                if pid==child:leader_reaped=True
+            else:time.sleep(.005)
+        receipt['finished']=time.monotonic();receipt['overrun']=receipt['finished']>deadline
+        if not receipt['group_reaped']:code=124
+        # Atomic visible receipt, with no durability-only fsync in capture time.
+        pending=path.with_suffix('.supervision.pending')
+        previous=signal.getsignal(signal.SIGALRM)
+        def publication_expired(*unused):raise TimeoutError('supervisor publication deadline')
+        signal.signal(signal.SIGALRM,publication_expired)
+        left=deadline-time.monotonic()
+        if left<=0:raise TimeoutError('supervisor publication deadline')
+        signal.setitimer(signal.ITIMER_REAL,left)
+        try:
+            receipt['publication_started']=time.monotonic()
+            with pending.open('w') as out:json.dump(receipt,out);out.flush()
+            pending.replace(path.with_suffix('.supervision.json'))
+        finally:
+            signal.setitimer(signal.ITIMER_REAL,0)
+            signal.signal(signal.SIGALRM,previous)
     return code if not receipt['overrun'] and time.monotonic()<=deadline else 124
 
 

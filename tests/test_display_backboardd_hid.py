@@ -365,6 +365,21 @@ class PostMarker(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError,'shared clock mismatch'):
                         h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
                             clock={},evidence=p/'clock-refusal')
+                    with self.assertRaisesRegex(RuntimeError,'shared deadline exhausted'):
+                        h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
+                            deadline=time.monotonic()+.1,reserve=.2,evidence=p/'insufficient-reserve')
+                    from unittest.mock import patch
+                    replace=Path.replace
+                    def slow_dispatch(path,target):
+                        if path.name=='result.pending' and json.loads(path.read_text())['phases'][-1]['phase']=='dispatch':time.sleep(.3)
+                        return replace(path,target)
+                    with patch.object(Path,'replace',slow_dispatch),patch.object(h.subprocess,'Popen') as launch:
+                        with self.assertRaisesRegex(RuntimeError,'shared deadline exhausted'):
+                            h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
+                                deadline=time.monotonic()+.25,reserve=.1,evidence=p/'publication-crossing')
+                        launch.assert_not_called()
+                    crossing=json.loads((p/'publication-crossing/result.json').read_text())
+                    self.assertFalse(crossing['success']);self.assertGreater(crossing['phases'][-1]['monotonic'],crossing['deadline'])
                     result=h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,
                         deadline=time.monotonic()+2.817838347,clock=h.clock_identity(),evidence=p/'success')
                     frames=[json.loads(l.split(' ',1)[1]) for l in result['stdout'].splitlines() if l.startswith('RAW_PC ')]
@@ -455,7 +470,7 @@ def qualify_container_path(evidence):
     imagepath=root/'image.json';imagepath.write_text(json.dumps(image));imagepath.chmod(0o444)
     m.save('synthetic-image',dict(image=image,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest()))
     results=[]
-    for label,hold in [('success',False),('attached-timeout',True)]:
+    for label,hold in [('success',False),('attached-timeout',True),('supervisor-cancel',True)]:
         case=evidence/label;case.mkdir();m.E=case;m.owner.E=case
         release=root/(label+'-release');log=root/(label+'-log');log.write_text('stale\n')
         cursor=h.MarkerCursor(log,label)
@@ -482,7 +497,19 @@ def qualify_container_path(evidence):
                     while not stop.is_set() and time.monotonic()<deadline:
                         if raw.exists() and 'RAW_SAMPLE_COMPLETE ' in raw.read_text():
                             command="import sys,os,signal,json,pathlib;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);assert h.process_lifetime(p)['birth']==sys.argv[2];tasks=[(t/'status').read_text() for t in (pathlib.Path('/proc')/str(p)/'task').iterdir()];tracers={int(next(l.split()[1] for l in s.splitlines() if l.startswith('TracerPid:'))) for s in tasks};assert len(tracers)==1 and 0 not in tracers;print(json.dumps(h.process_lifetime(tracers.pop())),flush=True);os.kill(p,signal.SIGRTMIN+1);os.kill(p,signal.SIGTRAP)"
-                            try:pending.append(run('pending-signals',m.D+['python3','-c',command,str(target['pid']),target['birth']]))
+                            try:
+                                pending.append(run('pending-signals',m.D+['python3','-c',command,str(target['pid']),target['birth']]))
+                                if label=='supervisor-cancel':
+                                    ownership=json.loads(next(l.split(' ',1)[1] for l in (case/'post-marker-snapshot.stderr').read_text().splitlines() if l.startswith('REMOTE_OWNERSHIP ')))
+                                    worker=ownership['worker']
+                                    run('stop-attached-worker',m.D+['python3','-c',"import sys,os,signal;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);assert h.process_lifetime(p)['birth']==sys.argv[2];os.kill(p,signal.SIGSTOP)",str(worker['pid']),worker['birth']])
+                                    # Kill only this dispatch's local Docker client, by exact
+                                    # child argv/path from /proc, never a container process name.
+                                    children=Path('/proc/self/task/'+str(os.getpid())+'/children').read_text().split()
+                                    matches=[int(p) for p in children if b'--post-marker-request' in Path('/proc',p,'cmdline').read_bytes()]
+                                    assert len(matches)==1
+                                    os.kill(matches[0],signal.SIGKILL)
+                                    pending.append(dict(local_client=matches[0],ownership=ownership))
                             except Exception as ex:pending.append(str(ex))
                             return
                         stop.wait(.005)
@@ -496,13 +523,30 @@ def qualify_container_path(evidence):
                     if hold:thread.join(timeout=2)
                 m.save('pending-result',dict(pending=pending,thread_alive=thread.is_alive()))
                 results.append(dict(case=label,started=started,deadline=deadline,finished=time.monotonic(),error=failure))
+                # Supervisor continues after local client loss; keep the SAME deadline.
+                supervision=case/'post-marker-request.supervision.json'
+                while label=='supervisor-cancel' and not supervision.exists() and time.monotonic()<deadline:time.sleep(.005)
+                if label=='supervisor-cancel':
+                    sr=json.loads(supervision.read_text())
+                    assert sr['cancelled'] and sr['group_reaped']
                 # Independent remote lifetime + every task census before releasing target.
                 code="import sys,json,pathlib;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);print(json.dumps(dict(lifetime=h.process_lifetime(p),tasks=[(t/'status').read_text() for t in (pathlib.Path('/proc')/str(p)/'task').iterdir()])))"
                 check=json.loads(run('independent-live-detach',m.D+['python3','-c',code,str(target['pid'])]))
                 assert all(next(l.split()[1] for l in s.splitlines() if l.startswith('TracerPid:'))=='0' for s in check['tasks'])
                 assert check['lifetime']['birth']==target['birth']
+                sr=json.loads(supervision.read_text())
+                absent="import sys,pathlib; pairs=zip(sys.argv[1::2],sys.argv[2::2]);assert all(not (pathlib.Path('/proc')/p).exists() or (pathlib.Path('/proc')/p/'stat').read_text().rsplit(')',1)[1].split()[19]!=b for p,b in pairs)"
+                identities=[sr['worker'],sr['supervisor']]
+                if hold and pending:
+                    identities.append(json.loads(pending[0]))
+                run('independent-observer-reap',m.D+['python3','-c',absent,*[str(v) for r in identities for v in (r['pid'],r['birth'])]])
+                complete=time.monotonic()
+                results[-1].update(independent_complete=complete,total_seconds=complete-started,within_deadline=complete<=deadline,supervision=sr)
+                assert complete<=deadline,'independent critical path crossed unchanged deadline'
                 release.touch();proc.wait(timeout=10)
                 m.save('fixture-exit',dict(exit_code=proc.returncode))
+                assert proc.returncode==139
+                assert ('HANDLERS 3 3' if hold else 'HANDLERS 2 2') in (case/'fixture.stdout').read_text()
             finally:
                 cursor.close()
                 if proc.poll() is None:
@@ -515,6 +559,17 @@ def qualify_container_path(evidence):
     return results
 
 class RemoteSupervision(unittest.TestCase):
+    def test_identity_failure_always_drains_owned_child(self):
+        import subprocess,tempfile,json
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+            request=Path(d)/'request.json'
+            script="import sys,time;from pathlib import Path;sys.path.insert(0,'tools');import observe_display_backboardd_hid as h;h.process_lifetime=lambda p: (_ for _ in ()).throw(RuntimeError('deterministic identity race'));raise SystemExit(h.supervise_marker_request(Path(sys.argv[1]),time.monotonic()+1))"
+            r=subprocess.run([sys.executable,'-c',script,str(request)],capture_output=True,text=True,timeout=3)
+            self.assertEqual(r.returncode,1,r.stderr)
+            row=json.loads(request.with_suffix('.supervision.json').read_text())
+            self.assertIn('deterministic identity race',row['error'])
+            self.assertTrue(row['group_reaped']);self.assertTrue(row['reaped'])
+
     def test_blocked_request_io_cancelled_and_reaped(self):
         import os,json,subprocess,tempfile,time
         with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:

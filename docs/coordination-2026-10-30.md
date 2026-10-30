@@ -1,6 +1,15 @@
 # Coordination, 2026-10-30
 
 
+## HID material-control checkpoint and earlier startup snapshot
+
+On2026-10-30 after auxiliaryebedb923, root accepts [R25 review](../.cache/evidence/display-backboardd-hid-material-controls-20261030-r25/coordinator-review.json) as a bounded original absence: owned backboardd36225/birth6883850 is present, no fresh main-display marker occurs, and no original attachment/current-PC snapshot follows. Attempt1/3 closes; cleanup+240.003855s is a retained failure, not grace, and controller1/300.255529s is inside410. Qualification3's68/18 ran before this original; final corrected qualification4's68/18 and complete0.809379/2.157343/2.773599s controls are later source scopes. All selected original/final-control receipts and both18-input exports rehash in root review; root does not claim a full5826-entry manifest rehash. Independent idle/provider/configuration restoration passes; six forced kills/zombies are not natural shutdown or original live-detach proof.
+
+Root grants a distinct [R26 startup-census snapshot](../.cache/evidence/coordinator-hid-startup-census-snapshot-20261030-r26/brief.md): after successful registration and fresh current-attempt original-image/lifetime/namespace authentication, a one-shot bounded PC sample may precede the missing main-display marker. This explicitly supersedes the old post-marker-only attachment restriction for the new separately qualified mode; existing marker mode stays strict. No historical log-writer, original main or startup claim is inferred from a process mapping or a raw PC. Same four paths, deadlines/ownership/floor/real signal qualification/restoration apply; no replay of closedR25 hoping for timing.
+
+Auxiliary R27 is dispatched under the existing complete-comparison/freeze grant on Codex; kernel R30 continues its distinct corrected send route. Normal-speed Opus blocker-only scope remains fixed through5e007ba and excludes both this result and auxiliaryebedb923 plus all owner WIP. All metrics and GUI acceptance remain at the last committed scope until separately reconciled.
+
+
 ## Auxiliary mapped comparison checkpoint and remaining freeze implementation
 
 After kernel5e007ba on2026-10-30, root accepts [R26 preparation](../.cache/evidence/native-fullpath-map-comparison-20261030-r26/coordinator-review.json) as partial implementation. Both diagnostic map links preserve full old/candidate hashes;462 object-qualified atoms,1300 changed relocation fields,337 pointer records and104 unwind entries pass scoped checks. Exact48-object inventories still change only filesystem.o;66 targeted executions are distinct from the normal staged suite. Whole-pair comparison remains false: complete residual/load-command/linkedit coverage, narrow changed-filesystem source/object/flags/helper/fixture attestation and complete AUX48 freeze/refusal gates remain unfinished. No wrong target or unrecoverable mapping was observed, so this is continuing implementation rather than a new runtime blocker. No provider snapshot/install, Status/count or acceptance change follows.

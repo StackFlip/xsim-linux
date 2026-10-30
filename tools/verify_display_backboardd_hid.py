@@ -70,7 +70,7 @@ def current_lifetimes(baseline):
     return json.loads(subprocess.check_output(D+['python3','/workspace/tools/run_display_hid_aux.py','identity','--baseline',path],text=True))
 
 def topic_paths(post_read, parent_operation=False, registration_first=False, selected_header=False, startup_first=False, parent_withheld=False, post_marker=False):
-    if post_marker:return ('display-backboardd-hid-deadline-pc-first-20261030-r23','deadline-pc-first-r23-attempt')
+    if post_marker:return ('display-backboardd-hid-material-controls-20261030-r25','material-controls-r25-attempt')
     if parent_withheld:return ('display-backboardd-hid-parent-withheld-20261029-r20','parent-withheld-r20-attempt')
     if startup_first:return ('display-backboardd-hid-startup-first-20261029-r19','startup-first-r19-attempt')
     if selected_header:return ('display-backboardd-hid-selected-header-20261029-r18','selected-header-r18-attempt')
@@ -107,27 +107,57 @@ def post_marker_qualification_inputs():
     return inputs
 
 
-def deadline_record(name,command,deadline):
-    """Durable dispatch output; controller never resets the capture clock."""
-    start=time.monotonic();timed_out=False
-    outpath=E/(name+'.stdout');errpath=E/(name+'.stderr')
-    with outpath.open('xb',buffering=0) as out,errpath.open('xb',buffering=0) as err:
-        left=deadline-time.monotonic()
-        if left<=0:
-            save(name,dict(command=command,exit_code=None,error='dispatch deadline exhausted'))
-            raise TimeoutError('dispatch deadline exhausted')
-        proc=subprocess.Popen(command,stdout=out,stderr=err)
-        try:code=proc.wait(timeout=left)
-        except subprocess.TimeoutExpired:
-            timed_out=True;proc.kill();code=proc.wait()
-        os.fsync(out.fileno());os.fsync(err.fileno())
-    text=outpath.read_text(errors='replace')
-    save(name,dict(command=command,exit_code=code,timed_out=timed_out,
-                   stdout=text,stderr=errpath.read_text(errors='replace'),
-                   elapsed_seconds=time.monotonic()-start,deadline=deadline))
-    if timed_out or code or time.monotonic()>deadline:raise RuntimeError(name+' failed; durable output retained')
-    return text
+def absolute_bound(function):
+    """Interrupt host Python I/O/dispatch at the existing absolute clock.
 
+    Linux scheduling and uninterruptible filesystem waits are not real-time
+    guarantees. Expiry stays failure; no refreshed observation time is granted.
+    """
+    from functools import wraps
+    @wraps(function)
+    def bounded(*args,**kwargs):
+        import signal
+        deadline=kwargs.get('deadline',args[2] if len(args)>2 else None)
+        left=deadline-time.monotonic()
+        if left<=0:raise TimeoutError('absolute host deadline exhausted')
+        previous=signal.getsignal(signal.SIGALRM)
+        def expired(*unused):raise TimeoutError('absolute host deadline exhausted')
+        signal.signal(signal.SIGALRM,expired)
+        old=signal.setitimer(signal.ITIMER_REAL,left)
+        try:return function(*args,**kwargs)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL,0);signal.signal(signal.SIGALRM,previous)
+            if old[0]:signal.setitimer(signal.ITIMER_REAL,max(.000001,old[0]-(left-max(0,deadline-time.monotonic()))),old[1])
+    return bounded
+
+@absolute_bound
+def deadline_record(name,command,deadline):
+    """Stream output; bound remote census groups as well as their local client."""
+    start=time.monotonic();proc=None;failure=None;code=None
+    outpath=E/(name+'.stdout');errpath=E/(name+'.stderr')
+    # Census/lifetime have no request supervisor. timeout owns their remote
+    # process group even if Docker's local client is lost.
+    if command[:len(D)]==D and '--post-marker-request' not in command:
+        left=deadline-time.monotonic()-.05
+        if left<=0:raise TimeoutError('remote dispatch reserve exhausted')
+        command=D+['python3','-c',"import os,sys,time;left=float(sys.argv[1])-time.monotonic()-.05;left>0 or sys.exit(124);os.execvp('timeout',['timeout','-s','KILL',str(left)]+sys.argv[2:])",str(deadline)]+command[len(D):]
+    try:
+        with outpath.open('xb',buffering=0) as out,errpath.open('xb',buffering=0) as err:
+            proc=subprocess.Popen(command,stdout=out,stderr=err)
+            code=proc.wait(timeout=max(.000001,deadline-time.monotonic()))
+    except BaseException as ex:
+        failure=repr(ex)
+        raise RuntimeError(name+' failed; durable output retained') from ex
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill();proc.wait(timeout=.1)
+        # Output was already streamed before these fallible publications.
+        save(name,dict(command=command,exit_code=code,error=failure,
+                       elapsed_seconds=time.monotonic()-start,deadline=deadline))
+    if code or time.monotonic()>deadline:raise RuntimeError(name+' failed; durable output retained')
+    return outpath.read_text(errors='replace')
+
+@absolute_bound
 
 def dispatch_fresh_marker(cursor,candidate,deadline,*,synthetic_image=None,hold=False,reserve=1.0):
     """Shared production namespace/lifetime/request/CLI/durable result route."""
@@ -142,9 +172,28 @@ def dispatch_fresh_marker(cursor,candidate,deadline,*,synthetic_image=None,hold=
     if synthetic_image is not None:request.update(synthetic_image=synthetic_image,synthetic_hold=hold)
     if deadline-time.monotonic()<=reserve:raise TimeoutError('post-marker window exhausted')
     save('post-marker-request',request)
-    result=json.loads(deadline_record('post-marker-snapshot',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'post-marker-request.json').relative_to(ROOT)),'--absolute-deadline',str(deadline)],deadline))
-    save('post-marker-result',result)
-    return result
+    if deadline-time.monotonic()<=reserve:raise TimeoutError('post-marker reserve consumed by publication')
+    try:
+        result=json.loads(deadline_record('post-marker-snapshot',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'post-marker-request.json').relative_to(ROOT)),'--absolute-deadline',str(deadline)],deadline))
+        save('post-marker-result',result)
+        return result
+    finally:
+        # New client, same absolute clock: independently prove the original
+        # target is still alive and every task detached after remote reap.
+        code="import sys,json,pathlib;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);r=h.process_lifetime(p);assert r['birth']==sys.argv[2];tasks=[(t/'status').read_text() for t in (pathlib.Path('/proc')/str(p)/'task').iterdir()];assert tasks and all(next(l.split()[1] for l in s.splitlines() if l.startswith('TracerPid:'))=='0' for s in tasks);print(json.dumps(dict(lifetime=r,tasks=tasks)))"
+        independent=json.loads(deadline_record('post-marker-independent-detach',D+['python3','-c',code,str(lifetime['pid']),lifetime['birth']],deadline))
+        supervision=json.loads((E/'post-marker-request.supervision.json').read_text())
+        if not supervision['group_reaped']:raise RuntimeError('remote observer group not reaped')
+        save('post-marker-completion',dict(independent=independent,supervision=supervision,completed=time.monotonic(),deadline=deadline))
+        if time.monotonic()>deadline:raise TimeoutError('independent completion crossed deadline')
+
+
+
+@absolute_bound
+def read_marker(cursor,attempt,deadline):
+    suffix=cursor.suffix(attempt)
+    save('marker-suffix-'+str(time.monotonic_ns()),suffix)
+    return suffix
 
 
 def main():
@@ -301,8 +350,7 @@ def main():
                         record('backboardd-auth-'+str(candidate['pid']),D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--passive','--pid',str(candidate['pid']),'--birth',candidate['birth']]);authenticated.add(key)
             if options.post_marker:
                 import re
-                suffix=marker_cursor.suffix(E.name)
-                save('marker-suffix-'+str(time.monotonic_ns()),suffix)
+                suffix=read_marker(marker_cursor,E.name,end)
                 for candidate in candidates:
                     ids=next(l.split()[1:] for l in candidate['status'].splitlines() if l.startswith('NSpid:'))
                     if re.search(rb'backboardd\['+ids[-1].encode()+rb'(?::|\])[^\n]*StartWindowServer: main display info:',bytes.fromhex(suffix['raw_hex'])):

@@ -1,7 +1,54 @@
 ## Status
-Blocker: Original backboardd logs main-display setup but produces no startup-complete diagnostic within 240 seconds after registration with the parent and early backboardd observers withheld.
-Evidence: .cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/report.md
-Next: Finish exception-safe remote draining, attached supervisor cancellation and complete reserve timing plus cleanup exclusion, then use the qualified method on original backboardd.
+Blocker: Original backboardd is present in the owned process census but emits no fresh main-display marker before the 240-second startup observation expires, so its current PCs remain uncaptured.
+Evidence: .cache/evidence/display-backboardd-hid-material-controls-20261030-r25/report.md
+Next: Select an authenticated startup observation before the absent main-display marker; keep this one-attempt window closed.
+
+## Material controls and original marker wait, 2026-10-30 round 25
+
+One original attempt is closed1/3, without replay. Original backboardd36225/birth6883850
+appears in the owned census, but its fresh suffix contains only starting/setiopolicy
+and workq diagnostics, without the main-display marker. No backboardd attachment,
+PC capture, executed API result, startup-complete, GUI or acceptance claim follows.
+The last census is interrupted by the absolute deadline. Cleanup begins at
+registration+240.003855s; the outer controller exits1 after300.255529s/410.
+That measured scheduling overrun grants no observation grace. Original image
+SHA256 remains f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f.
+
+Exception-safe session draining now runs even when lifetime/output checks raise;
+a deterministic identity-read failure reaps the owned fork. The real-container
+attached supervisor control stops the authenticated worker after ready/rawPC and
+queued RT/trap, loses its local Docker client, and proves supervisor cancellation,
+worker/GDB reap and independent same-live-birth all-task detach. Handlers3/3 then
+fault139 pass. Complete measured acquisition-to-independent-detach/reap intervals,
+including visible result publication, are in production-complete-launch.json.
+They are scoped measurements, not worst-case reserve or hard-real-time guarantees.
+Raw streams are unbuffered, results flushed and atomically visible. No durability-only
+fsync/power-loss guarantee is claimed. Host I/O uses the absolute timer; remote
+census recomputes remaining time inside the container. Reserve is rechecked after
+phase publication and raw-stream opening, before GDB creation. Insufficient reserve
+and controlled publication overrun refuse attachment. Ordinary Linux scheduling
+and uninterruptible I/O remain limits; overruns stay failures.
+
+Original runs qualification3's68/18 exact inputs, no skips. The final remote-census
+clock/raw-open checks were added AFTER this original, separately qualified by
+qualification4 plus r25-production-complete; they do not retroactively qualify it.
+Earlier source scopes, one refused source-drift qualification after68 passing tests,
+a fixture directory collision before launch, and an erroneous --qualify controller
+invocation refused before original reservation remain preserved. Final frozen inputs
+are under the large R25 final-qualified18 export. No broad suite or Git/index work.
+
+Static cleanup reconciliation and current exclusion census prove this private
+container has no unrelated GDB/original and exclude retained6816/birth3894010,
+6831/birth3894019 and power. Configuration17 stays equal; ten providers/snapshot
+6477baad2ecf5ad8eab5dc4fdca8666efb781a07640b164b27ea55ec9a126177 remain unchanged.
+Unregister0/unload0, six forced original survivor kills and independent idle-final
+restoration pass. Forced kills/zombies are not natural shutdown or live detach.
+Disk floor passes before every fixture/original launch. XNU read-only reference
+bsd/kern/kern_sig.c:1268-1269 describes unmaskable signals; these Linux synthetic
+controls do not establish Darwin signal semantics. No provider/server/Apple/shared
+document changes or input occurred; older stops and four false acceptance checks persist.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator real-container timing preparation checkpoint, 2026-10-30
 
