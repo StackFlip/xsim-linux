@@ -788,6 +788,7 @@ int main(int n,char **v){
  if(blocked){char b;printf("BLOCKING\n");long r=invoke(pipefd[0],(long)&b,1,44,55,66,0);printf("RELEASED %ld\n",r);while(1)pause();}
  if(n>4){long r=invoke(-1,22,33,44,55,66,3);printf("EARLY %ld\n",r);}
  while(access(release,F_OK))usleep(1000);
+ pthread_t late;pthread_create(&late,0,worker,0);
  long r;
  if(atol(v[3])==47 || atol(v[3])==48 || atol(v[3])==49 || atol(v[3])==50 || atol(v[3])==51){
   int sv[2];socketpair(AF_UNIX,SOCK_DGRAM,0,sv);char bytes[64]={0};struct iovec iov={bytes,sizeof(bytes)};struct msghdr msg={0};msg.msg_iov=&iov;msg.msg_iovlen=1;
@@ -798,6 +799,29 @@ int main(int n,char **v){
  while(1)pause();
 }
 '''
+
+class AttachContinuation(unittest.TestCase):
+    def test_cells_direct_call_and_refusals(self):
+        import struct
+        import observe_display_backboardd_hid as h
+        memory=bytearray(4096);maps='1000-2000 rwxp 00000000 00:00 1 /fixture'
+        stub=0x1100;continuation=0x1205
+        memory[0x200:0x215]=b'\xe8'+struct.pack('<i',stub-continuation)+bytes(16)
+        memory[0x800:0x808]=struct.pack('<Q',continuation)
+        memory[0x900:0x910]=struct.pack('<QQ',0x1a00,0x1300)
+        read=lambda a,n:memory[a-0x1000:a-0x1000+n]
+        prove=lambda a:dict(address=a,sha256='fixture')
+        regs=dict(rip=stub+9,rsp=0x1800,rbp=0x1900)
+        selected=h.attach_continuation(regs,read,maps,prove,{'return':continuation},stub)
+        self.assertEqual(selected['relation'],'selected');self.assertFalse(selected['observed_call'])
+        self.assertEqual(h.attach_continuation(regs,read,maps,prove,{'return':0x1400},stub)['relation'],'unrelated')
+        for altered in (dict(regs,rsp=0x3000),dict(regs,rip=stub),dict(regs,rsp=None)):
+            self.assertEqual(h.attach_continuation(altered,read,maps,prove,{'return':continuation},stub)['relation'],'unavailable')
+        memory[0x200]=0x90
+        self.assertEqual(h.attach_continuation(regs,read,maps,prove,{'return':continuation},stub)['relation'],'unavailable')
+        def refuse(a):raise ValueError('mapping changed')
+        self.assertIn('mapping changed',h.attach_continuation(regs,read,maps,refuse,{'return':continuation},stub)['unavailable'])
+
 
 class SelectedHardware(unittest.TestCase):
     def test_actual_host_module_site_constants_and_segments(self):
@@ -845,17 +869,22 @@ class SelectedHardware(unittest.TestCase):
             fixture=dict(path=str(exe),sha256=digest,sites=sites,slide=0)
             (p/'pins.json').write_text(json.dumps(dict(fixture=fixture,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest())))
             try:
-                for label,number in [('positive',24),('negative',3),('matched',47),('equal',51),('short',48),('eight',49),('seven',50),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39)]:
+                for label,number in [('positive',24),('negative',3),('matched',47),('equal',51),('short',48),('eight',49),('seven',50),('fault',39),('timeout',39),('completed-attach',39),('blocked-attach',39),('pending-coverage',39)]:
                     case=p/label;case.mkdir();release=case/'release';fault=case/'fault-trigger'
                     floor=subprocess.run([sys.executable,str(m.ROOT/'tools/disk_floor.py')],capture_output=True,text=True)
                     (case/'disk.json').write_text(json.dumps(dict(exit_code=floor.returncode,stdout=floor.stdout,stderr=floor.stderr)))
                     self.assertEqual(floor.returncode,0)
                     before=time.monotonic();birth_floor=int(float(Path('/proc/uptime').read_text().split()[0])*os.sysconf('SC_CLK_TCK'));time.sleep(.02)
                     with (case/'fixture.stdout').open('w') as out:
-                        proc=subprocess.Popen([str(exe),str(release),str(fault),str(number)]+(['early'] if label=='completed-attach' else ['blocked'] if label=='blocked-attach' else []),stdout=out)
+                        proc=subprocess.Popen([str(exe),str(release),str(fault),str(number)]+(['early'] if label=='completed-attach' else ['blocked'] if label in ('blocked-attach','pending-coverage') else []),stdout=out)
                         try:
                             until=time.monotonic()+5
                             while 'READY' not in (case/'fixture.stdout').read_text() and time.monotonic()<until:time.sleep(.005)
+                            if label in ('blocked-attach','pending-coverage','completed-attach'):
+                                marker='BLOCKING' if label in ('blocked-attach','pending-coverage') else 'EARLY'
+                                while marker not in (case/'fixture.stdout').read_text() and time.monotonic()<until:time.sleep(.005)
+                                self.assertIn(marker,(case/'fixture.stdout').read_text())
+                                time.sleep(.02)
                             life=h.process_lifetime(proc.pid)
                             context=startup_fixture_context(case,label,birth_floor,life['namespace']);context['baseline']['monotonic']=before
                             if label=='positive':
@@ -880,12 +909,22 @@ class SelectedHardware(unittest.TestCase):
                             started=time.monotonic()
                             try:
                                 result=h.post_marker_snapshot(None,label,life,str(exe),digest,deadline=started+5,
-                                    evidence=case/'capture',startup_context=context,selected=True,selected_fixture=fixture,on_stream=on_stream)
+                                    evidence=case/'capture',startup_context=context,selected=True,selected_fixture=dict(fixture,coverage_only=True) if label=='pending-coverage' else fixture,on_stream=on_stream)
                             except RuntimeError as ex:
                                 if label not in ('fault','timeout','completed-attach','blocked-attach'):raise
                                 result=json.loads((case/'capture/result.json').read_text())
                             self.assertTrue(action,result)
                             raw=(case/'capture/raw.stdout').read_text()
+                            attach=json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('SELECTED_ATTACH_CONTINUATION ')))
+                            self.assertEqual(attach['lifetime'],life)
+                            self.assertEqual(attach['thread'][0],proc.pid)
+                            self.assertFalse(attach['observed_call']);self.assertFalse(attach['entry_observed'])
+                            self.assertEqual(len(bytes.fromhex(attach['cells']['rsp']['raw_hex'])),8)
+                            self.assertEqual(len(bytes.fromhex(attach['cells']['rbp']['raw_hex'])),16)
+                            if label=='blocked-attach':
+                                self.assertEqual(attach['relation'],'selected',attach)
+                                self.assertEqual(attach['continuation'],sites['return'])
+                            if label=='completed-attach':self.assertNotEqual(attach['relation'],'selected')
                             if label in ('positive','negative','matched','equal','short','eight','seven'):
                                 events={k:json.loads(next(l.split(' ',1)[1] for l in raw.splitlines() if l.startswith('SELECTED_'+k.upper()+' '))) for k in ('call','entry','return')}
                                 r=events['entry']['registers']
@@ -911,6 +950,10 @@ class SelectedHardware(unittest.TestCase):
                                 self.assertIn('SELECTED_SAVED_CALLER ',raw)
                                 self.assertIn('SELECTED_RET ',raw)
                                 self.assertIn('SIGNALS 1 1',(case/'fixture.stdout').read_text())
+                            elif label=='pending-coverage':
+                                self.assertIn('ATTACH_CONTINUATION_HIT ',raw)
+                                self.assertNotIn('SELECTED_CALL ',raw)
+                                self.assertIn('\"attach_coverage\": true',raw)
                             elif label=='fault':
                                 proc.wait(timeout=5);self.assertEqual(proc.returncode,-signal.SIGSEGV);self.assertIn('"signo": 11',raw)
                             else:

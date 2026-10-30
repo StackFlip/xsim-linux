@@ -3,6 +3,45 @@ Blocker: Original backboardd compares its first four returned receive bytes, but
 Evidence: .cache/evidence/display-backboardd-hid-header-consumer-20261030-r30/report.md
 Next: Qualify the comparison successor and receive-hook return to an authenticated caller in the same invocation.
 
+## Authenticated unrelated attach continuation, 2026-10-30 round 33
+
+Evidence: `.cache/evidence/coordinator-hid-attach-continuation-20261030-r33/report.md`.
+Final strict78/all18 and five production controls pass on the final executable
+sources; intermediate qualification is retained separately. Raw per-case errors,
+source generations and readonly exports survive. Pending-before-attach,
+completed-before-attach and fresh-after-arm hardware fixtures distinguish attach
+cells from observed CALL ownership; a separate pending continuation seam passes.
+Fresh fixtures create a thread after arming; scope remains bounded GDB behavior.
+
+One distinct original attempt closes1/3 adequate for attach continuation, no replay.
+Backboardd65668/birth8418525/NSpid7143 attaches on ptid[65668,65668,0] at host
+_linux_syscall+9, orig_rax257/RAX4. Readable raw RSP/RBP cells, live bytes and mapped
+proofs authenticate unrelated host _sys_openat_nocancel continuation0xf3d28 after
+CALL0xf3d23, distinct from receive return0x10508c. A separate authenticated hardware
+seam hits that continuation on the same ptid/lifetime, RSP+8, unchanged RBP/frame.
+No observed selected CALL, entry/duration, receive-chain result or unwind follows.
+Original mode refuses unavailable continuation instead of guessing a receive frame
+or repeating a CALL-only wait. Controller0/106.652261s and debugger0 are scoped
+capture success; RAW_SAMPLE_COMPLETE explicitly keeps selected_return:false.
+
+Independent live same-birth detach finds one untraced task; group reap/completion
+leave198.408344s of240 before cleanup. Unregister0/unload0 precede four forced
+lifetime-checked original kills, not natural shutdown. Final independent owner
+checks pass retained6816/6831, provider10/snapshot6477baad, config17 unchanged,
+power3357922/3340533/unit/socket/inhibitor, frozen sources, readonly mounts, relative
+alias and private sockets. Both views find136 saved observer births absent,
+including retained strict fixtures. Namespace warnings/census exclusions/old
+zombies and unsaved-birth limits remain. R32 manifested outputs remain unchanged.
+All four acceptance checks, Status and metrics remain unchanged. R30 is still the
+furthest selected-CALL chain. Future selected capture needs qualified arming before
+a genuinely fresh CALL; R33 proves no historical selected invocation or startup
+coverage. No timer increase, Apple/provider/server/prefix edit, input, delegation,
+broad discovery, direct Git commands/index mutations or technical Claude work.
+Scope exception: the inherited controller invokes tools/status.py, which runs
+read-only git log queries; no index/stage/commit/push change occurred.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Qualified successor capture bounded timeout, 2026-10-30 round 32
 
 Evidence: `.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/report.md`.

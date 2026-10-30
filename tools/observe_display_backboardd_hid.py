@@ -324,6 +324,46 @@ def selected_operand(regs,entry,post,returned,read,maps):
     return row
 
 
+def attach_continuation(regs,read,maps,prove,sites,stub):
+    """Bounded cells and authenticated direct continuation; never CALL ownership."""
+    import struct
+    result=dict(entry_observed=False,duration='unknown',observed_call=False,
+                relation='unavailable',cells={})
+    def cell(name,address,size):
+        item=dict(address=address,size=size);result['cells'][name]=item
+        try:
+            raw=bounded_read(read,maps,address,size)
+            if bounded_read(read,maps,address,size)!=raw:raise ValueError('changed cell')
+            item['raw_hex']=raw.hex()
+            item['mapping']=next(r for r in maps.splitlines() if 'r' in r.split()[1] and
+                int(r.split('-')[0],16)<=address and address+size<=int(r.split('-')[1].split()[0],16))
+            return raw
+        except Exception as ex:item['unavailable']=str(ex)
+    stack=cell('rsp',regs.get('rsp'),8)
+    frame=cell('rbp',regs.get('rbp'),16)
+    if frame:
+        result['saved_rbp'],result['saved_pc']=struct.unpack('<QQ',frame)
+        try:result['saved_pc_proof']=prove(result['saved_pc'])
+        except Exception as ex:result['saved_pc_unavailable']=str(ex)
+    try:
+        pc=regs['rip'];result['pc_bytes']=bounded_read(read,maps,pc,16).hex()
+        result['pc_mapping']=next(r for r in maps.splitlines() if int(r.split('-')[0],16)<=pc<int(r.split('-')[1].split()[0],16))
+        result['pc_proof']=prove(pc)
+        if pc!=stub+9:raise ValueError('PC is not authenticated syscall-stub ret')
+        if not stack:raise ValueError('stack continuation unavailable')
+        continuation=struct.unpack('<Q',stack)[0];result['continuation']=continuation
+        result['continuation_proof']=prove(continuation-5)
+        code=bounded_read(read,maps,continuation-5,21)
+        result['continuation_bytes']=code.hex()
+        if code[0]!=0xe8 or continuation+struct.unpack_from('<i',code,1)[0]!=stub:
+            raise ValueError('continuation is not direct CALL to pinned stub')
+        if bounded_read(read,maps,regs['rsp'],8)!=stack:raise ValueError('changed continuation cell')
+        result.update(relation='selected' if continuation==sites['return'] else 'unrelated',
+                      scope='authenticated direct continuation at stub ret; entry, completion and CALL ownership unknown')
+    except Exception as ex:result['unavailable']=str(ex)
+    return result
+
+
 class SelectedCall:
     """Only an observed call can establish entry ownership; attachment cannot."""
     def __init__(self,lifetime,sites):
@@ -381,7 +421,9 @@ def selected_syscall(deadline,expected,fixture=None):
     def emit(kind,row):gdb.write(kind+' '+json.dumps(row)+'\n');gdb.flush()
     maps=Path('/proc',str(pid),'maps').read_text()
     regs,errors=sample_registers(gdb.parse_and_eval)
-    emit('SELECTED_ATTACH_UNKNOWN',dict(registers=regs,errors=errors,lifetime=process_lifetime(pid),
+    attach_thread=list(gdb.selected_thread().ptid)
+    attach_monotonic=time.monotonic()
+    emit('SELECTED_ATTACH_UNKNOWN',dict(registers=regs,errors=errors,lifetime=process_lifetime(pid),thread=attach_thread,monotonic=attach_monotonic,
          entry_observed=False,current_call='unknown',duration='unknown'))
     if process_lifetime(pid)!=expected:raise ValueError('selected attach lifetime mismatch')
     suffix=fixture['path'] if fixture else '/dyld';digest=fixture['sha256'] if fixture else HOST_DYLD_SHA
@@ -433,21 +475,62 @@ def selected_syscall(deadline,expected,fixture=None):
     expected_epilogue=bytes.fromhex('488b45f84881c4500100005dc3') if not fixture else bytes.fromhex('488b45e0c9c3')
     if epilogue!=expected_epilogue:raise ValueError('selected epilogue ABI mismatch')
     abi.update(length_hex=length.hex(),consumer_chain_hex=chain.hex(),jne_hex=jne.hex(),epilogue_hex=epilogue.hex())
+    attach_regs=regs
+    def prove_address(address):
+        current=Path('/proc',str(pid),'maps').read_text()
+        return checked_image_site(pid,current,suffix,address,digest,read)
+    attach=attach_continuation(attach_regs,read,maps,prove_address,sites,stub)
+    attach.update(thread=attach_thread,lifetime=process_lifetime(pid),monotonic=attach_monotonic,
+                  threads=[dict(ptid=list(t.ptid),number=t.global_num) for t in gdb.selected_inferior().threads()])
+    if attach['lifetime']!=expected:raise ValueError('attach sample lifetime changed')
+    emit('SELECTED_ATTACH_CONTINUATION',attach)
     state=SelectedCall(expected,sites);hits=[];hooks=[];entry_header=None;post_header=None;returned=None;completed=False;caller_proof=None
     def staging():
         enabled=[h.phase for h in hooks if h.is_valid() and h.enabled]
         if len(enabled)>4:raise ValueError('hardware slot budget exceeded')
-        emit('SELECTED_STAGING',dict(enabled=enabled,monotonic=time.monotonic()))
+        emit('SELECTED_STAGING',dict(enabled=enabled,monotonic=time.monotonic(),
+             thread_restrictions=[dict(phase=h.phase,thread=h.thread) for h in hooks if h.is_valid() and h.enabled],
+             threads=[dict(ptid=list(t.ptid),number=t.global_num) for t in gdb.selected_inferior().threads()],
+             scope='GDB unrestricted hardware breakpoints; new-thread installation is GDB behavior, not historical coverage'))
     class Hook(gdb.Breakpoint):
         def __init__(self,phase):
             super().__init__('*'+hex(sites[phase]),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
             self.phase=phase
         def stop(self):hits.append(self.phase);return True
     try:
+        if not fixture or fixture.get('coverage_only'):
+            # A separate attach-return seam cannot establish SelectedCall ownership.
+            if attach['relation'] not in ('selected','unrelated'):
+                raise ValueError('attach continuation unavailable; no guessed receive frame or CALL-only wait')
+            sites['attach_continuation']=attach['continuation']
+            seam_proof=proof('attach_continuation')
+            hooks=[Hook('attach_continuation')]
+            emit('SELECTED_ARMED',dict(monotonic=time.monotonic(),sites=sites,proofs=proofs,abi=abi,
+                 coverage_only=True,seam_proof=seam_proof,deadline=deadline))
+            staging();action='continue'
+            while gdb.selected_inferior().pid and time.monotonic()<deadline:
+                hits.clear();gdb.execute(action);action='continue'
+                if hits:
+                    now,err=sample_registers(gdb.parse_and_eval)
+                    if list(gdb.selected_thread().ptid)!=attach_thread:raise ValueError('attach seam thread mismatch')
+                    if process_lifetime(pid)!=expected or now['rsp']!=attach_regs['rsp']+8 or now['rbp']!=attach_regs['rbp']:
+                        raise ValueError('attach seam lifetime/frame mismatch')
+                    if proof('attach_continuation')!=seam_proof:raise ValueError('attach seam mapping changed')
+                    if bounded_read(read,maps,now['rbp'],16).hex()!=attach['cells']['rbp'].get('raw_hex'):
+                        raise ValueError('attach seam saved cells changed')
+                    emit('ATTACH_CONTINUATION_HIT',dict(registers=now,errors=err,thread=attach_thread,
+                         lifetime=expected,proof=seam_proof,monotonic=time.monotonic(),observed_call=False))
+                    emit('RAW_SAMPLE_COMPLETE',dict(attach_coverage=True,selected_return=False,entry_observed=False,monotonic=time.monotonic()))
+                    return
+                signo=int(gdb.parse_and_eval('$_siginfo.si_signo'));code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+                emit('SELECTED_SIGNAL',dict(signo=signo,code=code))
+                if signo==5 and code>0:raise ValueError('unowned hardware trap')
+                if signo==5:action='signal SIGTRAP'
+            raise ValueError('attach continuation boundary not observed')
         hooks=[Hook(k) for k in HOST_RECEIVE_SITES]
         by_phase={hook.phase:hook for hook in hooks}
         by_phase['entry'].enabled=False;by_phase['return'].enabled=False
-        emit('SELECTED_ARMED',dict(sites=sites,slide=slide,proofs=proofs,abi=abi,deadline=deadline))
+        emit('SELECTED_ARMED',dict(monotonic=time.monotonic(),attach_thread=attach_thread,sites=sites,slide=slide,proofs=proofs,abi=abi,deadline=deadline))
         staging()
         action='continue';rejects=0
         while gdb.selected_inferior().pid and time.monotonic()<deadline:
@@ -659,7 +742,7 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
         receipt['after']=present_image(expected,suffix,digest)
         if startup_context is None:cursor.suffix(attempt)
         remaining();phase('live-detach-verified')
-        if selected and not any(json.loads(l.split(' ',1)[1]).get('selected_return') for l in receipt['stdout'].splitlines() if l.startswith('RAW_SAMPLE_COMPLETE ')):raise RuntimeError('snapshot incomplete selected successor')
+        if selected and not any(json.loads(l.split(' ',1)[1]).get('selected_return') or json.loads(l.split(' ',1)[1]).get('attach_coverage') for l in receipt['stdout'].splitlines() if l.startswith('RAW_SAMPLE_COMPLETE ')):raise RuntimeError('snapshot incomplete selected successor')
         if receipt['exit_code'] or 'RAW_SAMPLE_COMPLETE ' not in receipt['stdout'] or 'detached' not in receipt['stdout'].lower():raise RuntimeError('snapshot incomplete')
         if startup_context is not None:
             # File attribution only AFTER verified live detach, retaining the actual PC image.

@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## HID actual unrelated loader continuation; pathname and caller-object next
+
+On2026-10-30 after AUXba6996a/normal577, root accepts [R33 review/addendum](../.cache/evidence/coordinator-hid-attach-continuation-20261030-r33/coordinator-review.json): strict78/all18 and production5 precede adequate1/3 attach-coverage result. Original65668/birth8418525 executes host stub ret with orig_rax257/RAX4; rawptid/stack/frame/descriptor/livebytes authenticate continuation0xf3d28 after CALL0xf3d23, and hardwarehit proves reaching it, unrelated to selectedreceive return0x10508c. It is not an observed CALL/entry/duration, pathname/fdobject or enclosingunwind. Late-thread presence is not a late-thread selected hit. Independent one-task live detach/reap,136 unique savedbirth pairs in each view, provider10/config17/power/mountalias restore with forcedcleanup/census limits; report cleanup timestamp correction is in addendum. No Blocker/count/GUIclear; R30 selectedcomparison stays farther for that invocation.
+
+Root grants [R34 distinct openat caller-object](../.cache/evidence/coordinator-hid-openat-caller-object-20261030-r34/brief.md) aftercheckpoint: bounded stable pathname, actual descriptor/object and branch/return/caller proof at the newly authenticated operation, only after exactfreshmaterial controls and nativeproductionchecks under unchangedlimits. Different attachoperation refuses instead of forcinghistoricalframe; nogenericCALLwait. Kernel R39 returned an earlier selection-time mapping refusal with fresh review dispatched. AUX R37 executes the authored send-to-import edge question; normal-speed blockers stay fixed through2b6e4e0, excluding these later owners.
+
+
 ## Auxiliary static producer pins preserved; executed client-to-import edge next
 
 On2026-10-30 after HID2b6e4e0, root accepts [R36 review/addendum](../.cache/evidence/native-semantic-producer-20261030-r36/coordinator-review.json): installed static image/site candidates and bounded owner refusal,165/all29 and12 owner methods/fifteen child traces with scoped restoration. No executed client send/daemon import, dynamic ABI/slide, job/fork association or original load is measured. All prior launcher failures,13 directly unreadable embedded consumers, restart inequalities/provider device changes and forced137 limits remain; source matches at static sites do not imply production readiness.
