@@ -197,3 +197,107 @@ class DeviceIdentityTests(unittest.TestCase):
             self.lib.fixture_registry_limits(4096,0xffffffff)
             self.assertEqual(self.lib.fixture_public_fstat(fd,b),-1);self.assertEqual(self.lib.fixture_error_value(),70);self.assertEqual(b.raw,b'\xa5'*144)
         finally:os.close(fd)
+    def bulk(self,fd,size=16440,options=0x20,attrs=None,pointer=None):
+        a=attrs or Attrs(5,0,0xa004000d,0,4,0,0)
+        b=C.create_string_buffer(b'\xa5'*20000,20000)
+        self.lib.getattrlistbulk.argtypes=[C.c_int,C.c_void_p,C.c_void_p,C.c_size_t,C.c_uint64]
+        self.lib.getattrlistbulk.restype=C.c_int
+        rc=self.lib.getattrlistbulk(fd,C.byref(a),b if pointer is None else pointer,size,options)
+        return rc,b.raw
+    def bulk_records(self,b,count):
+        rows=[];pos=0
+        for i in range(count):
+            n,common,vol,dirs,files,fork=struct.unpack_from('<6I',b,pos)
+            self.assertGreater(n,32);self.assertLessEqual(pos+n,len(b));self.assertEqual((vol,files,fork),(0,0,0))
+            off=pos+24;error=None
+            if common&0x20000000:error=struct.unpack_from('<I',b,off)[0];off+=4
+            delta,length=struct.unpack_from('<iI',b,off);name=b[off+delta:off+delta+length]
+            self.assertTrue(name.endswith(b'\0'));self.assertNotIn(b'/',name);off+=8
+            row=dict(name=os.fsdecode(name[:-1]),error=error,common=common,dirs=dirs,length=n)
+            if common&4:row['pair']=list(struct.unpack_from('<2I',b,off));off+=8
+            if common&8:row['type']=struct.unpack_from('<I',b,off)[0];off+=4
+            if common&0x40000:row['flags']=struct.unpack_from('<I',b,off)[0];off+=4
+            if dirs&4:row['mount']=struct.unpack_from('<I',b,off)[0]
+            rows.append(row);pos+=n
+        return rows,pos
+    def test_bulk_real_entries_cookies_aliases_and_eof(self):
+        d=self.root/'bulk';d.mkdir();(d/'a').write_bytes(b'first');os.link(d/'a',d/'hard')
+        (d/'dir').mkdir();(d/'link').symlink_to('a');(d/'dangling').symlink_to('absent')
+        fd=os.open(d,os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            pair=self.pair(fd);rc,b=self.bulk(fd);self.assertEqual(rc,5)
+            rows,used=self.bulk_records(b,rc);self.assertEqual({r['name'] for r in rows},set(os.listdir(d)))
+            self.assertEqual(b[used:],b'\xa5'*(len(b)-used))
+            for row in rows:
+                self.assertIsNone(row['error']);self.assertEqual(row['pair'],pair)
+                self.assertEqual(row['type'],2 if row['name']=='dir' else 5 if row['name'] in ['link','dangling'] else 1)
+                if row['type']==2:self.assertEqual(row['mount'],0)
+                if 'flags' in row:self.assertEqual(row['flags'],0)
+            self.assertEqual(self.bulk(fd)[0],0)
+            os.lseek(fd,0,0);alias=os.dup(fd);names=[]
+            try:
+                for i in range(8):
+                    rc,b=self.bulk(alias if i%2 else fd,80)
+                    if not rc:break
+                    self.assertGreater(rc,0);r,_=self.bulk_records(b,rc);names.extend(x['name'] for x in r)
+                self.assertEqual(set(names),set(os.listdir(d)));self.assertEqual(len(names),5)
+            finally:os.close(alias)
+            os.lseek(fd,0,0);self.assertEqual(self.bulk(fd)[0],5)
+        finally:os.close(fd)
+    def test_bulk_actual_empty_directory_and_small_buffer_no_drop(self):
+        d=self.root/'empty';d.mkdir();fd=os.open(d,os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            self.assertEqual(self.bulk(fd)[0],0)
+            (d/'long-name-needs-record').write_bytes(b'content');os.lseek(fd,0,0)
+            for cap in [0,32,33,48]:
+                rc,b=self.bulk(fd,cap);self.assertEqual(rc,-1);self.assertEqual(self.lib.fixture_error_value(),34);self.assertEqual(b,b'\xa5'*len(b))
+            rc,b=self.bulk(fd);self.assertEqual(rc,1);self.assertEqual(self.bulk_records(b,rc)[0][0]['name'],'long-name-needs-record')
+        finally:os.close(fd)
+    def test_bulk_error_rows_and_distinct_mount_refusal(self):
+        d=self.root/'errors';d.mkdir();(d/'file').write_bytes(b'actual');fd=os.open(d,os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            self.lib.fixture_fail(16,5)
+            try:
+                rc,b=self.bulk(fd);self.assertEqual(rc,1);rows,_=self.bulk_records(b,rc)
+                self.assertEqual(rows[0]['name'],'file');self.assertEqual(rows[0]['error'],5);self.assertEqual(rows[0]['common'],0xa0000001)
+            finally:self.lib.fixture_fail(0,0)
+        finally:os.close(fd)
+        fd=os.open('/dev',os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            rc,b=self.bulk(fd);self.assertGreater(rc,0);rows,_=self.bulk_records(b,rc)
+            row=next(x for x in rows if x['name']=='shm');self.assertEqual(row['error'],45);self.assertNotIn('pair',row)
+        finally:os.close(fd)
+    def test_bulk_errors_copyout_offset_epoch_and_unknown_request(self):
+        d=self.root/'failure';d.mkdir();(d/'file').write_bytes(b'actual');fd=os.open(d,os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            for number,error in [(217,5),(332,5)]:
+                self.lib.fixture_fail(number,error)
+                try:
+                    rc,b=self.bulk(fd);self.assertEqual(rc,-1);self.assertEqual(self.lib.fixture_error_value(),error);self.assertEqual(b,b'\xa5'*len(b));self.assertEqual(os.lseek(fd,0,1),0)
+                finally:self.lib.fixture_fail(0,0)
+            self.assertEqual(self.bulk(fd,pointer=C.c_void_p(1))[0],-1);self.assertEqual(self.lib.fixture_error_value(),14)
+            rc,b=self.bulk(fd);self.assertEqual(rc,1);self.assertEqual(self.bulk_records(b,rc)[0][0]['name'],'file')
+            os.lseek(fd,0,0)
+            for a,opt,err in [(Attrs(5,0,0xa004000c,0,4,0,0),32,22),(Attrs(5,0,0xa004000d,0,4,0,0),40,45),(Attrs(5,0,0xa004000f,0,4,0,0),32,45)]:
+                rc,b=self.bulk(fd,options=opt,attrs=a);self.assertEqual(rc,-1);self.assertEqual(self.lib.fixture_error_value(),err);self.assertEqual(os.lseek(fd,0,1),0)
+            self.lib.fixture_registry_limits(4096,0xffffffff)
+            self.assertEqual(self.bulk(fd)[0],-1);self.assertEqual(self.lib.fixture_error_value(),70)
+        finally:os.close(fd)
+        self.assertEqual(self.bulk(fd)[0],-1);self.assertEqual(self.lib.fixture_error_value(),9)
+    def test_bulk_short_copyout_commits_only_copied_records_and_reuse(self):
+        import mmap
+        d=self.root/'partial';d.mkdir();(d/'a').write_bytes(b'a');(d/'b').write_bytes(b'b')
+        fd=os.open(d,os.O_RDONLY|os.O_DIRECTORY);region=mmap.mmap(-1,8192)
+        addr=C.addressof(C.c_char.from_buffer(region));libc=C.CDLL(None)
+        self.assertEqual(libc.mprotect(C.c_void_p(addr+4096),4096,0),0)
+        try:
+            rc,_=self.bulk(fd,16440,pointer=C.c_void_p(addr+4096-60));self.assertEqual(rc,1)
+            first,_=self.bulk_records(C.string_at(addr+4096-60,56),1)
+            rc,b=self.bulk(fd);self.assertEqual(rc,1);second,_=self.bulk_records(b,rc)
+            self.assertEqual({first[0]['name'],second[0]['name']},{'a','b'});self.assertEqual(self.bulk(fd)[0],0)
+            other=self.root/'other';other.mkdir();(other/'new').write_bytes(b'new')
+            f=os.open(other,os.O_RDONLY|os.O_DIRECTORY)
+            try:os.dup2(f,fd)
+            finally:os.close(f)
+            rc,b=self.bulk(fd);self.assertEqual(rc,1);self.assertEqual(self.bulk_records(b,rc)[0][0]['name'],'new')
+        finally:libc.mprotect(C.c_void_p(addr+4096),4096,3);region.close();os.close(fd)

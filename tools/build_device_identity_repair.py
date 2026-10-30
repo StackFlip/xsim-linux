@@ -20,6 +20,11 @@ PUBLIC_INPUT=ROOT_OUT/'snapshot'
 PUBLIC_PIN='86cbca6bae27eabef7c5c769aafe0bfa81b013e2a44437472588f90b33971874'
 PUBLIC_OUT=Path('/mnt/DATA/xsim-linux-cache/kernel-public-fstat-identity-20261030-r52')
 PUBLIC_SOURCE_PIN='91e3cb345d791f9451ce0f5dd7a5a412497ed88ce0af463c0cc3b5fbb44159d5'
+BULK_INPUT=PUBLIC_OUT/'snapshot'
+BULK_PIN='334211c80f0608ecd08bbba014d4a0eeba0d85146ab219ebc3e5604c330da9dd'
+BULK_OUT=Path('/mnt/DATA/xsim-linux-cache/kernel-bulk-directory-enumeration-20261030-r53')
+BULK_SOURCE_PIN='62f26537f5833d80aaa088ac91c47a0fd97ee1bdd308efc5b59e881242bb784f'
+BULK_BRIDGE_PIN='bfd43e9e77e40e28c93486f213740d8e9742959e2024ef182500c4db9388418f'
 
 def source_contract(source,pin=SOURCE_PIN):
     if sha(source)!=pin:raise ValueError('qualified FULLPATH source changed')
@@ -28,13 +33,16 @@ def unchanged_objects(work,expected):
     actual={str(p.relative_to(work)):sha(p) for p in work.rglob('*.o') if p.name!='filesystem.o'}
     if actual!=expected:raise ValueError('unchanged descriptor/RPC/interpose object changed')
 
-def main(directory_root=False):
+def main(directory_root=False,bulk=False):
     INPUT,PIN,OUT,SOURCE_PIN=(ROOT_INPUT,ROOT_PIN,ROOT_OUT,ROOT_SOURCE_PIN) if directory_root else (REFERENCE,REFERENCE_PIN,globals()['OUT'],globals()['SOURCE_PIN'])
-    build_dir='device-identity-build' if directory_root else 'fullpath-repair-build'
-    prior_receipt='device-build.json' if directory_root else 'fullpath-build.json'
+    if bulk:INPUT,PIN,OUT,SOURCE_PIN=BULK_INPUT,BULK_PIN,BULK_OUT,BULK_SOURCE_PIN
+    build_dir='directory-root-build' if bulk else 'device-identity-build' if directory_root else 'fullpath-repair-build'
+    prior_receipt='root-build.json' if bulk else 'device-build.json' if directory_root else 'fullpath-build.json'
     baseline_pin=globals()['SOURCE_PIN'] if directory_root else '8dde88bbba54eb489b437cb6be5dd2e028b65ca0961e40b9a97e08a03f7f70cd'
-    label='directory-root' if directory_root else 'device-identity'
+    if bulk:baseline_pin=ROOT_SOURCE_PIN
+    label='bulk-directory' if bulk else 'directory-root' if directory_root else 'device-identity'
     kind='R51 descriptor-backed directory root attributes' if directory_root else 'R50 descriptor-backed guest DEVID repair'
+    if bulk:kind='R53 checked descriptor bulk directory enumeration'
     source_contract(ROOT/'native/filesystem.c',SOURCE_PIN)
     if sha(INPUT/'snapshot.json')!=PIN:
         raise ValueError('immutable input changed')
@@ -80,7 +88,27 @@ def main(directory_root=False):
         unchanged_objects=expected,commands=commands,baseline_receipt_verified=True,
         provider_changes={name:dict(old=sha(INPUT/name),new=sha(work/name)) for name in ['libxsim_kernel.dylib','libxsim_kernel_sim.dylib']},
         contract='same checked descriptor registry low word for DEVID/stat/FSID; all identity/getfsstat/RPC/interpose objects unchanged')
-    (work/('root-build.json' if directory_root else 'device-build.json')).write_text(json.dumps(contract,indent=2)+'\n')
+    if bulk:
+        source_contract(ROOT/'native/filesystem_enumeration_bridge.c',BULK_BRIDGE_PIN)
+        bridge=work/'bulk-bridge';shutil.copytree(INPUT/'public-fstat-build',bridge)
+        for p in [bridge,*bridge.rglob('*')]:p.chmod(0o755 if p.is_dir() else 0o644)
+        receipt=json.loads((bridge/'public-fstat-build.json').read_text())
+        old_bridge=str(Path(receipt['commands'][0][-1]).parent)
+        if sha(bridge/'libsystem_sim_kernel.dylib')!=sha(INPUT/'libsystem_sim_kernel.dylib'):raise ValueError('bulk bridge baseline changed')
+        unchanged_bridge={str(p.relative_to(bridge)):sha(p) for p in (bridge/'bridge').rglob('*') if p.is_file()}
+        shutil.copyfile(INPUT/'libsystem_sim_kernel.dylib',baseline/'libsystem_sim_kernel.dylib')
+        for command in receipt['commands']:
+            command=[x.replace(old_bridge,str(bridge)) for x in command]
+            command=[('-L'+str(work)) if x.startswith('-L/mnt/DATA/') else x for x in command]
+            run(command)
+        set_platform(bridge/'libsystem_sim_kernel.dylib',7)
+        if unchanged_bridge!={str(p.relative_to(bridge)):sha(p) for p in (bridge/'bridge').rglob('*') if p.is_file()}:raise ValueError('bulk bridge initializer changed')
+        shutil.copyfile(ROOT/'native/filesystem_enumeration_bridge.c',bridge/'filesystem_enumeration_bridge.c')
+        shutil.copyfile(bridge/'libsystem_sim_kernel.dylib',work/'libsystem_sim_kernel.dylib')
+        contract['provider_changes']['libsystem_sim_kernel.dylib']=dict(old=sha(INPUT/'libsystem_sim_kernel.dylib'),new=sha(work/'libsystem_sim_kernel.dylib'))
+        contract.update(bridge_source_sha256=BULK_BRIDGE_PIN,unchanged_bridge_inputs=unchanged_bridge,
+            contract='actual checked descriptor entries, kernel64-bit cookies, exact bulk tuple, whole records/count/errors/EOF, canonical public export')
+    (work/('bulk-build.json' if bulk else 'root-build.json' if directory_root else 'device-build.json')).write_text(json.dumps(contract,indent=2)+'\n')
     dest=OUT/'snapshot';shutil.copytree(INPUT,dest)
     modes={str(p.relative_to(INPUT)):p.stat().st_mode&0o111 for p in INPUT.rglob('*') if p.is_file()}
     for p in [dest,*dest.rglob('*')]:p.chmod(0o755 if p.is_dir() else 0o644)
@@ -159,7 +187,7 @@ def build_public_fstat():
 
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group();g.add_argument('--directory-root',action='store_true');g.add_argument('--public-fstat',action='store_true')
+    p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group();g.add_argument('--directory-root',action='store_true');g.add_argument('--public-fstat',action='store_true');g.add_argument('--bulk-directory',action='store_true')
     args=p.parse_args()
     if args.public_fstat:build_public_fstat()
-    else:main(args.directory_root)
+    else:main(args.directory_root,args.bulk_directory)

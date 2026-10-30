@@ -22,6 +22,10 @@ static int linux_raw(int n,long a,long b,long c,long d,long e,long f) {
     if(n==332 && r==0 && overflow_links) ((uint32_t *)e)[4]=65536;
     return r==-1?-errno:(int)r;
 }
+#ifdef XSIM_FILESYSTEM_IDENTITY
+static long fixture_bulk_seek(int fd,int64_t offset,int whence) {long r=syscall(8,fd,offset,whence);return r==-1?-errno:r;}
+#define XSIM_BULK_SEEK fixture_bulk_seek
+#endif
 #define __linux_syscall linux_raw
 int *__error(void) {return &errno;}
 static int fixture_atfd(int n) {return n==-2?-100:n;}

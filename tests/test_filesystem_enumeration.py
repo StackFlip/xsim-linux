@@ -12,6 +12,7 @@ static int error=71;int *__error(void){return &error;}
 static long result=2;static int calls;
 long xsim_identity_getfsstat(void*b,size_t n,int f,int abi){calls++;if(abi!=1||f!=2)return -22;if(b&&n>=4336){((unsigned char*)b)[48]=3;((unsigned char*)b)[2168+48]=3;}return result;}
 long xsim_identity_fstat(int f,void*b,int abi){return -45;}
+long xsim_sys_getattrlistbulk(int f,const void*a,void*b,size_t n,unsigned long long o){return -45;}
 extern int getfsstat(void*,int,int);
 int main(){unsigned char b[4336]={0};if(getfsstat(0,0,2)!=2||error!=71)return 1;if(getfsstat(b,4336,2)!=2||b[48]!=3||b[2216]!=3||error!=71)return 2;result=-70;if(getfsstat(b,4336,2)!=-1||error!=70)return 3;return calls!=3;}
 ''')
@@ -474,15 +475,17 @@ class DirectoryTests(unittest.TestCase):
   peak,_=GetterStageTests().simulate(s,[(n,'root_errno' if n=='root_adapter_return' else None) for n in path],['system_result','exception','personality'])
   self.assertEqual(peak,4)
  def test_composed_directory_call_and_producer(self):
-  from tools.observe_filesystem_enumeration import directory_stages,directory_initialization_stages,preboot_stages,packed_directory_stages,directory_device_gate,guest_device_stages,directory_root_stages,entry_device_stages
-  from tools.build_device_identity_repair import source_contract,ROOT_SOURCE_PIN
-  source_contract(ROOT/'native/filesystem.c',ROOT_SOURCE_PIN)
+  from tools.observe_filesystem_enumeration import directory_stages,directory_initialization_stages,preboot_stages,packed_directory_stages,directory_device_gate,guest_device_stages,directory_root_stages,entry_device_stages,bulk_stages
+  from tools.build_device_identity_repair import source_contract,BULK_SOURCE_PIN
+  source_contract(ROOT/'native/filesystem.c',BULK_SOURCE_PIN)
   self.assertIn(b'#include "../native/filesystem.c"',(ROOT/'tests/fullpath_extended_fixture.c').read_bytes())
-  for n in ['tests/device_identity_fixture.c','tests/device_identity_registry.cpp','native/filesystem_identity.c','native/darlingserver/filesystem-identity.hpp','native/filesystem_enumeration_bridge.c']:
+  for n in ['tests/device_identity_fixture.c','tests/device_identity_registry.cpp','native/filesystem_identity.c','native/filesystem_private_dispatch.c','native/darlingserver/filesystem-identity.hpp','native/filesystem_enumeration_bridge.c']:
    self.assertTrue((ROOT/n).read_bytes())
-  for mode in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]:
+  for mode in [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]:
    with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
-    d=Path(tmp);source=d/'fixture.c';binary=d/'fixture'
+    d=Path(tmp);selected=d/'empty' if mode==20 else d
+    if mode==20:selected.mkdir()
+    source=d/'fixture.c';binary=d/'fixture'
     asm=r'''
 .text
 .global sequence
@@ -911,7 +914,33 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
     c=c.replace('mode=atoi(argv[3]);','mode=atoi(argv[3]);*(char**)(error_domain+16)=domain_text;')
     c=c.replace('alarm(25);', 'if(mode>=14){rootattrs.directory=4;rootattrs.file=0;}alarm(25);')
     c+='\n#include '+json.dumps(str(ROOT/('tests/device_identity_fixture.c' if mode>=13 else 'tests/fullpath_extended_fixture.c')))+'\n'
-    if mode==17:asm=asm.replace('call entry_stat','call fixture_public_fstat')
+    if mode>=17:asm=asm.replace('call entry_stat','call fixture_public_fstat')
+    if mode>=18:
+     asm=asm.replace('cmpl $17,mode(%rip)\nje old_directory','cmpl $17,mode(%rip)\nje old_directory\ncmpl $18,mode(%rip)\nje old_directory\ncmpl $19,mode(%rip)\nje old_directory\ncmpl $20,mode(%rip)\nje old_directory')
+     asm=asm.replace('cmpl $17,mode(%rip)\nje new_entry_open','cmpl $17,mode(%rip)\nje new_entry_open\ncmpl $18,mode(%rip)\nje new_entry_open\ncmpl $19,mode(%rip)\nje new_entry_open\ncmpl $20,mode(%rip)\nje new_entry_open')
+     asm=asm.replace('lea attrs(%rip),%rsi\nlea buffer(%rip),%rdx\nmov $512,%ecx\nmov $0x69,%r8d\ncall public_bulk','lea rootattrs(%rip),%rsi\nlea buffer(%rip),%rdx\nmov $512,%ecx\nmov $0x20,%r8d\n.global bulk_call_fixture\nbulk_call_fixture:\ncall getattrlistbulk')
+     asm=asm.replace('after_enumeration:\ntest %rax,%rax\njs dir_failed','''after_enumeration:
+test %eax,%eax
+js bulk_failed_fixture
+jz bulk_eof_fixture
+.global bulk_positive_fixture
+bulk_positive_fixture:
+call consume_first
+jmp bulk_read_fixture
+.global bulk_eof_fixture
+bulk_eof_fixture:
+mov $2,%eax
+jmp bulk_read_fixture
+.global bulk_failed_fixture
+bulk_failed_fixture:
+mov $3,%eax
+.global bulk_read_fixture
+bulk_read_fixture:
+nop
+cmp $3,%eax
+je dir_failed''')
+     c=c.replace('if(mode==15)fixture_fail(16,5);','if(mode==15)fixture_fail(16,5);if(mode==19)fixture_fail(217,5);')
+     c+='\nlong consume_first(void){unsigned error=0,device=0,type=0;char *name=0,s1,s2,s3;long length=0;return root_parser((unsigned char*)buffer,&error,&name,&length,&device,&type,&s1,&s2,&s3)?1:0;}\n'
     source.write_text(c+'\n__asm__('+json.dumps(asm)+');\n')
     if mode>=13:
      subprocess.run(['cc','-O0','-g','-c',str(source),'-o',str(d/'fixture.o')],check=True,capture_output=True)
@@ -934,10 +963,20 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
      if mode>=13:
       s=guest_device_stages(s,syms['xsim_filesystem_identity'],syms['xsim_filesystem_identity_rpc'])
       s=directory_root_stages(s,dict(open=syms['root_enum_open'],request=syms['root_attributes'],public_return=syms['root_attributes_return'],errno_read=syms['root_enum_errno_read'],error_call=syms['root_enum_error_call'],parser=syms['root_parser'],entry_open=syms['entry_open'],fstat=syms['entry_fstat']),mode>=14)
-      if mode>=14:s=entry_device_stages(s,dict(binding=str(syms['fixture_public_fstat'] if mode==17 else syms['entry_stat']),returned=syms['entry_fstat_return'],dispatch=syms['fstat_dispatch'],legacy32=syms['legacy_stat'],legacy64=syms['legacy_stat'],mapped=syms['xsim_identity_fstat'],compare=syms['entry_device_compare'],match=syms['entry_device_match'],mismatch=syms['entry_device_mismatch'],code=syms['entry_mismatch_code'],store=syms['entry_error_store']))
+      if mode>=14:s=entry_device_stages(s,dict(binding=str(syms['fixture_public_fstat'] if mode>=17 else syms['entry_stat']),returned=syms['entry_fstat_return'],dispatch=syms['fstat_dispatch'],legacy32=syms['legacy_stat'],legacy64=syms['legacy_stat'],mapped=syms['xsim_identity_fstat'],compare=syms['entry_device_compare'],match=syms['entry_device_match'],mismatch=syms['entry_device_mismatch'],code=syms['entry_mismatch_code'],store=syms['entry_error_store']))
+    if mode>=18:
+     s=bulk_stages(s,dict(public=syms['getattrlistbulk'],producer=syms['xsim_sys_getattrlistbulk'],linux=syms['linux_raw'],errno=0,positive=syms['bulk_positive_fixture'],eof=syms['bulk_eof_fixture'],failed=syms['bulk_failed_fixture'],parser=syms['root_parser'],read_result=syms['bulk_read_fixture'],binding_call=syms['bulk_call_fixture'],binding=str(syms['getattrlistbulk'])))
+     # Authenticate the actual compiled wrapper's errno store, never call errno.
+     code=subprocess.check_output(['objdump','-d',str(binary)],text=True).split('<getattrlistbulk>:',1)[1].split('\n\n',1)[0]
+     import re
+     stores=[int(x.split(':',1)[0],16) for x in code.splitlines() if re.search(r'mov\s+%edx,\(%rax\)',x)]
+     if not stores:raise AssertionError('actual compiled errno store absent')
+     s['enumeration_errno']['vm']=stores[0];s['enumeration_errno']['capture']['value']='rdx & 0xffffffff'
+     s['bulk_read_result']['capture']['status']='rax & 0xffffffff'
+     s['bulk_linux_return']['capture']['result']='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
     image=dict(image=str(binary),sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
-    cfg=dict(**image,images={n:image for n in ['mcm','foundation','libc','provider','csi','adapter']},directory_contract=True,fullpath_repair=mode>=8,guest_device=mode>=13,root_consumption=mode>=14,initial=['system_result'],stages=s,release_path=str(d/'go'),max_events=128)
-    script=d/'observer.gdb';script.write_text(render(cfg,ROOT));child=subprocess.Popen([str(binary),str(d/'ready'),str(d/'go'),str(mode),str(d)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    cfg=dict(**image,images={n:image for n in ['mcm','foundation','libc','provider','csi','adapter','bridge']},directory_contract=True,fullpath_repair=mode>=8,guest_device=mode>=13,root_consumption=mode>=14,initial=['system_result'],stages=s,release_path=str(d/'go'),max_events=128)
+    script=d/'observer.gdb';script.write_text(render(cfg,ROOT));child=subprocess.Popen([str(binary),str(d/'ready'),str(d/'go'),str(mode),str(selected)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     try:
      end=time.monotonic()+5
      while not (d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
@@ -947,8 +986,8 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
      es=a['events'];E={e['kind']:e for e in es};self.assertEqual(es[0]['kind'],'system_result')
      if mode in [2,7,10]:self.assertEqual(a['outcome'],'fault')
      else:
-      self.assertEqual(a['outcome'],'following-operation');self.assertEqual(E['directory_return']['result'],0)
-      self.assertEqual(E['directory_return']['error_slot']['bytes'],'0060341200000000')
+      self.assertEqual(a['outcome'],'following-operation');self.assertEqual(E['directory_return']['result'],0x12345000 if mode in [18,20] else 0)
+      if mode not in [18,20]:self.assertEqual(E['directory_return']['error_slot']['bytes'],'0060341200000000')
       if mode>=8:
        self.assertEqual(E['file_adapter_return']['result'],-2 if mode==9 else 0)
        self.assertEqual(E['preparation_attributes_return']['public_result'],-1 if mode==9 else 0)
@@ -964,7 +1003,7 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
          self.assertEqual(int.from_bytes(bytes.fromhex(E['guest_identity_return']['pair']['bytes'])[:4],'little'),device)
          self.assertEqual(E['directory_device_decision']['device'],device);self.assertIn('directory_device_nonzero',E)
         else:self.assertEqual(device,0)
-        self.assertEqual(E['directory_path_consumer']['path'],str(d))
+        self.assertEqual(E['directory_path_consumer']['path'],str(selected))
         if mode==11:
          self.assertEqual(E['directory_device_decision']['device'],0)
          self.assertEqual(E['directory_error_call']['code'],2)
@@ -981,13 +1020,13 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
          self.assertEqual(E['root_enum_errno_read']['bytes']['bytes'],'05000000' if mode==15 else '2d000000')
          self.assertEqual(E['root_enum_error_call']['code'],5 if mode==15 else 45)
          self.assertNotIn('enumeration_dispatch',E)
-        elif mode in [14,16,17]:
+        elif mode in [14,16,17,18,19,20]:
          self.assertEqual(E['root_adapter_return']['result'],0);self.assertEqual(E['root_attributes_return']['public_result'],0)
          self.assertEqual(E['root_parser_return']['result'],1);self.assertEqual(E['root_parser_return']['device'],device);self.assertEqual(E['root_parser_return']['type'],2)
-         self.assertEqual(E['root_parser_return']['name'],d.name);self.assertNotEqual(E['directory_enum_open_return']['result'],0)
+         self.assertEqual(E['root_parser_return']['name'],selected.name);self.assertNotEqual(E['directory_enum_open_return']['result'],0)
          self.assertGreaterEqual(E['entry_open_return']['result'],0);self.assertEqual(E['entry_fstat_return']['result'],0)
          stat_device=int.from_bytes(bytes.fromhex(E['entry_fstat_return']['stat']['bytes'])[:4],'little')
-         if mode in [14,17]:
+         if mode in [14,17,18,19,20]:
           self.assertEqual(stat_device,device);self.assertIn('entry_device_match',E);self.assertIn('mapped_fstat',E)
           self.assertEqual(E['mapped_fstat_return']['result'],0);self.assertEqual(E['mapped_fstat_return']['stat']['bytes'],E['entry_fstat_return']['stat']['bytes'])
          else:
@@ -1009,10 +1048,23 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
         self.assertEqual(E['directory_init_errno_used']['value'],45)
         self.assertNotIn('enumeration_dispatch',E)
        else:self.assertIn('directory_options_allowed',E)
-      if mode in [4,5,9,11,13,15,16]:self.assertNotIn('enumeration_dispatch',E)
+      if mode>=18:
+       self.assertNotIn('enumeration_dispatch',E);self.assertIn('bulk_adapter',E)
+       self.assertEqual(E['public_bulk']['attributes']['common'],0xa004000d);self.assertEqual(E['public_bulk']['options'],32)
+       self.assertEqual(E['bulk_linux']['number'],217)
+       if mode==18:
+        self.assertGreater(E['enumeration_producer_return']['result'],0);self.assertEqual(E['enumeration_return']['result'],E['enumeration_producer_return']['result'])
+        self.assertIn('bulk_positive',E);self.assertEqual(E['bulk_entry_parser_return']['result'],1);self.assertEqual(E['bulk_read_result']['status'],1)
+       elif mode==20:
+        self.assertEqual(E['enumeration_producer_return']['result'],0);self.assertEqual(E['enumeration_return']['result'],0);self.assertIn('bulk_eof',E);self.assertEqual(E['bulk_read_result']['status'],2)
+        self.assertEqual(E['bulk_linux_return']['result'],0);self.assertNotIn('bulk_entry_parser',E)
+       else:
+        self.assertEqual(E['enumeration_producer_return']['result'],-5);self.assertEqual(E['enumeration_return']['result'],-1)
+        self.assertEqual(E['enumeration_errno']['value'],5);self.assertEqual(E['enumeration_errno_written']['after']['bytes'],'05000000');self.assertIn('bulk_failed',E)
+      elif mode in [4,5,9,11,13,15,16]:self.assertNotIn('enumeration_dispatch',E)
       else:
        kind='dirents' if mode==3 else 'bulk'
-       self.assertEqual(E['public_'+kind]['descriptor']['path'],str(d))
+       self.assertEqual(E['public_'+kind]['descriptor']['path'],str(selected))
        self.assertEqual(E['enumeration_dispatch']['number'],344 if mode==3 else 461)
        self.assertEqual(E['enumeration_producer_return']['result'],-45);self.assertEqual(E['enumeration_raw']['result'],-45)
        self.assertEqual(E['enumeration_errno']['value'],45);self.assertEqual(E['enumeration_errno_written']['after']['bytes'],'2d000000');self.assertEqual(E['enumeration_return']['result'],-1)
@@ -1038,6 +1090,18 @@ int main(int argc,char**argv){mode=atoi(argv[3]);snprintf(path,sizeof(path),"%s"
    refused=path[:path.index('fstat_bound_entry')+1]+['fstat_dispatch','legacy_fstat32','legacy_fstat_return','entry_fstat_return','entry_device_compare','entry_device_mismatch','entry_mismatch_code','entry_error_store','entry_error_stored','directory_return']
    peak,_=GetterStageTests().simulate(s,[(n,'legacy_fstat32' if n=='fstat_dispatch' else None) for n in refused],['system_result','exception','personality'])
    self.assertEqual(peak,4)
+
+ def test_bulk_composed_sequential_site_budget(self):
+  from tests.test_bootstrap_volume_attributes_observer import GetterStageTests
+  from tools.observe_filesystem_enumeration import pinned_root_consumption
+  s=pinned_root_consumption(Path('/mnt/DATA/xsim-linux-cache/kernel-bulk-directory-enumeration-20261030-r53/snapshot'))
+  s['packed_linux_return']['static_add']=[]
+  s['directory_enum_open_return']['static_add']=['entry_open','public_bulk','public_dirents']
+  prefix=['system_result','directory_call_url','directory_initialize','preparation_attributes','file_adapter','packed_linux','packed_linux_return','guest_identity','guest_rpc','guest_rpc_return','guest_identity_return','file_adapter_return','preparation_attributes_return','directory_init_succeeded','directory_packet_consumer','directory_path_consumer','directory_device_decision','directory_device_nonzero','directory_enum_open','root_attributes','root_adapter','root_adapter_return','root_attributes_return','root_parser','root_parser_return','directory_enum_open_return','entry_open','entry_open_return','entry_fstat','fstat_bound_entry','mapped_fstat','mapped_fstat_return','entry_fstat_return','entry_device_compare','entry_device_match','bulk_call_binding','public_bulk','bulk_adapter','bulk_linux','bulk_linux_return','enumeration_producer_return']
+  for tail in [['enumeration_return','bulk_positive','bulk_entry_parser','bulk_entry_parser_return','bulk_read_result','directory_return'],['enumeration_return','bulk_eof','bulk_read_result','directory_return'],['enumeration_errno','enumeration_errno_written','enumeration_return','bulk_failed','bulk_read_result','directory_return']]:
+   path=prefix+tail
+   peak,_=GetterStageTests().simulate(s,[(n,'enumeration_errno' if n=='enumeration_producer_return' and tail[0]=='enumeration_errno' else None) for n in path],['system_result','exception','personality'])
+   self.assertLessEqual(peak,4)
 
 class PrebootTests(unittest.TestCase):
  def test_component_walk_matches_normal_link_and_nofollow_resolution(self):

@@ -1,7 +1,82 @@
 ## Status
-Blocker: Original native lsd passes the directory device check but its first getattrlistbulk entry request returns unsupported error45, leaving directory contents null.
-Evidence: .cache/evidence/kernel-public-fstat-identity-20261030-r52/report.md
-Next: Implement the measured descriptor-backed bulk entry request and its real packing/iteration contract; registration causality remains separate.
+Blocker: Original bootstrap lsd's MobileCoreTypes resource lookup returns unsupported at the mixed full-path attribute guard; original native lsd now consumes real directory EOF successfully.
+Evidence: .cache/evidence/kernel-bulk-directory-enumeration-20261030-r53/report.md
+Next: Repair the supplied mixed FULLPATH request in a separately scoped native round before bootstrap repeats it; nonempty native bulk consumption remains unmeasured.
+
+## R53 real bulk EOF consumed by original native lsd, 2026-10-30
+
+Evidence: .cache/evidence/kernel-bulk-directory-enumeration-20261030-r53/report.md
+and native-bulk-consumer-join.json. The authored canonical Simulator bridge now
+exports getattrlistbulk and routes only the measured common0xa004000d/volume0/
+directory4/file0/fork0/options0x20 contract to a real held-directory backend.
+Linux getdents64 supplies actual names/inodes and opaque64-bit cookies. Child
+O_PATH/NOFOLLOW descriptors supply checked guest FSIDs/type, existing FLAGS and
+mount facts. Whole records, returned masks, success/error layouts,4-byte strings,
+optional8-byte record alignment, counts/continuation/ERANGE/EOF and checked
+copyout follow read-only XNU vfs_attrlist.c:3820-4185,4204-4445. Failed entries
+are retained as NAME/ERROR rows; an inaccessible mounted-on object is refused
+in its row rather than substituting another mount's metadata. No entries are
+invented or silently dropped. Existing filesystem source is an exact baseline
+prefix, preserving root/FULLPATH/private stat/getfsstat and the mixed guard.
+The public fstat/registry/client and server remain unchanged.
+
+COMPLETE1193-payload readonly candidate:
+/mnt/DATA/xsim-linux-cache/kernel-bulk-directory-enumeration-20261030-r53/snapshot,
+snapshot.json SHA9a14d955e339d9dfa60a7b61bf2db072845c50ea27528c997c48f638383e9a33.
+Immediate rollback334211c80f0608ecd08bbba014d4a0eeba0d85146ab219ebc3e5604c330da9dd
+and historical86cbca6b remain sealed. Only the adapter pair, canonical bridge
+and handoff.json replace predecessor payloads. The existing builder reuses the
+same five compile/link commands and immutable closure; no server/Apple edits,
+whole-pair baseline relink or UUID/provenance exercise is added.
+
+One adequate original lsd141/birth11734651 runs with explicit
+DPREFIX=/mnt/DATA/xsim-linux-cache/bde53/prefix and disk floor257.6GiB. Real
+validator runtime/output settings and initial private cache projection remain.
+After its real System-container result, the SAME selected var/db/lsd directory
+consumes root FSID[3,1999222398] and a coherent public stat/device3. Actual open
+returns fd14, mount1925/inode171038962. CSI's executed bulk import binds to the
+new bridge7a2941c5 at0x810 and executes Simulator producer a7f735db at0x5410.
+The actual request retains common0xa004000d/directory4/capacity16440/options0x20.
+
+The held duplicate fd15 has the same mount/inode and initial offset0. Actual
+Linux getdents64 returns48 bytes containing only '.' and '..', with cookies1
+and2147483647, then returns0. Those special entries are excluded by XNU rules.
+Producer/public count0 is therefore real EOF, with zero meaningful Darwin entry
+bytes and an unchanged16440-byte buffer. Original CSI executes EOF0x25d98,
+DirEnumRead status2, and returns a nonnull directory-contents result with a zero
+error slot. No actual non-dot entry parser is reached, and that absence is not
+a backend failure. No NSArray type/count, nonempty native enumeration,
+registration return/cause or GUI acceptance is inferred. Capture73 events,
+errornull/following-operation,132.698s; same-birth live detach/TracerPid0 precedes
+teardown. Warm-up124/40.102s and launch-wrapper1/123.584s are separate receipts;
+the complete controller exits0/575.298s.
+
+Targeted contract/build checks pass80, including real entries, aliases, distinct
+mounts, per-entry errors, continuation/EOF, unavailable fields, invalid/reused/
+closed descriptors, epoch/backend failures, short/bad and partial copyout plus
+old contracts. Final build checks pass6. Fresh exact suite-v1 passes14 before
+original: real ordinary RT/trap/fault/refusal/detach, production bulk positive
+record/parser, actual EOF and backend-error consumer paths within four sites
+and unchanged read/event/deadline bounds. Preparation failures are retained;
+no failed qualification starts an original. No broad discovery is run.
+
+The supplied retained bootstrap result remains a SEPARATE next dependency:
+original36303/birth11597289 on b35ad03b/69847f26, same MobileCoreTypes.bundle
+URL, common0xd81f9e0d/volume0/directory5/file1/fork0x240/options0x25/capacity1962,
+actual open/statx success then FULLPATH guard0x3c79 returns-45, actual errno45/
+public-1 and canonical CF false/null. R53 leaves that mixed guard unchanged;
+its tests/native EOF do not qualify this request. See next-mixed-fullpath-
+dependency.json and the supplied bootstrap R11 report. No bootstrap namespace
+access/install or additional Claude allowance is inferred. The Status blocker
+moves from native bulk unsupported to this separately evidenced mixed contract.
+
+Accepted10 providers/3 accounts, marker/dependency, server aliases/private
+namespace, protected host mount rows and Docker configuration are restored;
+controller and second independent stopped readbacks pass, xsim-native stopped.
+Candidate zombie78, later ENOENT/namespace destruction, historical atime/ctime,
+global reaping and final64MiB server-log extent limits remain distinct. All nine
+owned files stay unstaged; unsafe R40/auxiliary work, shared PORTING/metrics,
+other-owner live domains and Git/index remain untouched.
 
 ## R52 actual public fstat uses checked identity; first bulk read reached, 2026-10-30
 

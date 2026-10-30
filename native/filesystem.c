@@ -583,3 +583,161 @@ long xsim_sys_getattrlist(const char *path,const struct xsim_attrs *attributes,
 {
     return xsim_sys_getattrlistat(-2,path,attributes,buffer,capacity,options);
 }
+
+/* The measured INODE64 bulk tuple, via the same held-descriptor metadata and
+ * identity backends as getattrlist. XNU vfs_attrlist.c:3970-4185 consumes whole
+ * entries only after copyout; :4420-4436 returns count, EOF0 or ERANGE.
+ * Linux d_off is an opaque64-bit continuation cookie, not an entry count. */
+#ifdef XSIM_FILESYSTEM_IDENTITY
+static unsigned char bulk_busy;
+static long bulk_seek(int fd,int64_t offset,int whence)
+{
+#ifdef XSIM_BULK_SEEK
+    return XSIM_BULK_SEEK(fd,offset,whence);
+#else
+    long (*raw)(int,long,long,long,long,long,long)=(void *)&__linux_syscall;
+    return raw(8,fd,offset,whence,0,0,0);
+#endif
+}
+static void bulk_word(struct attr_record *r,size_t at,uint32_t value)
+{
+    for(size_t i=0;i<4;i++)r->bytes[at+i]=((unsigned char *)&value)[i];
+}
+static int bulk_packet(int directory,const char *name,size_t namelen,uint64_t inode,
+                       uint64_t mount,struct attr_record *r)
+{
+    int (*translate)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ERRNO_POINTER_DELTA);
+    int fd=__linux_syscall(257,directory,(long)name,0x2a0000,0,0,0);
+    int error=fd<0?(int)-translate(fd):0;
+    struct attr_linux_statx st={0},after={0};uint32_t pair[2]={0},flags=0,status=0;
+    uint32_t common=0x8000000dU,dirs=0;unsigned type=0;
+    if(!error) {
+        int rc=__linux_syscall(332,fd,(long)"",0x1100,0x1fff,(long)&st,0);
+        if(rc<0)error=(int)-translate(rc);
+        else if((st.mask&0x17ff)!=0x17ff)error=45;
+        /* NOCROSSMOUNT in XNU's fallback: the mounted-on vnode's metadata
+         * is unavailable through Linux openat. Retain the named error row,
+         * never silently substitute a different mount's object/FSID. */
+        else if(st.mount_id!=mount)error=45;
+        else if(st.inode!=inode)error=70;
+    }
+    if(!error) {
+        unsigned t=st.mode&0170000;
+        type=t==0100000?1:t==0040000?2:t==0060000?3:t==0020000?4:
+             t==0120000?5:t==0140000?6:t==0010000?7:0;
+        if(!type)error=45;
+        else {int rc=xsim_filesystem_identity(fd,pair);if(rc)error=-rc;}
+    }
+    if(!error) {
+        int rc=attr_flags(fd,&st,&flags);
+        if(rc<0)error=(int)-translate(rc);
+        else if(!rc)common|=0x40000;
+        if(!error && type==2) {
+            rc=attr_mount(fd,&st,&status);
+            if(rc<0)error=(int)-translate(rc);
+            else if(!rc)dirs=4;
+        }
+        if(!error) {
+            rc=__linux_syscall(332,fd,(long)"",0x1100,0x1fff,(long)&after,0);
+            if(rc<0)error=(int)-translate(rc);
+            else if(!attr_same(&st,&after))error=70;
+        }
+    }
+    if(fd>=0)__linux_syscall(3,fd,0,0,0,0,0);
+    /* XNU get_error_attributes(:3850-3946): compact NAME+ERROR only.
+     * Successful RETURNED_ATTRS/nonPACK rows omit ERROR (:1725-1728),
+     * retaining the requested fixed reservation before variable NAME. */
+    r->cursor=0;attr_u32(r,0);
+    attr_u32(r,error?0xa0000001U:common);attr_u32(r,0);
+    attr_u32(r,error?0:dirs);attr_u32(r,0);attr_u32(r,0);
+    if(error)attr_u32(r,(uint32_t)error);
+    size_t reference=r->cursor;attr_u32(r,0);attr_u32(r,(uint32_t)namelen+1);
+    if(!error) {
+        attr_bytes(r,pair,8);attr_u32(r,type);
+        if(common&0x40000)attr_u32(r,flags);
+        if(dirs)attr_u32(r,status);
+        r->cursor=type==2?56:52;
+    }
+    bulk_word(r,reference,(uint32_t)(r->cursor-reference));
+    attr_bytes(r,name,namelen+1);
+    while(r->cursor&3)r->bytes[r->cursor++]=0;
+    return error;
+}
+#endif
+long xsim_sys_getattrlistbulk(int directory,const struct xsim_attrs *attributes,
+                             void *buffer,size_t capacity,uint64_t options)
+{
+#ifndef XSIM_FILESYSTEM_IDENTITY
+    (void)directory;(void)attributes;(void)buffer;(void)capacity;(void)options;
+    return -45;
+#else
+    struct xsim_attrs a;
+    if(attr_copy(&a,attributes,sizeof(a),0))return -14;
+    if(a.count!=5 || a.reserved || a.volume || (a.common&0x80000001U)!=0x80000001U)return -22;
+    if(a.common!=0xa004000dU || a.directory!=4 || a.file || a.fork || options!=0x20)return -45;
+    if(capacity<=32)return -34;
+    if(capacity>1024*1024)return -45;
+    if(__atomic_test_and_set(&bulk_busy,__ATOMIC_ACQUIRE))return -35;
+    int (*translate)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ERRNO_POINTER_DELTA);
+    int held=__linux_syscall(72,directory,1030,0,0,0,0);
+    long result=0;int count=0;int64_t committed=-1;
+    if(held<0){result=translate(held);goto done;}
+    struct attr_linux_statx parent={0},current={0};uint32_t pair[2],again[2];
+    int rc=__linux_syscall(332,held,(long)"",0x1100,0x1fff,(long)&parent,0);
+    if(rc<0){result=translate(rc);goto done;}
+    if((parent.mode&0170000)!=0040000){result=-20;goto done;}
+    if((parent.mask&0x17ff)!=0x17ff){result=-45;goto done;}
+    rc=xsim_filesystem_identity(held,pair);if(rc){result=rc;goto done;}
+    committed=bulk_seek(held,0,1);
+    if(committed<0){result=translate((int)committed);goto done;}
+    unsigned char entries[8192];size_t used=0;
+    for(;;) {
+        int n=__linux_syscall(217,held,(long)entries,sizeof(entries),0,0,0);
+        if(n<0){result=translate(n);break;}
+        if(!n){result=count;break;} /* Zero is backed by actual EOF. */
+        size_t pos=0;
+        while(pos<(size_t)n) {
+            uint64_t inode;int64_t cookie;uint16_t length;
+            if((size_t)n-pos<20){result=-5;goto done;}
+            for(size_t j=0;j<8;j++){((unsigned char *)&inode)[j]=entries[pos+j];((unsigned char *)&cookie)[j]=entries[pos+8+j];}
+            for(size_t j=0;j<2;j++)((unsigned char *)&length)[j]=entries[pos+16+j];
+            if(length<20 || length>(size_t)n-pos || cookie<0){result=-5;goto done;}
+            const char *name=(const char *)entries+pos+19;size_t len=0;
+            while(len<(size_t)length-19 && name[len])len++;
+            if(!len || len==(size_t)length-19 || len>255){result=-5;goto done;}
+            for(size_t j=0;j<len;j++)if(name[j]=='/'){result=-5;goto done;}
+            if((len==1 && name[0]=='.') || (len==2 && name[0]=='.' && name[1]=='.')) {
+                committed=cookie;pos+=length;continue;
+            }
+            if(!inode){result=-5;goto done;}
+            struct attr_record record={{0},0};
+            (void)bulk_packet(held,name,len,inode,parent.mount_id,&record);
+            size_t bytes=record.cursor,padded=(bytes+7)&~(size_t)7;
+            if(bytes>capacity-used){result=count?count:-34;goto done;}
+            if(padded<=capacity-used)record.cursor=padded;
+            bulk_word(&record,0,(uint32_t)record.cursor);
+            rc=__linux_syscall(332,held,(long)"",0x1100,0x1fff,(long)&current,0);
+            if(rc<0){result=translate(rc);goto done;}
+            if(!attr_same(&parent,&current)){result=-70;goto done;}
+            rc=xsim_filesystem_identity(held,again);
+            if(rc){result=rc;goto done;}
+            if(pair[0]!=again[0] || pair[1]!=again[1]){result=-70;goto done;}
+            if(attr_copy((unsigned char *)buffer+used,record.bytes,record.cursor,1)){result=-14;goto done;}
+            count++;used+=record.cursor;committed=cookie;pos+=length;
+            if(capacity-used<=32){result=count;goto done;}
+        }
+        /* getdents advanced to the end of this batch; continue there. */
+    }
+done:
+    if(held>=0) {
+        if(committed>=0) {
+            long seek=bulk_seek(held,committed,0);
+            if(seek<0)result=translate((int)seek);
+        }
+        __linux_syscall(3,held,0,0,0,0,0);
+    }
+    __atomic_clear(&bulk_busy,__ATOMIC_RELEASE);
+    /* XNU gives successfully copied records precedence over a later error. */
+    return count?count:result;
+#endif
+}

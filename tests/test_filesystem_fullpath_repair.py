@@ -42,12 +42,12 @@ class RootRepairBuildTests(unittest.TestCase):
     def test_current_source_and_baseline_receipt(self):
         from tools import build_device_identity_repair as d
         import json
-        d.source_contract(d.ROOT/'native/filesystem.c',d.ROOT_SOURCE_PIN)
+        d.source_contract(d.ROOT_OUT/'snapshot/directory-root-build/source/filesystem.c',d.ROOT_SOURCE_PIN)
         prior=json.loads((d.ROOT_INPUT/'device-identity-build/device-build.json').read_text())
         self.assertEqual(prior['candidate_source_sha256'],d.SOURCE_PIN)
         self.assertEqual(len(prior['commands']),3)
         with tempfile.TemporaryDirectory(dir=d.OUT.parent) as tmp:
-            p=Path(tmp)/'filesystem.c';shutil.copyfile(d.ROOT/'native/filesystem.c',p)
+            p=Path(tmp)/'filesystem.c';shutil.copyfile(d.ROOT_OUT/'snapshot/directory-root-build/source/filesystem.c',p)
             with p.open('a') as f:f.write('\n/* substituted */\n')
             with self.assertRaisesRegex(ValueError,'source changed'):d.source_contract(p,d.ROOT_SOURCE_PIN)
 
@@ -56,7 +56,7 @@ class PublicFstatBuildTests(unittest.TestCase):
         from tools import build_device_identity_repair as d
         from xsim.macho import MachO
         import json
-        d.source_contract(d.ROOT/'native/filesystem_enumeration_bridge.c',d.PUBLIC_SOURCE_PIN)
+        d.source_contract(d.PUBLIC_OUT/'snapshot/public-fstat-build/filesystem_enumeration_bridge.c',d.PUBLIC_SOURCE_PIN)
         p=d.PUBLIC_OUT/'snapshot';m=json.loads((p/'snapshot.json').read_text());old=json.loads((d.PUBLIC_INPUT/'snapshot.json').read_text())
         self.assertEqual({n for n,h in old['files'].items() if m['files'][n]!=h},{'libsystem_sim_kernel.dylib','handoff.json'})
         image=MachO.open(p/'libsystem_sim_kernel.dylib')
@@ -65,3 +65,20 @@ class PublicFstatBuildTests(unittest.TestCase):
         record=json.loads((p/'public-fstat-build/public-fstat-build.json').read_text())
         self.assertEqual(len(record['commands']),2)
         for n,h in record['adapters_unchanged'].items():self.assertEqual(d.sha(p/n),h)
+
+class BulkBuildTests(unittest.TestCase):
+    def test_complete_bulk_composition_and_only_required_provider_delta(self):
+        from tools import build_device_identity_repair as d
+        from xsim.macho import MachO
+        import json
+        d.source_contract(d.ROOT/'native/filesystem.c',d.BULK_SOURCE_PIN)
+        d.source_contract(d.ROOT/'native/filesystem_enumeration_bridge.c',d.BULK_BRIDGE_PIN)
+        p=d.BULK_OUT/'snapshot';m=json.loads((p/'snapshot.json').read_text());old=json.loads((d.BULK_INPUT/'snapshot.json').read_text())
+        changed={n for n,h in old['files'].items() if m['files'][n]!=h}
+        self.assertEqual(changed,{'libxsim_kernel.dylib','libxsim_kernel_sim.dylib','libsystem_sim_kernel.dylib','handoff.json'})
+        record=json.loads((p/'bulk-directory-build/bulk-build.json').read_text())
+        self.assertEqual(len(record['commands']),5);self.assertEqual(record['input_snapshot_sha256'],d.BULK_PIN)
+        image=MachO.open(p/'libsystem_sim_kernel.dylib');self.assertIn('_getattrlistbulk',image.symbols);self.assertIn('_fstat',image.symbols);self.assertIn('_getfsstat',image.symbols)
+        for name in ['libxsim_kernel.dylib','libxsim_kernel_sim.dylib']:
+            image=MachO.open(p/name);self.assertIn('_xsim_sys_getattrlistbulk',image.symbols);self.assertIn('_xsim_identity_fstat',image.symbols)
+        self.assertEqual(record['unchanged_objects'],json.loads((d.BULK_INPUT/'directory-root-build/root-build.json').read_text())['unchanged_objects'])

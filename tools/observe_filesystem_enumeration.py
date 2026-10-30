@@ -16,7 +16,7 @@ def render(config,source_root=None):
         script=script.replace(needle,"            if self.role in ('directory_call_path','directory_call_url'):\n                saved['directory_request']=dict(values,registers=r,thread=tid)\n            if self.role in ('public_bulk','public_dirents'):\n                saved['enumeration_request']=dict(values,registers=r,thread=tid)\n"+needle)
         patch="""            if self.role=='directory_return' and r['rax']:
                 spec=dict(spec,finish=False,static_add=['directory_call_path','directory_call_url'])
-            if self.role=='enumeration_return' and not (r['rax'] & 0x80000000):
+            if self.role=='enumeration_return' and 'bulk_adapter' not in CONFIG['stages'] and not (r['rax'] & 0x80000000):
                 spec=dict(spec,static_add=['public_bulk','public_dirents','directory_open'])
 """
         if config.get('fullpath_repair'):
@@ -54,6 +54,7 @@ def render(config,source_root=None):
         script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
     else:
         script=base_render(config,source_root)
+    script=script.replace("            if len(state['events'])>=CONFIG.get('max_events',128):", "            if self.role=='bulk_linux' and int(gdb.parse_and_eval('$rdi'))!=217: return False\n            if len(state['events'])>=CONFIG.get('max_events',128):")
     script=script.replace("    state['events'].append(row)", """    if kind in ('count_linux','count_linux_result','identity_entry','identity_result','fs_entry','fs_result'):
         tail=saved.setdefault('lower_tail',[])
         tail.append(row)
@@ -456,13 +457,23 @@ def pinned_guest_device(candidate):
 
 def pinned_root_consumption(candidate):
     adapter=candidate/'libxsim_kernel_sim.dylib';m=MachO.open(adapter)
-    if sha(adapter)!='b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d':raise ValueError('unqualified root adapter')
+    bulk=sha(adapter)=='a7f735dbee32d5a1712570564876409f19407bdc0b3f8817a66a026f29db833e'
+    if not bulk and sha(adapter)!='b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d':raise ValueError('unqualified root adapter')
     errno_site=m.symbols['_xsim_identity_public_getattrlist']+0x1a
-    if m.data[errno_site:errno_site+2]!=bytes.fromhex('8918') or m.data[0x892e:0x8934]!=bytes.fromhex('ff25d4360000'):raise ValueError('root wrapper/thunk changed')
-    s=directory_device_gate(packed_directory_stages(pinned_directory_stages(candidate),m.symbols['_xsim_sys_getattrlistat'],errno_site,0x892e))
+    linux=0x98de if bulk else 0x892e
+    thunk='ff2524370000' if bulk else 'ff25d4360000'
+    if m.data[errno_site:errno_site+2]!=bytes.fromhex('8918') or m.data[linux:linux+6]!=bytes.fromhex(thunk):raise ValueError('root wrapper/thunk changed')
+    s=directory_device_gate(packed_directory_stages(pinned_directory_stages(candidate),m.symbols['_xsim_sys_getattrlistat'],errno_site,linux))
     s=guest_device_stages(s,m.symbols['_xsim_filesystem_identity'],m.symbols['_xsim_filesystem_identity_rpc'])
     s=directory_root_stages(s,dict(open=0x250d9,request=0x25642,public_return=0x25647,errno_read=0x216a6,error_call=0x216b2,parser=0x256d0,entry_open=0x259a0,fstat=0x259e8),True)
-    return entry_device_stages(s,dict(binding='word(rip+0xe4e8)',returned=0x259ed,dispatch=0x5002c,legacy32=0x61880,legacy64=0x61900,mapped=m.symbols['_xsim_identity_fstat'],compare=0x25a01,match=0x25a07,mismatch=0x25b68,code=0x25b6d,store=0x25b8e))
+    s=entry_device_stages(s,dict(binding='word(rip+0xe4e8)',returned=0x259ed,dispatch=0x5002c,legacy32=0x61880,legacy64=0x61900,mapped=m.symbols['_xsim_identity_fstat'],compare=0x25a01,match=0x25a07,mismatch=0x25b68,code=0x25b6d,store=0x25b8e))
+    if bulk:
+        bridge=MachO.open(candidate/'libsystem_sim_kernel.dylib')
+        if sha(candidate/'libsystem_sim_kernel.dylib')!='7a2941c505969d694b8d59f9d78fda4c6f2ce35deb2a0a82f1a129d45ba18d99':raise ValueError('bulk bridge changed')
+        entry=bridge.symbols['_getattrlistbulk']
+        if bridge.data[entry+0x1a:entry+0x1c]!=bytes.fromhex('8918'):raise ValueError('bulk errno store changed')
+        s=bulk_stages(s,dict(public=entry,producer=m.symbols['_xsim_sys_getattrlistbulk'],linux=linux,errno=entry+0x1a,positive=0x25d67,eof=0x25d98,failed=0x25d89,parser=0x256d0,read_result=0x25f00,binding_call=0x25d5e,binding="word(rip+0xe182)"))
+    return s
 
 def entry_device_stages(s,a):
     """Follow the measured fstat binding and original entry-device decision."""
@@ -484,6 +495,34 @@ def entry_device_stages(s,a):
     s['entry_error_store']=dict(vm=a['store'],image='csi',selected_only=True,remember=True,capture=dict(code='rax & 0xffffffff',entry='r13'),next_address='rip+4',add=['entry_error_stored'])
     s['entry_error_stored']=dict(vm=0,selected_only=True,capture=dict(code="word(saved['entry_error_store']['entry']+0x28) & 0xffffffff"))
     s['directory_return']['remove']+=['fstat_bound_entry','fstat_dispatch','legacy_fstat32','legacy_fstat64','legacy_fstat_return','mapped_fstat','mapped_fstat_return','entry_device_compare','entry_device_match','entry_device_mismatch','entry_mismatch_code','entry_error_store','entry_error_stored']
+    return s
+
+def bulk_stages(s,a):
+    """One actual canonical bulk request, getdents result and first consumer."""
+    from copy import deepcopy
+    s=deepcopy(s)
+    signed='(rax & 0xffffffffffffffff)-0x10000000000000000 if rax & 0x8000000000000000 else rax'
+    s['public_bulk'].update(vm=a['public'],image='bridge',static_add=['bulk_adapter'])
+    if 'binding_call' in a:
+        s['entry_device_match']['static_add']+=['bulk_call_binding']
+        s['bulk_call_binding']=dict(vm=a['binding_call'],image='csi',selected_only=True,capture=dict(target=a['binding'],target_bytes='opaque('+a['binding']+',24)'),remove=['public_dirents'])
+        s['directory_return']['remove']+=['bulk_call_binding']
+    s['bulk_adapter']=dict(vm=a['producer'],image='adapter',selected_only=True,remember=True,capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',descriptor='directory_fd(pid,rdi)',caller='word(rsp)'),remove=['enumeration_return'],next_address='word(rsp)',add=['enumeration_producer_return'],static_add=['bulk_linux'])
+    s['bulk_linux']=dict(vm=a['linux'],image='adapter',selected_only=True,remember=True,capture=dict(number='rdi',args='[rsi,rdx,rcx,r8,r9,word(rsp+8)]',descriptor='directory_fd(pid,rsi)'),next_address='word(rsp)',add=['bulk_linux_return'])
+    s['bulk_linux_return']=dict(vm=0,selected_only=True,capture=dict(result=signed,entry="saved['bulk_linux']",entries="bounded_buffer(saved['bulk_linux']['args'][1],rax) if 0 < rax <= 8192 else opaque(0)"),static_add=['bulk_linux'])
+    s['enumeration_producer_return'].update(remove=['bulk_linux','bulk_linux_return'],static_add=['enumeration_return'],next_address=None,add=[])
+    s['enumeration_producer_return'].update(static_add=[],next_address="saved['enumeration_request']['caller']",add=['enumeration_return'])
+    s['enumeration_errno'].update(vm=a['errno'],image='bridge')
+    s['enumeration_errno']['capture']['value']='rbx & 0xffffffff'
+    s['enumeration_return'].update(remove=['enumeration_errno','enumeration_errno_written','enumeration_raw','bulk_linux','bulk_linux_return'],static_add=['bulk_positive','bulk_eof','bulk_failed'])
+    for name,key in [('bulk_positive','positive'),('bulk_eof','eof'),('bulk_failed','failed')]:
+        s[name]=dict(vm=a[key],image='csi',selected_only=True,capture=dict(result='rax & 0xffffffff',state='opaque(r15,48)'),remove=['bulk_positive','bulk_eof','bulk_failed'],static_add=['bulk_entry_parser'] if key=='positive' else ['bulk_read_result'])
+    s['bulk_entry_parser']=deepcopy(s['root_parser']);s['bulk_entry_parser'].update(vm=a['parser'],remove=[],add=['bulk_entry_parser_return'])
+    s['bulk_entry_parser_return']=deepcopy(s['root_parser_return']);s['bulk_entry_parser_return'].update(next_address=None,add=[],static_add=['bulk_read_result'])
+    s['bulk_entry_parser_return'].pop('next_address',None)
+    s['bulk_entry_parser_return']['capture']={k:v.replace("saved['root_parser']","saved['bulk_entry_parser']") for k,v in s['bulk_entry_parser_return']['capture'].items()}
+    s['bulk_read_result']=dict(vm=a['read_result'],image='csi',selected_only=True,capture=dict(status='r14 & 0xffffffff',entry='opaque(rbx,80)'))
+    s['directory_return']['remove']+=['bulk_adapter','bulk_linux','bulk_linux_return','bulk_positive','bulk_eof','bulk_failed','bulk_entry_parser','bulk_entry_parser_return','bulk_read_result']
     return s
 
 def capture(directory,candidate,qualification):
@@ -536,7 +575,7 @@ def capture(directory,candidate,qualification):
                 if path:directory_images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=0 if role=='provider' else 16384)
             if len(directory_images)!=4:continue
             images.update(directory_images)
-            root=sha(candidate/'libxsim_kernel_sim.dylib')=='b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d'
+            root=sha(candidate/'libxsim_kernel_sim.dylib') in ['b147574b5a341e4159b8c59d472af617d7635a21b3c247f46f38b558c227091d','a7f735dbee32d5a1712570564876409f19407bdc0b3f8817a66a026f29db833e']
             guest=root or sha(candidate/'libxsim_kernel_sim.dylib')=='69847f2699c64b57ca405ed1b3eb59cde7280aa3e1301babb2d9b8938a6bf1be'
             repaired=guest or sha(candidate/'libxsim_kernel_sim.dylib')=='c224633627de3a889772de37389103b496ed00ed1dd47a5e3435e88e8d263213'
             config=dict(image=main,sha256=pins['lsd'],text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,initial=['enum_entry'],max_events=128,stages=pinned_root_consumption(candidate) if root else pinned_guest_device(candidate) if guest else pinned_packed_directory(candidate) if repaired else pinned_directory_initialization(candidate))
