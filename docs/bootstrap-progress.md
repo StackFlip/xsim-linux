@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd takes the zero-filesystem-ID VolumeID branch, returns null, and constructs a missing-value error for the same URL before registration returns -10813.
-Evidence: `.cache/evidence/bootstrap-stat-device-route-20261029-r1/report.md`.
-Next: Receive the qualified frozen descriptor-backed filesystem identity provider, then join this URL's packed FSID to executed mount selection, nonnull VolumeID and FSNode acceptance.
+Blocker: Original lsd cannot match packed filesystem ID 3 in its mount table, so mount preparation fails and VolumeID returns null before registration returns -10813.
+Evidence: `.cache/evidence/bootstrap-descriptor-filesystem-identity-20261030-r1/report.md`.
+Next: Authenticate the original enumeration route that supplies CSI's zero-filesystem-ID mount table before assigning a backend change.
 
 ## Queued after current work
 
@@ -12,6 +12,29 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Experimental descriptor-backed receiving, 2026-10-30
+
+Evidence is `.cache/evidence/bootstrap-descriptor-filesystem-identity-20261030-r1/report.md`.
+One qualified original lsd21637/birth8719044 run on new bdfip receives frozen
+handoff4d3a67f1 as composition147c4f79. The selected runtime URL now has packed
+FSID[3,1747791406], but CSI's actual48-row enumeration has no low3 and its runtime
+rows retain[0,0]. Preparation returns false/internal_error2. Constructor input0
+returns AL1/null; FSNode returns false/null and registration-10813. The constructor's
+internal branch PC and a successful mount getter/store are unobserved. Experimental
+public/private/extended coverage limits remain; no provider-wide or GUI qualification.
+
+Final65 tests qualify exact executed sources before attach;697 events, debugger0,
+following-operation and actual detach/TracerPid0 pass. Immediate accepted membership
+and first independent iokitd checks fail and are retained; settled25 and closing
+independent checks pass on accepted21880/birth8757115. Accepted provider bytes and
+metadata, accounts/assets/inventory, bridge and protected FUSE identities restore.
+Private unmount returns EBUSY; candidate shutdown leaves Z/no mount namespace link,
+while outer bind reversal and exact final container mount-table equality pass.
+No reaping claim. No shared gate/metric edit, staging or commit. Next authenticates
+CSI's actual enumeration route; all four GUI acceptance checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Selected URL metadata route, 2026-10-29
 

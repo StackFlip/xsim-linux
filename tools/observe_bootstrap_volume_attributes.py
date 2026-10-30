@@ -54,6 +54,9 @@ def validate_capture_detach(text, record, status):
 
 def capture(output):
     from tools import run_bootstrap_lsd_user_container as c
+    if 'bootstrap-descriptor-filesystem-identity-' in str(output):
+        from tools.receive_bootstrap_volume_attributes import descriptor_mode
+        descriptor_mode()
     from tools.receive_bootstrap_volume_attributes import PREPARED, install_routing
     install_routing()
     c.OUT=Path(output)

@@ -103,3 +103,27 @@ class RestartReceivingTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,'already mounted'):r.recover_owned()
                 self.assertEqual([c.args[0] for c in calls.call_args_list],['container-inspect','container-start','mount-precondition'])
                 start.assert_not_called()
+
+class DescriptorReceivingTests(unittest.TestCase):
+    def test_companion_restore_retains_bytes_metadata_and_absence(self):
+        import tempfile,json
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+            root=Path(d);path=root/'library';path.write_bytes(b'candidate')
+            backup=root/'backup';backup.write_bytes(b'accepted');st=path.stat()
+            rows=[dict(path=str(path),existed=True,installed_sha256=r.c.sha(path),backup=str(backup),sha256=r.c.sha(backup),mode=0o640,uid=st.st_uid,gid=st.st_gid)]
+            (root/'companions-before.json').write_text(json.dumps(rows))
+            with patch.object(r.c,'OUT',root):r.companion_files(reverse=True)
+            self.assertEqual(path.read_bytes(),b'accepted');self.assertEqual(path.stat().st_mode & 0o777,0o640)
+            rows[0].update(existed=False,installed_sha256=r.c.sha(path))
+            (root/'companions-before.json').write_text(json.dumps(rows))
+            with patch.object(r.c,'OUT',root):r.companion_files(reverse=True)
+            self.assertFalse(path.exists())
+
+    def test_descriptor_controller_flag_propagates(self):
+        from unittest.mock import patch
+        with patch.object(r,'DEPENDENCIES',[]),patch.object(r.sys,'argv',['receiver','--descriptor-identity']),patch.object(r.c,'container_action'),patch.object(r.c,'pinned_platform_state'),patch.object(r.c,'run') as run:
+            r.install_routing()
+            r.c.run('container',['docker','exec','xsim-bootstrap','python3',r.SELF,'--original'])
+            self.assertEqual(run.call_args.args[1][-1],'--descriptor-identity')

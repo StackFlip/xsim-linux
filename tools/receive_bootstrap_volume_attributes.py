@@ -22,6 +22,117 @@ ADAPTERS={'libxsim_kernel.dylib':'f2ef2d5ff487b3af90675251206ac2e6d249faa86d6838
 SELF='/workspace/tools/receive_bootstrap_volume_attributes.py'
 DEPENDENCIES=['tools/receive_bootstrap_resource_identifier.py','tools/run_bootstrap_lsd_user_container.py','tools/observe_bootstrap_container_result.py','tools/observe_lsd_registration.py','tools/observe_lsd_resource_identifier.py','tools/observe_lsd_volume_selection.py','tools/observer_mapped_image.py']
 
+DESCRIPTOR_ROOT=DATA/'bootstrap-descriptor-filesystem-identity-20261030-r1'
+DESCRIPTOR_HANDOFF=DATA/'kernel-bootstrap-filesystem-identity-20261030/snapshot'
+
+def descriptor_mode(pin=None):
+    """Select only the expressly authorized frozen experimental composition."""
+    global OUT,PREPARED,PREFIX,PROVIDER,ADAPTERS
+    OUT=DESCRIPTOR_ROOT/'artifacts';PREPARED=DESCRIPTOR_ROOT/'prepared'
+    PREFIX=DATA/'bdfip'
+    receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
+    if pin is None:pin=receiving['handoff']
+    assert c.sha(DESCRIPTOR_HANDOFF/'snapshot.json')==pin
+    manifest=json.loads((DESCRIPTOR_HANDOFF/'snapshot.json').read_text())
+    assert manifest['source_snapshot_sha256']=='8f06def6b2bdbfe612063700327814ac25fd4976fbeefa5f92789c5ac7bd0053'
+    assert {str(p.relative_to(DESCRIPTOR_HANDOFF)) for p in DESCRIPTOR_HANDOFF.rglob('*') if p.is_file()}==set(manifest['files'])|{'snapshot.json'}
+    assert all(c.sha(DESCRIPTOR_HANDOFF/n)==h for n,h in manifest['files'].items())
+    PROVIDER=pin if receiving is None else receiving['provider']
+    for path in [DESCRIPTOR_HANDOFF,*DESCRIPTOR_HANDOFF.rglob('*')]:
+        assert not path.is_symlink() and not path.stat().st_mode & 0o222,str(path)
+    assert manifest['files']['darlingserver']=='71be144d94ad318d0a9167bdf69cdc5b3eb127f19dbf24df2478601fe74459da'
+    ADAPTERS={n:manifest['files'][n] for n in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib','darlingserver')}
+    return manifest
+
+def prepare_descriptor(pin):
+    manifest=descriptor_mode(pin)
+    resuming=PREPARED.exists()
+    if resuming:assert not (PREPARED/'receiving.json').exists() and (OUT/'clone-bdfip.json').exists()
+    else:assert not PREFIX.exists()
+    old=DATA/'bootstrap-volume-attributes-receiving-20261028-r1/prepared'
+    state=json.loads((old/'candidate-state.json').read_text())
+    # Only frozen receiving bytes are eligible; all installed roles are explicit.
+    for name in state['providers']:assert name in manifest['files']
+    PREPARED.mkdir(parents=True,exist_ok=resuming);OUT.mkdir(parents=True,exist_ok=resuming)
+    c.OUT=OUT
+    def relocate(v):
+        if isinstance(v,str):return v.replace(str(old),str(PREPARED)).replace(str(DATA/'bv1p'),str(PREFIX))
+        if isinstance(v,list):return [relocate(x) for x in v]
+        if isinstance(v,dict):return {k:relocate(x) for k,x in v.items()}
+        return v
+    for src,dst in [(DATA/'bv1p',PREFIX),(DATA/'bv1p-bridge',Path(str(PREFIX)+'-bridge'))]:
+        if resuming:continue
+        c.run('clone-'+dst.name,c.DOCKER+['cp','-a','--reflink=always',str(src),str(dst)])
+    marker=PREFIX/'.init.pid'
+    if marker.exists():marker.rename(PREFIX/'.init.pid.retained-copy')
+    for name in ('overlay','configuration','device'):
+        if resuming and name!='device':continue
+        if name=='device':
+            if (PREPARED/name).exists():(PREPARED/name).rename(PREPARED/'device-retained-partial')
+            c.run('clone-device-root',c.DOCKER+['cp','-a','--reflink=always',str(old/name),str(PREPARED/name)])
+        else:c.run('clone-'+name,['cp','-a','--reflink=always',str(old/name),str(PREPARED/name)])
+    for original in (old/'overlay').rglob('*'):
+        if original.is_symlink():
+            target=Path(os.path.normpath(str(original.parent/os.readlink(original))))
+            link=PREPARED/'overlay'/original.relative_to(old/'overlay')
+            link.unlink();link.symlink_to(os.path.relpath(target,link.parent))
+    # The public-route adapter depends on its frozen base companions.
+    for name in ('libxsim_kernel.dylib','libxsim_kernel_base.dylib'):
+        target=PREPARED/'overlay/usr/lib/system'/name
+        if target.exists() or target.is_symlink():target.unlink()
+        source='libxsim_kernel_sim.dylib' if name=='libxsim_kernel.dylib' else 'libxsim_kernel_base_sim.dylib'
+        shutil.copyfile(DESCRIPTOR_HANDOFF/source,target);target.chmod(0o444)
+    provider=PREPARED/'provider';provider.mkdir()
+    for name in (*state['providers'],'libxsim_kernel_base.dylib','libxsim_kernel_base_sim.dylib'):
+        shutil.copy2(DESCRIPTOR_HANDOFF/name,provider/name)
+    shutil.copy2(DESCRIPTOR_HANDOFF/'snapshot.json',provider/'handoff-snapshot.json')
+    base.freeze(provider,dict(kind='Experimental bootstrap frozen handoff receiving',handoff_sha256=pin,qualified_for_receiving=False))
+    for path in (PREPARED/'configuration').rglob('*'):
+        if path.suffix=='.plist':path.write_bytes(plistlib.dumps(relocate(plistlib.loads(path.read_bytes())),sort_keys=False))
+        elif path.suffix=='.json':c.save(path,relocate(json.loads(path.read_text())))
+    spec=relocate(json.loads((old/'run-spec.json').read_text()))
+    spec.update(manifest_sha256=c.sha(PREPARED/'configuration/manifest.json'),job_sha256=c.sha(PREPARED/'configuration/jobs/com.apple.lsd.plist'))
+    c.save(PREPARED/'run-spec.json',spec)
+    state=relocate(state);state.update(source_snapshot=str(provider),source_snapshot_sha256=c.sha(provider/'snapshot.json'))
+    state['providers']={n:manifest['files'][n] for n in state['providers']}
+    c.save(PREPARED/'candidate-state.json',state)
+    source=PREPARED/'dependencies';source.mkdir()
+    for name in DEPENDENCIES:
+        path=source/name;path.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(c.ROOT/name,path)
+    base.freeze(source,dict(kind='Descriptor receiving dependencies'))
+    c.save(PREPARED/'receiving.json',dict(provider=c.sha(provider/'snapshot.json'),handoff=pin,prefix=str(PREFIX),experimental=True,coverage_qualified=False))
+
+
+def companion_files(reverse=False):
+    """Restore independently captured host companion bytes and metadata."""
+    import stat
+    receipt=c.OUT/'companions-before.json'
+    if reverse:
+        rows=json.loads(receipt.read_text())
+        for row in rows:
+            path=Path(row['path'])
+            assert c.sha(path)==row['installed_sha256']
+            if row['existed']:
+                shutil.copyfile(row['backup'],path);os.chown(path,row['uid'],row['gid']);path.chmod(row['mode'])
+                st=path.stat();assert c.sha(path)==row['sha256'] and (stat.S_IMODE(st.st_mode),st.st_uid,st.st_gid)==(row['mode'],row['uid'],row['gid'])
+            else:path.unlink();assert not path.exists()
+        c.save(c.OUT/'companions-restored.json',dict(passed=True,rows=rows))
+        return
+    rows=[]
+    for name in ('libxsim_kernel_base.dylib',):
+        path=Path('/usr/libexec/darling/usr/lib/system')/name
+        assert not path.is_symlink()
+        row=dict(path=str(path),existed=path.exists(),installed_sha256=c.sha(DESCRIPTOR_HANDOFF/name))
+        if path.exists():
+            st=path.stat();backup=c.OUT/('retained-'+name);shutil.copyfile(path,backup)
+            row.update(sha256=c.sha(path),mode=stat.S_IMODE(st.st_mode),uid=st.st_uid,gid=st.st_gid,backup=str(backup))
+        rows.append(row)
+    c.save(receipt,rows)
+    for row in rows:
+        path=Path(row['path']);shutil.copyfile(DESCRIPTOR_HANDOFF/path.name,path);path.chmod(0o444)
+        assert c.sha(path)==row['installed_sha256']
+
+
 def authenticate(path=HANDOFF):
     assert c.sha(path/'snapshot.json')==OUTER
     manifest=json.loads((path/'snapshot.json').read_text())
@@ -124,13 +235,23 @@ def candidate_marker_lifetime(output, prepared, prefix):
 
 
 def install_routing():
+    descriptor_active=PREPARED==DESCRIPTOR_ROOT/'prepared' or '--descriptor-identity' in sys.argv
     for name in DEPENDENCIES:
         assert c.sha(c.ROOT/name)==c.sha(PREPARED/'dependencies'/name),'dependency drift: '+name
+    if descriptor_active:
+        original_action=c.container_action
+        def action(operation,role):
+            if operation=='install' and role=='candidate':companion_files()
+            result=original_action(operation,role)
+            if operation=='install' and role=='accepted':companion_files(reverse=True)
+            return result
+        c.container_action=action
     c.pinned_platform_state=guard
     c.candidate_marker_lifetime=candidate_marker_lifetime
     run=c.run
     def routed(label,command,*args,**kwargs):
         command=[(SELF if command[0]=='docker' else str(Path(__file__).resolve())) if str(v) in (str(c.ROOT/'tools/run_bootstrap_lsd_user_container.py'),'/workspace/tools/run_bootstrap_lsd_user_container.py',SELF) else v for v in command]
+        if descriptor_active and SELF in command and '--descriptor-identity' not in command:command.append('--descriptor-identity')
         return run(label,command,*args,**kwargs)
     c.run=routed
 
@@ -243,7 +364,10 @@ def recover_owned():
 
 def main():
     global OUT
-    if '--stat-route' in sys.argv:OUT=DATA/'bootstrap-stat-device-route-20261029-r1/artifacts'
+    if '--descriptor-identity' in sys.argv:
+        if '--prepare' in sys.argv:return prepare_descriptor(next(v.split('=',1)[1] for v in sys.argv if v.startswith('--handoff-sha=')))
+        descriptor_mode()
+    elif '--stat-route' in sys.argv:OUT=DATA/'bootstrap-stat-device-route-20261029-r1/artifacts'
     elif '--filesystem-interpose' in sys.argv:OUT=DATA/'bootstrap-filesystem-interposition-20261029-r1/artifacts'
     elif '--filesystem-route' in sys.argv:OUT=DATA/'bootstrap-filesystem-lifetime-routing-20261029-r1/artifacts'
     elif '--mount-identity' in sys.argv:OUT=DATA/'bootstrap-runtime-mount-identity-20261028-r1/artifacts'
@@ -254,6 +378,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity')]
     return c.main()
 if __name__=='__main__':main()
