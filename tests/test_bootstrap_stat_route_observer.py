@@ -447,3 +447,198 @@ int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,
     def test_direct_origin_and_nonfatal_property(self):self.fixture(0)
     def test_actual_error_conversion_and_copy(self):self.fixture(1)
     def test_unrelated_conversion_is_not_outer_origin(self):self.fixture(2)
+
+class RegistrationProducerTests(unittest.TestCase):
+    def test_composed_four_sites_and_retirement(self):
+        from tools.observe_bootstrap_stat_route import registration_producer
+        cfg=StatRouteTests().config();registration_producer(cfg);s=cfg['stages']
+        seq=['call','p_call','p_entry','p_directory_call','p_dispatch_call','p_server_call','p_server_operation','p_server_operation_return','p_operation_return','p_dispatch_return','p_directory_return','p_test','p_failure','p_create','p_created','p_store','p_stored','p_return','p_consume','p_converted','p_status_written','reg_cleanup','reg_final_move','reg_final_written','returned']
+        peak,armed=previous.GetterStageTests().simulate(s,[(k,None) for k in seq],['call'])
+        self.assertEqual(peak,4)
+        after=dict(armed)['reg_cleanup'];self.assertFalse(any(k.startswith('p_') for k in after))
+
+    def fixture(self,mode):
+        from tools.observe_bootstrap_stat_route import registration_producer
+        d=Path(tempfile.mkdtemp(prefix='registration-producer-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
+        c=r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int handled;void handler(int s){handled++;}
+char context[256],node[512],info[512],unrelated[256],nested_slot[8];
+char function[]="selected_bundle",other_function[]="unrelated",source_file[]="fixture.c";
+struct domain {long a,b;char *text;} domain={0,0,"FixtureStatusDomain"};
+char error_objects[16][256];int created_count,depth,mode=MODE;
+void *creator(void*d,long code,void*u,char*f,char*s,long line){char *p=error_objects[created_count++%16];*(long*)(p+16)=code;return p;}
+long operation(void*a,void*b,void*c,void*d,void*e,void*f){return -10817;}
+int convert_api(void*e){return -10817;}
+extern int invoke(void*,void*,void*,void*,void*,void*);
+int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");int value=invoke(context,node,0,0,0,0);printf("handled=%d result=%d creators=%d\n",handled,value,created_count);fflush(stdout);*(volatile int*)0=1;}
+'''
+        asm=r'''.text
+.global invoke,invoke_call,invoke_return,outer_registration
+invoke: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+invoke_call: call outer_registration
+invoke_return: leave
+ret
+outer_registration: push %rbp
+mov %rsp,%rbp
+push %r15
+push %rbx
+sub $256,%rsp
+movq $0,-224(%rbp)
+movq $0,-120(%rbp)
+lea context(%rip),%rdi
+mov $4,%rsi
+lea node(%rip),%rdx
+mov %rdx,%rcx
+mov $1,%r8
+xor %r9,%r9
+movq $0,(%rsp)
+movq $0,8(%rsp)
+movq $0,16(%rsp)
+lea -224(%rbp),%rax
+mov %rax,24(%rsp)
+.global bundle_call,bundle_return,consume,converted,status_written,cleanup,final_move,final_written
+bundle_call: call bundle
+bundle_return: mov %eax,%ebx
+mov -224(%rbp),%rdi
+cmpl $1,mode(%rip)
+jne consume
+lea unrelated(%rip),%rdi
+consume: call convert_api
+converted: mov %eax,%r15d
+status_written: nop
+cleanup: nop
+final_move: mov %r15d,%eax
+final_written: add $256,%rsp
+pop %rbx
+pop %r15
+pop %rbp
+ret
+.global bundle
+bundle: push %rbp
+mov %rsp,%rbp
+push %rbx
+sub $136,%rsp
+cmpl $0,depth(%rip)
+jne no_nested
+movl $1,depth(%rip)
+lea nested_slot(%rip),%rax
+mov %rax,24(%rsp)
+call bundle
+no_nested:
+lea domain(%rip),%rdi
+mov $-10817,%rsi
+xor %rdx,%rdx
+lea other_function(%rip),%rcx
+lea source_file(%rip),%r8
+mov $99,%r9
+call creator
+lea context(%rip),%rdi
+lea node(%rip),%rsi
+mov %rsi,%rdx
+lea info(%rip),%rcx
+xor %r8,%r8
+xor %r9,%r9
+.global directory_call,directory_return,failure_test,failure_branch,success_branch,create_call,created_result,store,stored
+ directory_call: call directory
+ directory_return: mov %eax,%ebx
+ failure_test: test %ebx,%ebx
+je success_branch
+ failure_branch: nop
+lea domain(%rip),%rdi
+movslq %ebx,%rsi
+xor %rdx,%rdx
+lea function(%rip),%rcx
+lea source_file(%rip),%r8
+mov $2246,%r9
+ create_call: call creator
+ created_result: mov %rax,%rbx
+cmpl $2,mode(%rip)
+jne good_store
+lea unrelated(%rip),%rbx
+good_store: mov 40(%rbp),%rax
+ store: mov %rbx,(%rax)
+ stored: xor %eax,%eax
+jmp bundle_done
+ success_branch: mov $1,%eax
+bundle_done: add $136,%rsp
+pop %rbx
+pop %rbp
+ret
+.global directory,dispatch_call,dispatch_return
+ directory: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+ dispatch_call: call dispatch
+ dispatch_return: leave
+ret
+.global dispatch,server_call,operation_return,client_call
+ dispatch: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+ server_call: call server
+ operation_return: leave
+ret
+ client_call: call server
+ret
+.global server,server_operation,server_operation_return
+ server: push %rbp
+mov %rsp,%rbp
+sub $16,%rsp
+lea context(%rip),%rdi
+lea info(%rip),%rsi
+xor %rcx,%rcx
+ server_operation: call operation
+ server_operation_return: leave
+ret
+.section .note.GNU-stack,"",@progbits
+'''
+        (d/'fixture.c').write_text(c.replace('MODE',str(mode)));(d/'fixture.S').write_text(asm)
+        subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c'),str(d/'fixture.S')],check=True,capture_output=True)
+        sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        cfg=StatRouteTests().config();registration_producer(cfg);s=cfg['stages']
+        mapping=dict(call='invoke_call',returned='invoke_return',p_call='bundle_call',p_entry='bundle',p_return='bundle_return',p_directory_call='directory_call',p_directory_return='directory_return',p_dispatch_call='dispatch_call',p_dispatch_return='dispatch_return',p_server_call='server_call',p_client_call='client_call',p_server_operation='server_operation',p_test='failure_test',p_failure='failure_branch',p_success='success_branch',p_create='creator',p_consume='consume',reg_cleanup='cleanup',reg_final_move='final_move',reg_final_written='final_written')
+        for k,v in s.items():
+            v.pop('image',None)
+            if k in mapping:v['vm']=sym[mapping[k]]
+        s['p_create']['capture']['store_vm']=str(sym['store'])
+        s['returned']['finish']=False;s['returned']['static_add']=['fault_anchor'];s['fault_anchor']=dict(vm=sym['main'],capture={})
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['call'],stages=s,registration_producer=True,producer_stores={str(sym['created_result']):sym['store']},release_path=str(d/'go'),helper_directory=str(HELPER.parent),max_events=1024)
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            deadline=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue((d/'ready').exists())
+            p=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(p.stdout);(d/'gdb.stderr').write_text(p.stderr)
+            self.assertEqual(p.returncode,0,p.stderr)
+            r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+            self.assertTrue(r['detach']);self.assertEqual(len(r['traps']),1)
+            rows={x['kind']:x for x in r['events']}
+            self.assertEqual(sum(e['kind']=='p_create' for e in r['events']),1) # Nested frame and unrelated callsite refused.
+            if mode:
+                self.assertEqual(r['outcome'],'observer-error');self.assertIn('refus',r['error'])
+                self.assertNotIn('p_consume',rows)
+                if mode==2:self.assertNotIn('p_store',rows)
+            else:
+                self.assertIsNone(r['error'],p.stdout+p.stderr);self.assertEqual(r['outcome'],'fault')
+                self.assertEqual(rows['p_server_operation_return']['status'],-10817)
+                self.assertEqual(rows['p_failure']['status'],rows['p_create']['code'])
+                value=rows['p_created']['object']['address']
+                self.assertEqual(rows['p_stored']['object'],value);self.assertEqual(rows['p_return']['object']['address'],value)
+                self.assertTrue(rows['p_consume']['same_object']);self.assertEqual(rows['p_consume']['error']['address'],value)
+                self.assertEqual(rows['p_return']['result_bool'],0);self.assertEqual(rows['returned']['status'],-10817)
+            stdout=child.communicate(timeout=5)[0];self.assertIn('handled=2 result=-10817 creators=4',stdout)
+        finally:
+            if child.poll() is None:child.kill();child.wait()
+
+    def test_creator_store_consumer_nested_scope_and_signals(self):self.fixture(0)
+    def test_unrelated_error_consumer_refused_and_detached(self):self.fixture(1)
+    def test_wrong_store_object_refused_and_detached(self):self.fixture(2)

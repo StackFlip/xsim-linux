@@ -57,11 +57,34 @@ def render(config,source_root=None):
                 spec=dict(spec,remove=['reg_cleanup','reg_direct'],add=[],static_add=['resource_entry','reg_convert','reg_direct'])
 """
         script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
+    if config.get('registration_producer'):
+        patch="""            frame=int(gdb.parse_and_eval('$rbp'))
+            if self.role=='p_call' and frame!=saved['call']['callee_frame']: return False
+            if self.role=='p_entry' and (word(int(gdb.parse_and_eval('$rsp')))!=saved['p_call']['return_address'] or frame!=saved['p_call']['registers']['rbp']): return False
+            if self.role=='p_return' and frame!=saved['p_call']['registers']['rbp']: return False
+            if self.role in ('p_directory_call','p_failure','p_test','p_create') and frame!=saved['p_entry']['frame']: return False
+            if self.role=='p_dispatch_call' and frame!=saved['p_directory_call']['frame']: return False
+            if self.role in ('p_server_call','p_client_call') and frame!=saved['p_dispatch_call']['frame']: return False
+            if self.role in ('p_server_operation','p_server_operation_return') and frame!=saved['p_server_call']['frame']: return False
+            if self.role in ('p_directory_return','p_created','p_store','p_stored') and frame!=saved['p_entry']['frame']: return False
+            if self.role=='p_dispatch_return' and frame!=saved['p_directory_call']['frame']: return False
+            if self.role=='p_operation_return' and frame!=saved['p_dispatch_call']['frame']: return False
+            if self.role=='p_create' and str(word(int(gdb.parse_and_eval('$rsp')))-slide) not in CONFIG['producer_stores']: return False
+            if self.role=='p_consume' and frame!=saved['p_call']['registers']['rbp']: return False
+"""
+        script=script.replace(needle,patch+needle)
+        patch="""            if self.role=='p_store':
+                if r['rax']!=saved['p_entry']['error_out'] or r['rbx']!=saved['p_created']['object']['address']: raise ValueError('creator/output slot identity refusal')
+            if self.role=='p_consume':
+                if 'p_stored' not in saved or r['rdi']!=saved['p_stored']['object'] or word(saved['p_entry']['error_out'])!=saved['p_stored']['object']: raise ValueError('unrelated NSError refused as producer join')
+"""
+        script=script.replace("            if spec.get('select_thread'): selected_thread=tid",patch+"            if spec.get('select_thread'): selected_thread=tid")
     return script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,','word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, bound=bound,')
 
 
 def configure(original,prepared):
     config=base_configure(original,prepared);s=config['stages'];config['max_events']=1024
+    if '--registration-producer' in sys.argv:return registration_producer(config)
     if '--registration-origin' in sys.argv:return registration_origin(config)
     if '--file-resource' in sys.argv:return file_resource(config,prepared)
     def stage(vm,capture,**kw):
@@ -271,6 +294,47 @@ def registration_origin(config):
     s['reg_convert']['remove']=[k for k in focus if k!='reg_convert']
     s['reg_convert_return']['remove']=['reg_domain_return','reg_code_return']
     s['reg_direct']['remove']=[k for k in focus if k!='reg_direct']
+    s['reg_cleanup']['remove']=[k for k in focus if k!='reg_cleanup']
+    s['returned']['remove']=focus
+    return config
+
+
+def registration_producer(config):
+    """One registration callee's helper failure, creator, slot and consumer."""
+    from copy import deepcopy
+    registration_origin(config)
+    old=config['stages'];tail=('call','returned','reg_cleanup','reg_final_move','reg_final_written')
+    s={k:deepcopy(old[k]) for k in tail}
+    config.pop('registration_origin')
+    config.update(stages=s,registration_producer=True,producer_stores={str(0x15af2f):0x15af46,str(0x15acb6):0x15acdb})
+    signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+    def site(vm,capture=None,**kw):return dict(vm=vm,selected_only=True,capture=dict(instructions='opaque(rip,64)',**(capture or {})),**kw)
+    abi=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',stack_args='opaque(rsp,32)',frame='rsp-16')
+    s['call']['static_add']=['p_call']
+    s['p_call']=site(0x15939d,dict(**abi,error_out='word(rsp+24)',before='opaque(word(rsp+24),8)',return_address='rip+5'),remember=True,static_add=['p_entry','p_return'])
+    s['p_entry']=site(0x15abe4,dict(args='[rdi,rsi,rdx,rcx,r8,r9]',stack_args='opaque(rsp+8,32)',error_out='word(rsp+32)',before='opaque(word(rsp+32),8)',frame='rsp-8',caller='word(rsp)'),remember=True,static_add=['p_create','p_directory_call'])
+    s['p_directory_call']=site(0x15aef4,abi,remember=True,static_add=['p_directory_return','p_dispatch_call'])
+    s['p_dispatch_call']=site(0x158cda,abi,remember=True,remove=['p_create','p_directory_return'],static_add=['p_dispatch_return','p_server_call','p_client_call'])
+    s['p_server_call']=site(0x15b330,abi,remember=True,remove=['p_client_call','p_dispatch_return'],next_address='rip+5',add=['p_operation_return'],static_add=['p_server_operation'])
+    s['p_client_call']=site(0x15b2d1,abi,remember=True,remove=['p_server_call','p_dispatch_return'],next_address='rip+5',add=['p_operation_return'])
+    s['p_server_operation']=site(0x164204,dict(**abi,context='opaque(rdi,128)',registration_info='opaque(rsi,512)',data='opaque(rcx,256)'),remember=True,next_address='rip+5',add=['p_server_operation_return'])
+    s['p_server_operation_return']=dict(vm=0,selected_only=True,capture=dict(status=signed,entry="saved['p_server_operation']"))
+    s['p_operation_return']=dict(vm=0,selected_only=True,capture=dict(status=signed),remove=['p_server_operation','p_server_operation_return'],static_add=['p_dispatch_return'])
+    s['p_dispatch_return']=site(0x158cdf,dict(status=signed),static_add=['p_directory_return'])
+    s['p_directory_return']=site(0x15aef9,dict(status=signed),static_add=['p_test'])
+    s['p_test']=site(0x15af03,dict(status='(rbx & 0xffffffff)-0x100000000 if rbx & 0x80000000 else rbx & 0xffffffff'),static_add=['p_failure','p_success'])
+    s['p_failure']=site(0x15af07,dict(status='(rbx & 0xffffffff)-0x100000000 if rbx & 0x80000000 else rbx & 0xffffffff'),remove=['p_success'],static_add=['p_create'])
+    s['p_success']=site(0x15af4d,dict(result_bool='rbx & 255'),remove=['p_failure','p_create'])
+    s['p_create']=site(0xff447,dict(domain='opaque(rdi,128)',domain_characters='opaque(word(rdi+16),64)',code='rsi',user_info='opaque(rdx)',function='string(rcx)',source='string(r8)',line='r9',caller='word(rsp)',caller_vm='word(rsp)-slide',store_vm='0x15af46 if word(rsp)-slide==0x15af2f else 0x15acdb',slot_before="opaque(saved['p_entry']['error_out'],8)"),remember=True,next_address='word(rsp)',add=['p_created'])
+    s['p_created']=dict(vm=0,selected_only=True,remember=True,capture=dict(object='opaque(rax,256)',creator="saved['p_create']"),next_address="slide+saved['p_create']['store_vm']",add=['p_store'])
+    s['p_store']=dict(vm=0,selected_only=True,remember=True,capture=dict(slot='rax',object='rbx',before='opaque(rax,8)',instructions='opaque(rip,16)'),next_address='rip+3',add=['p_stored'])
+    s['p_stored']=dict(vm=0,selected_only=True,remember=True,capture=dict(slot="saved['p_store']['slot']",object="word(saved['p_store']['slot'])",after="opaque(saved['p_store']['slot'],8)"))
+    s['p_return']=site(0x1593a2,dict(result_bool='rax & 255',slot="saved['p_entry']['error_out']",object="opaque(word(saved['p_entry']['error_out']),256)",slot_bytes="opaque(saved['p_entry']['error_out'],8)",entry="saved['p_entry']"),remember=True,static_add=['p_consume','reg_cleanup','returned'])
+    s['p_consume']=site(0x1593bb,dict(error='opaque(rdi,256)',slot="saved['p_entry']['error_out']",slot_object="word(saved['p_entry']['error_out'])",same_object="rdi==saved['p_stored']['object']",caller_frame='rbp'),remember=True,next_address='rip+5',add=['p_converted'])
+    s['p_converted']=dict(vm=0,selected_only=True,capture=dict(status=signed,consumed="saved['p_consume']"),next_address='rip+3',add=['p_status_written'])
+    s['p_status_written']=dict(vm=0,selected_only=True,capture=dict(status='(r15 & 0xffffffff)-0x100000000 if r15 & 0x80000000 else r15 & 0xffffffff'))
+    focus=[k for k in s if k not in ('call','returned')]
+    s['p_return']['remove']=[k for k in focus if k!='p_return']
     s['reg_cleanup']['remove']=[k for k in focus if k!='reg_cleanup']
     s['returned']['remove']=focus
     return config

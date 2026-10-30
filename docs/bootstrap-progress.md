@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's bundle registration returns -10817 by converting an existing error object, whose creating operation and connection to the earlier /private/preboot comparison remain unmeasured.
-Evidence: `.cache/evidence/bootstrap-registration-error-origin-20261030-r7/report.md`.
-Next: Observe the _LSRegisterBundleNode failure's error creation and output store on the unchanged composition without repeating the filesystem-property route.
+Blocker: Original lsd's server item-information registration returns -10817 with a null fourth argument; bundle registration wraps that status in the NSError consumed by its outer return.
+Evidence: `.cache/evidence/bootstrap-registration-error-producer-20261030-r8/report.md`.
+Next: Measure the actual registration-data producer and earlier error-slot write before server item-information registration.
 
 ## Queued after current work
 
@@ -12,6 +12,50 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original registration NSError creator, output store and consumer, 2026-10-30
+
+Evidence is `.cache/evidence/bootstrap-registration-error-producer-20261030-r8/report.md`
+and `selected-creator-store-consumer-join.json` in that directory. On unchanged
+373d7d57/composition87bb4885/reused bcr5p, original lsd32132/birth10608559
+executes _LSServerItemInfoRegistration at0x164204 with a null fourth argument
+and receives signed-10817 at0x164209. Server create/register, dispatch and
+directory returns preserve-10817. The actual EBX test0x15af03 enters the nonzero
+branch0x15af07, which calls _LSMakeNSErrorImpl from0x15af2a with observed
+NSOSStatusErrorDomain/code-10817/user-info argument NULL, function
+_LSRegisterBundleNode, LSRegistration.mm line2246.
+
+The factory returns fresh object140567534131552. Actual MOV at0x15af46 writes
+that object to error-output slot140737486255792; the after-store word matches.
+The selected _LSRegisterBundleNode returns AL0 at0x1593a2 with that same slot
+object, and conversion at0x1593bb consumes exactly that newly created object.
+The converter, actual R15/EAX copies and outer0xabfe0 return all carry-10817.
+The slot starts null but already holds another fresh-lifetime object140567265695776
+before this factory; that earlier write/origin is unsampled and is not omitted.
+The prior registration-data creator's actual return and the server operation's
+internal failure remain unmeasured; no particular backend defect is assigned.
+Factory user-info argument NULL is not a claim about the error's internal user-info.
+No historical R7 object is used as a selector, and no Preboot causal claim is made.
+
+One dispatch contains one original, with25 events/error null/following-operation,
+debugger0/actual detach/live TracerPid0 and original exit0. Latest retained R7
+candidate31219/birth10463036 is authenticated before launch through the unchanged
+unique PID/prefix/duplicate rules. Fresh91 focused tests pass before attachment,
+including real RT/trap/fault/refusal/detach, composed<=4 sites, matching caller/
+output lifetime, unrelated NSError and nonmatching nested registration controls.
+No property/table/VolumeID recap, second original or broad suite follows.
+
+The outer dispatch preserves its immediate accepted launchctl membership refusal;
+later settled30 and independent owner/Mach/bridge checks pass. Final accepted
+32345/birth10630256 matches entry bytes/metadata/companions/accounts/assets72/
+inventory22, exact mounts and protected FUSE identities. Bridge23307/birth73178/
+socket identity is unchanged. No originals or tracers remain. Actual detach/live
+TracerPid0 is separate from later independent ENOENT; candidate32005 remains Z
+with an inaccessible namespace link, without a reaping claim. No provider/native/
+server/Apple edit, other-owner access, new prefix, delegation/review, Git/index/
+staging/commit/push or shared PORTING/metrics change. GUI0/4.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original registration error conversion and return, 2026-10-30
 
