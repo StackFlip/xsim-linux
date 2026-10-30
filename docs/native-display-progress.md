@@ -3,6 +3,17 @@ Blocker: Original SpringBoard rejects zero-width display-configuration bounds pr
 Evidence: .cache/evidence/display-zero-bounds-metadata-20261030-r27/report.md
 Next: Capture original CADisplay _impl metadata construction/update and immutable copy after executable-image readiness, joining the actual storage and any request/reply to the failing configuration.
 
+## Display send-dead original-process verification, 2026-10-30
+
+[Report](../.cache/evidence/display-senddead-verify-20261030-r1/report.md).
+Verdict: unobserved. The observer `tools/display_senddead_observer.py` is
+offline-qualified (2 tests pass), but no original SimulatorFramebuffer host
+service process was launched or attached this round, so its Mach send-dead
+source registration and handler callback were not sampled in an original
+process. The authored probe result in
+`.cache/evidence/native-manager-priority-v17c/send-dead.json` remains the only
+passing evidence. No Blocker/Next change.
+"""
 ## Original CADisplay getter and storage binding measured; producer still unjoined, 2026-10-30
 
 [R27 report](../.cache/evidence/display-zero-bounds-metadata-20261030-r27/report.md).
