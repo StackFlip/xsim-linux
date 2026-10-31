@@ -32,8 +32,8 @@ Definitions used by the tree:
 
 | Tree id | Title | Owner | Queued question | Cost |
 | --- | --- | --- | --- | --- |
-| `udata` | backboardd SIGSEGV in `__dispatch_kevent_mach_msg_recv` (udata owner 0) | bootstrap | Does backboardd keep the udata owner through deletion and terminal ack? 2026-10-28 attempt (2380ca5) ran original backboardd without observing the delete/delivery/receive tuple. | Observer on any bootstrap backboardd run. |
-| `hidwake` | NULL-port Close SIGSEGV in IONotificationPortSetDispatchQueue | display | Does original backboardd teardown call that Close, or another release path? | Observer at teardown on the same backboardd run as `udata`. |
+| `udata` | backboardd SIGSEGV in `__dispatch_kevent_mach_msg_recv` (udata owner 0) | bootstrap | 2026-10-31 attempt2: **unobserved**, 440 records/51 receives but no disabled DISPATCH2 delete/ack/receive tuple; deletes0x196/0x186 include EV_ENABLE. | Capture the missing lifetime; [attempt2 evidence](../../.cache/evidence/bootstrap-udata-hidwake-verify-20261030-r1/attempt-2-report.md). |
+| `hidwake` | NULL-port Close SIGSEGV in IONotificationPortSetDispatchQueue | display | 2026-10-31 bootstrap attempt2: **answered-no for Close during SIGTERM teardown**, all five IOKit sites armed through exit; no HID release/destroy either. Clean release path remains unobserved; no general clearing claim. | Exercise a clean release before claiming Close safety; [attempt2 evidence](../../.cache/evidence/bootstrap-udata-hidwake-verify-20261030-r1/attempt-2-report.md). |
 | `senddead` | Send-dead source callbacks | display | Registration/handler unobserved in 2026-10-31 r2: original backboardd exits78 at the runtime host initializer’s parent-endpoint lookup before SFB loads; authored probe alone remains passed. | Replay in the genuine simulator-parent lifecycle; [r2 evidence](../../.cache/evidence/display-senddead-verify-20261031-r2/report.md). |
 | `wpeperm` | v26 WATCHPORTS EPERM | kernel aux | Does the unchanged exec still return 1, and from which branch? Two attempts (2026-10-28 replay, 18d9851 fixture) ended before an original executable. | Third attempt with the existing fixture. |
 

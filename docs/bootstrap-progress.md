@@ -3,6 +3,28 @@ Blocker: Original lsd obtains NSURLCanonicalPathKey for MobileCoreTypes.bundle, 
 Evidence: `.cache/evidence/bootstrap-mixed-fullpath-repair-receiving-20261030-r12/report.md`.
 Next: Qualify raw and opaque observation at CoreServices 0x13264 before continuing original lsd beyond the successful canonical-property caller.
 
+## Original backboardd udata and HID teardown, 2026-10-31
+
+OpenAI gpt-6.1-sol measured attempt2 on the recreated xsim-bootstrap container
+and Expansion cache mount, reusing bootstrap-r45-prefix and frozen85fc6aad.
+Evidence: `.cache/evidence/bootstrap-udata-hidwake-verify-20261030-r1/attempt-2-report.md`;
+attempt1 now has its missing report.md. Canonical Versions/A IOKit mapping and
+original symbol table arm all five HID sites; shared-library signal/trap/fault/
+exit qualification passes5 tests before attachment. The debugger exits0 after
+271.780s without observer errors and captures440 records. Original backboardd
+exits on SIGTERM after unregister/unload, with no Close, NULL-port queue call,
+HID release or port destroy during teardown. hidwake is answered-no for that
+signal-termination scope; another clean release path remains unobserved. udata
+remains unobserved:51 receives, no disabled DISPATCH2 delete/ack/receive tuple;
+flags0x196 and0x186 include EV_ENABLE. No attempt3 is justified.
+
+Recovery restores only this owner's retained server and power bridge; default
+host System-bootstrap and crashing Darling iokitd jobs are stopped/unloaded.
+The immediate post-run membership refusal is retained; independent owner check
+later passes with all five accepted jobs and no originals/tracers. Provider and
+Apple bytes are unchanged. Status frontier, gate/count and GUI acceptance stay
+unchanged. Full commands, hashes, record lines and limitations are in the report.
+
 ## R12 mixed FULLPATH receiving succeeds on the retained URL, 2026-10-30
 
 OpenAI gpt-6.1-sol receives frozen R54 snapshot83d46f48 as composition25ad679f
