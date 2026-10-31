@@ -21,12 +21,19 @@ Named SFB hardware sites and the shared-library signal/trap/fault qualification
 pass four focused checks. The actual Mach-O sites remain unarmed in an original
 process. Host receivers report ready in all three attempts. Managed removal
 returns errors; server-owner teardown still removes live services, originals
-and tracers. Final audit retains one new orphan GDB helper zombie638 under
+and tracers. Capture-final audit retains one new orphan GDB helper zombie638 under
 non-reaping PID1; it is not a live debugger. Attempts1/2 finish without zombies.
+The follow-up watcher becomes a subreaper and consumes adopted GDB helpers,
+with bounded TERM/KILL cleanup. Five focused tests and two synthetic controller
+checks on xsim-display pass; no fourth original launch occurs. A display-only
+container restart clears the retained zombie, then the existing read-only
+FUSE mount is restored with its recorded library path. Final independent audit
+has no server/original/zombie/tracer and unchanged provider bytes. The initial
+missing-libfuse mount failure is retained alongside successful restoration.
 All provider hashes remain unchanged; no prefix/provider or Apple-file edit.
 The senddead row stays open and the functional Status/acceptance checks stay
-unchanged. Next: use the genuine simulator-parent lifecycle, repair the observer
-helper's child ownership, and capture SFB activation/handler in that domain.
+unchanged. Next: use the genuine simulator-parent lifecycle and capture SFB activation/handler
+in that domain; the helper-ownership correction still needs an original attach.
 
 ## Display send-dead original-process verification, 2026-10-30
 

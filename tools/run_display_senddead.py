@@ -32,8 +32,31 @@ def config_for(pid):
     return dict(starttime=owner.identity(pid)['birth'],image=str(IMAGE),image_sha256=SHA,sites=SITES)
 
 
+def reap_debugger_helpers(timeout=5):
+    """Consume adopted debugger helpers after the main debugger is waited."""
+    waits=[]
+    end=time.monotonic()+timeout
+    cleanup_signal=signal.SIGTERM
+    while True:
+        try:pid,status=os.waitpid(-1,os.WNOHANG)
+        except ChildProcessError:return waits
+        if pid:
+            waits.append(dict(pid=pid,raw_wait_status=status))
+        elif time.monotonic()>=end:
+            for path in Path('/proc').iterdir():
+                if not path.name.isdecimal():continue
+                try:
+                    ident=owner.identity(int(path.name))
+                    if ident['ppid']==os.getpid():os.kill(ident['pid'],cleanup_signal)
+                except (FileNotFoundError,ProcessLookupError):continue
+            cleanup_signal=signal.SIGKILL
+            end=time.monotonic()+1
+        else:time.sleep(.01)
+
+
 def watch(out):
     out=Path(out)
+    owner.enable_subreaper()
     end=time.monotonic()+65
     scanned=[]
     first_seen={}
@@ -69,6 +92,7 @@ def watch(out):
                     except subprocess.TimeoutExpired:
                         proc.send_signal(signal.SIGINT)
                         proc.wait(timeout=10)
+                (out/'debugger-helper-waits.json').write_text(json.dumps(reap_debugger_helpers(),indent=2))
                 (out/'observer-command.json').write_text(json.dumps(dict(command=command,environment={'XSIM_SIGNAL_CONFIG':env['XSIM_SIGNAL_CONFIG'],'PYTHONPATH':str(ROOT)},exit_code=proc.returncode,elapsed_seconds=time.monotonic()-tick),indent=2))
                 return
             except (FileNotFoundError,ProcessLookupError):continue
