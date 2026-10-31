@@ -3,6 +3,31 @@ Blocker: Original SpringBoard rejects zero-width display-configuration bounds pr
 Evidence: .cache/evidence/display-zero-bounds-metadata-20261030-r27/report.md
 Next: Capture original CADisplay _impl metadata construction/update and immutable copy after executable-image readiness, joining the actual storage and any request/reply to the failing configuration.
 
+## Original backboardd send-dead replay, 2026-10-31 r2
+
+[Report](../.cache/evidence/display-senddead-verify-20261031-r2/report.md).
+Registration observed **no**; handler observed **no**. Three launch attempts
+on recreated `xsim-display` use accepted `display-ofd-r7-prefix` and the new
+Expansion cache bind. Attempt1 fails in the host launcher before original
+backboardd. Attempts2/3 reach original backboardd but the installed runtime
+host initializer fails its original parent-endpoint lookup (result5), then
+exits78 before SFB loads. Attempt3 authenticates original backboardd626/birth
+4464721 by mapped inode, whole-image SHA and live bytes; its qualified observer
+records target-exited with zero SFB sites/hits. This standalone parent-domain
+route does not establish an original launchd_sim UI-job run or an SFB callback
+failure. No registration was observed, so no peer-death trigger runs.
+
+Named SFB hardware sites and the shared-library signal/trap/fault qualification
+pass four focused checks. The actual Mach-O sites remain unarmed in an original
+process. Host receivers report ready in all three attempts. Managed removal
+returns errors; server-owner teardown still removes live services, originals
+and tracers. Final audit retains one new orphan GDB helper zombie638 under
+non-reaping PID1; it is not a live debugger. Attempts1/2 finish without zombies.
+All provider hashes remain unchanged; no prefix/provider or Apple-file edit.
+The senddead row stays open and the functional Status/acceptance checks stay
+unchanged. Next: use the genuine simulator-parent lifecycle, repair the observer
+helper's child ownership, and capture SFB activation/handler in that domain.
+
 ## Display send-dead original-process verification, 2026-10-30
 
 [Report](../.cache/evidence/display-senddead-verify-20261030-r1/report.md).
