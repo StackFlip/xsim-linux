@@ -3162,6 +3162,37 @@ container's `docker container diff` was confirmed present in the new one, and
 Exited. No darlingserver or Apple process was started. `xsim-native-aux`
 binds a cache copy of the DMG and was not touched. Evidence: `.cache/evidence/container-macvm-recreate-20261031/`.
 
+2026-10-31 (evening): the large cache moved from the internal disk to the
+external HDD `/dev/sdc1` (btrfs, UUID `d13ed447-97d8-4cb1-9d01-dcf36b7ee6b6`,
+mounted at `/media/sal/Expansion`, directory `xsim-linux-cache` with zstd
+compression; 1.43 TB of data in 161 GiB on disk). The copy was made with
+`rsync -aHAXS --numeric-ids` while every container was stopped (5 h 4 min), and
+a second dry run listed zero differences. On the host
+`/media/sal/Expansion/xsim-linux-cache` is bind-mounted at
+`/mnt/DATA/xsim-linux-cache` (`.cache/large` still links there), so that name
+stays canonical for tools, prefixes and the absolute links inside the cache. A
+symlink was tried first and rejected the same evening: the debugger observers
+match the configured binary path against `/proc/<pid>/maps`, which reports the
+resolved path, and 47 observer tests failed with `StopIteration` until the
+bind mount replaced it (`observer-test-after-bind.txt`). The bind is not in
+fstab by the owner's choice; `tools/recover_environment.sh` now refuses to
+start containers until it is present. All five containers (`xsim-native`,
+`xsim-native-aux`, `xsim-bootstrap`, `xsim-display`, `xsim-display-aux`) were
+recreated with `tools/recreate_container_mounts.py` so their cache bind source
+is the Expansion directory, target unchanged; each was committed to
+`xsim-preserve/<name>:pre-expansion-20261031` first, started once, read
+`runtime26-original-readonly.dmg` at 10597197700 bytes through the new bind,
+and stopped. The `-pre-macvm` and `-pre-expansion` backup containers were
+deleted; the preserve images stay because they are the live containers' base
+layers. The old copy on the internal disk was renamed to
+`/mnt/DATA/xsim-linux-cache.pre-expansion` and its deletion started the same
+evening (result in the evidence directory). Runs need both external drives
+mounted; without Expansion the containers' bind source is missing and `docker
+start` fails with "bind source path does not exist", and without the host bind
+mount the recovery script stops before starting anything. No
+darlingserver or Apple process ran. Evidence:
+`.cache/evidence/cache-expansion-switch-20261031/`.
+
 The working APFS reader uses `sgan81/apfs-fuse` commit
 `66b86bd525e8cb90f9012543be89b1f092b75cf3`, with its LZFSE submodule at
 `e634ca58b4821d9f3d560cdc6df5dec02ffc93fd`. Its CMake build requires FUSE 3,

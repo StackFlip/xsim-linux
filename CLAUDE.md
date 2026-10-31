@@ -40,7 +40,16 @@ For auxiliary HID setup, capture or cleanup, read [the HID progress note](docs/d
 The current prefix and overlay for each owner is recorded in that owner's
 progress note. Pass `DPREFIX` explicitly on every `darling` invocation; the
 container default is stale. Prefixes, overlays, snapshots, and server builds
-live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
+live on the external HDD at `/media/sal/Expansion/xsim-linux-cache` (since
+2026-10-31). On the host that directory is bind-mounted at
+`/mnt/DATA/xsim-linux-cache` (`.cache/large` links there), and the containers
+bind it at the same path, so that name stays canonical everywhere. It must be
+a bind mount, not a symlink: observers match binary paths against
+`/proc/<pid>/maps`, which reports resolved paths. After a host reboot run
+`tools/recover_environment.sh`; it stops with the exact `mount --bind` command
+if the bind is missing. The original runtime DMG is on the external NVMe
+`/media/sal/MacVM`. Both external drives must be plugged in before any
+container starts.
 
 ## Hard rules
 
@@ -58,7 +67,8 @@ live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
 5. Do not fake kernel answers. A syscall or Mach operation without a backend
    returns its truthful unsupported error, not a plausible value.
 6. Large artifacts go under `.cache/large` only. No live run starts below 50 GiB
-   free on `/mnt/DATA`: run `python3 tools/disk_floor.py` before each launch.
+   free on the cache disk (Expansion): run `python3 tools/disk_floor.py` before
+   each launch.
 7. Create a new prefix only when the installed provider set changes. Reuse the
    owned prefix for repeated probes.
 8. Keep `python3 -m unittest discover -s tests` green.

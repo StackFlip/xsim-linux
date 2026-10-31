@@ -56,6 +56,21 @@ require_file() {
 
 # --- 0. preconditions -------------------------------------------------------
 log "== preconditions"
+# Since 2026-10-31 the cache lives on the external HDD and is bind-mounted at
+# CACHE on the host (not symlinked: observers match /proc/<pid>/maps paths,
+# which are resolved). The bind is not in fstab, so after a reboot it is
+# missing and CACHE is an empty directory on the internal disk. Refuse to
+# start anything until it is back; every container binds CACHE_SOURCE directly.
+CACHE_SOURCE=/media/sal/Expansion/xsim-linux-cache
+if ! findmnt -n "$CACHE_SOURCE" >/dev/null 2>&1 && ! findmnt -n "$(dirname "$CACHE_SOURCE")" >/dev/null 2>&1; then
+    fail "external HDD not mounted at $(dirname "$CACHE_SOURCE"); plug it in (and MacVM) before recovering"
+    exit 1
+fi
+if [ "$(stat -c %d "$CACHE" 2>/dev/null)" != "$(stat -c %d "$CACHE_SOURCE" 2>/dev/null)" ] || ! findmnt -n "$CACHE" >/dev/null 2>&1; then
+    fail "$CACHE is not the bind mount of $CACHE_SOURCE; run: sudo mount --bind $CACHE_SOURCE $CACHE"
+    exit 1
+fi
+log "ok    $CACHE is bind-mounted from $(findmnt -n -o SOURCE "$CACHE")"
 require_file "$APFS" "apfs-fuse binary" || exit 1
 require_file "$DMG" "original runtime DMG" || exit 1
 require_file "$AUX_DMG" "byte-verified DMG copy for xsim-native-aux" || exit 1

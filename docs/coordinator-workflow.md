@@ -32,7 +32,8 @@ records the scope. Do not infer any broader permission or automatic lift.
    owner's own container needs no approval, slot or release.
    Every live brief runs `python3 tools/disk_floor.py` before each launch of
    original Apple processes and stops if it exits nonzero. Below 50 GiB free on
-   `/mnt/DATA`, dispatch no live run; read-only work continues. Logs are kept,
+   the cache disk (the external HDD behind `/mnt/DATA/xsim-linux-cache`),
+   dispatch no live run; read-only work continues. Logs are kept,
    so free space only by compressing cold logs (`tools/cache_compress_logs.py`).
 3. Commit each child's result as soon as it lands. An abrupt stop then loses
    nothing, and the Status blocks plus `git log` are the handoff.
