@@ -60,7 +60,7 @@ def setup():
     snapshots=[SOURCE,B/'display-host-bridge-installable-v3',B/'display-sfb-iosurface-padding-addon-v2',B/'display-ca-identity-host-handoff-v2',B/'display-hid-touch-property-host-handoff-20261024-sol-r1',B/'bootstrap-host-rendezvous-numeric-v53-v2',B/'native-iokit-power-v68-provider-r1']
     receipts=[frozen(p) for p in snapshots];save('snapshots',receipts)
     save('provider-pair',dict(normalized=sha(PROVIDER/'snapshot.json'),coherent=receipts[0],server=receipts[0]['files']['darlingserver']))
-    dmg='/media/sal/e68d6ba3-d975-474d-b87d-c01031d6341e/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg'
+    dmg='/media/sal/MacVM/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg'
     command=['docker','create','--name',OWNER,'--user','root','--workdir','/workspace','--cap-add','SYS_ADMIN','--cap-add','SYS_PTRACE','--security-opt','seccomp=unconfined','--security-opt','apparmor=unconfined','--device','/dev/fuse']
     for src,dst in [(str(ROOT),'/workspace'),(str(B),str(B)),(dmg,'/runtime-image.dmg')]:
         command+=['--mount',f'type=bind,source={src},target={dst}'+(',readonly' if dst=='/runtime-image.dmg' else '')]

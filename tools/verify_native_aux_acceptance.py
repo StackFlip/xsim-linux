@@ -180,7 +180,7 @@ if __name__=='__main__':
     parser.add_argument('--data',default=CACHE+'/native-aux-data')
     parser.add_argument('--manifest',type=Path,default=ROOT/'.cache/native-kernel-aux/manifest.json')
     parser.add_argument('--snapshot',type=Path,help='Record and verify the frozen installed provider snapshot')
-    parser.add_argument('--apple-image',default='/media/sal/e68d6ba3-d975-474d-b87d-c01031d6341e/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg')
+    parser.add_argument('--apple-image',default='/media/sal/MacVM/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg')
     parser.add_argument('--apple-image-sha256',required=True)
     parser.add_argument('--output',type=Path,default=ROOT/'.cache/evidence/native-aux-acceptance')
     parser.add_argument('--gate',action='append',help='run only the named gate (repeatable)')

@@ -3142,6 +3142,26 @@ the original iOS DMG read-only at `/runtime-image.dmg`. Mount APFS inside the
 container at `/ios-mount` as the same UID that runs Darling. A host FUSE mount
 does not automatically work as a Docker bind source for another UID.
 
+The original DMG lives on the external NVMe partition `/dev/sdb2` (XFS, UUID
+`e68d6ba3-d975-474d-b87d-c01031d6341e`, label `MacVM`), at
+`/media/sal/MacVM/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg`
+(10597197700 bytes, SHA-256
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`).
+
+2026-10-31: the partition was given the label `MacVM`, so it now mounts at
+`/media/sal/MacVM` instead of `/media/sal/e68d6ba3-d975-474d-b87d-c01031d6341e`;
+the old path no longer exists and has no compatibility symlink. The DMG hash
+was re-measured at the new path and matches the pin. `xsim-native`,
+`xsim-bootstrap`, `xsim-display` and `xsim-display-aux` were recreated with
+`tools/recreate_container_mounts.py`: each old container was committed to
+`xsim-preserve/<name>:pre-macvm-20261031`, kept as `<name>-pre-macvm`, and
+recreated under its original name, hostname and config with only the
+`/runtime-image.dmg` bind source changed. Every path listed by the old
+container's `docker container diff` was confirmed present in the new one, and
+`/runtime-image.dmg` read 10597197700 bytes inside each; all four were left
+Exited. No darlingserver or Apple process was started. `xsim-native-aux`
+binds a cache copy of the DMG and was not touched. Evidence: `.cache/evidence/container-macvm-recreate-20261031/`.
+
 The working APFS reader uses `sgan81/apfs-fuse` commit
 `66b86bd525e8cb90f9012543be89b1f092b75cf3`, with its LZFSE submodule at
 `e634ca58b4821d9f3d560cdc6df5dec02ffc93fd`. Its CMake build requires FUSE 3,

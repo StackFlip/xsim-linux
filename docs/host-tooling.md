@@ -11,7 +11,11 @@ T3/Claude shell already has it.
 
 ## Host mount of the runtime image
 
-The containers mount the DMG with apfs-fuse at `/ios-mount`. For host-side
+The original DMG is
+`/media/sal/MacVM/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg`
+(path since 2026-10-31; see `docs/PORTING.md` "Runtime container
+requirements"). The containers bind it at `/runtime-image.dmg` and mount it
+with apfs-fuse at `/ios-mount`. For host-side
 analysis mount the same read-only copy as your own user; no `allow_other`,
 because `/etc/fuse.conf` does not enable it:
 

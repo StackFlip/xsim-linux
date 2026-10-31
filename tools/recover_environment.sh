@@ -27,7 +27,7 @@
 set -uo pipefail
 
 APFS=/mnt/DATA/xsim-linux-cache/apfs-fuse/build/apfs-fuse
-DMG=/media/sal/e68d6ba3-d975-474d-b87d-c01031d6341e/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg
+DMG=/media/sal/MacVM/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg
 CACHE=/mnt/DATA/xsim-linux-cache
 HOST_MOUNT=$CACHE/runtime26-mount
 RT="$HOST_MOUNT/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot"
