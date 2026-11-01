@@ -6,8 +6,17 @@ from pathlib import Path
 import subprocess
 import time
 from tools import run_display_owned_server as owner
+from tools.sfb_mode_configuration import load_mode_configuration, mode_arguments
 
 KIT = owner.BASE/'display-host-bridge-installable-v3'
+# The kit's own sfb-listener predates the SFB mode correction (9e4bdbd): it has no
+# --scale/--refresh-centihz, so the advertised mode's refresh word is zero and
+# QuartzCore's SimDisplay::map_surfaces publishes an empty mode set and zero size
+# for display 1; SpringBoard's CADisplay update then returns no geometry
+# (docs/native-display-progress.md, 2026-11-01 "Empty geometry traced to the old
+# listener"). Launch the corrected frozen listener with the measured mode instead.
+LISTENER_SNAPSHOT = owner.BASE/'display-hid-touch-property-host-handoff-20261024-sol-r1'
+MODE_CONFIGURATION = owner.BASE/'display-sfb-iosurface-padding-addon-v2'/'host-mode-configuration.json'
 
 def guest(path):
     return '/Volumes/SystemRoot'+str(Path(path).resolve())
@@ -19,7 +28,28 @@ def authenticate():
         p=KIT/name
         assert hashlib.sha256(p.read_bytes()).hexdigest()==sha, name
         assert not p.stat().st_mode & 0o222, name
-    return dict(snapshot=str(manifest),sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(),files=data['files'])
+    listener=LISTENER_SNAPSHOT/'sfb-listener'
+    expected=json.loads((LISTENER_SNAPSHOT/'snapshot.json').read_text())['files']['sfb-listener']
+    assert hashlib.sha256(listener.read_bytes()).hexdigest()==expected, listener
+    assert not listener.stat().st_mode & 0o222, listener
+    mode=load_mode_configuration(MODE_CONFIGURATION)
+    return dict(snapshot=str(manifest),sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(),files=data['files'],
+                listener=dict(path=str(listener),sha256=expected,snapshot=str(LISTENER_SNAPSHOT/'snapshot.json')),
+                mode=dict(path=str(MODE_CONFIGURATION),arguments=mode_arguments(mode)))
+
+def listener_arguments(arguments, mode):
+    """The manifest's sfb-listener argv with the corrected listener and the measured mode.
+
+    The kit manifest carries only --width/--height; the corrected listener also needs
+    --scale and --refresh-centihz, and the display must be named LCD so original
+    +[CADisplay mainDisplay] selects it (e91f6fe).
+    """
+    args=list(arguments)
+    args[0]=guest(LISTENER_SNAPSHOT/'sfb-listener')
+    for flag in ('--width','--height'):
+        i=args.index(flag); del args[i:i+2]
+    i=args.index('--runtime')+1
+    return args[:i]+mode_arguments(mode)+args[i:]+['--display-name','LCD']
 
 def receiver_inventory():
     rows=[]
@@ -28,11 +58,13 @@ def receiver_inventory():
         try:
             argv=(p/'cmdline').read_bytes().split(b'\0')
             names=('iosurface-remote-server','sfb-listener','indigo-input-bridge')
-            if not argv or os.fsdecode(argv[0]) not in [guest(KIT/'bridge'/n) for n in names]: continue
+            images={guest(KIT/'bridge'/n):KIT/'bridge'/n for n in names}
+            images[guest(LISTENER_SNAPSHOT/'sfb-listener')]=LISTENER_SNAPSHOT/'sfb-listener'
+            if not argv or os.fsdecode(argv[0]) not in images: continue
             status=(p/'status').read_text(); maps=(p/'maps').read_text()
             uid=next(l.split()[1:] for l in status.splitlines() if l.startswith('Uid:'))
             assert uid[:2]==['0','0'], (p,uid)
-            image=KIT/'bridge'/Path(os.fsdecode(argv[0])).name
+            image=images[os.fsdecode(argv[0])]
             inode=image.stat().st_ino
             matching=[l for l in maps.splitlines() if len(l.split())>4 and l.split()[4]==str(inode)]
             assert matching, (p,image,inode)
@@ -65,7 +97,9 @@ class Services:
         raise RuntimeError('actual readiness absent: '+str(path)+' '+marker)
 
     def start(self):
-        (self.out/'host-assets.json').write_text(json.dumps(authenticate(),indent=2))
+        assets=authenticate()
+        (self.out/'host-assets.json').write_text(json.dumps(assets,indent=2))
+        mode=load_mode_configuration(MODE_CONFIGURATION) if assets else None
         for p in (self.frame,self.input):
             if len(guest(p).encode()) >= 104: raise ValueError('Darwin socket path exceeds sockaddr_un')
             if p.exists(): raise RuntimeError('socket already owned: '+str(p))
@@ -92,6 +126,7 @@ class Services:
                 return value.replace(old,guest(self.kit)).replace('<darwin frame socket>',guest(self.frame)).replace('<darwin input socket>',guest(self.input))
             environment=[k+'='+rebase(v) for k,v in spec['environment'].items()]
             args=[rebase(v) for v in spec['arguments']]
+            if name=='sfb-listener' and mode: args=listener_arguments(args,mode)
             label='org.xsim.display.managed29.'+name
             log=self.out/(name+'.log')
             cmd=self.d+[guest(self.kit/'launchctl-context'),'submit','-l',label,'-o',guest(log),'-e',guest(log),'--','/usr/bin/env',*environment,*args]

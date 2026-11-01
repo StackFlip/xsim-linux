@@ -1,7 +1,32 @@
 ## Status
 Blocker: Original SpringBoard's CADisplay update receives a successful metadata-message transport reply but returns empty modes and zero bounds, which immutable-copy publication preserves into the failing configuration.
 Evidence: .cache/evidence/display-earlier-storage-publication-20261101-r29/report.md
-Next: Trace original CADisplay validation and application of the observed 488-byte metadata reply before update returns empty storage.
+Next: Run the display lifecycle once with the corrected listener that tools/run_display_host_services.py now launches (measured mode 1170x2532, scale 3, 14388 centihertz, name LCD) and record whether original SpringBoard's CADisplay update returns modes and nonzero bounds.
+
+## Empty geometry traced to the old listener, 2026-11-01 (static, no run)
+
+[Findings](../.cache/evidence/coordinator-analytics-20261101/static-display-metadata/ghidra-simdisplay-findings.md).
+Original QuartzCore's render server builds display 1's mode list in
+`SimDisplay::map_surfaces` (file offset `0x2b282e`) only when the device size
+is at least 1 by 1 and the current mode's refresh word (`this+0x6450`, mode
+offset 28, hundredths of hertz) is nonzero; otherwise it calls
+`set_all_modes` with an empty set and `set_size` with zero. That empty set
+and zero rectangle are exactly what R29's 488-byte reply carries and what
+`CA::Display::Display::update()` faithfully decodes, so transport and the
+client validator are not involved. R29's lifecycle launched the listener
+from `display-host-bridge-installable-v3` with only `--width 1170 --height
+2532`; that binary (`32af78d9`, source `9d3816ad`) predates the 2026-10-19
+mode correction (`9e4bdbd`) and cannot advertise a refresh, and its log has
+no "SFB configured mode" line. `tools/run_display_host_services.py` had
+hard-coded that kit since 2026-10-29 (`9f397e4`), which is how every display
+round since then inherited the empty geometry. The tool now launches the
+corrected frozen listener (`display-hid-touch-property-host-handoff-20261024-sol-r1/sfb-listener`,
+`cd5ed9f7`, built from the current `sfb_listener.c`) with the measured mode
+from `display-sfb-iosurface-padding-addon-v2/host-mode-configuration.json`
+and `--display-name LCD`; `tests/test_display_host_services.py` pins the
+argv. Analysis by Claude Fable 5.1 with Ghidra 12.1.4 through REA on an
+unmodified x86_64 slice; no original process ran, the Blocker line stays
+until the next measured run.
 
 ## Original CADisplay earlier update and immutable publication measured, 2026-11-01 R29
 

@@ -10,6 +10,21 @@ class ServiceTests(unittest.TestCase):
         result=services.authenticate()
         for n in ('iosurface-remote-server','sfb-listener','indigo-input-bridge','launchctl-context'):
             self.assertIn('bridge/'+n,result['files'])
+        self.assertEqual(result['listener']['sha256'][:8],'cd5ed9f7')
+        self.assertEqual(result['mode']['arguments'],['--width','1170','--height','2532','--scale','3','--refresh-centihz','14388'])
+
+    def test_listener_launches_corrected_binary_with_measured_mode(self):
+        manifest=['/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-ui-bridge-handoff-v1/sfb-listener',
+                  'com.apple.CoreSimulator.SimFramebufferServer','<sock>','--runtime','--width','1170','--height','2532',
+                  '--apple-library','/Volumes/SystemRoot/apple/SimFramebuffer','--trace-origin','1']
+        mode=dict(width=1170,height=2532,preferred_ui_scale=3,refresh_centihz=14388)
+        args=services.listener_arguments(manifest,mode)
+        self.assertEqual(args,[services.guest(services.LISTENER_SNAPSHOT/'sfb-listener'),
+                               'com.apple.CoreSimulator.SimFramebufferServer','<sock>','--runtime',
+                               '--width','1170','--height','2532','--scale','3','--refresh-centihz','14388',
+                               '--apple-library','/Volumes/SystemRoot/apple/SimFramebuffer','--trace-origin','1',
+                               '--display-name','LCD'])
+        self.assertEqual(manifest[0].rsplit('/',1)[1],'sfb-listener')  # input untouched
     def test_partial_submission_cleanup_continues_after_remove_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             s=services.Services(tmp);s.jobs=['a','b'];s.frame=Path(tmp)/'f';s.input=Path(tmp)/'i'
