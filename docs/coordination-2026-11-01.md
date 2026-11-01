@@ -617,3 +617,172 @@ restoration. Next prepared brief is
 queued behind R42's checkpoint for the missing actual controls and then
 installed site authentication. No Status, gate, metric or semaphore decision
 changes from this preparation.
+
+R60's metric refresh returns35/35 offline checks at
+`.cache/evidence/coordinator-blockers-after-kernel60-20261101-r9/`.
+Root verifies all five hashes;80/70/10, GUI0/4,107 hover cards/markings,
+CSV and the undecided semaphore recurrence remain unchanged. Its three
+narrative files are queued behind R42's private staged hook. The refresh
+records the exact frozen full suite as running, never passed, and excludes
+working R61/R42/R29/R13 results.
+
+## Display R29 earlier publication measured, 2026-11-01
+
+[R29 report](../.cache/evidence/display-earlier-storage-publication-20261101-r29/report.md)
+and raw measurement join original SpringBoard3202/birth1354467 through29
+events/43 live validations. Constructor, actual update request0x9d28 and its
+transport0 reply precede the same empty/zero storage. Reply ID0x9d8c declares
+488 bytes/complex; no executed validator or application branch is captured.
+The original immutable copy preserves zero fields and its returned display
+joins the same failing configuration. Original assertion precedes controller
+stop; natural exit signal is unclaimed because passive zombie samples are absent.
+
+Exact frozen138/138 qualification passes with no skips. Candidate short power
+socket/hello0/inhibitor and actual bridge lifetime are proved before original
+parent startup, independently of final restoration. One lifecycle/attachment,
+no replay or provider/prefix change. Accepted restoration and independent687
+assets pass, with ten provider hashes and protected mounts matching; cleanup
+deadline misses, three managed-removal failures and metadata-time deltas remain
+explicit. R28's disconnected capture is preserved as its own historical limit.
+
+All nine live/internal read-only exported hashes match. Cold external source
+rereads block two owned export workers; one is reaped and killed host98724
+may remain pending kernel I/O. Neither is an original/capture helper. The
+complete small owned-export handoff supersedes only the incomplete external
+final-owned output; capture source/pins remain unchanged. No extra lifecycle
+is used to repair an export. Both returned model trailers are preserved.
+
+Root updates the PORTING gate row for the same queued R29 checkpoint. The
+next brief is `.cache/evidence/coordinator-display-reply-application-20261101-r30/brief.md`;
+a read-only side child authenticates original validator/application sites and
+ABI without a live owner. Queue after the active R42 hook: verified R60
+metrics, then R29's six changed owned paths plus PORTING. No geometry repair,
+counted clear, full-suite pass or GUI acceptance is claimed.
+
+The completed R30 static preparation pins QuartzCore548b9d4a and proposes
+validator/error/application sites and their concrete reply/storage ABI.
+Saved reply bytes satisfy the listed static checks with zero mode count and
+rectangle. New whole-image and range reads time out; new sites retain only
+disassembly provenance. Fresh image/site authentication precedes arming.
+The prepared brief consumes these limits and keeps executed validation open.
+
+## Storage stop and next unblocked work, 2026-11-01
+
+All original owner briefs and the two subsequent cleanup children have now
+stopped. New captures and owner starts are held for an observed storage
+failure, not a provider/filter/capacity stop. The last committed technical
+result is R60 `8728f9e`; metrics through R41 are `6fd7f26`. No later technical
+checkpoint or full-suite pass is claimed. Counts stay80/70/10, GUI0/4; the
+semaphore recurrence question remains undecided and r8panic remains its dup.
+
+[Host audit](../.cache/evidence/coordinator-cache-io-recovery-20261101-r1/report.md)
+binds the canonical cache to Expansion `/dev/sdb1`, Btrfs UUID
+`d13ed447-97d8-4cb1-9d01-dcf36b7ee6b6`, USB path2-3.2. UAS resets and
+180-second command timeouts report Not Ready/becoming ready. Btrfs returns
+-5, aborts its transaction and forces the superblock read-only. Per-mount rw
+flags and3017.7GiB free are not storage readiness. Cable, power, bridge and
+drive/media causes remain indistinguishable. The old recovery-ready.json is
+historical and does not clear this incident; recover_environment.sh cannot
+repair failed USB I/O or an aborted filesystem transaction. It was evaluated,
+not retried across unreadable storage. No repair/remount/disconnect occurred.
+
+The structured physical power/USB-check prompt is pending in the outgoing
+coordinator. It explicitly requests observation without unplugging yet.
+Offline shutdown prerequisites are unmet; do not infer a response or storage
+recovery from elapsed time. The next coordinator should consume the eventual
+answer and prepare coordinated storage shutdown/offline assessment before
+any new capture, then verify the same device/bind and each owner's actual
+provider/prefix/account state. Do not infer a fresh pin from expected hashes.
+
+Kernel R61 is preparation only: final strict53/0 failures/errors/skips in
+155.952947s, but no fresh actual-input pin or original caller/header capture.
+Its observer preserves public/RPC ABIs, SEND-only24-byte headers and distinct
+return provenance. The owner is stopped; provider/prefix/account readback is
+unverified. Host controller93687 remains D with pending termination, exit
+unknown. [Report](../.cache/evidence/kernel-pending-mach-request-20261101-r61/report.md)
+and verified five-path internal export
+`.cache/exports/kernel-pending-mach-request-20261101-r61/snapshot.json`
+preserve the work. After storage and owner recovery, commit its checkpoint,
+freshly qualify and measure the prepared request question; keep R58/R59
+historical limits unchanged.
+
+The one [frozen full suite](../.cache/evidence/coordinator-frozen-full-suite-20261101-r1/report.md)
+at exact8728f9e is interrupted:291 dots/15 skips/1 error/0 failure markers
+are partial progress, not final counts. PID39079 remains D with termination
+pending; exit and post-run source/helper hashes are unknown. The1204 files
+were pinned before execution; output relocation remains incomplete. No
+replacement run occurred. Historical R28 failures remain unexplained; do not
+retroactively assign this later storage failure as their cause. After actual
+recovery and queued checkpoints, a new frozen full run is justified; preserve
+the incomplete original artifact and all unknown-provenance fixture outputs.
+
+Bootstrap R13's saved normal-speed Claude exception is consumed by run2's
+single original lsd521/birth1231310, inner exit0/884.9s, outer exit1.
+The unchanged brief reaches CoreServices0xabfdb calling
+_LSFindOrRegisterBundleNode at+174s; its nested copy call is unobserved for
+the remaining306s. A main receive is interrupted only at shutdown with
+0x10004005; neither its port/peer nor whether the original call returned is
+established. Capture bounds480s/no error/detach live, completed:false.
+The ABI correction identifies scalar -length191 at0x13264/0x132a3 and only
+reads a string at0x132c0;116 exact tests pass, but that corrected site was not
+reached live. Run1 starts no original and retains the private FUSE setup
+refusal/reversal. Independent closing/provider/mount/bridge/retirement checks
+never ran; automatic final-settled0 does not replace them. Preserve
+[R13 report](../.cache/evidence/bootstrap-post-canonical-registration-20261030-r13/continuation-20261101/report.md).
+Root verifies all seven hashes/git blobs and copies them read-only internally
+to `.cache/exports/bootstrap-r13-20261101/snapshot.json`. Both Claude Opus5.5
+and OpenAI gpt-6.1-sol trailers are required. No further Claude technical run
+is authorized by this consumed exception; the general blockers-only hold and
+HID R48 stop stand. The next distinct bootstrap question is the actual call
+return and receive port/peer, on Codex after recovery, not an unchanged R13
+retry or a relabelled HID brief.
+
+Owner shutdown receipts:
+
+- [Bootstrap quiesce](../.cache/evidence/coordinator-bootstrap-storage-quiesce-20261101-r1/report.md)
+  stops exact owner1990fb84, PID0/exit137. Authenticated bridge4020152 and
+  all recorded container members are absent. This does not retroactively
+  verify R13's independent closing checks.
+- [Display quiesce](../.cache/evidence/coordinator-display-storage-quiesce-20261101-r1/report.md)
+  stops its authenticated bridge3193923/inhibitor3193921. Docker stop times
+  out; exact ownerdeaa9522 remains running with init3909830, server88472 D
+  and launchd88541 Z. No shutdown/disconnection readiness is claimed. Other
+  four owners report exited137. Export98724 remains D/SIGKILL pending.
+
+The R42 normal commit hook is interrupted, never passed: git42987 and hook
+parent43003 are signalled only after exact audit birth/argv matching and both
+are subsequently absent. Synthetic driver44400 remains D/termination pending;
+it is not a live original or a completed test result. Its staged index and
+binary patch are preserved internally before only its three verified paths
+are unstaged. Working source is unchanged and the index is empty. No code
+check is bypassed. [Commit interruption](../.cache/evidence/coordinator-storage-stop-20261101-r1/commit-interruption.json)
+records exact hashes/signals. A documentation-only stop-record commit can
+land; technical commits remain blocked on normal qualification/storage.
+
+Verified pending integration queue (serialize commits after recovery):
+
+1. R42 three-path consumer preparation; internal nine-path preservation at
+   `.cache/exports/aux-r42-20261101/snapshot.json`, report/commit message under
+   `.cache/evidence/native-target-identity-consumer-20261101-r42/`. Host10/
+   owner10 do not qualify target-only acceptance; raw mount equality stays
+   false. Prepared R43 controls brief remains queued, not launched.
+2. R60 fixed metrics r9:35 offline checks/five hashes; commit only its three
+   changed metric narratives. CSV unchanged; local HTML is untracked and
+   hash-pinned. No counted clear.
+3. R29 six changed owned paths plus the prepared PORTING row in the same
+   commit. All nine internal readonly exports and raw29 events/43 validations
+   verify;138 strict tests, connected candidate socket and687 restored assets
+   stay separate from future integration checks. Both model trailers required.
+   Prepared R30 consumes the static reply report and needs fresh site bytes.
+4. R61 five-path implementation checkpoint above; no original advance.
+5. R13 seven-path owned checkpoint with both trailers and the corresponding
+   shared PORTING gate update, retaining incomplete capture/closing limits.
+
+Each technical checkpoint needs its fixed-boundary metrics refresh. Do not
+stage unrelated source or apply the whole preservation patch blindly. The
+internal stop evidence holds all dirty-source hashes/patches and task links;
+no mutable/failed external export substitutes for a sealed provider. Normal
+live work resumes only after storage and owned-state readback succeed. The
+next unblocked coordinator work is storage shutdown/assessment planning from
+the audit and exact remaining display processes; no repeated failed cold
+reads, Docker-stop loop, new original or guessed filesystem repair follows.
