@@ -786,3 +786,72 @@ live work resumes only after storage and owned-state readback succeed. The
 next unblocked coordinator work is storage shutdown/assessment planning from
 the audit and exact remaining display processes; no repeated failed cold
 reads, Docker-stop loop, new original or guessed filesystem repair follows.
+
+## Storage metadata R2 and R42 completion correction, 2026-11-01
+
+The [R2 metadata assessment](../.cache/evidence/coordinator-storage-resume-assessment-20261101-r2/report.md)
+and adjacent fresh receipts record the state observed from
+2026-11-01T11:09:04.840111+00:00. All five exact owners (`xsim-native`,
+`xsim-native-aux`, `xsim-bootstrap`, `xsim-display`, `xsim-display-aux`)
+are exited/137, PID0, restart policy no. Display container
+`deaa95229a89949db8c510650e5c2d99a0a0e8257eebc5776be1e6f6f36cb9ce`
+finished at 2026-11-01T11:05:54.354710825Z; its recorded init3909830,
+server88472 and launchd88541 are now absent (ENOENT). This updates the
+later observed state without rewriting the earlier timed-out stop receipt.
+No fresh stop was issued and no independent closing/provider/account check
+is retroactively verified.
+
+The four historical workers remain D with exactly matching birth ticks:
+frozen suite39079/1362673, staged qualifier44400/1371985, R61
+controller93687/1404236 and R29 export98724/1421802. Pending termination
+is not completion. Host APFS-FUSE mounts/consumers, desktop trash activity
+and other blocked threads persist; zombie leaders with D threads are not
+completed workers. The readable census has permission gaps and does not
+prove all host references closed. Cached identity still gives Expansion
+UUID `d13ed447-97d8-4cb1-9d01-dcf36b7ee6b6`, serial `00000000NT1FHQRY`,
+then `/dev/sdb1`; mountinfo retains the canonical real bind at
+`/mnt/DATA/xsim-linux-cache` on the same device as Expansion. The Btrfs
+superblock remains read-only despite per-mount rw flags. Outstanding I/O
+and further timeout evidence remain; no hardware cause is established.
+
+The [R42 interruption receipt](../.cache/evidence/coordinator-storage-stop-20261101-r1/commit-interruption.json)
+now records the exact background Git completion: T3 completion notification
+observed at **2026-11-01T11:08:11.382940+00:00, exit143**. This is the
+expected SIGTERM completion of coordinator-owned Git42987's interrupted
+R42 commit, not a technical commit or completed qualification. Git42987
+and hook parent43003 are absent; driver44400 remains D. The historical
+interruption, preserved index/patch and unstage record remain intact.
+No normal qualification pass or final test count follows from exit143.
+
+Safe physical disconnection remains unproved. R2 proposes coordinated
+normal whole-host power-off with the drive connected, confirmed physically
+at the console, followed by an offline or alternate-host assessment
+environment with automount disabled. No step is executed or authorized by
+this entry; a shutdown hanging on D-state I/O needs a separate host-owner
+decision. Six unrelated running Docker services (`medmate-redis-http`,
+`medmate-db`, `medmate-storage`, `medmate-redis`, `elivy-db`,
+`hackernews-db-1`) require host/service-owner maintenance coordination.
+The physical-observation question and host-owner decisions remain
+unanswered. The source-preservation child is still working; its result is
+pending and must be preserved before any host shutdown, not inferred here.
+
+This doc-only reconciliation records no storage recovery, test pass,
+technical checkpoint, original advancement, count or acceptance change.
+Starts, captures, tests, cold external reads and recovery retries remain
+held. [Note evidence and proposed commit](../.cache/evidence/coordinator-storage-resume-note-20261101-r2/report.md)
+are internal; staging and committing this single-file result remain with
+root. Next question: can the host/storage owner provide the pending physical
+observations and coordinate normal host power-off, console confirmation and
+an offline no-automount environment with the six service owners?
+
+The [subsequently completed preservation audit](../.cache/evidence/coordinator-preserved-integration-audit-20261101-r2/report.md)
+verified all 22 dirty tracked hashes, internal exports and patches against
+the handoff, with the index empty. Its
+[integration manifest](../.cache/evidence/coordinator-preserved-integration-audit-20261101-r2/integration-manifest.json)
+retains exact paths, blobs, trailers and hook dependencies. This supersedes
+only the pending-audit status above. Integration remains ordered R42, R60
+metrics, R29, R61, R13. R13 has four changed files among seven preserved
+inputs; its corresponding PORTING row is missing and a read-only preparation
+is dispatched. The existing PORTING change belongs to R29. Technical hooks
+depend on the failed external cache, so no qualification or technical commit
+is attempted; the ordinary checks remain required after storage recovery.
