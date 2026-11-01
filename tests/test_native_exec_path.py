@@ -504,3 +504,68 @@ class ChildOnlyNamespaces(unittest.TestCase):
         result=subprocess.run(['unshare','-Urmpf','--mount-proc',sys.executable,'-B','-m','unittest',
             'test_native_exec_path.ChildOnlyControls'],env=env,capture_output=True,timeout=60)
         self.assertEqual(result.returncode,0,result.stderr.decode())
+
+
+class ExactVmaDiagnosticTests(unittest.TestCase):
+    def test_held_exact_descriptor_or_exact_refusal_then_signal_fault_reap(self):
+        from tools.observe_native_exec_path import measure_exact_vma_backing
+        code='''import ctypes,os,signal,sys,mmap
+signal.signal(signal.SIGRTMIN+1,lambda *a:None)
+signal.signal(signal.SIGTRAP,lambda *a:None)
+print('ready',flush=True)
+sys.stdin.readline()
+os.kill(os.getpid(),signal.SIGRTMIN+1)
+trap=mmap.mmap(-1,2,prot=7);trap.write(bytes.fromhex('ccc3'))
+ctypes.CFUNCTYPE(None)(ctypes.addressof(ctypes.c_char.from_buffer(trap)))()
+ctypes.string_at(0)
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            child=subprocess.Popen([sys.executable,'-u','-c',code],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                self.assertEqual(child.stdout.readline(),b'ready\n')
+                maps=Path('/proc',str(child.pid),'maps').read_text()
+                path=next(l.split(None,5)[5] for l in maps.splitlines() if 'r-xp' in l and l.endswith(os.path.realpath(sys.executable)))
+                vma=next(l.split()[0] for l in maps.splitlines() if 'r-xp' in l and l.endswith(path))
+                result=measure_exact_vma_backing(child.pid,path,digest(path),Path(directory)/'hold',vma=vma)
+                export=os.environ.get('XSIM_BACKING_CONTROL_EXPORT')
+                if export:
+                    Path(export).mkdir(parents=True,exist_ok=True)
+                    Path(export,'preassert-exact-vma.json').write_text(json.dumps(result,indent=2)+'\n')
+                self.assertFalse(result['authenticated']);self.assertFalse(result['acknowledged'])
+                self.assertTrue(result['descriptors_closed'])
+                self.assertIn('mountinfo',result['before']['self'])
+                self.assertIn('maps',result['before'][str(child.pid)])
+                if result['result']=='refused':
+                    self.assertIn('failed_context',result)
+                    self.assertIsNotNone(result['errno'])
+                    self.assertEqual(result['descriptors'][0]['errno'],result['errno'])
+                else:
+                    self.assertTrue(result['exact_map_files_reopened'])
+                    self.assertEqual(len(result['descriptors']),2)
+                    self.assertTrue(result['held_through_validation'])
+                    self.assertEqual(result['helper_wait_status'],0)
+                    if result['interfaces'][0].get('target_descriptor'):
+                        helper=json.loads(Path(result['target_view_context_path']).read_text())
+                        self.assertEqual(helper['target_maps'],result['before'][str(child.pid)]['maps'])
+                        self.assertEqual(helper['target_mountinfo'],result['before'][str(child.pid)]['mountinfo'])
+                        if export:
+                            Path(export,'target-view-context.json').write_text(json.dumps(helper,indent=2)+'\n')
+                self.assertEqual(tasks_untraced(identity(child.pid))['tasks'],{str(child.pid):0})
+                events=json.loads((Path(directory)/'hold/events.json').read_text())
+                self.assertIn('detached',[e['kind'] for e in events])
+                child.stdin.write(b'\n');child.stdin.flush()
+                self.assertEqual(child.wait(timeout=5),-signal.SIGSEGV)
+                export=os.environ.get('XSIM_BACKING_CONTROL_EXPORT')
+                if export:
+                    Path(export).mkdir(parents=True,exist_ok=True)
+                    Path(export,'exact-vma.json').write_text(json.dumps(dict(result=result,events=events,child_returncode=child.returncode),indent=2)+'\n')
+            finally:
+                if child.poll() is None:child.kill();child.wait()
+                for stream in (child.stdin,child.stdout,child.stderr):stream.close()
+
+    def test_deadline_refuses_before_attach(self):
+        from tools.observe_native_exec_path import measure_exact_vma_backing
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError,'deadline'):
+                measure_exact_vma_backing(os.getpid(),'/valid','a'*64,Path(directory)/'never',0)
+            self.assertFalse((Path(directory)/'never').exists())

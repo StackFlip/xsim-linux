@@ -5,6 +5,50 @@ Next: Qualify a no-text-patch executed-site producer joining the installed clien
 
 
 
+
+## R40 held exact-VMA diagnostic and incomplete target-view capture, 2026-11-01
+
+Evidence: `.cache/evidence/native-target-backing-20261101-r40/report.json`.
+Three bounded installed launchd measurements on existing fp28p/AUX48 retain full
+parent-side before/after maps, mountinfo, namespace/root links, target identity,
+all-task tracer ownership and two held exact map_files descriptors. Their full
+image digest remains cedfb834296afea8cc194933f8bfc8f3c530be97463e8266f6fcc990f676b0e9,
+inode30934196, fstat device176, VMA device0:163 and descriptor mount2117.
+Independent target-view helper setns and root adoption both succeed; its exact
+map_files reopen also succeeds and matches full hash/inode. Access is available.
+No backing acceptance, executed ABI, client/message edge, authored submission,
+original job, release or acknowledgement follows. The strict legacy route and
+separate original-release guard are unchanged.
+
+Attempt1 captures the two descriptor opens and successful namespace/root entry.
+Attempts2/3 add a real target-view descriptor; both refuse an empty helper mount
+join. Attempt3 retains the helper raw texts and exposes a capture bug: one
+os.read on proc seq_files returns a partial4055-byte mountinfo while the complete
+parent-side target mountinfo is6093bytes. Empty joins from this helper are NOT
+proof of unavailable mount association. The final source reads these files
+through EOF; real host/owner fixture checks now compare helper maps/mountinfo to
+complete parent captures. This correction is preparation, unmeasured on installed
+launchd because the round's three-attempt limit is reached. Real target-only
+positive/mismatch/ambiguity/changed-lifetime controls remain incomplete. No
+identity exception was added; the diagnostic always leaves authentication false.
+
+Each shutdown leaves untraced mldr survivors and the quiet barrier prevents
+provider writes. Owner-only stop/restart plus the per-attempt hash-pinned backup
+restores providers, protected trees, mounts, traced and active state exactly
+against that attempt's baseline. This is scoped recovery, not graceful shutdown;
+atime/ctime and all earlier R39 provenance/failure limits remain. Premeasurement
+owner hashes match host for every attempt; final source differs from measured
+source by the EOF fix and final test/notes. Initial owner fixture ambiguity and
+its failed reproduction are retained, then corrected with an explicit VMA pin.
+Final narrow host8/owner8 checks pass with zero skips; no broad suite ran.
+The first compile invocation hit an existing root-owned __pycache__ permission;
+a later explicit temporary-output compile passed. Root alone stages/commits.
+Next: measure the corrected complete target-view capture in a new round, then
+qualify real target-only identity controls before any semantic continuation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## R39 exact hardware restoration and live mapped-backing refusal, 2026-11-01
 
 Evidence: `.cache/evidence/native-executed-request-import-20261101-r39/report.json`.

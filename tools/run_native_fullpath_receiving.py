@@ -461,7 +461,7 @@ def inner(out, exec_path=False):
         if callback_error is not None:raise callback_error
 
 
-def request_mapping_probe(out):
+def request_mapping_probe(out, backing_only=False):
     """Bounded owned startup and live installed ABI-map qualification only.
 
     A missing live mapping is a measured producer interface failure. This never
@@ -502,6 +502,16 @@ def request_mapping_probe(out):
         if len(candidates)!=1:raise ValueError('unique mapped receiving launchd absent: '+repr(candidates))
         pid=candidates[0]
         write(out/'daemon-identity.json',request.capture(pid))
+        if backing_only:
+            from tools.observe_native_exec_path import measure_exact_vma_backing
+            maps=Path('/proc',str(pid),'maps').read_text()
+            paths={line.split(None,5)[5] for line in maps.splitlines()
+                if len(line.split(None,5))==6 and line.endswith('/sbin/launchd') and 'x' in line.split()[1]}
+            if len(paths)!=1:raise ValueError('unique daemon executable path required')
+            result=measure_exact_vma_backing(pid,paths.pop(),
+                request.INSTALLED_REQUEST_IMAGES['sbin/launchd'][0],out/'exact-vma-hold')
+            write(out/'exact-vma-result.json',result)
+            return result
         for relative in ('sbin/launchd','usr/lib/system/liblaunch.dylib'):
             row=request.authenticate_mapped_request(pid,relative)
             write(out/('mapped-'+Path(relative).name+'.json'),row)

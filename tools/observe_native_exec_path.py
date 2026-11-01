@@ -468,6 +468,177 @@ def held_child_backing(tid, expected, emit):
     return result
 
 
+class BackingHold(SelectedOpenStop):
+    """Diagnostic all-task hold; never resumes into a semantic site."""
+    def resume(self, tid, signo=0):
+        pass
+
+
+def measure_exact_vma_backing(pid, path, pin, out, seconds=15, vma=None):
+    """Retain an exact kernel map_files experiment, never grant identity.
+
+    The legacy held_child_backing contract remains unchanged. Successful opens
+    alone do not qualify a target-only overlay alias or an executed ABI.
+    """
+    from contextlib import ExitStack
+    if not path.startswith('/') or len(pin)!=64:
+        raise ValueError('absolute image and full digest required')
+    hold=BackingHold([identity(pid)],out,b'/unused-backing-diagnostic',seconds)
+    root=Path('/proc',str(pid));receipt=dict(authenticated=False,acknowledged=False,
+        executed_abi=False,deadline=hold.deadline,descriptors=[],interfaces=[])
+    def context():
+        result={}
+        for view in ('self',str(pid)):
+            base=Path('/proc',view)
+            result[view]=dict(maps=(base/'maps').read_text(),mountinfo=(base/'mountinfo').read_text(),
+                status=(base/'status').read_text(),links={n:os.readlink(base/n) for n in
+                    ('ns/pid','ns/user','ns/mnt','root','cwd')})
+        result['ptrace_scope']=Path('/proc/sys/kernel/yama/ptrace_scope').read_text()
+        result['target']=child_identity(pid)
+        result['tasks']={p.name:(p/'status').read_text() for p in (root/'task').iterdir()}
+        return result
+    def metadata(fd):
+        st=os.fstat(fd)
+        return dict(device=st.st_dev,inode=st.st_ino,size=st.st_size,mode=st.st_mode,
+            mtime_ns=st.st_mtime_ns,ctime_ns=st.st_ctime_ns,
+            fdinfo=Path('/proc/self/fdinfo',str(fd)).read_text(),
+            link=os.readlink('/proc/self/fd/'+str(fd)))
+    try:
+        hold.attach()
+        receipt['before']=context()
+        tasks=receipt['before']['tasks']
+        if set(map(int,tasks))!=hold.stopped:raise RuntimeError('task inventory changed')
+        if any('TracerPid:\t'+str(os.getpid())+'\n' not in raw for raw in tasks.values()):
+            raise RuntimeError('all-task tracer ownership absent')
+        rows=[line for line in receipt['before'][str(pid)]['maps'].splitlines()
+              if len(line.split(None,5))==6 and line.split(None,5)[5]==path and 'x' in line.split()[1]]
+        if vma is not None:rows=[line for line in rows if line.split()[0]==vma]
+        receipt.update(path=path,expected_sha256=pin,rows=rows,selected_vma=vma)
+        if len(rows)!=1:raise RuntimeError('exact executable VMA absent/ambiguous')
+        row=rows[0].split(None,5);entry=root/'map_files'/row[0]
+        with ExitStack() as stack:
+            for role in ('producer','independent-reopen'):
+                item=dict(role=role,operation='open exact map_files',path=str(entry))
+                receipt['descriptors'].append(item)
+                try:stream=stack.enter_context(entry.open('rb'))
+                except OSError as error:
+                    item.update(errno=error.errno,error=str(error));raise
+                fd=stream.fileno();item['before']=metadata(fd)
+                h=hashlib.sha256()
+                for block in iter(lambda:stream.read(1024*1024),b''):
+                    if time.monotonic()>=hold.deadline:raise TimeoutError('backing deadline')
+                    h.update(block)
+                item.update(sha256=h.hexdigest(),after=metadata(fd))
+                if any(item['before'][n]!=item['after'][n] for n in
+                       ('device','inode','size','mode','mtime_ns','ctime_ns','link')):
+                    raise RuntimeError('descriptor changed')
+                if h.hexdigest()!=pin or item['before']['inode']!=int(row[4]):
+                    raise RuntimeError('image digest/inode mismatch')
+                mount_id=next(l.split()[1] for l in item['before']['fdinfo'].splitlines() if l.startswith('mnt_id:'))
+                item['mount_rows']={view:[l for l in receipt['before'][view]['mountinfo'].splitlines()
+                    if l.split()[0]==mount_id] for view in ('self',str(pid))}
+            # A child probes setns without changing the controller's namespace/root.
+            # Namespace and root descriptors stay held until the child is reaped.
+            targetproc=os.open(root,os.O_RDONLY|os.O_DIRECTORY);stack.callback(os.close,targetproc)
+            ns=stack.enter_context((root/'ns/mnt').open('rb'))
+            receipt['namespace_handle']=dict(device=os.fstat(ns.fileno()).st_dev,inode=os.fstat(ns.fileno()).st_ino)
+            rootfd=os.open(root/'root',os.O_RDONLY|os.O_DIRECTORY);stack.callback(os.close,rootfd)
+            helper_context=hold.out/'target-view-context.json'
+            contextfd=os.open(helper_context,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+            stack.callback(os.close,contextfd)
+            readfd,writefd=os.pipe();child=os.fork()
+            if child==0:
+                os.close(readfd)
+                try:
+                    import ctypes
+                    ownproc=os.open('/proc/self',os.O_RDONLY|os.O_DIRECTORY)
+                    def read_proc(directory, name):
+                        # proc seq_files may return short reads before EOF.
+                        with os.fdopen(os.open(name,os.O_RDONLY,dir_fd=directory),'r') as stream:
+                            return stream.read()
+                    libc=ctypes.CDLL(None,use_errno=True)
+                    result=libc.setns(ns.fileno(),0x20000);err=ctypes.get_errno() if result else 0
+                    probe=dict(operation='setns',namespace_path=str(root/'ns/mnt'),result=result,errno=err,
+                        caller_namespace=os.readlink('/proc/self/ns/mnt'),root_adopted=False)
+                    if result==0:
+                        full=dict(before_root_mountinfo=read_proc(ownproc,'mountinfo'),
+                            before_root_link=os.readlink('root',dir_fd=ownproc))
+                        os.fchdir(rootfd);os.chroot('.');os.chdir('/')
+                        probe['root_adopted']=True
+                        with os.fdopen(os.open('map_files/'+row[0],os.O_RDONLY,dir_fd=targetproc),'rb') as targetstream:
+                            fd=targetstream.fileno();st=os.fstat(fd)
+                            probe['target_descriptor']=dict(device=st.st_dev,inode=st.st_ino,size=st.st_size,
+                                sha256=hashlib.sha256(targetstream.read(16*1024*1024+1)).hexdigest(),
+                                origin='held target proc dirfd/map_files/'+row[0],
+                                fdinfo=read_proc(ownproc,'fdinfo/'+str(fd)))
+                            end=os.fstat(fd)
+                            probe['descriptor_stable']=all(getattr(st,n)==getattr(end,n) for n in
+                                ('st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns'))
+                            # Read only the descriptor's joined mount row to bound pipe output.
+                            raw=read_proc(ownproc,'mountinfo')
+                            full.update(after_root_mountinfo=raw,
+                                after_root_link=os.readlink('root',dir_fd=ownproc),
+                                target_maps=read_proc(targetproc,'maps'),
+                                target_mountinfo=read_proc(targetproc,'mountinfo'))
+                            encoded=json.dumps(full,indent=2).encode()
+                            while encoded:
+                                count=os.write(contextfd,encoded);encoded=encoded[count:]
+                            mid=next(l.split()[1] for l in probe['target_descriptor']['fdinfo'].splitlines() if l.startswith('mnt_id:'))
+                            probe['target_mount_rows']=[l for l in raw.splitlines() if l.split()[0]==mid]
+                    os.write(writefd,json.dumps(probe).encode())
+                except BaseException as error:
+                    os.write(writefd,json.dumps(dict(operation='target-view probe',error=repr(error),
+                        errno=getattr(error,'errno',None))).encode())
+                finally:os._exit(0)
+            os.close(writefd)
+            try:
+                while True:
+                    got,status=os.waitpid(child,os.WNOHANG)
+                    if got:break
+                    if time.monotonic()>=hold.deadline:
+                        os.kill(child,signal.SIGKILL);os.waitpid(child,0)
+                        raise TimeoutError('target-view child deadline')
+                    time.sleep(.001)
+                receipt['interfaces'].append(json.loads(os.read(readfd,65536)))
+                receipt['helper_wait_status']=status
+                receipt['target_view_context_path']=str(helper_context)
+            finally:os.close(readfd)
+            receipt['after']=context()
+            for name in ('target',):
+                if receipt['before'][name]!=receipt['after'][name]:raise RuntimeError('held lifetime changed')
+            for name in ('maps','mountinfo','links'):
+                if receipt['before'][str(pid)][name]!=receipt['after'][str(pid)][name]:
+                    raise RuntimeError('held mapping/context changed')
+            if receipt['before']['self']['links']!=receipt['after']['self']['links']:
+                raise RuntimeError('observer namespace/root changed')
+            if set(receipt['after']['tasks'])!=set(tasks):raise RuntimeError('task inventory changed')
+            if time.monotonic()>=hold.deadline:raise TimeoutError('backing deadline')
+            receipt['result']='diagnostic only: target-only exact VMA descriptor relation measured; acceptance controls incomplete'
+            probe=receipt['interfaces'][-1]
+            if probe.get('result')!=0 or 'target_descriptor' not in probe:
+                receipt['result']='unavailable target-view interface: see exact operation/errno'
+            else:
+                descriptor=probe['target_descriptor']
+                if descriptor['sha256']!=pin or descriptor['inode']!=int(row[4]) or not probe['descriptor_stable']:
+                    raise RuntimeError('target-view descriptor pins differ')
+                if len(probe['target_mount_rows'])!=1:
+                    raise RuntimeError('target-view descriptor mount absent/ambiguous')
+                receipt['target_view_descriptor_pins_match']=True
+            receipt['exact_map_files_reopened']=True
+            # Kept open through both reads and all after-context checks.
+            receipt['held_through_validation']=True
+    except (OSError,RuntimeError,TimeoutError,ValueError) as error:
+        receipt.update(result='refused',error=repr(error),errno=getattr(error,'errno',None))
+        try:receipt['failed_context']=context()
+        except OSError as failure:receipt['context_error']=repr(failure)
+    finally:
+        receipt['descriptors_closed']=True
+        try:hold.finish()
+        finally:
+            hold.emit('exact-vma-diagnostic',receipt=receipt)
+    return receipt
+
+
 class ChildOnlyOpenStop(SelectedOpenStop):
     """Opt-in fork/exec/fork boundary contract; never scan parent syscalls.
 
