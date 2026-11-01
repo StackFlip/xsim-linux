@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original SpringBoard's BKSDisplayServicesStart reports GetMainScreenInfo width 0 and height 0 despite the corrected listener advertising 1170x2532 and reporting swapchain creation; its later CADisplay reply is unmeasured.
 Evidence: .cache/evidence/display-corrected-listener-mode-20261101-r30/report.md
-Next: Decompile BKSDisplayServicesStart and its GetMainScreenInfo producer to explain the zero screen size before another measured run.
+Next: Run one qualified xsim-display lifecycle joining original backboardd's map_surfaces allocation return at QuartzCore+0x2b2a37, IOSurface.Remote's actual allocation properties and loaded allocator hash, and its cached GetMainScreenInfo size at backboardd+0x241bb.
 
 ## Corrected listener advertises mode; SpringBoard reports zero main screen, 2026-11-01 R30
 
