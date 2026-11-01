@@ -104,7 +104,8 @@ or hedge such diagnostics; refuse only edits to Apple files (rule 1).
 ## Delegated work
 
 Providers: Codex, Claude, and GLM-5.3 through the Z.ai coding plan
-(`zai-coding-plan/glm-5.3`; OpenCode Go only while it has quota). Codex is
+(`zai-coding-plan/glm-5.3`; OpenCode Go only while it has quota; check GLM
+quota with `python3 tools/glm_usage.py`, see [docs/glm-quota.md](docs/glm-quota.md)). Codex is
 the default dispatch: the user has more Codex usage, and it has no
 five-hour window. Claude takes a brief when Codex has rejected it or is at
 capacity, and tasks the user names for Claude. GLM-5.3 takes a brief both
