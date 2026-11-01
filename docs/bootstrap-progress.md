@@ -1,7 +1,23 @@
 ## Status
-Blocker: Original lsd enters _LSFindOrRegisterBundleNode but does not reach its nested bundle-copy call within 306s; its main thread waits about 380s in a darlingserver mach_msg receive that gets no reply until shutdown interrupts it.
-Evidence: `.cache/evidence/bootstrap-post-canonical-registration-20261030-r13/continuation-20261101/report.md`.
-Next: In one bootstrap-owned run, capture _LSFindOrRegisterBundleNode's return at CoreServices 0xabfe0, lsd's final receive stack and port/set, and one real mapdb request through listener acceptance or XPC interruption to distinguish an idle run loop from a blocked reply.
+Blocker: Original lsd spends 397 seconds waiting for a synchronous user-cfprefsd reply on Mach port 2563 while formatting an error after persistent-store rejection -10817, before bundle registration or mapdb listener activation is observed.
+Evidence: `.cache/evidence/bootstrap-lsd-mapdb-measured-20261102-r1/report.md`.
+Next: Decompile the synchronous user-preferences request and identify its receiver and delayed reply before another original run.
+
+## Original lsd waits for user preferences before registration, 2026-11-02
+
+One original lifecycle reused R13's bcr12p and frozen composition25ad679f.
+Attempt1 refused the uid-1000 FUSE view before any original; attempt2 used
+R13's private root mount recovery. Original lsd464/birth5852573 logs persistent
+store hash mismatch -10817; no registration-return, server-runloop or listener
+breakpoint fires in480s. Qualified passive frames show a synchronous user-
+cfprefsd request while NSError logging resolves localized strings, receiving
+on port2563. The matched397.061s receive returns0 during unload, not an idle
+CFRunLoop wait. This does not classify R13's different final receive.
+The -43/path/errno and real mapdb exchange remain uncaptured. The existing
+LS client spawns but never enters main before its helper exits1; no4097 is
+observed and no invalidator is assigned. No path fix or provider change.
+Independent accepted-owner restoration passes; no acceptance gate changes.
+
 
 ## R13 path-probe ABI correction and post-canonical original, 2026-11-01
 
