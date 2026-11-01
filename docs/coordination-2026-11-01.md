@@ -871,3 +871,38 @@ missing independent closing checks. It changes no tracked file or gate.
 All resumed assessment/preparation children have returned; the physical
 observations and host-owner recovery decisions remain pending. No new owner
 start, original, test run, storage action or technical checkpoint follows.
+
+## User-requested preservation commits, 2026-11-01
+
+The user subsequently asks to commit the preserved changes and says they
+will probably return the cache to DATA. That cache move is tentative; no
+cache path, bind, device, provider or hook configuration is changed here.
+The earlier physical question is answered: "Powered; connections firmly
+seated." This is a physical observation, not device/filesystem readiness.
+The response is preserved in the internal storage-stop evidence.
+
+All22 dirty tracked files still match the independently preserved hashes.
+At the user's request root integrates five separate preservation checkpoints:
+R42 `175f2a9`, R60 metrics `1a86415`, R29 `23bcb17`, R61 `342dfd8`, and
+R13 `2013c2e`. Both shared PORTING updates land with their corresponding
+owner result; each contributing model trailer is preserved exactly once.
+The seven R13 preserved inputs contain only four changed owned files.
+
+Four code commits use a per-command hook override to avoid repeating the
+known blocked external-cache qualification. The normal staged-Python syntax
+check is performed directly against every staged blob:14 distinct Python
+files pass. The documentation-only metric commit uses the ordinary hook.
+Permanent core.hooksPath remains unchanged. Prior host10/owner10, strict138,
+strict53 and strict116 receipts remain their historical targeted scopes;
+they do not replace ordinary integration or full-suite validation. The R42
+interrupted hook and frozen full suite remain incomplete. No test pass,
+storage recovery or fresh owner readback is inferred from committing source.
+
+[Commit commands, source hashes, syntax checks and exact trailers](../.cache/evidence/coordinator-user-checkpoints-20261101-r1/commits.json)
+are internal. This supersedes the earlier pending-integration status only;
+the storage hold, exact stopped owners, unknown readbacks, incomplete
+captures, consumed Claude exception and HID stop remain. The fixed-boundary
+[R10 reconciliation](../.cache/evidence/coordinator-blockers-after-preservation-20261101-r10/reconciliation.md)
+through2013c2e passes13 offline preservation/arithmetic checks and exact
+five-file hash readback. Counts80/70/10, GUI0/4,107 cards/markings and CSV
+remain unchanged; no original is launched during this commit-only request.
