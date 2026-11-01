@@ -16,7 +16,8 @@ KIT = owner.BASE/'display-host-bridge-installable-v3'
 # (docs/native-display-progress.md, 2026-11-01 "Empty geometry traced to the old
 # listener"). Launch the corrected frozen listener with the measured mode instead.
 LISTENER_SNAPSHOT = owner.BASE/'display-hid-touch-property-host-handoff-20261024-sol-r1'
-MODE_CONFIGURATION = owner.BASE/'display-sfb-iosurface-padding-addon-v2'/'host-mode-configuration.json'
+PADDING_ADDON = owner.BASE/'display-sfb-iosurface-padding-addon-v2'
+MODE_CONFIGURATION = PADDING_ADDON/'host-mode-configuration.json'
 
 def guest(path):
     return '/Volumes/SystemRoot'+str(Path(path).resolve())
@@ -32,8 +33,19 @@ def authenticate():
     expected=json.loads((LISTENER_SNAPSHOT/'snapshot.json').read_text())['files']['sfb-listener']
     assert hashlib.sha256(listener.read_bytes()).hexdigest()==expected, listener
     assert not listener.stat().st_mode & 0o222, listener
+    addon_manifest=PADDING_ADDON/'snapshot.json'
+    addon_files=json.loads(addon_manifest.read_text())['files']
+    for name in ('addon.json','iosurface-remote-server','XsimIOSurface.dylib',
+                 'IOSurface.framework/IOSurface','IOSurface.framework/Versions/A/IOSurface'):
+        image=PADDING_ADDON/name
+        assert hashlib.sha256(image.read_bytes()).hexdigest()==addon_files[name], image
+        assert not image.stat().st_mode & 0o222, image
     mode=load_mode_configuration(MODE_CONFIGURATION)
     return dict(snapshot=str(manifest),sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(),files=data['files'],
+                allocator=dict(path=str(PADDING_ADDON/'iosurface-remote-server'),
+                    snapshot=str(addon_manifest),sha256=hashlib.sha256(addon_manifest.read_bytes()).hexdigest(),
+                    files={n:addon_files[n] for n in ('iosurface-remote-server','XsimIOSurface.dylib',
+                        'IOSurface.framework/IOSurface','IOSurface.framework/Versions/A/IOSurface')}),
                 listener=dict(path=str(listener),sha256=expected,snapshot=str(LISTENER_SNAPSHOT/'snapshot.json')),
                 mode=dict(path=str(MODE_CONFIGURATION),arguments=mode_arguments(mode)))
 
@@ -51,6 +63,20 @@ def listener_arguments(arguments, mode):
     i=args.index('--runtime')+1
     return args[:i]+mode_arguments(mode)+args[i:]+['--display-name','LCD']
 
+def host_arguments(name, arguments, environment):
+    """Select the frozen allocator and its matching framework/library copies.
+
+    Other host adapters remain rebased to the kit. Simulator UI jobs use Apple's
+    platform-7 IOSurface and the Remote service, not this platform-1 CPU library.
+    """
+    args=list(arguments); env=dict(environment)
+    env['DYLD_FRAMEWORK_PATH']=guest(PADDING_ADDON)+':'+env['DYLD_FRAMEWORK_PATH']
+    if name=='iosurface-remote-server':
+        args[0]=guest(PADDING_ADDON/name)
+        overrides=json.loads((PADDING_ADDON/'addon.json').read_text())['host_environment'][name]
+        env.update({k:v.replace('<installed-bridge>',guest(PADDING_ADDON)) for k,v in overrides.items()})
+    return args,env
+
 def receiver_inventory():
     rows=[]
     for p in Path('/proc').iterdir():
@@ -59,6 +85,7 @@ def receiver_inventory():
             argv=(p/'cmdline').read_bytes().split(b'\0')
             names=('iosurface-remote-server','sfb-listener','indigo-input-bridge')
             images={guest(KIT/'bridge'/n):KIT/'bridge'/n for n in names}
+            images[guest(PADDING_ADDON/'iosurface-remote-server')]=PADDING_ADDON/'iosurface-remote-server'
             images[guest(LISTENER_SNAPSHOT/'sfb-listener')]=LISTENER_SNAPSHOT/'sfb-listener'
             if not argv or os.fsdecode(argv[0]) not in images: continue
             status=(p/'status').read_text(); maps=(p/'maps').read_text()
@@ -124,8 +151,10 @@ class Services:
             old='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-ui-bridge-handoff-v1'
             def rebase(value):
                 return value.replace(old,guest(self.kit)).replace('<darwin frame socket>',guest(self.frame)).replace('<darwin input socket>',guest(self.input))
-            environment=[k+'='+rebase(v) for k,v in spec['environment'].items()]
+            environment={k:rebase(v) for k,v in spec['environment'].items()}
             args=[rebase(v) for v in spec['arguments']]
+            args,environment=host_arguments(name,args,environment)
+            environment=[k+'='+v for k,v in environment.items()]
             if name=='sfb-listener' and mode: args=listener_arguments(args,mode)
             label='org.xsim.display.managed29.'+name
             log=self.out/(name+'.log')

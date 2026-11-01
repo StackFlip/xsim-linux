@@ -25,6 +25,20 @@ class ServiceTests(unittest.TestCase):
                                '--apple-library','/Volumes/SystemRoot/apple/SimFramebuffer','--trace-origin','1',
                                '--display-name','LCD'])
         self.assertEqual(manifest[0].rsplit('/',1)[1],'sfb-listener')  # input untouched
+    def test_allocator_argv_and_environment_use_padding_addon(self):
+        kit=services.guest(services.KIT/'bridge');addon=services.guest(services.PADDING_ADDON)
+        env=dict(DYLD_FRAMEWORK_PATH=kit,DYLD_INSERT_LIBRARIES=kit+'/XsimUlock.dylib')
+        args,result=services.host_arguments('iosurface-remote-server',
+            [kit+'/iosurface-remote-server','--service','com.apple.IOSurface.Remote'],env)
+        self.assertEqual(args,[addon+'/iosurface-remote-server','--service','com.apple.IOSurface.Remote'])
+        self.assertEqual(result,dict(DYLD_FRAMEWORK_PATH=addon+':'+kit,
+            DYLD_LIBRARY_PATH=addon,DYLD_INSERT_LIBRARIES=kit+'/XsimUlock.dylib'))
+        self.assertEqual(env['DYLD_FRAMEWORK_PATH'],kit)
+        assets=services.authenticate()['allocator']
+        self.assertEqual(assets['files']['iosurface-remote-server'][:8],'2647ea6e')
+        for name in ('XsimIOSurface.dylib','IOSurface.framework/IOSurface','IOSurface.framework/Versions/A/IOSurface'):
+            self.assertEqual(assets['files'][name][:8],'bade36df')
+
     def test_partial_submission_cleanup_continues_after_remove_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             s=services.Services(tmp);s.jobs=['a','b'];s.frame=Path(tmp)/'f';s.input=Path(tmp)/'i'

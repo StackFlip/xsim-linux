@@ -1,7 +1,22 @@
 ## Status
-Blocker: Original SpringBoard's BKSDisplayServicesStart reports GetMainScreenInfo width 0 and height 0 despite the corrected listener advertising 1170x2532 and reporting swapchain creation; its later CADisplay reply is unmeasured.
-Evidence: .cache/evidence/display-corrected-listener-mode-20261101-r30/report.md
-Next: Run one qualified xsim-display lifecycle joining original backboardd's map_surfaces allocation return at QuartzCore+0x2b2a37, IOSurface.Remote's actual allocation properties and loaded allocator hash, and its cached GetMainScreenInfo size at backboardd+0x241bb.
+Blocker: Original launchd_sim's push_reply return aborts darlingserver with "Client tried to push reply outside of interrupt" before UI import, leaving the corrected IOSurface allocation and SpringBoard geometry unmeasured.
+Evidence: .cache/evidence/display-iosurface-padding-installed-20261101-r31/report.md
+Next: Explain why launchd_sim's S2C mmap return loses its active interrupt state before push_reply, then complete the installed allocator gate in a separately dispatched lifecycle.
+
+## Corrected IOSurface allocator mapped; launchd_sim return aborts server, 2026-11-01 R31
+
+[Report](../.cache/evidence/display-iosurface-padding-installed-20261101-r31/report.md).
+The host launcher selects the frozen padding allocator and its library/framework paths.
+All three IOSurface library copies authenticate; the live server maps the addon library.
+Original launchd_sim1978/birth5169981 returns push_reply on thread2007 after S2C mmap.
+Darlingserver1737 aborts with "Client tried to push reply outside of interrupt".
+The sole lifecycle ends before UI import; zero method2 requests reach the allocator.
+Allocation, BKSDisplayServicesStart, CADisplay modes and rectangle remain unmeasured.
+Generated UI jobs retain Apple's platform7 IOSurface through the Remote adapter.
+Qualification passes140/140; six host-service tests pass; lifecycle exits0 in196.593s.
+Accepted restoration passes; no replay, geometry success or GUI claim is made.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Corrected listener advertises mode; SpringBoard reports zero main screen, 2026-11-01 R30
 
