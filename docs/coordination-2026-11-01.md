@@ -855,3 +855,19 @@ inputs; its corresponding PORTING row is missing and a read-only preparation
 is dispatched. The existing PORTING change belongs to R29. Technical hooks
 depend on the failed external cache, so no qualification or technical commit
 is attempted; the ordinary checks remain required after storage recovery.
+
+The [R13 PORTING preparation](../.cache/evidence/coordinator-bootstrap-r13-porting-preparation-20261101-r2/report.md)
+subsequently returns an
+[unapplied one-row patch](../.cache/evidence/coordinator-bootstrap-r13-porting-preparation-20261101-r2/proposed-porting.patch),
+SHA-256 `9418870e7c7015d20b1d0d62a99410b6611e519a86c70f20768941e6a67ad47f`.
+Its internal verification preserves every existing PORTING byte, including
+the pending R29 row, and distinguishes four changed R13 paths from seven
+preserved inputs. Apply only the bootstrap hunk with R13's later technical
+checkpoint, after the earlier queued results, storage/owner recovery and
+ordinary qualification. Both Claude Opus 5.5 and OpenAI gpt-6.1-sol trailers
+remain required for that future result commit. The proposal records call
+entry only, unknown return/receive port/peer, incomplete live detach and the
+missing independent closing checks. It changes no tracked file or gate.
+All resumed assessment/preparation children have returned; the physical
+observations and host-owner recovery decisions remain pending. No new owner
+start, original, test run, storage action or technical checkpoint follows.
