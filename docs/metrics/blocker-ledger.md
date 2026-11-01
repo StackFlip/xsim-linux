@@ -1,5 +1,25 @@
 # Blocker ledger
 
+Fixed-scope incremental reconciliation, 2026-11-01: committed boundary `917a567eb93ea90ef25e4e3d6e2e128936ea45e9`, starting from metrics `45be378` and `.cache/evidence/coordinator-blockers-20261101-r1/reconciliation.md`. Include `b71b1af` solely as host-suite/tooling scope; `0268d47` is unrelated quota tooling. All in-flight owner sources/results and every commit after `917a567` are excluded. This refresh runs no live process, container, browser, source/tooling preparation or test and leaves the index/commit to root.
+
+**No count change:** 80 new / 70 cleared / 10 remaining across 21 daily rows; November1 remains 0 cleared / 0 new, and GUI acceptance remains 0/4. CSV bytes and daily arithmetic are unchanged. Preparation and host-suite restoration supply no counted original-process result.
+
+## Display senddead R3: startup advances, callback gate stays unverified
+
+Committed `917a567` measures original launchd_sim210 starting backboardd237/birth597477 as a UI job: original parent lookup returns0 and readiness is7, passing the earlier standalone lookup5/exit78 boundary. Executable original SimFramebuffer maps before attachment. Mapped identity, whole-image SHA and instruction bytes authenticate and arm creation0xa93b, activation return0xa9d8 (after call0xa9d3) and handler0xaa00. The bounded24.864s observation has zero initializer/handler site hits. Registration and handler remain unobserved; no ordinary peer-death trigger occurs. One R3 attempt is used, two remain; no unchanged replay follows. This is startup progress inside the existing unverified `senddead` scope, neither a new counted failure nor a clear. Display's functional Status blocker and all GUI acceptance checks stay unchanged.
+
+[Continuation report](../../.cache/evidence/display-senddead-verify-20261101-r3/continuation-1/report.md) and [root raw integration receipt](../../.cache/evidence/display-senddead-verify-20261101-r3/continuation-1/coordinator-integration.json) retain the evidence boundary. The report cites **missing `measurement-summary.json`**; that citation is not evidence. The integration receipt and retained `live/attempt1/` runtime-initializer log, `gdb.stdout`, `debugger-helper-waits.json`, `managed-cleanup.json` and `final.stdout` independently support only the stated narrow result. Three managed-removal errors remain; helper314/status0 is reaped, and final inventories show no server/original/zombie with installed providers unchanged. Successful final teardown does not erase the removal errors. Six focused qualification tests are recorded by the owner, not rerun here.
+
+## Host-suite scope and retained questions
+
+`b71b1af017247b2e2e5790e15e902b50d8dfb149` restores rule8 host-suite/tooling scope: the retained result reports2087 tests, zero failures/errors,39 explicit skips, then17 hook and8 recovery checks; final staged446/zero failures/errors/15 skips. These are host checks, not a new original-process measurement or blocker clear. Direct observer qualification remains strict about skips. `0268d47` quota tooling supplies no technical gate result. Source/tooling preparation in the coordination note, including auxiliary R38, kernel R58 and CADisplay R28 material not committed within this incremental boundary, is excluded.
+
+Next senddead question: which original fence-initializer caller/lifecycle executes after executable SFB readiness, and can one capture join creation/activation to ordinary peer receive-right death? The separate `sem` question stays open: does the October26 recurrence reopen the v80 bounded `semaphore_block` clear? `r8panic` remains its duplicate; the recorded clear is retained pending that decision. All inferred/stale/duplicate markings and historical hover evidence remain preserved.
+
+Reconciliation, source hashes and offline structural/arithmetic verification: `.cache/evidence/coordinator-blockers-after-display-20261101-r2/`. Prior dated narratives follow unchanged.
+
+## Historical metrics45be378 reconciliation through3b44fa0
+
 Current reconciliation, 2026-11-01: committed main through `3b44fa0` only, superseding the prior `4ba6479` boundary. Uncommitted owner work and rule-8 suite changes, all commits after this boundary, and technical results not accepted by the committed notes are excluded. This is offline evidence reconciliation; no live process, container, browser, build or suite run occurs here. Historical dated narratives below retain their original scope and source pointers.
 
 The October30 row is revised from 1 clear/0 new to **7 cleared/5 new**, yielding **80 new / 70 cleared / 10 remaining**. October31 and November1 each add **0 cleared/0 new**, giving 21 daily rows. These zero rows follow the dated verification results below, rather than assuming a date change clears anything. All four full GUI acceptance checks remain false. Source selection, report hashes, committed Status history and nonbrowser validation receipts: `.cache/evidence/coordinator-blockers-20261101-r1/`.
