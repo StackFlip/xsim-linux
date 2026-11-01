@@ -56,9 +56,9 @@ if __name__ == '__main__':
 
 # Container recreation retains the hostname and prefix, but changes Docker ID.
 LEGACY_OWNER_ID='6d54d6626c43a7c7689f0f491e0a214c8baed2f09b110575746950097c7d7365'
-OWNER_ID='e90e6e4e431782b1be41366487e7121afd99e141fc425989d43c176080c9dc0f'
+OWNER_ID='39196d617eb4716ecd60b6e91540f420d107bdcdf620fbcacb86542e7b4eae0f'
 OWNER_HOSTNAME='6d54d6626c43'
-CACHE_SOURCE='/media/sal/Expansion/xsim-linux-cache'
+CACHE_SOURCE='/mnt/DATA/xsim-linux-cache'
 
 def durable_json(path, value):
     """A receipt is durable before the action it authorizes can begin."""

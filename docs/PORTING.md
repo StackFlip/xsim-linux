@@ -3221,15 +3221,25 @@ the Expansion UUID, mounts it read-only, and repeats
 (the internal btrfs disk, `compress=zstd:3` in fstab, 674 GiB free for the
 161 GiB compressed tree) until a pass exits 0 and a dry-run comparison
 lists nothing; receipts go to `/mnt/DATA/xsim-cache-restore-logs/`.
-`tools/recover_environment.sh` now refuses to start anything until that
-job's `result.json` says complete, and refuses a bind mount at the cache
-path. After the copy the five containers still need
-`tools/recreate_container_mounts.py --map
-/media/sal/Expansion/xsim-linux-cache=/mnt/DATA/xsim-linux-cache` (their
-bind source is still the Expansion directory, so `docker start` fails until
-then), `OWNER_ID` in `tools/run_filesystem_identity_kernel.py` needs the new
-`xsim-native` ID, and the two host apfs-fuse mounts come back with
-`tools/recover_environment.sh --host-only`. No darlingserver or Apple
+On a direct motherboard port the drive read cleanly: attempt 77 copied for
+2 h 21 min at about 170 MB/s, attempt 78 picked up the remainder in 86 s,
+and the dry-run comparison listed zero differences at 20:06 local
+(`result.json`, `verify.txt`, `attempts.tsv` copied into the evidence
+directory). The internal copy of `runtime26-original-readonly.dmg` hashes
+to the recorded pin `e27aaecf...4a29` (`internal-dmg-sha256.txt`). The
+Expansion filesystem was unmounted afterwards and is no longer needed.
+`tools/recover_environment.sh` refuses to start anything until that job's
+`result.json` says complete, and refuses a bind mount at the cache path.
+The five containers were recreated with `tools/recreate_container_mounts.py`
+mapping `/media/sal/Expansion/xsim-linux-cache` to
+`/mnt/DATA/xsim-linux-cache` (tag `internal-20261101`, backups
+`<name>-pre-internal` kept, each started once, read the DMG copy at
+10597197700 bytes, stopped; `recreate/result.json`). The first attempt
+refused before any change because the MacVM drive had been unplugged with
+the hub (`recreate-attempt1-macvm-absent/`). `xsim-native` is now
+`39196d617eb4...`, recorded as `OWNER_ID` in
+`tools/run_filesystem_identity_kernel.py`; the two host apfs-fuse mounts
+came back with `tools/recover_environment.sh --host-only`. No darlingserver or Apple
 process ran. Evidence: `.cache/evidence/cache-return-to-internal-20261101/`.
 
 The working APFS reader uses `sgan81/apfs-fuse` commit
