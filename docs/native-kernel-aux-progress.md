@@ -6,6 +6,58 @@ Next: Qualify a no-text-patch executed-site producer joining the installed clien
 
 
 
+## R42 independent held-descriptor consumer candidate, 2026-11-01
+
+Evidence: `.cache/evidence/native-target-identity-consumer-20261101-r42/report.json`.
+One installed host launchd measurement on existing fp28p/AUX48 validates the
+candidate consumer's exact kernel map_files relation while both producer
+file descriptors stay open. The consumer independently reopens the same live
+VMA, compares full image digests, descriptor metadata and mount IDs, and checks
+all-task stopped tracer ownership, full maps/mountinfo, target birth and namespace/
+root context through validation under the unchanged inherited deadline. The
+installed tuple is inode30934196, descriptor device0:176/mount2117, and VMA and
+target mount device0:160; observer mount2117 is absent. Full compared tuples,
+helper context, consumer receipt, closure and all-task detach are retained.
+The helper descriptor closes before parent consumption; its earlier receipt is
+context only, not a live accepting consumer descriptor. The parent producer and
+independently reopened consumer descriptors are held through consumer checks.
+
+This is a consumer candidate, not an accepting production branch. Authentication,
+executed ABI, acknowledgements, semantic continuation and original release remain
+false; legacy held_child_backing and the original-release guard are unchanged.
+The first production field still unavailable is a qualified target-only backing
+proof: real target-only mount mismatch, ambiguity/fallback, unmap/remap/copy-up,
+exec/birth and namespace-change controls are incomplete. Actual installed site
+authentication is consequently unmeasured, not reported as an interface error.
+No alias is inferred from pathname/hash alone, and no timeout is expanded.
+
+Final selected host10/owner10 tests pass without skips. Owner real controls cover
+an ordinary mapped-file positive, same-content different-object rejection, wrong
+full digest, deadline expiry, unlink-induced mapping change, and child reap0.
+A forged prior-lifetime input is supplemental, not a real exec/birth control.
+Existing real signals/int3/hardware-hit/fault/detach controls also pass. The host
+records map_files EPERM rather than claiming those owner-only positive controls.
+The first owner run fails a test's attempt to hash its already unlinked fixture;
+that failure is preserved and the test pins its digest before unlink in the final
+generation. All nine host/owner hashes match before installed startup; only this
+note follows the measured source. No broad suite or grandchildren ran.
+
+Normal shutdown's task census hits ESRCH on a disappearing task; the outer
+measurement exits1 after the successful diagnostic and cannot restore in place.
+Scoped owner stop/restart plus its own hash-pinned rollback restores providers,
+protected trees and quiet/untraced state. Fresh entry and recovered raw mount
+strings differ, both are retained, and mount equality remains FALSE. R41's failed
+raw mount equality remains a historical failure; no recovered view relabels it.
+The final owner is stopped; atime/ctime and forced-shutdown limits remain. The
+launchd digest cedfb834296afea8cc194933f8bfc8f3c530be97463e8266f6fcc990f676b0e9
+is installed host-image evidence, not an original Apple Simulator image hash.
+Status, acceptance gates and metrics remain unchanged. Root alone stages/commits.
+Next: qualify real target-only mismatch/ambiguity and changed-mapping/namespace/
+lifetime controls before enabling a consumer and parsing its held fd for sites.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## R41 complete target-view capture, 2026-11-01
 
 Evidence: `.cache/evidence/native-complete-target-view-20261101-r41/report.json`.

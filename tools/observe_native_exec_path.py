@@ -489,6 +489,90 @@ def read_bounded_proc(directory, name, deadline, limit=16*1024*1024):
     finally:os.close(fd)
 
 
+def consume_exact_vma_backing(pid, row, pin, producer_fd, producer_metadata,
+                              expected_context, deadline, emit):
+    """Independent held-descriptor consumer candidate; no pathname fallback.
+
+    This checks a kernel map_files relation, never a generic device alias.
+    Qualification of the target-only branch is deliberately separate: callers
+    must not use this candidate as production authentication yet.
+    """
+    root=Path('/proc',str(pid));record=dict(authenticated=False,acknowledged=False,
+        qualified=False,row=row,expected_sha256=pin,deadline=deadline)
+    def check_deadline():
+        if time.monotonic()>=deadline:raise TimeoutError('consumer inherited deadline exhausted')
+    def capture():
+        check_deadline()
+        procfd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            return dict(target=child_identity(pid),maps=read_bounded_proc(procfd,'maps',deadline),
+                mountinfo=read_bounded_proc(procfd,'mountinfo',deadline),
+                links={n:os.readlink(root/n) for n in ('ns/pid','ns/user','ns/mnt','root','cwd')},
+                tasks={p.name:(p/'status').read_text() for p in (root/'task').iterdir()})
+        finally:os.close(procfd)
+    def descriptor(fd):
+        st=os.fstat(fd)
+        info=Path('/proc/self/fdinfo',str(fd)).read_text()
+        mids=[l.split()[1] for l in info.splitlines() if l.startswith('mnt_id:')]
+        if len(mids)!=1:raise RuntimeError('consumer descriptor mount absent/ambiguous')
+        return dict(device=st.st_dev,inode=st.st_ino,size=st.st_size,mode=st.st_mode,
+            mtime_ns=st.st_mtime_ns,ctime_ns=st.st_ctime_ns,mount_id=mids[0])
+    def hash_fd(fd):
+        h=hashlib.sha256();offset=0
+        while True:
+            check_deadline();block=os.pread(fd,1024*1024,offset)
+            if not block:return h.hexdigest()
+            offset+=len(block);h.update(block)
+    try:
+        record['before']=capture()
+        current=record['before']
+        if current!=expected_context:raise RuntimeError('consumer held lifetime/mapping/context changed')
+        if not current['tasks'] or any('TracerPid:\t'+str(os.getpid())+'\n' not in raw
+                or 'State:\tt (tracing stop)' not in raw for raw in current['tasks'].values()):
+            raise RuntimeError('consumer all-task stopped tracer ownership absent')
+        if current['maps'].splitlines().count(row)!=1:raise RuntimeError('consumer exact VMA absent/ambiguous')
+        fields=row.split(None,5)
+        if len(fields)!=6 or 'x' not in fields[1] or len(pin)!=64:
+            raise RuntimeError('consumer executable VMA/full pin required')
+        record['producer_now']=descriptor(producer_fd)
+        comparable={n:producer_metadata[n] for n in record['producer_now'] if n!='mount_id'}
+        if any(record['producer_now'][n]!=v for n,v in comparable.items()):
+            raise RuntimeError('consumer producer descriptor changed')
+        origin=root/'map_files'/fields[0];record['origin']=str(origin)
+        # The exact live kernel entry, never a root/path/hash fallback.
+        fd=os.open(origin,os.O_RDONLY)
+        try:
+            record['reopened']=descriptor(fd)
+            record['producer_sha256']=hash_fd(producer_fd)
+            record['reopened_sha256']=hash_fd(fd)
+            if record['producer_now']!=record['reopened']:
+                raise RuntimeError('consumer distinct backing object or mount')
+            if record['producer_sha256']!=pin or record['reopened_sha256']!=pin:
+                raise RuntimeError('consumer full-image digest mismatch')
+            if record['reopened']['inode']!=int(fields[4]):raise RuntimeError('consumer VMA inode mismatch')
+            mid=record['reopened']['mount_id']
+            record['target_mount_rows']=[l for l in current['mountinfo'].splitlines() if l.split()[0]==mid]
+            if len(record['target_mount_rows'])!=1:
+                raise RuntimeError('consumer target mount absent/ambiguous')
+            device=tuple(int(n,16) for n in fields[3].split(':'))
+            mount_device=tuple(map(int,record['target_mount_rows'][0].split()[2].split(':')))
+            if device!=mount_device:raise RuntimeError('consumer target mount/VMA device mismatch')
+            record['reopened_after']=descriptor(fd)
+            record['producer_after']=descriptor(producer_fd)
+            record['after']=capture()
+            if record['after']!=current or record['producer_after']!=record['producer_now'] or record['reopened_after']!=record['reopened']:
+                raise RuntimeError('consumer end lifetime/mapping/descriptor changed')
+            check_deadline()
+            record['relation_validated']=True
+            record['refusal']='target-only acceptance controls incomplete; no production branch enabled'
+        finally:
+            os.close(fd);record['reopened_closed']=True
+    except (OSError,RuntimeError,TimeoutError,ValueError) as error:
+        record.update(relation_validated=False,error=repr(error),errno=getattr(error,'errno',None))
+    finally:emit('independent-backing-consumer',receipt=record)
+    return record
+
+
 def measure_exact_vma_backing(pid, path, pin, out, seconds=15, vma=None):
     """Retain an exact kernel map_files experiment, never grant identity.
 
@@ -532,13 +616,14 @@ def measure_exact_vma_backing(pid, path, pin, out, seconds=15, vma=None):
         if len(rows)!=1:raise RuntimeError('exact executable VMA absent/ambiguous')
         row=rows[0].split(None,5);entry=root/'map_files'/row[0]
         with ExitStack() as stack:
+            held_descriptors=[]
             for role in ('producer','independent-reopen'):
                 item=dict(role=role,operation='open exact map_files',path=str(entry))
                 receipt['descriptors'].append(item)
                 try:stream=stack.enter_context(entry.open('rb'))
                 except OSError as error:
                     item.update(errno=error.errno,error=str(error));raise
-                fd=stream.fileno();item['before']=metadata(fd)
+                fd=stream.fileno();held_descriptors.append(fd);item['before']=metadata(fd)
                 h=hashlib.sha256()
                 for block in iter(lambda:stream.read(1024*1024),b''):
                     if time.monotonic()>=hold.deadline:raise TimeoutError('backing deadline')
@@ -638,6 +723,12 @@ def measure_exact_vma_backing(pid, path, pin, out, seconds=15, vma=None):
                 if len(probe['target_mount_rows'])!=1:
                     raise RuntimeError('target-view descriptor mount absent/ambiguous')
                 receipt['target_view_descriptor_pins_match']=True
+            expected=dict(target=receipt['before']['target'],
+                maps=receipt['before'][str(pid)]['maps'],
+                mountinfo=receipt['before'][str(pid)]['mountinfo'],
+                links=receipt['before'][str(pid)]['links'],tasks=receipt['before']['tasks'])
+            receipt['consumer']=consume_exact_vma_backing(pid,rows[0],pin,held_descriptors[0],
+                receipt['descriptors'][0]['before'],expected,hold.deadline,hold.emit)
             receipt['exact_map_files_reopened']=True
             # Kept open through both reads and all after-context checks.
             receipt['held_through_validation']=True

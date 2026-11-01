@@ -576,6 +576,62 @@ ctypes.string_at(0)
                 if child.poll() is None:child.kill();child.wait()
                 for stream in (child.stdin,child.stdout,child.stderr):stream.close()
 
+    def test_real_independent_consumer_object_digest_deadline_and_lifetime(self):
+        import time
+        from tools.observe_native_exec_path import BackingHold, child_identity, consume_exact_vma_backing
+        with tempfile.TemporaryDirectory() as directory:
+            image=Path(directory)/'mapped';other=Path(directory)/'same-content'
+            image.write_bytes(b'x'*4096);other.write_bytes(image.read_bytes());image_pin=digest(image)
+            code="import mmap,sys;f=open(sys.argv[1],'rb');m=mmap.mmap(f.fileno(),0,prot=5);print('ready',flush=True);sys.stdin.readline()"
+            child=subprocess.Popen([sys.executable,'-u','-c',code,str(image)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            results=[];hold=None
+            try:
+                self.assertEqual(child.stdout.readline(),b'ready\n')
+                hold=BackingHold([identity(child.pid)],Path(directory)/'hold',b'/unused',15)
+                hold.attach();root=Path('/proc',str(child.pid))
+                def context():
+                    return dict(target=child_identity(child.pid),maps=(root/'maps').read_text(),
+                        mountinfo=(root/'mountinfo').read_text(),
+                        links={n:os.readlink(root/n) for n in ('ns/pid','ns/user','ns/mnt','root','cwd')},
+                        tasks={p.name:(p/'status').read_text() for p in (root/'task').iterdir()})
+                expected=context();row=next(l for l in expected['maps'].splitlines() if l.endswith(str(image)))
+                try:fd=os.open(root/'map_files'/row.split()[0],os.O_RDONLY)
+                except OSError as error:
+                    results.append(dict(interface='exact map_files',errno=error.errno))
+                    self.assertIn(error.errno,(1,13))
+                else:
+                    try:
+                        def metadata(fd):
+                            st=os.fstat(fd)
+                            return dict(device=st.st_dev,inode=st.st_ino,size=st.st_size,mode=st.st_mode,
+                                mtime_ns=st.st_mtime_ns,ctime_ns=st.st_ctime_ns)
+                        def check(name,descriptor=fd,pin=None,deadline=None,baseline=None):
+                            r=consume_exact_vma_backing(child.pid,row,pin or image_pin,descriptor,
+                                metadata(descriptor),baseline or expected,
+                                hold.deadline if deadline is None else deadline,lambda *a,**k:None)
+                            results.append(dict(control=name,result=r));return r
+                        self.assertTrue(check('positive')['relation_validated'])
+                        with other.open('rb') as different:
+                            r=check('same-content-distinct-object',different.fileno())
+                            self.assertFalse(r['relation_validated']);self.assertIn('distinct backing',r['error'])
+                        self.assertFalse(check('wrong-digest',pin='0'*64)['relation_validated'])
+                        self.assertFalse(check('expired',deadline=time.monotonic()-1)['relation_validated'])
+                        # Real metadata/lifetime change, while the VMA and fd remain held.
+                        image.unlink()
+                        self.assertFalse(check('unlinked-object')['relation_validated'])
+                        self.assertFalse(check('prior-lifetime',baseline={**expected,'target':{}})['relation_validated'])
+                    finally:os.close(fd)
+            finally:
+                if hold:hold.finish()
+                child.stdin.write(b'\n');child.stdin.flush()
+                self.assertEqual(child.wait(timeout=5),0)
+                for stream in (child.stdin,child.stdout,child.stderr):stream.close()
+                export=os.environ.get('XSIM_BACKING_CONTROL_EXPORT')
+                if export:
+                    Path(export).mkdir(parents=True,exist_ok=True)
+                    Path(export,'consumer-controls.json').write_text(json.dumps(dict(results=results,
+                        detached=tasks_untraced(identity(os.getpid())),child_returncode=child.returncode),indent=2)+'\n')
+
     def test_deadline_refuses_before_attach(self):
         from tools.observe_native_exec_path import measure_exact_vma_backing
         with tempfile.TemporaryDirectory() as directory:
