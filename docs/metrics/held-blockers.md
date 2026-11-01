@@ -1,5 +1,20 @@
 # Held and unverified blockers: why each is not counted
 
+## Reconciled through 3b44fa0, 2026-11-01
+
+Current totals:80 new/70 cleared/10 remaining;21 daily rows; GUI0/4. The tables below preserve their dated October30 statements. Current qualifications:
+
+- `kernrecv`: R46 now measures native table/CSI/VolumeID; R53 actual bulk EOF, R55 authored records and R56 genuine runtime records pass in their scoped diagnostic views. This never-counted duplicate adds no clear; unprojected catalog traversal remains unmeasured.
+- `enum45` and `auxreturn`: the counted options rejection is passed in native R49, followed by separately measured directory repairs. These are not bootstrap/auxiliary receiving results; retain the duplicate guard without claiming their lower producers equal the native tuple. Auxiliary R37 is static preparation with zero original loads.
+- `hidparent`: later R44/R45 genuine dispatch calls and R46 compositor progress in Qt are component successes. R47 still has no completed Home Screen/application UI; service lookup/enumeration failures and sampled receive are not causally joined. R48's filtered preservation does not advance that frontier.
+- `/private/preboot` ENOENT (bootstrap R6/native R47) remains within the resource investigation with no registration cause joined; historical FILEID/PARENTID receiving is still unverified. Both `bvpaths` and `logdkill` retain their original limits.
+- Four stale cards remain: `udata` unobserved; `hidwake` answered-no only for SIGTERM teardown; `senddead` unobserved before SFB maps, r2 attempts3/3 closed, genuine simulator-parent round queued; `wpeperm` unchanged. No new stale failure or clear is inferred.
+- `r8panic` remains a duplicate of `sem`, as decided by the user November1. Whether October26's recurrence reopens the bounded v80 clear is explicitly undecided; retain the recorded count and duplicate edge.
+
+See [current count decisions](blocker-ledger.md#count-decisions-through-3b44fa0) for separate preparation/component classifications and report pointers. Evidence and nonbrowser validation: `.cache/evidence/coordinator-blockers-20261101-r1/`. All uncommitted owner and rule-8 changes are excluded.
+
+## Historical dated inventory
+
 Written 2026-10-30 from the blocker tree (`.cache/visuals/blocker-tree.html`,
 refreshed 2026-10-30 11:19), `docs/metrics/current-blockers.md` and
 `docs/metrics/blocker-ledger.md`. Dated claims; add a new line when a status
