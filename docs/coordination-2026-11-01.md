@@ -391,3 +391,38 @@ fixed-boundary blocker child updates only through `22b81b5` from that baseline,
 recording input preparation without a counted clear. Current dispatch links
 and settings are retained in
 `.cache/evidence/coordinator-resume-20261101-r1/integration-wave3.json`.
+
+Kernel R59's fixed-boundary metric refresh is committed `f53f373`, with23
+offline checks and exact five-file hashes. It retains the prior counts/CSV,
+all107 cards and the undecided semaphore question; later migration execution
+and display working output remain excluded.
+
+## Auxiliary R40 complete-read correction preserved, 2026-11-01
+
+[R40 report](../.cache/evidence/native-target-backing-20261101-r40/report.json)
+retains three installed host-daemon diagnostics and zero original Apple runs,
+semantic attaches, authored loads/releases/acks. Exact-VMA map_files producer/
+reopen, target-view setns/root adoption and third descriptor hash/inode checks
+succeed. Attempts2/3's empty helper mount joins arise from partial proc reads
+and are invalid absence evidence. Complete parent/failed contexts survive;
+helper raw context is explicitly partial/untrusted in those attempts.
+
+The final EOF correction follows attempt3 and passes host8/owner8 fixtures,
+without installed-daemon measurement or real target-only accepting identity
+controls. The strict legacy route and release guard stay unchanged. Every
+attempt restores provider/tree/mount/tracer/active state after retained normal
+shutdown survivors and scoped stop/restart recovery; final stop is forced137.
+All nine current source hashes match the immutable export; only four granted
+paths change and their normal staged commit is running. The next changed-
+capture brief is `.cache/evidence/coordinator-aux-complete-target-view-20261101-r41/brief.md`,
+queued behind that checkpoint, preserving all three R40 attempts and existing
+bounds. No original/count/Status/acceptance advance is assigned.
+
+R40 is committed `a34aa0d` after685 selected staged checks pass with zero
+failures/errors and13 context skips in671.681s. The prepared R41 corrected
+complete-capture measurement is dispatched on Codex high/priority; final
+EOF source/target-only acceptance remain unmeasured until that result.
+A fixed-boundary blocker child updates through `a34aa0d` from `f53f373`,
+preserving all attempt and source-generation limits and excluding in-flight
+display/kernel results. Live dispatch metadata is retained in
+`.cache/evidence/coordinator-resume-20261101-r1/integration-wave4.json`.
