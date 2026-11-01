@@ -1,7 +1,23 @@
 ## Status
-Blocker: Original launchd_sim's push_reply return aborts darlingserver with "Client tried to push reply outside of interrupt" before UI import, leaving the corrected IOSurface allocation and SpringBoard geometry unmeasured.
-Evidence: .cache/evidence/display-iosurface-padding-installed-20261101-r31/report.md
-Next: Explain why launchd_sim's S2C mmap return loses its active interrupt state before push_reply, then complete the installed allocator gate in a separately dispatched lifecycle.
+Blocker: Original SpringBoard's LaunchServices connection to com.apple.lsd.mapdb fails with error 4097 and enumerates zero apps after backboardd starts with a 1170x2532 display.
+Evidence: .cache/evidence/display-iosurface-padding-installed-20261101-r32/report.md
+Next: Explain SpringBoard's mapdb connection failure using the original request and matching service response; CADisplay mode count and rectangle remain unmeasured after an observer error.
+
+## Installed IOSurface allocations succeed; SpringBoard retries mapdb, 2026-11-02 R32
+
+[Report](../.cache/evidence/display-iosurface-padding-installed-20261101-r32/report.md).
+One unchanged frozen-tool replay gets original launchd_sim past startup without the server abort.
+Only output and previous-owner receipt paths change; setup refusals are preserved before launch.
+IOSurface.Remote method 2 succeeds three times, allocating 12320768 bytes each.
+The listener advertises 1170x2532 and creates Apple's swapchain; backboardd reports that size.
+Backboardd logs startup complete and no "CAIOSurfaceCreate: failed to allocate".
+No "GetMainScreenInfo width: 0" appears; a SpringBoard BKSDisplayServicesStart return is unmeasured.
+The existing SpringBoard observer records zero events, an unsigned-conversion overflow, and detaches.
+CADisplay mode count and rectangle remain unmeasured; no frame or GUI is claimed.
+Original SpringBoard's mapdb connection returns error 4097 and app enumeration returns zero apps.
+No second replay or server fix; restoration and test results are in the report.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Corrected IOSurface allocator mapped; launchd_sim return aborts server, 2026-11-01 R31
 
