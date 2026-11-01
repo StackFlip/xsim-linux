@@ -49,7 +49,7 @@ def render(config,source_root=None):
         if config.get('nonempty_bulk'):
             patch+="            if self.role=='bulk_read_result': spec=dict(spec,static_add=['bulk_entry_parser','public_bulk','bulk_call_binding'] if evaluate(spec['capture']['status'],r)==1 else [])\n"
         if config.get('unprojected_catalog'):
-            patch+="""            if self.role=='preparation_attributes' and string(r['rdi'])==CONFIG['excluded_database_path']:
+            patch+="""            if self.role=='preparation_attributes' and string(r['rdi']) in (CONFIG['excluded_database_path'],'/Volumes/SystemRoot'+CONFIG['excluded_database_path']):
                 spec=dict(spec,finish=False,remove=list(CONFIG['stages']),add=[],next_address='0',static_add=['directory_call_path','directory_call_url','catalog_query_call','catalog_entry'])
             if self.role=='catalog_query_return':
                 spec=dict(spec,static_add=['catalog_query_nil'] if r['rax']==0 else ['directory_call_path','directory_call_url','catalog_query_call','catalog_entry'])

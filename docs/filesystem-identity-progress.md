@@ -3,6 +3,48 @@ Blocker: Original native lsd's application/catalog traversal in its ordinary nam
 Evidence: .cache/evidence/kernel-runtime-directory-consumption-20261030-r56/report.md
 Next: Follow a separately scoped unprojected native catalog operation; retain the cleared same-URL canonical receiving scope and keep held briefs outside this work.
 
+## R58 bounded native unprojected observation, 2026-11-01
+
+Evidence: .cache/evidence/kernel-unprojected-catalog-traversal-20261101-r58/report.md.
+Two original lifetimes on xsim-native retain R54 snapshot83d46f48 and reuse
+mfp54/prefix without the runtime-directory projection or authored fixtures.
+The first observer mistakenly followed the ordinary empty DB directory because
+its exact exclusion omitted the actual /Volumes/SystemRoot prefix. Its successful
+directory return is not catalog traversal. The exclusion now accepts the two
+exact owned spellings; the regression exercises both before a second attachment.
+
+The second original lsd135/birth680253 reaches CoreServices0xc166e and its
+actual bound libsystem_containermanager container_query_get_single_result at
+0x16ed6. The original call returns nonnull140584202301936 at0xc1673; the null
+branch/error/abort sites remain unobserved. Six events end at the unchanged
+360-second controller deadline, observer errornull/outcome bounded. No later
+runtime directory request or catalog-entry call is observed. This is a measured
+query return, not a backend failure or genuine catalog-content consumption.
+Blocker and acceptance gates stay unchanged; no provider repair is justified.
+
+The recreated container's exact ID and Expansion bind source replace stale
+live-owner pins, while its retained hostname stays explicit. Legacy owner
+identity is accepted only for stopped historical prefix receipts. Migration
+chain, both marker/birth receipts, exact commands/streams/exits/timing and all
+attempts are retained. Fresh suite-v1 qualification passes46 with zero skips
+before each attachment; final source remains bound to qualified-attempt2.json.
+
+Both lifetimes detach explicitly with immediate same-birth live TracerPid0.
+Automatic restoration plus separate stopped readbacks pass accepted providers,
+accounts, marker and dependency absence; final Docker configuration equals
+entry, xsim-native stopped. Protected host mounts match; full host tables differ
+only in Docker mount rows. Logs retain only their final64MiB extents. No global
+zombie reaping or historical atime/ctime restoration is claimed.
+
+Integrity limit: attempt1 records the pinned whole-DMG SHAe27aaecf; attempt2
+records207b47369085d60096dbe5e66b7bb1a7e2f1dddc8634632ded09fd47e3e0862d.
+Both authenticate original lsdSHA c80519c2 and launchd_simSHA8ec3fd55. Subsequent
+host sha256sum and stopped-container full-image readback both return the pinned
+e27aaecf hash and10597197700 bytes. The differing startup digest remains
+unexplained and is preserved, not replaced by those later readbacks. No Apple
+file is changed. Next measured question: which ordinary native request reaches
+the runtime application catalog after this nonnull container-query return?
+
 ## R56 genuine runtime entries consumed through explicit projection, 2026-10-30
 
 Evidence: .cache/evidence/kernel-runtime-directory-consumption-20261030-r56/report.md

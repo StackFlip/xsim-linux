@@ -99,7 +99,7 @@ printf("handled=%d\n",count);fflush(stdout);*(volatile int*)0=1;}
         self.assertLess(command.index('/usr/bin/env'),command.index('DYLD_ROOT_PATH=/Volumes/SystemRoot/owned/overlay'))
 
     def test_owner_authentication_refuses_namesakes_and_wrong_mounts(self):
-        baseline=dict(Id=runner.OWNER_ID,Name='/xsim-native',State=dict(Running=False),HostConfig=dict(PidMode='',Privileged=False),Mounts=[dict(Destination='/workspace',Source='/home/sal/dev/xsim-linux',RW=True),dict(Destination='/mnt/DATA/xsim-linux-cache',Source='/mnt/DATA/xsim-linux-cache',RW=True),dict(Destination='/runtime-image.dmg',Source='/original',RW=False)])
+        baseline=dict(Id=runner.OWNER_ID,Name='/xsim-native',State=dict(Running=False),HostConfig=dict(PidMode='',Privileged=False),Mounts=[dict(Destination='/workspace',Source='/home/sal/dev/xsim-linux',RW=True),dict(Destination='/mnt/DATA/xsim-linux-cache',Source=runner.CACHE_SOURCE,RW=True),dict(Destination='/runtime-image.dmg',Source='/original',RW=False)])
         runner.validate_owner(baseline,False)
         import copy
         for change in ['id','running','mount','isolation','runtime']:
@@ -110,6 +110,20 @@ printf("handled=%d\n",count);fflush(stdout);*(volatile int*)0=1;}
             if change=='isolation':candidate['HostConfig']['PidMode']='host'
             if change=='runtime':candidate['Mounts'][2]['RW']=True
             with self.subTest(change=change),self.assertRaises(RuntimeError):runner.validate_owner(candidate,False)
+
+    def test_recreated_owner_keeps_legacy_receipts_out_of_live_authorization(self):
+        import copy
+        current=dict(Id=runner.OWNER_ID,Name='/xsim-native',State=dict(Running=False),Config=dict(Hostname=runner.OWNER_HOSTNAME),HostConfig=dict(PidMode='',Privileged=False),Mounts=[dict(Destination='/workspace',Source='/home/sal/dev/xsim-linux',RW=True),dict(Destination=str(runner.LARGE),Source=runner.CACHE_SOURCE,RW=True),dict(Destination='/runtime-image.dmg',Source='/original',RW=False)])
+        # Use only identity/config data; no container lifecycle in this test.
+        current['State']['Running']=False
+        runner.validate_owner(current,False)
+        old=copy.deepcopy(current);old['Id']=runner.LEGACY_OWNER_ID
+        next(m for m in old['Mounts'] if m['Destination']==str(runner.LARGE))['Source']=str(runner.LARGE)
+        with self.assertRaisesRegex(RuntimeError,'wrong owner'):runner.validate_owner(old,False)
+        runner.validate_owner(old,False,retained=True)
+        old['State']['Running']=True
+        with self.assertRaisesRegex(RuntimeError,'must be stopped'):runner.validate_owner(old,True,retained=True)
+        self.assertEqual(current['Config']['Hostname'],runner.OWNER_HOSTNAME)
 
     def test_durable_baseline_is_exclusive_and_reverse_failure_is_fatal(self):
         from unittest.mock import patch
@@ -325,7 +339,7 @@ class RuntimeProjectionTests(unittest.TestCase):
             (prior/'original-pins.json').write_text(json.dumps(dict(provider_snapshot_sha256=runner.CANDIDATE_PIN)))
             (prior/'server-identity.json').write_text(json.dumps(dict(process=dict(pid=77,start='123',argv=['darlingserver',str(prefix)]))))
             (prior/'owner-namespace.json').write_text(json.dumps(dict(container_id=runner.OWNER_ID)))
-            final=dict(Id=runner.OWNER_ID,Name='/xsim-native',State=dict(Running=False),HostConfig=dict(PidMode='',Privileged=False),Mounts=[dict(Destination='/workspace',Source='/home/sal/dev/xsim-linux',RW=True),dict(Destination='/mnt/DATA/xsim-linux-cache',Source='/mnt/DATA/xsim-linux-cache',RW=True),dict(Destination='/runtime-image.dmg',Source='/original',RW=False)])
+            final=dict(Id=runner.OWNER_ID,Name='/xsim-native',State=dict(Running=False),HostConfig=dict(PidMode='',Privileged=False),Mounts=[dict(Destination='/workspace',Source='/home/sal/dev/xsim-linux',RW=True),dict(Destination='/mnt/DATA/xsim-linux-cache',Source=runner.CACHE_SOURCE,RW=True),dict(Destination='/runtime-image.dmg',Source='/original',RW=False)])
             (prior/'controller-final.json').write_text(json.dumps(final));marker=prefix/'.init.pid';marker.write_bytes(b'88')
             with patch.object(runner,'REUSE_RECEIPT',prior),patch.object(runner,'DATA',current),patch.object(runner,'RUNTIME_DIRECTORY_PROJECTION',False),patch.object(runner,'UNPROJECTED_CATALOG',True):
                 with self.assertRaisesRegex(RuntimeError,'retained owned server'):runner.prepare_run_prefix(prefix)

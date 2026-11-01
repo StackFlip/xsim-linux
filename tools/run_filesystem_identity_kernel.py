@@ -54,7 +54,11 @@ if __name__ == '__main__':
     raise SystemExit(main())
 
 
-OWNER_ID='6d54d6626c43a7c7689f0f491e0a214c8baed2f09b110575746950097c7d7365'
+# Container recreation retains the hostname and prefix, but changes Docker ID.
+LEGACY_OWNER_ID='6d54d6626c43a7c7689f0f491e0a214c8baed2f09b110575746950097c7d7365'
+OWNER_ID='e90e6e4e431782b1be41366487e7121afd99e141fc425989d43c176080c9dc0f'
+OWNER_HOSTNAME='6d54d6626c43'
+CACHE_SOURCE='/media/sal/Expansion/xsim-linux-cache'
 
 def durable_json(path, value):
     """A receipt is durable before the action it authorizes can begin."""
@@ -64,10 +68,14 @@ def durable_json(path, value):
     try:os.fsync(fd)
     finally:os.close(fd)
 
-def validate_owner(inspect, running=None):
-    if inspect['Id']!=OWNER_ID or inspect['Name']!='/xsim-native':raise RuntimeError('wrong owner')
+def validate_owner(inspect, running=None, retained=False):
+    # Legacy IDs are accepted only for stopped historical prefix receipts.
+    legacy=retained and inspect['Id']==LEGACY_OWNER_ID
+    expected_id=LEGACY_OWNER_ID if legacy else OWNER_ID
+    if legacy and (running is not False or inspect['State']['Running']):raise RuntimeError('legacy owner must be stopped')
+    if inspect['Id']!=expected_id or inspect['Name']!='/xsim-native':raise RuntimeError('wrong owner')
     if running is not None and inspect['State']['Running']!=running:raise RuntimeError('unexpected owner state')
-    expected={'/workspace':('/home/sal/dev/xsim-linux',True),'/mnt/DATA/xsim-linux-cache':('/mnt/DATA/xsim-linux-cache',True)}
+    expected={'/workspace':('/home/sal/dev/xsim-linux',True),'/mnt/DATA/xsim-linux-cache':('/mnt/DATA/xsim-linux-cache' if legacy else CACHE_SOURCE,True)}
     mounts={m['Destination']:(m['Source'],m['RW']) for m in inspect['Mounts']}
     if any(mounts.get(k)!=v for k,v in expected.items()) or mounts.get('/runtime-image.dmg',(None,True))[1]:raise RuntimeError('owner mounts mismatch')
     if inspect['HostConfig']['PidMode'] or inspect['HostConfig']['Privileged']:raise RuntimeError('owner isolation mismatch')
@@ -78,7 +86,7 @@ def authenticate_inner(receipt):
     if identity['container_id']!=OWNER_ID:raise RuntimeError('wrong owner receipt')
     for kind in ['pid','mnt']:
         if os.readlink('/proc/self/ns/'+kind)!=identity[kind]:raise RuntimeError('wrong owner namespace')
-    if Path('/etc/hostname').read_text().strip()!=OWNER_ID[:12]:raise RuntimeError('wrong owner hostname')
+    if Path('/etc/hostname').read_text().strip()!=OWNER_HOSTNAME:raise RuntimeError('wrong owner hostname')
     return identity
 
 def checked_reverse(name, command, timeout=120):
@@ -733,8 +741,9 @@ def prepare_run_prefix(prefix):
         if prefix.is_symlink() or not prefix.is_dir():raise RuntimeError('reuse prefix absent or redirected')
         marker_receipt=None
         if RUNTIME_DIRECTORY_PROJECTION or UNPROJECTED_CATALOG:
-            validate_owner(json.loads((prior/'controller-final.json').read_text()),False)
-            if json.loads((prior/'owner-namespace.json').read_text())['container_id']!=OWNER_ID:raise RuntimeError('reuse marker owner mismatch')
+            retained_owner=json.loads((prior/'controller-final.json').read_text())
+            validate_owner(retained_owner,False,retained=True)
+            if json.loads((prior/'owner-namespace.json').read_text())['container_id']!=retained_owner['Id']:raise RuntimeError('reuse marker owner mismatch')
             marker=prefix/'.init.pid'
             if marker.is_symlink() or not marker.is_file():raise RuntimeError('reuse marker redirected or absent')
             raw=marker.read_bytes();st=marker.lstat();owner=prefix.stat()

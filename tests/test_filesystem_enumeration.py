@@ -1446,7 +1446,7 @@ class UnprojectedCatalogTests(unittest.TestCase):
  def test_query_return_branch_and_unprojected_selection_signals_fault_detach(self):
   from tools.observe_filesystem_enumeration import catalog_stages,pinned_root_consumption
   baseline=Path('/mnt/DATA/xsim-linux-cache/kernel-mixed-fullpath-repair-20261030-r54/snapshot')
-  for mode in [0,1,2]:
+  for mode in [0,1,2,3]:
    with self.subTest(mode=mode),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
     d=Path(tmp);source=d/'fixture.c';binary=d/'fixture'
     source.write_text(r'''
@@ -1465,7 +1465,7 @@ __attribute__((noinline)) void *query_target(void *q){if(mode==2)*(volatile int*
 void *binding=query_target;
 extern void query(void),system_stage(void),directory_call(void*),preparation(void*);
 __asm__(".text\n.global query_stub\nquery_stub: jmp *binding(%rip)\n.global query\nquery: push %rbp\nmov %rsp,%rbp\nmov %rbx,%rdi\n.global query_call\nquery_call: call query_stub\n.global query_return\nquery_return: test %rax,%rax\njz query_nil\npop %rbp\nret\n.global query_nil\nquery_nil: mov %rbx,%r12\ncall query_error\n.global query_error_return\nquery_error_return: mov %rax,%r14\n.global query_abort_call\nquery_abort_call: call query_abort\npop %rbp\nret\n.global system_stage\nsystem_stage: ret\n.global directory_call\ndirectory_call: push %rbp\nmov %rsp,%rbp\ncall preparation\npop %rbp\nret\n.global preparation\npreparation: ret\n");
-int main(int argc,char**argv){alarm(25);mode=atoi(argv[3]);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");system_stage();directory_call(db);printf("handled=%d\n",handled);fflush(stdout);query();if(mode)directory_call(runtime);*(volatile int*)0=1;}
+int main(int argc,char**argv){alarm(25);mode=atoi(argv[3]);if(mode==3){db="/Volumes/SystemRoot/owned/device/data/var/db/lsd";mode=1;}prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");system_stage();directory_call(db);printf("handled=%d\n",handled);fflush(stdout);query();if(mode)directory_call(runtime);*(volatile int*)0=1;}
 ''')
     subprocess.run(['cc','-static','-O0','-g',str(source),'-o',str(binary)],check=True,capture_output=True)
     sy={x.split()[2]:int(x.split()[0],16) for x in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(x.split())==3}
@@ -1499,9 +1499,9 @@ int main(int argc,char**argv){alarm(25);mode=atoi(argv[3]);prctl(PR_SET_PTRACER,
      if mode==0:
       self.assertEqual(v['outcome'],'following-operation');self.assertIn('catalog_query_nil',kinds);self.assertEqual(kinds[-1],'catalog_abort')
       self.assertEqual(next(e['result'] for e in v['events'] if e['kind']=='catalog_query_return'),0)
-     elif mode==1:
+     elif mode in [1,3]:
       self.assertEqual(v['outcome'],'following-operation');self.assertNotIn('catalog_query_nil',kinds)
-      self.assertEqual([e['request']['path'] for e in v['events'] if e['kind']=='preparation_attributes'],['/owned/device/data/var/db/lsd','/System/Library/CoreServices/Real.app'])
+      self.assertEqual([e['request']['path'] for e in v['events'] if e['kind']=='preparation_attributes'],[('/Volumes/SystemRoot' if mode==3 else '')+'/owned/device/data/var/db/lsd','/System/Library/CoreServices/Real.app'])
      else:self.assertEqual(v['outcome'],'fault')
      self.assertIn('handled=2',child.communicate(timeout=5)[0])
     finally:
