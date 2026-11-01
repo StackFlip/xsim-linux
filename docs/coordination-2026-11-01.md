@@ -66,3 +66,229 @@ evidence goes to `.cache/evidence/coordinator-red-suite-20261101-r1/`. The
 suite was already red on 10-29 (`-11 != 139`, coordination-2026-10-29.md:327).
 After the host mount was restored, the remaining failures are mostly
 signal-status shape (`-N` vs `128+N`).
+
+## Resume: owner-scoped recovery and renewed R13 exception, 2026-11-01
+
+Coordinator model: OpenAI gpt-6.1-sol. Entry head was `3b44fa0`.
+The [routing audit](../.cache/evidence/coordinator-held-routing-audit-20261101-r1/report.md)
+found no stopped-coordinator tracked work beyond the reserved rule-8 child's
+edits. Its existing staged index remains private until its self-commit.
+The audit found both Status Next questions equal to the held R13/R48 briefs;
+neither was rephrased or retried on Codex.
+
+The user renewed the saved exception for **unchanged bootstrap R13 only**:
+Claude Opus 5.5, high effort, normal speed (`fastMode:false`), at most one
+new original. The [renewed authorization](../.cache/evidence/coordinator-r13-provider-resume-20261101/authorization.json)
+preserves the brief SHA and earlier capacity record. R13 starts from partial
+checkpoint `cec3366`; its prior preparation consumed no original. HID R48 has
+no distinct unheld question and `xsim-display-aux` stays stopped. General
+Claude technical permission and the saved GLM restriction remain unchanged.
+
+The rule-8 child added `--host-only` and `--container NAME` to recovery within
+its owned files. Its [host recovery receipt](../.cache/evidence/coordinator-red-suite-20261101-r1/recovery-ready.json)
+records exit 0 in 2.138 seconds, runtime26-mount restored read-only, the
+read-only host analysis mount retained, and no Docker/container commands.
+Seven scoped recovery tests pass. Each live child uses only its owner's
+scoped recovery; the coordinator ran no probe.
+
+The first senddead R3 child returned solely for the then-absent receipt:
+[preflight report](../.cache/evidence/display-senddead-verify-20261101-r3/report.md).
+It changed no source, started no container and consumed zero capture attempts.
+After recovery, a fresh child received the same queued launchd_sim UI-job
+question with the original three-attempt ceiling. Display R28 remains queued
+until this result is committed. Kernel continues the unprojected catalog
+question from `3f0a8c4`; auxiliary continues the executed client-to-SubmitJob
+producer from `9693c9b`. R13 is the only Claude live exception in this dispatch.
+
+[Initial dispatch receipts](../.cache/evidence/coordinator-resume-20261101-r1/dispatches.json)
+and [released dispatch receipts](../.cache/evidence/coordinator-resume-20261101-r1/released-dispatches.json)
+retain task links, exact settings, owner scopes and evidence destinations.
+No new measured round or acceptance check is claimed by these preparations.
+
+The blocker side child returned the fixed committed scope through `3b44fa0`:
+[reconciliation](../.cache/evidence/coordinator-blockers-20261101-r1/reconciliation.md),
+[validation](../.cache/evidence/coordinator-blockers-20261101-r1/verification.json)
+and [owned hashes](../.cache/evidence/coordinator-blockers-20261101-r1/owned-sha256.txt).
+Its five output hashes recheck exactly; all 107 hover cards, daily arithmetic,
+historical/inferred/stale/duplicate markings and `r8panic -> sem` edge pass the
+retained offline checks. Metric files await serialized integration after the
+rule-8 self-commit. The semaphore recurrence/reopening question remains open;
+this coordinator makes no decision on it.
+
+## Display senddead R3 reaches original UI-job SFB, 2026-11-01
+
+The [R3 continuation](../.cache/evidence/display-senddead-verify-20261101-r3/continuation-1/report.md)
+uses one original lifecycle/attempt after the preflight's zero attempts.
+Original launchd_sim210 starts backboardd237/birth597477 as its UI job;
+parent lookup returns0 and initializer readiness is7, passing the earlier
+standalone result5/exit78 boundary. Executable original SFB maps before
+attachment, and all three sites authenticate and arm. No site hits in24.864s;
+registration and handler remain unobserved, no peer-death trigger occurs,
+and no unchanged replay follows. Two R3 attempts remain. This is original
+startup progress, not a senddead gate clear or GUI acceptance.
+
+Six fresh exact-source qualification tests pass. Root rechecks all five owned
+source hashes, the exported diff and raw qualification/observer/cleanup receipts.
+The report cites a missing measurement-summary.json; root preserves the report
+and records that citation gap rather than treating a summary as evidence.
+The raw live/attempt1 logs independently retain the armed sites, zero hits,
+helper314 wait status0, three managed-removal errors and final empty
+server/original/zombie inventories. Provider hashes are unchanged. The three
+changed display paths await the reserved rule-8 index's release before commit;
+CADisplay R28 remains queued behind that commit.
+
+## Auxiliary R38 preparation returned; execution still missing, 2026-11-01
+
+[R38 report](../.cache/evidence/native-executed-request-import-20261101-r38/report.json)
+and [owned export](../.cache/evidence/native-executed-request-import-20261101-r38/owned-source-export.json)
+retain four changed auxiliary paths: a no-text-patch hardware-site primitive,
+base tracing cleanup hooks, bounded reference-layout wire/msghdr/sequence
+components and their tests/note. Final host33 and owned19 controls pass;
+the earlier79-test generation spans a source edit and is not final readiness.
+No controlled load, semantic original attach, original load, release or
+acknowledgement occurs. Mapped ABI/slide and actual connection/message-to-import
+association remain unmeasured, and the original release guard stays closed.
+This dispatch supplies no counted original advance or Status/gate change.
+
+The owner is stopped with forced137. Post-run provider/tree/mount/tracer/active
+comparisons pass; restart raw mounts differ and the retained diff is explicit.
+Atime/ctime and earlier restoration limits remain. The unrequested broad suite
+was interrupted with SIGINT after557s and contains unresolved error markers;
+it is not a full-suite pass. A new read-only host review checks the actual
+preparation and targeted exec/request regressions without container access:
+`.cache/evidence/coordinator-aux-r38-review-20261101-r1/`.
+Source integration waits for that verification and the rule-8 index release.
+
+The [R38 read-only review](../.cache/evidence/coordinator-aux-r38-review-20261101-r1/review.json)
+passes source preparation with40 targeted host tests and exact four-source/
+patch checks; no regression is reproduced. Exact debug-register readback and
+inherited-task/topology cleanup still need real controls before execution
+readiness. The four interrupted broad-suite error causes remain unresolved.
+The next scoped brief is preserved at
+`.cache/evidence/coordinator-aux-executed-request-import-20261101-r39/brief.md`
+for dispatch after the preparation commit, continuing through a qualified
+controlled authored measurement while the separate original-release guard holds.
+
+## Read-only CADisplay R28 preparation returned, 2026-11-01
+
+[Readiness note](../.cache/evidence/coordinator-cadisplay-r28-preparation-20261101-r1/readiness.md)
+pins original QuartzCore548b9d4a and426 authenticated instructions. The small
+live route is through getter update branches0xf6f8/0xfbf5, modes copy0xf727/
+0xf72c and rectangle load0xfc12/0xfc1e, retaining current _impl, update flag
+and the original failing configuration. Static constructor/immutable-copy
+candidates prove no execution; the shared epilogue0x13c13 proves no null-server
+branch. Retained nine-scenario fixture success remains dated preparation,
+not fresh original readiness. No source/container/original/Git action occurred.
+The next owner brief is
+`.cache/evidence/coordinator-cadisplay-r28-20261101/brief.md`, queued after
+the senddead R3 commit. It preserves the original R28 scope and partial checkpoint.
+
+## Rule-8 commit retry after unrelated HEAD movement, 2026-11-01
+
+The suite child reports its staged qualification passed445 tests, zero
+failures/errors and15 skips. The ordinary hook then refused the commit because
+unrelated quota-tooling commit `0268d47eb1d0fe897873a5a26f1cd20620ef1806`
+landed during qualification, triggering the index-stability guard. The child's
+`qualified-index-match.json` under its existing evidence directory records
+that all30 owned staged paths still match the passing export. This is a
+commit-stability refusal, not a failed test or a root waiver of the hook.
+The child preserves that receipt and retries its self-commit with the ordinary
+hook; its index remains private until the commit lands. Root stages nothing.
+Display R3, the verified blocker reconciliation and auxiliary R38 preparation
+remain in the serialized commit queue; the later live briefs stay queued.
+
+## Kernel R58 returns a bounded query result, 2026-11-01
+
+[R58 report](../.cache/evidence/kernel-unprojected-catalog-traversal-20261101-r58/report.md)
+retains two original lifetimes without the authored entries/runtime-directory
+projection. Attempt1 followed the empty DB path because selection omitted its
+actual /Volumes/SystemRoot spelling; the exact two-spelling correction and a
+real regression precede attempt2. The latter records an original nonnull
+container_query_get_single_result return, then reaches its existing360s
+deadline without an observed later runtime-directory/catalog operation.
+Fresh46-test qualification precedes both attachments. The unprojected-catalog
+question and Status blocker remain unanswered; no backend cause or repair is
+assigned. Both live detaches and independent stopped restorations are retained.
+
+Attempt2's startup whole-DMG digest differs from its expected pin. Later host
+and stopped-container full readbacks match the pin; both attempts authenticate
+the original lsd and launchd_sim images. Root preserves the discrepant startup
+receipt and does not replace it with later evidence or claim a pin match.
+A [read-only integration audit](../.cache/evidence/coordinator-kernel-r58-review-20261101-r1/)
+checks the exact digest provenance, narrow executed-image result and recreated
+owner/legacy receipt scope before root checkpoints the five owned paths.
+The stopped duplicate full-suite run remains partial, not a green-suite claim.
+The next live question must identify the ordinary catalog request after this
+query, without duplicating the reserved rule-8 suite or held owner work.
+
+The [completed R58 audit](../.cache/evidence/coordinator-kernel-r58-review-20261101-r1/report.md)
+accepts the five-path source checkpoint and only the narrow original query
+call/nonnull return. Recreated-owner/stopped-only legacy receipt controls and
+the exact prefixed DB exclusion pass. Independent mapped lsd/CoreServices/
+containermanager pins and bytes authenticate the call/return and target0x16ed6.
+No whole-DMG equality, catalog result or backend repair is accepted.
+The current runner/helper explain the recorded digest producer, but startup
+hashed length/open identity and separately pinned helper implementation are
+absent; the207b... cause stays unexplained. The next scoped brief is
+`.cache/evidence/coordinator-kernel-unprojected-catalog-20261101-r59/brief.md`:
+qualify explicit contemporaneous actual-input pin comparison before launch,
+then issue the genuine ordinary catalog request. No new live dispatch occurs
+before the R58 checkpoint and reserved index release.
+
+## Rule-8 checkpoint landed and integration resumed, 2026-11-01
+
+The suite child committed `b71b1af017247b2e2e5790e15e902b50d8dfb149` on main
+without push and released an empty index. The coordinator verified its exact
+30-file scope and OpenAI gpt-6.1-sol trailer. Full-suite evidence remains
+2087 tests/zero failures/errors/39 explicit skips; subsequent17 hook and8
+recovery checks pass. The final staged run passes446/zero failures/errors/15
+named-context skips in549.490s. Direct observer qualification remains
+zero-skip. [Final result](../.cache/evidence/coordinator-red-suite-20261101-r1/result.json).
+No owner container was started or stopped by that task.
+
+Initial fixed-scope metrics are committed as `45be378`, with their existing
+tree/hash validation preserved. Root resumes separate display, auxiliary and
+kernel commits using only each returned, verified path set. The live R13
+exception stays one original; HID remains stopped. Later metric refreshes
+consume the committed round boundaries, not in-flight owner source.
+
+Display R3 is committed `917a567` after its three selected staged checks pass;
+the six exact-source pre-attach tests remain a separate qualification scope.
+The prepared R28 live continuation is dispatched on Codex high/priority after
+that commit. A fixed-scope blocker child updates through `917a567` from the
+committed `45be378` baseline, including rule-8 host recovery as infrastructure
+only. It excludes later commits and in-flight source. Display's next senddead
+caller/lifecycle question stays unverified with two unused R3 attempts.
+
+The [display incremental reconciliation](../.cache/evidence/coordinator-blockers-after-display-20261101-r2/reconciliation.md)
+returns through `917a567` with24 offline checks and exact five-file hash
+readback. Senddead remains unverified; counts/CSV are unchanged and sem
+reopening remains undecided. Its three changed metric documents and local
+tree await the current auxiliary staged hook before root's next serial commit.
+
+The [native catalog entry analysis](../.cache/evidence/coordinator-native-catalog-entry-20261101-r1/report.md)
+finds a static CoreServices rebuild method through _LSDModifyService/default
+com.apple.lsd.modifydb, with a caller-entitlement check, leading to catalog
+entry0x50f37. No authenticated caller argv/flags or executed request is found.
+R59's prepared brief cites the exact image/sites and retains that missing
+caller interface; it grants no entitlement fabrication or guessed option.
+This read-only result supplies preparation only and changes no count/gate.
+
+Auxiliary preparation is committed `7442649` after the ordinary staged
+dependency hook passes677/zero failures/errors/13 named-context skips in
+596.884s. This is separate from owner19/host33 and read-only40; it opens no
+original-release guard. Prepared R39 is dispatched on Codex high/priority for
+real exact-state/topology controls and the controlled executed message join.
+The display incremental metrics are committed `a49e548`; the kernel R58
+five-source hashes recheck before its separate staged hook starts.
+
+Kernel R58 is committed `0640f9f` after53 selected staged tests pass with zero
+failures/errors in165.462s; strict pre-attach46 remains a separate scope.
+Prepared R59 is dispatched on Codex high/priority with the actual-input pin
+comparison prerequisite and static caller-interface limitation intact. A new
+fixed-scope blocker child reconciles through `0640f9f` from metrics `a49e548`,
+including auxiliary `7442649` as preparation only and retaining the kernel
+startup digest discrepancy. Display R28, auxiliary R39, kernel R59 and the
+one-original normal-speed Claude R13 are the four live owner children;
+auxiliary HID remains stopped. Their exact dispatch settings/links are in
+`.cache/evidence/coordinator-resume-20261101-r1/integration-wave2.json`.
