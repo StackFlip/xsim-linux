@@ -507,6 +507,19 @@ class ChildOnlyNamespaces(unittest.TestCase):
 
 
 class ExactVmaDiagnosticTests(unittest.TestCase):
+    def test_proc_eof_bound_and_inherited_deadline(self):
+        import time
+        from tools.observe_native_exec_path import read_bounded_proc
+        fd=os.open('/proc/self',os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            expected=Path('/proc/self/mountinfo').read_text()
+            self.assertEqual(read_bounded_proc(fd,'mountinfo',time.monotonic()+2),expected)
+            with self.assertRaisesRegex(RuntimeError,'bound exceeded'):
+                read_bounded_proc(fd,'mountinfo',time.monotonic()+2,limit=8)
+            with self.assertRaisesRegex(TimeoutError,'deadline'):
+                read_bounded_proc(fd,'mountinfo',time.monotonic()-1)
+        finally:os.close(fd)
+
     def test_held_exact_descriptor_or_exact_refusal_then_signal_fault_reap(self):
         from tools.observe_native_exec_path import measure_exact_vma_backing
         code='''import ctypes,os,signal,sys,mmap

@@ -6,6 +6,49 @@ Next: Qualify a no-text-patch executed-site producer joining the installed clien
 
 
 
+## R41 complete target-view capture, 2026-11-01
+
+Evidence: `.cache/evidence/native-complete-target-view-20261101-r41/report.json`.
+One installed launchd measurement on existing fp28p/AUX48 measures the corrected
+EOF capture, with fresh host/owner nine-path source hashes before startup.
+The helper's complete6093-byte target mountinfo and22206-byte maps equal the
+parent's held before/after captures. The shared15-second deadline retains14.98
+seconds at completion; proc reads now have a16MiB ceiling and deadline checks.
+Exact producer, independent reopen and target-view map_files descriptors pin
+inode30934196 and full digest
+cedfb834296afea8cc194933f8bfc8f3c530be97463e8266f6fcc990f676b0e9.
+Their fstat device0:185/mount2269 associates uniquely with the target's overlay
+row device0:182, also reported by the exact executable VMA; that mount is absent
+in the observer view. setns and root adoption succeed. The former empty-row
+refusal is resolved for this diagnostic; this is no generic device translation.
+All descriptors close and all three tasks detach with tracer0.
+
+Authentication, executed ABI and acknowledgement remain false. The diagnostic
+still never grants identity; no accepting branch or independent accepting
+consumer was added. Real target-only positive acceptance, same-content different
+object/mount mismatch, ambiguity, unmap/remap/copy-up/exec/namespace/deadline
+producer-consumer controls remain incomplete. This round measures the capture
+interface only and does not complete the brief's conditional identity qualification.
+The legacy held_child_backing route and original-release guard are unchanged;
+no semantic continuation, authored job, original job, release or acknowledgement.
+Status, acceptance gates and metrics are unchanged.
+
+Initial existing host8/owner8 pass; bounded-reader host9 initially fails a missing
+test import (preserved), then final host9/owner9 pass without skips before the
+installed measurement. Normal shutdown leaves untraced mldr; the quiet barrier
+refuses restoration and the outer command exits1 despite a successful diagnostic.
+Scoped owner stop/restart and hash-pinned backup restore providers and protected
+trees exactly, and traced/active state matches. Full mount comparison is FALSE:
+the runtime alias changes from mount2207/device0:192 to2154/device0:180 on recovery.
+Both raw mount tables are retained; no exact mount restoration claim is made.
+Atime/ctime and earlier R40/R39/R35/R34/R31 limitations remain. No Apple edits,
+new prefix, broad suite, foreign-owner operation, staging, commit or delegation.
+Next: qualify a narrowly scoped live target-only backing consumer and the real
+positive/mismatch/ambiguity/changed-lifetime controls before accepting identity.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## R40 held exact-VMA diagnostic and incomplete target-view capture, 2026-11-01
 
 Evidence: `.cache/evidence/native-target-backing-20261101-r40/report.json`.

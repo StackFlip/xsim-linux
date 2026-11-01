@@ -474,6 +474,21 @@ class BackingHold(SelectedOpenStop):
         pass
 
 
+def read_bounded_proc(directory, name, deadline, limit=16*1024*1024):
+    """Read proc seq_files to EOF, with a shared deadline and byte ceiling."""
+    fd=os.open(name,os.O_RDONLY,dir_fd=directory)
+    try:
+        chunks=[];size=0
+        while True:
+            if time.monotonic()>=deadline:raise TimeoutError('proc read deadline: '+name)
+            block=os.read(fd,min(65536,limit-size+1))
+            if not block:return b''.join(chunks).decode()
+            size+=len(block)
+            if size>limit:raise RuntimeError('proc read bound exceeded: '+name)
+            chunks.append(block)
+    finally:os.close(fd)
+
+
 def measure_exact_vma_backing(pid, path, pin, out, seconds=15, vma=None):
     """Retain an exact kernel map_files experiment, never grant identity.
 
@@ -554,8 +569,7 @@ def measure_exact_vma_backing(pid, path, pin, out, seconds=15, vma=None):
                     ownproc=os.open('/proc/self',os.O_RDONLY|os.O_DIRECTORY)
                     def read_proc(directory, name):
                         # proc seq_files may return short reads before EOF.
-                        with os.fdopen(os.open(name,os.O_RDONLY,dir_fd=directory),'r') as stream:
-                            return stream.read()
+                        return read_bounded_proc(directory,name,hold.deadline)
                     libc=ctypes.CDLL(None,use_errno=True)
                     result=libc.setns(ns.fileno(),0x20000);err=ctypes.get_errno() if result else 0
                     probe=dict(operation='setns',namespace_path=str(root/'ns/mnt'),result=result,errno=err,
