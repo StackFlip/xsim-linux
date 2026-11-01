@@ -3,6 +3,39 @@ Blocker: Original native lsd's application/catalog traversal in its ordinary nam
 Evidence: .cache/evidence/kernel-runtime-directory-consumption-20261030-r56/report.md
 Next: Follow a separately scoped unprojected native catalog operation; retain the cleared same-URL canonical receiving scope and keep held briefs outside this work.
 
+## R59 input guard preparation and caller gap, 2026-11-01
+
+Evidence: .cache/evidence/kernel-unprojected-catalog-traversal-20261101-r59/report.md.
+The owned runner now holds an O_RDONLY/O_NOFOLLOW input descriptor, records its
+inode/device/size/timestamps, actual mount ID/readonly row, namespace, counted
+SHA-256 and hashing implementation dependencies, and refuses a pin mismatch
+before provider installation or any original launch. APFS receives the held
+/proc/<controller>/fd path; the descriptor survives the recipient lifetime.
+Identity/mount checks precede candidate, parent and request launch boundaries.
+Real private read-only bind tests exercise success, digest/short/long/writable
+refusals, mutation during reads and drift after pinning, including reopening the
+held descriptor from a separate process. Observer sites/bounds remain unchanged.
+
+A read-only guard measurement on xsim-native reads10597197700 bytes and matches
+the expected e27aaecf image pin, exit0/46.902s. Docker configuration equals entry
+after the owner is stopped. No provider/prefix/Apple bytes or original process
+are changed or started. The measured guard source is separately exported with
+its exact hash; the final runner additionally checks identity before its direct
+original branch. This forward measurement does not explain or authenticate
+R58's207b startup digest. Any future original lifetime requires a fresh pin.
+
+The genuine ordinary caller remains unauthenticated. A120-second bounded search
+across usr/libexec, CoreServices, Applications and MobileInstallation times out
+and retains host-runtime-mount I/O errors; its coverage is incomplete. Its one
+match, ClipViewService, contains the rebuildappdatabases entitlement in metadata
+(REA ev_a38c55b4), supplying no observed selector call, argv or selected endpoint.
+The previous CoreServices modifydb/rebuild chain remains static preparation.
+No guessed command, entitlement substitution or unchanged query replay follows.
+No original catalog operation is measured: R59 is incomplete source preparation,
+with no Blocker, gate, metric or acceptance advance. Root alone integrates it.
+Next is an authenticated ordinary caller/request and actual endpoint/domain,
+then fresh qualification/input pin and an original catalog/request measurement.
+
 ## R58 bounded native unprojected observation, 2026-11-01
 
 Evidence: .cache/evidence/kernel-unprojected-catalog-traversal-20261101-r58/report.md.

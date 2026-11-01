@@ -359,3 +359,57 @@ class RuntimeProjectionTests(unittest.TestCase):
             with patch.object(runner,'DATA',root),patch.object(runner,'checked_reverse',side_effect=reverse),patch.object(Path,'read_text',read):
                 runner.reverse_runtime_bundle(dict(target=target,parent_mountinfo=base),['nsenter','--target','77','--mount','--'],mounted,proc)
             self.assertEqual(calls[0][-2:],['umount',target]);self.assertEqual(calls[1],['umount',target]);self.assertTrue(json.loads((root/'runtime-projection-restored.json').read_text())['passed'])
+
+class ActualInputPinTests(unittest.TestCase):
+    def test_real_readonly_bind_and_fail_closed_inputs(self):
+        import subprocess
+        result=subprocess.run(['unshare','--user','--map-root-user','--mount','python3','-c',
+            'from tests.test_filesystem_identity_kernel import exercise_actual_input_pin;exercise_actual_input_pin()'],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('actual-input cases passed: 7',result.stdout)
+
+
+def exercise_actual_input_pin():
+    """Real small file/bind tests in a disposable private mount namespace."""
+    import hashlib,os,subprocess
+    from unittest.mock import patch
+    subprocess.run(['mount','--make-rprivate','/'],check=True,capture_output=True)
+    with tempfile.TemporaryDirectory() as work:
+        root=Path(work);source=root/'source';target=root/'input';source.write_bytes(b'original small input');target.touch()
+        expected=hashlib.sha256(source.read_bytes()).hexdigest();length=source.stat().st_size
+        subprocess.run(['mount','--bind',str(source),str(target)],check=True,capture_output=True)
+        subprocess.run(['mount','-o','remount,bind,ro',str(target)],check=True,capture_output=True)
+        try:
+            with runner.HeldRuntimeInput(target,root/'good.json',expected,length) as image:
+                assert subprocess.check_output(['cat',image.fd_path])==source.read_bytes()
+                image.check();fd=image.fd
+            try:os.fstat(fd)
+            except OSError:pass
+            else:raise AssertionError('held descriptor leaked')
+            assert json.loads((root/'good.json').read_text())['hashed_bytes']==length
+            for name,digest,size in [('digest','0'*64,length),('short',expected,length+1),('long',expected,length-1)]:
+                try:runner.HeldRuntimeInput(target,root/(name+'.json'),digest,size)
+                except RuntimeError:pass
+                else:raise AssertionError(name+' accepted')
+                assert not json.loads((root/(name+'.json')).read_text())['passed']
+            try:runner.HeldRuntimeInput(source,root/'writable.json',expected,length)
+            except RuntimeError as error:assert 'read-only' in str(error)
+            else:raise AssertionError('writable input accepted')
+            read=os.read
+            def mutate(fd,count):
+                data=read(fd,count)
+                if data:
+                    source.write_bytes(b'changed small input!')
+                return data
+            with patch.object(runner.os,'read',mutate):
+                try:runner.HeldRuntimeInput(target,root/'changed.json',expected,length)
+                except RuntimeError as error:assert 'changed' in str(error)
+                else:raise AssertionError('changed input accepted')
+            source.write_bytes(b'original small input')
+            with runner.HeldRuntimeInput(target,root/'later.json',expected,length) as image:
+                source.write_bytes(b'changed small input!')
+                try:image.check()
+                except RuntimeError as error:assert 'changed' in str(error)
+                else:raise AssertionError('post-pin drift accepted')
+            print('actual-input cases passed: 7')
+        finally:subprocess.run(['umount',str(target)],check=True,capture_output=True)

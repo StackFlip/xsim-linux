@@ -402,7 +402,81 @@ def project_owned_cache():
     checked_reverse('projection-ready',['cat','/proc/self/mountinfo'])
 
 
+ORIGINAL_IMAGE_SHA256='e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29'
+ORIGINAL_IMAGE_BYTES=10597197700
+
+class HeldRuntimeInput:
+    """Hash the held input, refuse drift, and give APFS that same open object."""
+    def __init__(self,path,receipt,expected_sha256=ORIGINAL_IMAGE_SHA256,expected_bytes=ORIGINAL_IMAGE_BYTES):
+        import stat
+        import _hashlib
+        self.path=Path(path);self.fd=None;self.receipt=Path(receipt)
+        self.result=dict(path=str(path),expected_sha256=expected_sha256,expected_bytes=expected_bytes,passed=False)
+        try:
+            self.fd=os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW)
+            self.identity=self.identity_now()
+            if not stat.S_ISREG(self.identity['st_mode']):raise RuntimeError('input must be regular')
+            self.mount=self.mount_now()
+            self.result.update(identity=self.identity,mount=self.mount,fd_path=self.fd_path,
+                pid=os.getpid(),namespace=os.readlink('/proc/self/ns/mnt'),
+                dependencies={str(p):hashlib.sha256(Path(p).read_bytes()).hexdigest()
+                    for p in [__file__,hashlib.__file__,_hashlib.__file__,os.path.realpath('/proc/self/exe')]})
+            if 'ro' not in self.mount.split()[5].split(','):raise RuntimeError('input mount must be read-only')
+            digest=hashlib.sha256();count=0
+            while True:
+                chunk=os.read(self.fd,min(1024*1024,max(1,expected_bytes-count+1)))
+                if not chunk:break
+                count+=len(chunk);digest.update(chunk)
+                if count>expected_bytes:break
+            self.result.update(hashed_bytes=count,sha256=digest.hexdigest())
+            self.check()
+            if count!=expected_bytes or self.identity['st_size']!=expected_bytes:raise RuntimeError('input length mismatch')
+            if digest.hexdigest()!=expected_sha256:raise RuntimeError('input digest mismatch')
+            self.result['passed']=True
+        except BaseException as error:
+            self.result['error']=str(error)
+            self.close()
+            raise
+        finally:
+            try:durable_json(self.receipt,self.result)
+            except BaseException:
+                self.close()
+                raise
+
+    @property
+    def fd_path(self):return '/proc/'+str(os.getpid())+'/fd/'+str(self.fd)
+
+    def identity_now(self):
+        st=os.fstat(self.fd)
+        return {k:getattr(st,k) for k in ['st_dev','st_ino','st_mode','st_uid','st_gid','st_size','st_mtime_ns','st_ctime_ns']}
+
+    def mount_now(self):
+        fields=dict(line.split(':',1) for line in Path('/proc/self/fdinfo',str(self.fd)).read_text().splitlines())
+        mount_id=fields['mnt_id'].strip()
+        rows=[line for line in Path('/proc/self/mountinfo').read_text().splitlines() if line.split()[0]==mount_id]
+        if len(rows)!=1:raise RuntimeError('input mount identity missing')
+        return rows[0]
+
+    def check(self):
+        if self.identity_now()!=self.identity or self.mount_now()!=self.mount:raise RuntimeError('held input changed')
+        st=self.path.stat()
+        if (st.st_dev,st.st_ino)!=(self.identity['st_dev'],self.identity['st_ino']):raise RuntimeError('input pathname changed')
+
+    def close(self):
+        if self.fd is not None:os.close(self.fd);self.fd=None
+
+    def __enter__(self):return self
+    def __exit__(self,*args):self.close()
+
+
 def recipient_inner(action):
+    authenticate_inner(DATA/(action+'-namespace.json'))
+    if action=='restore':return _recipient_inner(action)
+    with HeldRuntimeInput('/runtime-image.dmg',DATA/'actual-input-pin.json') as image:
+        return _recipient_inner(action,image)
+
+
+def _recipient_inner(action,image=None):
     import shutil
     import plistlib
     from tools.build_filesystem_identity import sha,verify_snapshot
@@ -449,13 +523,13 @@ def recipient_inner(action):
     marker=prefix/'.init.pid'
     if marker.exists() and not REUSE_RECEIPT:marker.rename(prefix/'.init.pid.preceding')
     runtime=DATA/'runtime';runtime.mkdir()
-    checked_reverse('runtime-mount',[str(LARGE/'apfs-fuse/build/apfs-fuse'),'-o','ro','/runtime-image.dmg',str(runtime)])
+    checked_reverse('runtime-mount',[str(LARGE/'apfs-fuse/build/apfs-fuse'),'-o','ro',image.fd_path,str(runtime)])
     rt=runtime/'root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
     deadline=time.monotonic()+20
     while not (rt/'sbin/launchd_sim').exists():
         if time.monotonic()>deadline:raise RuntimeError('runtime mount not ready')
         time.sleep(.1)
-    durable_json(DATA/'original-pins.json',dict(image_sha256=sha('/runtime-image.dmg'),launchd_sim=sha(rt/'sbin/launchd_sim'),lsd=sha(rt/'usr/libexec/lsd'),provider_snapshot_sha256=sha(CANDIDATE/'snapshot.json')))
+    durable_json(DATA/'original-pins.json',dict(image_sha256=image.result['sha256'],image_bytes=image.result['hashed_bytes'],actual_input_pin=str(image.receipt),launchd_sim=sha(rt/'sbin/launchd_sim'),lsd=sha(rt/'usr/libexec/lsd'),provider_snapshot_sha256=sha(CANDIDATE/'snapshot.json')))
     from tools.prepare_native_overlay import prepare
     prepare(rt,DATA/'overlay',rt,CANDIDATE/'libxsim_kernel_sim.dylib',CANDIDATE/'libsystem_sim_kernel.dylib')
     shutil.copyfile(CANDIDATE/'libxsim_kernel_base_sim.dylib',DATA/'overlay/usr/lib/system/libxsim_kernel_base.dylib')
@@ -484,6 +558,7 @@ def recipient_inner(action):
     projection=project_runtime_bundle(DATA,rt) if RUNTIME_DIRECTORY_PROJECTION else None
     validation=DATA/'validation';validation.mkdir()
     env=['env','DPREFIX='+str(prefix),'DSERVER_LOG_LEVEL=debug','XSIM_LSD_RUNTIME_ROOT='+str(rt),'XSIM_LSD_VALIDATION_DIRECTORY='+str(validation)]
+    image.check()
     checked_reverse('disk-floor-candidate',['python3','/workspace/tools/disk_floor.py'])
     record('candidate-start',env+['timeout','--kill-after=3','30','darling','shell','/usr/bin/id'],40)
     from tools.run_bootstrap_lsd_user_container import census
@@ -507,6 +582,7 @@ def recipient_inner(action):
         if DIRECT_ORIGINAL_QUALIFICATION:
             direct_spec=relocate(json.loads((prepared/'run-spec.json').read_text())['exact_command'])
             environment=direct_spec[direct_spec.index('--')+1:]
+            image.check()
             measure_direct_original(rt,prefix,ns,environment)
             return
         if BOOTSTRAP_QUALIFICATION:
@@ -516,12 +592,15 @@ def recipient_inner(action):
             wait_observer_ready(DATA/'receiver/armed',early_receiver,15)
         durable_json(DATA/'enumeration-not-run.json',dict(fresh_result=False,retained_result=-13,omitted_rows=False,reason='No per-run authored probe staged; retain predecessor enumeration only.'))
         caller=env+['timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
+        image.check()
         checked_reverse('disk-floor-parent',['python3','/workspace/tools/disk_floor.py'])
         record('load-original-parent',caller+['load','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
+        image.check()
         checked_reverse('disk-floor-parent-list',['python3','/workspace/tools/disk_floor.py'])
         record('parent-list',caller+['list'],75)
         spec=json.loads((prepared/'run-spec.json').read_text())
         if sha(spec['helper'])!=spec['helper_sha256'] or sha(spec['numeric_wrapper'])!=spec['numeric_wrapper_sha256']:raise RuntimeError('helper pin changed')
+        image.check()
         command=relocate(spec['exact_command'])
         command=[v.replace(str(LARGE/'bootstrap-container-manager-startup-20261027-r1/capture/caller'),str(DATA/'caller')) for v in command]
         (DATA/'caller').mkdir()
