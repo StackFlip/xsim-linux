@@ -274,7 +274,8 @@ def producer_config():
     s['transformer_entry']['capture']['producer_match']='rdx == saved["producer_entry"]["configuration"]'
     s['producer_entry']['capture'].update(immutable_cpp='ca_cpp(word(rdx+8))',original_cpp='ca_cpp(word(rcx+8))',
         copy_join='"copy_publish" in saved and word(rdx+8) == saved["copy_publish"]["cpp"]',
-        source_join='"immutable_copy" in saved and rcx == saved["immutable_copy"]["object"]')
+        source_join='"immutable_copy" in saved and rcx == saved["immutable_copy"]["object"]',
+        returned_join='"copy_return" in saved and rdx == saved["copy_return"]["object"]')
     for p,reg in [('modes','rdi'),('native','rsi')]:
         s[p+'_implementation']['capture']['cpp']='ca_cpp(word('+reg+'+8))'
     def ca(name,vm,capture,following=(),**kw):
@@ -292,10 +293,11 @@ def producer_config():
     s['updated']=dict(selected_only=True,capture=dict(cpp='ca_cpp(saved["cpp_update"]["cpp"])'),static_add=['immutable_copy','producer_entry'],
         remove=['update_port','callback_request','callback_result','metadata_rpc_request','metadata_rpc_result'],remember=True)
     ca('immutable_copy',0xe729,dict(object='rdi',metadata='ca_object(rdi)',cpp='ca_cpp(word(rdi+8))',caller='word(rsp)'),['copy_source'],
-       remember=True,select_thread=True,remove=['cpp_constructor','cpp_update','producer_entry'])
+       remember=True,select_thread=True,remove=['cpp_constructor','cpp_update','producer_entry'],next_address='word(rsp)',add=['copy_return'])
     ca('copy_source',0xe85f,dict(source='ca_cpp(r15)',destination='ca_cpp(r14)',source_join='r15 == saved["immutable_copy"]["cpp"]["address"]'),['copy_written'],selected_only=True,remember=True)
     ca('copy_written',0xe86f,dict(source='ca_cpp(r15)',destination='ca_cpp(r14)'),['copy_publish'],selected_only=True)
-    ca('copy_publish',0xebe3,dict(cpp='rdx',value='ca_cpp(rdx)'),['producer_entry'],selected_only=True,remember=True)
+    ca('copy_publish',0xebe3,dict(cpp='rdx',value='ca_cpp(rdx)'),selected_only=True,remember=True)
+    s['copy_return']=dict(selected_only=True,remember=True,capture=dict(object='rax',metadata='ca_object(rax)',cpp='ca_cpp(word(rax+8))'),static_add=['producer_entry'])
     return c
 
 # R28 begins at the current getter, rather than waiting for earlier constructors.

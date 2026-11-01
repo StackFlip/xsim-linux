@@ -179,3 +179,12 @@ class AutomaticUIPrerequisite(unittest.TestCase):
     self.assertIsNone(startup_ui_prerequisite(out));persisted.assert_not_called()
     (d/'gdb.stdout').write_text('XSIM_REGISTRATION_EVENT '+json.dumps(dict(kind='persistent_result',value=42,error=0))+'\n')
     self.assertEqual(startup_ui_prerequisite(out),('ui-persisted-prerequisite.json',dict(fresh_seeding_event=False)));persisted.assert_called_once()
+
+class PowerConnectionQualification(unittest.TestCase):
+ def test_fresh_hello_inhibitor_and_disconnect(self):
+  from run_display_ls_client import power_connection_events
+  rows=[dict(time=10,event='inhibitor-take',result=0),dict(time=11,event='server-connected',hello_status=0)]
+  self.assertEqual(power_connection_events(rows,9)['connected'],rows[1])
+  for rejected in ([],rows[:1],[dict(rows[1],hello_status=5)],rows+[dict(time=12,event='server-disconnected')]):
+   with self.assertRaises(RuntimeError):power_connection_events(rejected,9)
+  with self.assertRaises(RuntimeError):power_connection_events(rows,12)

@@ -1,7 +1,38 @@
 ## Status
-Blocker: Original SpringBoard consumes zero bounds and an empty mode set already present in its immutable display storage while both CADisplay getters skip update; the earlier storage-population operation remains unmeasured.
-Evidence: .cache/evidence/display-cadisplay-storage-update-20261030-r28/continuation-20261101/report.md
-Next: Measure the earlier original CADisplay update and immutable-copy publication that supplies the same display, with the recovered short power-bridge socket connected.
+Blocker: Original SpringBoard's CADisplay update receives a successful metadata-message transport reply but returns empty modes and zero bounds, which immutable-copy publication preserves into the failing configuration.
+Evidence: .cache/evidence/display-earlier-storage-publication-20261101-r29/report.md
+Next: Trace original CADisplay validation and application of the observed 488-byte metadata reply before update returns empty storage.
+
+## Original CADisplay earlier update and immutable publication measured, 2026-11-01 R29
+
+[Report](../.cache/evidence/display-earlier-storage-publication-20261101-r29/report.md).
+One owned lifecycle authenticates original SpringBoard3202/birth1354467.
+The29-event capture joins constructor storage140203728584832, original update,
+immutable-copy destination132665065881728 and returned CADisplay105553162420736
+to FrontBoard configuration105553134190832. All three publication/source/return
+joins are true. Constructor mode vector and rectangle are empty/zero. Actual
+update uses server24583/display1, no callback source, and sends request0x9d28
+with36 bytes/options3. Transport returns0; captured reply ID0x9d8c has size488.
+The actual reply validator/application branches are unmeasured. Update returns
+with the same empty fields and flag byte8. Original immutable-copy loads/stores
+the zero rectangle and copies the empty mode vector, publishes flag byte0x28,
+and returns the same CADisplay passed into FrontBoard. Original getters and the
+same configuration reach the failed width predicate and assertion.43 live sites
+authenticate; observer error is null and normal detach is recorded. No host
+cause, reply-layout rejection, geometry injection or provider repair is inferred.
+
+Fresh frozen suite-v1 passes138/138 with zero skips before launch. Candidate
+server2621 is proven connected through the short socket before original startup:
+fresh hello_status0 and successful delay inhibitor, with bridge peer host PID
+joined to container PID via NSpid. Original lsd returns positive/error0 persistent
+store; UI import exits0. The earlier API helper exit1 remains separate. Source
+export, initial synthetic duplicate-site correction and preparation export error
+are preserved. No broad suite, provider/Apple edit, new prefix, other-owner action,
+staging/commit or acceptance claim. Root owns the shared PORTING gate-row update.
+Restoration and final independent checks are recorded in the report.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Original CADisplay skipped-update storage consumption measured, 2026-11-01 R28
 

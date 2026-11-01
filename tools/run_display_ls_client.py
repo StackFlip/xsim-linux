@@ -1020,6 +1020,48 @@ def watch(output):
      with (out/'samples.jsonl').open('a')as f:f.write(json.dumps(dict(unix=time.time(),processes=rows))+'\n')
      (out/'summary.tmp').write_text(json.dumps(dict(known=known,exec_versions=versions,authenticated=auth,unix=time.time()),indent=2));(out/'summary.tmp').replace(out/'summary.json');time.sleep(.5)
 
+def power_connection_events(rows, started):
+    """Require this candidate's fresh hello and the bridge's own delay inhibitor."""
+    fresh=[r for r in rows if r.get('time',0)>=started]
+    connected=[r for r in fresh if r.get('event')=='server-connected']
+    if not connected or connected[-1].get('hello_status')!=0:
+        raise RuntimeError('candidate power bridge has no fresh successful hello')
+    if any(r.get('event')=='server-disconnected' and r['time']>=connected[-1]['time'] for r in fresh):
+        raise RuntimeError('candidate power bridge disconnected')
+    inhibitors=[r for r in fresh if r.get('event')=='inhibitor-take' and r.get('result')==0]
+    if not inhibitors: raise RuntimeError('candidate bridge has no fresh delay inhibitor')
+    return dict(connected=connected[-1],inhibitor=inhibitors[-1])
+
+
+def earlier_publication(output, previous):
+    from tools import stage_display_host_endpoint as stage
+    from tools import run_display_owned_server as owner
+    out=Path(output)
+    if len(os.fsencode(out/'power.sock'))>=108:
+        raise ValueError('candidate power socket exceeds UNIX path bound')
+    prepare=owner.environment_prepare
+    def qualified_prepare(old):
+        started=time.time()
+        prepare(old)
+        argv=bytes.fromhex(json.loads((out/'bridge-identity.json').read_text())['argv_hex']).split(b'\0')
+        log=Path(os.fsdecode(argv[argv.index(b'--log')+1]))
+        deadline=time.monotonic()+15
+        while True:
+            rows=[json.loads(line) for line in log.read_text().splitlines()]
+            try: result=power_connection_events(rows,started);break
+            except RuntimeError:
+                if time.monotonic()>=deadline:raise
+                time.sleep(.05)
+        owner.record('candidate-bridge-auth',['python3','-B',str(owner.SOURCE_ROOT/'tools/run_display_owned_server.py'),'--output',out,'bridge-auth'])
+        result.update(started_unix=started,verified_unix=time.time(),socket=str(out/'power.sock'),bridge_log=str(log),candidate=json.loads((out/'candidate-identity.json').read_text()))
+        (out/'candidate-power-qualified.json').write_text(json.dumps(result,indent=2))
+    owner.environment_prepare=qualified_prepare
+    try:stage.run(output,previous,register_original=True)
+    finally:owner.environment_prepare=prepare
+
+
 if __name__ == '__main__':
     import sys
+    if sys.argv[1]=='earlier-publication':
+        earlier_publication(sys.argv[2],sys.argv[3]);raise SystemExit(0)
     {'import-persisted-ui': import_persisted_ui, 'container-startup': lambda output: run(output,post_helper_seconds=300,startup=True,manager=True), 'startup': lambda output: run(output,post_helper_seconds=300,startup=True), 'copyout': lambda output: run(output,post_helper_seconds=300), 'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])

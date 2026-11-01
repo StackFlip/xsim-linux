@@ -483,7 +483,7 @@ buffer: .zero 896
 ''')
     built=subprocess.run(['cc','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],capture_output=True,text=True);self.assertEqual(built.returncode,0,built.stderr)
     syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'a')],text=True).splitlines() if len(l.split())==3}
-    c=producer_config();names=['cpp_constructor','cpp_constructed','cpp_update','update_port','callback_request','callback_result','metadata_rpc_request','metadata_rpc_result','updated','immutable_copy','copy_source','copy_written','copy_publish','producer_entry'];c['stages']={n:c['stages'][n] for n in names};s=c['stages'];s['producer_entry'].update(static_add=[],once=False)
+    c=producer_config();names=['cpp_constructor','cpp_constructed','cpp_update','update_port','callback_request','callback_result','metadata_rpc_request','metadata_rpc_result','updated','immutable_copy','copy_source','copy_written','copy_publish','copy_return','producer_entry'];c['stages']={n:c['stages'][n] for n in names};s=c['stages'];s['producer_entry'].update(static_add=[],once=False)
     c.update(image=str(d/'a'),sha256=hashlib.sha256((d/'a').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,images={},release_path=str(d/'go'))
     for n,spec in s.items():
      spec.pop('image',None)
@@ -509,7 +509,7 @@ buffer: .zero 896
      else:
       self.assertIsNone(result['error'],out+err);rows={e['kind']:e for e in result['events']};p=rows['producer_entry'];self.assertEqual(p['copy_join'],mode!='late');self.assertEqual(p['source_join'],mode!='late');self.assertEqual(p['immutable_cpp']['bounds'],'00'*16);self.assertEqual(p['immutable_cpp']['modes'],'00'*24)
       if mode!='late':
-       self.assertTrue(rows['copy_source']['source_join']);self.assertEqual(rows['cpp_constructed']['cpp']['address'],rows['cpp_update']['cpp']);self.assertEqual(rows['updated']['cpp']['address'],p['original_cpp']['address'])
+       self.assertTrue(p['returned_join']);self.assertEqual(rows['copy_return']['object'],p['display']);self.assertTrue(rows['copy_source']['source_join']);self.assertEqual(rows['cpp_constructed']['cpp']['address'],rows['cpp_update']['cpp']);self.assertEqual(rows['updated']['cpp']['address'],p['original_cpp']['address'])
       if mode=='callback':self.assertEqual(rows['callback_result']['boolean'],0);self.assertTrue(rows['callback_result']['output']['bytes'].startswith('06000000'))
       if mode=='rpc':self.assertEqual(rows['metadata_rpc_result']['result'],5);self.assertEqual(rows['metadata_rpc_result']['wire']['bytes'][64:72],'d2040000')
       self.assertEqual(result['outcome'],'bounded' if mode=='detach' else 'fault');self.assertEqual(len(result['traps']),1)
