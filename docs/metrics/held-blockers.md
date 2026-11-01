@@ -16,7 +16,7 @@ Definitions used by the tree:
   original process. It keeps its cleared count and carries one queued
   re-measurement question.
 
-## Held (7)
+## Held (6)
 
 | Tree id | Title | Owner | Why held (as of 2026-10-30) | What resolves it |
 | --- | --- | --- | --- | --- |
@@ -24,7 +24,6 @@ Definitions used by the tree:
 | `auxreturn` | Aux lsd directory options 0x29 rejected, errno 45 | kernel aux | Same symptom as `dirfailure` on the auxiliary container; R36 has static producer candidates only, no original. | Same as `enum45`. |
 | `kernrecv` | Native enumeration -13 / count -1 | kernel | Explicit duplicate of bootstrap's count failure reproduced in the native namespace; bootstrap R5 (7b6cd74) not imported there. | Import R5 into the native composition, re-measure. Follows bootstrap. |
 | `bvpaths` | Two later bv1p-path preparations fail | bootstrap receiving | Parent `mountattrs` cleared on the primary path; the two later requests return -1 with zero buffers and no proved distinct lower cause. | Sample those two requests' producer in the next bootstrap lsd run (the same run `fileids` needs). |
-| `r8panic` | Display r8 semaphore panic | display | Was held as "not proved distinct from the counted `semaphore_block` panic" (ledger line 1277). **Reviewed 2026-10-30 (read-only, claude-opus-5-5): same obstacle.** Both records print the identical `"semaphore_block\n"@…/duct-tape/xnu/osfmk/kern/sync_sema.c:635` line and exit SIGABRT; the fields that could split them (raw wait result, immediate caller, triggering request) are absent from both, so no later measurement can separate them. Differences are environment only (server `61ce632a` vs `f6a7f7d9`, composition, workload phase). Note: `semaphore.c:50` is a different, uncounted panic from 2026-10-22 (ledger 1041-1043), not the counted one. Report: `.cache/evidence/display-r8-panic-identity-review-20261030/report.md`. | Ledger decision pending: mark duplicate (no new count), and decide whether a 2026-10-26 recurrence reopens the v80 clear of `sem`, which was scoped as "measured passage in one bounded run, not a general semaphore fix" (ledger 931-933). Splitting by caller would need the r9 one-record diagnostic (server `59fdac2e`) in a natural occurrence and would apply to future occurrences only. |
 | `logdkill` | r46 logd and parent SIGKILL | bootstrap | Sender unknown; a SIGKILL without a sender is not a failing operation. Dated 2026-10-25, nothing built on it. | Rerun r46's configuration under the shutdown-lifecycle observer, or leave parked. |
 | `hidparent` | Aux HID backboardd main-thread recvmsg wait | display aux HID | Never-counted startup scope: 40 rounds of narrowing, latest a sampled recvmsg/semaphore/kevent wait with no completed syscall joined. | Live display-aux workstream, not a verification item. |
 
@@ -36,6 +35,15 @@ Definitions used by the tree:
 | `hidwake` | NULL-port Close SIGSEGV in IONotificationPortSetDispatchQueue | display | 2026-10-31 bootstrap attempt2: **answered-no for Close during SIGTERM teardown**, all five IOKit sites armed through exit; no HID release/destroy either. Clean release path remains unobserved; no general clearing claim. | Exercise a clean release before claiming Close safety; [attempt2 evidence](../../.cache/evidence/bootstrap-udata-hidwake-verify-20261030-r1/attempt-2-report.md). |
 | `senddead` | Send-dead source callbacks | display | Registration/handler unobserved in 2026-10-31 r2: original backboardd exits78 at the runtime host initializer’s parent-endpoint lookup before SFB loads; authored probe alone remains passed. | Replay in the genuine simulator-parent lifecycle; [r2 evidence](../../.cache/evidence/display-senddead-verify-20261031-r2/report.md). |
 | `wpeperm` | v26 WATCHPORTS EPERM | kernel aux | Does the unchanged exec still return 1, and from which branch? Two attempts (2026-10-28 replay, 18d9851 fixture) ended before an original executable. | Third attempt with the existing fixture. |
+
+## Duplicates (1)
+
+A duplicate is the same obstacle as a counted blocker. It is linked to that
+blocker in the tree (`dupOf`, dotted "same obstacle" edge) and adds no count.
+
+| Tree id | Title | Owner | History | Duplicate of |
+| --- | --- | --- | --- | --- |
+| `r8panic` | Display r8 semaphore panic | display | Was held as "not proved distinct from the counted `semaphore_block` panic" (ledger line 1277). **Reviewed 2026-10-30 (read-only, claude-opus-5-5): same obstacle.** Both records print the identical `"semaphore_block\n"@…/duct-tape/xnu/osfmk/kern/sync_sema.c:635` line and exit SIGABRT; the fields that could split them (raw wait result, immediate caller, triggering request) are absent from both, so no later measurement can separate them. Differences are environment only (server `61ce632a` vs `f6a7f7d9`, composition, workload phase). Note: `semaphore.c:50` is a different, uncounted panic from 2026-10-22 (ledger 1041-1043), not the counted one. Report: `.cache/evidence/display-r8-panic-identity-review-20261030/report.md`. **2026-11-01: user decision, marked duplicate**; tree has `"s":"dup","dupOf":"sem"`. Still open on `sem`: does this 2026-10-26 recurrence reopen the v80 clear? | `sem` (counted semaphore_block panic) |
 
 ## Recommended order, 2026-10-30
 
@@ -49,3 +57,10 @@ Definitions used by the tree:
 
 Numbers do not change from 1-5 unless a stale node fails on re-measurement
 (then +1 new). The value is confidence in the 64 cleared.
+
+
+## Status of the 2026-10-30 order, as of 2026-11-01
+
+1. `r8panic`: duplicate of `sem`, decided 2026-11-01 (no run).
+2. `udata` unobserved, `hidwake` answered-no for SIGTERM teardown: commit 1a9d014, attempt 2 of 3.
+3. `senddead` unobserved, 3/3 attempts used (backboardd exits 78 before SFB loads): 56ab3d7, db877ba. The next round is queued in `docs/coordination-2026-11-01.md`.
