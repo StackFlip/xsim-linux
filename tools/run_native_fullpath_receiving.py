@@ -461,6 +461,86 @@ def inner(out, exec_path=False):
         if callback_error is not None:raise callback_error
 
 
+def request_mapping_probe(out):
+    """Bounded owned startup and live installed ABI-map qualification only.
+
+    A missing live mapping is a measured producer interface failure. This never
+    opens the separately held original-release guard or submits an original job.
+    """
+    from tools import observe_native_launchctl_request as request
+    from tools import run_native_lsd_resource_identifier as commands
+    out=Path(out);out.mkdir(exist_ok=False)
+    commands.OUT=out
+    run=guarded_run(commands.run)
+    namespace=quiet_barrier(out/'quiet-before.json')['namespace']
+    before=state();write(out/'accepted-before.json',before)
+    manifest=verify_provider();compatible(before,manifest)
+    prefix=DATA/'fp28p'
+    if not prefix.is_dir():raise ValueError('existing fp28p absent')
+    write(out/'installed-sites.json',request.semantic_request_preflight())
+    target=Path(HOST_PATHS['libxsim_kernel.dylib'])
+    original=target.read_bytes()
+    rollback=DATA/'native-request-mapping-r39-rollback'/out.name
+    rollback.mkdir(parents=True,exist_ok=False)
+    (rollback/'libxsim_kernel.dylib').write_bytes(original)
+    write(out/'rollback-location.json',dict(path=str(rollback/'libxsim_kernel.dylib'),sha256=sha(target)))
+    installed=False
+    try:
+        if sha(target)!=manifest['files']['libxsim_kernel.dylib']:
+            quiet_barrier(expected_namespace=namespace)
+            target.write_bytes((PROVIDER/'libxsim_kernel.dylib').read_bytes());installed=True
+        run('candidate-start',['env','DPREFIX='+str(prefix),'timeout','--kill-after=3','60','darling','shell','/usr/bin/id'],75)
+        candidates=[]
+        for proc in Path('/proc').iterdir():
+            if not proc.name.isdigit():continue
+            try:
+                maps=(proc/'maps').read_text()
+                if any(line.endswith('/sbin/launchd') and 'r-x' in line for line in maps.splitlines()):
+                    candidates.append(int(proc.name))
+            except FileNotFoundError:continue
+        write(out/'daemon-candidates.json',candidates)
+        if len(candidates)!=1:raise ValueError('unique mapped receiving launchd absent: '+repr(candidates))
+        pid=candidates[0]
+        write(out/'daemon-identity.json',request.capture(pid))
+        for relative in ('sbin/launchd','usr/lib/system/liblaunch.dylib'):
+            row=request.authenticate_mapped_request(pid,relative)
+            write(out/('mapped-'+Path(relative).name+'.json'),row)
+        return dict(mapped=True,pid=pid)
+    except Exception as error:
+        write(out/'measured-interface.json',dict(error=repr(error),original_guard='unconditionally closed',
+              controlled_authored_loads=0,semantic_attaches=0,original_loads=0))
+        raise
+    finally:
+        run('shutdown-candidate',['env','DPREFIX='+str(prefix),'timeout','--kill-after=3','40','darling','shutdown'],55,False)
+        quiet_barrier(out/'quiet-after.json',namespace)
+        if installed:
+            target.write_bytes(original)
+            metadata=before['providers']['libxsim_kernel.dylib']
+            os.chmod(target,metadata['mode']);os.chown(target,metadata['uid'],metadata['gid'])
+            os.utime(target,ns=(target.stat().st_atime_ns,metadata['mtime_ns']))
+        after=state();write(out/'accepted-after.json',after)
+        write(out/'independent-comparison.json',{name:before[name]==after[name] for name in before})
+        compare_restoration(before,after)
+
+
+def recover_request_mapping(out, backup):
+    """Restore only the hash-pinned adapter after an independently quiet restart."""
+    out=Path(out);backup=Path(backup)
+    before=json.loads((out/'accepted-before.json').read_text())
+    metadata=before['providers']['libxsim_kernel.dylib']
+    if sha(backup)!=metadata['sha256']:raise ValueError('recovery backup hash differs')
+    quiet_barrier(out/'recovery-quiet.json')
+    target=Path(HOST_PATHS['libxsim_kernel.dylib'])
+    target.write_bytes(backup.read_bytes())
+    os.chmod(target,metadata['mode']);os.chown(target,metadata['uid'],metadata['gid'])
+    os.utime(target,ns=(target.stat().st_atime_ns,metadata['mtime_ns']))
+    after=state();write(out/'recovered-state.json',after)
+    comparison={name:before[name]==after[name] for name in before}
+    write(out/'recovery-comparison.json',comparison)
+    if not comparison['providers'] or not comparison['trees']:
+        raise RuntimeError('recovery provider/tree differs')
+
+
 def recovery_staging(prior):
     prior=Path(prior)
     pending=prior/'live-staging.json'

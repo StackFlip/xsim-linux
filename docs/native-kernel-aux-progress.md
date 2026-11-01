@@ -5,6 +5,66 @@ Next: Qualify a no-text-patch executed-site producer joining the installed clien
 
 
 
+## R39 exact hardware restoration and live mapped-backing refusal, 2026-11-01
+
+Evidence: `.cache/evidence/native-executed-request-import-20261101-r39/report.json`.
+The client send0x4055/return0x405a -> selected SubmitJob import0x100004ba9
+edge remains unmeasured. Two bounded installed host startup attempts ran on the
+existing fp28p/AUX48 transaction; no controlled authored plist submission,
+semantic attach, original job load, release or acknowledgement occurred. The
+separate original-release guard remains unconditional; Status, gates and metrics
+are unchanged. The brief's first concrete interface stop applies before attach.
+
+The hardware observer now independently reads back all eight debug registers
+while each same-birth task is stopped, records expected/observed values, and
+refuses a mismatch before detach. Real host and owner fork/thread controls cause
+actual topology refusal and complete all-task detach, exercise inherited enabled
+control bits and restore a deliberately nonzero dormant parent address baseline.
+Initial assertions incorrectly assumed inherited address/control state was
+identical or entirely reset; failed generations are retained. The final controls
+assert the measured enabled bits and exact restored baseline rather than deriving
+request identity from inheritance. XNU's read-only `bsd/kern/kern_fork.c:310-316`
+is an inheritance reference only, not a Linux debug-register or request witness.
+
+A new mapped-image qualifier checks full backing hashes, descriptor/inode/mount
+identity, executable file-offset translation, consistent slides and live site
+bytes; real private-mapping controls reject changed instructions. Attempt1
+incorrectly selected the installed inode rather than the prefix-mapped copy;
+that source bug was corrected. Attempt2 independently opens both map_files and
+process-root descriptors for actual launchd157/birth904581. Both hash to
+cedfb834296afea8cc194933f8bfc8f3c530be97463e8266f6fcc990f676b0e9,
+inode30934196. The map at0x100000000-0x100036000/file0 reports device0:163;
+fstat reports device0:176. Descriptor mount2117 exists in the target namespace
+as the fp28p overlay and is absent in the observer namespace. The existing strict
+backing verifier truthfully refuses that absent cross-namespace translation
+before site0x100004ba9 is authenticated. No expected-vs-observed executed ABI,
+client fd lifetime/peer association or message sequence follows from this run.
+The smallest next dependency is authenticated target-only overlay-mount identity
+translation; do not weaken full-image/inode checks or infer a socket/message join.
+
+Both normal shutdowns left untraced mldr tasks; quiet barriers refused provider
+writes. Scoped owner stop/recovery then restored the adapter from hash-pinned
+accepted backups. Each restart's provider bytes/mode/uid/gid/mtime/inode/device,
+protected trees, mounts and quiet states match that attempt's independent
+baseline. Attempt1 lacked a newly durable backup and used the existing identical
+accepted rollback image; attempt2 saves its own backup under the large cache.
+Recovery tests cover wrong backup refusal and exact real-file restoration.
+Atime is excluded, ctime irreversible and forced shutdown is not graceful.
+Historical R35/R34 differences,13 unreadable receipts and R31 ENOENT remain.
+
+Final narrow host23 and owner23 tests pass; earlier owner35 fails two inheritance
+assertions and two inapplicable fixture contexts (root access to the user FUSE
+mount, and an outer controller requiring an initially stopped owner). These are
+retained, not a broad-suite result. Final test edits follow the measured source
+generation; no executable observer/controller edit follows attempt2. Final owner
+source readback and immutable export identify the handoff; no pre-measurement
+owner-source hash receipt was collected, so no such provenance claim is made.
+Root alone stages/commits. No new prefix, composition rebuild, other-owner action,
+Apple edit, grandchild or original job release occurred.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## R38 hardware-site primitive and wire framing preparation, 2026-11-01
 
 Evidence: `.cache/evidence/native-executed-request-import-20261101-r38/report.json`.

@@ -369,3 +369,49 @@ class ChildHandoffControllerControls(unittest.TestCase):
             self.assertEqual(receipt['events_raw'],raw);self.assertEqual(receipt['contract'],contract)
             self.assertEqual(receipt['error_class'],'StopIteration');self.assertFalse(receipt['acknowledged'])
             self.assertFalse((out/'selection-consumed').exists())
+
+
+class RequestMappingControllerTests(unittest.TestCase):
+    def test_start_failure_restores_real_provider_and_shuts_down(self):
+        from unittest.mock import patch
+        from tools import observe_native_launchctl_request as request
+        from tools import run_native_lsd_resource_identifier as commands
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'fp28p').mkdir()
+            provider=root/'provider';provider.mkdir()
+            (provider/'libxsim_kernel.dylib').write_bytes(b'frozen candidate')
+            installed=root/'installed';installed.write_bytes(b'accepted bytes')
+            before=dict(providers={'libxsim_kernel.dylib':r.entry(installed)},trees={},mounts='',active=[],traced=[])
+            manifest={'files':{'libxsim_kernel.dylib':r.sha(provider/'libxsim_kernel.dylib')}}
+            calls=[]
+            def run(name,argv,*args):
+                calls.append((name,argv))
+                if name=='candidate-start':
+                    self.assertEqual(installed.read_bytes(),b'frozen candidate')
+                    raise RuntimeError('synthetic start failure')
+                return 0
+            with patch.object(r,'DATA',root),patch.object(r,'PROVIDER',provider),patch.object(r,'HOST_PATHS',{'libxsim_kernel.dylib':str(installed)}),patch.object(r,'verify_provider',return_value=manifest),patch.object(r,'state',return_value=before),patch.object(r,'compatible'),patch.object(r,'quiet_barrier',return_value={'namespace':'authored'}),patch.object(request,'semantic_request_preflight',return_value={}),patch.object(commands,'run',side_effect=run),patch.object(r,'guarded_run',side_effect=lambda run:run):
+                with self.assertRaisesRegex(RuntimeError,'synthetic start failure'):
+                    r.request_mapping_probe(root/'evidence')
+            self.assertEqual(installed.read_bytes(),b'accepted bytes')
+            self.assertEqual(r.entry(installed),before['providers']['libxsim_kernel.dylib'])
+            self.assertEqual([c[0] for c in calls],['candidate-start','shutdown-candidate'])
+            self.assertTrue(all('DPREFIX='+str(root/'fp28p') in c[1] for c in calls))
+
+    def test_recovery_refuses_wrong_backup_then_restores_metadata(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);installed=root/'installed';installed.write_bytes(b'accepted')
+            before=dict(providers={'libxsim_kernel.dylib':r.entry(installed)},trees={},mounts='',active=[],traced=[])
+            (root/'accepted-before.json').write_text(json.dumps(before))
+            backup=root/'backup';backup.write_bytes(b'wrong')
+            installed.write_bytes(b'candidate')
+            with patch.object(r,'HOST_PATHS',{'libxsim_kernel.dylib':str(installed)}),patch.object(r,'state',return_value=before),patch.object(r,'quiet_barrier') as quiet:
+                with self.assertRaisesRegex(ValueError,'backup hash differs'):
+                    r.recover_request_mapping(root,backup)
+                quiet.assert_not_called()
+                self.assertEqual(installed.read_bytes(),b'candidate')
+                backup.write_bytes(b'accepted')
+                r.recover_request_mapping(root,backup)
+                self.assertEqual(r.entry(installed),before['providers']['libxsim_kernel.dylib'])
+                quiet.assert_called_once()

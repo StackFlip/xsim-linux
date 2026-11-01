@@ -66,11 +66,75 @@ ctypes.string_at(0)
                 self.assertFalse(sites[0]['production_ready'])
                 self.assertEqual([e['signal'] for e in events if e['kind']=='signal'],[signal.SIGRTMIN+1,signal.SIGTRAP,signal.SIGSEGV])
                 self.assertEqual(events[-1]['kind'],'detached')
+                restored=[e for e in events if e['kind']=='debug-restored']
+                self.assertEqual(len(restored),1)
+                self.assertTrue(restored[0]['exact'])
                 self.assertTrue(all(not v for row in events[-1]['tasks'] for v in row.get('tasks',{}).values()))
             finally:
                 if child.poll() is None:child.kill();child.wait()
                 if release:release.join(timeout=6)
                 for stream in (child.stdin,child.stdout,child.stderr):stream.close()
+
+    def test_real_fork_and_thread_refuse_restore_and_detach(self):
+        import json,subprocess,sys,tempfile,threading,time
+        for operation in ('fork','thread'):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as directory:
+                code = """import ctypes,mmap,os,sys,time,threading
+m=mmap.mmap(-1,2,prot=7);m.write(bytes.fromhex('90c3'))
+a=ctypes.addressof(ctypes.c_char.from_buffer(m));print(a,flush=True)
+sys.stdin.readline()
+if sys.argv[1]=='fork':
+    p=os.fork()
+    if p==0:time.sleep(.5);os._exit(0)
+    os.waitpid(p,0)
+else:
+    t=threading.Thread(target=lambda:time.sleep(.5));t.start();t.join()
+print('reaped',flush=True)
+time.sleep(10)
+"""
+                child=subprocess.Popen([sys.executable,'-u','-c',code,operation],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+                release=None
+                try:
+                    address=int(child.stdout.readline())
+                    target=r.exec_path.identity(child.pid)
+                    class DormantBaseline(r.HardwareSites):
+                        def resume(self,tid,signo=0):
+                            if tid not in self.debug:
+                                r.exec_path._ptrace(6,tid,848,0x1234)
+                            super().resume(tid,signo)
+                    trace=DormantBaseline([target],Path(directory)/'trace',{address:b'\x90\xc3'})
+                    def ready():
+                        deadline=time.monotonic()+5
+                        while not (trace.out/'ready').exists() and time.monotonic()<deadline:time.sleep(.001)
+                        child.stdin.write('\n');child.stdin.flush()
+                    release=threading.Thread(target=ready);release.start()
+                    with self.assertRaisesRegex(RuntimeError,'topology'):trace.run()
+                    release.join(6)
+                    self.assertFalse(release.is_alive())
+                    events=json.loads((trace.out/'events.json').read_text())
+                    topology=[e for e in events if e['kind']=='topology-refused']
+                    self.assertEqual(len(topology),1)
+                    restored=[e for e in events if e['kind']=='debug-restored']
+                    self.assertEqual({e['tid'] for e in restored},{child.pid,topology[0]['child']})
+                    self.assertTrue(all(e['exact'] and e['expected']==e['observed'] for e in restored))
+                    parent=next(e for e in restored if e['tid']==child.pid)
+                    descendant=next(e for e in restored if e['tid']!=child.pid)
+                    self.assertEqual(parent['before'][0],address)
+                    self.assertEqual(parent['expected'][0],0x1234)
+                    self.assertEqual(descendant['before'][7]&255,1)
+                    self.assertEqual(descendant['expected'],parent['expected'])
+                    self.assertEqual(events[-1]['kind'],'detached')
+                    self.assertTrue(all(not v for row in events[-1]['tasks'] for v in row.get('tasks',{}).values()))
+                    self.assertEqual(child.stdout.readline().strip(),'reaped')
+                    self.assertIsNone(child.poll())
+                    if os.environ.get('XSIM_CONTROL_EXPORT'):
+                        destination=Path(os.environ['XSIM_CONTROL_EXPORT'])
+                        destination.mkdir(parents=True,exist_ok=True)
+                        (destination/(operation+'.json')).write_text(json.dumps(events,indent=2)+'\n')
+                finally:
+                    if child.poll() is None:child.kill();child.wait()
+                    if release:release.join(6)
+                    for stream in (child.stdin,child.stdout,child.stderr):stream.close()
 
 
 class LaunchWireTests(unittest.TestCase):
@@ -359,6 +423,27 @@ class StaticRequestPreflightTests(unittest.TestCase):
             hashlib.sha256(original).hexdigest() if digest is None else digest,
             {} if symbols is None else symbols,
             [(0x100000068,'e800000000','synthetic call')] if sites is None else sites)
+
+    def test_real_mapped_slide_and_live_byte_refusal(self):
+        import hashlib,mmap,tempfile
+        from unittest.mock import patch
+        raw=self.fixture()
+        contract=(hashlib.sha256(raw).hexdigest(),{},[(0x100000068,'e800000000','synthetic call')])
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'image';path.write_bytes(raw)
+            with path.open('r+b') as stream, mmap.mmap(stream.fileno(),0,flags=mmap.MAP_PRIVATE,prot=7) as mapped:
+                with patch.dict(r.INSTALLED_REQUEST_IMAGES,{'fixture':contract}):
+                    row=r.authenticate_mapped_request(os.getpid(),'fixture',path)
+                    self.assertTrue(row['mapped_authenticated'])
+                    self.assertFalse(row['dynamic_abi_authenticated'])
+                    self.assertEqual(row['sites'][0]['unslid'],0x100000068)
+                    mapped[104]=0x90
+                    with self.assertRaisesRegex(ValueError,'mapped instruction bytes mismatch'):
+                        r.authenticate_mapped_request(os.getpid(),'fixture',path)
+            with patch.dict(r.INSTALLED_REQUEST_IMAGES,{'fixture':contract}):
+                path.write_bytes(raw)
+                with self.assertRaisesRegex(RuntimeError,'mapping absent'):
+                    r.authenticate_mapped_request(os.getpid(),'fixture',path)
 
     def test_exact_backing_never_claims_execution(self):
         row=self.check()

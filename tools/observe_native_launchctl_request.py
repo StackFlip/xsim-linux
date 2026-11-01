@@ -100,13 +100,25 @@ class HardwareSites(exec_path.SelectedOpenStop):
     def prepare_detach(self, tid):
         if tid in self.debug:
             saved = self.debug[tid]
+            before = self.read_debug(tid)
             exec_path._ptrace(6,tid,848+8*7,0)
             for index in (0,1,2,3,6,7):
                 exec_path._ptrace(6,tid,848+8*index,saved[index])
+            observed = self.read_debug(tid)
+            self.emit('debug-restored',tid=tid,before=before,expected=saved,
+                      observed=observed,exact=observed==saved)
+            if observed != saved:
+                raise RuntimeError('debug restoration readback mismatch')
+
+    @staticmethod
+    def read_debug(tid):
+        return [exec_path._ptrace(3,tid,848+8*i) & ((1<<64)-1) for i in range(8)]
 
     def discovered_child(self, parent, child):
         if parent in self.debug:
             self.debug[child] = list(self.debug[parent])
+            self.emit('topology-refused',parent=parent,child=child,
+                      restore_baseline=self.debug[child])
 
 
 def identity(pid):
@@ -713,6 +725,71 @@ def authenticate_static_request_image(raw, digest, symbols, sites):
     return dict(sha256=digest, architecture='x86_64', slice_sha256=hashlib.sha256(image.data).hexdigest(),
                 symbols={n:hex(a) for n,a in symbols.items()}, sites=checked,
                 executed=False, mapped_slide=None, dynamic_abi_authenticated=False)
+
+
+def authenticate_mapped_request(pid, relative, backing=None):
+    """Authenticate executable mapping identity and slide for each pinned site.
+
+    The descriptor and maps must refer to the same inode/device. A FAT slice's
+    offset is included; a basename or process name never authenticates a map.
+    """
+    from xsim.macho import MachO
+    digest, symbols, sites = INSTALLED_REQUEST_IMAGES[relative]
+    sites = [*sites, *RECEIVE_ABI_SITES.get(relative, [])]
+    target = exec_path.identity(pid)
+    root = Path('/proc',str(pid))
+    maps = (root/'maps').read_text()
+    paths = {line.split(None,5)[5] for line in maps.splitlines()
+             if len(line.split(None,5))==6 and line.split(None,5)[5].endswith('/'+relative)}
+    if backing is None and len(paths)!=1:
+        raise ValueError('mapped backing path absent/ambiguous: '+relative)
+    path = Path(backing) if backing is not None else root/'root'/next(iter(paths)).lstrip('/')
+    mapped_path = str(backing) if backing is not None else next(iter(paths))
+    descriptors=[]
+    with path.open('rb') as stream:
+        st = os.fstat(stream.fileno())
+        raw = stream.read(16*1024*1024+1)
+        checked = authenticate_static_request_image(raw,digest,symbols,sites)
+        verified=exec_path.held_child_backing(pid,{mapped_path:digest},
+            lambda kind,**data:descriptors.append(dict(kind=kind,**data)))
+        image = MachO(raw)
+        slice_offset = 0
+        if raw[:4] == b'\xca\xfe\xba\xbe':
+            count = struct.unpack_from('>I',raw,4)[0]
+            offsets = [struct.unpack_from('>5I',raw,8+20*i) for i in range(count)]
+            slice_offset = next(a[2] for a in offsets if a[0] == 0x1000007)
+        rows = []
+        for line in maps.splitlines():
+            fields=line.split(None,5)
+            device=tuple(int(v,16) for v in fields[3].split(':'))
+            if len(fields)==6 and fields[5]==mapped_path and int(fields[4])==st.st_ino:
+                rows.append(fields)
+        resolved = []
+        for address, encoded, abi in sites:
+            offset = slice_offset+image.file_offset(address)
+            candidates=[]
+            for fields in rows:
+                low,high=[int(v,16) for v in fields[0].split('-')]
+                start=int(fields[2],16)
+                if 'x' in fields[1] and start<=offset and offset+len(bytes.fromhex(encoded))<=start+high-low:
+                    candidates.append((low+offset-start,fields))
+            if len(candidates)!=1:
+                raise ValueError('mapped site absent/ambiguous: '+relative+' '+hex(address)+' candidates='+str(len(candidates)))
+            live,fields=candidates[0]
+            observed=memory(pid,live,len(bytes.fromhex(encoded)))
+            if observed.hex()!=encoded:
+                raise ValueError('mapped instruction bytes mismatch: '+relative+' '+hex(live)+' expected='+encoded+' observed='+observed.hex())
+            resolved.append(dict(unslid=address,address=live,slide=live-address,bytes_hex=encoded,abi=abi,mapping=fields))
+        if len({r['slide'] for r in resolved})!=1 and resolved:
+            raise ValueError('inconsistent mapped image slides')
+        after=os.fstat(stream.fileno())
+        fields=('st_dev','st_ino','st_size','st_mtime_ns','st_ctime_ns')
+        if any(getattr(st,n)!=getattr(after,n) for n in fields) or target!=exec_path.identity(pid):
+            raise ValueError('mapped image/lifetime changed')
+    checked.update(target=target,sites=resolved,maps=maps,mapped_authenticated=True,
+                   metadata={n:getattr(after,n) for n in fields},
+                   verified_backing=verified,descriptor_evidence=descriptors)
+    return checked
 
 
 def semantic_request_preflight(root=Path('/usr/libexec/darling')):
