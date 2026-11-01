@@ -75,21 +75,26 @@ require_file() {
 
 # --- 0. preconditions -------------------------------------------------------
 log "== preconditions"
-# Since 2026-10-31 the cache lives on the external HDD and is bind-mounted at
-# CACHE on the host (not symlinked: observers match /proc/<pid>/maps paths,
-# which are resolved). The bind is not in fstab, so after a reboot it is
-# missing and CACHE is an empty directory on the internal disk. Refuse to
-# start anything until it is back; every container binds CACHE_SOURCE directly.
-CACHE_SOURCE=${XSIM_RECOVERY_CACHE_SOURCE:-/media/sal/Expansion/xsim-linux-cache}
-if ! findmnt -n "$CACHE_SOURCE" >/dev/null 2>&1 && ! findmnt -n "$(dirname "$CACHE_SOURCE")" >/dev/null 2>&1; then
-    fail "external HDD not mounted at $(dirname "$CACHE_SOURCE"); plug it in (and MacVM) before recovering"
+# Since 2026-11-01 the cache is again a plain directory on the internal btrfs
+# disk /mnt/DATA (it spent 2026-10-31 to 2026-11-01 on the Expansion HDD,
+# which failed with USB resets and a forced read-only Btrfs; docs/PORTING.md
+# "2026-11-01: cache returned to the internal disk"). Refuse to start
+# anything while that restore is still running, while CACHE is empty, or
+# while CACHE is still a mount of something else.
+RESTORE_LOGS=${XSIM_RECOVERY_RESTORE_LOGS:-/mnt/DATA/xsim-cache-restore-logs}
+if [ -d "$RESTORE_LOGS" ] && ! grep -q '"status":"complete"' "$RESTORE_LOGS/result.json" 2>/dev/null; then
+    fail "cache restore from the Expansion HDD has not completed ($RESTORE_LOGS/result.json); wait for tools/restore_cache_from_expansion.sh"
     exit 1
 fi
-if [ "$(stat -c %d "$CACHE" 2>/dev/null)" != "$(stat -c %d "$CACHE_SOURCE" 2>/dev/null)" ] || ! findmnt -n "$CACHE" >/dev/null 2>&1; then
-    fail "$CACHE is not the bind mount of $CACHE_SOURCE; run: sudo mount --bind $CACHE_SOURCE $CACHE"
+if mountpoint -q "$CACHE" 2>/dev/null; then
+    fail "$CACHE is a mount point; since 2026-11-01 it must be a plain directory on /mnt/DATA"
     exit 1
 fi
-log "ok    $CACHE is bind-mounted from $(findmnt -n -o SOURCE "$CACHE")"
+if [ -z "$(ls -A "$CACHE" 2>/dev/null)" ]; then
+    fail "$CACHE is missing or empty"
+    exit 1
+fi
+log "ok    $CACHE is a plain directory"
 require_file "$APFS" "apfs-fuse binary" || exit 1
 require_file "$DMG" "original runtime DMG" || exit 1
 require_file "$AUX_DMG" "byte-verified DMG copy for xsim-native-aux" || exit 1

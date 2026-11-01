@@ -3195,6 +3195,43 @@ mount the recovery script stops before starting anything. No
 darlingserver or Apple process ran. Evidence:
 `.cache/evidence/cache-expansion-switch-20261031/`.
 
+2026-11-01: cache returned to the internal disk. The Expansion HDD
+(`0bc2:2037`, bus-powered at 896 mA on the same self-powered USB hub as the
+MacVM NVMe enclosure, USB path `2-3.2`) began failing at 08:53 with UAS
+resets, 180-second command timeouts answering "Logical unit is in process
+of becoming ready", and btrfs forced its filesystem read-only at 12:52. By
+16:00 it completed no reads at all and every process touching the bind
+mount sat in uninterruptible sleep. The owner asked for everything to move
+back to `/mnt/DATA` and for the containers to be stopped; all five were
+already Exited. Done on the host (root through
+`docker run --privileged --pid=host ... nsenter -t 1 -m`, the same path the
+10-31 bind used): lazy-unmounted the two host apfs-fuse mounts, the bind
+and `/media/sal/Expansion`; set the runtime `usb-storage` quirk
+`0bc2:2037:u` so the drive re-enumerates under `usb-storage` instead of
+`uas`; re-authorized the device and later power-cycled its hub port. Each
+time the drive spins up for 100 s, answers READ CAPACITY, then reports
+"Spinning up disk" again and cannot read sector 0, so no copy could start
+from software alone; a direct motherboard port or a powered connection is
+the owner's physical step. `tools/restore_cache_from_expansion.sh` (test
+`tests/test_restore_cache_from_expansion.py`) runs detached as the
+`xsim-cache-restore` container in the host mount namespace: it waits for
+the Expansion UUID, mounts it read-only, and repeats
+`rsync -aHAXSx --numeric-ids --partial` from
+`/media/sal/Expansion/xsim-linux-cache/` to `/mnt/DATA/xsim-linux-cache/`
+(the internal btrfs disk, `compress=zstd:3` in fstab, 674 GiB free for the
+161 GiB compressed tree) until a pass exits 0 and a dry-run comparison
+lists nothing; receipts go to `/mnt/DATA/xsim-cache-restore-logs/`.
+`tools/recover_environment.sh` now refuses to start anything until that
+job's `result.json` says complete, and refuses a bind mount at the cache
+path. After the copy the five containers still need
+`tools/recreate_container_mounts.py --map
+/media/sal/Expansion/xsim-linux-cache=/mnt/DATA/xsim-linux-cache` (their
+bind source is still the Expansion directory, so `docker start` fails until
+then), `OWNER_ID` in `tools/run_filesystem_identity_kernel.py` needs the new
+`xsim-native` ID, and the two host apfs-fuse mounts come back with
+`tools/recover_environment.sh --host-only`. No darlingserver or Apple
+process ran. Evidence: `.cache/evidence/cache-return-to-internal-20261101/`.
+
 The working APFS reader uses `sgan81/apfs-fuse` commit
 `66b86bd525e8cb90f9012543be89b1f092b75cf3`, with its LZFSE submodule at
 `e634ca58b4821d9f3d560cdc6df5dec02ffc93fd`. Its CMake build requires FUSE 3,

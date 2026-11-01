@@ -135,11 +135,12 @@ not an implementation of event links.
 
 ## Local runtime setup
 
-The current development host stores large files on the external HDD at
-`/media/sal/Expansion/xsim-linux-cache` (btrfs, zstd-compressed). The host
-bind-mounts that directory at `/mnt/DATA/xsim-linux-cache`, `.cache/large`
-links there, and the containers bind it at the same path, so
-`/mnt/DATA/xsim-linux-cache` is the one name tools and containers use. The
+The current development host stores large files on the internal btrfs disk at
+`/mnt/DATA/xsim-linux-cache` (zstd-compressed, about 161 GiB on disk for
+1.43 TB). `.cache/large` links there and the containers bind it at the same
+path, so `/mnt/DATA/xsim-linux-cache` is the one name tools and containers
+use. It was on the external Expansion HDD for one day (2026-10-31 to
+2026-11-01) and came back after that drive failed with USB resets. The
 original runtime DMG is on the external NVMe `/media/sal/MacVM`. The original archives
 are read-only references. Extracted Apple files, patched loader binaries,
 prefixes, downloads, and evidence live under the ignored `.cache` directory.

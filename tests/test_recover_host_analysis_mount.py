@@ -114,6 +114,7 @@ elif args[0]=='exec':
             docker.chmod(0o755)
             env = dict(os.environ, PATH=str(commands)+':'+os.environ['PATH'],
                        XSIM_RECOVERY_CACHE=str(cache), XSIM_RECOVERY_CACHE_SOURCE=str(cache),
+                       XSIM_RECOVERY_RESTORE_LOGS=str(d/'no-restore-logs'),
                        XSIM_RECOVERY_APFS=str(apfs), XSIM_RECOVERY_DMG=str(dmg),
                        CALLS=str(calls), STATE=str(d/'started'))
             result = subprocess.run(['bash', str(ROOT/'tools/recover_environment.sh'), *arguments],

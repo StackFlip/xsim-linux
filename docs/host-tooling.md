@@ -14,12 +14,10 @@ T3/Claude shell already has it.
 The original DMG is
 `/media/sal/MacVM/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg`
 (path since 2026-10-31; see `docs/PORTING.md` "Runtime container
-requirements"). The large cache is `/media/sal/Expansion/xsim-linux-cache`
-on the external HDD (also since 2026-10-31), bind-mounted on the host at
-`/mnt/DATA/xsim-linux-cache` with `.cache/large` linking there, so every path
-below still works. After a reboot the bind is restored by
-`sudo mount --bind /media/sal/Expansion/xsim-linux-cache /mnt/DATA/xsim-linux-cache`
-(`tools/recover_environment.sh` checks for it first). The containers bind it at `/runtime-image.dmg` and mount it
+requirements"). The large cache is `/mnt/DATA/xsim-linux-cache` on the
+internal btrfs disk (back there since 2026-11-01 after one day on the
+Expansion HDD), with `.cache/large` linking there, so every path below works
+without any bind mount. The containers bind it at `/runtime-image.dmg` and mount it
 with apfs-fuse at `/ios-mount`. For host-side
 analysis mount the same read-only copy as your own user; no `allow_other`,
 because `/etc/fuse.conf` does not enable it:

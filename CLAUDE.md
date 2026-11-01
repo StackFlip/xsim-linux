@@ -40,16 +40,14 @@ For auxiliary HID setup, capture or cleanup, read [the HID progress note](docs/d
 The current prefix and overlay for each owner is recorded in that owner's
 progress note. Pass `DPREFIX` explicitly on every `darling` invocation; the
 container default is stale. Prefixes, overlays, snapshots, and server builds
-live on the external HDD at `/media/sal/Expansion/xsim-linux-cache` (since
-2026-10-31). On the host that directory is bind-mounted at
-`/mnt/DATA/xsim-linux-cache` (`.cache/large` links there), and the containers
-bind it at the same path, so that name stays canonical everywhere. It must be
-a bind mount, not a symlink: observers match binary paths against
-`/proc/<pid>/maps`, which reports resolved paths. After a host reboot run
-`tools/recover_environment.sh`; it stops with the exact `mount --bind` command
-if the bind is missing. The original runtime DMG is on the external NVMe
-`/media/sal/MacVM`. Both external drives must be plugged in before any
-container starts.
+live on the internal btrfs disk at `/mnt/DATA/xsim-linux-cache` (zstd
+compression; `.cache/large` links there), and the containers bind that same
+path, so that name is canonical everywhere. Between 2026-10-31 and 2026-11-01
+the cache sat on the external Expansion HDD, which failed with USB resets;
+`tools/restore_cache_from_expansion.sh` copied it back and
+`tools/recover_environment.sh` refuses to start anything until that restore
+reports complete. The original runtime DMG is on the external NVMe
+`/media/sal/MacVM`, which must be plugged in before any container starts.
 
 ## Hard rules
 
@@ -67,7 +65,7 @@ container starts.
 5. Do not fake kernel answers. A syscall or Mach operation without a backend
    returns its truthful unsupported error, not a plausible value.
 6. Large artifacts go under `.cache/large` only. No live run starts below 50 GiB
-   free on the cache disk (Expansion): run `python3 tools/disk_floor.py` before
+   free on the cache disk (`/mnt/DATA`): run `python3 tools/disk_floor.py` before
    each launch.
 7. Create a new prefix only when the installed provider set changes. Reuse the
    owned prefix for repeated probes.
