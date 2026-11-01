@@ -13,7 +13,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix, observer_path, signal_status
+from observer_fixture import observer_prefix, observer_path, signal_status, uses_container
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'com.apple.example.plist'
@@ -29,6 +29,11 @@ def sha(path):
 
 class PreferenceWriteObserverTests(unittest.TestCase):
     def test_create_delete_cycle_signals_fanotify_and_fault(self):
+        if not uses_container():
+            effective = next(line.split()[1] for line in Path('/proc/self/status').read_text().splitlines()
+                             if line.startswith('CapEff:'))
+            if not int(effective, 16) & (1 << 21):
+                self.skipTest('fanotify actor PID qualification requires CAP_SYS_ADMIN; unprivileged fanotify reports PID 0')
         self.qualify('fault')
 
     def test_detach_after_cycle_preserves_following_fault(self):

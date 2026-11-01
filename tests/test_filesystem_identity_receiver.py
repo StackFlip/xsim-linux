@@ -577,6 +577,8 @@ raise(SIGRTMIN+1);asm volatile("int3");printf("handled=%d\n",signals);fflush(std
                 except ProcessLookupError:pass
             p.kill();p.communicate()
 
+@unittest.skipUnless(os.environ.get('XSIM_INSIDE_NATIVE') or os.environ.get('XSIM_OBSERVER_TEST_CONTAINER'),
+                     'frozen server GDB type qualification requires explicit native container context')
 class ExactDebuggerTests(unittest.TestCase):
     def test_file_only_exact_server_types_and_refusals(self):
         """Real container GDB / frozen ELF; no run, attach or synthetic ABI."""

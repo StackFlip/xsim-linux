@@ -119,13 +119,26 @@ def install(root):
     print('Activated checkout-local .githooks; observer tests use the staged tree.')
 
 
-def run_export(root, modules):
+# These contexts are intentionally absent from the ordinary host suite. Other
+# skips still refuse staged qualification, and direct observer qualification
+# retains its zero-skip contract.
+CONTEXT_SKIPS = frozenset({
+    'container qualification requires explicit XSIM_OBSERVER_TEST_CONTAINER',
+    'frozen server GDB type qualification requires explicit native container context',
+    'fanotify actor PID qualification requires CAP_SYS_ADMIN; unprivileged fanotify reports PID 0',
+})
+
+
+def run_export(root, modules, allow_context_skips=False):
     # This process lives inside the export. Child imports must stay there even
     # when the caller has an unstaged checkout on PYTHONPATH.
     sys.path[:0] = [str(root/'tests'), str(root/'tools'), str(root)]
     suite = unittest.defaultTestLoader.loadTestsFromNames(modules)
     result = unittest.TextTestRunner(verbosity=1).run(suite)
-    return 0 if result.testsRun and result.wasSuccessful() and not result.skipped else 1
+    unavailable = result.skipped if allow_context_skips else []
+    allowed = all(reason in CONTEXT_SKIPS for _, reason in unavailable)
+    return 0 if (result.testsRun > len(unavailable) and result.wasSuccessful()
+                 and allowed and len(unavailable) == len(result.skipped)) else 1
 
 
 @contextmanager
@@ -178,8 +191,13 @@ def staged(root, base=BASE):
         if (root/'.cache/evidence').is_dir():
             (export/'.cache/evidence').symlink_to(root/'.cache/evidence')
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1',
-                   PYTHONPATH=os.pathsep.join(map(str, (export, export/'tests', export/'tools'))),
-                   XSIM_OBSERVER_TEST_CONTAINER='xsim-bootstrap', XSIM_DISPLAY_CA_TEST_CONTAINER='xsim-bootstrap')
+                   PYTHONPATH=os.pathsep.join(map(str, (export, export/'tests', export/'tools'))))
+        # Match the ordinary host suite when host GDB is installed. An explicit
+        # owner remains explicit; only a missing host backend needs the legacy
+        # bootstrap fallback. Never force a stopped container onto host tests.
+        if not shutil.which('gdb'):
+            env.setdefault('XSIM_OBSERVER_TEST_CONTAINER', 'xsim-bootstrap')
+            env.setdefault('XSIM_DISPLAY_CA_TEST_CONTAINER', 'xsim-bootstrap')
         for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX'):
             env.pop(key, None)
         # Existing tests sometimes use /workspace explicitly in their container
@@ -234,7 +252,7 @@ os.execv(DOCKER, [DOCKER, *args])
                 target.mkdir()
             env[key] = str(target)
         print('Observer check: staged tree ' + tree + ': ' + ', '.join(modules), flush=True)
-        command = [sys.executable, '-B', str(export/'tools/check_observers.py'), '--run', *modules]
+        command = [sys.executable, '-B', str(export/'tools/check_observers.py'), '--run', *modules, '--allow-context-skips']
         started = time.monotonic()
         with (work/'stdout').open('wb') as out, (work/'stderr').open('wb') as err:
             result = subprocess.run(command, cwd=export, env=env, check=False, stdout=out, stderr=err)
@@ -254,10 +272,14 @@ def main():
     group.add_argument('--install', action='store_true')
     group.add_argument('--staged', action='store_true')
     group.add_argument('--run', nargs='+', metavar='MODULE')
+    parser.add_argument('--allow-context-skips', action='store_true',
+                        help='staged host suite only: permit named unavailable-context skips')
     args = parser.parse_args()
+    if args.allow_context_skips and not args.run:
+        parser.error('--allow-context-skips requires --run')
     try:
         if args.run:
-            return run_export(Path(__file__).resolve().parents[1], args.run)
+            return run_export(Path(__file__).resolve().parents[1], args.run, args.allow_context_skips)
         root = Path(os.fsdecode(git(Path.cwd(), 'rev-parse', '--show-toplevel')).strip())
         if args.install:
             install(root)

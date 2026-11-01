@@ -9,6 +9,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@unittest.skipUnless(os.environ.get('XSIM_OBSERVER_TEST_CONTAINER'),
+                         'container qualification requires explicit XSIM_OBSERVER_TEST_CONTAINER')
 class PrivateVmShareTests(unittest.TestCase):
     def test_conversion_fork_isolation_and_discriminating_controls(self):
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='private-share-') as directory:

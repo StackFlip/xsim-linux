@@ -9,6 +9,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix, observer_path, signal_status
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -36,8 +38,7 @@ class MigrationCompletionObserverTests(unittest.TestCase):
         self.assertEqual(compiled.returncode, 0, compiled.stderr)
         symbols = {p[2]: int(p[0], 16) for line in subprocess.check_output(['nm', str(binary)], text=True).splitlines()
                    if len(p := line.split()) == 3}
-        prefix = ['docker', 'exec', '--user', 'root',
-                  os.environ.get('XSIM_OBSERVER_TEST_CONTAINER', 'xsim-bootstrap')]
+        prefix = observer_prefix()
         command = prefix + [str(binary), str(ready), str(go), str({'result': 0, 'timeout': 1, 'fault': 2}[mode])]
         with (saved / 'fixture.stdout').open('w') as out, (saved / 'fixture.stderr').open('w') as err:
             process = subprocess.Popen(command, stdout=out, stderr=err)
@@ -55,11 +56,11 @@ class MigrationCompletionObserverTests(unittest.TestCase):
                      'error_type', 'error_description', 'sync_call', 'source_flags', 'sync_return')
             config = dict(images=dict(host=image, cf=image), sites={n: ['cf', symbols[n]] for n in names},
                           starttime=start)
-            traced = prefix[:-1] + ['--env', 'XSIM_MIGRATION_CONFIG=' + json.dumps(config), prefix[-1]]
+            traced = observer_prefix(environment={'XSIM_MIGRATION_CONFIG': json.dumps(config)})
             if mode == 'timeout':
                 traced += ['timeout', '--signal=INT', '--kill-after=3', '2']
             traced += ['gdb', '-q', '-nx', '-batch', '-p', str(pid), '-ex', 'shell touch ' + str(go),
-                       '-x', '/workspace/tools/migration_completion_observer.py']
+                       '-x', observer_path('tools/migration_completion_observer.py')]
             tick = time.monotonic()
             observed = subprocess.run(traced, capture_output=True, text=True, timeout=15)
             (saved / 'gdb.stdout').write_text(observed.stdout)
@@ -90,7 +91,7 @@ class MigrationCompletionObserverTests(unittest.TestCase):
             expected_signals = ['SIGTRAP', 'SIGSEGV'] if mode == 'fault' else ['SIGTRAP', 'SIGINT'] if mode == 'timeout' else ['SIGTRAP']
             self.assertEqual([r['signal'] for r in result['signals']], expected_signals)
             process.wait(timeout=8)
-            self.assertEqual(process.returncode, 128 + signal.SIGSEGV)
+            self.assertEqual(process.returncode, signal_status(signal.SIGSEGV))
             self.assertIn('handled=2', (saved / 'fixture.stdout').read_text())
             (saved / 'qualification.json').write_text(json.dumps(dict(passed=True, **record,
                 fixture_exit_code=process.returncode, signals_preserved=True), indent=2) + '\n')

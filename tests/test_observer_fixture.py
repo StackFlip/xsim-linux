@@ -19,7 +19,7 @@ class ObserverFixtureSelectionTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         parent = Path(os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE', root/'.cache/large'))
         parent.mkdir(parents=True, exist_ok=True)
-        saved = Path(tempfile.mkdtemp(prefix='host-status-', dir=parent))
+        saved = Path(tempfile.mkdtemp(prefix='host-status-', dir=parent)).resolve()
         source = saved/'fixture.c'
         binary = saved/'fixture'
         source.write_text(r'''

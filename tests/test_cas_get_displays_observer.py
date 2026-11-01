@@ -10,7 +10,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status
 from test_startup_trap_observer import stop_fixture
 from test_cadisplay_service_observer import SOURCE as BASE_SOURCE
 from tools.cas_get_displays_observer import render, SITES
@@ -86,6 +86,6 @@ class CASGetDisplaysObserverTests(unittest.TestCase):
                 (saved/'fixture.stdout').write_text(out);(saved/'fixture.stderr').write_text(err)
                 (saved/'fixture-exit.json').write_text(json.dumps(dict(exit_code=process.returncode)))
                 self.assertIn('handled=2',out)
-                self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
+                self.assertEqual(process.returncode,signal_status(signal.SIGSEGV))
             finally:
                 stop_fixture(process,ready,binary,prefix);process.communicate()

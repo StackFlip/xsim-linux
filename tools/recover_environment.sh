@@ -26,15 +26,34 @@
 # Evidence of the first use: .cache/evidence/environment-recovery-2026-10-14/
 set -uo pipefail
 
-APFS=/mnt/DATA/xsim-linux-cache/apfs-fuse/build/apfs-fuse
-DMG=/media/sal/MacVM/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg
-CACHE=/mnt/DATA/xsim-linux-cache
+# No arguments retains the historical four-container recovery. Owners should
+# select their own container; coordinators recover the host before dispatch.
+usage() { echo "Usage: $0 [--host-only | --container {xsim-native|xsim-native-aux|xsim-bootstrap|xsim-display|xsim-display-aux}]"; }
+mode=all
+selected_container=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --host-only) [ "$mode" = all ] || { usage >&2; exit 2; }; mode=host; shift ;;
+        --container)
+            [ "$mode" = all ] && [ "$#" -ge 2 ] || { usage >&2; exit 2; }
+            case "$2" in xsim-native|xsim-native-aux|xsim-bootstrap|xsim-display|xsim-display-aux) ;; *) usage >&2; exit 2 ;; esac
+            mode=container; selected_container=$2; shift 2 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+# Overrides also let the recovery tests use a private synthetic filesystem.
+CACHE=${XSIM_RECOVERY_CACHE:-/mnt/DATA/xsim-linux-cache}
+APFS=${XSIM_RECOVERY_APFS:-$CACHE/apfs-fuse/build/apfs-fuse}
+DMG=${XSIM_RECOVERY_DMG:-/media/sal/MacVM/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg}
 HOST_MOUNT=$CACHE/runtime26-mount
 RT="$HOST_MOUNT/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot"
 AUX_DMG=$CACHE/runtime26-original-readonly.dmg
 AUX_CRED_MOUNT=$CACHE/native-credentials-runtime-mount
 AUX_RUNTIME_MOUNT=$CACHE/native-aux-runtime-mount
 CONTAINERS=(xsim-native xsim-native-aux xsim-bootstrap xsim-display)
+if [ "$mode" = container ]; then CONTAINERS=("$selected_container"); fi
+selected() { local candidate; for candidate in "${CONTAINERS[@]}"; do [ "$candidate" = "$1" ] && return 0; done; return 1; }
 DISPLAY_FUSE_LIB=$CACHE/display-root-runtime-environment-v5/fuse-lib
 HOST_MOUNT_UNIT=xsim-runtime26-mount
 MOUNT_WAIT_SECONDS=20
@@ -61,7 +80,7 @@ log "== preconditions"
 # which are resolved). The bind is not in fstab, so after a reboot it is
 # missing and CACHE is an empty directory on the internal disk. Refuse to
 # start anything until it is back; every container binds CACHE_SOURCE directly.
-CACHE_SOURCE=/media/sal/Expansion/xsim-linux-cache
+CACHE_SOURCE=${XSIM_RECOVERY_CACHE_SOURCE:-/media/sal/Expansion/xsim-linux-cache}
 if ! findmnt -n "$CACHE_SOURCE" >/dev/null 2>&1 && ! findmnt -n "$(dirname "$CACHE_SOURCE")" >/dev/null 2>&1; then
     fail "external HDD not mounted at $(dirname "$CACHE_SOURCE"); plug it in (and MacVM) before recovering"
     exit 1
@@ -74,11 +93,7 @@ log "ok    $CACHE is bind-mounted from $(findmnt -n -o SOURCE "$CACHE")"
 require_file "$APFS" "apfs-fuse binary" || exit 1
 require_file "$DMG" "original runtime DMG" || exit 1
 require_file "$AUX_DMG" "byte-verified DMG copy for xsim-native-aux" || exit 1
-if ! docker info >/dev/null 2>&1; then
-    fail "docker daemon not reachable"
-    exit 1
-fi
-log "ok    apfs-fuse, DMG, DMG copy, docker"
+log "ok    apfs-fuse, DMG, DMG copy"
 
 # --- 1. host mount ----------------------------------------------------------
 log "== 1. host runtime26-mount"
@@ -102,10 +117,10 @@ else
         if command -v systemd-run >/dev/null 2>&1 && systemctl --user show -p Version >/dev/null 2>&1; then
             systemctl --user reset-failed "$HOST_MOUNT_UNIT.service" 2>/dev/null || true
             log "run   systemd-run --user --unit=$HOST_MOUNT_UNIT -p Type=forking -p KillMode=process $APFS $DMG $HOST_MOUNT"
-            host_mount_cmd=(systemd-run --user --unit="$HOST_MOUNT_UNIT" -p Type=forking -p KillMode=process --quiet "$APFS" "$DMG" "$HOST_MOUNT")
+            host_mount_cmd=(systemd-run --user --unit="$HOST_MOUNT_UNIT" -p Type=forking -p KillMode=process --quiet "$APFS" -o ro "$DMG" "$HOST_MOUNT")
         else
             log "run   $APFS $DMG $HOST_MOUNT (user systemd manager unreachable; direct launch)"
-            host_mount_cmd=("$APFS" "$DMG" "$HOST_MOUNT")
+            host_mount_cmd=("$APFS" -o ro "$DMG" "$HOST_MOUNT")
         fi
         if "${host_mount_cmd[@]}"; then
             for _ in $(seq "$MOUNT_WAIT_SECONDS"); do host_ready && break; sleep 1; done
@@ -119,6 +134,23 @@ else
             fail "apfs-fuse host mount exited $?"
         fi
     fi
+fi
+
+# Restore the separate user-readable analysis mount before container work.
+# This helper never touches containers or prefixes.
+if ! bash "$(dirname "${BASH_SOURCE[0]}")/recover_host_analysis_mount.sh" \
+    "$APFS" "$AUX_DMG" "$CACHE/host-runtime-mount"; then
+    fail "host analysis mount recovery failed"
+fi
+
+if [ "$mode" = host ]; then
+    if [ "$failures" -gt 0 ]; then log "RESULT: $failures failure(s)"; exit 1; fi
+    log "RESULT: host recovery complete (no container commands issued)"
+    exit 0
+fi
+if ! docker info >/dev/null 2>&1; then
+    fail "docker daemon not reachable"
+    exit 1
 fi
 
 # --- 2. containers ----------------------------------------------------------
@@ -145,7 +177,7 @@ repair_container_host_view() {
     case $c in
         # the display image has no fusermount3 for non-root users; use the
         # same root allow_other form as its /ios-mount-root
-        xsim-display) user=root; opts=(-o ro,allow_other); env=(--env "LD_LIBRARY_PATH=$DISPLAY_FUSE_LIB") ;;
+        xsim-display|xsim-display-aux) user=root; opts=(-o ro,allow_other); env=(--env "LD_LIBRARY_PATH=$DISPLAY_FUSE_LIB") ;;
     esac
     log "run   $c: umount -l $HOST_MOUNT; apfs-fuse ${opts[*]-} $src $HOST_MOUNT (as $user)"
     docker exec --user root "$c" sh -c "umount -l \"$HOST_MOUNT\" 2>/dev/null; true"
@@ -213,7 +245,7 @@ ensure_mount() {
     fi
     local -a exec_args=(docker exec -d)
     [ "$user" != "-" ] && exec_args+=(--user "$user")
-    [ "$c" = xsim-display ] && exec_args+=(--env "LD_LIBRARY_PATH=$DISPLAY_FUSE_LIB")
+    [[ "$c" = xsim-display || "$c" = xsim-display-aux ]] && exec_args+=(--env "LD_LIBRARY_PATH=$DISPLAY_FUSE_LIB")
     exec_args+=("$c" "$APFS" "$@")
     log "run   ${exec_args[*]}"
     if ! "${exec_args[@]}"; then
@@ -232,33 +264,38 @@ ensure_mount() {
 }
 
 # xsim-native: README command, container default user (uid 1000).
-ensure_mount xsim-native - /ios-mount /ios-mount \
+selected xsim-native && ensure_mount xsim-native - /ios-mount /ios-mount \
     /runtime-image.dmg /ios-mount
 
 # xsim-bootstrap: root-owned reader at /ios-mount-root; /ios-mount is a relative
 # symlink to it (bootstrap-v8-install/install.json, bootstrap-host-v21b-install/commands.json).
-ensure_mount xsim-bootstrap root /ios-mount-root /ios-mount \
+selected xsim-bootstrap && ensure_mount xsim-bootstrap root /ios-mount-root /ios-mount \
     -o ro,allow_other /runtime-image.dmg /ios-mount-root
 
 # xsim-native-aux has no DMG bind. Its /ios-mount is a relative symlink to the
 # root-readable mount of the byte-verified DMG copy (docs/credentials-progress.md).
-ensure_mount xsim-native-aux root "$AUX_CRED_MOUNT" /ios-mount \
+selected xsim-native-aux && ensure_mount xsim-native-aux root "$AUX_CRED_MOUNT" /ios-mount \
     -o allow_other "$AUX_DMG" "$AUX_CRED_MOUNT"
 
 # Its earlier uid-1000 mount is still documented in docs/native-kernel-progress.md
 # (native-aux-runtime-remount/verification.json records this exact command).
-ensure_mount xsim-native-aux ubuntu "$AUX_RUNTIME_MOUNT" "$AUX_RUNTIME_MOUNT" \
+selected xsim-native-aux && ensure_mount xsim-native-aux ubuntu "$AUX_RUNTIME_MOUNT" "$AUX_RUNTIME_MOUNT" \
     "$AUX_DMG" "$AUX_RUNTIME_MOUNT"
 
 # xsim-display: root-owned reader at /ios-mount-root like bootstrap, but the
 # container image lacks libfuse3, so apfs-fuse needs the recorded library path
 # (display-ui-bridge-recovery-v2/container-mount.json).
-ensure_mount xsim-display root /ios-mount-root /ios-mount \
+selected xsim-display && ensure_mount xsim-display root /ios-mount-root /ios-mount \
+    -o ro,allow_other /runtime-image.dmg /ios-mount-root
+
+# Auxiliary HID uses the same image/FUSE library recipe in run_display_hid_aux.py.
+# It is recovered only when explicitly selected, never added to default recovery.
+selected xsim-display-aux && ensure_mount xsim-display-aux root /ios-mount-root /ios-mount \
     -o ro,allow_other /runtime-image.dmg /ios-mount-root
 
 # --- summary ----------------------------------------------------------------
 log "== docker ps"
-docker ps --filter name=xsim --format 'table {{.Names}}\t{{.Status}}'
+docker ps --filter "name=${selected_container:-xsim}" --format 'table {{.Names}}\t{{.Status}}'
 if [ "$failures" -gt 0 ]; then
     log "RESULT: $failures failure(s)"
     exit 1

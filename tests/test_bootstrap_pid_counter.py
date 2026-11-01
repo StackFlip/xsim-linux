@@ -11,6 +11,8 @@ from tools.bootstrap_pid_counter import READ_COUNTER
 
 
 class BootstrapPidCounterTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get('XSIM_OBSERVER_TEST_CONTAINER'),
+                         'nested PID namespace qualification requires XSIM_OBSERVER_TEST_CONTAINER')
     def test_outer_churn_and_identity_guard(self):
         prefix = ['docker','exec','--user','root',os.environ.get('XSIM_OBSERVER_TEST_CONTAINER','xsim-bootstrap')]
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]/'.cache/large') as tmp:

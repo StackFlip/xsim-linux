@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status, uses_container
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -22,7 +22,7 @@ class SyncIpcServerObserverTests(unittest.TestCase):
 
     def run_fixture(self,bounded):
         target_prefix = observer_prefix('xsim-native')
-        local_gdb = not target_prefix
+        local_gdb = not uses_container()
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='sync-ipc-observer-') as tmp:
             directory=Path(tmp).resolve();source=directory/'fixture.c';binary=directory/'fixture';go=directory/'go';ready=directory/'ready'
             source.write_text(r'''
@@ -72,7 +72,7 @@ int main(int argc,char **argv) {
                 self.assertEqual([x['task_saved_pid'] for x in row['observations']],[101,202])
                 self.assertEqual([x['task_context'] for x in row['observations']],['0x1234','0x5678'])
                 self.assertIn('handled=2 first=-2 second=-45 survived_int3=1',stdout,stderr)
-                self.assertEqual(target.returncode,-signal.SIGSEGV if local_gdb else 128+signal.SIGSEGV)
+                self.assertEqual(target.returncode,signal_status(signal.SIGSEGV))
             finally:
                 if target.poll() is None:
                     if not local_gdb and ready.exists():

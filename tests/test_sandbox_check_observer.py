@@ -10,7 +10,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status
 
 from test_process_connection_observer import SOURCE as CONNECTION_SOURCE
 from test_startup_trap_observer import stop_fixture
@@ -156,7 +156,7 @@ class SandboxCheckObserverTests(unittest.TestCase):
                 self.assertTrue(byname['disconnect'][0]['return_caller']['return_pc'])
                 self.assertIn('handled=3',output);self.assertEqual(len(row['trap_observations']),1)
                 self.assertIn('detached',row['detach'].lower())
-                self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
+                self.assertEqual(process.returncode,signal_status(signal.SIGSEGV))
                 if scoped:
                     scope=row['sandbox_scope']
                     self.assertEqual((scope['begun'],scope['ended']),(2,2))

@@ -169,6 +169,8 @@ def nested_baseline_worker(build, qualified=False):
         print('NESTED_FIXTURE_EVIDENCE ' + str(directory), flush=True)
 
 
+@unittest.skipUnless(os.environ.get('XSIM_OBSERVER_TEST_CONTAINER') == 'xsim-bootstrap',
+                         'container qualification requires explicit XSIM_OBSERVER_TEST_CONTAINER')
 class NestedNamespacePrerequisiteTests(unittest.TestCase):
     def run_nested(self, qualified=False):
         AuthenticationFixture.setUpClass()
@@ -574,6 +576,8 @@ def prelookup_nested_worker(build, output, case):
     print('PRELOOKUP_NESTED_EVIDENCE '+str(d),flush=True)
 
 
+@unittest.skipUnless(os.environ.get('XSIM_OBSERVER_TEST_CONTAINER') == 'xsim-bootstrap',
+                         'container qualification requires explicit XSIM_OBSERVER_TEST_CONTAINER')
 class OwnedNestedPrelookupTests(unittest.TestCase):
     def run_case(self,case):
         AuthenticationFixture.setUpClass()
@@ -1016,6 +1020,8 @@ class HelperAuthenticationTests(AuthenticationFixture):
             self.stop(child, directory)
 
 
+@unittest.skipUnless(os.environ.get('XSIM_OBSERVER_TEST_CONTAINER') == 'xsim-bootstrap',
+                         'container qualification requires explicit XSIM_OBSERVER_TEST_CONTAINER')
 class MatchingCallerAssemblyTests(unittest.TestCase):
     def test_real_numeric_helper_gate_ownership_and_controller_seams(self):
         evidence=Path('/mnt/DATA/xsim-linux-cache/bootstrap-matching-caller-20261027-r1')

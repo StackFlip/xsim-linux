@@ -10,6 +10,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix, observer_path, signal_status
+
 ROOT=Path(__file__).resolve().parents[1]
 
 
@@ -34,7 +36,7 @@ class CFPrefsPathObserverTests(unittest.TestCase):
         self.assertEqual(compiled.returncode,0,compiled.stderr)
         symbols={p[2]:int(p[0],16) for l in subprocess.check_output(['nm',str(binary)],text=True).splitlines()
                  if len(p:=l.split())==3}
-        prefix=['docker','exec','--user','root',os.environ.get('XSIM_OBSERVER_TEST_CONTAINER','xsim-bootstrap')]
+        prefix=observer_prefix()
         run_command=prefix+[str(binary),str(ready),str(go),str(parent)]
         with (saved/'fixture.stdout').open('w') as out, (saved/'fixture.stderr').open('w') as err:
             process=subprocess.Popen(run_command,stdout=out,stderr=err)
@@ -51,9 +53,9 @@ class CFPrefsPathObserverTests(unittest.TestCase):
                 aliases=[str(binary)],text_vm=0x400000,fat_offset=0,starttime=start,
                 path_suffix='/com.apple.migration.plist',sites={n:symbols[n] for n in names},
                 detach_after_result=detach_after_result)
-            command=prefix[:-1]+['--env','XSIM_CFPREFS_CONFIG='+json.dumps(config),prefix[-1],
+            command=observer_prefix(environment={'XSIM_CFPREFS_CONFIG': json.dumps(config)})+[
                 'gdb','-q','-nx','-batch','-p',str(pid),'-ex','shell touch '+str(go),
-                '-x','/workspace/tools/cfprefsd_path_observer.py']
+                '-x',observer_path('tools/cfprefsd_path_observer.py')]
             tick=time.monotonic();observed=subprocess.run(command,capture_output=True,text=True,timeout=22)
             (saved/'gdb.stdout').write_text(observed.stdout);(saved/'gdb.stderr').write_text(observed.stderr)
             record=dict(command=command,exit_code=observed.returncode,elapsed_seconds=time.monotonic()-tick,
@@ -81,7 +83,7 @@ class CFPrefsPathObserverTests(unittest.TestCase):
             self.assertEqual((calls[0]['result'],calls[0]['linux_errno']),(-2,2))
             self.assertEqual(calls[0]['entry']['dirfd_target'],str(parent))
             process.wait(timeout=5)
-            self.assertEqual(process.returncode,128+signal.SIGSEGV)
+            self.assertEqual(process.returncode,signal_status(signal.SIGSEGV))
             self.assertIn('handled=2 actual=(nil)',(saved/'fixture.stdout').read_text())
             (saved/'qualification.json').write_text(json.dumps(dict(passed=True,**record,
                 fixture_exit_code=process.returncode,signals_preserved=True),indent=2)+'\n')

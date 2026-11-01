@@ -11,7 +11,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status
 
 from test_handle_producer_observer import SOURCE as PRODUCER_SOURCE
 from test_startup_trap_observer import stop_fixture
@@ -165,7 +165,7 @@ class ProcessConnectionObserverTests(unittest.TestCase):
                 self.assertIn('handled=3', output)
                 self.assertEqual(len(row['trap_observations']), 1)
                 self.assertIn('detached', row['detach'].lower())
-                self.assertEqual(process.returncode, 128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
+                self.assertEqual(process.returncode, signal_status(signal.SIGSEGV))
             finally:
                 stop_fixture(process, ready, binary, prefix)
                 process.communicate()

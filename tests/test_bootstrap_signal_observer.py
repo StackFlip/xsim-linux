@@ -106,7 +106,10 @@ int main(int argc, char **argv) {
             for snapshot in row['signals']:
                 self.assertEqual(snapshot['thread'][0], int(pid))
                 self.assertEqual(snapshot['image']['sha256'], hashlib.sha256(binary.read_bytes()).hexdigest())
-                self.assertIn('map_files', snapshot['image']['hash_source'])
+                # map_files needs host privileges; the helper also authenticates the
+                # same mapped inode through the target's /proc/<pid>/root view.
+                self.assertTrue(any(snapshot['image']['hash_source'].startswith(f'/proc/{pid}/{route}/')
+                                    for route in ('map_files', 'root')), snapshot['image'])
                 self.assertIn('#0', snapshot['backtrace'])
             process.wait(timeout=5)
             self.assertEqual(process.returncode, signal_status(signal.SIGTRAP if case == 'trap' else signal.SIGSEGV))

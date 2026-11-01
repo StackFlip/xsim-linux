@@ -10,7 +10,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status, uses_container
 
 ROOT = Path(__file__).resolve().parents[1]
 # SIGALRM ends every fixture this long after it starts. It exceeds the test's
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
 
 
 def stop_fixture(process, ready, binary, prefix):
-    if prefix and ready.exists():
+    if uses_container() and ready.exists():
         # Killing docker exec does not kill its container child. Verify the
         # unique fixture image and stable starttime inside the owned container.
         script = """import pathlib,sys,os,signal
@@ -196,7 +196,7 @@ class StartupTrapObserverTests(unittest.TestCase):
                             self.assertIn('before-trap handled=2', output)
                             if expire_after:
                                 self.assertIn('after-trap handled=3', output)
-                                self.assertEqual(process.returncode, 128 + signal.SIGALRM if prefix else -signal.SIGALRM)
+                                self.assertEqual(process.returncode, signal_status(signal.SIGALRM))
                                 self.assertGreaterEqual(lived, expire_after)
                             if fixture_mode.endswith('-churn'):
                                 exits = int(next(line.split('=')[1] for line in output.splitlines()
@@ -212,7 +212,7 @@ class StartupTrapObserverTests(unittest.TestCase):
                                     self.assertEqual(result['signal_delivery_on_detach'], 'SIGSEGV')
                                 self.assertIn('detached', result['detach'].lower())
                                 self.assertIn('after-trap handled=3', output)
-                                self.assertEqual(process.returncode, 128 + signal.SIGSEGV if prefix else -signal.SIGSEGV)
+                                self.assertEqual(process.returncode, signal_status(signal.SIGSEGV))
                             elif mode == 'unhandled':
                                 self.assertEqual(result['outcome'], 'unhandled-trap-detached' if trace_exit == 'selected' else 'trap-exit-observed', observed.stdout + observed.stderr)
                                 if trace_exit == 'selected':
@@ -221,7 +221,7 @@ class StartupTrapObserverTests(unittest.TestCase):
                                 else:
                                     self.assertIn('inferior_exit', result)
                                 self.assertNotIn('after-trap', output)
-                                self.assertEqual(process.returncode, 128 + signal.SIGTRAP if prefix else -signal.SIGTRAP)
+                                self.assertEqual(process.returncode, signal_status(signal.SIGTRAP))
                         finally:
                             try:
                                 stop_fixture(process, ready, binary, prefix)

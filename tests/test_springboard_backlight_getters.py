@@ -10,7 +10,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status
 from test_startup_trap_observer import stop_fixture
 from tools.springboard_backlight_getters import render
 
@@ -132,7 +132,7 @@ class SpringBoardBacklightGetterTests(unittest.TestCase):
                     (saved/'fixture.stdout').write_text(out);(saved/'fixture.stderr').write_text(err)
                     (saved/'fixture-exit.json').write_text(json.dumps(dict(exit_code=process.returncode))+'\n')
                 if mode in ('chain','mapped-only','bad-image'):self.assertIn('values=1,1\nhandled=2',out)
-                if mode!='stall':self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
+                if mode!='stall':self.assertEqual(process.returncode,signal_status(signal.SIGSEGV))
             finally:
                 if saved:
                     from tools.observe_synthetic_fixture_progress import context

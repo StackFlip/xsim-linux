@@ -6,7 +6,10 @@ from pathlib import Path
 import signal
 import subprocess
 import time
-from run_display_owned_server import identity
+if __package__:
+    from .run_display_owned_server import identity
+else:
+    from run_display_owned_server import identity
 
 
 def tracers(pid):

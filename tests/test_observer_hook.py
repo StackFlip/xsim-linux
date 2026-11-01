@@ -79,6 +79,55 @@ class ObserverHookTests(unittest.TestCase):
         return subprocess.run([sys.executable, '-B', 'tools/check_observers.py', '--staged'],
                               cwd=self.repo, env=env, capture_output=True, text=True)
 
+    def test_host_gdb_does_not_force_container_context(self):
+        if not shutil.which('gdb'):
+            self.skipTest('host backend requires GDB')
+        (self.repo/'tests/test_tiny_observer.py').write_text(
+            'import os,unittest,tiny_observer\n'
+            'class Tiny(unittest.TestCase):\n'
+            ' def test_backend(self):\n'
+            '  self.assertFalse(os.environ.get("XSIM_OBSERVER_TEST_CONTAINER"))\n'
+            '  self.assertFalse(os.environ.get("XSIM_DISPLAY_CA_TEST_CONTAINER"))\n')
+        self.git('add', 'tests/test_tiny_observer.py')
+        env = dict(os.environ)
+        for key in ('XSIM_OBSERVER_TEST_CONTAINER', 'XSIM_DISPLAY_CA_TEST_CONTAINER'):
+            env.pop(key, None)
+        result = self.check(env)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+
+    def test_explicit_container_context_is_preserved(self):
+        (self.repo/'tests/test_tiny_observer.py').write_text(
+            'import os,unittest,tiny_observer\n'
+            'class Tiny(unittest.TestCase):\n'
+            ' def test_backend(self):\n'
+            '  self.assertEqual(os.environ["XSIM_OBSERVER_TEST_CONTAINER"], "selected-owner")\n'
+            '  self.assertEqual(os.environ["XSIM_DISPLAY_CA_TEST_CONTAINER"], "selected-display")\n')
+        self.git('add', 'tests/test_tiny_observer.py')
+        env = dict(os.environ, XSIM_OBSERVER_TEST_CONTAINER='selected-owner',
+                   XSIM_DISPLAY_CA_TEST_CONTAINER='selected-display')
+        result = self.check(env)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+
+    def test_staged_context_skips_are_narrow_and_direct_qualification_stays_strict(self):
+        reason = 'container qualification requires explicit XSIM_OBSERVER_TEST_CONTAINER'
+        def source(skip_reason, passing=True, only_skip=False):
+            return ('import unittest,tiny_observer\nclass Tiny(unittest.TestCase):\n'
+                    + ('' if only_skip else ' def test_real(self):self.assertTrue('+repr(passing)+')\n')
+                    + ' @unittest.skip('+repr(skip_reason)+')\n def test_context(self):pass\n')
+        for skip_reason, passing, only_skip, expected in (
+                (reason, True, False, 0), ('unexplained missing coverage', True, False, 1),
+                (reason, True, True, 1), (reason, False, False, 1)):
+            with self.subTest(reason=skip_reason, passing=passing, only_skip=only_skip):
+                (self.repo/'tests/test_tiny_observer.py').write_text(source(skip_reason, passing, only_skip))
+                self.git('add', 'tests/test_tiny_observer.py')
+                result = self.check()
+                self.assertEqual(result.returncode, expected, result.stdout+result.stderr)
+        (self.repo/'tests/test_tiny_observer.py').write_text(source(reason))
+        direct = subprocess.run([sys.executable, 'tools/check_observers.py', '--run', 'test_tiny_observer'],
+                                cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual(direct.returncode, 1, direct.stdout+direct.stderr)
+        self.assertIn('OK (skipped=1)', direct.stderr)
+
     def test_staged_export_ignores_broken_unstaged_source_and_catches_broken_index(self):
         source = self.repo/'tools/tiny_observer.py'
         source.write_text('VALUE = 7\n# staged change\n')

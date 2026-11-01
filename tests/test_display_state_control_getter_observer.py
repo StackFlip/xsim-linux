@@ -1,4 +1,6 @@
 """Host-only qualification of the exact frozen original-getter observer body."""
+import os
+import observer_fixture
 import hashlib
 from pathlib import Path
 import shutil
@@ -33,7 +35,7 @@ class FrozenGetterHostTests(legacy.SpringBoardBacklightGetterTests):
             return original_temporary_directory(*args, **kwargs)
 
         def stop(process, ready, binary, prefix):
-            self.assertEqual(prefix, [])
+            self.assertEqual(prefix[0], 'env')
             if mode == 'stall' and ready.exists() and process.poll() is None:
                 status = (Path('/proc') / ready.read_text() / 'status').read_text()
                 self.assertEqual(next(line.split()[1] for line in status.splitlines()
@@ -42,8 +44,9 @@ class FrozenGetterHostTests(legacy.SpringBoardBacklightGetterTests):
                 self.assertNotIn('tracing stop', state)
             original_stop(process, ready, binary, prefix)
 
-        with patch.object(legacy, 'render', observer.render), \
-             patch.object(legacy, 'observer_prefix', lambda: []), \
+        with patch.dict(os.environ, {'XSIM_OBSERVER_TEST_CONTAINER': ''}), \
+             patch.object(legacy, 'render', observer.render), \
+             patch.object(legacy, 'observer_prefix', observer_fixture.observer_prefix), \
              patch.object(legacy.tempfile, 'TemporaryDirectory', host_temporary_directory), \
              patch.object(legacy, 'stop_fixture', stop):
             super().qualify(mode)

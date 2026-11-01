@@ -77,6 +77,8 @@ class MembershipTests(unittest.TestCase):
             if kind=='accepted':self.assertTrue(entry.qualify_baseline(m)['successful'])
             else:
                 with self.subTest(kind=kind),self.assertRaises(ValueError):entry.qualify_baseline(m)
+    @unittest.skipUnless(os.environ.get('XSIM_OBSERVER_TEST_CONTAINER') == 'xsim-bootstrap',
+                         'bootstrap namespace fixture requires explicit XSIM_OBSERVER_TEST_CONTAINER=xsim-bootstrap')
     def test_owned_linux_lifetimes_in_bootstrap(self):
         base=W/'qualification-fixtures';base.mkdir(exist_ok=True);build=Path(tempfile.mkdtemp(dir=base,prefix='build-'));binary=build/'mldr'
         compile_argv=['cc','-O0','-g','-o',str(binary),str(Path(__file__).with_name('bootstrap_baseline_census_fixture.c'))]

@@ -34,7 +34,43 @@ mkdir -p /mnt/DATA/xsim-linux-cache/host-runtime-mount
 
 RuntimeRoot is then
 `host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot`.
-The mount does not survive a reboot.
+The mount does not survive a reboot. `tools/recover_environment.sh` now restores
+it idempotently as the invoking user, using `-o ro` without `allow_other`.
+It refuses an absent DMG copy or an unreadable/existing writable mount.
+For host-only recovery without container changes, run:
+
+```sh
+bash tools/recover_host_analysis_mount.sh \
+  /mnt/DATA/xsim-linux-cache/apfs-fuse/build/apfs-fuse \
+  /mnt/DATA/xsim-linux-cache/runtime26-original-readonly.dmg \
+  /mnt/DATA/xsim-linux-cache/host-runtime-mount
+```
+
+Coordinators can restore only the host mounts with
+`bash tools/recover_environment.sh --host-only`; this mode issues no Docker
+commands. Each owner can then run `bash tools/recover_environment.sh --container
+NAME` for its own container: `xsim-native`, `xsim-native-aux`, `xsim-bootstrap`,
+`xsim-display`, or `xsim-display-aux`. Container selection restricts startup,
+mount-view repair and per-container mounts to that owner. No arguments retains
+the historical four-container recovery; auxiliary HID is included only when
+explicitly selected. Host-only readiness and commands are recorded in
+`../.cache/evidence/coordinator-red-suite-20261101-r1/recovery-ready.json`.
+
+The host suite (`python3 -m unittest discover -s tests`) uses host GDB when
+available. Container-only namespace, credential-publication and frozen-server
+checks require an explicit `XSIM_OBSERVER_TEST_CONTAINER`; the bootstrap-specific
+checks require `xsim-bootstrap`. Without that context they report a skip. The
+fanotify actor-PID qualification also skips on a host without `CAP_SYS_ADMIN`;
+unprivileged fanotify hides actor PIDs. The staged pre-commit qualifier follows the same backend selection and preserves
+explicitly selected owners. Its staged host check accepts only the named
+unavailable container/capability skips; unknown skips and all-skipped suites
+refuse. Direct observer qualification keeps its zero-skip contract. Selecting a
+container runs the original
+assertions and does not start or repair that container.
+
+Rule 8 validation on 2026-11-01: 2,087 host-suite tests, zero failures/errors,
+39 explicit skips. The before run had 85 failures and 22 errors in 2,083 tests.
+[Commands, causes and receipts](../.cache/evidence/coordinator-red-suite-20261101-r1/report.md).
 
 Facts verified on 2026-10-26 (evidence:
 `.cache/evidence/host-tooling-20261026/report.md`):

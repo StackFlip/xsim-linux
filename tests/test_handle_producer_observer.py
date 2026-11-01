@@ -11,7 +11,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status
 
 from test_startup_trap_observer import stop_fixture
 
@@ -197,7 +197,7 @@ class HandleProducerObserverTests(unittest.TestCase):
                 exits = int(next(l.split('=')[1] for l in output.splitlines() if l.startswith('concurrent-thread-exits=')))
                 self.assertGreaterEqual(exits, 20)
                 self.assertIn('detached', result['detach'].lower())
-                self.assertEqual(process.returncode, 128 + signal.SIGSEGV if prefix else -signal.SIGSEGV)
+                self.assertEqual(process.returncode, signal_status(signal.SIGSEGV))
             finally:
                 stop_fixture(process, ready, binary, prefix)
                 process.communicate()

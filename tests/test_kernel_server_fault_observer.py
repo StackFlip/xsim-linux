@@ -43,7 +43,7 @@ int main(int argc,char **argv) {
                     time.sleep(.01)
                 self.assertTrue(ready.exists())
                 env = dict(os.environ, XSIM_KERNEL_FAULT_GO=str(go),XSIM_KERNEL_FAULT_TRACE='trace_marker')
-                debugger = prefix if not prefix else [*prefix[:2], '--env','XSIM_KERNEL_FAULT_GO='+str(go),'--env','XSIM_KERNEL_FAULT_TRACE=trace_marker', *prefix[2:]]
+                debugger = observer_prefix('xsim-native', {'XSIM_KERNEL_FAULT_GO': str(go), 'XSIM_KERNEL_FAULT_TRACE': 'trace_marker'})
                 result = subprocess.run([*debugger,'gdb','-nx','-q','-batch','-p',ready.read_text(),'-x',str(observer)],env=env,text=True,capture_output=True,timeout=15)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                 self.assertIn('received signal SIGSEGV',result.stdout)

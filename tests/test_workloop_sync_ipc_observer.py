@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status, uses_container
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,7 +31,7 @@ class WorkloopSyncIpcObserverTests(unittest.TestCase):
         # No breakpoint is set; the observer survives SIGRTMIN+1 and int3,
         # then reads the adapter's fixed 184-byte record at the fault.
         prefix = observer_prefix()
-        local = not prefix
+        local = not uses_container()
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='sync-record-observer-') as tmp:
             directory = Path(tmp).resolve()
             source, binary, ready, go = [directory / name for name in ('fixture.c', 'fixture', 'ready', 'go')]
@@ -94,7 +94,7 @@ int main(int argc,char **argv) {
                                   fields['base_nice'], fields['realtime_sec']),
                                  (0x31637973, 3, 6, 45, 0xbc2f, 9, 0x80000100, 45, 0x10400040000, 7, 77, 1, 12, 1792592118))
                 self.assertIn('handled=2 survived_int3=1 recorded=1', stdout, stderr)
-                self.assertEqual(target.returncode, -signal.SIGILL if local else 128 + signal.SIGILL)
+                self.assertEqual(target.returncode, signal_status(signal.SIGILL))
             finally:
                 if target.poll() is None:
                     if not local and ready.exists():
@@ -106,7 +106,7 @@ int main(int argc,char **argv) {
 
     def run_fixture(self, bounded, normal_exit=False, follow_refusal=False):
         prefix = observer_prefix()
-        local = not prefix
+        local = not uses_container()
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='sync-loop-observer-') as tmp:
             directory = Path(tmp).resolve()
             source, binary, ready, go = [directory / name for name in ('fixture.c', 'fixture', 'ready', 'go')]
@@ -189,7 +189,7 @@ int main(int argc,char **argv) {
                     self.assertTrue(row['observations'][0]['caller_frame_chain'])
                     self.assertTrue(row['observations'][0]['debounce']['matches'])
                     self.assertIn('handled=2 survived_int3=1 result=0 passed=45', stdout, stderr)
-                    self.assertEqual(target.returncode, -signal.SIGSEGV if local else 128 + signal.SIGSEGV)
+                    self.assertEqual(target.returncode, signal_status(signal.SIGSEGV))
                     return
                 self.assertEqual(len(row['observations']), 2, observed.stdout)
                 self.assertEqual([r['result'] for r in row['observations']], [45, 0])
@@ -207,7 +207,7 @@ int main(int argc,char **argv) {
                 self.assertEqual(request['pthread']['mach_thread'], 0x3303)
                 self.assertEqual(request['thread'][0], target.pid if local else int(ready.read_text()))
                 self.assertIn('handled=2 survived_int3=1 result=45', stdout, stderr)
-                self.assertEqual(target.returncode, 0 if normal_exit else -signal.SIGSEGV if local else 128 + signal.SIGSEGV)
+                self.assertEqual(target.returncode, 0 if normal_exit else signal_status(signal.SIGSEGV))
             finally:
                 if target.poll() is None:
                     if not local and ready.exists():

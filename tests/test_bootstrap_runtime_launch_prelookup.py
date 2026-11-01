@@ -350,6 +350,8 @@ def split_gate_worker(directory, case):
         (d/'facts.json').write_text(json.dumps(facts, indent=2)+'\n')
 
 
+@unittest.skipUnless(os.environ.get('XSIM_OBSERVER_TEST_CONTAINER') == 'xsim-bootstrap',
+                         'container qualification requires explicit XSIM_OBSERVER_TEST_CONTAINER')
 class SplitCredentialPublicationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -11,7 +11,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status
 
 from test_startup_trap_observer import SOURCE as SIGNAL_SOURCE, stop_fixture
 
@@ -280,7 +280,7 @@ class ManagerPropertiesObserverTests(unittest.TestCase):
                 self.assertEqual(record['armed_breakpoint_count'],len(definitions));self.assertNotIn('arm_errors',record)
                 self.assertEqual(len(record['trap_observations']),1);self.assertIn('after-trap handled=3',stdout)
                 self.assertIn('detached',record['detach'].lower())
-                self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else-signal.SIGSEGV)
+                self.assertEqual(process.returncode,signal_status(signal.SIGSEGV))
                 captures=record['sites'];self.assertFalse([r for r in captures if any(k.startswith('capture_error')for k in r)])
                 values=[r['manager_properties_capture']for r in captures]
                 self.assertEqual([x['public_status_signed32']for x in values if'public_status_signed32'in x],[0,0,-1,0,0])
