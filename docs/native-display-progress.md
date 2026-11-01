@@ -1,7 +1,23 @@
 ## Status
-Blocker: Original SpringBoard's CADisplay update receives a successful metadata-message transport reply but returns empty modes and zero bounds, which immutable-copy publication preserves into the failing configuration.
-Evidence: .cache/evidence/display-earlier-storage-publication-20261101-r29/report.md
-Next: Run the display lifecycle once with the corrected listener that tools/run_display_host_services.py now launches (measured mode 1170x2532, scale 3, 14388 centihertz, name LCD) and record whether original SpringBoard's CADisplay update returns modes and nonzero bounds.
+Blocker: Original SpringBoard's BKSDisplayServicesStart reports GetMainScreenInfo width 0 and height 0 despite the corrected listener advertising 1170x2532 and reporting swapchain creation; its later CADisplay reply is unmeasured.
+Evidence: .cache/evidence/display-corrected-listener-mode-20261101-r30/report.md
+Next: Decompile BKSDisplayServicesStart and its GetMainScreenInfo producer to explain the zero screen size before another measured run.
+
+## Corrected listener advertises mode; SpringBoard reports zero main screen, 2026-11-01 R30
+
+[Report](../.cache/evidence/display-corrected-listener-mode-20261101-r30/report.md).
+The corrected frozen listener logs 1170x2532, scale3, refresh14388, LCD,
+presentation readiness and Apple SFB swapchain creation in one owned lifecycle.
+Original SpringBoard806/birth4958252 then reports BKSDisplayServicesStart's
+GetMainScreenInfo width0/height0 at BKSDisplayServices.m:118 and dies.
+The unchanged qualified observer captures zero selected events and reports
+"Couldn't get registers: No such process" during death, then detaches and is reaped.
+Request0x9d28, reply0x9d8c, mode count, rectangle and width predicate are unmeasured.
+Neither requested swapchain-failure nor unsupported-SimColorSpace log appears.
+Qualification passes139/139 with no skips; the lifecycle exits0 in1054.991s.
+Automatic and independent accepted restoration and687-asset verification pass.
+The three inherited managed-removal errors persist; no replay or GUI claim.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Empty geometry traced to the old listener, 2026-11-01 (static, no run)
 
