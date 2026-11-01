@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd enters _LSFindOrRegisterBundleNode but does not reach its nested bundle-copy call within 306s; its main thread waits about 380s in a darlingserver mach_msg receive that gets no reply until shutdown interrupts it.
 Evidence: `.cache/evidence/bootstrap-post-canonical-registration-20261030-r13/continuation-20261101/report.md`.
-Next: Identify the port and peer behind lsd's final main-thread receive and whether _LSFindOrRegisterBundleNode had returned, once the Expansion I/O audit clears the cache disk.
+Next: In one bootstrap-owned run, capture _LSFindOrRegisterBundleNode's return at CoreServices 0xabfe0, lsd's final receive stack and port/set, and one real mapdb request through listener acceptance or XPC interruption to distinguish an idle run loop from a blocked reply.
 
 ## R13 path-probe ABI correction and post-canonical original, 2026-11-01
 
