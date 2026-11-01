@@ -3,6 +3,40 @@ Blocker: Original native lsd's application/catalog traversal in its ordinary nam
 Evidence: .cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md
 Next: Trace the original Mach-message caller and request behind SpringBoard’s pre-recovery receive; keep the migration predicate, entitlement result and catalog traversal unmeasured.
 
+
+## R61 pending Mach observer preparation; cache I/O failure, 2026-11-01
+
+Evidence: .cache/evidence/kernel-pending-mach-request-20261101-r61/report.md.
+The main-thread observer now distinguishes public and explicit RPC ABIs, captures
+exactly24 outgoing header bytes only with SEND/non-null/readable storage and
+send_size>=24, and preserves independent header/send/receive sizes, socket,
+PID/birth/TID, nested entry stack/return slots and invocation ordinals. Four
+hardware entry/pre-receive sites replace themselves with actual public/lower
+return sites. Original caller mappings and provider backing/site bytes are
+verified while attached; a receive-only entry supplies no outgoing header.
+Polling starts before loading the original parent and requires executable/kernel
+mapping rather than waiting for the recovery framework. Synthetic composed
+RT/trap/fault/detach and public-return controls pass; two exact suite-v1
+qualifications each pass53 tests with zero skips (198.246s and155.953s).
+
+One unchanged R54/mfp54 controller attempt pm61 starts after disk-floor3017.7GiB.
+The external cache then stalls and returns Input/output error on its evidence
+directory. No input-pin, attachment or original request receipt is available;
+no Apple execution, caller/header, public return or migration result is claimed.
+The owner is explicitly stopped (exit0/15.196s), Docker configuration matches
+R60, and provider/prefix readback is unverified on the failed disk. Host
+controller93687 remains D/filename_create with SIGTERM pending; its observed
+elapsed time and unknown exit status are preserved. The recording wrapper is
+terminated after owner stop. No replay, provider/backend repair, Blocker, gate,
+metric or acceptance advance follows. R60's three closed attempts/two zero-hit
+bounds, R58's digest discrepancy and R59's source distinctions remain intact.
+
+The final five-path immutable small export is on the host under.cache/exports,
+because the canonical large-cache disk cannot be read. Root alone stages and
+commits. Restore cache readability and verify accepted providers/prefix before
+fresh qualification and an original pending-request measurement; do not treat
+this prepared observer or failed controller as a measured Mach request.
+
 ## R60 ordinary recovery caller and pending Mach receive, 2026-11-01
 
 Evidence: .cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md.

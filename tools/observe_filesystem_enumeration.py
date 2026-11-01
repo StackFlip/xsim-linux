@@ -98,6 +98,8 @@ def render(config,source_root=None):
             return
     state['events'].append(row)""")
     script=script.replace("if spec.get('finish'): state['outcome']='following-operation'","if spec.get('finish') or (role=='enum_return' and saved.get(role,{}).get('signed_result',0)<0): state['outcome']='following-operation'")
+    if config.get('pending_mach'):
+        script=pending_mach_render(script)
     if config.get('migration_contract'):
         snapshot="dict(backtrace=gdb.execute('thread apply all bt 32',to_string=True),registers=gdb.execute('info registers',to_string=True),maps=pathlib.Path('/proc/%d/maps'%pid).read_text(),stack=opaque(int(gdb.parse_and_eval('$rsp')),512))"
         script=script.replace("    resume='continue'", "    state['migration_initial']="+snapshot+"\n    resume='continue'",1)
@@ -767,13 +769,21 @@ def capture_migration(directory,candidate):
                 main=mapped(suffix.lstrip('/'),sbhash)
                 if not main:continue
                 images={}
-                for role,(relative,digest) in expected.items():
+                for role,(relative,digest) in ({} if r.PENDING_MACH else expected).items():
                     path=mapped(relative,digest)
                     if path:images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=16384)
-                if len(images)!=len(expected):continue
-                objc=MachO.open(proc/'root'/images['objc']['image'].lstrip('/'))
-                stages=migration_stages();stages.update(fault_stages(objc.symbols['_objc_exception_throw'],0x6c8f))
-                config=dict(image=main,sha256=sbhash,text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,stages=stages,initial=list(stages),max_events=128,migration_contract=True)
+                if not r.PENDING_MACH:
+                    if len(images)!=len(expected):continue
+                    objc=MachO.open(proc/'root'/images['objc']['image'].lstrip('/'))
+                    stages=migration_stages();stages.update(fault_stages(objc.symbols['_objc_exception_throw'],0x6c8f))
+                if r.PENDING_MACH:
+                    digest='c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61'
+                    path=mapped('usr/lib/system/libsystem_kernel.dylib',digest)
+                    if not path:continue
+                    images['kernel']=dict(image=path,sha256=digest,text_vm=0,fat_offset=0)
+                    stages=pending_mach_stages()
+                config=dict(image=main,sha256=sbhash,text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,stages=stages,initial=list(stages)[:4],max_events=128,migration_contract=True,pending_mach=r.PENDING_MACH)
+                if r.PENDING_MACH:config['main_image']=dict(suffix=main,sha256=sbhash)
                 r.durable_json(directory/'migration-selected.json',dict(process=p,maps=maps,argv_hex=(proc/'cmdline').read_bytes().hex(),environment_hex=(proc/'environ').read_bytes().hex(),config=config))
                 script=directory/'migration.gdb';script.write_text(render(config,Path('/workspace')))
                 result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(p['pid']),'-x',str(script)],directory/'migration-stop.json',360,directory/'migration.stdout',directory/'migration.stderr')
@@ -784,3 +794,76 @@ def capture_migration(directory,candidate):
             except (FileNotFoundError,ProcessLookupError):continue
         time.sleep(.1)
     r.durable_json(directory/'migration-unselected.json',dict(seconds=420,reason='No authenticated original SpringBoard with recovery framework mapped; dispatch and predicate unmeasured'))
+
+
+def mach_header(pointer,options,send_size,read):
+    """Never interpret receive storage as an outgoing Mach header."""
+    import struct
+    if not options & 1:return dict(absent='SEND not set')
+    if send_size<24:return dict(absent='send_size below 24')
+    if not pointer:return dict(absent='null message')
+    try:
+        raw=read(pointer,24)
+        if len(raw)!=24:raise ValueError('short header read')
+        bits,size,remote,local,voucher,identity=struct.unpack('<5Ii',raw)
+        return dict(bytes=raw.hex(),bits=bits,size=size,remote=remote,local=local,voucher=voucher,id=identity,send_size=send_size,size_matches=size==send_size)
+    except Exception as error:return dict(unavailable=str(error))
+
+
+def mach_entry(kind,r,read):
+    import struct
+    def u32(a):return struct.unpack('<I',read(a,4))[0]
+    def u64(a):return struct.unpack('<Q',read(a,8))[0]
+    rpc=kind=='mach_rpc'
+    pointer=r['rsi'] if rpc else r['rdi']
+    options=(r['rdx'] if rpc else r['rsi']) & 0xffffffff
+    size=(r['rcx'] if rpc else r['rdx']) & 0xffffffff
+    return dict(msg=pointer,options=options,send_size=size,rcv_size=(r['r8'] if rpc else r['rcx']) & 0xffffffff,
+        rcv_name=(r['r9'] if rpc else r['r8']) & 0xffffffff,fd=r['rdi'] & 0xffffffff if rpc else None,
+        timeout=u32(r['rsp']+8) if rpc else r['r9'] & 0xffffffff,
+        notify=u32(r['rsp']+(16 if rpc else 8)),
+        rcv_msg=u64(r['rsp']+(24 if rpc else 16)) if rpc or kind=='mach_overwrite' else None,
+        caller=u64(r['rsp']),entry_sp=r['rsp'],header=mach_header(pointer,options,size,read))
+
+
+def pending_mach_stages():
+    sites=dict(mach_public=0x3e1a0,mach_overwrite=0x3e2c0,mach_rpc=0x79030,mach_pre_receive=0x7930f)
+    result={name:dict(vm=vm,image='kernel',once=False) for name,vm in sites.items()}
+    result['mach_pre_receive'].update(once=True,remove=list(sites),static_add=['mach_public_return','mach_overwrite_return','mach_receive_result'])
+    for name,vm in [('mach_public_return',0x3e2b6),('mach_overwrite_return',0x3e413),('mach_receive_result',0x79314)]:
+        result[name]=dict(vm=vm,image='kernel',once=False)
+    return result
+
+
+def pending_mach_render(script):
+    script=script.replace('def memory(a, n):',"from tools.observe_filesystem_enumeration import mach_entry\ndef memory(a, n):")
+    needle="            if spec.get('select_thread'): selected_thread=tid"
+    patch="""            if self.role.startswith('mach_'):
+                if tid[1]!=pid:return False
+                history=saved.setdefault('mach_history',[])
+                provenance=dict(pid=pid,birth=start,tid=tid,ordinal=len(history),sp=r['rsp'])
+                if self.role in ('mach_public','mach_overwrite','mach_rpc'):
+                    value=mach_entry(self.role,r,memory)
+                    value.update(provenance)
+                    maps=pathlib.Path('/proc/%d/maps'%pid).read_text()
+                    caller=value['caller']
+                    row=next((line.split(maxsplit=5) for line in maps.splitlines() if len(line.split(maxsplit=5))==6 and int(line.split()[0].split('-')[0],16)<=caller<int(line.split()[0].split('-')[1],16) and 'x' in line.split()[1]),None)
+                    if row:
+                        import hashlib
+                        digest=hashlib.sha256((pathlib.Path('/proc/%d/root'%pid)/row[5].lstrip('/')).read_bytes()).hexdigest()
+                        value['caller_authentication']=checked_image_site(pid,maps,row[5],caller,digest,memory)
+                    if self.role=='mach_rpc':
+                        value['public_candidates']=[v['ordinal'] for v in history if v['kind'] in ('mach_public','mach_overwrite') and v['tid']==tid and v['entry_sp']>r['rsp'] and v['msg']==value['msg']]
+                    value['kind']=self.role;history.append(value)
+                elif self.role=='mach_pre_receive':
+                    value=dict(provenance,fd=r['rdi'] & 0xffffffff,linux_msghdr=r['rsi'],explicit_frame=r['rbp'],frame=opaque(r['rbp']-0x40,0x68),entries=list(history))
+                else:
+                    value=dict(provenance,eax=r['rax'] & 0xffffffff,caller=word(r['rsp']),entries=list(history))
+                    if self.role!='mach_receive_result':
+                        value['matching_entries']=[v['ordinal'] for v in history if v['kind']==('mach_public' if self.role=='mach_public_return' else 'mach_overwrite') and v['entry_sp']==r['rsp'] and v['caller']==word(r['rsp'])]
+                spec=dict(spec,capture={},finish=bool(value.get('matching_entries')) and not CONFIG.get('release_path'))
+            else:value=None
+"""
+    script=script.replace(needle,patch+needle)
+    script=script.replace("            if spec.get('remember'): saved[self.role]=dict(values,registers=r,thread=tid)","            if value is not None: values['mach']=value\n            if spec.get('remember'): saved[self.role]=dict(values,registers=r,thread=tid)")
+    return script

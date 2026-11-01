@@ -24,7 +24,9 @@ int main(){unsigned char b[4336]={0};if(getfsstat(0,0,2)!=2||error!=71)return 1;
   self.capture_path(True)
  def test_real_migration_caller_signal_trap_fault_detach(self):
   self.capture_path(False,True)
- def capture_path(self,stop_before_call,migration=False):
+ def test_real_pending_mach_signal_trap_fault_detach(self):
+  self.capture_path(False,pending=True)
+ def capture_path(self,stop_before_call,migration=False,pending=False):
   with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
    d=Path(tmp);source=d/'fixture.c';binary=d/'fixture'
    source.write_text(r'''
@@ -40,7 +42,10 @@ __attribute__((noinline)) void dispatch(void){__asm__ volatile("");}
 __attribute__((noinline)) void personality(void){__asm__ volatile("");}
 __attribute__((noinline)) long producer(void*b,int n,int f,int abi){if(b){((unsigned char*)b)[48]=3;}return 1;}
 __attribute__((noinline)) int enumeration(void*b,int n,int f){return producer(b,n,f,1);}
-int main(int argc,char**argv){alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");recovery();dispatch();char b[2168]={0};void*o[3]={0,b,b};exception(o);personality();enumeration(0,0,2);enumeration(b,2168,2);printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
+__attribute__((noinline)) void pre_receive(int fd,void*p){__asm__ volatile("");}
+__attribute__((noinline)) long explicit_rpc(int fd,void*msg,unsigned opt,unsigned size,unsigned cap,unsigned name,unsigned timeout,unsigned notify,void*rcv){pre_receive(fd,msg);return 0;}
+__attribute__((noinline)) long public_mach(void*msg,unsigned opt,unsigned size,unsigned cap,unsigned name,unsigned timeout,unsigned notify){return explicit_rpc(1023,msg,opt,size,cap,name,timeout,notify,0);}
+int main(int argc,char**argv){alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");unsigned h[6]={0x13,24,71,72,0,1234};public_mach(h,3,24,4096,72,0,0);recovery();dispatch();char b[2168]={0};void*o[3]={0,b,b};exception(o);personality();enumeration(0,0,2);enumeration(b,2168,2);printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
 ''')
    subprocess.run(['cc','-static','-O0','-g',str(source),'-o',str(binary)],check=True,capture_output=True)
    symbols={x.split()[2]:int(x.split()[0],16) for x in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(x.split())==3}
@@ -55,6 +60,22 @@ int main(int argc,char**argv){alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,
     config['stages'].update(migration_stages(symbols['recovery'],symbols['dispatch']))
     config['initial']=['exception','personality','migration_recovery','migration_dispatch']
     config['stages']['migration_dispatch'].update(remove=['migration_recovery','migration_dispatch'],static_add=['enum_entry'])
+   if pending:
+    from tools.observe_filesystem_enumeration import pending_mach_stages
+    config.update(pending_mach=True,migration_contract=True)
+    config['images']['kernel']=image
+    config['stages']=pending_mach_stages()
+    for key,symbol in [('mach_public','public_mach'),('mach_overwrite','recovery'),('mach_rpc','explicit_rpc'),('mach_pre_receive','pre_receive')]:config['stages'][key]['vm']=symbols[symbol]
+    # Retain real instruction sites; both result roles are harmless fixture sites.
+    import re
+    dump=subprocess.check_output(['objdump','-d',str(binary)],text=True)
+    def ret(symbol):
+     block=dump.split('<'+symbol+'>:',1)[1].split('\n\n',1)[0]
+     return int(re.search(r'\n\s*([0-9a-f]+):[^\n]*\bret',block)[1],16)
+    config['stages']['mach_public_return']['vm']=ret('public_mach')
+    config['stages']['mach_overwrite_return']['vm']=ret('recovery')
+    config['stages']['mach_receive_result']['vm']=ret('explicit_rpc')
+    config['initial']=list(config['stages'])[:4]
    script=d/'observer.gdb';script.write_text(render(config,ROOT))
    child=subprocess.Popen([str(binary),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
    try:
@@ -65,14 +86,19 @@ int main(int argc,char**argv){alarm(25);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,
     self.assertEqual(p.returncode,0,p.stderr)
     result=json.loads(next(l.split(' ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
     self.assertIsNone(result['error'],p.stdout);self.assertEqual(result['outcome'],'following-operation' if stop_before_call else 'fault');self.assertTrue(result['detach']);self.assertEqual(len(result['traps']),1)
-    self.assertEqual([e['kind'] for e in result['events']][:2],['migration_recovery','migration_dispatch'] if migration else ['exception','personality'])
-    if not stop_before_call:
+    if pending:
+     events=result['events'];self.assertEqual([e['kind'] for e in events][:3],['mach_public','mach_rpc','mach_pre_receive'])
+     self.assertEqual(events[0]['mach']['header']['id'],1234);self.assertEqual(events[1]['mach']['fd'],1023)
+     self.assertEqual(events[1]['mach']['public_candidates'],[0]);self.assertEqual(events[1]['mach']['options'],3)
+     returned=next(e for e in events if e['kind']=='mach_public_return');self.assertEqual(returned['mach']['matching_entries'],[0]);self.assertEqual(returned['mach']['eax'],0)
+    else:self.assertEqual([e['kind'] for e in result['events']][:2],['migration_recovery','migration_dispatch'] if migration else ['exception','personality'])
+    if not stop_before_call and not pending:
      fault=result['events'][-1];self.assertIn('registers',fault);self.assertIn(str(binary),fault['maps']);self.assertIn('bytes',fault['instruction'])
     if migration:
      for phase in ['migration_initial','migration_terminal']:
       self.assertIn('backtrace',result[phase]);self.assertIn(str(binary),result[phase]['maps']);self.assertIn('rax',result[phase]['registers'])
-    returns=[e for e in result['events'] if e['kind']=='enum_return'];self.assertEqual(len(returns),0 if stop_before_call else 2)
-    if not stop_before_call:self.assertEqual([e['result'] for e in returns],[1,1]);self.assertEqual(returns[1]['table']['bytes'][96:98],'03')
+    returns=[e for e in result['events'] if e['kind']=='enum_return'];self.assertEqual(len(returns),0 if stop_before_call or pending else 2)
+    if not stop_before_call and not pending:self.assertEqual([e['result'] for e in returns],[1,1]);self.assertEqual(returns[1]['table']['bytes'][96:98],'03')
     self.assertIn('handled=2',child.communicate(timeout=5)[0])
    finally:
     if child.poll() is None:child.kill();child.wait()
@@ -1479,6 +1505,9 @@ __attribute__((noinline)) void *query_target(void *q){if(mode==2)*(volatile int*
 void *binding=query_target;
 extern void query(void),system_stage(void),directory_call(void*),preparation(void*);
 __asm__(".text\n.global query_stub\nquery_stub: jmp *binding(%rip)\n.global query\nquery: push %rbp\nmov %rsp,%rbp\nmov %rbx,%rdi\n.global query_call\nquery_call: call query_stub\n.global query_return\nquery_return: test %rax,%rax\njz query_nil\npop %rbp\nret\n.global query_nil\nquery_nil: mov %rbx,%r12\ncall query_error\n.global query_error_return\nquery_error_return: mov %rax,%r14\n.global query_abort_call\nquery_abort_call: call query_abort\npop %rbp\nret\n.global system_stage\nsystem_stage: ret\n.global directory_call\ndirectory_call: push %rbp\nmov %rsp,%rbp\ncall preparation\npop %rbp\nret\n.global preparation\npreparation: ret\n");
+__attribute__((noinline)) void pre_receive(int fd,void*p){__asm__ volatile("");}
+__attribute__((noinline)) long explicit_rpc(int fd,void*msg,unsigned opt,unsigned size,unsigned cap,unsigned name,unsigned timeout,unsigned notify,void*rcv){pre_receive(fd,msg);return 0;}
+__attribute__((noinline)) long public_mach(void*msg,unsigned opt,unsigned size,unsigned cap,unsigned name,unsigned timeout,unsigned notify){return explicit_rpc(1023,msg,opt,size,cap,name,timeout,notify,0);}
 int main(int argc,char**argv){alarm(25);mode=atoi(argv[3]);if(mode==3){db="/Volumes/SystemRoot/owned/device/data/var/db/lsd";mode=1;}prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);while(access(argv[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__ volatile("int3");system_stage();directory_call(db);printf("handled=%d\n",handled);fflush(stdout);query();if(mode)directory_call(runtime);*(volatile int*)0=1;}
 ''')
     subprocess.run(['cc','-static','-O0','-g',str(source),'-o',str(binary)],check=True,capture_output=True)

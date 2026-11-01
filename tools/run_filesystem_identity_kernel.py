@@ -334,6 +334,7 @@ NONEMPTY_DIRECTORY_FIXTURE=False
 RUNTIME_DIRECTORY_PROJECTION=False
 UNPROJECTED_CATALOG=False
 MIGRATION_CATALOG=False
+PENDING_MACH=False
 CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
 
 def replacement_paths(candidate=None):
@@ -591,6 +592,7 @@ def _recipient_inner(action,image=None):
     durable_json(DATA/'server-before-alias.json',dict(mountinfo=before))
     checked_reverse('server-runtime-alias',ns+['mount','--bind',str(runtime),'/ios-mount'])
     early_pool=None
+    pending_pool=None
     try:
         record('visible-namespace',ns+['python3','-c','import sys,json;sys.path.insert(0,"/workspace");from tools.inspect_runtime_mount_identity import visible_namespace;print(json.dumps(visible_namespace()))'],60)
         if DIRECT_ORIGINAL_QUALIFICATION:
@@ -608,6 +610,11 @@ def _recipient_inner(action,image=None):
         caller=env+['timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
         image.check()
         checked_reverse('disk-floor-parent',['python3','/workspace/tools/disk_floor.py'])
+        if PENDING_MACH:
+            import concurrent.futures
+            from tools.observe_filesystem_enumeration import capture
+            pending_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            pending_observation=pending_pool.submit(capture,DATA,CANDIDATE,ENUMERATION_QUALIFICATION)
         record('load-original-parent',caller+['load','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
         image.check()
         checked_reverse('disk-floor-parent-list',['python3','/workspace/tools/disk_floor.py'])
@@ -639,6 +646,9 @@ def _recipient_inner(action,image=None):
                     observer.result()
                 finally:
                     stop.set();births.result()
+        elif PENDING_MACH:
+            record('original-request',command,150)
+            pending_observation.result()
         elif ENUMERATION_QUALIFICATION:
             import concurrent.futures
             receipt=json.loads(Path(ENUMERATION_QUALIFICATION).read_text())
@@ -678,6 +688,7 @@ def _recipient_inner(action,image=None):
         checked_reverse('disk-floor-unload',['python3','/workspace/tools/disk_floor.py'])
         record('unload-original-parent',caller+['unload','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
     finally:
+        if pending_pool:pending_pool.shutdown(wait=True)
         if early_pool:
             early_pool.shutdown(wait=True)
             early_receiver.result()
@@ -702,7 +713,7 @@ def recipient_round():
     if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
     durable_json(DATA/'controller-entry.json',entry)
     def inner_code(action):
-        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.PROJECT_CACHE='+repr(PROJECT_CACHE)+';r.NONEMPTY_DIRECTORY_FIXTURE='+repr(NONEMPTY_DIRECTORY_FIXTURE)+';r.RUNTIME_DIRECTORY_PROJECTION='+repr(RUNTIME_DIRECTORY_PROJECTION)+';r.MIGRATION_CATALOG='+repr(MIGRATION_CATALOG)+';r.UNPROJECTED_CATALOG='+repr(UNPROJECTED_CATALOG)+';r.recipient_inner('+repr(action)+')'
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.PROJECT_CACHE='+repr(PROJECT_CACHE)+';r.NONEMPTY_DIRECTORY_FIXTURE='+repr(NONEMPTY_DIRECTORY_FIXTURE)+';r.RUNTIME_DIRECTORY_PROJECTION='+repr(RUNTIME_DIRECTORY_PROJECTION)+';r.MIGRATION_CATALOG='+repr(MIGRATION_CATALOG)+';r.PENDING_MACH='+repr(PENDING_MACH)+';r.UNPROJECTED_CATALOG='+repr(UNPROJECTED_CATALOG)+';r.recipient_inner('+repr(action)+')'
     def start(action):
         checked_reverse(action+'-start',['docker','start',OWNER_ID])
         validate_owner(inspect(),True)

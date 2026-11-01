@@ -438,3 +438,24 @@ class MigrationStagingTests(unittest.TestCase):
             self.assertEqual(job['EnvironmentVariables'],{'CA_ASSERT_MAIN_THREAD_TRANSACTIONS':'1','SIMULATOR_ROOT':'/owned/overlay'})
             self.assertEqual(source.read_bytes(),raw)
             self.assertFalse(json.loads((configuration/'migration-caller-staging.json').read_text())['forced_predicate'])
+
+
+class PendingMachInputTests(unittest.TestCase):
+ def test_header_refusals_do_not_read_receive_storage(self):
+  from tools.observe_filesystem_enumeration import mach_header
+  def refuse(*args):raise AssertionError('receive storage read')
+  for ptr,opt,size in [(123,2,100),(123,1,23),(0,1,24)]:
+   self.assertIn('absent',mach_header(ptr,opt,size,refuse))
+  self.assertIn('unavailable',mach_header(123,1,24,lambda *a:b'x'))
+ def test_header_retains_distinct_sizes_and_signed_id(self):
+  import struct
+  from tools.observe_filesystem_enumeration import mach_header
+  calls=[]
+  def read(p,n):
+   calls.append((p,n));return struct.pack('<5Ii',19,32,71,72,0,-99)
+  h=mach_header(123,3,24,read)
+  self.assertEqual(calls,[(123,24)]);self.assertFalse(h['size_matches']);self.assertEqual(h['id'],-99)
+ def test_pending_mach_flag_survives_controller_boundary(self):
+  from tools import run_filesystem_identity_kernel as r
+  import inspect
+  self.assertIn("';r.PENDING_MACH='+repr(PENDING_MACH)",inspect.getsource(r.recipient_round))
