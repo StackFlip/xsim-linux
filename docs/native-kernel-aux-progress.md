@@ -5,6 +5,67 @@ Next: Qualify a no-text-patch executed-site producer joining the installed clien
 
 
 
+## R38 hardware-site primitive and wire framing preparation, 2026-11-01
+
+Evidence: `.cache/evidence/native-executed-request-import-20261101-r38/report.json`.
+The requested executed client connection/message -> selected daemon SubmitJob
+item remains incomplete. No controlled authored load, semantic Apple attach,
+original load, release or acknowledgement ran. Blocker, gates, metrics and the
+unconditional original-release guard remain unchanged.
+
+Added a sole-ptracer x86_64 hardware-site primitive with nonempty live-byte pins,
+four-site/128-event/absolute-time bounds, real register snapshots, ordinary signal
+forwarding and stopped debug-register restoration before detach. New task/exec
+and group-stop topology refuses; inherited debug-state cleanup has hooks, but
+its topology-refusal path has no dedicated real control yet. This primitive is
+not a mapped-image/ABI authenticator or a connection association producer.
+Real host and owner controls exercise SIGRTMIN+1, an actual int3, one hardware
+execution stop and a separately delivered fault after detach, plus live-byte
+mismatch refusal. No Apple instructions or provider files were written.
+
+Added bounded reference-layout Darwin msghdr/iovec and complete liblaunch wire
+frame decoders, and per-lifetime accepted-byte framing with positive partial
+returns, failed-send retries, multiple frames and sequence numbers. Real-memory
+and authored byte controls cover exact selected plist material, type/extent/
+termination/depth/duplicate-key refusals and connection/order mismatch. Their
+output explicitly denies peer association and production readiness. The layout
+reference is read-only Darling liblaunch.c:167-171,698-869,874-988, SHA-256
+0bb13b507f92fd0f12c63e7268adde413c020b5a371110d009808994ce865479;
+installed pack/unpack execution has not authenticated this wire layout. XNU
+bsd/kern/kern_fork.c:310-316 describes inheritance, not request identity.
+
+Final bounded sources pass33 host request tests and19 selected owner tests,
+with source-in-owner hashes matching before/after. Earlier76/79-test selections
+and the whole-suite generation are retained separately. The broad run was
+interrupted with SIGINT/exit-2 after source edits made that generation unsuitable
+for final qualification; its progress contains error markers whose details were
+not printed before interruption. No whole-suite green claim follows. The79-test run spans a
+later hardware-event-bound edit, so it is not final-source qualification. The
+owner selection deliberately excludes the existing compiler-dependent strace
+fixture: cc remains absent. None of these results qualifies a whole semantic
+producer/controller for an Apple attach.
+
+The initial recovery receipt was missing; the user's later readiness notice
+released that infrastructure prerequisite. Scoped recovery targeted only
+xsim-native-aux. Installed full-image/site preflight returned2 with exact pins
+retained in owner-semantic-refusal.json. The next dependency is authenticated
+mapped slides and executed entry/return at liblaunch send0x4055/return0x405a,
+receiving callback0x5345 and selected import0x100004ba9, together with actual
+socket lifetime/peer identity and wire sequence at that item. No material hash,
+Label equality or successful shell exit replaces this association. The existing
+fp28p/AUX48 composition was not installed anew; no new prefix/provider was made.
+Job allocation/retirement/reuse/fork/PID and original release remain held.
+
+Independent provider bytes/metadata, protected trees and raw mounts match after
+owner controls. After scoped restart, providers/trees/quiet state match while raw
+mounts differ; exact states/diff are retained. Final owner is stopped, PID0,
+Exit137, with no live/traced/zombie survivors at the preceding all-task census.
+Atime is excluded and ctime irreversible; this is no graceful-shutdown claim.
+Historical R35/R34 mount/device differences,13 unreadable embedded receipts and
+R31 original ENOENT remain unchanged. Source edits remain unstaged for the root.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## R37 receiving ABI pins and bounded material decoder; execution incomplete, 2026-10-30
 
 Evidence: `.cache/evidence/native-executed-request-import-20261030-r37/report.json`.

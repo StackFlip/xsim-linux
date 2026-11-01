@@ -5,7 +5,108 @@ import os
 import re
 from pathlib import Path
 import struct
+import sys
 import time
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import observe_native_exec_path as exec_path
+
+
+class HardwareSites(exec_path.SelectedOpenStop):
+    """Sole ptracer, up to four x86 execution sites, without instruction writes.
+
+    This primitive checks live site bytes, records registers and restores debug
+    registers. The caller must separately authenticate mapped images/slides/ABI
+    and consume material while stopped. It supplies no semantic association.
+    New tasks/exec refuse rather than escaping the authenticated task inventory.
+    """
+    def __init__(self, targets, out, sites, seconds=30):
+        if not isinstance(sites, dict) or not 1 <= len(sites) <= 4:
+            raise ValueError('one to four hardware sites required')
+        for address, pin in sites.items():
+            if type(address) is not int or address <= 0 or not isinstance(pin, bytes) or not 0 < len(pin) <= 16:
+                raise ValueError('nonempty hardware address/byte pins required')
+        self.sites = dict(sites)
+        self.debug = {}
+        super().__init__(targets, out, b'/unused-hardware-sites', seconds)
+
+    def resume(self, tid, signo=0):
+        if tid not in self.debug:
+            saved = [exec_path._ptrace(3, tid, 848+8*i) & ((1<<64)-1) for i in range(8)]
+            if saved[7] & 255:
+                raise ValueError('existing debug register owner')
+            self.debug[tid] = saved
+            for index, (address, pin) in enumerate(self.sites.items()):
+                if memory(tid, address, len(pin)) != pin:
+                    raise ValueError('live hardware site bytes mismatch')
+                exec_path._ptrace(6, tid, 848+8*index, address)
+            exec_path._ptrace(6, tid, 848+8*6, 0)
+            exec_path._ptrace(6, tid, 848+8*7, sum(1 << (2*i) for i in range(len(self.sites))))
+        exec_path._ptrace(7, tid, data=signo)
+        self.stopped.discard(tid)
+        self.pending.pop(tid, None)
+
+    def run(self):
+        import ctypes
+        import signal
+        try:
+            self.attach()
+            while self.live:
+                if len(self.events) >= 128:
+                    raise ValueError('hardware event bound')
+                tid, status = self.wait(self.deadline)
+                if os.WIFEXITED(status) or os.WIFSIGNALED(status):
+                    self.emit('terminal',tid=tid,status=status)
+                    self.live.pop(tid)
+                    continue
+                self.stopped.add(tid)
+                sig, event = os.WSTOPSIG(status), status >> 16
+                if event:
+                    if event in (1,2,3):
+                        child = ctypes.c_ulonglong()
+                        exec_path._ptrace(0x4201,tid,data=ctypes.addressof(child))
+                        self.live[child.value] = exec_path.identity(child.value)
+                        self.discovered_child(tid,child.value)
+                    raise RuntimeError('hardware task topology/exec/group stop unsupported')
+                info = ctypes.create_string_buffer(128)
+                exec_path._ptrace(0x4202, tid, data=ctypes.addressof(info))
+                code = struct.unpack_from('<i', info.raw, 8)[0]
+                if sig == signal.SIGTRAP and code == 4:  # TRAP_HWBKPT
+                    registers = (ctypes.c_ulonglong*27)()
+                    exec_path._ptrace(12, tid, data=ctypes.addressof(registers))
+                    rip = registers[16]
+                    dr6 = exec_path._ptrace(3, tid, 848+8*6) & 15
+                    addresses = list(self.sites)
+                    if rip not in self.sites or dr6 != 1 << addresses.index(rip):
+                        raise ValueError('hardware stop site/status mismatch')
+                    pin = self.sites[rip]
+                    if memory(tid, rip, len(pin)) != pin:
+                        raise ValueError('executed hardware site bytes mismatch')
+                    self.emit('executed-site',tid=tid,address=rip,bytes_hex=pin.hex(),
+                              registers=list(registers),debug_status=dr6,
+                              connection_associated=False,production_ready=False)
+                    # Resume flag suppresses this execution fault for one instruction.
+                    registers[18] |= 1 << 16
+                    exec_path._ptrace(13, tid, data=ctypes.addressof(registers))
+                    exec_path._ptrace(6, tid, 848+8*6, 0)
+                else:
+                    self.pending[tid] = sig
+                    self.emit('signal',tid=tid,signal=sig,code=code)
+                    if sig in (signal.SIGSEGV, signal.SIGBUS, signal.SIGILL):
+                        break  # detach forwards the actual pending fault.
+                self.resume(tid, self.pending.get(tid, 0))
+        finally:
+            self.finish()
+
+    def prepare_detach(self, tid):
+        if tid in self.debug:
+            saved = self.debug[tid]
+            exec_path._ptrace(6,tid,848+8*7,0)
+            for index in (0,1,2,3,6,7):
+                exec_path._ptrace(6,tid,848+8*index,saved[index])
+
+    def discovered_child(self, parent, child):
+        if parent in self.debug:
+            self.debug[child] = list(self.debug[parent])
 
 
 def identity(pid):
@@ -425,6 +526,169 @@ def select_submit_item(message, batch_index, item, plist_bytes):
                 production_ready=False, acknowledged=False)
 
 
+def read_darwin_sendmsg(read, address):
+    """Snapshot the pinned x86_64 Darwin msghdr/iovec input while stopped.
+
+    Ancillary data and destination overrides need a separate authenticated ABI;
+    refuse them rather than silently losing descriptor/connection semantics.
+    This is material capture only, never evidence that sendmsg executed.
+    """
+    budget = 65536
+
+    def exact(pointer, size):
+        nonlocal budget
+        if type(pointer) is not int or pointer <= 0 or not 0 < size <= budget:
+            raise ValueError('sendmsg read bound')
+        raw = read(pointer, size)
+        if len(raw) != size:
+            raise ValueError('sendmsg short read')
+        budget -= size
+        return raw
+
+    # Darwin uses 32-bit socklen_t, iovlen and controllen, unlike Linux.
+    name, namelen, iov, count, control, controllen, flags = struct.unpack(
+        '<QI4xQi4xQIi', exact(address, 48))
+    if name or namelen or control or controllen or flags:
+        raise ValueError('unsupported sendmsg name/control/flags')
+    if not 1 <= count <= 16:
+        raise ValueError('sendmsg iovec count')
+    vectors = exact(iov, count*16)
+    chunks = []
+    for index in range(count):
+        pointer, size = struct.unpack_from('<QQ', vectors, index*16)
+        if size:
+            chunks.append(exact(pointer, size))
+    if not chunks:
+        raise ValueError('empty sendmsg payload')
+    return b''.join(chunks)
+
+
+def decode_launch_wire(raw):
+    """Decode one complete bounded liblaunch frame without rewriting its bytes.
+
+    Reference: liblaunch.c:167-171,698-869 in the read-only Darling clone.
+    Installed pack/unpack execution and connection provenance remain separate.
+    Pointer/padding words left uninitialized by pack are deliberately ignored.
+    """
+    if not isinstance(raw, bytes) or not 40 <= len(raw) <= 65536:
+        raise ValueError('launch wire frame extent')
+    magic, length = struct.unpack_from('<QQ', raw)
+    if magic != 0xd2fea02366b39a41 or length != len(raw):
+        raise ValueError('launch wire header')
+    offset = 16
+    nodes = 0
+
+    def take(size):
+        nonlocal offset
+        if size < 0 or size > len(raw)-offset:
+            raise ValueError('launch wire truncated material')
+        value = raw[offset:offset+size]
+        offset += size
+        return value
+
+    def node(depth=0):
+        nonlocal nodes
+        nodes += 1
+        if nodes > 256 or depth > 16:
+            raise ValueError('launch wire node/depth bound')
+        kind, value, count = struct.unpack('<QQQ', take(24))
+        if kind in (1, 2):
+            if count > 128 or (kind == 1 and count % 2):
+                raise ValueError('launch wire collection bound')
+            take(count*8)
+            values = [node(depth+1) for _ in range(count)]
+            if kind == 2:
+                return values
+            result = {}
+            for key, item in zip(values[::2], values[1::2]):
+                if type(key) is not str or not key or key in result:
+                    raise ValueError('launch wire duplicate/invalid key')
+                result[key] = item
+            return result
+        if kind == 7:
+            if count > 4096:
+                raise ValueError('launch wire string bound')
+            text = take((count+8)//8*8)[:count+1]
+            if text[-1:] != b'\0' or b'\0' in text[:-1]:
+                raise ValueError('launch wire string termination')
+            return text[:-1].decode('utf-8', errors='strict')
+        if kind == 4:
+            return struct.unpack('<q', struct.pack('<Q', value))[0]
+        if kind == 6 and value in (0, 1):
+            return bool(value)
+        raise ValueError('unsupported launch wire type/value '+str(kind))
+
+    result = node()
+    if offset != len(raw):
+        raise ValueError('launch wire trailing material')
+    return result
+
+
+class LaunchWireSequence:
+    """Bounded successful byte stream for one independently authenticated lifetime.
+
+    Entries are snapshots at executed sendmsg entry; results are the signed
+    Darwin return at its matching return site. Caller supplies the same opaque
+    connection lifetime at both sites. This class does not authenticate that
+    lifetime or associate a peer: identical payloads never prove a connection.
+    """
+    def __init__(self, connection):
+        if not isinstance(connection, dict) or not connection:
+            raise ValueError('nonempty connection lifetime required')
+        import copy
+        self.connection = copy.deepcopy(connection)
+        self.pending = None
+        self.buffer = b''
+        self.sequence = 0
+        self.events = 0
+        self.total = 0
+        self.failed = False
+
+    def entry(self, connection, payload):
+        if (self.failed or connection != self.connection or self.pending is not None or
+                not isinstance(payload, bytes) or not 0 < len(payload) <= 65536 or self.events >= 128):
+            self.failed = True
+            raise ValueError('sendmsg connection/entry/order/bound')
+        self.events += 1
+        self.pending = payload
+
+    def returned(self, connection, result):
+        try:
+            if (self.failed or connection != self.connection or self.pending is None or
+                    type(result) is not int or result < -1 or result > len(self.pending)):
+                raise ValueError('sendmsg connection/return/order/bound')
+            payload, self.pending = self.pending, None
+            if result == -1:
+                return []  # No bytes accepted; errno/retry policy belongs to caller.
+            if result == 0:
+                raise ValueError('sendmsg zero progress')
+            self.total += result
+            if self.total > 1024*1024 or len(self.buffer)+result > 65536:
+                raise ValueError('sendmsg stream byte bound')
+            self.buffer += payload[:result]
+            frames = []
+            while len(self.buffer) >= 16:
+                magic, size = struct.unpack_from('<QQ', self.buffer)
+                if magic != 0xd2fea02366b39a41 or not 40 <= size <= 65536:
+                    raise ValueError('sendmsg stream framing')
+                if len(self.buffer) < size:
+                    break
+                raw, self.buffer = self.buffer[:size], self.buffer[size:]
+                material = decode_launch_wire(raw)
+                self.sequence += 1
+                frames.append(dict(sequence=self.sequence, wire_hex=raw.hex(),
+                    wire_sha256=hashlib.sha256(raw).hexdigest(), material=material,
+                    connection_associated=False, production_ready=False))
+            return frames
+        except BaseException:
+            self.failed = True
+            raise
+
+    def finish(self):
+        if self.failed or self.pending is not None or self.buffer:
+            raise ValueError('sendmsg incomplete/failed stream')
+
+
 def authenticate_static_request_image(raw, digest, symbols, sites):
     """Check a full backing and exact unslid bytes; never infer execution/slide."""
     from xsim.macho import MachO
@@ -479,7 +743,7 @@ def semantic_request_preflight(root=Path('/usr/libexec/darling')):
         acknowledged=False, ptrace_attached=False, original_loads=0,
         unsupported_field='client.send.connection_message_sequence -> daemon.import.batch_item',
         interface='liblaunch _launchd_msg_send sendmsg@0x4055 -> host launchd _job_import_bulk@0x100004b30',
-        minimal_dependency='Executed-site observer and bounded launch_data/msghdr decoder associating the actual client socket/message with daemon ipc_callback and the selected import item; at pinned daemon ipc_callback call0x100020ea8 (conncb+0x18), decoded callback liblaunch0x5345 (RDI root/RSI conncb), SubmitJob call0x1000217b8 and selected item0x100004ba9. The bounded in-memory decoder exists but no qualified no-text-patch executed-site/connection-framing producer supplies its inputs. Static bytes alone cannot provide this edge.')
+        minimal_dependency='Qualified no-text-patch executed-site observer associating the actual client socket/message with daemon ipc_callback and the selected import item; at pinned client send0x4055/return0x405a, daemon ipc_callback call0x100020ea8 (conncb+0x18), decoded callback liblaunch0x5345 (RDI root/RSI conncb), SubmitJob call0x1000217b8 and selected item0x100004ba9. Bounded in-memory and reference-layout wire/msghdr decoders exist, but installed wire ABI, mapped slides, executed entry/return and actual connection lifetime/peer association remain unqualified. Static bytes or identical wire payloads alone cannot provide this edge.')
 
 
 if __name__=='__main__':

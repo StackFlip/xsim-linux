@@ -348,7 +348,7 @@ class SelectedOpenStop:
                 self.stopped.add(tid);sig=os.WSTOPSIG(status);event=status>>16
                 if event in (1,2,3):
                     child=ctypes.c_ulonglong();_ptrace(0x4201,tid,data=ctypes.addressof(child))
-                    self.live[child.value]=identity(child.value);self.emit('descendant',tid=tid,child=self.live[child.value])
+                    self.live[child.value]=identity(child.value);self.discovered_child(tid,child.value);self.emit('descendant',tid=tid,child=self.live[child.value])
                 elif event==4:self.emit('exec',tid=tid,identity=identity(tid))
                 elif event==128:
                     if sig!=signal.SIGTRAP:raise RuntimeError('group stop requires separate qualification')
@@ -370,17 +370,25 @@ class SelectedOpenStop:
                 if status>>16 in (1,2,3):
                     child=ctypes.c_ulonglong();_ptrace(0x4201,tid,data=ctypes.addressof(child))
                     self.live[child.value]=identity(child.value)
+                    self.discovered_child(tid,child.value)
                 sig=os.WSTOPSIG(status)
                 if not status>>16 and sig!=(signal.SIGTRAP|0x80):self.pending[tid]=sig
             else:self.live.pop(tid)
         detached=[]
         for tid in list(self.live):
             if identity(tid)!=self.live[tid]:raise RuntimeError('detach lifetime changed')
+            self.prepare_detach(tid)
             _ptrace(17,tid,data=self.pending.get(tid,0))
         # Every task must detach before an independent whole-process census.
         detached=[tasks_untraced(target) for target in self.live.values()]
         self.emit('detached',tasks=detached)
         self.live.clear();self.stopped.clear()
+
+    def prepare_detach(self,tid):
+        """Subclass cleanup while the same-birth task is still stopped."""
+
+    def discovered_child(self,parent,child):
+        """Subclass bookkeeping for inherited observer state before detach."""
 
 
 def child_identity(tid):

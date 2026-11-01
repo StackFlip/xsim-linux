@@ -4,6 +4,182 @@ import struct
 import unittest
 from tools import observe_native_launchctl_request as r
 
+class HardwareSiteTests(unittest.TestCase):
+    def test_hardware_pins_refuse_before_attach(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            for pins in ({},{0:b'x'},{1:b''},{True:b'x'},{1:b'x'*17},{i:b'x' for i in range(1,6)}):
+                with self.assertRaises(ValueError):
+                    r.HardwareSites([],Path(directory)/'unused',pins)
+            self.assertFalse((Path(directory)/'unused').exists())
+
+    def test_live_site_mismatch_detaches_without_resuming_target(self):
+        import subprocess,sys,tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            child=subprocess.Popen([sys.executable,'-u','-c',
+                "import ctypes,time; print(ctypes.cast(ctypes.CDLL(None).getpid,ctypes.c_void_p).value,flush=True); time.sleep(20)"],stdout=subprocess.PIPE)
+            try:
+                address=int(child.stdout.readline())
+                target=r.exec_path.identity(child.pid)
+                bad=bytes([r.memory(child.pid,address,1)[0]^255])
+                trace=r.HardwareSites([target],Path(directory)/'trace',{address:bad})
+                with self.assertRaisesRegex(ValueError,'site bytes mismatch'):trace.run()
+                self.assertTrue(all(v==0 for v in r.exec_path.tasks_untraced(target)['tasks'].values()))
+                self.assertIsNone(child.poll())
+            finally:
+                child.kill();child.wait();child.stdout.close()
+
+    def test_real_hardware_signals_trap_fault_and_detach(self):
+        import json,signal,subprocess,sys,tempfile,threading,time
+        code='''import ctypes,mmap,os,signal,sys
+signal.signal(signal.SIGRTMIN+1,lambda *a:None)
+signal.signal(signal.SIGTRAP,lambda *a:None)
+m=mmap.mmap(-1,4,prot=mmap.PROT_READ|mmap.PROT_WRITE|mmap.PROT_EXEC)
+m.write(bytes.fromhex('90c3ccc3'))
+a=ctypes.addressof(ctypes.c_char.from_buffer(m))
+print(a,flush=True)
+sys.stdin.readline()
+os.kill(os.getpid(),signal.SIGRTMIN+1)
+ctypes.CFUNCTYPE(None)(a+2)()
+ctypes.CFUNCTYPE(None)(a)()
+ctypes.string_at(0)
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            child=subprocess.Popen([sys.executable,'-u','-c',code],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            release=None
+            try:
+                address=int(child.stdout.readline())
+                target=r.exec_path.identity(child.pid)
+                trace=r.HardwareSites([target],Path(directory)/'trace',{address:b'\x90\xc3'})
+                def release_when_ready():
+                    deadline=time.monotonic()+5
+                    while time.monotonic()<deadline and not (trace.out/'ready').exists():time.sleep(.001)
+                    child.stdin.write('\n');child.stdin.flush()
+                release=threading.Thread(target=release_when_ready);release.start()
+                trace.run();release.join(timeout=6)
+                self.assertFalse(release.is_alive())
+                self.assertEqual(child.wait(timeout=5),-signal.SIGSEGV)
+                events=json.loads((trace.out/'events.json').read_text())
+                sites=[e for e in events if e['kind']=='executed-site']
+                self.assertEqual(len(sites),1)
+                self.assertEqual(sites[0]['address'],address)
+                self.assertFalse(sites[0]['production_ready'])
+                self.assertEqual([e['signal'] for e in events if e['kind']=='signal'],[signal.SIGRTMIN+1,signal.SIGTRAP,signal.SIGSEGV])
+                self.assertEqual(events[-1]['kind'],'detached')
+                self.assertTrue(all(not v for row in events[-1]['tasks'] for v in row.get('tasks',{}).values()))
+            finally:
+                if child.poll() is None:child.kill();child.wait()
+                if release:release.join(timeout=6)
+                for stream in (child.stdin,child.stdout,child.stderr):stream.close()
+
+
+class LaunchWireTests(unittest.TestCase):
+    @staticmethod
+    def packed(value):
+        # Independent reference-layout encoder: pack leaves pointer slots unused.
+        def node(v):
+            if type(v) is dict:
+                values = [x for pair in v.items() for x in pair]
+                kind = 1
+            elif type(v) is list:
+                values, kind = v, 2
+            elif type(v) is str:
+                raw = v.encode()
+                return struct.pack('<QQQ',7,0xdeadbeef,len(raw)) + (raw+b'\0').ljust((len(raw)+8)//8*8,b'\0')
+            elif type(v) is bool:
+                return struct.pack('<QQQ',6,int(v),0xdeadbeef)
+            elif type(v) is int:
+                return struct.pack('<QqQ',4,v,0xdeadbeef)
+            else:
+                raise TypeError(v)
+            return (struct.pack('<QQQ',kind,0xdeadbeef,len(values)) +
+                    bytes(len(values)*8) + b''.join(node(x) for x in values))
+        body = node(value)
+        return struct.pack('<QQ',0xd2fea02366b39a41,len(body)+16)+body
+
+    def test_reference_wire_selected_batch_exact_material(self):
+        import plistlib
+        selected = {'Label':'wire-control','ProgramArguments':['/bin/true'],'RunAtLoad':False}
+        message = {'SubmitJob':[{'Label':'other'},selected]}
+        wire = self.packed(message)
+        decoded = r.decode_launch_wire(wire)
+        self.assertEqual(decoded,message)
+        receipt = r.select_submit_item(decoded,1,selected,plistlib.dumps(selected))
+        self.assertFalse(receipt['production_ready'])
+        self.assertFalse(receipt['acknowledged'])
+
+    def test_wire_bad_header_extent_types_termination_bounds(self):
+        good = self.packed('abc')
+        cases = [b'',good[:-1],b'x'+good[1:],good+bytes(8),
+                 good[:16]+struct.pack('<QQQ',9,0,0)+good[40:],
+                 good[:16]+struct.pack('<QQQ',7,0,65536),
+                 good[:16]+struct.pack('<QQQ',2,0,129),
+                 good[:16]+struct.pack('<QQQ',6,2,0)+good[40:],
+                 good[:43]+b'x'+good[44:]]
+        for value in cases:
+            with self.subTest(raw=value.hex()[:100]), self.assertRaises(ValueError):
+                r.decode_launch_wire(value)
+        # Correct frame header, but a container with a missing child.
+        body=struct.pack('<QQQ',2,0,1)+bytes(8)
+        with self.assertRaisesRegex(ValueError,'truncated'):
+            r.decode_launch_wire(struct.pack('<QQ',0xd2fea02366b39a41,16+len(body))+body)
+
+    def test_wire_depth_and_duplicate_keys(self):
+        value=0
+        for _ in range(18):value=[value]
+        with self.assertRaisesRegex(ValueError,'depth'):
+            r.decode_launch_wire(self.packed(value))
+        wire=self.packed({'aa':1,'bb':2}).replace(b'bb\0',b'aa\0')
+        with self.assertRaisesRegex(ValueError,'duplicate'):
+            r.decode_launch_wire(wire)
+
+    def test_real_memory_darwin_header_and_iovecs(self):
+        import ctypes
+        parts=[ctypes.create_string_buffer(b'first'),ctypes.create_string_buffer(b'second')]
+        vectors=ctypes.create_string_buffer(b''.join(struct.pack('<QQ',ctypes.addressof(p),len(p.value)) for p in parts))
+        header=ctypes.create_string_buffer(struct.pack('<QI4xQi4xQIi',0,0,ctypes.addressof(vectors),2,0,0,0))
+        read=lambda a,n:r.memory(os.getpid(),a,n)
+        self.assertEqual(r.read_darwin_sendmsg(read,ctypes.addressof(header)),b'firstsecond')
+        with self.assertRaisesRegex(ValueError,'short read'):
+            r.read_darwin_sendmsg(lambda a,n:read(a,n)[:-1],ctypes.addressof(header))
+        for count,control in [(0,0),(17,0),(-1,0),(2,1)]:
+            bad=ctypes.create_string_buffer(struct.pack('<QI4xQi4xQIi',0,0,ctypes.addressof(vectors),count,control,0,0))
+            with self.assertRaises(ValueError):r.read_darwin_sendmsg(read,ctypes.addressof(bad))
+
+    def test_partial_send_retry_two_frames_and_sequence(self):
+        connection={'birth':'123','fd':7,'socket_inode':456}
+        stream=r.LaunchWireSequence(connection)
+        wire=self.packed({'SubmitJob':[{'Label':'one'}]})
+        # A retry after -1 contributes no bytes; a positive short return only
+        # contributes the accepted prefix, including splits inside the header.
+        stream.entry(connection,wire)
+        self.assertEqual(stream.returned(connection,-1),[])
+        stream.entry(connection,wire)
+        self.assertEqual(stream.returned(connection,7),[])
+        with self.assertRaisesRegex(ValueError,'incomplete'):stream.finish()
+        stream.entry(connection,wire[7:]+wire)
+        frames=stream.returned(connection,len(wire)*2-7)
+        self.assertEqual([f['sequence'] for f in frames],[1,2])
+        self.assertTrue(all(bytes.fromhex(f['wire_hex'])==wire for f in frames))
+        self.assertTrue(all(not f['connection_associated'] and not f['production_ready'] for f in frames))
+        stream.finish()
+
+    def test_connection_lifetime_order_and_return_refusals_are_sticky(self):
+        connection={'birth':'123','fd':7,'socket_inode':456}
+        wire=self.packed(1)
+        for action in ('mismatch','double-entry','missing-entry','zero','oversize','negative','bool'):
+            with self.subTest(action=action):
+                stream=r.LaunchWireSequence(connection)
+                if action!='missing-entry':stream.entry(connection,wire)
+                with self.assertRaises(ValueError):
+                    if action=='mismatch':stream.returned({**connection,'birth':'124'},len(wire))
+                    elif action=='double-entry':stream.entry(connection,wire)
+                    else:stream.returned(connection,{'missing-entry':1,'zero':0,'oversize':len(wire)+1,'negative':-2,'bool':True}[action])
+                with self.assertRaises(ValueError):stream.entry(connection,wire)
+                with self.assertRaises(ValueError):stream.finish()
+        with self.assertRaises(ValueError):r.LaunchWireSequence({})
+
+
 class PassiveTests(unittest.TestCase):
     def test_decode_send_and_receive_only(self):
         for option,send in [(0x314003,24),(0x314002,0)]:
