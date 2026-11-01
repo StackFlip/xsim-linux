@@ -426,3 +426,142 @@ A fixed-boundary blocker child updates through `a34aa0d` from `f53f373`,
 preserving all attempt and source-generation limits and excluding in-flight
 display/kernel results. Live dispatch metadata is retained in
 `.cache/evidence/coordinator-resume-20261101-r1/integration-wave4.json`.
+
+The R40 fixed-boundary metric refresh is committed `4d5b857`, with23 offline
+checks and exact five-file hash readback; counts/CSV and107 cards are unchanged.
+
+## Display R28 original storage boundary measured, 2026-11-01
+
+[R28 continuation report](../.cache/evidence/display-cadisplay-storage-update-20261030-r28/continuation-20261101/report.md)
+and measured-summary.json join original SpringBoard1549/birth925457 through
+21 events/29 authenticated sites: both getter flag bytes0x28 take skip-update
+branches, copy an already-empty mode vector and load a zero rectangle from the
+same _impl into the same failing configuration. Construction, earlier update/
+immutable-copy publication and host cause remain unmeasured. Exact137/137
+pre-attach checks pass; final owned code only corrects the misleading shared-
+epilogue event name to update_unlock. Nine returned source hashes recheck.
+
+The measured cold-start run had an overlong disconnected power socket and
+later controller1 bridge-verification failure; no zero-storage cause is assigned
+to that limitation. Accepted restoration is independently recovered through a
+short connected socket/hello0/delay-inhibitor fd8, with ten provider hashes,
+687 assets/accounts/mount/bridge/Mach checks and no original/zombie/tracer.
+Retain the failed API helper, earlier executable alias failure, cleanup errors,
+metadata time deltas and extra owned block-inhibitor wrapper as reported.
+Root adds the dated PORTING gate row in the same staged checkpoint. Its next
+brief is `.cache/evidence/coordinator-display-earlier-storage-publication-20261101-r29/brief.md`,
+queued until commit, with the recovered short socket verified for the candidate.
+
+The R28 full host suite is red2114/2 failures/1 error/39 skips on the changing
+shared tree. Exact failures are native DirectStop actual-fault/attach-birth/
+busy refusal and HardwareSite fork/thread subcases, outside display paths.
+No source-at-import pin exists and source changed during that interval;
+the cause is unassigned, not dismissed. First read-only triage could not run
+because successful staged exports are deleted by normal hook cleanup.
+`.cache/evidence/coordinator-suite-r28-triage-20261101-r1/` preserves that gap.
+A new read-only task at `coordinator-suite-r28-triage-20261101-r2/` creates a
+durable fixed-a34aa0d validation artifact through the existing archive/export
+pattern before the exact targeted tests. Root will arrange one frozen full
+suite after the pending owner checkpoints; no green-suite claim follows here.
+
+## Auxiliary R41 complete diagnostic association, 2026-11-01
+
+[R41 report](../.cache/evidence/native-complete-target-view-20261101-r41/report.json)
+records one host launchd174/birth1136016 diagnostic. Both exact-VMA descriptors
+join uniquely to target mount2269; descriptor fstat0:185 differs from VMA/
+mount0:182. Complete helper maps/mountinfo equal the parent captures, with
+the inherited deadline retained. Host9/owner9 pass, after the retained missing-
+time-import failure. No accepting branch, executed ABI, semantic attach,
+original Apple run or release/ack follows. The report's original-image field
+holds host-launchd cedfb834; its stated host scope is retained, never promoted
+to Apple Simulator identity.
+
+Provider/tree/tracer/active comparisons pass; raw mount equality is false
+after native-aux-runtime-mount changes from2207/dev0:192 to2154/dev0:180 during
+recovery. This is not exact accepted-mount restoration. Quiet barriers refuse
+provider writes before scoped stop/restart and hash-pinned backup recovery;
+forced-stop/time and historical limits remain explicit. Nine exported source
+hashes recheck; three paths change. The checkpoint is queued behind display's
+staged hook, followed by the prepared
+`.cache/evidence/coordinator-aux-target-identity-consumer-20261101-r42/brief.md`.
+
+The [durable frozen triage](../.cache/evidence/coordinator-suite-r28-triage-20261101-r2/report.md)
+passes both exact native-observer methods, including fork/thread subcases,
+with no skips on fixed `a34aa0d` source. All1204 exported files recheck
+unchanged after testing. No stable defect reproduces; the changing-tree
+historical full-suite failures remain unexplained. This is a targeted pass,
+not a full-suite pass. Root will run one durable frozen full suite after the
+pending display/auxiliary checkpoints and retain that artifact/measurement.
+
+R28 is committed `b869676` after168 normal staged checks pass with zero
+failures/errors in127.047s; both OpenAI gpt-6.1-sol and Claude Opus5.5
+trailers are preserved. Exact137 pre-attach checks, staged168 and the red
+changing-tree full suite remain separate measurements. Prepared R29 is now
+dispatched on Codex high/priority for the earlier storage publication, requiring
+the short socket connected before its candidate original. The fixed-boundary
+metric refresh through `b869676` returns with21 offline checks, exact five-file
+hashes and all107 cards/counts/CSV preserved; no clear is counted. R41's three
+paths own the private index while its normal staged hook runs.
+
+## Kernel R60 original caller waits before migration, 2026-11-01
+
+[R60 report](../.cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md)
+retains two original SpringBoard100 lifetimes with authenticated framework
+sites but no recovery/migration dispatch in each360-second bound. Final main
+syscall47 waits on fd1023; a captured raw saved-return slot joins statically
+to installed kernel dserver_rpc_explicit_mach_msg_overwrite+0x2e4. Neither
+unreliable higher GDB frames nor stopped RAX-512 proves a caller, header or
+backend error. The independent late mapped-kernel hash attempt failed after
+the process was gone. Predicate, actual endpoint/domain, entitlement result
+and original lsd catalog traversal remain unmeasured.
+
+The first pre-original attempt fails APFS mount22 because the held descriptor
+argument lacks the decoder's .dmg suffix. The authored alias to that same
+descriptor, with identity checks and occupied-alias refusal, is qualified and
+measured in the next two attempts; no Apple/provider bytes change. All fresh
+pins match10597197700 bytes/e27aaecf. Three exact49-test qualifications pass
+without skips. Providers/accounts and stopped container configuration restore
+independently; all five live/export source hashes match the immutable manifest.
+The five-path checkpoint is queued behind R41's private index and the ready
+R28 metric result. Next brief is
+`.cache/evidence/coordinator-kernel-pending-mach-request-20261101-r61/brief.md`.
+A read-only side child authenticates narrow entry/return ABI and capture sites;
+it performs no original/container work. No catalog clear or semaphore decision
+is assigned.
+
+One durable frozen full-suite brief is prepared at
+`.cache/evidence/coordinator-frozen-full-suite-20261101-r1/brief.md`, to run
+after these ready owner checkpoints on an exact committed export, excluding
+all in-flight owner edits. The successful targeted artifact remains retained;
+the historical full-suite cause remains unresolved. Current task links and
+queue settings are retained under
+`.cache/evidence/coordinator-resume-20261101-r1/integration-wave5.json`.
+
+The [R61 static ABI preparation](../.cache/evidence/coordinator-kernel-pending-request-abi-20261101-r1/report.md)
+pins installed kernel c0639e7f and authenticates public Mach entries,
+explicit-RPC/pre-receive sites and distinct argument layouts. Its four-site
+proposal preserves direct return slots and nested per-thread provenance;
+only SEND-set readable24-byte headers count as outgoing requests. Retry paths
+clear SEND and may require a separately joined prior send. The raw R60 frame
+join is static; no live mapped-kernel authentication or higher original caller
+has been recovered. Exact XNU message.h file:line citations supply header and
+option semantics only. The prepared R61 brief now consumes this report without
+assigning a request, backend failure or catalog advance.
+
+The R13 notification is an intermediate turn, not a finished owner result:
+its original dispatch is still running and the task retains pending child
+work. The setup refusal consumes no original; run2 is the single permitted
+original. Bootstrap ownership remains with that task; no replacement or
+extra original is dispatched, and no partial source is accepted as a result.
+
+R41 is committed `5d41ca8` after686 normal staged checks pass with zero
+failures/errors and13 context skips in805.955s. All nine committed hashes
+and its single exact OpenAI trailer recheck. Prepared R42 is dispatched on
+Codex high/priority for the independent target-only identity consumer and
+real controls, retaining the failed historical raw mount equality and no
+original/semantic acceptance. R28's fixed-boundary metrics are committed
+`ab50b25`; the next metric child refreshes only through `5d41ca8` from that
+baseline, excluding in-flight work. R60's verified five-path checkpoint is
+next in the serial commit queue, then its prepared R61 and one frozen full
+suite on the resulting committed tree. Current dispatch settings and links
+are in the integration-wave6 evidence record.
