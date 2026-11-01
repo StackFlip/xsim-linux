@@ -565,3 +565,55 @@ baseline, excluding in-flight work. R60's verified five-path checkpoint is
 next in the serial commit queue, then its prepared R61 and one frozen full
 suite on the resulting committed tree. Current dispatch settings and links
 are in the integration-wave6 evidence record.
+
+The R41 metric child returns27/27 offline checks and exact five-file hash
+readback at `.cache/evidence/coordinator-blockers-after-aux41-20261101-r8/`.
+It preserves80/70/10, GUI0/4 and all107 hover cards/markings, explicitly
+retaining the failed raw mount equality and no accepted identity or original
+execution. Root verifies and queues its three narrative files behind R60's
+private index; CSV remains identical and the local HTML is hash-pinned.
+
+R60 is committed `8728f9e` after56 normal staged checks pass with zero
+failures/errors/skips in182.950s. Its five committed source hashes and one
+exact OpenAI trailer recheck. Prepared R61 is dispatched on Codex high/priority
+for the direct original caller/request capture using the pinned static ABI
+report. One durable frozen full-suite child is also dispatched on that exact
+`8728f9e` tree, including R28/R41/R60 but excluding later R42 preparation and
+all shared edits. This is pending validation, not a suite pass. R13 continues
+its own background result parsing; no extra original is authorized or started
+by the coordinator.
+
+R41's fixed-boundary metrics are committed `6fd7f26`. A new file-only child
+refreshes only through `8728f9e` from that baseline, excluding R42 and future
+live results. Dispatch links/settings and queued work are retained in
+`.cache/evidence/coordinator-resume-20261101-r1/integration-wave7.json`.
+
+## Auxiliary R42 consumer candidate retained, 2026-11-01
+
+[R42 report](../.cache/evidence/native-target-identity-consumer-20261101-r42/report.json)
+records one installed host launchd182/birth1342304 diagnostic with producer
+and independent consumer descriptors held through validation. Full tuples,
+digests, maps/mountinfo, all-task stop ownership and namespace/birth context
+join the exact VMA to target mount2117, with descriptor0:176 versus target
+VMA/mount0:160. Relation validation is true; authentication and executed site
+ABI remain false. The helper's earlier closed descriptor is context, not a
+live consumer. No original Apple Simulator/load/release/acknowledgement follows.
+
+Focused host10/owner10 pass without skips. Host map_files EPERM supplies no
+positive; owner real ordinary-object/digest/deadline/unlink controls remain
+distinct from incomplete target-only mount mismatch, ambiguity, unmap/remap/
+copy-up, exec/birth and namespace controls. Forged prior-lifetime input is
+supplemental only. Production acceptance and the original-release guard stay
+closed; legacy verification is unchanged. First owner test failure and all
+measured/final source provenance remain explicit. Nine current source hashes
+and the exact three-path patch match; root retains an additional immutable
+source export before its separate checkpoint.
+
+Normal shutdown's disappearing-task ESRCH causes outer exit1. Scoped recovery
+restores providers/trees/quiet state but both fresh-entry and historical raw
+mount equality remain false. Do not relabel either recovery as exact mount
+restoration. Next prepared brief is
+`.cache/evidence/coordinator-aux-target-consumer-controls-20261101-r43/brief.md`,
+queued behind R42's checkpoint for the missing actual controls and then
+installed site authentication. No Status, gate, metric or semaphore decision
+changes from this preparation.
