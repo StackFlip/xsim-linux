@@ -326,6 +326,35 @@ class CanonicalReceivingTests(unittest.TestCase):
                 r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
                 self.assertIn('--canonical-receiving',run.call_args.args[1])
 
+    def test_post_canonical_reuses_r12_composition_prefix_and_marker_lifetime(self):
+        from unittest.mock import patch
+        import json
+        names=('DESCRIPTOR_ROOT','DESCRIPTOR_HANDOFF','OUT','PREPARED','PREFIX','PROVIDER','ADAPTERS')
+        saved={n:getattr(r,n) for n in names}
+        flags=['--binding-repair','--covered-mounts','--canonical-receiving','--mixed-fullpath']
+        try:
+            with patch.object(r.sys,'argv',['receiver',*flags,'--post-canonical']):
+                r.binding_repair_mode();r.descriptor_mode()
+                self.assertEqual((r.PREFIX.name,r.PREPARED,r.OUT),('bcr12p',r.DATA/'bootstrap-mixed-fullpath-repair-receiving-20261030-r12/prepared',r.POST_CANONICAL_OUT))
+                self.assertEqual(r.PROVIDER,json.loads((r.PREPARED/'receiving.json').read_text())['provider'])
+                # The retained marker's only measured lifetime is R12 run1.
+                receipt=r.DESCRIPTOR_ROOT/'artifacts/run1/candidate-owner.stdout'
+                process=json.loads(receipt.read_text())['server'][0]
+                self.assertEqual((process['pid'],process['start'],process['argv'][1]),(37457,'12238351',str(r.DATA/'bcr12p')))
+            with patch.object(r.sys,'argv',['receiver','--binding-repair','--covered-mounts','--canonical-receiving','--post-canonical']):
+                r.binding_repair_mode()
+                with self.assertRaises(AssertionError):r.descriptor_mode()
+        finally:
+            for n,v in saved.items():setattr(r,n,v)
+
+    def test_post_canonical_flag_reaches_controller_and_observer(self):
+        from unittest.mock import patch
+        with patch.object(r,'DEPENDENCIES',[]),patch.object(r.sys,'argv',['receiver','--descriptor-identity','--binding-repair','--canonical-receiving','--mixed-fullpath','--post-canonical']),patch.object(r.c,'container_action'),patch.object(r.c,'pinned_platform_state'),patch.object(r.c,'run') as run:
+            r.install_routing()
+            for target in (r.SELF,'/workspace/tools/observe_bootstrap_stat_route.py'):
+                r.c.run('container',['docker','exec','xsim-bootstrap','python3',target,'--original'])
+                self.assertIn('--post-canonical',run.call_args.args[1]);self.assertIn('--mixed-fullpath',run.call_args.args[1])
+
     def test_root_identity_correction_recurses_defaults_without_changing_loader(self):
         from pathlib import Path
         previous=Path('/old');prepared=Path('/new')

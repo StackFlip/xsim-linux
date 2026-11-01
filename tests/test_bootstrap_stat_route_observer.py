@@ -663,7 +663,7 @@ class RegistrationDataTests(unittest.TestCase):
         peak,armed=previous.GetterStageTests().simulate(s,[(k,dynamic.get(k)) for k in early],['call'])
         self.assertLessEqual(peak,4)
 
-    def fixture(self,mode,access_mode=None,canonical_mode=None,mixed=False):
+    def fixture(self,mode,access_mode=None,canonical_mode=None,mixed=False,abi=None):
         from tools.observe_bootstrap_stat_route import registration_data
         d=Path(tempfile.mkdtemp(prefix='registration-data-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
         c=r'''#define _GNU_SOURCE
@@ -887,7 +887,7 @@ ret
 .section .note.GNU-stack,"",@progbits
 '''
         if access_mode is not None:
-            c += '\nchar access_path[]="/fixture/selected",operation[]="file-read-data",key_chars[]="NSURLCanonicalPathKey"; struct constant_string access_key={0,0,key_chars,21}; char token[32]; int access_mode='+str(access_mode)+';\n'
+            c += '\nchar access_path[]="/fixture/selected",operation[]="file-read-data",key_chars[]="NSURLCanonicalPathKey"; struct constant_string access_key={0,0,key_chars,21}; char token[32]; int access_mode='+str(access_mode)+';\n'+ACCESS_C
             asm=asm.replace('check_imp: .quad bundle_check','check_imp: .quad access_read')
             asm += ACCESS_ASM
         if canonical_mode is not None:
@@ -930,7 +930,15 @@ ret
         if mode==3:s['d_bundle_call']['next_address']='word(rsp+24)+8'
         s['d_operation_return']['finish']=False;s['d_operation_return']['static_add']=['fault_anchor'];s['fault_anchor']=dict(vm=sym['main'],capture={})
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['call'],stages=s,registration_data=True,release_path=str(d/'go'),helper_directory=str(HELPER.parent),max_events=1024)
-        if access_mode is not None:config.update(bundle_access_condition=True,access_read_call_size=5)
+        if access_mode is not None:
+            config.update(bundle_access_condition=True,access_read_call_size=5)
+            # Same roles/selectors/receivers as production; only selref addresses move.
+            table=copy.deepcopy(cfg['access_return_abi'])
+            for item in table.values():item['selref']=sym['fsr_selref' if item['selector']=='fileSystemRepresentation' else 'length_selref']
+            if abi=='name':table['a_path_probe']['selref']=sym['count_selref']
+            if abi=='unreadable':table['a_path_probe']['selref']=0x10
+            if abi=='inherited':s['a_path_probe']['capture']=dict(path='string(rax)')
+            config['access_return_abi']=table
         if canonical_mode is not None:
             config.update(canonical_receiving=True,early_fixture_url=sym['url'])
             if canonical_mode==2:s['c_adapter']['vm']=0xdeadbeef
@@ -947,7 +955,13 @@ ret
             r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
             self.assertTrue(r['detach']);self.assertEqual(len(r['traps']),1)
             rows={e['kind']:e for e in r['events']}
-            if mode in (2,3) or canonical_mode==2:
+            if abi:
+                self.assertEqual(r['outcome'],'observer-error',r)
+                expected={'selector':'r13 is not the length selector','receiver':'path probe receiver identity refusal','name':"selector 'count'",'unreadable':'unreadable selector','inherited':'Cannot access memory at address 0xbf'}[abi]
+                self.assertIn(expected,r['error'])
+                self.assertIn('a_resource_result',rows);self.assertEqual(rows['a_cf_return']['result_bool'],1)
+                self.assertNotIn('a_path_probe',rows);self.assertNotIn('a_real_call',rows);self.assertNotIn('d_operation',rows)
+            elif mode in (2,3) or canonical_mode==2:
                 self.assertEqual(r['outcome'],'observer-error');self.assertTrue('refus' in r['error'] or 'mapping' in r['error'])
                 self.assertNotIn('d_operation',rows)
             else:
@@ -991,6 +1005,19 @@ ret
                         if access_mode>=2 and access_mode!=9:
                             self.assertEqual(rows['a_resource']['key_text'],'NSURLCanonicalPathKey')
                             self.assertEqual(rows['a_cf_return']['result_bool'],int(access_mode!=2))
+                        if access_mode in (3,4,5,6,7,8,10):
+                            self.assertEqual(rows['a_path_probe']['return_abi'],'NSUInteger -length')
+                            self.assertEqual(rows['a_path_probe']['length'],0 if access_mode==3 else 191)
+                            self.assertNotIn('path',rows['a_path_probe'])
+                            self.assertEqual(rows['a_path_probe']['canonical_value']['address'],rows['a_resource_result']['registers']['r12'])
+                        else:self.assertNotIn('a_path_probe',rows)
+                        if access_mode in (5,6,7,8,10):
+                            self.assertEqual(rows['a_real_probe']['length'],0 if access_mode==5 else len('/fixture/selected'))
+                            self.assertEqual(rows['a_real_probe']['real_value']['address'],sym['real_path_object'])
+                        else:self.assertNotIn('a_real_probe',rows)
+                        if access_mode in (6,7,8,10):
+                            self.assertEqual(rows['a_representation']['return_abi'],'const char * -fileSystemRepresentation')
+                            self.assertEqual(rows['a_representation']['path'],None if access_mode==6 else '/fixture/selected')
                         if access_mode in (7,8,10):
                             self.assertEqual(rows['a_lower']['path'],'/fixture/selected')
                             self.assertEqual(rows['a_lower_result']['signed_result'],-45 if access_mode in (7,10) else 0)
@@ -1075,7 +1102,58 @@ ret
         for access_mode in range(12):
             with self.subTest(access_mode=access_mode):self.fixture(6,access_mode)
 
+    def test_path_probe_return_abi_refusals_detach(self):
+        # Each refusal stops before any probe capture reads memory; the
+        # inherited string(rax) read reproduces R12's exact 0xbf failure.
+        for abi,access_mode in [('selector',12),('receiver',13),('name',7),('unreadable',7),('inherited',7)]:
+            with self.subTest(abi=abi):self.fixture(6,access_mode,abi=abi)
+
+    def test_path_probe_abi_on_mixed_binding_with_sandbox_success(self):
+        # Canonical success plus an allowing sandbox answer continues past the
+        # bundle check into the natural bundle/registration result sites.
+        self.fixture(6,8,1,mixed=True)
+
+    def test_path_probe_return_abi_matches_original_coreservices(self):
+        from tools.observe_bootstrap_stat_route import bundle_access_condition
+        from xsim.macho import MachO
+        cfg=StatRouteTests().config();bundle_access_condition(cfg)
+        runtime=Path('/mnt/DATA/xsim-linux-cache/runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
+        image=runtime/cfg['image'].lstrip('/')
+        self.assertEqual(hashlib.sha256(image.read_bytes()).hexdigest(),cfg['sha256'])
+        m=MachO.open(image)
+        def raw(vm,n):o=m.file_offset(vm);return m.data[o:o+n]
+        def rip(vm,size):return vm+size+int.from_bytes(raw(vm+size-4,4),'little',signed=True)
+        def selector(selref):
+            target=int.from_bytes(raw(selref,8),'little')
+            self.assertFalse(target>>63)  # chained rebase, not a bind
+            o=m.file_offset(target & ((1<<36)-1));return m.data[o:m.data.index(b'\0',o)].decode()
+        send=rip(0x13232,6)
+        table=cfg['access_return_abi']
+        # -length: r13 loaded from its selref, receiver moved to rdi, sent, then rax tested.
+        self.assertEqual(raw(0x13251,3),bytes.fromhex('4c8b2d'));self.assertEqual(rip(0x13251,7),table['a_path_probe']['selref'])
+        self.assertEqual(raw(0x13258,6),bytes.fromhex('4c89e74c89ee'))
+        self.assertEqual(raw(0x1329a,3),bytes.fromhex('4c89ee'));self.assertEqual(raw(0x13297,3),bytes.fromhex('4c89ff'))
+        self.assertEqual(table['a_real_probe']['selref'],table['a_path_probe']['selref'])
+        self.assertEqual(raw(0x132b0,3),bytes.fromhex('488b35'));self.assertEqual(rip(0x132b0,7),table['a_representation']['selref'])
+        self.assertEqual(raw(0x132b7,3),bytes.fromhex('4c89ff'))
+        for call,site in [(0x1325e,0x13264),(0x1329d,0x132a3),(0x132ba,0x132c0)]:
+            self.assertEqual(raw(call,2),b'\xff\x15');self.assertEqual(rip(call,6),send);self.assertEqual(call+6,site)
+            self.assertEqual(raw(site,3),bytes.fromhex('4885c0'))
+        for role,vm in [('a_path_probe',0x13264),('a_real_probe',0x132a3),('a_representation',0x132c0)]:
+            self.assertEqual(cfg['stages'][role]['vm'],vm)
+            self.assertEqual(selector(table[role]['selref']),table[role]['selector'])
+        # Receivers: r12 from the resource slot at 0x1323b, r15 from the real-path result.
+        self.assertEqual(raw(0x1323b,4),bytes.fromhex('4c8b65d0'));self.assertEqual(raw(0x1327f,3),bytes.fromhex('4989c7'))
+        self.assertEqual((table['a_path_probe']['receiver'],table['a_real_probe']['receiver'],table['a_representation']['receiver']),('r12','r15','r15'))
+        self.assertEqual({k:'string(rax)' in str(cfg['stages'][k]['capture']) for k in table},dict(a_path_probe=False,a_real_probe=False,a_representation=True))
+
 ACCESS_ASM=r'''
+.data
+msgsend_imp: .quad fixture_msgsend
+length_selref: .quad length_name
+fsr_selref: .quad fsr_name
+count_selref: .quad count_name
+.global length_selref,fsr_selref,count_selref
 .text
 .global access_read,a_read,a_wrapper,a_wrapper_token,a_wrapper_tail,a_wrapper_false,a_entry,a_token,a_resource,a_resource_result,a_path_probe,a_real_call,a_real_result,a_real_probe,a_representation,a_lower,a_lower_result,a_false,a_false_resource,a_false_real,a_false_path,a_result,access_cf
 access_read: push %rbp
@@ -1172,11 +1250,21 @@ mov %eax,%r15d
 mov -48(%rbp),%r12
 a_resource_result: test %r15b,%r15b
 je a_false_resource
-cmpl $3,access_mode(%rip)
-je path_null
-lea access_path(%rip),%rax
-jmp a_path_probe
-path_null: xor %eax,%eax
+# CoreServices 0x13251-0x1325e: r13=[selref length], objc_msgSend(r12,r13).
+mov length_selref(%rip),%r13
+mov %r12,%rdi
+mov %r13,%rsi
+cmpl $12,access_mode(%rip)
+jne probe_selector_ready
+mov count_selref(%rip),%r13
+mov %r13,%rsi
+probe_selector_ready:
+cmpl $13,access_mode(%rip)
+jne probe_receiver_ready
+lea other_object(%rip),%r12
+mov %r12,%rdi
+probe_receiver_ready:
+call *msgsend_imp(%rip)
 a_path_probe: test %rax,%rax
 je a_false_resource
 mov %r12,%rdi
@@ -1185,23 +1273,22 @@ a_real_call: call access_real
 mov %rax,%r15
 a_real_result: test %r15,%r15
 je a_false_real
-cmpl $5,access_mode(%rip)
-je real_null
-lea access_path(%rip),%rax
-jmp a_real_probe
-real_null: xor %eax,%eax
+# 0x13294-0x1329d: -length on the real-path object, selector still in r13.
+mov %r15,%r12
+mov %r15,%rdi
+mov %r13,%rsi
+call *msgsend_imp(%rip)
 a_real_probe: test %rax,%rax
 je a_false_path
-cmpl $6,access_mode(%rip)
-je representation_null
-lea access_path(%rip),%rax
-jmp a_representation
-representation_null: xor %eax,%eax
+# 0x132b0-0x132ba: -fileSystemRepresentation returns the C string.
+mov fsr_selref(%rip),%rsi
+mov %r15,%rdi
+call *msgsend_imp(%rip)
 a_representation: test %rax,%rax
 je a_false_path
 lea operation(%rip),%rdi
 mov $1,%esi
-lea access_path(%rip),%rdx
+mov %rax,%rdx
 a_lower: call access_lower
 a_lower_result: test %eax,%eax
 sete %bl
@@ -1224,13 +1311,24 @@ ret
 access_real: xor %eax,%eax
 cmpl $4,access_mode(%rip)
 je real_done
-lea access_path(%rip),%rax
+lea real_path_object(%rip),%rax
 real_done: ret
 access_lower: mov $-45,%eax
 cmpl $8,access_mode(%rip)
 jne lower_done
 xor %eax,%eax
 lower_done: ret
+'''
+
+# Original -length returns an NSUInteger: 191 (0xbf) is the measured R12
+# canonical runtime path length. Only -fileSystemRepresentation is a C string.
+ACCESS_C=r'''
+char length_name[]="length",fsr_name[]="fileSystemRepresentation",count_name[]="count",other_object[64],real_path_object[64];
+void *fixture_msgsend(void *self,const char *selector){
+if(selector==fsr_name)return access_mode==6?0:access_path;
+if(selector!=length_name)return (void*)-1L;
+if(self==real_path_object)return (void*)(access_mode==5?0L:(long)(sizeof(access_path)-1));
+return (void*)(access_mode==3?0L:191L);}
 '''
 
 CANONICAL_ASM=r'''

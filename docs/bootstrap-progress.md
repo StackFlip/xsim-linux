@@ -1,7 +1,48 @@
 ## Status
-Blocker: Original lsd obtains NSURLCanonicalPathKey for MobileCoreTypes.bundle, but the following path-result and bundle-registration continuation are unmeasured because the observer fails reading address 0xbf.
-Evidence: `.cache/evidence/bootstrap-mixed-fullpath-repair-receiving-20261030-r12/report.md`.
-Next: Qualify raw and opaque observation at CoreServices 0x13264 before continuing original lsd beyond the successful canonical-property caller.
+Blocker: Original lsd enters _LSFindOrRegisterBundleNode but does not reach its nested bundle-copy call within 306s; its main thread waits about 380s in a darlingserver mach_msg receive that gets no reply until shutdown interrupts it.
+Evidence: `.cache/evidence/bootstrap-post-canonical-registration-20261030-r13/continuation-20261101/report.md`.
+Next: Identify the port and peer behind lsd's final main-thread receive and whether _LSFindOrRegisterBundleNode had returned, once the Expansion I/O audit clears the cache disk.
+
+## R13 path-probe ABI correction and post-canonical original, 2026-11-01
+
+Claude Opus 5.5 ran R13 under the user's single-original exception. The R12
+0xbf failure was an observer ABI error. At CoreServices 0x13264 and 0x132a3,
+rax is the NSUInteger returned by `-length` (selref 0x2a7cd8, selector in
+r13). 0xbf is 191, the exact length of the canonical runtime path. Only
+0x132c0, after `-fileSystemRepresentation` (selref 0x2a7f78), is a C string.
+The observer authenticates the selector and receiver before any capture.
+The fixture now uses that real ABI, with an original-byte test and refusal
+controls. The inherited `string(rax)` control reproduces 0xbf. Suite-v1
+passes 116 tests before attachment. A `--post-canonical` receiver flag reuses
+R12's composition 25ad679f, frozen 83d46f48 and bcr12p, with outputs under R13.
+The R12 marker 37457/birth12238351 joins uniquely to R12 run1 before launch.
+
+Run1 was a setup refusal with no original: after the container restart,
+root could not stat the host uid-1000 runtime26-mount view. The partial bind
+was reversed, and R12's in-container root allow_other mount was restored.
+Run2 is the only original: lsd 521/birth1231310, original run exit0 in 884.9s.
+174s after attach, lsd calls `_LSFindOrRegisterBundleNode` (0xabfdb, flags
+0x11000001). The frame-matched nested bundle-copy call at 0x15939d stays armed
+and validated, but never matches in the remaining 306s. The observer is
+bounded with no error, detaches live, and validation reads TracerPid0; it is
+not a completed capture. The canonical, path-probe, sandbox and registration
+sites were not reached, so the corrected ABI site was not exercised live.
+
+In the retained dserver log, lsd's main thread makes about 8,700 calls after
+the call site, including 1,989 filesystem_identity calls. At +174.066s it
+constructs a port, inserts it into a set, and starts a receive-only
+mach_msg_overwrite. The only reply comes at +554.933s, during shutdown:
+0x10004005, MACH_RCV_INTERRUPTED (xnu osfmk/mach/message.h:1381). Wait samples
+show recvmsg on the server socket from +174.45s to +538.67s. Not established:
+whether the call returned, which port or peer the receive waits on, or any
+cause from reused prefix state.
+
+Automatic cleanup refused a transient System bootstrap member, then
+final-settled passed (exit0, 41.4s). The independent closing checks were not
+run: the batch aborted, then the 2026-11-01 Expansion I/O hold forbade further
+container or cache reads. Provider, account, asset, mount, bridge and
+retirement readbacks after run2 remain unverified. No Apple, provider or
+shared-doc edits, no other-owner access, and no GUI or boot claim.
 
 ## Original backboardd udata and HID teardown, 2026-10-31
 

@@ -23,6 +23,7 @@ SELF='/workspace/tools/receive_bootstrap_volume_attributes.py'
 DEPENDENCIES=['tools/receive_bootstrap_resource_identifier.py','tools/run_bootstrap_lsd_user_container.py','tools/observe_bootstrap_container_result.py','tools/observe_lsd_registration.py','tools/observe_lsd_resource_identifier.py','tools/observe_lsd_volume_selection.py','tools/observer_mapped_image.py']
 
 DESCRIPTOR_ROOT=DATA/'bootstrap-descriptor-filesystem-identity-20261030-r1'
+POST_CANONICAL_OUT=DATA/'bootstrap-post-canonical-registration-20261030-r13/continuation-20261101/artifacts'
 DESCRIPTOR_HANDOFF=DATA/'kernel-bootstrap-filesystem-identity-20261030/snapshot'
 
 def binding_repair_mode():
@@ -57,6 +58,10 @@ def descriptor_mode(pin=None):
     PREFIX=DATA/('bcr5p' if '--covered-mounts' in sys.argv else 'bfr3p' if '--binding-repair' in sys.argv else 'bdfip')
     if '--canonical-receiving' in sys.argv: PREFIX=DATA/'bcr11p';OUT=DESCRIPTOR_ROOT/'artifacts'
     if '--mixed-fullpath' in sys.argv: PREFIX=DATA/'bcr12p'
+    # R13 reuses R12's prepared composition and prefix; only outputs move.
+    if '--post-canonical' in sys.argv:
+        assert '--mixed-fullpath' in sys.argv
+        OUT=POST_CANONICAL_OUT
     receiving=None if pin is not None else json.loads((PREPARED/'receiving.json').read_text())
     if pin is None:pin=receiving['handoff']
     assert c.sha(DESCRIPTOR_HANDOFF/'snapshot.json')==pin
@@ -381,6 +386,7 @@ def install_routing():
         if '--registration-producer' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-producer')
         if '--canonical-receiving' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--canonical-receiving')
         if '--mixed-fullpath' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--mixed-fullpath')
+        if '--post-canonical' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--post-canonical')
         if '--bundle-access-condition' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--bundle-access-condition')
         if '--registration-data' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--registration-data')
         if '--covered-mounts' in sys.argv and (SELF in command or '/workspace/tools/observe_bootstrap_stat_route.py' in command):command.append('--covered-mounts')
@@ -514,6 +520,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts','--file-resource','--registration-origin','--registration-producer','--registration-data','--bundle-access-condition','--canonical-receiving','--mixed-fullpath')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose','--stat-route','--descriptor-identity','--table-producer','--binding-repair','--count-error','--covered-mounts','--file-resource','--registration-origin','--registration-producer','--registration-data','--bundle-access-condition','--canonical-receiving','--mixed-fullpath','--post-canonical')]
     return c.main()
 if __name__=='__main__':main()
