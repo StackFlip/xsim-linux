@@ -382,6 +382,12 @@ def exercise_actual_input_pin():
         try:
             with runner.HeldRuntimeInput(target,root/'good.json',expected,length) as image:
                 assert subprocess.check_output(['cat',image.fd_path])==source.read_bytes()
+                alias=image.apfs_path(root)
+                assert alias.endswith('.dmg') and os.readlink(alias)==image.fd_path
+                assert subprocess.check_output(['cat',alias])==source.read_bytes()
+                try:image.apfs_path(root)
+                except FileExistsError:pass
+                else:raise AssertionError('occupied alias accepted')
                 image.check();fd=image.fd
             try:os.fstat(fd)
             except OSError:pass
@@ -413,3 +419,22 @@ def exercise_actual_input_pin():
                 else:raise AssertionError('post-pin drift accepted')
             print('actual-input cases passed: 7')
         finally:subprocess.run(['umount',str(target)],check=True,capture_output=True)
+
+
+class MigrationStagingTests(unittest.TestCase):
+    def test_original_policy_and_environment_preserved_without_forced_migration(self):
+        import plistlib
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as tmp:
+            root=Path(tmp);runtime=root/'runtime';configuration=root/'configuration'
+            source=runtime/'System/Library/LaunchDaemons/com.apple.SpringBoard.plist'
+            source.parent.mkdir(parents=True);(configuration/'jobs').mkdir(parents=True)
+            original=dict(Label='com.apple.SpringBoard',ProgramArguments=['/System/Library/CoreServices/SpringBoard.app/SpringBoard'],UserName='mobile',RunAtLoad=True,KeepAlive=True,MachServices={'real.service':True},EnvironmentVariables={'CA_ASSERT_MAIN_THREAD_TRANSACTIONS':'1'})
+            raw=plistlib.dumps(original);source.write_bytes(raw)
+            (configuration/'launchd_bootstrap.plist').write_bytes(plistlib.dumps(dict(Bootstrap=dict(Child={'SIMULATOR_ROOT':'/owned/overlay'}))))
+            runner.stage_migration_caller(configuration,runtime,root/'overlay',root/'data')
+            job=plistlib.loads((configuration/'jobs/com.apple.SpringBoard.plist').read_bytes())
+            for key in ['UserName','RunAtLoad','KeepAlive','MachServices']:self.assertEqual(job[key],original[key])
+            self.assertEqual(len(job['ProgramArguments']),1)
+            self.assertEqual(job['EnvironmentVariables'],{'CA_ASSERT_MAIN_THREAD_TRANSACTIONS':'1','SIMULATOR_ROOT':'/owned/overlay'})
+            self.assertEqual(source.read_bytes(),raw)
+            self.assertFalse(json.loads((configuration/'migration-caller-staging.json').read_text())['forced_predicate'])

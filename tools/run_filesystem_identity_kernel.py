@@ -333,6 +333,7 @@ PROJECT_CACHE=True
 NONEMPTY_DIRECTORY_FIXTURE=False
 RUNTIME_DIRECTORY_PROJECTION=False
 UNPROJECTED_CATALOG=False
+MIGRATION_CATALOG=False
 CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
 
 def replacement_paths(candidate=None):
@@ -446,6 +447,18 @@ class HeldRuntimeInput:
     @property
     def fd_path(self):return '/proc/'+str(os.getpid())+'/fd/'+str(self.fd)
 
+    def apfs_path(self,directory):
+        # APFS-FUSE selects its DMG decoder from the argument suffix, before
+        # opening it. This authored alias still reopens the held object only.
+        self.check()
+        alias=Path(directory)/'held-input.dmg'
+        alias.symlink_to(self.fd_path)
+        st=alias.stat()
+        if (st.st_dev,st.st_ino)!=(self.identity['st_dev'],self.identity['st_ino']):
+            raise RuntimeError('held DMG alias identity mismatch')
+        durable_json(Path(directory)/'held-input-alias.json',dict(path=str(alias),target=self.fd_path,device=st.st_dev,inode=st.st_ino))
+        return str(alias)
+
     def identity_now(self):
         st=os.fstat(self.fd)
         return {k:getattr(st,k) for k in ['st_dev','st_ino','st_mode','st_uid','st_gid','st_size','st_mtime_ns','st_ctime_ns']}
@@ -523,7 +536,7 @@ def _recipient_inner(action,image=None):
     marker=prefix/'.init.pid'
     if marker.exists() and not REUSE_RECEIPT:marker.rename(prefix/'.init.pid.preceding')
     runtime=DATA/'runtime';runtime.mkdir()
-    checked_reverse('runtime-mount',[str(LARGE/'apfs-fuse/build/apfs-fuse'),'-o','ro',image.fd_path,str(runtime)])
+    checked_reverse('runtime-mount',[str(LARGE/'apfs-fuse/build/apfs-fuse'),'-o','ro',image.apfs_path(DATA),str(runtime)])
     rt=runtime/'root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
     deadline=time.monotonic()+20
     while not (rt/'sbin/launchd_sim').exists():
@@ -549,6 +562,7 @@ def _recipient_inner(action,image=None):
         hashes[str(source)]=sha(source)
         dest=configuration/source.relative_to(prepared/'configuration');dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_bytes(plistlib.dumps(relocate(plistlib.loads(source.read_bytes())),sort_keys=False) if source.suffix=='.plist' else json.dumps(relocate(json.loads(source.read_text())),indent=2).encode())
+    if MIGRATION_CATALOG:stage_migration_caller(configuration,rt,DATA/'overlay',DATA/'device/data')
     durable_json(DATA/'launch-inputs.json',hashes)
     for name in ['tmp','Library/Logs','var/run']:(DATA/'device/data'/name).mkdir(parents=True,exist_ok=True)
     prepare_launch_data(DATA,prefix,'org.xsim.device.cf147007-324f-4105-8197-3b6723d1e046.launchd_sim')
@@ -602,6 +616,10 @@ def _recipient_inner(action,image=None):
         if sha(spec['helper'])!=spec['helper_sha256'] or sha(spec['numeric_wrapper'])!=spec['numeric_wrapper_sha256']:raise RuntimeError('helper pin changed')
         image.check()
         command=relocate(spec['exact_command'])
+        if MIGRATION_CATALOG:
+            separator=command.index('--')
+            if command[separator-2:separator]!=['start','com.apple.lsd']:raise ValueError('ordinary launchctl start shape changed')
+            command[separator-1]='com.apple.SpringBoard'
         command=[v.replace(str(LARGE/'bootstrap-container-manager-startup-20261027-r1/capture/caller'),str(DATA/'caller')) for v in command]
         (DATA/'caller').mkdir()
         if BOOTSTRAP_QUALIFICATION:
@@ -684,7 +702,7 @@ def recipient_round():
     if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
     durable_json(DATA/'controller-entry.json',entry)
     def inner_code(action):
-        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.PROJECT_CACHE='+repr(PROJECT_CACHE)+';r.NONEMPTY_DIRECTORY_FIXTURE='+repr(NONEMPTY_DIRECTORY_FIXTURE)+';r.RUNTIME_DIRECTORY_PROJECTION='+repr(RUNTIME_DIRECTORY_PROJECTION)+';r.UNPROJECTED_CATALOG='+repr(UNPROJECTED_CATALOG)+';r.recipient_inner('+repr(action)+')'
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.DIRECT_ORIGINAL_QUALIFICATION='+repr(str(DIRECT_ORIGINAL_QUALIFICATION) if DIRECT_ORIGINAL_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ENUMERATION_QUALIFICATION='+repr(str(ENUMERATION_QUALIFICATION) if ENUMERATION_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.PROJECT_CACHE='+repr(PROJECT_CACHE)+';r.NONEMPTY_DIRECTORY_FIXTURE='+repr(NONEMPTY_DIRECTORY_FIXTURE)+';r.RUNTIME_DIRECTORY_PROJECTION='+repr(RUNTIME_DIRECTORY_PROJECTION)+';r.MIGRATION_CATALOG='+repr(MIGRATION_CATALOG)+';r.UNPROJECTED_CATALOG='+repr(UNPROJECTED_CATALOG)+';r.recipient_inner('+repr(action)+')'
     def start(action):
         checked_reverse(action+'-start',['docker','start',OWNER_ID])
         validate_owner(inspect(),True)
@@ -1161,3 +1179,25 @@ def observe_lookup_owner(stop,started):
             return record('lookup-owner-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],160)
         stop.wait(.05)
     durable_json(directory/'missing.json',dict(reason='no selected helper404 owner before stop/deadline'))
+
+
+def stage_migration_caller(configuration,runtime,overlay,data):
+    """Authored launch configuration preserves the shipped SpringBoard job policy.
+
+    Ordinary SpringBoard startup owns the recovery/migration decision. No API
+    injection, migration-disable override, entitlement or DB changes are made.
+    """
+    import plistlib
+    source=runtime/'System/Library/LaunchDaemons/com.apple.SpringBoard.plist'
+    raw=source.read_bytes();job=plistlib.loads(raw)
+    if job['Label']!='com.apple.SpringBoard' or job['ProgramArguments']!=['/System/Library/CoreServices/SpringBoard.app/SpringBoard']:
+        raise ValueError('shipped SpringBoard launch shape changed')
+    bootstrap=plistlib.loads((configuration/'launchd_bootstrap.plist').read_bytes())
+    job['ProgramArguments']=['/Volumes/SystemRoot'+str(overlay)+job['ProgramArguments'][0]]
+    job['RootedSimulatorPath']=True
+    job['EnvironmentVariables']={**job.get('EnvironmentVariables',{}),**bootstrap['Bootstrap']['Child']}
+    for key,suffix in [('StandardOutPath','stdout'),('StandardErrorPath','stderr')]:
+        job[key]='/Volumes/SystemRoot'+str(data/'Library/Logs'/('SpringBoard.'+suffix))
+    dest=configuration/'jobs/com.apple.SpringBoard.plist'
+    dest.write_bytes(plistlib.dumps(job,sort_keys=False))
+    durable_json(configuration/'migration-caller-staging.json',dict(source=str(source),source_sha256=hashlib.sha256(raw).hexdigest(),output_sha256=hashlib.sha256(dest.read_bytes()).hexdigest(),ordinary_trigger='Original SpringBoard startup; SBDataRecoveryController chooses whether to call DMPerformMigration.',policy_preserved=True,forced_predicate=False))

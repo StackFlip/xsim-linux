@@ -98,6 +98,10 @@ def render(config,source_root=None):
             return
     state['events'].append(row)""")
     script=script.replace("if spec.get('finish'): state['outcome']='following-operation'","if spec.get('finish') or (role=='enum_return' and saved.get(role,{}).get('signed_result',0)<0): state['outcome']='following-operation'")
+    if config.get('migration_contract'):
+        snapshot="dict(backtrace=gdb.execute('thread apply all bt 32',to_string=True),registers=gdb.execute('info registers',to_string=True),maps=pathlib.Path('/proc/%d/maps'%pid).read_text(),stack=opaque(int(gdb.parse_and_eval('$rsp')),512))"
+        script=script.replace("    resume='continue'", "    state['migration_initial']="+snapshot+"\n    resume='continue'",1)
+        script=script.replace("        state['detach']=gdb.execute('detach',to_string=True)", "        state['migration_terminal']="+snapshot+"\n        state['detach']=gdb.execute('detach',to_string=True)",1)
     return script.replace("emit('fault_delivery',signal=last_signal)",
         "emit('fault_delivery',signal=last_signal,registers=gdb.execute('info registers',to_string=True),backtrace=gdb.execute('bt 32',to_string=True),maps=pathlib.Path('/proc/%d/maps'%pid).read_text(),instruction=opaque(int(gdb.parse_and_eval('$pc')),64),stack=opaque(int(gdb.parse_and_eval('$rsp')),512))")
 
@@ -645,6 +649,7 @@ def capture(directory,candidate,qualification):
     for name,digest in receipt['inputs'].get('dependencies',{}).items():
         relative=Path(name).relative_to('/home/sal/dev/xsim-linux')
         if sha(Path(__file__).resolve().parents[1]/relative)!=digest:raise ValueError('qualified capture dependency changed')
+    if r.MIGRATION_CATALOG:return capture_migration(directory,candidate)
     deadline=time.monotonic()+420
     from tools.run_bootstrap_lsd_user_container import census
     while time.monotonic()<deadline:
@@ -730,3 +735,52 @@ def capture(directory,candidate,qualification):
             return
         time.sleep(.1)
     r.durable_json(directory/'enumeration-unselected.json',dict(seconds=420,reason='No original lsd mapping with both candidate providers selected; enumeration unmeasured'))
+
+
+def migration_stages(recovery=0xba38a5,dispatch=0xba38c7):
+    return dict(
+        migration_recovery=dict(vm=recovery,image='sbf',capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',caller='word(rsp)'),remember=True),
+        migration_dispatch=dict(vm=dispatch,image='sbf',capture=dict(args='[rdi,rsi,rdx,rcx,r8,r9]',caller='word(rsp)'),remember=True))
+
+
+def capture_migration(directory,candidate):
+    """Observe the ordinary recovery caller or its earlier fault, never invoke it."""
+    from tools import run_filesystem_identity_kernel as r
+    from tools.run_bootstrap_lsd_user_container import census
+    deadline=time.monotonic()+420
+    suffix='/System/Library/CoreServices/SpringBoard.app/SpringBoard'
+    rt=directory/'runtime/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
+    sbhash=sha(rt/suffix.lstrip('/'))
+    expected=dict(sbf=('System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard','388caface0971705884317126bcfe088da9be8bad013482c18a507afc9dfd32a'),
+                  objc=('usr/lib/libobjc.A.dylib',sha(rt/'usr/lib/libobjc.A.dylib')),
+                  unwind=('usr/lib/system/libunwind.dylib',sha(rt/'usr/lib/system/libunwind.dylib')))
+    while time.monotonic()<deadline:
+        for p in census():
+            if p['comm']!='mldr':continue
+            proc=Path('/proc')/str(p['pid'])
+            try:
+                maps=(proc/'maps').read_text();rows=[x.split(maxsplit=5) for x in maps.splitlines()]
+                def mapped(relative,digest):
+                    for row in rows:
+                        if len(row)==6 and 'x' in row[1] and row[5].endswith('/'+relative):
+                            if sha(proc/'root'/row[5].lstrip('/'))==digest:return row[5]
+                main=mapped(suffix.lstrip('/'),sbhash)
+                if not main:continue
+                images={}
+                for role,(relative,digest) in expected.items():
+                    path=mapped(relative,digest)
+                    if path:images[role]=dict(image=path,sha256=digest,text_vm=0,fat_offset=16384)
+                if len(images)!=len(expected):continue
+                objc=MachO.open(proc/'root'/images['objc']['image'].lstrip('/'))
+                stages=migration_stages();stages.update(fault_stages(objc.symbols['_objc_exception_throw'],0x6c8f))
+                config=dict(image=main,sha256=sbhash,text_vm=0x100000000,fat_offset=16384,pid=p['pid'],start_ticks=p['start'],images=images,stages=stages,initial=list(stages),max_events=128,migration_contract=True)
+                r.durable_json(directory/'migration-selected.json',dict(process=p,maps=maps,argv_hex=(proc/'cmdline').read_bytes().hex(),environment_hex=(proc/'environ').read_bytes().hex(),config=config))
+                script=directory/'migration.gdb';script.write_text(render(config,Path('/workspace')))
+                result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(p['pid']),'-x',str(script)],directory/'migration-stop.json',360,directory/'migration.stdout',directory/'migration.stderr')
+                r.durable_json(directory/'migration-observer.json',result)
+                try:r.durable_json(directory/'migration-after.json',dict(stat=(proc/'stat').read_text(),status=(proc/'status').read_text()))
+                except OSError as e:r.durable_json(directory/'migration-after.json',dict(error=repr(e)))
+                return
+            except (FileNotFoundError,ProcessLookupError):continue
+        time.sleep(.1)
+    r.durable_json(directory/'migration-unselected.json',dict(seconds=420,reason='No authenticated original SpringBoard with recovery framework mapped; dispatch and predicate unmeasured'))

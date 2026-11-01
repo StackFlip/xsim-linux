@@ -1,7 +1,50 @@
 ## Status
 Blocker: Original native lsd's application/catalog traversal in its ordinary namespace remains unmeasured after successful consumption of genuine runtime bundle entries in a diagnostic view.
-Evidence: .cache/evidence/kernel-runtime-directory-consumption-20261030-r56/report.md
-Next: Follow a separately scoped unprojected native catalog operation; retain the cleared same-URL canonical receiving scope and keep held briefs outside this work.
+Evidence: .cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md
+Next: Trace the original Mach-message caller and request behind SpringBoard’s pre-recovery receive; keep the migration predicate, entitlement result and catalog traversal unmeasured.
+
+## R60 ordinary recovery caller and pending Mach receive, 2026-11-01
+
+Evidence: .cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md.
+Two ordinary original SpringBoard lifetimes on unchanged R54 snapshot83d46f48
+reuse mfp54/prefix without runtime-to-database projection or fabricated migration
+inputs. Authored staging retains the shipped SpringBoard job's service/credential
+policy and ordinary startup. The existing numeric helper requests launchctl start
+com.apple.SpringBoard; both original helper spawns return0, while the helper exits1
+without a wait result. That exit is not a SpringBoard error. Historical original
+datamigrator argv/environment and the supplied shipped plugin dispatch sites are
+retained as authentication preparation, not fresh migration execution.
+
+Authenticated SpringBoard100/birth1098115 and100/birth1167300 each have zero
+recovery0xba38a5, DMPerformMigration tail-dispatch0xba38c7, exception or unwind
+events in the unchanged360-second capture. Both detach alive with TracerPid0.
+The final qualified observer adds attachment/terminal all-thread stacks, registers,
+maps and512 raw stack bytes. Final main-thread syscall47 waits on fd1023; its
+saved frame return at kernel VM0x79314 corresponds in the sealed installed provider
+to dserver_rpc_explicit_mach_msg_overwrite+0x2e4. This is a pending Mach receive,
+not a failed backend. The original caller/header and reason it has not completed
+remain unmeasured. GDB's later frames are unreliable; no original framework caller
+is inferred from them. A late independent mapped-kernel hash attempt fails after
+the process is gone and remains recorded.
+
+Neither recovery nor migration dispatch is observed during these bounds. The
+needs-rebuild predicate is unmeasured, not false; actual service/domain,
+entitlement result, plugin scheduling and lsd catalog0x50f37 remain unmeasured.
+No catalog/backend/gate/metric/GUI acceptance advance or semaphore ledger decision
+follows. Next captures that original pending request and its caller before
+assigning any repair; no unchanged query-only replay is justified.
+
+Fresh real input pins all read10597197700 bytes matching e27aaecf. The first
+pre-original attempt exposes APFS-FUSE's suffix-selected DMG decoder: a bare
+held fd path fails mount22 before any Apple process starts. An authored.dmg
+symlink to the same held descriptor fixes decoder selection, with device/inode
+identity checks and occupied-alias refusal tests; no Apple bytes change.
+Fresh exact qualifications pass49 tests with zero failures/errors/skips before
+each original observation (seven real guard cases included). The first measured
+observer's source is exported separately from the final snapshot-enabled source.
+R58's207b digest discrepancy and R59's measured-versus-final distinction remain
+unchanged. Both original rounds restore providers/accounts and stop xsim-native;
+root alone stages/commits the five-path immutable handoff. No broad suite runs.
 
 ## R59 input guard preparation and caller gap, 2026-11-01
 
