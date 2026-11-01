@@ -292,3 +292,102 @@ startup digest discrepancy. Display R28, auxiliary R39, kernel R59 and the
 one-original normal-speed Claude R13 are the four live owner children;
 auxiliary HID remains stopped. Their exact dispatch settings/links are in
 `.cache/evidence/coordinator-resume-20261101-r1/integration-wave2.json`.
+
+The kernel/auxiliary incremental metric refresh is committed `ee0f58c`, with
+23 offline checks and exact five-file hash readback. Its fixed boundary is
+`0640f9f`; counts/CSV remain unchanged and107 cards/markings are preserved.
+
+## Auxiliary R39 reaches a strict target-only backing refusal, 2026-11-01
+
+[R39 report](../.cache/evidence/native-executed-request-import-20261101-r39/report.json)
+records real host23/owner23 controls: fork/thread topology refusal, all-eight
+debug-register readback with dormant nonzero baseline, actual instruction
+mutation refusal and complete detach. Two installed host-daemon startups
+follow, with zero semantic attaches/authored loads/original Apple runs.
+Actual launchd157/birth904581 maps inode30934196 on device0:163; the full-hash/
+inode-matching descriptor reports device0:176 and mount2117, absent in the
+observer namespace and present as a target-only overlay. Existing strict
+backing authentication refuses before an executed site/ABI or message join.
+The original release guard stays closed; Status/gates/counts do not change.
+
+Both attempts/overall accepted provider/tree/mount/quiet checks pass after
+retained first-attempt cleanup refusal and scoped recovery. Final owner stop
+is forced137. No premeasurement owner-source hash receipt exists; final
+owner/host readback matches and executable sources are reported unchanged
+after attempt2. Two early host failures lack timed receipts and remain only
+in transcript; later failed/final generations are retained. These historical
+limits are not repaired by the final23-test results.
+
+All nine exported source hashes recheck; only five granted paths change.
+Their separate staged commit is running. A new
+[read-only backing review](../.cache/evidence/coordinator-aux-r39-review-20261101-r1/)
+checks the returned preparation and smallest actual mapped-backing/target
+namespace contract, without container access or weakened identity pins.
+
+The [R39 read-only findings](../.cache/evidence/coordinator-aux-r39-review-20261101-r1/findings.md)
+accept preparation only, verifying nine hashes and real host/owner23 scopes.
+The refusal loses complete mount context; retained descriptor tuples establish
+the narrow failure, without complete translation proof. The next brief at
+`.cache/evidence/coordinator-aux-target-backing-20261101-r40/brief.md` asks for
+an independently bound exact-VMA map_files descriptor or the exact unavailable
+interface, retaining full failure context and all identity/real-control gates.
+It remains queued behind the R39 commit; semantic readiness is not inferred.
+
+## Kernel R59 input guard prepared; catalog caller absent, 2026-11-01
+
+[R59 report](../.cache/evidence/kernel-unprojected-catalog-traversal-20261101-r59/report.md)
+records a held read-only actual-input descriptor, explicit expected size/hash
+comparison and descriptor handoff to APFS. Seven real private-mount cases and
+47 exact focused checks pass with no skips. The owned bind measures10597197700
+bytes at expected e27aaecf, with pinned implementation/open identity/readonly
+mount evidence. No provider/prefix/original process is started or changed by
+that measurement. The later direct-original check placement is separately
+qualified, not retroactively included in the measured source generation.
+R58's differing historical digest stays unexplained.
+
+No authentic ordinary catalog caller/request is established; no original
+launch follows. A bounded caller-selector search times out with host-mount I/O
+errors and incomplete coverage. ClipViewService's entitlement metadata match
+alone proves no invocation/argv/endpoint. Only runner/test/kernel-note change;
+the exact five-file export and current hashes are retained for the next serial
+checkpoint. A focused read-only caller investigation will use inventories and
+bounded candidate analysis, preserving those search/read failures.
+
+The [bounded genuine-caller report](../.cache/evidence/coordinator-native-catalog-caller-20261101-r2/report.md)
+finds a shipped static migration route: LSDatabaseMigrator.performMigration
+through populateLSDatabase sends rebuild at0xcd8 with three YES values only
+when the actual needs-rebuild predicate is true. SBDataRecoveryController's
+ordinary recovery API calls DMPerformMigration; the plugin host's entitlement
+and defaultServiceDomain/_LSDModifyService selection are retained separately.
+Coverage is19 explicit paths/14 readable, with failures pinned; no request or
+endpoint/entitlement success is measured. The prepared next kernel brief is
+`.cache/evidence/coordinator-kernel-migration-catalog-20261101-r60/brief.md`,
+queued after R59 commits and requiring a fresh actual-input pin plus the real
+ordinary migration/caller path. No guessed flag, fabricated predicate or
+semaphore reopening decision follows from the static route.
+
+R39 is committed `7714fd4` after682 selected staged checks pass, zero
+failures/errors and13 context skips in705.325s. The prepared exact-VMA backing
+R40 is dispatched on Codex high/priority, with the review's narrow producer/
+consumer contract and complete-failure-context requirement. A fixed-scope
+blocker child updates through `7714fd4` from `ee0f58c`, accepting no in-flight
+display/kernel work or future R40 result. R59's exact three changed paths are
+now in their separate staged commit hook; its migration-caller R60 stays queued
+until that checkpoint lands. Display R28 and the one-original Claude R13
+remain live; HID remains stopped.
+
+The [R39 fixed-scope metric refresh](../.cache/evidence/coordinator-blockers-after-aux39-20261101-r4/reconciliation.md)
+returns through `7714fd4` with22 offline checks and exact five-file hash
+readback. It preserves all107 cards, counts/CSV and sem's undecided recurrence
+question. Its three changed narratives await the R59 staged hook before root's
+serial commit; no display R28 working result is accepted by that refresh.
+
+R59 input preparation is committed `22b81b5` after54 normal staged checks
+pass with zero failures/errors in132.208s. Its strict47/input7/actual bind
+measurement scopes remain separate, with no original launch or historical
+digest repair. Prepared R60 migration-to-catalog measurement is dispatched
+on Codex high/priority. The R39 metric refresh is committed `3502cf3`; a new
+fixed-boundary blocker child updates only through `22b81b5` from that baseline,
+recording input preparation without a counted clear. Current dispatch links
+and settings are retained in
+`.cache/evidence/coordinator-resume-20261101-r1/integration-wave3.json`.
