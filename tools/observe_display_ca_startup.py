@@ -352,19 +352,20 @@ def storage_config():
             [p+'_update_port',p+'_update_return'],remember=True,ca_filter=call_receiver+' == saved["producer_entry"]["display"] and '+caller,
             remove=[p+'_update_join',result])
         ca(p+'_update_port',0x11c6a,dict(cpp='r12',server='rax & 0xffffffff',display_id='r14 & 0xffffffff',source='word(r12+0x70)',caller='word(rbp+8)'),
-            [p+'_callback_request',p+'_rpc_request',p+'_null_server'],remember=True,
+            [p+'_callback_request',p+'_rpc_request',p+'_update_unlock'],remember=True,
             ca_filter='r12 == saved["'+p+'_update_call"]["cpp"] and word(rbp+8) == saved["'+p+'_update_call"]["return_address"]')
         ca(p+'_callback_request',0x11cef,dict(source='rdi',function='word(rdi+0x10)',code='opaque(word(rdi+0x10),64)',output='rsi',before='opaque(rsi,0x360)'),
-            [p+'_callback_result'],remember=True,remove=[p+'_rpc_request',p+'_null_server'])
+            [p+'_callback_result'],remember=True,remove=[p+'_rpc_request',p+'_update_unlock'])
         ca(p+'_callback_result',0x11cf2,dict(boolean='rax & 255',output='opaque(saved["'+p+'_callback_request"]["output"],0x360)'))
         ca(p+'_rpc_request',0x11f0c,dict(message='rdi',options='rsi',send_size='rdx',receive_size='rcx',receive_port='r8',wire='opaque(rdi,0x364)'),
-            [p+'_rpc_result'],remember=True,remove=[p+'_callback_request',p+'_null_server'])
+            [p+'_rpc_result'],remember=True,remove=[p+'_callback_request',p+'_update_unlock'])
         ca(p+'_rpc_result',0x11f11,dict(result='rax & 0xffffffff',wire='opaque(saved["'+p+'_rpc_request"]["message"],0x364)'))
-        ca(p+'_null_server',0x13c13,dict(cpp='r12',storage='ca_cpp(r12)',server='saved["'+p+'_update_port"]["server"]'),
+        # Shared epilogue: this site alone says nothing about the server port.
+        ca(p+'_update_unlock',0x13c13,dict(cpp='r12',storage='ca_cpp(r12)',server='saved["'+p+'_update_port"]["server"]'),
             remove=[p+'_callback_request',p+'_rpc_request'])
         ca(p+'_update_return',returned,dict(receiver=call_receiver,current='ca_getter_storage('+call_receiver+')',caller='word(rbp+8)'),
             [p+'_update_join',result],remember=True,ca_filter=call_receiver+' == saved["producer_entry"]["display"] and '+caller,
-            remove=[p+'_'+n for n in ['update_port','callback_request','callback_result','rpc_request','rpc_result','null_server']])
+            remove=[p+'_'+n for n in ['update_port','callback_request','callback_result','rpc_request','rpc_result','update_unlock']])
         live_receiver='rbx' if p=='modes' else '(rsi if saved["native_update_branch"]["flags"] & 64 else r15)'
         ca(p+'_update_join',joined,dict(receiver=live_receiver,cpp=cpp,field='word('+live_receiver+'+8)',storage='ca_cpp('+cpp+')',
             branch_flags='saved["'+p+'_update_branch"]["flags"]',caller='word(rbp+8)'),[following],remember=True,

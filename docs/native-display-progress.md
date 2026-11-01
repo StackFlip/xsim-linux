@@ -1,7 +1,48 @@
 ## Status
-Blocker: Original SpringBoard rejects zero-width display-configuration bounds produced from an original immutable display object's zero bounds and empty mode enumeration; the upstream population of those display values is unmeasured.
-Evidence: .cache/evidence/display-zero-bounds-metadata-20261030-r27/report.md
-Next: Capture original CADisplay _impl metadata construction/update and immutable copy after executable-image readiness, joining the actual storage and any request/reply to the failing configuration.
+Blocker: Original SpringBoard consumes zero bounds and an empty mode set already present in its immutable display storage while both CADisplay getters skip update; the earlier storage-population operation remains unmeasured.
+Evidence: .cache/evidence/display-cadisplay-storage-update-20261030-r28/continuation-20261101/report.md
+Next: Measure the earlier original CADisplay update and immutable-copy publication that supplies the same display, with the recovered short power-bridge socket connected.
+
+## Original CADisplay skipped-update storage consumption measured, 2026-11-01 R28
+
+[Continuation report](../.cache/evidence/display-cadisplay-storage-update-20261030-r28/continuation-20261101/report.md).
+Original SpringBoard1549/birth925457 supplies immutable CADisplay105553166713856
+and configuration105553129914848. Both original getters test current _impl
+140283839791920: byte+0x2a1 is0x28, update bit0x10 clear and ZF1.
+Execution reaches each skip join with the same receiver, pointer and saved caller.
+The already-empty mode vector at+0x98 is copied by original available_modes;
+the bounded96-byte output has zero begin/end and enumeration returns0.
+Original bounds loads16zero bytes from+0x108 into the captured local, returns
+four zero doubles, and publishes that same configuration to SpringBoard's
+transformer and bounds getter. The21-event capture has29 authenticated live
+sites, error null, normal detach and reaped debugger. Original line62 assertion
+and natural SIGSEGV follow before controller cleanup. No update, constructor,
+immutable-copy execution or responsible request/reply is inferred. The earlier
+storage-population boundary remains unmeasured.
+
+Fresh complete suite-v1 passes137/137 with zero skips on the immutable source
+actually used. Initial export-fixture linkage and authored helper alias failures
+are preserved; the latter stops before original launch and restores successfully.
+One original SpringBoard lifetime is attached in the canonical-path attempt.
+Original lsd's positive/error0 persistent load permits the existing original UI
+import, which exits0. The API launch helper's earlier exit1 remains separate
+from its surviving original child and later startup. Existing limits remain.
+
+The measured lifecycle's final verifier exits1 because cold recovery created a
+bridge without a connected-server inhibitor: the server's long UNIX socket path
+was unusable. This composition limitation is explicit; it does not identify the
+producer of empty display storage. After cleanup, the accepted server is restarted
+with the short socket path, preserving providers/prefixes; the bridge records
+server-connected/hello_status0 and takes its own logind delay inhibitor.
+Independent verification then passes: accepted supervisor2195/birth975240,
+server2204/birth975253, all ten provider hashes unchanged, accounts,687assets,
+protected read-only mounts, bridge/input/Mach checks and no originals/zombies/tracers.
+Inherited three managed-removal errors and metadata time deltas remain recorded.
+The full host suite result is retained in the report. No Apple/provider/native
+source edit, new prefix, other-owner action, staging/commit or acceptance claim.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Original backboardd UI-job send-dead capture, 2026-11-01 r3
 

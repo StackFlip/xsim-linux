@@ -689,8 +689,8 @@ reply:
 movl $1234,32(%rdi)
 mov $5,%eax
 ret
-.global marker_null_server
-marker_null_server: nop
+.global marker_update_unlock
+marker_update_unlock: nop
 ret
 .data
 .align 8
@@ -849,7 +849,7 @@ int main(int c,char **v){
    main,ca=symbols(d/'main'),symbols(d/'ca.so');c=storage_config();c.update(image=str(d/'main'),sha256=hashlib.sha256((d/'main').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,release_path=str(d/'go'))
    root_image={k:c[k] for k in ['image','sha256','text_vm','fat_offset']};ca_image=dict(image=str(d/'ca.so'),sha256=hashlib.sha256((d/'ca.so').read_bytes()).hexdigest(),text_vm=0,fat_offset=0)
    c['images']=dict(sb=root_image,objc=root_image,ca=ca_image)
-   shared=['update_port','callback_request','callback_result','rpc_request','rpc_result','null_server']
+   shared=['update_port','callback_request','callback_result','rpc_request','rpc_result','update_unlock']
    for name,spec in c['stages'].items():
     if 'vm' not in spec:continue
     label=name
