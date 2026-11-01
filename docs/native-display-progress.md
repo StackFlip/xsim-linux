@@ -3,6 +3,34 @@ Blocker: Original SpringBoard rejects zero-width display-configuration bounds pr
 Evidence: .cache/evidence/display-zero-bounds-metadata-20261030-r27/report.md
 Next: Capture original CADisplay _impl metadata construction/update and immutable copy after executable-image readiness, joining the actual storage and any request/reply to the failing configuration.
 
+## Original backboardd UI-job send-dead capture, 2026-11-01 r3
+
+[Continuation report](../.cache/evidence/display-senddead-verify-20261101-r3/continuation-1/report.md).
+One of three allowed attempts runs original backboardd237/birth597477 under
+original launchd_sim210, using unchanged display-ofd-r7-prefix and
+display-state-control-r3-overlay. Owner-only recovery passes after the recorded
+host-only prerequisite. Original parent-endpoint lookup now returns0 and the
+runtime initializer reports ready_mask7. Executable SimFramebuffer readiness
+precedes attachment. Mapped inode, complete SHA and live instruction bytes
+authenticate backboardd and all three original SFB hardware sites (creation
+0xa93b, activation return0xa9d8 after call0xa9d3, handler0xaa00).
+The24.864-second bounded observation records zero hits; source registration
+and handler remain unobserved. No peer-death trigger is issued without a
+measured registration. Two attempts remain; no unchanged replay is performed.
+
+Six focused suite-v1 tests pass, including signal/trap/fault qualification,
+helper reaping and original UI job policy preservation. The debugger helper is
+reaped; parent unregister/unload return0. The three inherited managed-service
+removal errors persist, but server-owner teardown reaches ECHILD without a
+missed deadline. Final independent audit has no server/original/zombie/tracer
+and identical installed provider hashes. Functional Status, metrics and all
+acceptance checks remain unchanged. Next senddead measurement: follow the
+original fence initializer's caller/lifecycle after executable SFB readiness,
+then observe creation/activation and ordinary peer receive-right death in one
+capture. This result is ready for the coordinator's commit before CADisplay R28.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Original backboardd send-dead replay, 2026-10-31 r2
 
 [Report](../.cache/evidence/display-senddead-verify-20261031-r2/report.md).

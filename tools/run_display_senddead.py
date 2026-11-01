@@ -1,12 +1,13 @@
 """One display-owned SFB observation using existing server and host-service lifecycle.
 
-The original backboardd is a standalone diagnostic consumer in the parent
-bootstrap domain. It is not an original launchd_sim UI-job boot.
+Original backboardd runs as a launchd_sim UI job with the accepted display
+prefix, overlay and original job semantics.
 """
 import argparse
 import hashlib
 import json
 import os
+import plistlib
 from pathlib import Path
 import signal
 import subprocess
@@ -57,9 +58,8 @@ def reap_debugger_helpers(timeout=5):
 def watch(out):
     out=Path(out)
     owner.enable_subreaper()
-    end=time.monotonic()+65
+    end=time.monotonic()+180
     scanned=[]
-    first_seen={}
     while time.monotonic()<end and not (out/'watch-stop').exists():
         for p in Path('/proc').iterdir():
             if not p.name.isdecimal(): continue
@@ -69,19 +69,15 @@ def watch(out):
                 ident=owner.identity(int(p.name))
                 maps=(p/'maps').read_text()
                 key=(ident['pid'],ident['birth'])
-                first_seen.setdefault(key,time.monotonic())
                 if not any(v['pid']==ident['pid'] and v['birth']==ident['birth'] for v in scanned):
                     scanned.append(ident)
                     (out/('early-maps-'+p.name+'.txt')).write_text(maps)
                 loaded=any(len(r:=l.split(maxsplit=5))==6 and r[5]==str(IMAGE) and 'x' in r[1] for l in maps.splitlines())
-                if not loaded and time.monotonic()-first_seen[key]<2:continue
+                if not loaded:continue
                 if not any('/usr/libexec/backboardd' in l and 'x' in l.split()[1] for l in maps.splitlines()):continue
                 (out/'target.json').write_text(json.dumps(dict(identity=ident,maps=maps,argv=[os.fsdecode(v) for v in argv]),indent=2))
                 config=config_for(int(p.name))
                 config['main_image_sha256']=hashlib.sha256((OVERLAY/'usr/libexec/backboardd').read_bytes()).hexdigest()
-                if not loaded:
-                    config['sites']=[]
-                    config['scope']='early startup; original SFB not executable-mapped'
                 (out/'observer-config.json').write_text(json.dumps(config,indent=2))
                 command=['gdb','-q','-nx','-batch','-p',p.name,'-x',str(ROOT/'tools/display_senddead_observer.py')]
                 env=dict(os.environ,XSIM_SIGNAL_CONFIG=json.dumps(config),PYTHONPATH=str(ROOT))
@@ -98,6 +94,38 @@ def watch(out):
             except (FileNotFoundError,ProcessLookupError):continue
         time.sleep(.01)
     (out/'watch-result.json').write_text(json.dumps(dict(outcome='no-executable-SFB-target',scanned=scanned),indent=2))
+
+
+def stage_ui(out):
+    """Generate authored UI staging; reuse display-owned data and frozen adapters."""
+    from tools.prepare_simulator_bootstrap import prepare, regenerate_exception_logging
+    source=BASE/'display-liblaunch-spawn-contract-20261027-r1/configuration'
+    manifest=json.loads((source/'manifest.json').read_text())
+    env=json.loads((source/'environment.json').read_text())
+    device=out/'device';device.mkdir()
+    (device/'data').symlink_to(manifest['data_root'],target_is_directory=True)
+    runtime=BASE/'host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
+    trace='/Volumes/SystemRoot'+str(BASE/'display-lsd-r10/spawn-adapter-snapshot/XsimBootstrapSpawn.dylib')
+    result=prepare(runtime,device,'/Volumes/SystemRoot'+str(OVERLAY),str(PREFIX),
+        'xsim-display',manifest['device_udid'],'ui',env['SIMULATOR_HOST_HOME'],
+        trace_library=trace,framebuffer_framework=env['SIMULATOR_FRAMEBUFFER_FRAMEWORK'],
+        hid_system_manager=env['SIMULATOR_HID_SYSTEM_MANAGER'],
+        device_type_profile=Path(env['SIMULATOR_CAPABILITIES'].removeprefix('/Volumes/SystemRoot')).with_name('profile.plist'),
+        device_name=env['SIMULATOR_DEVICE_NAME'],container_user='root',
+        child_environment={k:env[k] for k in ('DYLD_INSERT_LIBRARIES','XSIM_RUNTIME_HOST_INIT','XSIM_IOSURFACE_HOST_BRIDGE','XSIM_CA_SOFTWARE_RENDERER')})
+    config=Path(result['configuration'])
+    parent=config/'parent-job.plist'
+    job=plistlib.loads(parent.read_bytes())
+    job['ProgramArguments'].insert(0,'/Volumes/SystemRoot'+str(BASE/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-numeric-exec'))
+    parent.write_bytes(plistlib.dumps(job,sort_keys=False))
+    m=json.loads((config/'manifest.json').read_text())
+    m['generated_files']['parent-job.plist']=hashlib.sha256(parent.read_bytes()).hexdigest()
+    (config/'manifest.json').write_text(json.dumps(m,indent=2))
+    logs=out/'ui-logs';logs.mkdir()
+    result=regenerate_exception_logging(config,out/'ui-configuration',str(PREFIX),
+        '/Volumes/SystemRoot'+str(logs),log_all_jobs=True,mirror_os_log=True)
+    (out/'ui-staging.json').write_text(json.dumps(result,indent=2))
+    return out/'ui-configuration'
 
 
 def run(out):
@@ -125,16 +153,19 @@ def run(out):
         services.start()
         if services.readiness_errors:raise RuntimeError(services.readiness_errors)
         watcher=subprocess.Popen(D+['python3',str(container_root/'tools/run_display_senddead.py'),'watch',str(out)],stdout=(out/'watch.stdout').open('w'),stderr=(out/'watch.stderr').open('w'))
-        env=json.loads((BASE/'display-liblaunch-spawn-contract-20261027-r1/configuration/environment.json').read_text())
-        # Preserve genuine environment values while selecting the installed overlay.
-        old=str(BASE/'display-lsd-r10-overlay')
-        env={k:v.replace(old,str(OVERLAY)) for k,v in env.items()}
-        record('apple-inputs',D+['sha256sum',OVERLAY/'usr/libexec/backboardd',IMAGE,BASE/'display-ofd-r7-provider/snapshot.json',BASE/'display-ofd-r7-capsule/snapshot.json'])
+        config=stage_ui(out)
+        manifest=json.loads((config/'manifest.json').read_text())
+        record('apple-inputs',D+['sha256sum',OVERLAY/'usr/libexec/backboardd',OVERLAY/'sbin/launchd_sim',IMAGE,BASE/'display-ofd-r7-provider/snapshot.json',BASE/'display-ofd-r7-capsule/snapshot.json'])
+        caller=D+['env','DPREFIX='+str(PREFIX),'python3',str(container_root/'tools/run_display_owned_server.py'),'command',out/'original-owned','160','darling','shell']
+        parent='/Volumes/SystemRoot'+str(config/'parent-job.plist')
+        rendezvous='/Volumes/SystemRoot'+str(BASE/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-host-rendezvous')
+        tail=[manifest['darwin_runtime_root']+'/usr/lib/system/host/liblaunch_sim.dylib',manifest['parent_service']]
         record('original-disk-floor',[sys.executable,str(ROOT/'tools/disk_floor.py')])
-        launch_env={k:v for k,v in env.items() if not k.startswith('DYLD_') and k not in ('IPHONE_SIMULATOR_ROOT','SIMULATOR_ROOT')}
-        cmd=D+['env','DPREFIX='+str(PREFIX),'python3',str(container_root/'tools/run_display_owned_server.py'),'command',out/'original-owned','40','darling','shell','env',*[k+'='+v for k,v in launch_env.items()],'/Volumes/SystemRoot'+str(BASE/'display-nextstage-tools-v1/bootstrap-context-exec'),'/Volumes/SystemRoot'+str(OVERLAY),env['HOME'],env['DYLD_INSERT_LIBRARIES'],'/Volumes/SystemRoot'+str(OVERLAY/'usr/libexec/backboardd')]
-        try:record('original-run',cmd,65)
-        except RuntimeError as e:(out/'original-failure.json').write_text(json.dumps(dict(error=str(e))))
+        record('load-original',caller+['/bin/launchctl','load',parent],180)
+        record('register-parent',[str(x).replace('original-owned','register-owned') for x in caller]+['/usr/bin/env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rendezvous,'register-parent',*tail],180)
+        watcher.wait(timeout=220)
+        record('unregister-parent',[str(x).replace('original-owned','unregister-owned') for x in caller]+['/usr/bin/env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rendezvous,'unregister-parent',*tail],180)
+        record('unload-original',[str(x).replace('original-owned','unload-owned') for x in caller]+['/bin/launchctl','unload',parent],180)
     finally:
         (out/'watch-stop').touch()
         if watcher is not None:watcher.wait(timeout=40)

@@ -22,6 +22,25 @@ class SendDeadControllerTests(unittest.TestCase):
         self.assertEqual(PREFIX.name,'display-ofd-r7-prefix')
         self.assertEqual(OVERLAY.name,'display-state-control-r3-overlay')
 
+    def test_ui_staging_preserves_original_job_policy(self):
+        import tempfile
+        import plistlib
+        from tools.run_display_senddead import stage_ui, BASE
+        with tempfile.TemporaryDirectory() as directory:
+            config=stage_ui(Path(directory))
+            parent=plistlib.loads((config/'parent-job.plist').read_bytes())
+            self.assertTrue(parent['ProgramArguments'][0].endswith('/bootstrap-numeric-exec'))
+            self.assertEqual(parent['ProgramArguments'][1],'/Volumes/SystemRoot'+str(OVERLAY/'sbin/launchd_sim_trampoline'))
+            job=plistlib.loads((config/'jobs/com.apple.backboardd.plist').read_bytes())
+            rt=BASE/'host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
+            original=plistlib.loads((rt/'System/Library/LaunchDaemons/com.apple.backboardd.plist').read_bytes())
+            for key,value in original.items():
+                if key not in ('Program','ProgramArguments','EnvironmentVariables','StandardOutPath','StandardErrorPath'):
+                    self.assertEqual(job[key],value,key)
+            self.assertEqual(job['ProgramArguments'][0],'/Volumes/SystemRoot'+str(OVERLAY/'usr/libexec/backboardd'))
+            self.assertEqual(job['EnvironmentVariables']['XSIM_RUNTIME_HOST_INIT'],'1')
+            self.assertEqual(json.loads((config/'manifest.json').read_text())['prefix'],str(PREFIX))
+
     def test_adopted_debugger_helper_is_reaped(self):
         # Isolate subreaper state from unittest and other observer fixtures.
         code = r"""
