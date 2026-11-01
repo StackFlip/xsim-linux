@@ -70,11 +70,15 @@ reports complete. The original runtime DMG is on the external NVMe
 7. Create a new prefix only when the installed provider set changes. Reuse the
    owned prefix for repeated probes.
 8. Keep `python3 -m unittest discover -s tests` green.
-9. A dispatch ends with a measured run on the owner's live container.
-   Offline compile, link, source review and "dormant" gates are preparation:
-   they change no `Blocker:` line and are not counted in `docs/metrics`.
-   Prefer the narrowest change that lets the next original Apple process
-   advance; park server-wide designs until a measured failure needs them.
+9. A dispatch ends with a measured run on the owner's live container whose
+   `Blocker:` line names a new original process, call or symptom. Offline
+   compile, link, source review and "dormant" gates are preparation, and a
+   repeated observation of an unchanged failure is a note entry: neither
+   changes a `Blocker:` line or counts in `docs/metrics`. Decompile the
+   Apple function before the live run that traces it
+   (docs/coordinator-workflow.md "Round discipline"). Prefer the narrowest
+   change that lets the next original Apple process advance; park
+   server-wide designs until a measured failure needs them.
 
 10. A debugger observer (gdb script, strace wrapper, ptrace helper) must pass
     an offline test in `tests/` against a synthetic host program that raises

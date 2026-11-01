@@ -24,6 +24,50 @@ category; live owners, general technical reviews and other fallbacks stay on
 Codex. The [exact permission](../.cache/evidence/coordinator-claude-blockers-only-20261029/user-permission.json)
 records the scope. Do not infer any broader permission or automatic lift.
 
+## Round discipline (2026-11-01, from the analytics in docs/plan-first-frame-2026-11-01.md)
+
+Since 10-28 the live notes rewrote their Blocker lines 143 times for 10
+ledger clears, and the 11-01 coordinator ran 38 runs for zero clears. These
+rules replace "measure again" with "decide, then measure once".
+
+1. **A round is a new symptom.** It counts when the Blocker line names a
+   different original process, call or symptom, or a PORTING gate flips.
+   The same symptom with more detail is a note entry, not a round, and gets
+   no commit of its own.
+2. **Decompile first.** When the Next line says trace, measure or capture a
+   branch inside an Apple binary, the brief first delivers the decompiled
+   function with field offsets and branch conditions (Ghidra through
+   `rea decompile SLICE ADDR --provider ghidra` with
+   `GHIDRA_INSTALL_DIR=/opt/ghidra_12.1.4_PUBLIC`; slices in
+   `/mnt/DATA/xsim-linux-cache/thin-x86_64/`, made with
+   `ipsw macho lipo --arch x86_64`). Then one live run whose breakpoints
+   come from that decompile. Two live rounds on one symptom without a
+   decompile is the signal that the method, not the capture, is wrong.
+3. **One chain.** One live owner at a time on the chain in the current plan
+   (today: display geometry, then SpringBoard shell initialization, then the
+   first frame). Other owners' rounds are static until the chain needs them.
+4. **Metrics once a day.** The daily-review thread writes the ledger row and
+   the dependency refresh. The live coordinator never commits a metrics,
+   ledger, reconcile or "refresh blocker dependencies" change.
+5. **Decide.** When a child's report leaves two readings, pick one, state the
+   assumption in the note, and dispatch. A question to the user is for
+   choices only the user can make (budget, hardware, scope), through T3's
+   question tool, with the recommended option first.
+
+### Writing (how the Fable coordinator wrote, kept because it read well)
+
+- Answer first, then evidence. A note entry opens with what changed for the
+  original process, in one sentence a newcomer can read.
+- Plain words. "lsd waits 380 s in a Mach receive that never gets a reply"
+  beats "R13 receive-boundary remains unjoined". Internal round numbers go
+  in evidence paths, not in prose.
+- One idea per sentence. Name a file or function only when the reader has to
+  go there.
+- Independent children launch in the same turn; dependent ones wait. Say
+  what each is doing in one line when the user has not heard from you.
+- Report outcomes as they are: a timed-out run is "timed out", a skipped
+  step is "skipped", a passing gate is stated plainly without hedging.
+
 ## Each round
 
 1. Run `python3 tools/status.py` for open blockers, the ledger row and recent
