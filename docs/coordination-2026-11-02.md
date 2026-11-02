@@ -74,3 +74,13 @@ Original user-cfprefsd sends the matching reply; lsd consumes the identical
 for MobileCoreTypes.bundle. Mapdb activation and SpringBoard4097 clearance
 remain unproved. Next decompile the registration failure before another run.
 Evidence: `.cache/evidence/bootstrap-stat-family-receiving-20261102-r2/report.md`.
+
+Bootstrap bundle-node investigation, OpenAI gpt-6.1-sol, 2026-11-02: outcome(c).
+Original lsd's mount enumeration hits statx-13 on the exposed host analysis
+FUSE mount; NSURLVolumeURLKey then fails with Cocoa4, converted to-43. An owned
+read-only cover in bsfr2p's private server namespace clears the volume-ID/URL
+failures, and the sole post-repair lifecycle returns-10817 after
+_LSRegisterBundleNode. The cover reverses; frozen providers are unchanged and
+accepted owner/Mach/bridge restoration passes. Next statically identify the
+new-10817 producer before another lifecycle. No mapdb, metrics or GUI clear.
+Evidence: `.cache/evidence/bootstrap-lsd-bundle-node-20261102-r3/report.md`.

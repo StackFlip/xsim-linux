@@ -1,7 +1,37 @@
 ## Status
-Blocker: Original lsd returns -43 from _LSFindOrRegisterBundleNode for MobileCoreTypes.bundle after receiving the user-cfprefsd preferences reply.
-Evidence: `.cache/evidence/bootstrap-stat-family-receiving-20261102-r2/report.md`.
-Next: Decompile the failed bundle-registration path and identify the first missing file operation before another original lifecycle.
+Blocker: Original lsd returns -10817 from _LSFindOrRegisterBundleNode for MobileCoreTypes.bundle after its volume-ID and volume-URL lookups succeed.
+Evidence: `.cache/evidence/bootstrap-lsd-bundle-node-20261102-r3/report.md`.
+Next: Decompile registration's -10817 producer and correlate it with the remaining prefix-path failures before another lifecycle.
+
+## Lsd volume lookup advances after a private mount-view repair, 2026-11-02
+
+Original lsd3777/start1349627 now passes its volume-ID and volume-URL queries,
+then returns-10817 from bundle registration. The preceding qualified capture
+of lsd3059/start1250748 records ten raw statx-13 failures on the host analysis
+FUSE mount at /mnt/DATA/xsim-linux-cache/host-runtime-mount. The mount-table
+producer stops on that access refusal. The first null volume-ID error is
+tolerated by a pathname fallback; the later NSURLVolumeURLKey error has Cocoa
+code4 and converts to the observed-43. The bundle, plist and binary exist on
+the DMG and composed paths; our stat-family probe succeeds and bulk returns131
+bundle entries without per-entry errors. Static decompiles precede originals.
+
+Outcome(c): the final lifecycle covers only that inaccessible analysis alias
+with the owned read-only runtime inside bsfr2p's private server mount namespace,
+through tools/measure_bootstrap_bundle_node.py --analysis-mount-view. Providers,
+prefix and overlay are unchanged. The host mount is untouched and the private
+bind reverses after unload. The new error converts at0x1593c0, after the call
+to _LSRegisterBundleNode, and the outer return is-10817 at1793612609.6243942.
+The remaining raw ENOENTs name private/preboot and ios-mount-root beneath the
+owned prefix; their relationship to that new status is unproved.
+
+Three original lifecycles total: the first loses discovery and then refuses
+a stale kernel-image path; the second completes the discriminating capture;
+the third is the sole post-repair lifecycle. Both complete observers detach
+with error:null. Independent accepted-owner, Mach and power-bridge restoration
+passes. Full discovery passes2157 tests with39 expected skips; the final eight
+focused tests cover subsequent controller changes. The report retains all
+attempts, exact commands, hashes, cleanup and publication limits. No mapdb,
+SpringBoard lookup, metrics or GUI acceptance change.
 
 ## Stat-family receiving clears the preferences wait, 2026-11-02
 
