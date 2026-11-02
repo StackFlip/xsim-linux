@@ -79,6 +79,51 @@ Returning zero for an actual `NONE` task is an inference from those documented
 restriction semantics and primary API consumers. It is not a success response
 derived from XNU's missing-policy error.
 
+## Audit-token operations and the bounded file-read extension (v84)
+
+The v83 backend additionally resolves audit subjects against the registered
+task's actual audit PID and pidversion, holding its generation lock through
+copyout. Missing, dead, replaced and stale subjects return78; a resolved UNKNOWN
+subject or UNKNOWN requester returns45. Null-operation queries accept internal
+flags0 or1. Existing user-preference-write requires filter0x1c/flags0x11;
+file-write-data requires filter1/flags0x12. Their nonempty path bound is4095
+bytes plus the terminating NUL. These v83 operations retain their registered
+NONE subject behavior, including resolved foreign subjects; they are separate
+from the new self-only read contract.
+
+The v84 extension supports only `file-read-data` through Sandbox request2,
+operation0 of the sandbox RPC, with an **audit-token self subject**, internal
+filter1 and internal flags3 (`NO_REPORT|CANONICAL`). The original public call
+is sandbox_check_by_audit_token(token,"file-read-data",0x60000001,path).
+The wire control word is exactly0x40000003. The first five64-bit fields are
+result address, PID, operation pointer, filter and path pointer at offsets
+0,8,16,24,32. Control at40 is32bits, reserved word at44 must be zero, and
+pidversion at48 is32bits. The original allocation is56bytes; the backend
+reads48bytes and then the four-byte pidversion, never the final padding word.
+The operation string is bounded to31bytes plus NUL; the path must contain
+1–4095bytes followed by NUL within the4096-byte read bound. Empty/overlong paths,
+other filters/flags, PID-form read queries and unsupported operations return78.
+An inaccessible path pointer returns14. No canonicalization or filesystem
+access is performed by this policy preflight; callers still perform real file
+operations and receive their actual errors.
+
+Both caller and resolved subject must have recorded NONE state, and the read
+subject must be the calling Process. A resolved foreign token returns45;
+UNKNOWN returns45; an unresolved/stale token retains78. Only a validated query
+with an aligned accessible eight-byte output writes zero and succeeds.
+Unaligned output returns45, inaccessible aligned output14. Error paths leave
+the output untouched. Profile installation remains78 and cannot change state.
+
+In bootstrap's retained six-job run, lsd Linux5793/Darwin83/version93 is NONE:
+launchd_sim's cookie preparation/binding is followed by that child's successful
+claim (Sandbox RPC0/value1 at1793614922.811162), then exec preserves state.
+A later lsd Sandbox query also returns0/value1 at1793615079.007780. These
+results are from the retained server log and authenticated original lifetime,
+not a conclusion from current parentage. Source also places UNKNOWN's45 gate
+before operation dispatch, consistent with the measured file-read-data78.
+Exact log offsets, source pins and qualification are recorded in
+`.cache/evidence/native-sandbox-file-read-20261102-r3/report.md`.
+
 Measured platform-7 controls exercise actual self queries, public fork and
 exec, both ordinary and role/apptype public `posix_spawn` children, concurrent
 forks, authenticated delegation, UNKNOWN tasks and truthful failures. The

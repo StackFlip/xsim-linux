@@ -3,6 +3,47 @@ Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories becau
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Build and qualify the coherent simulator stat-family bridge, then freeze it for bootstrap's separate receiving run.
 
+## Sandbox self file-read component, 2026-11-02
+
+The bounded `file-read-data` audit-token self query now returns zero only for
+recorded NONE tasks, internal path filter1/flags3/control0x40000003. Paths are
+nonempty and NUL-terminated within4096bytes. UNKNOWN/foreign-token/unaligned
+output controls return45; unsupported operations/shapes and profile installation
+remain78. Errors preserve the output. Real file access remains separate.
+
+Retained six-job server logs establish original lsd5793/Darwin83/version93 as
+NONE: launchd_sim prepares/binds the cookie, lsd claims0/value1, and a later
+Sandbox query succeeds0/value1. A transient pre-registration bind-3 is followed
+by successful bind and claim. Exec retains the state; no delegation repair is
+needed. Exact offsets and authenticated lifetime/source pins are in the report.
+
+Patch `native/patches/darlingserver-sandbox-file-read-v84.patch` changes only the
+operation dispatch in the current71be144d server lineage, preserving later
+filesystem, credential and other fixes. The v83 CMake builder is reused with
+the frozen current source/wrapper, and the numbered RPC table is identical.
+Six focused tests include18 controls compiled from the actual patched handler.
+Final repository discovery passes2176tests with zero failures/errors and39
+expected host-context/capability skips (2212.021s).
+One xsim-native original-library probe exits0 in41.849s: parent31checks and
+fork/exec child5checks have zero failures; raw UNKNOWN self45/cookie0 also pass.
+All12 installed roles match, with only the server changed to447592a3.
+
+Frozen `.cache/large/native-sandbox-file-read-v84/snapshot-r2/snapshot.json`
+has SHA256 `1c4859bba3ae1e97c1cc732b5d490380258a6f2d8ae006a6745cc7e06b20e734`.
+All26payloads and the manifest are read-only. Installation/rollback tars,
+installation-receipt.json, handoff.json, sources and build provenance are sealed.
+The initial seal is preserved: its tar executable mode was corrected in the
+new seal, whose measured server/probe hashes are identical. Bootstrap performs
+its own guarded receiving and original lsd replay; kernel installs nowhere else.
+
+Current owned prefix is `/mnt/DATA/xsim-linux-cache/nsfr84p`, reusing unchanged
+`/mnt/DATA/xsim-linux-cache/ios26-stat-family-device-v1-overlay`; server1855 is
+live. The prior stat-family prefix remains preserved with its stopped server.
+The Status block stays unchanged because no original process was replayed here.
+No metrics or Simulator acceptance changes. Commands, hashes, all preparation
+failures, probe outputs and validation:
+`.cache/evidence/native-sandbox-file-read-20261102-r3/report.md`.
+
 ## Coherent current-directory stat family, 2026-11-02
 
 The canonical stat/lstat/fstatat bridge now uses the same descriptor-backed

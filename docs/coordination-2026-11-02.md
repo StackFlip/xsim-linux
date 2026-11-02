@@ -94,3 +94,13 @@ request for separate backend qualification and a frozen provider. Three attempts
 preserved; providers/prefix and the Blocker line are unchanged. No metrics or
 acceptance change. Evidence:
 `.cache/evidence/bootstrap-lsd-registration-stage-20261102-r4/report.md`.
+
+Kernel Sandbox read handoff, OpenAI gpt-6.1-sol: original lsd's retained
+delegation/query results establish NONE; self file-read-data passes on the
+native component, with UNKNOWN/foreign/unaligned45 and unsupported78 preserved.
+Frozen `.cache/large/native-sandbox-file-read-v84/snapshot-r2` has snapshot.json
+SHA256 `1c4859bba3ae1e97c1cc732b5d490380258a6f2d8ae006a6745cc7e06b20e734`.
+Bootstrap receives only its server delta using the sealed installation receipt,
+then measures the original read/CFBundle/registration chain in its own prefix.
+Evidence: `.cache/evidence/native-sandbox-file-read-20261102-r3/report.md`;
+no original replay, Blocker change, metrics or acceptance claim.

@@ -1,0 +1,20 @@
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -216,6 +216,17 @@
+      std::string service;
+      if(!code)code=string(header.argument,service,1024);
+      if(!code && service.empty())code=-78;
++    } else if(!code && operation=="file-read-data") {
++     /* Original lsd's canonical-path preflight: audit self, filter 1,
++      * NO_REPORT|CANONICAL (control 0x40000003). The requester and resolved
++      * subject have already passed the actual NONE-state gates above.
++      * This answers only the Sandbox restriction, not filesystem access. */
++     if(auditSubject && tokenSubject!=process)code=-45;
++     else if(!auditSubject || header.filter!=1 || header.flags!=3)code=-78;
++     std::string path;
++     if(!code)code=string(header.argument,path,4096);
++     if(code==-63)code=-78;
++     if(!code && path.empty())code=-78;
+     } else if(!code && (operation=="user-preference-write" || operation=="file-write-data")) {
+      /* CoreFoundation's sandbox-message validator calls exactly these two
+       * operations with an audit-token subject: user-preference-write with
