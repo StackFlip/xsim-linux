@@ -147,3 +147,16 @@ appears in periodic stacks; no logging-cost elimination or speedup is claimed.
 Two originals and two preflight refusals are retained; the successful capture's
 early-stop observer contract fails, with its fix tested offline. No metrics or
 GUI claim. Evidence: `.cache/evidence/bootstrap-diagnostic-mode-removal-20261102-r8/report.md`.
+
+
+Bootstrap stream selection, OpenAI gpt-6.1-sol: original libtrace's deliberate
+mask0x0b/control7 fallback selects streaming; live debug stream1 has no activity
+flags and already has a cached pipe. Fix(c) stages original diagnosticd on
+unchanged68103aa7/bsv84p, composition1ffe9403. Original lsd registers CoreTypes
+in239.610s/return0 versus491.239s; pipe samples0/48, stream samples46/48 remain
+the cost. One bundle registers in20minutes from parent load; diagnosticd stays
+alive and the observer detaches cleanly. ManagedSettings exists on the DMG,
+so its recurring absolute-path ENOENT is not an image omission. Independent
+restoration passes; validation receipts and limits are in
+`.cache/evidence/bootstrap-log-stream-selection-20261102-r9/report.md`.
+No metrics, provider, prefix, mapdb-client or GUI acceptance change.

@@ -1,7 +1,63 @@
 ## Status
-Blocker: Original lsd's declaring-framework lookup for com.apple.ManagedSettings.service fails with ENOENT for /System/Library/Frameworks/ManagedSettings.framework after MobileCoreTypes.bundle registration succeeds.
-Evidence: `.cache/evidence/bootstrap-diagnostic-mode-removal-20261102-r8/report.md`.
-Next: Decompile the declaring-framework lookup and reconcile its absolute runtime path before tracing the first catalog enumeration failure.
+Blocker: Original lsd's MobileCoreTypes.bundle registration still takes 239.610 seconds, with log streaming through diagnosticd in 46 of 48 main-thread samples despite a cached pipe.
+Evidence: `.cache/evidence/bootstrap-log-stream-selection-20261102-r9/report.md`.
+Next: Measure the cached diagnosticd stream-send round trip and per-message work from the decompile before assigning a backend repair.
+
+
+## Original diagnosticd caches the logging pipe; stream cost remains, 2026-11-02
+
+Original lsd16207/start4202739 registers MobileCoreTypes.bundle with return0
+in239.610427s, versus491.238582s in the prior capture. It activates
+com.apple.lsd.mapdb and reaches the server runloop. One bundle registers in
+the1200s window from original parent load (17:30:20.816–17:50:20.816UTC),
+including cold startup. This is not1200s from registration entry. No second
+bundle registration, mapdb client exchange or GUI is proved.
+
+Ghidra identifies the stream Boolean at0x14af6–0x14bc0/0x15376, not the
+oversize-capacity condition at0x12b96. Original libtrace deliberately sets
+process level mask0x0b/control7 when its diagnosticd filter is absent; this
+selects all ordinary levels. The actual unsubscribed debug message has that
+mask, control7, activity flags0, developer byte0, stderr byte1 and stream1.
+The same stop already has a nonnull cached diagnosticd pipe. No uninitialized
+logd shared-memory cause or remaining activity-environment flag is found.
+
+Fix(c) adds the runtime's original demand-launched diagnosticd job through
+the tested generator. Its Mach service, session, transaction, pressured-exit
+and credential declarations are preserved. Existing generated job hashes and
+all provider bytes are unchanged. Prefix bsv84p and installed68103aa7 are
+reused; the frozen composition changes1ffe9403 from c62956db. Diagnosticd
+16206/start4202708 remains alive across1053.389s of authenticated censuses,
+with no observed restart and empty own stdout/stderr. Logd is not staged and
+is not observed.
+
+The full registration window has0/48 samples in _os_trace_diagnosticd_pipe,
+but46/48 in _os_log_impl_stream and27/48 in _os_activity_stream_reflect.
+The lookup retry cost is absent from these samples; stream work remains.
+Post-return decompilation shows reflection calls xpc_pipe_simpleroutine and
+can refresh the cache on error32. Exact send returns/latency remain unmeasured;
+no backend repair is assigned from a sampled stack. The measured time improves
+2.05x; instrumentation and reused persistence limit benchmark claims.
+
+ManagedSettings.framework exists on both read-only runtime views, including
+its executable and Info.plist. Its absolute-path ENOENT recurs and is not an
+image omission. The first fresh startup error is _LSSchemaConfigureForStore
+-10817/WrongSimulatorHash; the same process recovers into successful registration.
+Later catalog enumeration reports Applications ENOTDIR and getattrlistbulk45.
+Those logs are retained separately from the remaining stream cost.
+
+Two dispatches contain one original lifecycle. The first refuses before launch
+on host log-sink permissions; log collection moves into the owned container.
+Fresh synthetic signal/trap/fault/periodic/stop qualification passes before the
+successful attachment. The real observer stops cleanly after the counting
+window: debugger0, error:null and validated TracerPid0. Original-run0,
+unload0 and both namespace reversals pass. Initial accepted-System membership
+refusals and an already-used closing receipt directory are retained; owned
+System/iokitd cleanup and a fresh independent owner/Mach/bridge/closing check
+pass. Exact commands, identity pins, timing and validation receipts are in
+`.cache/evidence/bootstrap-log-stream-selection-20261102-r9/report.md`.
+The PORTING registration/mapdb row was already updated by e6982c9; metrics and
+all GUI acceptance checks are untouched.
+
 
 
 

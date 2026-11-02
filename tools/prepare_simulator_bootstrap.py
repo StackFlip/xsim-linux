@@ -15,6 +15,18 @@ TOOL_MARKER = "xsim-linux-isolated-bootstrap-v1"
 MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 
 
+def regenerate_log_stream_service(configuration, output, prefix, log_directory):
+    """Add the runtime's diagnosticd endpoint for libtrace's default stream mask.
+
+    Keep the shipped Mach service, launch conditions and credentials. Only the
+    existing simulator rooting, inherited environment and log sinks are applied.
+    No provider installation or prefix creation occurs here.
+    """
+    return regenerate_exception_logging(configuration, output, prefix, log_directory,
+                                        added_job_labels=("com.apple.diagnosticd",),
+                                        log_all_jobs=True, mirror_os_log=True)
+
+
 def regenerate_exception_logging(configuration, output, prefix, log_directory, added_job_labels=(),
                                  log_all_jobs=False, mirror_os_log=False, parent_trace_library=None):
     """Regenerate verified, source-owned staging with per-job libobjc diagnostics.
@@ -122,6 +134,9 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
             sha256=hashlib.sha256(original).hexdigest(), label=label,
             changed_fields=["Program/ProgramArguments[0] root", "RootedSimulatorPath", "EnvironmentVariables",
                             "StandardOutPath", "StandardErrorPath"]))
+    if added_job_labels and "receiving_selection" in manifest:
+        manifest["receiving_selection"]["labels"] = list(dict.fromkeys(
+            manifest["receiving_selection"]["labels"] + list(added_job_labels)))
     for name, data in files.items():
         path = output / name
         path.parent.mkdir(parents=True, exist_ok=True)
