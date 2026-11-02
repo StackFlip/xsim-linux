@@ -230,6 +230,11 @@ def main_fixture_worker(directory,case):
  Path(m['marker_baseline']).write_text(json.dumps(dict(candidate=candidate_proof)));m['marker_baseline_sha256']=sha(m['marker_baseline'])
  before=bound['inventory'].capture(m['inventory_state'],m['inventory_canonical']);Path(m['inventory_before']).write_text(json.dumps(before));m['inventory_before_sha256']=sha(m['inventory_before'])
  if case=='frozen-output':m['output']=str(x/'bad-output')
+ # Seal this synthetic capsule to the current startup sources, as above for
+ # source_bindings. Keep the explicit stale-source rejection case below.
+ for spec in m['startup_bindings'].values():
+  spec['path']=spec['path'].replace('/workspace',str(ROOT))
+  spec['sha256']=sha(spec['path'])
  if case=='stale-startup':m['startup_bindings']['tools.prepare_native_overlay']['sha256']='0'*64
  # Synthetic qualification metadata is only an OS-boundary input to entry.load.
  # The real suite-v1 receipt is produced outside this fixture and never forged here.

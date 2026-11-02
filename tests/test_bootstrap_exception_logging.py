@@ -8,6 +8,32 @@ from tools.prepare_simulator_bootstrap import regenerate_exception_logging, TOOL
 
 
 class ExceptionLoggingConfigurationTests(unittest.TestCase):
+    def test_stderr_mirror_removes_inherited_developer_mode_everywhere(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, output = Path(tmp)/"old", Path(tmp)/"new"
+            (source/"jobs").mkdir(parents=True)
+            env = {"OS_ACTIVITY_DT_MODE": "YES", "RETAIN": "yes"}
+            jobs = {"parent-job.plist": {"EnvironmentVariables": env},
+                    "launchd_bootstrap.plist": {"Bootstrap": {"Self": env, "Child": env}},
+                    "jobs/com.apple.lsd.plist": {"Label": "com.apple.lsd", "EnvironmentVariables": env}}
+            files = {}
+            for name, job in jobs.items():
+                data = plistlib.dumps(job)
+                (source/name).write_bytes(data)
+                files[name] = hashlib.sha256(data).hexdigest()
+            (source/"manifest.json").write_text(json.dumps(dict(tool=TOOL_MARKER,
+                prefix="/prefix", generated_files=files,
+                exception_logging={"os_log_environment": env})))
+            result = regenerate_exception_logging(source, output, "/prefix", "/logs", mirror_os_log=True)
+            self.assertEqual(result["exception_logging"]["os_log_environment"], {"ACTIVITY_LOG_STDERR": "1"})
+            for name in jobs:
+                job = plistlib.loads((output/name).read_bytes())
+                environments = list(job["Bootstrap"].values()) if "Bootstrap" in job else [job["EnvironmentVariables"]]
+                for environment in environments:
+                    self.assertNotIn("OS_ACTIVITY_DT_MODE", environment)
+                    self.assertEqual(environment["ACTIVITY_LOG_STDERR"], "1")
+                    self.assertEqual(environment["RETAIN"], "yes")
+
     def test_explicit_parent_trace_library_replaces_only_inherited_parent_insertion(self):
         with tempfile.TemporaryDirectory() as tmp:
             source, output = Path(tmp) / "old", Path(tmp) / "new"

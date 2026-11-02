@@ -25,7 +25,7 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
     documented libobjc switches. Added jobs retain their original service and
     credential declarations and use the verified configuration's environment.
     log_all_jobs also gives every retained staged job its own diagnostics.
-    mirror_os_log enables the original libsystem_trace developer-tool stderr
+    mirror_os_log enables the original libsystem_trace direct stderr
     mirror on every generated job, including the launchd_sim parent.
     parent_trace_library explicitly replaces only the inherited parent interposer
     path. The caller must freeze and verify identical adapter bytes beforehand;
@@ -52,7 +52,8 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
         if isinstance(value, list):
             return [repath(item) for item in value]
         if isinstance(value, dict):
-            return {key: repath(item) for key, item in value.items()}
+            return {key: repath(item) for key, item in value.items()
+                    if key != "OS_ACTIVITY_DT_MODE"}
         return value
 
     files = {}
@@ -77,16 +78,18 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
                 environment["DYLD_INSERT_LIBRARIES"] = parent_trace_library
                 trace_replacement = dict(previous_path=previous, path=parent_trace_library)
             if mirror_os_log and (name.startswith("jobs/") or name == "parent-job.plist"):
-                job.setdefault("EnvironmentVariables", {})["OS_ACTIVITY_DT_MODE"] = "YES"
+                job.setdefault("EnvironmentVariables", {})["ACTIVITY_LOG_STDERR"] = "1"
             if mirror_os_log and name == "launchd_bootstrap.plist":
                 for domain in ("Self", "Child"):
-                    job["Bootstrap"][domain]["OS_ACTIVITY_DT_MODE"] = "YES"
+                    job["Bootstrap"][domain]["ACTIVITY_LOG_STDERR"] = "1"
             if name in ("jobs/" + label + ".plist" for label in logging_labels):
                 job["EnvironmentVariables"].update(OBJC_PRINT_EXCEPTIONS="YES",
                                                     OBJC_PRINT_EXCEPTION_THROW="YES")
                 for field, suffix in (("StandardOutPath", "stdout"), ("StandardErrorPath", "stderr")):
                     job[field] = log_directory + "/" + job["Label"] + "." + suffix + ".log"
             data = plistlib.dumps(job, sort_keys=False)
+        elif name.endswith(".json"):
+            data = (json.dumps(repath(json.loads(data)), indent=2) + "\n").encode()
         else:
             data = repath(data.decode()).encode()
         files[name] = data
@@ -98,7 +101,7 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
             raise ValueError(f"job already staged: {label}")
         source = Path(manifest["runtime_root"]) / "System/Library/LaunchDaemons" / (label + ".plist")
         original = source.read_bytes()
-        job = plistlib.loads(original)
+        job = repath(plistlib.loads(original))
         if job.get("Label") != label:
             raise ValueError(f"unexpected job label: {source}")
         job["RootedSimulatorPath"] = True
@@ -111,7 +114,7 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
                                        "OBJC_PRINT_EXCEPTIONS": "YES",
                                        "OBJC_PRINT_EXCEPTION_THROW": "YES"}
         if mirror_os_log:
-            job["EnvironmentVariables"]["OS_ACTIVITY_DT_MODE"] = "YES"
+            job["EnvironmentVariables"]["ACTIVITY_LOG_STDERR"] = "1"
         for field, suffix in (("StandardOutPath", "stdout"), ("StandardErrorPath", "stderr")):
             job[field] = log_directory + "/" + label + "." + suffix + ".log"
         files[name] = plistlib.dumps(job, sort_keys=False)
@@ -131,7 +134,7 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
     manifest["exception_logging"] = dict(labels=logging_labels,
                                          log_directory=log_directory)
     if mirror_os_log:
-        manifest["exception_logging"]["os_log_environment"] = {"OS_ACTIVITY_DT_MODE": "YES"}
+        manifest["exception_logging"]["os_log_environment"] = {"ACTIVITY_LOG_STDERR": "1"}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 

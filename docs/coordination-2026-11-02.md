@@ -135,3 +135,15 @@ all three replays return before prewarm and inherit observer-created tracefs
 mounts absent from the slow run. Those mounts are removed; no further replay,
 provider change, gate clearance or metrics edit. Full receipts and limits:
 `.cache/evidence/bootstrap-lsd-registration-profile-20261102-r7/report.md`.
+
+
+Bootstrap direct stderr, OpenAI gpt-6.1-sol: on unchanged68103aa7/bsv84p,
+original lsd registers MobileCoreTypes.bundle in491.238582s/return0, activates
+com.apple.lsd.mapdb and reaches its runloop. The component gate passes.
+Next original failure is ManagedSettings.framework declaring-framework lookup
+ENOENT; later catalog scans report Applications ENOTDIR and getattrlistbulk45.
+OS_ACTIVITY_DT_MODE is removed and stderr works, but diagnostic streaming still
+appears in periodic stacks; no logging-cost elimination or speedup is claimed.
+Two originals and two preflight refusals are retained; the successful capture's
+early-stop observer contract fails, with its fix tested offline. No metrics or
+GUI claim. Evidence: `.cache/evidence/bootstrap-diagnostic-mode-removal-20261102-r8/report.md`.

@@ -1,7 +1,41 @@
 ## Status
-Blocker: Original lsd spends 96.9% of a 386.6-second MobileCoreTypes.bundle registration sample in diagnostic logging (_os_trace_diagnosticd_pipe), while main-thread mach_msg RPCs run at 124.2/s and average 7.455 ms.
-Evidence: `.cache/evidence/bootstrap-lsd-registration-profile-20261102-r7/report.md`.
-Next: Test bootstrap diagnostic streaming without OS_ACTIVITY_DT_MODE, with observer mounts kept out of original processes, and measure the registration return.
+Blocker: Original lsd's declaring-framework lookup for com.apple.ManagedSettings.service fails with ENOENT for /System/Library/Frameworks/ManagedSettings.framework after MobileCoreTypes.bundle registration succeeds.
+Evidence: `.cache/evidence/bootstrap-diagnostic-mode-removal-20261102-r8/report.md`.
+Next: Decompile the declaring-framework lookup and reconcile its absolute runtime path before tracing the first catalog enumeration failure.
+
+
+
+## Original lsd registers CoreTypes and activates mapdb, 2026-11-02
+
+Original lsd14806/start3285284 registers MobileCoreTypes.bundle in491.238582s
+with return0, activates com.apple.lsd.mapdb as a Mach listener and reaches
+its server runloop. This passes **original lsd registers a bundle and activates
+the mapdb listener**. No SpringBoard, mapdb client exchange or GUI is claimed.
+The first subsequent failure is declaring-framework resolution for
+com.apple.ManagedSettings.service: /System/Library/Frameworks/ManagedSettings.framework
+returns ENOENT. Later InstalledContentLibrary app scanning encounters ENOTDIR
+for overlay/Applications and unsupported45 from getattrlistbulk. It proceeds
+through extension-point registrations and framework localized strings; a second
+successful bundle registration is not captured.
+
+The generator removes OS_ACTIVITY_DT_MODE, including inherited metadata and
+caller environments, and uses ACTIVITY_LOG_STDERR=1. Fresh original stderr works.
+The running process has no developer-mode flag, but periodic stacks still
+contain diagnosticd streaming: this is a completed registration measurement,
+not proof that logging retries disappear or a speedup over the incomplete
+386.6s prior sample. The installed68103aa7 provider and bsv84p prefix are reused.
+Composition changes c6b7c689 to c62956db; regenerated files are frozen read-only.
+
+Two original lifecycles and two pre-launch refusals are retained. The first
+observer is overloaded by syscall traps and detaches on a controlled stop.
+The narrow replay records the successful return, listener log and runloop;
+its sampler ignores the early stop and is killed by its controller. A passive
+status read subsequently confirms TracerPid0. Its final detach receipt is
+missing, so the observer contract fails despite the retained original events.
+A synthetic regression now verifies early-stop detachment and later fault
+delivery; this repair is offline preparation, with no extra original replay.
+Commands, identity pins, raw samples, exact timing, cleanup and test results
+are in `.cache/evidence/bootstrap-diagnostic-mode-removal-20261102-r8/report.md`.
 
 
 ## Registration time is dominated by diagnostic logging, 2026-11-02

@@ -2454,7 +2454,8 @@ class OptimizedVerifier(unittest.TestCase):
         import tempfile,subprocess,time,os,json,hashlib,struct,shutil
         import observe_display_backboardd_hid as h
         root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
-        with tempfile.TemporaryDirectory(dir=root,prefix='optimized-verifier-') as d:
+        # A pathname containing r-x must never substitute for mapping permissions.
+        with tempfile.TemporaryDirectory(dir=root,prefix='optimized-r-x-verifier-') as d:
             area=Path(d);src=area/'fixture.c';exe=area/'fixture';payload=area/'payload.bin';src.write_text(VERIFIER_NATIVE_FIXTURE)
             accepted=Path('/mnt/DATA/xsim-linux-cache/coordinator-hid-r43-static-analysis-20261030/payload.bin').read_bytes()
             self.assertEqual(hashlib.sha256(accepted).hexdigest(),h.VERIFIER_PAYLOAD_SHA);payload.write_bytes(accepted);payload.chmod(0o444)

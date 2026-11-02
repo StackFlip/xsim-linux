@@ -417,7 +417,7 @@ def present_image(expected,suffix,digest):
     pid=expected['pid'];p=Path('/proc')/str(pid)
     if process_lifetime(pid)!=expected:raise RuntimeError('process lifetime mismatch')
     maps=(p/'maps').read_text()
-    line=next(l for l in maps.splitlines() if l.endswith(suffix) and 'r-x' in l)
+    line=next(l for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
     address=int(line.split('-')[0],16)
     with (p/'mem').open('rb',buffering=0) as mem:
         def read(a,n):mem.seek(a);return mem.read(n)
