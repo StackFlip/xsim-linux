@@ -1,7 +1,41 @@
 ## Status
-Blocker: Original lsd waits in _xpc_look_up_endpoint for the diagnostic logging pipe while registering MobileCoreTypes.bundle.
-Evidence: `.cache/evidence/bootstrap-sandbox-v84-receiving-20261102-r5/report.md`.
-Next: Decompile the diagnostic logging endpoint lookup and measure its request and server reply in the existing six-job lifecycle.
+Blocker: Original lsd reaches localized-string prewarming for MobileCoreTypes.bundle but bundle registration has no observed return before the capture ends.
+Evidence: `.cache/evidence/bootstrap-diagnosticd-lookup-20261102-r6/report.md`.
+Next: Decompile localized-string prewarming and measure its completion or concrete pending operation without stopping at every diagnostic log.
+
+
+## Diagnostic lookup returns and registration reaches localization prewarming, 2026-11-02
+
+Original lsd9540/start2617480 completes both measured diagnosticd lookups from
+CSStore::extend in0.3414s and0.3463s. Each sends routine804 to bootstrap port1799
+and receives108 bytes/Mach0 on reply port5123; decoded error3 reaches API3 and
+the saved endpoint return3. Original launchd_sim9461/start2600987 receives each
+on its domain port9735, finds no endpoint, sets error3 and sends its reply with
+status0. Same-transaction timing, body equality, audit PID86/version105, decoded
+requestor fields and the server's request/reply kmsgs join these observations.
+Task-local port names are not equated. Both current and October29 staged domains
+omit diagnosticd from the same six jobs; no composition repair is justified.
+
+Outcome(d): this lifecycle advances past the selected logging lookup. The
+retained R5 indefinite receive is not reproduced or retrospectively explained.
+The final bounded stack is later, in CFBundle localized-resource discovery under
+LSStringsFileContent prewarming, with a completed logging return at0x23488.
+No persistent wait or backend failure is assigned to that sample. Registration
+has no return event after251.3s of observation; its success and mapdb activation
+remain unproved. There are128 Mach0/API3 exchanges and127 saved endpoint-return
+events before the1024-event ceiling; the last sampled continuation also has EAX3.
+
+One pre-original qualification refusal and four original lifecycles (initial plus
+three replays) are retained. The first two stop before lsd demand on observer
+discovery failures; the third consumes its event bound during startup. The final
+observer arms at the freshly decompiled CoreTypes registration call. Six exact
+signal/trap/fault/decoder/schedule tests pass before the final attachment. Both
+debuggers detach with error:null; the parent ends at600s and lsd at its event
+ceiling. Original unload returns0; immediate accepted membership refuses and
+automatic settled restoration returns0. Independent owner/Mach/bridge/closing
+checks pass with all ten providers,72 assets, accounts, inventory, mount rows,
+empty originals and empty tracers preserved. Full receipts and validation status
+are in the report. No provider, prefix, Apple-file, metric or GUI acceptance change.
 
 
 ## Sandbox receiving clears bundle access and reaches a diagnostic logging wait, 2026-11-02

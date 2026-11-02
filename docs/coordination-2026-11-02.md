@@ -113,3 +113,14 @@ registration. Registration return and mapdb listener remain unproved; no
 "original lsd registers a bundle" gate pass or metrics update. Six jobs cannot
 launch SpringBoard and none is added. Evidence:
 `.cache/evidence/bootstrap-sandbox-v84-receiving-20261102-r5/report.md`.
+
+Bootstrap diagnosticd R6, OpenAI gpt-6.1-sol: outcome(d). Two original lsd
+CSStore::extend routine804 lookups complete in0.341/0.346s with Mach0/API3.
+Original launchd_sim receives each, takes the missing-endpoint path and sends
+error3/status0; both staged six-job domains omit diagnosticd. No job repair or
+kernel failure is assigned, and R5's indefinite receive remains unexplained.
+Lsd now reaches localized-string prewarming; bundle registration has no observed
+return before the event bound. Four original lifecycles (three replays) retain
+all observer failures; final six-test qualification and independent restoration
+pass. No registration/mapdb/metric/acceptance clearance. Evidence:
+`.cache/evidence/bootstrap-diagnosticd-lookup-20261102-r6/report.md`.
