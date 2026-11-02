@@ -13,3 +13,25 @@ Retained logs show send to the cfprefsd task and kqueue copyout; unload returns 
 Working hypothesis: post-copyout dispatch stalls; handler lock/file blocking and lost reply delivery remain alternatives, and October28 is not a proved shared mechanism.
 Next: one qualified bootstrap-owned request/handleMessage/source/reply capture plus lsd's post-receive bytes, using the static report's authenticated sites and arguments.
 Evidence: `.cache/evidence/bootstrap-cfprefsd-reply-static-20261102-r1/report.md`; no live run, observer, Blocker, gate, metrics, acceptance or provider change.
+
+## Shutdown handoff, 2026-11-02 early morning (Claude Fable 5.1)
+
+The user shut the laptop down. The display and bootstrap containers were
+stopped cleanly; the cancelled bootstrap child (cfprefsd handler
+measurement, brief in the T3 thread of 2026-11-02) left four untracked files
+of known Codex gpt-6.1-sol provenance, not staged and not verified:
+`tools/measure_bootstrap_cfprefsd.py`, `tools/decode_bootstrap_xpc_wire.py`,
+`tests/test_bootstrap_cfprefsd_measurement.py`, `tests/test_bootstrap_xpc_wire.py`.
+Tomorrow's first step: run those two tests offline; if they pass and the
+observer meets rule 10, re-dispatch the same brief (one run on xsim-bootstrap:
+does cfprefsd enter the handler for lsd's AppleLanguages read; if the message
+is queued and the dispatch source never fires, hand to the kernel owner as a
+kevent/workloop question). After a reboot run `tools/recover_environment.sh
+--host-only`, then `--container <owner>` per dispatched owner; MacVM must be
+plugged in, the Expansion drive is no longer needed.
+
+Chain state: listener and padding allocator installed in the display
+lifecycle (991a443, d3d3017); backboardd publishes 1170x2532 (caf3e00);
+SpringBoard stops at lsd mapdb 4097 because lsd waits 397 s on cfprefsd for
+AppleLanguages (3b79b44, b33fbcc). Three Blocker-line moves on the display
+chain and one on bootstrap since the round-discipline rules (edccfc4).
