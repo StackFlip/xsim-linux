@@ -124,3 +124,14 @@ return before the event bound. Four original lifecycles (three replays) retain
 all observer failures; final six-test qualification and independent restoration
 pass. No registration/mapdb/metric/acceptance clearance. Evidence:
 `.cache/evidence/bootstrap-diagnosticd-lookup-20261102-r6/report.md`.
+
+
+## Bootstrap registration cost (OpenAI gpt-6.1-sol)
+
+A valid386.6s sample puts diagnostic logging in96.9% of lsd main-thread stacks;
+48,001 main-thread Mach RPCs average7.455ms at124.2/s. Bootstrap should test
+streaming configuration first. The600s/full counter join remains incomplete:
+all three replays return before prewarm and inherit observer-created tracefs
+mounts absent from the slow run. Those mounts are removed; no further replay,
+provider change, gate clearance or metrics edit. Full receipts and limits:
+`.cache/evidence/bootstrap-lsd-registration-profile-20261102-r7/report.md`.

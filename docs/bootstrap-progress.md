@@ -1,7 +1,35 @@
 ## Status
-Blocker: Original lsd reaches localized-string prewarming for MobileCoreTypes.bundle but bundle registration has no observed return before the capture ends.
-Evidence: `.cache/evidence/bootstrap-diagnosticd-lookup-20261102-r6/report.md`.
-Next: Decompile localized-string prewarming and measure its completion or concrete pending operation without stopping at every diagnostic log.
+Blocker: Original lsd spends 96.9% of a 386.6-second MobileCoreTypes.bundle registration sample in diagnostic logging (_os_trace_diagnosticd_pipe), while main-thread mach_msg RPCs run at 124.2/s and average 7.455 ms.
+Evidence: `.cache/evidence/bootstrap-lsd-registration-profile-20261102-r7/report.md`.
+Next: Test bootstrap diagnostic streaming without OS_ACTIVITY_DT_MODE, with observer mounts kept out of original processes, and measure the registration return.
+
+
+## Registration time is dominated by diagnostic logging, 2026-11-02
+
+Original lsd10719 spends188/194 main-thread samples (96.9%) in diagnostic
+logging during386.631s of MobileCoreTypes.bundle registration. Its48,001
+main-thread mach_msg RPCs run at124.152/s;48,000 matched server intervals
+average7.455ms. Main-thread CPU grows10.29s. Prewarming enters at2.526s;
+later samples mostly show UT declarations and CSStore allocations below
+_os_trace_diagnosticd_pipe. The null diagnostic-pipe cache retries endpoint
+creation. Bootstrap should test diagnostic streaming configuration before
+requesting a kernel repair; the flag’s effect and a fix remain unmeasured.
+
+The requested600s/full counter join is incomplete. The first original ends
+at its inherited owner deadline. Three allowed replays return before prewarm:
+one invalid host-offset probe generation returns-36; corrected probes and
+then tracepoint-only observation return-43. These later server namespaces
+inherit two tracefs mounts introduced by counter preparation; the valid slow
+namespace has neither. This is a measured topology confound, not a proved
+cause of-43 or a new kernel failure. The mounts are removed from the bootstrap
+accepted server and container root. A tested guard rejects that topology;
+upper probes are removed from the live controller. No further original runs.
+Exact804/credential/upper filesystem counts cannot be joined to the slow
+window. Commands, all attempts, qualification, restoration and final checks
+are in `.cache/evidence/bootstrap-lsd-registration-profile-20261102-r7/report.md`.
+Full discovery passes2188 tests with39 expected skips; final focused/hook
+validation is separately recorded. No provider, prefix, Apple-file, gate,
+metrics or acceptance change.
 
 
 ## Diagnostic lookup returns and registration reaches localization prewarming, 2026-11-02
