@@ -104,3 +104,12 @@ Bootstrap receives only its server delta using the sealed installation receipt,
 then measures the original read/CFBundle/registration chain in its own prefix.
 Evidence: `.cache/evidence/native-sandbox-file-read-20261102-r3/report.md`;
 no original replay, Blocker change, metrics or acceptance claim.
+
+Bootstrap v84 receiving R5, OpenAI gpt-6.1-sol: incoming1c4859bb ACCEPT,
+server-only composition68103aa7/new bsv84p. Original lsd Sandbox0, nonnull
+bundle/data and dictionary type18/18 advance past R4; the next measured wait
+is _xpc_look_up_endpoint through _os_trace_diagnosticd_pipe during UT type
+registration. Registration return and mapdb listener remain unproved; no
+"original lsd registers a bundle" gate pass or metrics update. Six jobs cannot
+launch SpringBoard and none is added. Evidence:
+`.cache/evidence/bootstrap-sandbox-v84-receiving-20261102-r5/report.md`.

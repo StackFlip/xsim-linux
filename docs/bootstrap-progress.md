@@ -1,7 +1,36 @@
 ## Status
-Blocker: Original lsd returns -10817 from _LSFindOrRegisterBundleNode for MobileCoreTypes.bundle after its volume-ID and volume-URL lookups succeed.
-Evidence: `.cache/evidence/bootstrap-lsd-registration-stage-20261102-r4/report.md`.
-Next: Kernel should qualify support for the measured Sandbox call 2 file-read-data request and freeze a provider for separate bootstrap receiving.
+Blocker: Original lsd waits in _xpc_look_up_endpoint for the diagnostic logging pipe while registering MobileCoreTypes.bundle.
+Evidence: `.cache/evidence/bootstrap-sandbox-v84-receiving-20261102-r5/report.md`.
+Next: Decompile the diagnostic logging endpoint lookup and measure its request and server reply in the existing six-job lifecycle.
+
+
+## Sandbox receiving clears bundle access and reaches a diagnostic logging wait, 2026-11-02
+
+Independently received all26 frozen v84 payloads and read-only modes from
+snapshot1c4859bb. New owned prefix is `/mnt/DATA/xsim-linux-cache/bsv84p`,
+overlay/configuration is `bootstrap-sandbox-v84-receiving-20261102-r5/prepared`
+under the canonical cache root, and sealed composition68103aa7 changes only
+server447592a3 against R4. Installed adapter hashes remain identical.
+
+One original lifecycle authenticates lsd7030/start2196547. Its self Sandbox
+file-read-data RPC and public check return0; copyCFBundleWithError returns a
+nonnull bundle, registration data is nonnull, and0x161d0a passes the nonnull
+store/data check followed by actual/expected dictionary type18/18. Registration
+then waits: the qualified passive snapshot places its main thread in
+_xpc_look_up_endpoint through _os_trace_diagnosticd_pipe, CSStore extension,
+UT type registration and LSBundleRecordBuilder. This is the next measured
+symptom; no backend error or missing-service cause is assigned.
+
+No registration return or registration-log site is captured. The gate
+"original lsd registers a bundle" does not pass. Mapdb listener/server-runloop
+sites are not reached, so activation remains unproved. This unchanged six-job
+composition cannot launch SpringBoard; none is added. The stage observer is
+bounded after578s, with2854 events/error:null and validated live detach;
+passive qualification and its subsequent snapshot/detach pass. Original-run
+exits0; the outer controller retains its immediate restored-membership failure,
+with automatic settled restoration passing. Full results and closing checks
+are recorded in the report. Metrics and all four acceptance checks stay unchanged.
+
 
 ## Lsd bundle registration reaches an unsupported Sandbox read query, 2026-11-02
 

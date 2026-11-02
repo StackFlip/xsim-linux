@@ -32,7 +32,7 @@ def analysis_view(reverse=False):
     expected=json.loads((c.OUT/'candidate-owner.stdout').read_text())['server'][0]
     current=next(p for p in c.census() if p['pid']==expected['pid'])
     prefix=c.owned_state('candidate')['names']['prefix']
-    assert prefix==str(c.LARGE/'bsfr2p') and current['argv'][1]==prefix
+    assert prefix==str(r.PREFIX) and current['argv'][1]==prefix
     assert current['start']==expected['start'] and current['state']!='Z'
     proc=Path('/proc',str(current['pid']))
     assert c.sha(proc/'exe')==c.owned_state('candidate')['providers']['darlingserver']
