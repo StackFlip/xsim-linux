@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original lsd spends 397 seconds waiting for a synchronous user-cfprefsd reply on Mach port 2563 while formatting an error after persistent-store rejection -10817, before bundle registration or mapdb listener activation is observed.
-Evidence: `.cache/evidence/bootstrap-lsd-mapdb-measured-20261102-r1/report.md`.
-Next: Run one qualified bootstrap-owned capture joining user-cfprefsd handleMessage, source acceptance and reply send, with stalled-thread stacks and lsd's unload receive bytes to distinguish dispatch, handler blocking and reply teardown.
+Blocker: Original user-cfprefsd handles lsd's preferences request but loops in __CFGetCurrentDirectory through fstatat64 and credential Mach RPCs without sending the matching reply.
+Evidence: `.cache/evidence/bootstrap-cfprefsd-handler-measured-20261102-r1/report.md`.
+Next: Kernel owner should explain the current-directory/stat credential loop in the authenticated user-cfprefsd handler before another original run.
+
+## User preferences handler enters and stalls in current-directory lookup, 2026-11-02
+
+One original lifecycle on unchanged bcr12p/composition25ad679f selects outcome
+(b). Lsd598 sends a decoded 3224-byte operation5 preferences refresh; server
+copyout reaches authenticated user-cfprefsd700/Darwin171, then callback0x19b6a5
+and handleMessage0x199c87 enter on thread738. Its nested source handler remains
+in __CFGetCurrentDirectory through fstatat64, stat conversion and _credentials.
+Two qualified passive stacks 48.491s apart retain identical first20 return
+frames. The hardware trace contains1177 credential requests (operations0/2),
+with repeated Mach0 returns; this is a non-progressing handler, not proof of
+one permanently blocked RPC or a lost kevent. The earlier source/reply hits
+belong to a different transaction and precede this request. The matching reply
+is not observed. Current AppleLanguages key identity follows the preceding
+same-path static/stack investigation; this whole-source wire request has no
+Key field, and this run's bounded caller stack does not independently name it.
+
+Attempts1/2 stop before originals at stale empty mount directories and a
+uid1000 FUSE permission refusal. Attempt3 is the sole original lifecycle.
+Pre-shutdown artifacts discovered behind the evidence link are preserved under
+large/pre-shutdown, separate from this session's attempts. The marker lookup
+now recognizes that retained lifetime with PID/prefix checks. No provider,
+Apple-file, PORTING gate, metric or acceptance change. See the evidence report
+for unload, restoration, exact commands, hashes and validation.
+
 
 ## Original lsd waits for user preferences before registration, 2026-11-02
 

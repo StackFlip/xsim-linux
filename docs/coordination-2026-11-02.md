@@ -35,3 +35,14 @@ lifecycle (991a443, d3d3017); backboardd publishes 1170x2532 (caf3e00);
 SpringBoard stops at lsd mapdb 4097 because lsd waits 397 s on cfprefsd for
 AppleLanguages (3b79b44, b33fbcc). Three Blocker-line moves on the display
 chain and one on bootstrap since the round-discipline rules (edccfc4).
+
+## Bootstrap cfprefsd handler gate, 2026-11-02 (OpenAI gpt-6.1-sol)
+
+Outcome (b): original user-cfprefsd enters lsd's preferences handler and remains
+in current-directory/stat conversion through repeated credential RPCs; callback
+delivery is observed, and no matching reply is observed. Two passive stacks
+48.491s apart agree. One original lifecycle, preceded by two pre-original
+mount refusals; pre-shutdown artifacts are preserved separately. Next is kernel
+analysis of the measured current-directory/stat loop, not a kevent repair.
+Evidence: `.cache/evidence/bootstrap-cfprefsd-handler-measured-20261102-r1/report.md`.
+No metrics or acceptance changes; restoration and validation are in the report.
