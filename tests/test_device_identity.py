@@ -38,6 +38,32 @@ class DeviceIdentityTests(unittest.TestCase):
     def pair(self,fd):
         pair=(C.c_uint*2)();rc=self.lib.fixture_pair(fd,pair)
         self.assertEqual(rc,0);return list(pair)
+    def test_public_stat_family_real_device_inode_and_errors(self):
+        import errno
+        for name in ['fixture_public_stat','fixture_public_lstat']:
+            getattr(self.lib,name).argtypes=[C.c_char_p,C.c_void_p]
+        self.lib.fixture_public_fstatat.argtypes=[C.c_int,C.c_char_p,C.c_void_p,C.c_int]
+        for directory in [self.root,Path('/dev/shm')]:
+            with tempfile.TemporaryDirectory(dir=directory) as temporary:
+                p=Path(temporary)/'file';p.write_text('real metadata')
+                link=p.parent/'link';link.symlink_to(p.name)
+                fd=os.open(p,os.O_RDONLY);parent=os.open(p.parent,os.O_RDONLY)
+                try:
+                    expected=C.create_string_buffer(144)
+                    self.assertEqual(self.lib.fixture_public_fstat(fd,expected),0)
+                    pair=struct.unpack_from('<I4xQ',expected.raw)
+                    for name,args in [('fixture_public_stat',(os.fsencode(p),)),('fixture_public_lstat',(os.fsencode(p),)),('fixture_public_stat',(os.fsencode(link),)),('fixture_public_fstatat',(parent,b'file'))]:
+                        b=C.create_string_buffer(144);fn=getattr(self.lib,name)
+                        rc=fn(*args,b,0) if name.endswith('fstatat') else fn(*args,b)
+                        self.assertEqual(rc,0);self.assertEqual(struct.unpack_from('<I4xQ',b.raw),pair)
+                    b=C.create_string_buffer(144)
+                    self.assertEqual(self.lib.fixture_public_fstatat(parent,b'link',b,0x20),0)
+                    self.assertEqual(struct.unpack_from('<Q',b.raw,8)[0],os.lstat(link).st_ino)
+                    for path,flags,wanted in [(b'missing',0,errno.ENOENT),(b'file',1,45)]:
+                        self.assertEqual(self.lib.fixture_public_fstatat(parent,path,b,flags),-1)
+                        self.assertEqual(self.lib.fixture_error_value(),wanted)
+                finally:os.close(fd);os.close(parent)
+
     def test_actual_tuple_aliases_and_stat_fsid_coherence(self):
         d=self.root/'directory';d.mkdir();(d/'alias').symlink_to('.',target_is_directory=True)
         fd=os.open(d,os.O_PATH)

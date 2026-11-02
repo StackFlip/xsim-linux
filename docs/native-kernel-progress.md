@@ -3,6 +3,26 @@ Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories becau
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Build and qualify the coherent simulator stat-family bridge, then freeze it for bootstrap's separate receiving run.
 
+## Coherent current-directory stat family, 2026-11-02
+
+The canonical stat/lstat/fstatat bridge now uses the same descriptor-backed
+producer as fstat. One authored probe in the exact cfprefsd cwd returns the
+expected path through Apple's fast branch, with device3/3 and identical inode.
+It takes9.695ms and279 scoped syscalls, so the requested tens-of-syscalls target
+is not met; per-byte safe path reads explain most calls. No original handler
+was replayed, so the original-process Status block is retained.
+
+Frozen `.cache/large/native-stat-family-device-v1/snapshot/snapshot.json` has
+SHA256 `66527e47a87c62b2dd9e9225daa41e5db7330862d6fb072a135c413aa220d9af`.
+Its installation-receipt.json carries mappings and provider hashes for bootstrap's
+independent guarded receiving. Only xsim-native installs it, in new prefix
+`/mnt/DATA/xsim-linux-cache/native-stat-family-device-v1-prefix` and overlay
+`/mnt/DATA/xsim-linux-cache/ios26-stat-family-device-v1-overlay`; the old accepted
+prefix/overlay remain preserved. Candidate server509 is live. The complete
+R54-based candidate changes the installed provider set; no Apple files change.
+See `.cache/evidence/native-kernel-stat-family-device-20261102-r2/report.md` for
+commands, pins, syscall breakdown, qualification and the remaining limit.
+
 ## Current-directory device comparison, 2026-11-02
 
 Original user-cfprefsd's retained getcwd stack compares saved device 3 with

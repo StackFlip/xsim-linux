@@ -92,6 +92,9 @@ int main(int argc, char **argv)
         stat_dump("parent", level, fd, "..");
         probe_stat here = {0}, parent = {0};
         int a = fstat(fd, &here), b = fstatat(fd, "..", &parent, 0);
+#ifndef XSIM_GETCWD_HOST_TEST
+        printf("FSTAT level=%d result=%d dev=%u ino=%llu\n",level,a,(unsigned)here.dev,(unsigned long long)here.ino);
+#endif
 #ifdef XSIM_GETCWD_HOST_TEST
         int same = here.st_dev == parent.st_dev && here.st_ino == parent.st_ino;
 #else

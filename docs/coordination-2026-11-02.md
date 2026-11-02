@@ -56,3 +56,13 @@ pre-main refusals and the owned read-only runtime repair are retained.
 Proposed coherent stat-family bridge diff is offline only; bootstrap receives
 a frozen qualified provider in a later round. No metrics or acceptance change.
 Evidence: `.cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md`.
+
+## Kernel stat-family handoff
+
+Frozen `.cache/large/native-stat-family-device-v1/snapshot` has snapshot.json
+SHA256 `66527e47a87c62b2dd9e9225daa41e5db7330862d6fb072a135c413aa220d9af`.
+Bootstrap's installation mappings/hashes are in installation-receipt.json;
+receive only within its own guarded composition. Native's single authored probe
+returns the exact cfprefsd cwd with st_dev3/3;279 syscalls miss the tens target.
+Original cfprefsd receiving is pending. Evidence:
+`.cache/evidence/native-kernel-stat-family-device-20261102-r2/report.md`.

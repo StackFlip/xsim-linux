@@ -22,6 +22,27 @@ int fstat(int fd,void *buffer)
     if(result<0){*__error()=(int)-result;return -1;}
     return (int)result;
 }
+/* Keep the path and descriptor stat families in one device namespace.
+ * Libc getcwd verifies F_GETPATH with stat and its fallback compares all four.
+ */
+extern long xsim_identity_statat(int,const char *,void *,int,int);
+static int path_stat_result(long result)
+{
+    if(result<0){*__error()=(int)-result;return -1;}
+    return (int)result;
+}
+int stat(const char *path,void *buffer)
+{
+    return path_stat_result(xsim_identity_statat(-2,path,buffer,0,1));
+}
+int lstat(const char *path,void *buffer)
+{
+    return path_stat_result(xsim_identity_statat(-2,path,buffer,0x20,1));
+}
+int fstatat(int fd,const char *path,void *buffer,int flags)
+{
+    return path_stat_result(xsim_identity_statat(fd,path,buffer,flags,1));
+}
 /* Canonical Simulator count ABI; the producer owns cookies and record copyout. */
 struct xsim_attrs;
 extern long xsim_sys_getattrlistbulk(int,const struct xsim_attrs *,void *,size_t,uint64_t);

@@ -12,6 +12,7 @@ static int error=71;int *__error(void){return &error;}
 static long result=2;static int calls;
 long xsim_identity_getfsstat(void*b,size_t n,int f,int abi){calls++;if(abi!=1||f!=2)return -22;if(b&&n>=4336){((unsigned char*)b)[48]=3;((unsigned char*)b)[2168+48]=3;}return result;}
 long xsim_identity_fstat(int f,void*b,int abi){return -45;}
+long xsim_identity_statat(int f,const char*p,void*b,int flags,int abi){return -45;}
 long xsim_sys_getattrlistbulk(int f,const void*a,void*b,size_t n,unsigned long long o){return -45;}
 extern int getfsstat(void*,int,int);
 int main(){unsigned char b[4336]={0};if(getfsstat(0,0,2)!=2||error!=71)return 1;if(getfsstat(b,4336,2)!=2||b[48]!=3||b[2216]!=3||error!=71)return 2;result=-70;if(getfsstat(b,4336,2)!=-1||error!=70)return 3;return calls!=3;}

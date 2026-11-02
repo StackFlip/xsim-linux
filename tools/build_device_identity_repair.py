@@ -193,9 +193,61 @@ def build_public_fstat():
     print(json.dumps(dict(snapshot=str(dest),snapshot_sha256=sha(dest/'snapshot.json'),contract=contract)))
 
 
+def build_stat_family():
+    """Replay the accepted R54 bridge recipe, retaining every other payload."""
+    from tools.observe_native_getcwd import record
+    source=MIXED_OUT/'snapshot'
+    pin='83d46f4827e1e3f4dee86036922e6bda08a98e88db3f3775db98e4f291022cab'
+    assert sha(source/'snapshot.json')==pin
+    verify_snapshot(source)
+    out=ROOT/'.cache/large/native-stat-family-device-v1'
+    out.mkdir()
+    work=out/'stat-family-build'
+    shutil.copytree(source/'bulk-directory-build/bulk-bridge',work)
+    for p in [work,*work.rglob('*')]:p.chmod(0o755 if p.is_dir() else 0o644)
+    prior=json.loads((work/'public-fstat-build.json').read_text())
+    old=str(Path(prior['commands'][0][-1]).parent)
+    commands=[]
+    for n,command in enumerate(prior['commands']):
+        command=[x.replace(old,str(work)) for x in command]
+        command=[('-L'+str(source)) if x.startswith('-L/mnt/DATA/') else x for x in command]
+        commands.append(command);record(work,'command-'+str(n),command).check_returncode()
+    set_platform(work/'libsystem_sim_kernel.dylib',7)
+    shutil.copyfile(ROOT/'native/filesystem_enumeration_bridge.c',work/'filesystem_enumeration_bridge.c')
+    # Build outside the destination, then publish only a fully hashed composition.
+    dest=out/'snapshot';shutil.copytree(source,dest)
+    modes={str(p.relative_to(source)):p.stat().st_mode&0o111 for p in source.rglob('*') if p.is_file()}
+    for p in [dest,*dest.rglob('*')]:p.chmod(0o755 if p.is_dir() else 0o644)
+    shutil.copyfile(work/'libsystem_sim_kernel.dylib',dest/'libsystem_sim_kernel.dylib')
+    shutil.copytree(work,dest/'stat-family-build')
+    handoff=json.loads((dest/'handoff.json').read_text())
+    handoff.update(kind='coherent canonical Simulator stat family',predecessor_snapshot_sha256=pin,
+        qualified_for_receiving=False,component_probe_required=True,
+        limits=['Authored cwd qualification only; bootstrap must measure its original cfprefsd handler.',
+                'Only fstatat flag 0x20 is supported; other flags truthfully return unsupported45.'])
+    handoff['provider_sha256']['libsystem_sim_kernel.dylib']=sha(dest/'libsystem_sim_kernel.dylib')
+    handoff['changed_role']=dict(role='libsystem_sim_kernel.dylib',old=sha(source/'libsystem_sim_kernel.dylib'),new=sha(dest/'libsystem_sim_kernel.dylib'))
+    (dest/'handoff.json').write_text(json.dumps(handoff,indent=2)+'\n')
+    receipt=dict(predecessor_snapshot=str(source),predecessor_snapshot_sha256=pin,
+        host_install_mapping=handoff['host_install_mapping'],overlay_install_mapping=handoff['overlay_install_mapping'],
+        provider_sha256={name:sha(dest/name) for name in handoff['provider_sha256']},
+        commands=commands,changed_roles=['libsystem_sim_kernel.dylib'],
+        original_apple_image_sha256='e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29',
+        receiving_requires='Verify all manifest payload hashes/modes; install only top-level mapped roles in own new prefix; independently measure original handler.')
+    (dest/'installation-receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+    manifest=json.loads((source/'snapshot.json').read_text())
+    manifest.update(kind=handoff['kind'],predecessor_snapshot_sha256=pin,qualified_for_receiving=False)
+    manifest['files']={str(p.relative_to(dest)):sha(p) for p in sorted(dest.rglob('*')) if p.is_file() and p!=dest/'snapshot.json'}
+    (dest/'snapshot.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    for p in dest.rglob('*'):p.chmod(0o555 if p.is_dir() or modes.get(str(p.relative_to(dest)),p.stat().st_mode&0o111) else 0o444)
+    dest.chmod(0o555);verify_snapshot(dest)
+    print(json.dumps(dict(snapshot=str(dest),sha256=sha(dest/'snapshot.json'))))
+
+
 if __name__=='__main__':
     import argparse
-    p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group();g.add_argument('--directory-root',action='store_true');g.add_argument('--public-fstat',action='store_true');g.add_argument('--bulk-directory',action='store_true');g.add_argument('--mixed-fullpath',action='store_true')
+    p=argparse.ArgumentParser();g=p.add_mutually_exclusive_group();g.add_argument('--directory-root',action='store_true');g.add_argument('--public-fstat',action='store_true');g.add_argument('--bulk-directory',action='store_true');g.add_argument('--mixed-fullpath',action='store_true');g.add_argument('--stat-family',action='store_true')
     args=p.parse_args()
-    if args.public_fstat:build_public_fstat()
+    if args.stat_family:build_stat_family()
+    elif args.public_fstat:build_public_fstat()
     else:main(args.directory_root,args.bulk_directory,args.mixed_fullpath)

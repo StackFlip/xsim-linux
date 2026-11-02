@@ -72,7 +72,7 @@ class BulkBuildTests(unittest.TestCase):
         from xsim.macho import MachO
         import json
         d.source_contract(d.BULK_OUT/'snapshot/bulk-directory-build/source/filesystem.c',d.BULK_SOURCE_PIN)
-        d.source_contract(d.ROOT/'native/filesystem_enumeration_bridge.c',d.BULK_BRIDGE_PIN)
+        d.source_contract(d.BULK_OUT/'snapshot/bulk-directory-build/bulk-bridge/filesystem_enumeration_bridge.c',d.BULK_BRIDGE_PIN)
         p=d.BULK_OUT/'snapshot';m=json.loads((p/'snapshot.json').read_text());old=json.loads((d.BULK_INPUT/'snapshot.json').read_text())
         changed={n for n,h in old['files'].items() if m['files'][n]!=h}
         self.assertEqual(changed,{'libxsim_kernel.dylib','libxsim_kernel_sim.dylib','libsystem_sim_kernel.dylib','handoff.json'})
