@@ -13,6 +13,31 @@ import uuid
 GUI_JOBS = ("com.apple.runningboardd", "com.apple.backboardd", "com.apple.SpringBoard")
 TOOL_MARKER = "xsim-linux-isolated-bootstrap-v1"
 MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
+LOGGING_DIRECTORIES = ("Library/Preferences/Logging", "Library/Preferences/Logging/Subsystems")
+
+
+def regenerate_diagnostic_filter_directory(configuration, output):
+    """Preserve the composition and record diagnosticd's writable output directory."""
+    import shutil
+    configuration, output = Path(configuration), Path(output)
+    manifest = json.loads((configuration / "manifest.json").read_text())
+    if manifest.get("tool") != TOOL_MARKER or output.exists():
+        raise ValueError("expected owned configuration and a new output directory")
+    for name, digest in manifest["generated_files"].items():
+        if hashlib.sha256((configuration / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"generated file was edited: {name}")
+    shutil.copytree(configuration, output)
+    manifest["device_logging_directories"] = list(LOGGING_DIRECTORIES)
+    target = output / "manifest.json"
+    target.chmod(0o644)
+    target.write_text(json.dumps(manifest, indent=2) + "\n")
+    return manifest
+
+
+def prepare_logging_directories(data):
+    """Create directories only; original diagnosticd owns all filter contents."""
+    for relative in LOGGING_DIRECTORIES:
+        (Path(data) / relative).mkdir(mode=0o755, parents=True, exist_ok=True)
 
 
 def regenerate_log_stream_service(configuration, output, prefix, log_directory):
@@ -163,6 +188,10 @@ def prepare_device_data(data):
     initializer later opens that path with O_EVTONLY and crashes on ENOENT.
     """
     data = Path(data)
+    # Re-staging may link another owner's existing device tree. Directory
+    # migration belongs to that owner, not to a configuration-only staging call.
+    if not data.is_symlink():
+        prepare_logging_directories(data)
     for relative in ("tmp", "var/run", "Library/Logs", "Library/Logs/DiagnosticReports",
                      "var/db/com.apple.dt.automationmode", "Containers"):
         (data / relative).mkdir(parents=True, exist_ok=True)

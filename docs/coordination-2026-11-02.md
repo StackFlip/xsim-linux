@@ -160,3 +160,16 @@ so its recurring absolute-path ENOENT is not an image omission. Independent
 restoration passes; validation receipts and limits are in
 `.cache/evidence/bootstrap-log-stream-selection-20261102-r9/report.md`.
 No metrics, provider, prefix, mapdb-client or GUI acceptance change.
+
+
+## Bootstrap diagnosticd filter directory (OpenAI gpt-6.1-sol)
+
+Original diagnosticd's startup self-client now writes its own 62-byte filter after
+bootstrap creates the missing Logging directory (mkstemp 14, rename 0). Original
+lsd reads mask 9/control 7 and registers MobileCoreTypes.bundle in 8.755426 s,
+versus 239.610427 s; stream samples fall 46/48 to 0/2. The next traced failure is
+openat 257/raw -2 on prefix-rooted System/Library/Frameworks/ManagedSettings.framework,
+although the unchanged runtime contains it. Next is bootstrap absolute-path
+routing. One bundle registers in1200s; both observers and independent restoration
+pass. Validation receipts: `.cache/evidence/bootstrap-diagnosticd-filter-20261102-r10/report.md`.
+Seven original jobs, providers and prefix are unchanged; no metrics or GUI claim.

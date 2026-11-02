@@ -1,7 +1,50 @@
 ## Status
-Blocker: Original lsd's MobileCoreTypes.bundle registration still takes 239.610 seconds, with log streaming through diagnosticd in 46 of 48 main-thread samples despite a cached pipe.
-Evidence: `.cache/evidence/bootstrap-log-stream-selection-20261102-r9/report.md`.
-Next: Measure the cached diagnosticd stream-send round trip and per-message work from the decompile before assigning a backend repair.
+Blocker: Original lsd's declaring-framework openat for ManagedSettings.framework resolves under its Darling prefix and returns ENOENT despite the framework being present in the runtime image.
+Evidence: `.cache/evidence/bootstrap-diagnosticd-filter-20261102-r10/report.md`.
+Next: Repair bootstrap's absolute framework path routing to the unchanged runtime overlay, then measure the original open and subsequent catalog registration.
+
+## Original diagnosticd publishes its filter; registration takes 8.755 seconds, 2026-11-02
+
+Creating the missing writable Library/Preferences/Logging directory lets original
+diagnosticd publish its own 62-byte binary filter during startup. Its internal
+system-mode client triggers the writer: qualified hardware observation records
+mkstemp returning fd 14 and rename returning 0. The retained plist contains
+`global = 0x900070000`. No filter bytes, logging subscription, logd job, provider
+change or Apple-file edit is supplied by staging.
+
+Original lsd 17167/start 4646767 reads level mask 9/control 7, replacing R9's
+mask 11/control 7. MobileCoreTypes.bundle registration returns 0 in 8.755426 s,
+versus 239.610427 s. The two main-thread samples within that short registration
+contain neither _os_log_impl_stream nor _os_trace_diagnosticd_pipe; R9 had
+46/48 stream samples and 0/48 pipe-helper samples. The small sample count and
+periodic debugger stops limit a performance inference. Full discovery begins
+after registration timing finishes.
+
+The first post-registration failure is now traced: Linux openat 257 with
+AT_FDCWD and flags 0x2a0000 targets
+`/mnt/DATA/xsim-linux-cache/bsv84p/System/Library/Frameworks/ManagedSettings.framework`
+and returns raw -2. The immediately following original error is Cocoa 260/ENOENT
+for that framework. Its runtime directory exists; this is the prefix-rooted
+open failing, rather than evidence that the DMG omits the framework. Later
+getattrlistbulk 45 catalog diagnostics are retained separately. The twenty-minute
+count, final observer detach, owner restoration and validation are recorded in
+`.cache/evidence/bootstrap-diagnosticd-filter-20261102-r10/report.md`.
+
+One bundle registers in the full 1200-second window from registration entry,
+18:50:27.615407–19:10:27.615407 UTC. Both observers exit 0 with clean detach;
+lsd's actual TracerPid is 0. Original-run and unload return 0. The initial
+accepted-System membership refusal is retained in outer exit 1; settled check17
+and independent owner/Mach/bridge closing return 0. A later stop of the already
+absent System job returns ENOENT and changes no job. No original replay occurs.
+
+Future fresh device preparation creates the Logging directories; re-staging
+an existing device through a data symlink leaves its directory migration to its
+owner. A focused regression test covers that boundary.
+
+The seven job plists and all adapters remain byte-identical to R9. Only directory
+preparation metadata changes composition 1ffe9403 to 26e49b8d; owned bsv84p and
+installed snapshot 68103aa7 are reused. No metrics or GUI acceptance change.
+
 
 
 ## Original diagnosticd caches the logging pipe; stream cost remains, 2026-11-02
