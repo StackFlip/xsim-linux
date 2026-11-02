@@ -46,3 +46,13 @@ mount refusals; pre-shutdown artifacts are preserved separately. Next is kernel
 analysis of the measured current-directory/stat loop, not a kevent repair.
 Evidence: `.cache/evidence/bootstrap-cfprefsd-handler-measured-20261102-r1/report.md`.
 No metrics or acceptance changes; restoration and validation are in the report.
+
+## Kernel cwd device comparison (OpenAI gpt-6.1-sol)
+
+Retained original user-cfprefsd stacks prove libc compares mapped fstat device 3
+with raw fstatat64 device 85 while scanning different cache entries. The one
+measured authored native control returns the identical cwd in 3.026 ms; two
+pre-main refusals and the owned read-only runtime repair are retained.
+Proposed coherent stat-family bridge diff is offline only; bootstrap receives
+a frozen qualified provider in a later round. No metrics or acceptance change.
+Evidence: `.cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md`.

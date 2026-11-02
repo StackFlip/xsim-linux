@@ -1,4 +1,35 @@
 ## Status
+Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
+Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
+Next: Build and qualify the coherent simulator stat-family bridge, then freeze it for bootstrap's separate receiving run.
+
+## Current-directory device comparison, 2026-11-02
+
+Original user-cfprefsd's retained getcwd stack compares saved device 3 with
+raw entry device 85 at libc 0x2662f. Two snapshots 48.491 s apart authenticate
+the same output pointer and comparison but different cache-directory entries;
+the walk advances, so an infinite retry is not claimed. The frozen receiving
+shim overrides fstat with registry IDs while its path stat family still reaches
+Darling's raw converter. The saved CFURL buffer identifies the external
+bootstrap device-data cwd. Credentials 0/2 supply uid/gid, not device or inode.
+
+Decompiled CoreFoundation and both libc cwd functions precede the single
+measured authored probe. On the unchanged native accepted provider, the same
+cwd returns in 3.026 ms: raw data device 85/inode172528386, consistent F_GETPATH
+verification, one fstat and one fstatat64, four credential RPCs. A pre-main
+dyld EACCES refusal and a pre-main loader timeout are preserved separately;
+the user explicitly defines the limit by launches executing getcwd. Only
+xsim-native's read-only APFS exposure and dead server markers are repaired.
+The owned accepted server remains live; no other owner's domain changes.
+
+The proposed 21-line bridge diff routes stat/lstat/fstatat through the same
+existing identity producer as fstat. It compiles offline; it is neither
+installed nor frozen for receiving. No Apple file, PORTING gate, metrics or
+GUI acceptance changes. Report, decompiles, raw comparison offsets, commands,
+provider/image hashes, probe output and validation are under the Status evidence.
+
+Previous Status retained from the superseded October 24 handoff:
+
 Blocker: Original SpringBoard waits in FrontBoard's SQLite repository dispatch path before system-application record lookup, with the worker and queue owner still unmeasured.
 Evidence: .cache/evidence/bootstrap-springboard-system-record-20261024-r33/report.md
 Next: Bootstrap should qualify its all-thread readiness capture and measure the actual worker, queue owner and pending operation in its next owned original SpringBoard window while held mechanisms stay stopped.
