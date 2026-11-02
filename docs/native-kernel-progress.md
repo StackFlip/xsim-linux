@@ -1,7 +1,53 @@
 ## Status
 Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
-Next: Build and qualify the coherent simulator stat-family bridge, then freeze it for bootstrap's separate receiving run.
+Next: Hand the frozen CSStore COPY memory-entry provider to display for its original lsd reply and SpringBoard mapping capture.
+
+## LaunchServices store COPY memory-entry component, 2026-11-03
+
+Outcome (a), with the mapping premise corrected by decompilation: the dead
+descriptor in display's 652-byte reply is large XPC DATA, not xpc_shmem.
+CoreServicesStore copies the store into anonymous vm_allocate memory, wraps it
+in dispatch_data, and libdispatch asks for MAP_MEM_VM_COPY|VM_PROT_IS_MASK|RW
+(0x200043). Libxpc explicitly substitutes MACH_PORT_DEAD when that returns NULL
+and emits MOVE_SEND17. Xpc_shmem would instead emit COPY_SEND19. Exact image
+hashes, function offsets and read-only XNU citations are in the report.
+
+Baseline component: make-entry46/nameNULL, send0, receivedDEAD/17, map46.
+V85 adds actual task-byte snapshots and independent consumer mappings for COPY;
+it does not replace the source mapping or change private-file SHARE's truthful46.
+The final two-process run measures make-entry0/sender0xc03, received0x1203/17,
+map0 twice with correct bytes and isolated writes. Original libdispatch returns
+a valid port; original libxpc sends and decodes the complete1MiB DATA object.
+The final replay also verifies shared copy=FALSE mappings, stable older private
+maps and a later private copy, following XNU vm_map.c:4451–4508.
+An ordinary unallocated MOVE_SEND name returns MACH_SEND_INVALID_RIGHT0x1000000a;
+the server did not turn that name into DEAD. One baseline and three replays,
+every attempt retained; no original daemon replay and no Blocker change.
+
+Frozen `.cache/large/native-memory-entry-file-v85/snapshot-r2/snapshot.json` SHA256
+`784fbf91daa273d9ce76c1f6116ce57243d95c30bc4ebaf345d5d916c2433aba` verifies
+all12 installation roles, source/build receipts, executable-mode install and
+rollback tars, protocol equality and read-only payloads. Only darlingserver
+(`ff664c6d`) and host/Simulator base adapters (`afd5eeb2`/`6a5cbe94`) change.
+The original VM adapter object reproduces exactly; its re-linked baseline
+differs only in the link UUID. No numbered RPC changes. Nothing is installed
+into another owner's container or prefix.
+
+Current owned prefix: `/mnt/DATA/xsim-linux-cache/nme85r2p`; overlay:
+`/mnt/DATA/xsim-linux-cache/ios26-memory-entry-copy-v85-r2-overlay`; server6426 is
+live. All12 installed hashes match the seal; prior prefix/overlay are preserved.
+Full discovery passes2241 tests/40 expected skips with zero failures/errors.
+Five focused tests, real Linux snapshot/isolation/lifetime controls, shared-entry
+protection/rollback/lifetime,500 concurrent replacements and maximum-RW controls
+pass. A stale regression fixture's errno assertion is moved before diagnostic
+I/O; the original failure and corrected pass are both retained. Full-suite and
+staged-hook results are recorded in the report. No metrics or acceptance change.
+
+Next is display's independent receiving and original libdispatch make-entry,
+DATA descriptor, client map and store-completion capture. A component pass does
+not clear original SpringBoard's4097. Evidence:
+`.cache/evidence/native-memory-entry-store-reply-20261103-r4/report.md`.
 
 ## Sandbox self file-read component, 2026-11-02
 
@@ -36,8 +82,8 @@ The initial seal is preserved: its tar executable mode was corrected in the
 new seal, whose measured server/probe hashes are identical. Bootstrap performs
 its own guarded receiving and original lsd replay; kernel installs nowhere else.
 
-Current owned prefix is `/mnt/DATA/xsim-linux-cache/nsfr84p`, reusing unchanged
-`/mnt/DATA/xsim-linux-cache/ios26-stat-family-device-v1-overlay`; server1855 is
+The v84 owned prefix was `/mnt/DATA/xsim-linux-cache/nsfr84p`, reusing unchanged
+`/mnt/DATA/xsim-linux-cache/ios26-stat-family-device-v1-overlay`; server1855 was
 live. The prior stat-family prefix remains preserved with its stopped server.
 The Status block stays unchanged because no original process was replayed here.
 No metrics or Simulator acceptance changes. Commands, hashes, all preparation

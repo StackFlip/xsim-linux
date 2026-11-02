@@ -94,9 +94,17 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
         /* A named entry is mapped by the server (vm_map.c:4182-4199 checks)
          * as an actual Linux shared mapping, which fork children inherit:
          * VM_INHERIT_SHARE. NONE is applied here with MADV_DONTFORK under the
-         * same fork lock; COPY has no backend and stays unsupported.
+         * same fork lock. The server admits private mappings of COPY entries
+         * and refuses private mappings of SHARE entries.
          */
-        if(copy||inheritance!=VM_INHERIT_NONE)return K_NOT_SUPPORTED;
+        if((copy!=0&&copy!=1)||inheritance!=VM_INHERIT_NONE)return K_NOT_SUPPORTED;
+        /* libxpc's large DATA reader requests private RW with both MASK
+         * bits. The server admits this exact pair only for an RW COPY
+         * entry, so the locally recorded ceiling is the actual RW ceiling.
+         * Other mask shapes still lack a ceiling-query contract. */
+        int recorded_maximum=maximum;
+        if(current==0x43&&maximum==0x43&&copy)recorded_maximum=3;
+        else if((current|maximum)&0x40)return K_NOT_SUPPORTED;
         if(!size||size>INT64_MAX-PAGE)return K_NOT_SUPPORTED;
         uint64_t rounded=0,mapped=0,hint=0;
         if(!copy_memory(&hint,(uintptr_t)address,sizeof(hint),0))return K_INVALID_ADDRESS;
@@ -122,7 +130,7 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
             unlock(token);return cleanup?cleanup:(advice?K_NOT_SUPPORTED:K_INVALID_ADDRESS);
         }
         forget(base,rounded);
-        objects[slot]=(struct object){base,rounded,(int)pid,0,maximum,1,0};
+        objects[slot]=(struct object){base,rounded,(int)pid,0,recorded_maximum,1,0};
         unlock(token);return 0;
     }
     if(offset||copy)return K_NOT_SUPPORTED;

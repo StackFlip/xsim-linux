@@ -51,8 +51,9 @@ int main(void)
     uint64_t size=SIZE;uint32_t entry=0;
     int result=mach_make_memory_entry_64(mach_task_self_,&size,source,SHARE_READ,&entry,0);
     uint32_t type=0;int typed=mach_port_type(mach_task_self_,entry,&type);
-    printf("original_firehose_make_entry result=%d size=0x%llx entry=%u port_type=%#x errno=%d\n",result,(unsigned long long)size,entry,type,*__error());fflush(0);
-    if(result||size<SIZE||!entry||typed||type!=0x10000||*__error()!=247)return 4;
+    int entry_errno=*__error();
+    printf("original_firehose_make_entry result=%d size=0x%llx entry=%u port_type=%#x type_result=%d errno=%d\n",result,(unsigned long long)size,entry,type,typed,entry_errno);fflush(0);
+    if(result||size<SIZE||!entry||typed||type!=0x10000||entry_errno!=247)return 4;
     /* logd-side mapping: ANYWHERE, offset 0, no copy, READ/READ, INHERIT_NONE */
     uint64_t consumer=0;
     result=map_entry(&consumer,entry,0,0,1,1,2);

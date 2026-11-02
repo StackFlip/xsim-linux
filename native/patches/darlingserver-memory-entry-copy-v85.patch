@@ -1,0 +1,145 @@
+--- a/duct-tape/src/memory.c
++++ b/duct-tape/src/memory.c
+@@ -671,9 +671,12 @@
+ 	return prot;
+ };
+ 
++#include "named-copy.h"
++
+ static kern_return_t _mach_make_memory_entry_xsim_unlocked(vm_map_t target_map, memory_object_size_t* size, memory_object_offset_t offset, vm_prot_t permission, ipc_port_t* object_handle, ipc_port_t parent_entry) {
+ 	memory_object_size_t requested = *size;
+ 	vm_prot_t protections = permission & VM_PROT_ALL;
++	bool make_copy = (permission & MAP_MEM_VM_COPY) != 0;
+ 	uint64_t page_size = (uint64_t)sysconf(_SC_PAGESIZE);
+ 	uint64_t map_start, map_end, map_size, region_end;
+ 	dtape_memory_region_info_t region;
+@@ -695,7 +698,9 @@
+ 	 * or 4K-data variant. USE_DATA_ADDR records the byte offset within the
+ 	 * same shared backing; it does not change the source mapping.
+ 	 * XNU xnu-12377.1.9 vm_memory_entry.c:88,101-107,848-855,903-904. */
+-	if (parent_entry != IPC_PORT_NULL || (permission & ~(VM_PROT_ALL | MAP_MEM_USE_DATA_ADDR)) != MAP_MEM_VM_SHARE || protections == VM_PROT_NONE) {
++	if (parent_entry != IPC_PORT_NULL || protections == VM_PROT_NONE ||
++	    (make_copy ? (permission & ~(VM_PROT_ALL | VM_PROT_IS_MASK | MAP_MEM_USE_DATA_ADDR)) != MAP_MEM_VM_COPY :
++	     (permission & ~(VM_PROT_ALL | MAP_MEM_USE_DATA_ADDR)) != MAP_MEM_VM_SHARE)) {
+ 		return KERN_NOT_SUPPORTED;
+ 	}
+ 
+@@ -717,21 +722,19 @@
+ 		return KERN_NOT_SUPPORTED;
+ 	}
+ 
+-	/* vm_memory_entry.c:780-786: the mapping must currently grant the requested protection. */
+-	if ((dtape_region_vm_protection(&region) & protections) != protections) {
+-		return KERN_PROTECTION_FAILURE;
+-	}
+-
+-	/* Private pages have no shareable Linux object; copying them would not be a share. */
+-	if (!region.shared) {
+-		dtape_log_debug("make_memory_entry: 0x%llx is a private mapping; sharing it is unsupported", (unsigned long long)map_start);
+-		return KERN_NOT_SUPPORTED;
+-	}
+-
+-	fd = dtape_open_region_backing(target_map->dtape_task, &region, (protections & VM_PROT_WRITE) != 0);
+-	if (fd < 0) {
+-		dtape_log_error("make_memory_entry: cannot open the actual backing of 0x%llx through /proc map_files", (unsigned long long)region.start_address);
+-		return KERN_NOT_SUPPORTED;
++	if (make_copy) {
++		/* XNU vm_memory_entry.c:534-556 snapshots with vm_map_copyin and
++		 * stores the requested entry protections, independently of the
++		 * source's WRITE permission. Reading still requires source READ. */
++		if (!(dtape_region_vm_protection(&region) & VM_PROT_READ)) return KERN_PROTECTION_FAILURE;
++		fd = dtape_named_copy_fd(target_map, map_start, map_size);
++		if (fd < 0) return KERN_RESOURCE_SHORTAGE;
++	} else {
++		if ((dtape_region_vm_protection(&region) & protections) != protections) return KERN_PROTECTION_FAILURE;
++		/* A COPY snapshot does not supply the missing private SHARE backend. */
++		if (!region.shared) return KERN_NOT_SUPPORTED;
++		fd = dtape_open_region_backing(target_map->dtape_task, &region, (protections & VM_PROT_WRITE) != 0);
++		if (fd < 0) return KERN_NOT_SUPPORTED;
+ 	}
+ 
+ 	entry = kalloc(sizeof(*entry));
+@@ -744,7 +747,7 @@
+ 	entry->backing.copy = VM_MAP_COPY_NULL;
+ 	entry->is_object = FALSE;
+ 	entry->is_sub_map = FALSE;
+-	entry->is_copy = FALSE;
++	entry->is_copy = make_copy;
+ 	entry->internal = FALSE;
+ 	entry->offset = 0;
+ 	entry->data_offset = (permission & MAP_MEM_USE_DATA_ADDR) ? offset - map_start : 0;
+@@ -752,7 +755,7 @@
+ 	entry->size = map_size;
+ 	entry->ref_count = 1;
+ 	entry->dtape_backing_fd = fd;
+-	entry->dtape_backing_offset = region.map_offset + (map_start - region.start_address);
++	entry->dtape_backing_offset = make_copy ? 0 : region.map_offset + (map_start - region.start_address);
+ 
+ 	/* A naked send right travels back to the caller as MOVE_SEND; the
+ 	 * no-senders notification destroys the entry (ipc_kobject.c IKOT_NAMED_ENTRY). */
+@@ -859,9 +862,16 @@
+ 	 * RETURN_DATA_ADDR adds the entry data offset, maps all covered pages,
+ 	 * then returns the byte address. Other alignment/4K/overwrite/copy modes
+ 	 * remain unsupported. The adapter supplies NONE with MADV_DONTFORK. */
+-	if (copy || mask > page_size - 1 || (mask & (mask + 1)) || (flags & ~(VM_FLAGS_ANYWHERE | VM_FLAGS_FIXED | VM_FLAGS_ALIAS_MASK | VM_FLAGS_RETURN_DATA_ADDR)) || inheritance != VM_INHERIT_SHARE) {
++	if ((copy && !entry->is_copy) || mask > page_size - 1 || (mask & (mask + 1)) || (flags & ~(VM_FLAGS_ANYWHERE | VM_FLAGS_FIXED | VM_FLAGS_ALIAS_MASK | VM_FLAGS_RETURN_DATA_ADDR)) || inheritance != VM_INHERIT_SHARE) {
+ 		return KERN_NOT_SUPPORTED;
+ 	}
++	/* The original libxpc consumer uses paired RW protection masks and
++	 * copy=TRUE. Keep its actual ceiling expressible in the client ledger.
++	 * General masked mappings need a separate ceiling-query contract. */
++	if (cur_protection == (VM_PROT_IS_MASK | VM_PROT_READ | VM_PROT_WRITE) &&
++	    max_protection == cur_protection && copy && entry->is_copy && entry->protection == (VM_PROT_READ | VM_PROT_WRITE)) {
++		cur_protection = max_protection = VM_PROT_READ | VM_PROT_WRITE;
++	} else if ((cur_protection | max_protection) & VM_PROT_IS_MASK) return KERN_NOT_SUPPORTED;
+ 	if (initial_size == 0 || (cur_protection & ~VM_PROT_ALL) || (max_protection & ~VM_PROT_ALL) || (cur_protection & ~max_protection)) {
+ 		return KERN_INVALID_ARGUMENT;
+ 	}
+@@ -889,22 +899,27 @@
+ 		map_flags = dtape_memory_flag_fixed;
+ 	}
+ 
+-	/* A mapping whose maximum protection excludes WRITE is made through a
+-	 * read-only descriptor, so the Linux kernel itself refuses later
+-	 * PROT_WRITE changes. EXECUTE cannot be ceilinged the same way. */
++	/* A private COPY-list map receives independent pages. A non-copy
++	 * map shares the captured object, as XNU vm_map.c:4451-4500 requires.
++	 * Neither operation touches the source task's original mapping. */
+ 	fd = entry->dtape_backing_fd;
++	uint64_t file_offset = entry->dtape_backing_offset + page_offset;
++	int private_fd = -1;
++	if (entry->is_copy && copy) {
++		private_fd = dtape_named_copy_clone(fd, file_offset, map_size);
++		if (private_fd < 0) return KERN_RESOURCE_SHORTAGE;
++		fd = private_fd;
++		file_offset = 0;
++	}
+ 	if (!(max_protection & VM_PROT_WRITE) && (entry->protection & VM_PROT_WRITE)) {
+ 		temporary = dtape_reopen_descriptor_readonly(fd);
+-		if (temporary < 0) {
+-			return KERN_RESOURCE_SHORTAGE;
+-		}
++		if (temporary < 0) { if (private_fd >= 0) close(private_fd); return KERN_RESOURCE_SHORTAGE; }
+ 		fd = temporary;
+ 	}
+-
+-	result = dtape_hooks->task_map_file(target_map->dtape_task->context, fd, map_size / page_size, dtape_linux_protection(cur_protection), hint, (entry->dtape_backing_offset + page_offset) / page_size, map_flags);
+-	if (temporary >= 0) {
+-		close(temporary);
+-	}
++	result = dtape_hooks->task_map_file(target_map->dtape_task->context, fd, map_size / page_size, dtape_linux_protection(cur_protection), hint, file_offset / page_size, map_flags);
++	if (temporary >= 0) close(temporary);
++	if (private_fd >= 0) close(private_fd);
++
+ 	if (!result) {
+ 		return KERN_NO_SPACE;
+ 	}
+@@ -1806,7 +1821,7 @@
+ 		if (named_entry->is_sub_map) {
+ 			vm_map_deallocate(named_entry->backing.map);
+ 		} else if (named_entry->is_copy) {
+-			vm_map_copy_discard(named_entry->backing.copy);
++			if (named_entry->backing.copy != VM_MAP_COPY_NULL) vm_map_copy_discard(named_entry->backing.copy);
+ 		} else if (named_entry->is_object) {
+ #ifndef __DARLING__
+ 			assert(named_entry->backing.copy->cpy_hdr.nentries == 1);
