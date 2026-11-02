@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd spends 397 seconds waiting for a synchronous user-cfprefsd reply on Mach port 2563 while formatting an error after persistent-store rejection -10817, before bundle registration or mapdb listener activation is observed.
 Evidence: `.cache/evidence/bootstrap-lsd-mapdb-measured-20261102-r1/report.md`.
-Next: Decompile the synchronous user-preferences request and identify its receiver and delayed reply before another original run.
+Next: Run one qualified bootstrap-owned capture joining user-cfprefsd handleMessage, source acceptance and reply send, with stalled-thread stacks and lsd's unload receive bytes to distinguish dispatch, handler blocking and reply teardown.
 
 ## Original lsd waits for user preferences before registration, 2026-11-02
 
