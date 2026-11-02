@@ -84,3 +84,13 @@ _LSRegisterBundleNode. The cover reverses; frozen providers are unchanged and
 accepted owner/Mach/bridge restoration passes. Next statically identify the
 new-10817 producer before another lifecycle. No mapdb, metrics or GUI clear.
 Evidence: `.cache/evidence/bootstrap-lsd-bundle-node-20261102-r3/report.md`.
+
+Bootstrap registration-stage capture, OpenAI gpt-6.1-sol, 2026-11-02: outcome (b).
+Original lsd passes canonical and real-path stages, then Sandbox call 2 for
+file-read-data returns raw -78 through dserver_rpc_sandbox, public -1 and helper
+false. NULL bundle/data reach the known -10817 rejection; CFBundle creation and
+the bundle's Info.plist read are not reached. The kernel handoff records the exact
+request for separate backend qualification and a frozen provider. Three attempts are
+preserved; providers/prefix and the Blocker line are unchanged. No metrics or
+acceptance change. Evidence:
+`.cache/evidence/bootstrap-lsd-registration-stage-20261102-r4/report.md`.

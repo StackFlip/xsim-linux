@@ -663,7 +663,7 @@ class RegistrationDataTests(unittest.TestCase):
         peak,armed=previous.GetterStageTests().simulate(s,[(k,dynamic.get(k)) for k in early],['call'])
         self.assertLessEqual(peak,4)
 
-    def fixture(self,mode,access_mode=None,canonical_mode=None,mixed=False,abi=None):
+    def fixture(self,mode,access_mode=None,canonical_mode=None,mixed=False,abi=None,fixture_capture=None,fixture_source=None):
         from tools.observe_bootstrap_stat_route import registration_data
         d=Path(tempfile.mkdtemp(prefix='registration-data-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
         c=r'''#define _GNU_SOURCE
@@ -898,6 +898,7 @@ ret
             asm=asm.replace('earlier_after: call directory', 'earlier_after: push %rbx\npush %r12\npush %r14\npush %r15\nlea url(%rip),%rdi\nlea access_key(%rip),%rsi\nlea early_slot(%rip),%rdx\nxor %ecx,%ecx\ncall access_cf\npop %r15\npop %r14\npop %r12\npop %rbx\ncall directory')
             if mixed:
                 asm=asm.replace('c_guard_fullpath: test $0x77fffff5,%ebx\njne c_guard_reject', 'xor %edx,%edx\nxor %esi,%esi\ncmp $0x08000000,%ebx\nje mixed_valid\nmov $1,%edx\nmov $1,%esi\nmixed_valid:\nc_guard_fullpath: test %sil,%dl\njne c_guard_reject')
+        if fixture_source is not None:c,asm=fixture_source(c,asm)
         (d/'fixture.c').write_text(c.replace('MODE',str(mode)));(d/'fixture.S').write_text(asm)
         subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c'),str(d/'fixture.S')],check=True,capture_output=True)
         sym={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
@@ -943,6 +944,7 @@ ret
             config.update(canonical_receiving=True,early_fixture_url=sym['url'])
             if canonical_mode==2:s['c_adapter']['vm']=0xdeadbeef
             s['c_registration_result']['finish']=False
+        if fixture_capture is not None:return fixture_capture(d,sym,config)
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:

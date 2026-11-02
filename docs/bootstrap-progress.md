@@ -1,7 +1,39 @@
 ## Status
 Blocker: Original lsd returns -10817 from _LSFindOrRegisterBundleNode for MobileCoreTypes.bundle after its volume-ID and volume-URL lookups succeed.
-Evidence: `.cache/evidence/bootstrap-lsd-bundle-node-20261102-r3/report.md`.
-Next: Decompile registration's -10817 producer and correlate it with the remaining prefix-path failures before another lifecycle.
+Evidence: `.cache/evidence/bootstrap-lsd-registration-stage-20261102-r4/report.md`.
+Next: Kernel should qualify support for the measured Sandbox call 2 file-read-data request and freeze a provider for separate bootstrap receiving.
+
+## Lsd bundle registration reaches an unsupported Sandbox read query, 2026-11-02
+
+Original lsd (PID 5793, start 1617118) passes the canonical resource value, both 191-character
+path checks and file-system representation, then its Sandbox server RPC returns
+raw -78 for file-read-data. The request is operation 0, policy Sandbox, call 2,
+filter 1, control 0x40000003, with audit subject 83/version 93 and actual UID 1000.
+Its operation/path pointers and subject PID/version match the measured caller
+and token. Public __sandbox_ms and sandbox_check_by_audit_token return -1;
+the access and helper checks return false. The bundle helper and registration
+data return NULL, the nonnull store reaches the saved-argument test at 0x161d0a,
+and both item validation and outer registration return -10817. CFBundle creation
+and MobileCoreTypes.bundle's Info.plist read are not reached.
+
+Outcome (b): kernel owns this Sandbox request. The boundary is Darwin syscall 381
+and dserver_rpc_sandbox, with raw -78; no Mach trap or message ID is assigned.
+The local audit-token backend patch has no file-read-data case, consistent with
+this unsupported result; its exact internal server branch is not sampled.
+R12's mixed FULLPATH packet still returns 0. Other captured attribute refusals
+(common 0xd01fde0d and 0x2b) and three openat -2 results precede successful fallback
+stages and do not select this NULL chain. No adapter or prefix repair is installed.
+
+The final qualified observer completes 2609 events with error:null and actual
+live detach. Three lifecycle attempts are retained: an early controller stop
+before attachment after static guard review; a partial canonical/real-path
+capture that refuses an undeclared sandbox return image; and the complete
+capture after 17 passing fixture tests. The same bsfr2p prefix, composition 3189a8dd
+and reversible private read-only analysis cover are used throughout. The outer
+-10817 symptom is unchanged, so the Blocker line and PORTING gate stay unchanged.
+Full discovery passes 2170 tests with 39 expected skips.
+Full commands, raw packets/returns, stage map, restoration and validation are in
+the evidence report; no mapdb, metrics or GUI acceptance clearance follows.
 
 ## Lsd volume lookup advances after a private mount-view repair, 2026-11-02
 
