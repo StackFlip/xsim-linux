@@ -102,11 +102,11 @@ def receiver_inventory():
     return rows
 
 class Services:
-    def __init__(self, output):
+    def __init__(self, output, prefix=None):
         self.out=Path(output); self.jobs=[]; self.processes=[]; self.sockets_owned=False; self.readiness_errors=[]
         self.frame=owner.BASE/'display-m29f.sock'
         self.input=owner.BASE/'display-m29i.sock'
-        self.prefix=owner.BASE/'display-l10-prefix'
+        self.prefix=Path(prefix) if prefix is not None else owner.BASE/'display-l10-prefix'
         self.d=['docker','exec','--user','root','--env','DPREFIX='+str(self.prefix),'xsim-display','darling','shell']
         self.kit=KIT/'bridge'
         self.sequence=0

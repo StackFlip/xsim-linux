@@ -1,0 +1,152 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import plistlib
+from unittest.mock import patch
+from tools import measure_display_mapdb as m
+from tools.receive_bootstrap_stat_family import verify
+from tests.test_bootstrap_springboard_mapdb import SpringBoardMapdbTests
+
+
+class DisplayMapdbTests(unittest.TestCase):
+    def test_service_staging_preserves_original_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);config=root/'configuration';config.mkdir()
+            runtime=root/'runtime';jobs=runtime/'System/Library/LaunchDaemons';jobs.mkdir(parents=True)
+            labels=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd')
+            for label in labels:
+                (jobs/(label+'.plist')).write_bytes(plistlib.dumps(dict(Label=label,ProgramArguments=['/daemon'],MachServices={label:True},UserName='mobile',KeepAlive=True)))
+            m.save(config/'environment.json',dict(DYLD_INSERT_LIBRARIES='/adapter',XSIM_RUNTIME_HOST_INIT='1'))
+            m.save(config/'manifest.json',dict(tool='xsim-linux-isolated-bootstrap-v1',prefix=str(m.PREFIX),runtime_root=str(runtime),darwin_runtime_root='/overlay',source_files=[],generated_files={'environment.json':m.sha(config/'environment.json')}))
+            before={p.name:p.read_bytes() for p in jobs.iterdir()}
+            with patch.object(m,'ROOT',root):m.stage_services()
+            for label in labels:
+                job=plistlib.loads((root/'services/jobs'/(label+'.plist')).read_bytes())
+                self.assertEqual(job['MachServices'],{label:True})
+                self.assertTrue(job['KeepAlive'])
+                self.assertEqual(job['UserName'],'mobile')
+                self.assertNotIn('RunAtLoad',job)
+                self.assertEqual(job['EnvironmentVariables']['XSIM_RUNTIME_HOST_INIT'],'0')
+            self.assertEqual(before,{p.name:p.read_bytes() for p in jobs.iterdir()})
+
+    def test_lookup_before_sync_keeps_four_hardware_sites(self):
+        cfg=m.configuration(dict(pid=1,start='2'),'springboard')
+        for sequence in (
+            ['copy_store','lookup','lookup_request','pipe','lookup_mach','lookup_mach_return','pipe_return','lookup_api_return','endpoint_return'],
+            ['copy_store','sync','serialized','send','sent','receive','received','xpc_return','completion']):
+            active=set(cfg['initial'])
+            for name in sequence:
+                stage=cfg['stages'][name]
+                if stage.get('once',True):active.discard(name)
+                active.difference_update(stage.get('remove',[]))
+                active.update(stage.get('add',[]));active.update(stage.get('static_add',[]))
+                self.assertLessEqual(len(active),4,(name,active))
+
+    def test_wire_client_rotation_has_four_hardware_sites(self):
+        cfg=m.wire_configuration(dict(pid=1,start='2'))
+        active=set(cfg['initial'])
+        for name in ['lookup','lookup_done','client_wire','client_receive','completion']:
+            stage=cfg['stages'][name]
+            if stage.get('once',True):active.discard(name)
+            active.difference_update(stage.get('remove',[]))
+            active.update(stage.get('add',[]));active.update(stage.get('static_add',[]))
+            self.assertLessEqual(len(active),4,(name,active))
+        self.assertNotIn('selected_only',cfg['stages']['client_wire'])
+
+    def test_extra_runtime_alias_cover_stays_on_display(self):
+        from tools import measure_bootstrap_bundle_node as view
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            m.save(root/'candidate-installed.stdout',dict(server=[dict(pid=123,argv='darlingserver '+str(m.PREFIX)+' 0')]))
+            with patch.object(m,'ROOT',root),patch.object(m,'command') as run,patch.object(view,'ANALYSIS_MOUNT',view.ANALYSIS_MOUNT):
+                m.repair_runtime_alias()
+            calls=[c.args[1] for c in run.call_args_list]
+            self.assertTrue(all(c[:len(m.D)]==m.D for c in calls))
+            self.assertEqual(calls[0][-1],str(m.BASE/'runtime26-mount'))
+            self.assertIn('remount,bind,ro',calls[2])
+
+    def test_handler_saves_invoke_before_stack_block_expires(self):
+        cfg=m.configuration(dict(pid=1,start='2'),'lsd')
+        self.assertEqual(cfg['stages']['read_request']['capture']['completion_invoke'],'word(rdx+16)')
+        self.assertEqual(cfg['stages']['reply_bridge']['next_address'],"saved['read_request']['completion_invoke']")
+
+    def test_composition_guard_refuses_missing_services_with_valid_hashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for name,labels in [('configuration',m.SERVICE_LABELS),('ui-configuration',m.UI_LABELS)]:
+                config=root/name;(config/'jobs').mkdir(parents=True)
+                for label in labels:
+                    (config/'jobs'/(label+'.plist')).write_bytes(plistlib.dumps(dict(EnvironmentVariables=dict(ACTIVITY_LOG_STDERR='1',DYLD_INSERT_LIBRARIES='/adapter',XSIM_RUNTIME_HOST_INIT='0' if name=='configuration' else '1'))))
+                m.save(config/'manifest.json',dict(generated_files={str(p.relative_to(config)):m.sha(p) for p in (config/'jobs').iterdir()}))
+            with patch.object(m,'ROOT',root):m.validate_composition()
+            p=root/'configuration/jobs/com.apple.lsd.plist';p.unlink()
+            manifest=root/'configuration/manifest.json';data=json.loads(manifest.read_text());del data['generated_files']['jobs/com.apple.lsd.plist'];m.save(manifest,data)
+            with patch.object(m,'ROOT',root),self.assertRaises(AssertionError):m.validate_composition()
+
+    def test_timeout_retains_command_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            error=m.subprocess.TimeoutExpired(['probe'],1)
+            with patch.object(m,'ROOT',root),patch.object(m.subprocess,'run',side_effect=error),self.assertRaises(m.subprocess.TimeoutExpired):
+                m.command('timeout',['probe'],1)
+            receipt=json.loads((root/'timeout.json').read_text())
+            self.assertIsNone(receipt['exit_code'])
+            self.assertEqual(receipt['command'],['probe'])
+            self.assertIn('TimeoutExpired',receipt['error'])
+            self.assertTrue((root/'timeout.stdout').exists())
+
+    def test_observer_subreaper_collects_untracked_debugger_helper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script="""import sys,subprocess,os
+from tools.run_display_owned_server import OwnedTree
+owner=OwnedTree(sys.argv[1])
+subprocess.run([sys.executable,'-c','import os,time; p=os.fork(); time.sleep(.05) if p==0 else None'],check=True)
+result=owner.finish()
+assert result['echild'] and result['waits'],result
+try:os.waitpid(-1,os.WNOHANG)
+except ChildProcessError:pass
+else:raise AssertionError('observer left a child')
+"""
+            result=m.subprocess.run([m.sys.executable,'-c',script,str(Path(tmp)/'owner')],capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_waits_for_every_initial_library(self):
+        cfg=m.configuration(dict(pid=1,start='2'),'springboard')
+        rows=['r-x '+i['image'] for i in [cfg,*cfg['images'].values()]]
+        self.assertTrue(m.images_ready('\n'.join(rows),cfg))
+        self.assertFalse(m.images_ready('\n'.join(rows[:-1]),cfg))
+
+    def test_registration_does_not_hide_mapdb_handler(self):
+        cfg=m.configuration(dict(pid=1,start='2'),'lsd')
+        self.assertIn('read_request',cfg['initial'])
+        self.assertEqual(len(cfg['initial']),4)
+        self.assertIn('registration',cfg['stages']['listener']['remove'])
+
+    def test_host_services_use_explicit_prefix(self):
+        from tools.run_display_host_services import Services
+        service=Services('/tmp/unused',prefix=m.PREFIX)
+        self.assertEqual(service.prefix,m.PREFIX)
+        self.assertIn('DPREFIX='+str(m.PREFIX),service.d)
+        self.assertIn('xsim-display',service.d)
+
+    def test_receiving_refuses_mutable_payload_and_tampering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'snapshot';p.mkdir();(p/'payload').write_bytes(b'provider')
+            m.save(p/'snapshot.json',dict(files={'payload':m.sha(p/'payload')}))
+            pin=m.sha(p/'snapshot.json')
+            with self.assertRaises(AssertionError):verify(p,pin)
+            for f in p.iterdir():f.chmod(0o444)
+            p.chmod(0o555)
+            self.assertEqual(verify(p,pin)['files']['payload'],m.sha(p/'payload'))
+            p.chmod(0o755);(p/'payload').chmod(0o644);(p/'payload').write_bytes(b'wrong');(p/'payload').chmod(0o444);p.chmod(0o555)
+            with self.assertRaises(AssertionError):verify(p,pin)
+            p.chmod(0o755)
+
+    def test_relocation_preserves_job_semantics(self):
+        job={'KeepAlive':True,'UserName':'mobile','MachServices':{'com.apple.lsd.mapdb':True},'ProgramArguments':['/old/usr/libexec/lsd']}
+        actual=m.relocate(job,[('/old','/new')])
+        self.assertEqual(actual,{**job,'ProgramArguments':['/new/usr/libexec/lsd']})
+        self.assertEqual(job['ProgramArguments'],['/old/usr/libexec/lsd'])
+
+if __name__=='__main__':unittest.main()

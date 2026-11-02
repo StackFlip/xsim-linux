@@ -185,3 +185,16 @@ One lifecycle/no replay; debugger refusal, offline correction and independent
 owner restoration are retained. Next requires the display owner's real display
 prerequisite. Evidence:
 `.cache/evidence/bootstrap-springboard-mapdb-20261102-r11/report.md`.
+
+
+Display v84 receiving, OpenAI gpt-6.1-sol (completed November 3): both frozen
+snapshots pass; four lifecycles retain every failed staging/observer attempt.
+Covering both private host FUSE aliases makes original lsd registration return0;
+SpringBoard lookup0 and lsd accept1/handler entry are measured. A retained server
+store reply has one dead port descriptor, 652 bytes and Mach send0, while
+SpringBoard still reports4097/zero apps. Mapdb serving and GUI remain unproved;
+client transport bytes and SpringBoard CA commit remain unmeasured. Next is the
+store memory-right/decoder boundary with the corrected observer, not another
+lsd-start claim. Display alone is restored cold after clearing its debugger
+helper zombies; full2226/focused/staged validation is recorded in
+`.cache/evidence/display-lsd-mapdb-served-20261102-r1/report.md`. No metrics change.

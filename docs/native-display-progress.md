@@ -1,7 +1,39 @@
 ## Status
-Blocker: Original SpringBoard's LaunchServices connection to com.apple.lsd.mapdb fails with error 4097 and enumerates zero apps after backboardd starts with a 1170x2532 display.
-Evidence: .cache/evidence/display-iosurface-padding-installed-20261101-r32/report.md
-Next: Explain SpringBoard's mapdb connection failure using the original request and matching service response; CADisplay mode count and rectangle remain unmeasured after an observer error.
+Blocker: Original lsd sends a mapdb store reply with a dead Mach port (0xffffffff), and SpringBoard's application enumeration still fails with error 4097 and zero apps.
+Evidence: .cache/evidence/display-lsd-mapdb-served-20261102-r1/report.md
+Next: Trace the database store's out-of-line memory-right creation and SpringBoard's reply decoder using the corrected observer; client send and receive wire bytes remain unmeasured.
+
+## Original lsd accepts mapdb and sends a store reply, 2026-11-02 (completed November 3)
+
+[Report](../.cache/evidence/display-lsd-mapdb-served-20261102-r1/report.md).
+Frozen v84 and stat-family receiving passes all 26/1267 payload and mode checks.
+New owned `display-mapdb-v84-prefix` and this report's `large/overlay` retain the
+changed providers; complete frozen composition is d7db1e28. Current generation
+retains the accepted display adapters, original diagnosticd and Logging directories.
+Covering both host FUSE aliases in the private server namespace makes original
+lsd return 0 from CoreTypes registration in the fourth lifecycle. SpringBoard's
+mapdb lookup returns 0; lsd accepts the connection and enters its read handler.
+
+Four original lifecycles consume the allowed three replays. All composition,
+qualification and observer failures remain in the report. The third lifecycle
+captures a nonnull server store/node, callback store/URL and error 0, followed
+by a 652-byte reply containing a dead port descriptor and Mach send result 0.
+SpringBoard still reports 4097 and zero apps, including after the fourth
+lifecycle's registration success. No usable mapdb exchange or PORTING gate pass
+is claimed. Client transport bytes remain unmeasured; final serializer-site,
+callback-lifetime, staging and subreaper corrections are offline preparation.
+
+A Qt progress capture is attributed to backboardd Darwin PID 99. No SpringBoard
+CA commit is captured; CA decompilation times out and no new CA probe is armed.
+All four acceptance checks remain unchanged. Full discovery passes 2226 tests
+with 40 expected skips; final focused checks and staged hook are in the report.
+Only the quiescent display container is restarted to clear 11 debugger helper
+zombies. Independent closing verifies the prior ten provider hashes, no server,
+original, tracer or zombie. The new prefix/overlay remain retained and stopped;
+accepted `display-ofd-r7-prefix`/`display-state-control-r3-overlay` remain cold.
+No other owner, metrics, Apple file or push is involved.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Installed IOSurface allocations succeed; SpringBoard retries mapdb, 2026-11-02 R32
 
