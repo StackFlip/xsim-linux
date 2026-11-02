@@ -66,3 +66,11 @@ receive only within its own guarded composition. Native's single authored probe
 returns the exact cfprefsd cwd with st_dev3/3;279 syscalls miss the tens target.
 Original cfprefsd receiving is pending. Evidence:
 `.cache/evidence/native-kernel-stat-family-device-20261102-r2/report.md`.
+
+Bootstrap stat-family receiving, OpenAI gpt-6.1-sol, 2026-11-02: frozen66527e47
+passes1267 payload/mode checks on new owned bsfr2p/composition3189a8dd.
+Original user-cfprefsd sends the matching reply; lsd consumes the identical
+1284-byte preferences body in2.696s/Mach0, then bundle registration returns-43
+for MobileCoreTypes.bundle. Mapdb activation and SpringBoard4097 clearance
+remain unproved. Next decompile the registration failure before another run.
+Evidence: `.cache/evidence/bootstrap-stat-family-receiving-20261102-r2/report.md`.

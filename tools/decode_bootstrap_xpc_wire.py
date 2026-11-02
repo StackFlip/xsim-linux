@@ -49,8 +49,8 @@ def decode_wire(data):
             if position != end:
                 raise ValueError('collection length mismatch')
             return result
-        if kind == 0x3000:
-            return struct.unpack('<q', take(8))[0]
+        if kind in (0x3000, 0x4000):
+            return struct.unpack('<q' if kind == 0x3000 else '<Q', take(8))[0]
         if kind == 0x2000:
             return bool(integer())
         if kind == 0x1000:

@@ -21,3 +21,8 @@ class PreferencesWireTests(unittest.TestCase):
         struct.pack_into('<I', damaged, 36, 4)
         with self.assertRaises(ValueError):
             decode_wire(damaged)
+
+    def test_unsigned_integer_reply_field(self):
+        message = bytearray(self.message())
+        struct.pack_into('<IQ', message, 48, 0x4000, 2**63 + 7)
+        self.assertEqual(decode_wire(message)['payload'], {'key': 2**63 + 7})

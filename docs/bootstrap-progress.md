@@ -1,7 +1,28 @@
 ## Status
-Blocker: Original user-cfprefsd handles lsd's preferences request but loops in __CFGetCurrentDirectory through fstatat64 and credential Mach RPCs without sending the matching reply.
-Evidence: `.cache/evidence/bootstrap-cfprefsd-handler-measured-20261102-r1/report.md`.
-Next: Kernel owner should explain the current-directory/stat credential loop in the authenticated user-cfprefsd handler before another original run.
+Blocker: Original lsd returns -43 from _LSFindOrRegisterBundleNode for MobileCoreTypes.bundle after receiving the user-cfprefsd preferences reply.
+Evidence: `.cache/evidence/bootstrap-stat-family-receiving-20261102-r2/report.md`.
+Next: Decompile the failed bundle-registration path and identify the first missing file operation before another original lifecycle.
+
+## Stat-family receiving clears the preferences wait, 2026-11-02
+
+Bootstrap independently verifies all1267 frozen payload hashes and read-only
+modes for snapshot66527e47, then receives it on new owned bsfr2p as sealed
+composition3189a8dd. Only the canonical Simulator stat-family shim changes
+against the preceding R12 composition; metadata summaries remain historical,
+and actual sealed file hashes determine installation. Original user-cfprefsd1504
+reaches matching reply site0x19b888 at1793607772.593055. Original lsd1398 receives
+Mach0/1284 bytes on port4611 at1793607772.611245,2.696189s after its3140-byte
+operation5 request. The complete reply body equals the daemon send and decodes
+to CFPreferencesMessages with shared-memory names/index/state. It is not ID71.
+
+Lsd then returns-43 from _LSFindOrRegisterBundleNode at1793607778.139109 and
+logs the retained R5 MobileCoreTypes.bundle path. Later extension-point
+registration diagnostics name absent framework files. Successful bundle
+registration, mapdb listener activation and SpringBoard lookup are unproved;
+this six-job lifecycle does not launch SpringBoard. No4097 clearance or GUI
+acceptance is claimed. The receiving verdict covers the original preferences
+request/reply and the observed next failure. Full execution, restoration and
+validation details are in the linked report.
 
 ## User preferences handler enters and stalls in current-directory lookup, 2026-11-02
 
