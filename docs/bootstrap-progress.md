@@ -1,7 +1,50 @@
 ## Status
-Blocker: Original lsd's declaring-framework openat for ManagedSettings.framework resolves under its Darling prefix and returns ENOENT despite the framework being present in the runtime image.
-Evidence: `.cache/evidence/bootstrap-diagnosticd-filter-20261102-r10/report.md`.
-Next: Repair bootstrap's absolute framework path routing to the unchanged runtime overlay, then measure the original open and subsequent catalog registration.
+Blocker: Original SpringBoard's display initialization fails to find the main CADisplay after its com.apple.CARenderServer lookup reports unknown service, before any LaunchServices mapdb request is observed.
+Evidence: `.cache/evidence/bootstrap-springboard-mapdb-20261102-r11/report.md`.
+Next: Measure SpringBoard's mapdb request in a composition with the real display services required to pass its earlier display initialization.
+
+## Original SpringBoard stops at display initialization before mapdb, 2026-11-02
+
+Original SpringBoard reaches shell initialization, then reports eleven
+com.apple.CARenderServer lookup failures (0x44e, unknown service) and
+`_initWithBookendObserver:transformer:` fails to find the main CADisplay.
+This composition intentionally has no display host services or backboardd.
+No SpringBoard mapdb lookup, request, completion, 4097 or successful reply is
+observed; no mapdb-serving gate passes and no lsd-ready handoff is frozen.
+
+Fresh Ghidra analysis corrects the earlier ManagedSettings interpretation.
+ExtensionFoundation reads EXExtensionPointDefinitionPath and creates a file URL
+without its separate SIMULATOR_ROOT-aware scanner path. CoreServices logs the
+declaring-framework error and continues its extension enumeration and startup.
+The ENOENT is tolerated, so no prefix path fix is built. Retained R10 evidence
+has235 main-thread samples after entering CFRunLoopRun and an infinite-timeout
+runloop receive. Further bundle registration is client-driven; one startup
+CoreTypes registration in an otherwise idle twenty minutes is expected.
+
+The tested generator appends the runtime's original SpringBoard job, preserving
+its mobile credentials, Mach services and launch policy. All seven earlier job
+files and all adapters remain identical. Composition c03d5650 replaces26e49b8d;
+owned bsv84p and installed snapshot68103aa7 are reused. Original SpringBoard
+18445/start5258076 is image-authenticated; its main stack reaches QuartzCore,
+FrontBoardServices, FrontBoard and SpringBoard. The first selected mapdb sites
+never fire before its assertion. Lsd18506/start5273377 receives eight captured
+wire messages, with no observed mapdb listener accept or read-handler entry.
+Those bytes are retained without labeling them mapdb replies.
+
+One original lifecycle, no replay. SpringBoard's debugger exits1 after a fatal
+trap and a disappearing-thread register read; its final receipt is missing.
+This capture limitation is preserved. Lsd detaches cleanly with error:null and
+TracerPid0. An offline cleanup guard and fatal-trap regression now retain the
+final receipt; all five focused tests pass. It is not replayed against Apple.
+The owner stops observation and interrupts the original controller, which
+unloads the original parent with return0. Original-run130, outer1 and transient
+accepted-System membership refusals are retained. Settled check30 and an
+independent owner/provider/assets/accounts/bridge/Mach/quiet check pass.
+
+Exact commands, hashes, decompile offsets, wire bytes, observer limits and full
+validation receipts are in
+`.cache/evidence/bootstrap-springboard-mapdb-20261102-r11/report.md`.
+No metrics, Apple file, other owner's domain or GUI acceptance check changes.
 
 ## Original diagnosticd publishes its filter; registration takes 8.755 seconds, 2026-11-02
 

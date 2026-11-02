@@ -173,3 +173,15 @@ although the unchanged runtime contains it. Next is bootstrap absolute-path
 routing. One bundle registers in1200s; both observers and independent restoration
 pass. Validation receipts: `.cache/evidence/bootstrap-diagnosticd-filter-20261102-r10/report.md`.
 Seven original jobs, providers and prefix are unchanged; no metrics or GUI claim.
+
+Bootstrap SpringBoard staging, OpenAI gpt-6.1-sol: ManagedSettings ENOENT is
+tolerated; fresh decompilation and R10's idle runloop invalidate the proposed
+path blocker, so no framework fix is made. Original SpringBoard on bsv84p/
+68103aa7 reaches shell initialization, then fails to find the main CADisplay
+after CARenderServer unknown-service lookups, before any mapdb request is
+observed. Composition c03d5650 adds only the original SpringBoard job. Mapdb
+serving and4097 clearance remain unproved; no lsd-ready snapshot is made.
+One lifecycle/no replay; debugger refusal, offline correction and independent
+owner restoration are retained. Next requires the display owner's real display
+prerequisite. Evidence:
+`.cache/evidence/bootstrap-springboard-mapdb-20261102-r11/report.md`.

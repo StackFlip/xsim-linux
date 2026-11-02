@@ -16,6 +16,57 @@ MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 LOGGING_DIRECTORIES = ("Library/Preferences/Logging", "Library/Preferences/Logging/Subsystems")
 
 
+def regenerate_springboard_service(configuration, output):
+    """Append the shipped UI job without changing any existing generated input."""
+    import shutil
+    configuration, output = Path(configuration), Path(output)
+    manifest = json.loads((configuration / "manifest.json").read_text())
+    if manifest.get("tool") != TOOL_MARKER or output.exists():
+        raise ValueError("expected owned configuration and a new output directory")
+    label = "com.apple.SpringBoard"
+    name = "jobs/" + label + ".plist"
+    if name in manifest["generated_files"]:
+        raise ValueError("SpringBoard is already staged")
+    for relative, digest in manifest["generated_files"].items():
+        if hashlib.sha256((configuration / relative).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"generated file was edited: {relative}")
+    source = Path(manifest["runtime_root"]) / "System/Library/LaunchDaemons" / (label + ".plist")
+    original = source.read_bytes()
+    job = plistlib.loads(original)
+    if job.get("Label") != label:
+        raise ValueError("unexpected original SpringBoard job label")
+    job["RootedSimulatorPath"] = True
+    if "Program" in job:
+        job["Program"] = manifest["darwin_runtime_root"] + absolute(job["Program"])
+    if "ProgramArguments" in job:
+        job["ProgramArguments"][0] = manifest["darwin_runtime_root"] + absolute(job["ProgramArguments"][0])
+    environment = json.loads((configuration / "environment.json").read_text())
+    job["EnvironmentVariables"] = {**job.get("EnvironmentVariables", {}), **environment,
+        "ACTIVITY_LOG_STDERR": "1", "OBJC_PRINT_EXCEPTIONS": "YES", "OBJC_PRINT_EXCEPTION_THROW": "YES"}
+    job["EnvironmentVariables"].pop("OS_ACTIVITY_DT_MODE", None)
+    logs = manifest["exception_logging"]["log_directory"]
+    for field, suffix in (("StandardOutPath", "stdout"), ("StandardErrorPath", "stderr")):
+        job[field] = logs + "/" + label + "." + suffix + ".log"
+    data = plistlib.dumps(job, sort_keys=False)
+    shutil.copytree(configuration, output)
+    path = output / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    manifest["generated_files"][name] = hashlib.sha256(data).hexdigest()
+    manifest["source_files"].append(dict(runtime_path=str(source.relative_to(manifest["runtime_root"])),
+        sha256=hashlib.sha256(original).hexdigest(), label=label,
+        changed_fields=["Program/ProgramArguments[0] root", "RootedSimulatorPath", "EnvironmentVariables",
+                        "StandardOutPath", "StandardErrorPath"]))
+    if "receiving_selection" in manifest:
+        manifest["receiving_selection"]["labels"].append(label)
+    manifest["exception_logging"]["labels"] = list(dict.fromkeys(
+        manifest["exception_logging"]["labels"] + [label]))
+    target = output / "manifest.json"
+    target.chmod(0o644)
+    target.write_text(json.dumps(manifest, indent=2) + "\n")
+    return manifest
+
+
 def regenerate_diagnostic_filter_directory(configuration, output):
     """Preserve the composition and record diagnosticd's writable output directory."""
     import shutil
