@@ -102,3 +102,66 @@ Evidence: `.cache/evidence/native-sandbox-posix-shm-20261103-r8/report.md`.
 The kernel brief for the darlingserver semaphore wait-result panic (display R7, 7fca608) was rejected by Codex gpt-6.1-sol's content filter before any work ("flagged for possible cybersecurity risk"). Brief SHA-256 `01cb1e9083d36a1e64329ef406c2b433f4b3acae597c35d8dad7f8e1ded3e763`, verbatim rejection and attempt record in `.cache/evidence/native-semaphore-wait-result-20261103-r9/filter-attempts.json`. Per CLAUDE.md the server-panic class stays off Claude; the brief is re-dispatched unchanged to Codex once, then to GLM-5.3 if refused again. No owned work was lost; the tree was clean.
 
 Second unchanged Codex attempt rejected with the same filter text; attempt record updated. Dispatched unchanged to GLM-5.3 (`zai-coding-plan/glm-5.3`, Z.ai Lite plan at 0% of its 5-hour and weekly credits). Note for the GLM child: the attribution trailer in the brief names Codex because the brief is byte-identical by rule; the GLM child must use its own model identity in the commit trailer (`Co-Authored-By: Z.ai GLM-5.3 <noreply@z.ai>` or the configured attribution address) and the coordinator will verify it.
+
+## Kernel R9 GLM-5.3 capacity stop, 2026-11-03 23:30 EET (Claude Fable 5.1 coordinator)
+
+GLM-5.3 (`zai-coding-plan/glm-5.3`) accepted the unchanged brief (no filter) and
+worked about 25 minutes before the Z.ai Lite 5-hour window hit 100% (2020/2000
+credits; weekly 4020/10000). This is a capacity stop, not a filter stop: the
+brief has one filter rejection from Codex (twice) and none from GLM, so the
+three-provider stop does not apply. GLM is eligible again at 2026-11-04 03:23 EET
+(09:23 UTC+8 on the Z.ai page); Codex stays rejected for this brief.
+
+What the child left (preserved as an incomplete checkpoint with its trailer;
+focused host tests pass, but no correction is accepted):
+
+- `native/patches/darlingserver-semaphore-wait-result-v90.patch` and
+  `darlingserver-semaphore-panic-diagnostic-v90-r1.patch`: threads the
+  semaphore pointer and call site into `semaphore_convert_wait_result` and logs
+  the unmapped wait result before the existing panic. The full v90 candidate also
+  changes wait publication during release/termination and distinguishes destroyed
+  and timed-out waits; these behavioral changes remain unaccepted pending a
+  captured producer and independent live validation. Built as a diagnostic
+  server (SHA-256 `0585cf9f…17dfe0fc`) and installed on `xsim-native-aux` only
+  (`install-diagnostic/`).
+- `native/semaphore_s2c_death_race_probe.c` plus `tools/build_*` and
+  `tools/run_semaphore_wait_result_v90.py`, `tests/test_semaphore_wait_result_v90.py`:
+  a server-to-client death-race probe meant to provoke the bad wait result.
+- Runs `diagnostic-s2c-race`, `-2`, `-3`, `-3-guard-rejected`, `-recapture`: the
+  recapture run (32 rounds, 250 µs step, 16 MiB) reproduced the server death
+  (`semaphore_timedwait failed (internally): -111`, server not alive after) but
+  `panic_marker_lines` is empty, so the offending wait-result value and
+  producer were not captured. No `report.md`, no Blocker change, no metrics.
+
+The 25-minute burn of a 2K-credit window means a GLM round of this shape (server
+rebuild, install, several live replays) does not fit the Lite plan; the next GLM
+dispatch must be one short measured question with a commit before any live run,
+per CLAUDE.md "Delegated work".
+
+Next unblocked work when a provider is available: kernel R9 continues on GLM at
+reset (same brief, start from the recapture run and make the marker fire, or
+explain why the panic path is reached without it); display can meanwhile
+receive v89 and answer its 0.53 ticks/s update-rate question on Codex; bootstrap
+can receive v88/v89 on Codex. Coordinator rested at the user's request.
+
+
+## Kernel R9 checkpoint wrap-up, 2026-11-03 (OpenAI gpt-6.1-sol)
+
+The user explicitly requested stopping delegated work, committing and resting.
+No replacement coordinator or new live run is launched. Cancellation using the
+full delegate task identifier returned `task_not_cancellable`: the GLM child has
+no interruptible run left. The earlier coordinator used only its UUID and got
+`task_not_found`; neither result is represented as a successful cancellation.
+
+The previous coordinator's wrap-up was itself interrupted by Claude
+`claude-fable-5-1`'s `[cyber]` filter (request
+`req_011CgghyZ713SMZd97UsAjQ4`). Its coordination-note append survived; this
+checkpoint completes preservation only, without retrying the technical brief.
+Original blockers, acceptance checks and metrics remain unchanged.
+
+Focused validation: five tests in `test_semaphore_wait_result_v90.py` pass,
+including strict diagnostic-patch inclusion and a compiled mapping harness.
+Those tests do not exercise concurrent wait publication or prove the proposed
+release/termination changes fix the original panic. The controller and new race
+probe are preserved as incomplete tooling; no new capture is authorized by this
+wrap-up. Full discovery result is recorded below when complete.
