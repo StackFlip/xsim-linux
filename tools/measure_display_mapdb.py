@@ -24,13 +24,21 @@ V84 = BASE/'native-sandbox-file-read-v84/snapshot-r2'
 VPIN = '1c4859bba3ae1e97c1cc732b5d490380258a6f2d8ae006a6745cc7e06b20e734'
 STAT = BASE/'native-stat-family-device-v1/snapshot'
 SPIN = '66527e47a87c62b2dd9e9225daa41e5db7330862d6fb072a135c413aa220d9af'
-V85_MODE = os.environ.get('XSIM_MAPDB_V85') == '1'
+V86_MODE = os.environ.get('XSIM_CATALOG_V86') == '1'
+V85_MODE = os.environ.get('XSIM_MAPDB_V85') == '1' or V86_MODE
 if V85_MODE:
     ROOT = BASE/'display-mapdb-store-mapped-20261103-r2'
     PREFIX = BASE/'display-mapdb-v85-prefix'
     V84 = BASE/'native-memory-entry-file-v85/snapshot-r2'
     VPIN = '784fbf91daa273d9ce76c1f6116ce57243d95c30bc4ebaf345d5d916c2433aba'
     D += ['env','XSIM_MAPDB_V85=1']
+
+if V86_MODE:
+    ROOT = BASE/'display-catalog-populated-20261103-r3'
+    PREFIX = BASE/'display-catalog-v86-prefix'
+    V84 = BASE/'native-catalog-bulk-v86/snapshot'
+    VPIN = 'bbbbf3c254f1434ad6d8a83c8820df76eb3e1c4139a7ae25304a61d6521c305c'
+    D += ['XSIM_CATALOG_V86=1']
 
 
 SERVICE_LABELS=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd','com.apple.diagnosticd')
@@ -160,6 +168,20 @@ def generate():
     m['generated_files']={n:sha(config/n) for n in m['generated_files']}
     save(config/'manifest.json',m)
     assert not any(b'OS_ACTIVITY_DT_MODE' in p.read_bytes() for p in config.rglob('*') if p.is_file())
+    patch_composition()
+    if V86_MODE:prepare_catalog()
+    validate_composition()
+
+
+def prepare_catalog():
+    from tools.prepare_native_overlay import prepare_applications_directory
+    from tools.prepare_simulator_bootstrap import regenerate_applications_scan
+    entries=prepare_applications_directory(RT,ROOT/'overlay',RT)
+    for name in ('configuration','ui-configuration'):
+        config=ROOT/name
+        backup=ROOT/(name+'-before-applications')
+        config.rename(backup)
+        regenerate_applications_scan(backup,config,entries)
     patch_composition()
     validate_composition()
 
@@ -371,7 +393,7 @@ def observe():
                 if cmd==27:uuid=raw[at+8:at+24].hex()
                 at+=size
             spec=MainSpec(str(RT/relative),sha(RT/relative),uuid,(),sha('/usr/libexec/darling/usr/libexec/darling/mldr'))
-            deadline=time.monotonic()+700
+            deadline=time.monotonic()+1800 if V86_MODE else time.monotonic()+700
             while time.monotonic()<deadline:
                 if stop.exists():return
                 selected=None
@@ -393,10 +415,10 @@ def observe():
             from tools.observe_bootstrap_bundle_node import configuration as mapped_configuration
             cfg['images'].update(mapped_configuration(process,maps)['images'])
             if '--no-registration' in sys.argv and role=='lsd':cfg['initial'].remove('registration')
-            cfg.update(stop_path=str(stop),profile_seconds=60 if ca else 650)
+            cfg.update(stop_path=str(stop),profile_seconds=1800 if V86_MODE else 60 if ca else 650)
             save(out/'config.json',cfg)
             script=out/'observer.gdb';script.write_text(observer.render(cfg,REPO))
-            result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(ident['pid']),'-x',str(script)],stop,750,out/'stdout',out/'stderr')
+            result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(ident['pid']),'-x',str(script)],stop,1900 if V86_MODE else 750,out/'stdout',out/'stderr')
             save(out/'result.json',result)
         except BaseException as error:failures.append(dict(role=role,error=repr(error)))
     pairs=[('lsd','usr/libexec/lsd'),('springboard','System/Library/CoreServices/SpringBoard.app/SpringBoard')]
@@ -464,8 +486,16 @@ def execute():
         request=shell+['env','-i','XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1',numeric,'/Volumes/SystemRoot'+str(runtime_helper),library,env['XPC_SIMULATOR_LAUNCHD_NAME'],env['HOME'],'/Volumes/SystemRoot'+str(ROOT/'import.stdout'),'/Volumes/SystemRoot'+str(ROOT/'import.stderr'),env['SIMULATOR_ROOT']+'/bin/launchctl','bootstrap','system','/Volumes/SystemRoot'+str(ROOT/'ui-configuration/jobs'),'--']+[k+'='+v for k,v in sorted(env.items())]
         command('import-ui',request,180,check=False)
         # Bounded observation with progress communicated by the parent agent.
-        until=time.monotonic()+650
-        while time.monotonic()<until and not(ROOT/'finish').exists():time.sleep(.5)
+        until=time.monotonic()+(1800 if V86_MODE else 650)
+        enumeration_seen=None
+        while time.monotonic()<until and not(ROOT/'finish').exists():
+            if V86_MODE and enumeration_seen is None:
+                for log in (ROOT/'ui-logs').glob('*SpringBoard*.stderr.log'):
+                    if 'LSEnumerator' in log.read_text(errors='replace'):
+                        enumeration_seen=time.monotonic()
+                        save(ROOT/'enumeration-window.json',dict(seen_unix=time.time(),minimum_seconds=600))
+            if enumeration_seen is not None and time.monotonic()-enumeration_seen>=610:break
+            time.sleep(.5)
     finally:
         command('stop-observers',D+['touch',ROOT/'observer-stop'])
         if obs is not None:obs.wait(timeout=60)
@@ -485,4 +515,4 @@ def execute():
 
 
 if __name__=='__main__':
-    {'prepare':prepare,'generate':generate,'replay-v85':replay_v85,'prepare-replay':prepare_replay,'patch-composition':patch_composition,'stage-services':stage_services,'prepare-complete-replay':prepare_complete_replay,'prepare-wire-replay':prepare_wire_replay,'repair-runtime-alias':repair_runtime_alias,'observe':observe,'execute':execute}[sys.argv[1]]()
+    {'prepare-catalog':prepare_catalog,'prepare':prepare,'generate':generate,'replay-v85':replay_v85,'prepare-replay':prepare_replay,'patch-composition':patch_composition,'stage-services':stage_services,'prepare-complete-replay':prepare_complete_replay,'prepare-wire-replay':prepare_wire_replay,'repair-runtime-alias':repair_runtime_alias,'observe':observe,'execute':execute}[sys.argv[1]]()

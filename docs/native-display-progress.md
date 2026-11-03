@@ -1,7 +1,29 @@
 ## Status
-Blocker: SpringBoard maps lsd's database store successfully, but LSEnumerator returns zero applications.
-Evidence: .cache/evidence/display-mapdb-store-mapped-20261103-r2/report.md
-Next: Decompile lsd's application catalog seeding path, then trace the first failed directory enumeration or registration that leaves the mapped store empty.
+Blocker: Original lsd scans zero Applications apps because MICreateCFBundleEnforcingInfoPlistSize rejects their symlinked Info.plist files as not regular files.
+Evidence: .cache/evidence/display-catalog-populated-20261103-r3/report.md
+Next: Expose the original Applications files through a read-only directory view, then measure SpringBoard's application records; separately trace lsd's CSStore atomic-replacement error 45.
+
+## Original lsd builds sixteen application records, 2026-11-03
+
+[Report](../.cache/evidence/display-catalog-populated-20261103-r3/report.md).
+Independently receives frozen v86 bbbbf3c2 (244 payloads) plus the stat baseline
+(1267 payloads), all hashes and immutable membership accepted. New owned prefix
+`display-catalog-v86-prefix`, composition snapshot b8ed8ab4. Current generator
+creates real Applications directories and binds both Simulator roots to this
+round's overlay; accepted display host services are unchanged.
+One lifecycle, no replay. Lsd scans Applications0/CoreServices16 apps,
+Frameworks28/PrivateFrameworks126/ExtensionKit172 items, and reports
+numApplications16. Applications now passes bulk enumeration but rejects
+BarcodeScanner.app/Info.plist mode0120777 at MICreateCFBundleEnforcingInfoPlistSize.
+The later atomic CSStore replacement fails with underlying error45.
+SpringBoard2937/Darwin100 maps5402624bytes with return0 and completes with a
+nonnull store/URL/error0 after databaseWasRebuilt. Its LSEnumerator count and
+first identifiers remain unobserved; no positive enumeration or GUI gate passes.
+Qualified recovery observes the same original process without a lifecycle replay.
+Full discovery fails:2256 tests,1 synthetic periodic-sampling failure,40 skips;
+no stale pins or other owners' product code are changed. Final observation and
+restoration receipts are in the report.
+
 
 ## Original SpringBoard maps the lsd store, 2026-11-03
 

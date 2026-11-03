@@ -38,3 +38,15 @@ installd is not added; its separate containerized lookup3/4099 remains.
 One replay retains the pre-attach renderer failure and the final clean detach.
 Next receives frozen catalog enumeration; no metrics or GUI clear.
 Evidence: `.cache/evidence/bootstrap-applications-scan-20261103-r12/report.md`.
+
+Display, OpenAI gpt-6.1-sol: receives immutable v86 bbbbf3c2 into new
+`display-catalog-v86-prefix`, one lifecycle/no replay. Lsd scans Applications0,
+CoreServices16, Frameworks28, PrivateFrameworks126 and ExtensionKit172;
+numApplications16. Applications rejects symlinked Info.plist mode0120777;
+CSStore atomic replacement later reports underlying45. SpringBoard maps the
+5402624-byte store with return0/non-null completion, but no consumed application
+count/identifiers or CA commit is captured. No enumeration/GUI gate passes.
+Full suite:2256 tests,1 non-pin synthetic periodic-sampling failure,40 skips;
+reported unchanged. Next is a read-only original Applications directory view
+and separate CSStore replacement diagnosis. No other owner is operated.
+Evidence: `.cache/evidence/display-catalog-populated-20261103-r3/report.md`.
