@@ -1,7 +1,47 @@
 ## Status
 Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
-Next: Hand the frozen CSStore COPY memory-entry provider to display for its original lsd reply and SpringBoard mapping capture.
+Next: Bootstrap and display should independently receive the frozen catalog bulk provider and measure original lsd's ordinary scan and the first registered application.
+
+## LaunchServices catalog bulk component, 2026-11-03
+
+The exact original catalog scanner request now returns all real runtime entries
+in a component probe: CoreServices39/39 and Applications245/245, zero per-entry
+errors and actual EOF. Names, types, child counts, inode IDs, modes and mtime
+match an independent host listing of the read-only APFS mount. IDs and times
+come from supplemental fstatat; the scanner does not request them in bulk.
+The shared2250-test discovery finds only two obsolete checks requiring today's
+source to equal R54. Both now check the sealed historical source while the
+behavioral fixture still compiles today's producer; both reruns pass, as do all
+seven historical build checks. The report retains the failing discovery and
+corrected qualification separately; no full-discovery rerun is claimed.
+
+Decompilation follows CoreServices0x50f37/0x51153/0x51582 into
+InstalledContentLibrary's scanner0x1f804 and traversal0x37ea. Its exact tuple is
+bitmapcount5/common0xa0000009/volume0/directory6/file0/fork0/options0/capacity16384.
+The call0x3fb4 aborts the directory on syscall error; there is no readdir
+fallback. The producer's earlier exact-tuple guard returned45 before opening
+or reading the directory. The R54 mixed FULLPATH repair is a separate nonbulk
+path and did not cover it. The public bulk bridge already forwards the request.
+
+V86 adds this tuple alongside the existing Foundation tuple. Actual getdents,
+held descriptor statx and independent child-directory reads supply metadata;
+failed entries retain NAME/ERROR, and unavailable fields keep clear validity
+bits. Existing mount/identity/cookie/copyout refusals remain. Baseline object
+reproduction, paired links and45 focused checks pass. One component attempt
+exits0 in35.791449s; no original lsd or SpringBoard replay occurs. Rule9 leaves
+the original Blocker and its evidence unchanged; this is a component result.
+
+Frozen `.cache/large/native-catalog-bulk-v86/snapshot/snapshot.json` SHA256
+`bbbbf3c254f1434ad6d8a83c8820df76eb3e1c4139a7ae25304a61d6521c305c`
+contains244 verified read-only payloads, installation/rollback receipts and the
+measured component result. Only the paired top-level adapters change over v85;
+the server, base adapters and RPC table do not change. Current owned prefix:
+`/mnt/DATA/xsim-linux-cache/ncb86p`; overlay:
+`/mnt/DATA/xsim-linux-cache/ios26-catalog-bulk-v86-overlay`. Previous v85 paths
+are preserved and stopped. No other owner is installed or operated. No metrics
+or acceptance change. Evidence:
+`.cache/evidence/native-catalog-getattrlistbulk-20261103-r5/report.md`.
 
 ## LaunchServices store COPY memory-entry component, 2026-11-03
 

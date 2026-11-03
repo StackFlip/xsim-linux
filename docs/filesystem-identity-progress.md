@@ -1,7 +1,50 @@
 ## Status
 Blocker: Original native lsd's application/catalog traversal in its ordinary namespace remains unmeasured after successful consumption of genuine runtime bundle entries in a diagnostic view.
 Evidence: .cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md
-Next: Trace the original Mach-message caller and request behind SpringBoard’s pre-recovery receive; keep the migration predicate, entitlement result and catalog traversal unmeasured.
+Next: Bootstrap and display should receive frozen native-catalog-bulk-v86 and measure original lsd's ordinary scanner and first application registration.
+
+## Catalog scanner bulk request component, 2026-11-03
+
+The formerly parked ordinary catalog traversal is now needed by display's
+measured empty application catalog. Original scanner diagnostics in display's
+November3 report and bootstrap's November2 diagnostic-mode-removal report name
+getattrlistbulk45 at entry0 after the separate Applications ENOTDIR failure.
+CoreServices0x51153/0x51582 decompiles to ICLWorkspace's built-in scan;
+InstalledContentLibrary0x37ea constructs bitmapcount5/common0xa0000009/
+volume0/directory6/file0/fork0, options0 and16384bytes at call0x3fb4.
+Its error branch0x4463 aborts that directory without readdir fallback.
+
+This is the bulk producer's exact-tuple refusal, not R11's nonbulk FULLPATH
+guard. R54 repaired only the latter. V86 retains the old Foundation tuple and
+adds truthful NAME/OBJTYPE, directory child counts and mount status for this
+scanner. Real descriptor metadata and getdents back every supplied field;
+named metadata failures use RETURNED_ATTRS/ERROR. The scanner requests no file
+ID, modification time, flags or bundle metadata. Its `.app` test and bundle
+loading happen later. Supplemental fstatat records independently verify real
+inode/device/type/mode/mtime; guest device identities remain registry-backed.
+
+One component run on xsim-native/ncb86p returns CoreServices39/host39 and
+Applications245/host245, zero error rows and actual EOF; exact names, types,
+child counts, inode IDs, modes and mtime agree with the read-only host mount.
+It exits0 in35.791449s.45 focused tests pass. This does not measure the original
+ordinary scanner, populate its store or clear the existing Blocker; its Status
+line and evidence remain unchanged under rule9. No metrics or GUI claim.
+The shared2250-test discovery's only errors are two stale comparisons of the
+current source to R54's digest. Both checks now use that immutable snapshot;
+the fixture still compiles current production code. Both reruns and all seven
+historical build checks pass. Exact failed discovery/qualification receipts
+remain in the report; the whole discovery has not been rerun.
+
+The complete244-payload read-only handoff is
+`.cache/large/native-catalog-bulk-v86/snapshot/`, manifest SHA256
+`bbbbf3c254f1434ad6d8a83c8820df76eb3e1c4139a7ae25304a61d6521c305c`.
+Only the kernel owner receives it. Bootstrap and display must receive it
+independently and measure original catalog consumption. Current prefix
+`/mnt/DATA/xsim-linux-cache/ncb86p`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-catalog-bulk-v86-overlay`; previous v85 paths
+are preserved/stopped. Full decompiles, XNU file:line citations, patch and
+snapshot hashes, command/stream/time receipts and all284 records:
+`.cache/evidence/native-catalog-getattrlistbulk-20261103-r5/report.md`.
 
 
 ## R61 pending Mach observer preparation; cache I/O failure, 2026-11-01

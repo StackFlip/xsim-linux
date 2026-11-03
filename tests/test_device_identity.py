@@ -246,6 +246,51 @@ class DeviceIdentityTests(unittest.TestCase):
             if dirs&4:row['mount']=struct.unpack_from('<I',b,off)[0]
             rows.append(row);pos+=n
         return rows,pos
+    def test_catalog_scanner_exact_request_real_children_and_eof(self):
+        # InstalledContentLibrary 0x3855-0x38df; MIFileManager 0x59dd9-0x59dec.
+        d=self.root/'catalog';d.mkdir();(d/'real.app').mkdir()
+        (d/'real.app'/'Info.plist').write_bytes(b'fixture metadata')
+        (d/'real.app'/'nested').mkdir();(d/'empty').mkdir()
+        (d/'file').write_bytes(b'real file');(d/'link').symlink_to('real.app')
+        attrs=Attrs(5,0,0xa0000009,0,6,0,0)
+        fd=os.open(d,os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            rc,b=self.bulk(fd,16384,options=0,attrs=attrs)
+            self.assertEqual(rc,4)
+            rows={};pos=0
+            for _ in range(rc):
+                n,common,vol,dirs,files,fork=struct.unpack_from('<6I',b,pos)
+                self.assertEqual((common,vol,files,fork),(0x80000009,0,0,0))
+                delta,length,kind=struct.unpack_from('<iII',b,pos+24)
+                name=os.fsdecode(b[pos+24+delta:pos+24+delta+length-1])
+                self.assertEqual(b[pos+24+delta+length-1],0)
+                rows[name]=kind
+                if kind==2:
+                    self.assertEqual(dirs,6)
+                    children,mount=struct.unpack_from('<II',b,pos+36)
+                    self.assertEqual(children,len(os.listdir(d/name)))
+                    self.assertEqual(mount,0)
+                else:self.assertEqual(dirs,0)
+                self.assertEqual(n%8,0);pos+=n
+            self.assertEqual(rows,{'real.app':2,'empty':2,'file':1,'link':5})
+            self.assertEqual(self.bulk(fd,16384,options=0,attrs=attrs)[0],0)
+            # XNU implicitly enables extended common mode even with options0.
+            os.lseek(fd,0,0)
+            self.assertEqual(self.bulk(fd,16384,options=32,attrs=attrs)[0],4)
+        finally:os.close(fd)
+
+    def test_catalog_scanner_named_error_is_not_empty_success(self):
+        d=self.root/'catalog-errors';d.mkdir();(d/'denied').mkdir()
+        fd=os.open(d,os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            self.lib.fixture_fail(257,13)
+            try:
+                rc,b=self.bulk(fd,16384,options=0,attrs=Attrs(5,0,0xa0000009,0,6,0,0))
+                self.assertEqual(rc,1)
+                row=self.bulk_records(b,rc)[0][0]
+                self.assertEqual((row['name'],row['error'],row['common']),('denied',13,0xa0000001))
+            finally:self.lib.fixture_fail(0,0)
+        finally:os.close(fd)
     def test_bulk_real_entries_cookies_aliases_and_eof(self):
         d=self.root/'bulk';d.mkdir();(d/'a').write_bytes(b'first');os.link(d/'a',d/'hard')
         (d/'dir').mkdir();(d/'link').symlink_to('a');(d/'dangling').symlink_to('absent')

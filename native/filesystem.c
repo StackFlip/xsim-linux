@@ -604,14 +604,55 @@ static void bulk_word(struct attr_record *r,size_t at,uint32_t value)
 {
     for(size_t i=0;i<4;i++)r->bytes[at+i]=((unsigned char *)&value)[i];
 }
+/* XNU vnode.h:741 va_nchildren is the number of items, not st_nlink.
+ * Count actual non-dot entries on an independent open description so this
+ * never changes the caller's enumeration cookie. Validate the pinned object
+ * before and after; lookup/read failures become named error records. */
+static int bulk_children(int fd,const struct attr_linux_statx *before,uint32_t *count)
+{
+    int held=__linux_syscall(257,fd,(long)".",0x90800,0,0,0);
+    if(held<0)return held;
+    struct attr_linux_statx st={0};uint32_t total=0;
+    int rc=__linux_syscall(332,held,(long)"",0x1100,0x1fff,(long)&st,0);
+    if(rc>=0 && !attr_same(before,&st))rc=-116;
+    unsigned char entries[8192];
+    while(rc>=0) {
+        int bytes=__linux_syscall(217,held,(long)entries,sizeof(entries),0,0,0);
+        if(bytes<=0){rc=bytes;break;}
+        size_t pos=0;
+        while(pos<(size_t)bytes) {
+            uint16_t width;
+            if((size_t)bytes-pos<20){rc=-5;break;}
+            for(size_t i=0;i<2;i++)((unsigned char *)&width)[i]=entries[pos+16+i];
+            if(width<20 || width>(size_t)bytes-pos){rc=-5;break;}
+            const char *name=(const char *)entries+pos+19;size_t length=0;
+            while(length<(size_t)width-19 && name[length])length++;
+            if(!length || length==(size_t)width-19){rc=-5;break;}
+            if(!((length==1 && name[0]=='.') ||
+                 (length==2 && name[0]=='.' && name[1]=='.'))) {
+                if(total==UINT32_MAX){rc=-75;break;}
+                total++;
+            }
+            pos+=width;
+        }
+        if(rc<0)break;
+    }
+    if(rc>=0) {
+        rc=__linux_syscall(332,held,(long)"",0x1100,0x1fff,(long)&st,0);
+        if(rc>=0 && !attr_same(before,&st))rc=-116;
+    }
+    __linux_syscall(3,held,0,0,0,0,0);
+    if(rc>=0)*count=total;
+    return rc;
+}
 static int bulk_packet(int directory,const char *name,size_t namelen,uint64_t inode,
-                       uint64_t mount,struct attr_record *r)
+                       uint64_t mount,const struct xsim_attrs *a,struct attr_record *r)
 {
     int (*translate)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ERRNO_POINTER_DELTA);
     int fd=__linux_syscall(257,directory,(long)name,0x2a0000,0,0,0);
     int error=fd<0?(int)-translate(fd):0;
-    struct attr_linux_statx st={0},after={0};uint32_t pair[2]={0},flags=0,status=0;
-    uint32_t common=0x8000000dU,dirs=0;unsigned type=0;
+    struct attr_linux_statx st={0},after={0};uint32_t pair[2]={0},flags=0,status=0,children=0;
+    uint32_t common=a->common&0x80000009U,dirs=0;unsigned type=0;
     if(!error) {
         int rc=__linux_syscall(332,fd,(long)"",0x1100,0x1fff,(long)&st,0);
         if(rc<0)error=(int)-translate(rc);
@@ -627,16 +668,26 @@ static int bulk_packet(int directory,const char *name,size_t namelen,uint64_t in
         type=t==0100000?1:t==0040000?2:t==0060000?3:t==0020000?4:
              t==0120000?5:t==0140000?6:t==0010000?7:0;
         if(!type)error=45;
-        else {int rc=xsim_filesystem_identity(fd,pair);if(rc)error=-rc;}
+        else if(a->common&4) {
+            int rc=xsim_filesystem_identity(fd,pair);
+            if(rc)error=-rc;else common|=4;
+        }
     }
     if(!error) {
-        int rc=attr_flags(fd,&st,&flags);
-        if(rc<0)error=(int)-translate(rc);
-        else if(!rc)common|=0x40000;
-        if(!error && type==2) {
+        int rc;
+        if(a->common&0x40000) {
+            rc=attr_flags(fd,&st,&flags);
+            if(rc<0)error=(int)-translate(rc);
+            else if(!rc)common|=0x40000;
+        }
+        if(!error && type==2 && (a->directory&2)) {
+            rc=bulk_children(fd,&st,&children);
+            if(rc<0)error=(int)-translate(rc);else dirs|=2;
+        }
+        if(!error && type==2 && (a->directory&4)) {
             rc=attr_mount(fd,&st,&status);
             if(rc<0)error=(int)-translate(rc);
-            else if(!rc)dirs=4;
+            else if(!rc)dirs|=4;
         }
         if(!error) {
             rc=__linux_syscall(332,fd,(long)"",0x1100,0x1fff,(long)&after,0);
@@ -654,10 +705,16 @@ static int bulk_packet(int directory,const char *name,size_t namelen,uint64_t in
     if(error)attr_u32(r,(uint32_t)error);
     size_t reference=r->cursor;attr_u32(r,0);attr_u32(r,(uint32_t)namelen+1);
     if(!error) {
-        attr_bytes(r,pair,8);attr_u32(r,type);
+        if(common&4)attr_bytes(r,pair,8);
+        attr_u32(r,type);
         if(common&0x40000)attr_u32(r,flags);
-        if(dirs)attr_u32(r,status);
-        r->cursor=type==2?56:52;
+        if(dirs&2)attr_u32(r,children);
+        if(dirs&4)attr_u32(r,status);
+        /* vfs_attrlist.c:2899-2909,2948 reserves requested fixed slots,
+         * while compact supported fields determine the parser's cursor. */
+        r->cursor=24+4+8+4+((a->common&4)?8:0)+
+            ((a->common&0x40000)?4:0)+
+            (type==2?((a->directory&2)?4:0)+((a->directory&4)?4:0):0);
     }
     bulk_word(r,reference,(uint32_t)(r->cursor-reference));
     attr_bytes(r,name,namelen+1);
@@ -675,7 +732,12 @@ long xsim_sys_getattrlistbulk(int directory,const struct xsim_attrs *attributes,
     struct xsim_attrs a;
     if(attr_copy(&a,attributes,sizeof(a),0))return -14;
     if(a.count!=5 || a.reserved || a.volume || (a.common&0x80000001U)!=0x80000001U)return -22;
-    if(a.common!=0xa004000dU || a.directory!=4 || a.file || a.fork || options!=0x20)return -45;
+    /* Keep Foundation's earlier tuple and InstalledContentLibrary's actual
+     * catalog tuple distinct. Bulk implicitly enables extended mode in XNU
+     * vfs_attrlist.c:4283; the scanner legitimately passes options0. */
+    int foundation=a.common==0xa004000dU && a.directory==4 && options==0x20;
+    int catalog=a.common==0xa0000009U && a.directory==6 && !(options&~0x20ULL);
+    if((!foundation && !catalog) || a.file || a.fork)return -45;
     if(capacity<=32)return -34;
     if(capacity>1024*1024)return -45;
     if(__atomic_test_and_set(&bulk_busy,__ATOMIC_ACQUIRE))return -35;
@@ -712,7 +774,7 @@ long xsim_sys_getattrlistbulk(int directory,const struct xsim_attrs *attributes,
             }
             if(!inode){result=-5;goto done;}
             struct attr_record record={{0},0};
-            (void)bulk_packet(held,name,len,inode,parent.mount_id,&record);
+            (void)bulk_packet(held,name,len,inode,parent.mount_id,&a,&record);
             size_t bytes=record.cursor,padded=(bytes+7)&~(size_t)7;
             if(bytes>capacity-used){result=count?count:-34;goto done;}
             if(padded<=capacity-used)record.cursor=padded;

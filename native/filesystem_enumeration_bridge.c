@@ -43,7 +43,11 @@ int fstatat(int fd,const char *path,void *buffer,int flags)
 {
     return path_stat_result(xsim_identity_statat(fd,path,buffer,flags,1));
 }
-/* Canonical Simulator count ABI; the producer owns cookies and record copyout. */
+/* Canonical Simulator count ABI; the producer owns cookies and record copyout.
+ * Preserve options0 from InstalledContentLibrary's catalog scanner (0x3fb4).
+ * XNU enables extended mode inside bulk, not at this public ABI boundary.
+ * Negative syscall errors become -1/__error. Per-entry errors remain in
+ * their records and the public return remains the copied record count. */
 struct xsim_attrs;
 extern long xsim_sys_getattrlistbulk(int,const struct xsim_attrs *,void *,size_t,uint64_t);
 int getattrlistbulk(int fd,const void *attributes,void *buffer,size_t bytes,

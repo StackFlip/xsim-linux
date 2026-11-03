@@ -519,8 +519,10 @@ class DirectoryTests(unittest.TestCase):
   self.assertEqual(peak,4)
  def test_composed_directory_call_and_producer(self):
   from tools.observe_filesystem_enumeration import directory_stages,directory_initialization_stages,preboot_stages,packed_directory_stages,directory_device_gate,guest_device_stages,directory_root_stages,entry_device_stages,bulk_stages
-  from tools.build_device_identity_repair import source_contract,MIXED_SOURCE_PIN
-  source_contract(ROOT/'native/filesystem.c',MIXED_SOURCE_PIN)
+  from tools.build_device_identity_repair import source_contract,MIXED_SOURCE_PIN,MIXED_OUT
+  # Pin the historical observer input; compile today's producer below so
+  # later supported contracts do not invalidate the frozen R54 source seal.
+  source_contract(MIXED_OUT/'snapshot/mixed-fullpath-build/source/filesystem.c',MIXED_SOURCE_PIN)
   self.assertIn(b'#include "../native/filesystem.c"',(ROOT/'tests/fullpath_extended_fixture.c').read_bytes())
   for n in ['tests/device_identity_fixture.c','tests/device_identity_registry.cpp','native/filesystem_identity.c','native/filesystem_private_dispatch.c','native/darlingserver/filesystem-identity.hpp','native/filesystem_enumeration_bridge.c']:
    self.assertTrue((ROOT/n).read_bytes())

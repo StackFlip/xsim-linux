@@ -20,3 +20,12 @@ and nonnull store/URL/error0 complete the transport proof. Enumeration still
 returns zero apps, now the display Blocker. One replay repeats map0; a qualified
 60.176-second CA observation captures zero commits. No populated-catalog or acceptance
 clear. Evidence: `.cache/evidence/display-mapdb-store-mapped-20261103-r2/report.md`.
+
+Kernel, OpenAI gpt-6.1-sol: the catalog bulk component returns CoreServices39/39
+and Applications245/245 with real EOF and zero errors for the decompiled scanner
+tuple common0xa0000009/dir6/options0/16384. Bootstrap and display handoff:
+`.cache/large/native-catalog-bulk-v86/snapshot/snapshot.json`, SHA256
+`bbbbf3c254f1434ad6d8a83c8820df76eb3e1c4139a7ae25304a61d6521c305c`.
+Only kernel/ncb86p is installed. Independently receive before measuring original
+lsd; ordinary catalog consumption and populated app records remain unmeasured.
+Evidence: `.cache/evidence/native-catalog-getattrlistbulk-20261103-r5/report.md`.
