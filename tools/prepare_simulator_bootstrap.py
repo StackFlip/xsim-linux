@@ -14,6 +14,9 @@ GUI_JOBS = ("com.apple.runningboardd", "com.apple.backboardd", "com.apple.Spring
 TOOL_MARKER = "xsim-linux-isolated-bootstrap-v1"
 MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 LOGGING_DIRECTORIES = ("Library/Preferences/Logging", "Library/Preferences/Logging/Subsystems")
+INSTALLD_DIRECTORIES = ("Library/MobileInstallation", "Library/MobileInstallation/BackedUpState",
+                       "Library/MobileInstallation/Journal", "Library/MobileInstallation/LaunchServicesOperations",
+                       "Library/Caches", "Library/Logs/MobileInstallation")
 
 
 def regenerate_applications_scan(configuration, output, entries, *, directory_bind=None):
@@ -61,15 +64,41 @@ def regenerate_applications_scan(configuration, output, entries, *, directory_bi
 
 def regenerate_springboard_service(configuration, output):
     """Append the shipped UI job without changing any existing generated input."""
+    return regenerate_runtime_service(configuration, output, "com.apple.SpringBoard")
+
+
+def regenerate_installd_service(configuration, output):
+    """Stage the shipped installation service using the ordinary job conventions."""
+    manifest = regenerate_runtime_service(configuration, output, "com.apple.mobile.installd")
+    manifest["device_installd_directories"] = list(INSTALLD_DIRECTORIES)
+    (Path(output) / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    return manifest
+
+
+def prepare_installd_directories(data):
+    """Create empty Simulator installd paths; no Apple or seeded-state bytes."""
+    data = Path(data)
+    if data.is_symlink():
+        raise ValueError("installd directory preparation requires the owner's data tree")
+    for relative in INSTALLD_DIRECTORIES:
+        target = data / relative
+        if not target.resolve().is_relative_to(data.resolve()):
+            raise ValueError("installd path escapes the owned data tree")
+        target.mkdir(mode=0o755, parents=True, exist_ok=True)
+
+
+def regenerate_runtime_service(configuration, output, label):
+    """Append an original job, preserving all existing generated file bytes."""
     import shutil
     configuration, output = Path(configuration), Path(output)
     manifest = json.loads((configuration / "manifest.json").read_text())
     if manifest.get("tool") != TOOL_MARKER or output.exists():
         raise ValueError("expected owned configuration and a new output directory")
-    label = "com.apple.SpringBoard"
+    if not label.startswith("com.apple.") or "/" in label:
+        raise ValueError("expected original Apple job label")
     name = "jobs/" + label + ".plist"
     if name in manifest["generated_files"]:
-        raise ValueError("SpringBoard is already staged")
+        raise ValueError(label + " is already staged")
     for relative, digest in manifest["generated_files"].items():
         if hashlib.sha256((configuration / relative).read_bytes()).hexdigest() != digest:
             raise ValueError(f"generated file was edited: {relative}")
@@ -77,7 +106,7 @@ def regenerate_springboard_service(configuration, output):
     original = source.read_bytes()
     job = plistlib.loads(original)
     if job.get("Label") != label:
-        raise ValueError("unexpected original SpringBoard job label")
+        raise ValueError("unexpected original job label: " + label)
     job["RootedSimulatorPath"] = True
     if "Program" in job:
         job["Program"] = manifest["darwin_runtime_root"] + absolute(job["Program"])
