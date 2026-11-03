@@ -10,6 +10,16 @@ from tests.test_bootstrap_springboard_mapdb import SpringBoardMapdbTests
 
 
 class DisplayMapdbTests(unittest.TestCase):
+    def test_migration_complete_reuses_v87_and_stages_installd(self):
+        import os
+        result=m.subprocess.run([m.sys.executable,'-c',
+            'from tools import measure_display_mapdb as m; print(m.ROOT); print(m.PREFIX); print(m.SERVICE_LABELS); print(m.D)'],
+            env={**os.environ,'XSIM_MIGRATION_COMPLETE_R6':'1'},capture_output=True,text=True,check=True)
+        self.assertIn('display-migration-complete-20261103-r6',result.stdout)
+        self.assertIn('display-datamigration-v87-prefix',result.stdout)
+        self.assertIn('com.apple.mobile.installd',result.stdout)
+        self.assertIn('XSIM_MIGRATION_COMPLETE_R6=1',result.stdout)
+
     def test_v86_mode_selects_frozen_provider_and_new_owned_prefix(self):
         import os
         result=m.subprocess.run([m.sys.executable,'-c',

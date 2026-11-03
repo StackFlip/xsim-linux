@@ -24,7 +24,8 @@ V84 = BASE/'native-sandbox-file-read-v84/snapshot-r2'
 VPIN = '1c4859bba3ae1e97c1cc732b5d490380258a6f2d8ae006a6745cc7e06b20e734'
 STAT = BASE/'native-stat-family-device-v1/snapshot'
 SPIN = '66527e47a87c62b2dd9e9225daa41e5db7330862d6fb072a135c413aa220d9af'
-DATAMIGRATION_MODE = os.environ.get('XSIM_DATAMIGRATION_R5') == '1'
+MIGRATION_COMPLETE_MODE = os.environ.get('XSIM_MIGRATION_COMPLETE_R6') == '1'
+DATAMIGRATION_MODE = os.environ.get('XSIM_DATAMIGRATION_R5') == '1' or MIGRATION_COMPLETE_MODE
 V86_MODE = os.environ.get('XSIM_CATALOG_V86') == '1' or DATAMIGRATION_MODE
 V85_MODE = os.environ.get('XSIM_MAPDB_V85') == '1' or V86_MODE
 if V85_MODE:
@@ -55,7 +56,14 @@ if DATAMIGRATION_MODE:
     VPIN = 'd4d19675f25b19f20a05c45e7ecd652ccac557cbd3de6a19c3a169c499658366'
     D += ['XSIM_DATAMIGRATION_R5=1']
 
+if MIGRATION_COMPLETE_MODE:
+    ROOT = BASE/'display-migration-complete-20261103-r6'
+    D += ['XSIM_MIGRATION_COMPLETE_R6=1']
+
 SERVICE_LABELS=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd','com.apple.diagnosticd')
+if MIGRATION_COMPLETE_MODE:
+    SERVICE_LABELS += ('com.apple.mobile.installd',)
+
 UI_LABELS=('com.apple.runningboardd','com.apple.backboardd','com.apple.SpringBoard')
 
 
@@ -177,7 +185,7 @@ def generate():
     original=json.loads((old/'manifest.json').read_text())
     env=json.loads((old/'environment.json').read_text())
     command('clone-data',['cp','-a','--reflink=always',old.parent/'device',ROOT/'device'])
-    generated=prepare(RT,ROOT/'device','/Volumes/SystemRoot'+str(ROOT/'overlay'),str(PREFIX),'xsim-display',original['device_udid'],'ui',env['SIMULATOR_HOST_HOME'],job_labels=SERVICE_LABELS,
+    generated=prepare(RT,ROOT/'device','/Volumes/SystemRoot'+str(ROOT/'overlay'),str(PREFIX),'xsim-display',original['device_udid'],'ui',env['SIMULATOR_HOST_HOME'],job_labels=tuple(x for x in SERVICE_LABELS if x != "com.apple.mobile.installd"),
         framebuffer_framework=env['SIMULATOR_FRAMEBUFFER_FRAMEWORK'],hid_system_manager=env['SIMULATOR_HID_SYSTEM_MANAGER'],
         device_type_profile=Path(env['SIMULATOR_CAPABILITIES'].removeprefix('/Volumes/SystemRoot')).with_name('profile.plist'),
         device_name=env['SIMULATOR_DEVICE_NAME'],container_user='root',child_environment={**{k:env[k] for k in ('DYLD_INSERT_LIBRARIES','XSIM_RUNTIME_HOST_INIT','XSIM_IOSURFACE_HOST_BRIDGE','XSIM_CA_SOFTWARE_RENDERER')},'XSIM_RUNTIME_HOST_INIT':'0'})
@@ -198,6 +206,12 @@ def generate():
     m['generated_files']={n:sha(config/n) for n in m['generated_files']}
     save(config/'manifest.json',m)
     assert not any(b'OS_ACTIVITY_DT_MODE' in p.read_bytes() for p in config.rglob('*') if p.is_file())
+    if MIGRATION_COMPLETE_MODE:
+        from tools.prepare_simulator_bootstrap import regenerate_installd_service, prepare_installd_directories
+        before = ROOT/'configuration-before-installd'
+        config.rename(before)
+        regenerate_installd_service(before, config)
+        prepare_installd_directories(ROOT/'device/data')
     patch_composition()
     if V86_MODE:prepare_catalog()
     validate_composition()
@@ -387,7 +401,8 @@ def wire_configuration(process, migration=False):
         stages['migration_endpoint']=dict(vm=0x511ce,image='bks',capture=dict(mach_name='string(word(rdx+16))',service='string(word(rcx+16))',instance='r8',chain='return_chain(rbp)'),static_add=['migration_endpoint_return'])
         stages['migration_endpoint_return']=dict(vm=0x511d4,image='bks',capture=dict(endpoint='rax'),static_add=['migration_send'])
         stages['migration_send']=dict(vm=0x51320,image='bks',capture=dict(target='rdi',completion='rdx',selector='string(rsi)',chain='return_chain(rbp)'),static_add=['migration_reply'])
-        stages['migration_reply']=dict(vm=0x5163b,image='bks',capture=dict(error='rsi',chain='return_chain(rbp)'),once=False)
+        stages['migration_reply']=dict(vm=0x5163b,image='bks',capture=dict(error='rsi',shell='word(rdi+0x28)',chain='return_chain(rbp)'),remember=True,static_add=['shell_checked'])
+        stages['shell_checked']=dict(vm=0x51707,image='bks',capture=dict(status="word(saved['migration_reply']['shell']+0x30)"),once=True)
     return cfg
 
 
@@ -549,7 +564,12 @@ def execute():
         until=time.monotonic()+(10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 650)
         enumeration_seen=None
         while time.monotonic()<until and not(ROOT/'finish').exists():
-            if V86_MODE and enumeration_seen is None:
+            if MIGRATION_COMPLETE_MODE and enumeration_seen is None:
+                log = ROOT/'observe-springboard/stdout'
+                if log.exists() and '"kind": "migration_reply"' in log.read_text(errors='replace'):
+                    enumeration_seen=time.monotonic()
+                    save(ROOT/'checkin-window.json',dict(seen_unix=time.time(),minimum_seconds=600))
+            if V86_MODE and not MIGRATION_COMPLETE_MODE and enumeration_seen is None:
                 for log in (ROOT/'ui-logs').glob('*SpringBoard*.stderr.log'):
                     if 'LSEnumerator' in log.read_text(errors='replace'):
                         enumeration_seen=time.monotonic()

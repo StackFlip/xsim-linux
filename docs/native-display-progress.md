@@ -1,7 +1,37 @@
 ## Status
-Blocker: Original lsd cannot find com.apple.mobile.installd (lookup returns 3), leaves database seeding incomplete and makes backboardd wait through another rebuild.
-Evidence: .cache/evidence/display-datamigration-checkin-20261103-r5/report.md
-Next: Bootstrap owner: stage original System/Library/LaunchDaemons/com.apple.mobile.installd.plist to complete containerized seeding, while the kernel owner diagnoses the separate pre-rename store-save error 78 recorded in the report.
+Blocker: Original backboardd presents no fresh IOSurface while SpringBoard commits Core Animation, leaving Qt on backboardd's earlier boot logo.
+Evidence: .cache/evidence/display-migration-complete-20261103-r6/report.md
+Next: Decompile backboardd's render-server receive and software-composite path for SpringBoard's display context, then join its writes and SFB presentations to the allocator surfaces.
+
+## Original migration check-in and SpringBoard application records pass, 2026-11-03
+
+[Report](../.cache/evidence/display-migration-complete-20261103-r6/report.md).
+The shared generator stages original installd and its directories on the
+unchanged display v87 prefix and accepted host services. Lsd reports174 apps,
+setSeedingComplete:YES and an actual header getter return1. The first lifecycle
+finishes Data Migration in4925.68s; SpringBoard's original log records successful
+check-in, followed by more than ten minutes of observation. Its main thread
+then waits in CoreServices _LSContextInitCommon's session-lock path. A debugger
+rearm gap misses that first completion's registers and is retained explicitly.
+
+One targeted SpringBoard job replay, on the same running parent/backboardd,
+then captures the original backboardd reply/error0, BackBoardServices0x5163b
+completion/NSError0 and shell status2 at0x51707. Original SpringBoard
+Linux5296/Darwin4072 logs161 distinct added application records, including
+com.apple.MobileSMS, com.apple.Preferences and com.apple.mobilesafari. This is
+the consumed-record count; a raw LSEnumerator batch return is not instrumented.
+Its first observed QuartzCore transaction commit is captured at11:39:21.706401UTC.
+
+The Qt window and all three allocator surfaces are retained. They show the
+boot logo; SFB's last recorded sequence12315 is attributed to backboardd109,
+not joined to SpringBoard's commit. Software-renderer writes for that commit
+remain unproved. Acceptance check3 stays open, as do all four GUI checks.
+The first post-check-in error is SpringBoard's workspace shared-memory
+sandbox_check returning ENOSYS78; initialization continues after that error.
+
+Final-source full discovery passes2305 tests/40 skips with zero failures/errors.
+An earlier completed run's synthetic getter error and passing isolated recheck
+remain recorded. No Apple, other-owner, metrics or push operation is included.
 
 ## Original lsd leaves migration blocked on unstaged installd, 2026-11-03
 
