@@ -164,4 +164,8 @@ including strict diagnostic-patch inclusion and a compiled mapping harness.
 Those tests do not exercise concurrent wait publication or prove the proposed
 release/termination changes fix the original panic. The controller and new race
 probe are preserved as incomplete tooling; no new capture is authorized by this
-wrap-up. Full discovery result is recorded below when complete.
+wrap-up. Full discovery was started, then deliberately interrupted with SIGINT
+(exit130) during the existing bootstrap prelookup finalization fixtures to honor
+the requested stop and short checkpoint. No completed full-suite pass is claimed.
+The five focused tests pass in1.405s; staged observer checks pass with no affected
+observer tests. Logs and receipts are under the R9 evidence directory `wrapup/`.
