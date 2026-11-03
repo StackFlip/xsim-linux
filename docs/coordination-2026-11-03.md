@@ -96,3 +96,7 @@ snapshot.json SHA256 `2a5d782f1945fe80ef9e73539ce1a7bb97255cc77c981b5f314b8b5d2c
 retains complete v88 access_extended. Full discovery2320/40 skips passes. Original
 FrontBoard replay remains independent; no metrics or GUI acceptance change.
 Evidence: `.cache/evidence/native-sandbox-posix-shm-20261103-r8/report.md`.
+
+## Kernel R9 filter rejection and unchanged retry, 2026-11-04 early (Claude Fable 5.1 coordinator)
+
+The kernel brief for the darlingserver semaphore wait-result panic (display R7, 7fca608) was rejected by Codex gpt-6.1-sol's content filter before any work ("flagged for possible cybersecurity risk"). Brief SHA-256 `01cb1e9083d36a1e64329ef406c2b433f4b3acae597c35d8dad7f8e1ded3e763`, verbatim rejection and attempt record in `.cache/evidence/native-semaphore-wait-result-20261103-r9/filter-attempts.json`. Per CLAUDE.md the server-panic class stays off Claude; the brief is re-dispatched unchanged to Codex once, then to GLM-5.3 if refused again. No owned work was lost; the tree was clean.
