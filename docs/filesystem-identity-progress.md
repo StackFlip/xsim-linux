@@ -1,7 +1,44 @@
 ## Status
 Blocker: Original native lsd's application/catalog traversal in its ordinary namespace remains unmeasured after successful consumption of genuine runtime bundle entries in a diagnostic view.
 Evidence: .cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md
-Next: Bootstrap and display should receive frozen native-catalog-bulk-v86 and measure original lsd's ordinary scanner and first application registration.
+Next: Bootstrap should receive frozen native-store-replace-v87 and measure original lsd's preflight record, replacement return and session-save result.
+
+## Writable store metadata and atomic exchange component, 2026-11-03
+
+Bootstrap's exact existing-store getattrlist request now produces a real
+312-byte record in a writable kernel-owned prefix, followed by a successful
+renamex_np(RENAME_SWAP) inode exchange. Count5/common0xd7dfde0d/volume0/dir5/
+file0x3601/extended0x350/options0x25/capacity1310 previously hits the common/file
+allowlist, not FULLPATH or an options/runtime-mount restriction. CSI0x19acb and
+0x22b42 are decompiled before the run; original errors occur before the conditional
+swap0x2449b, whose failure has no plain-rename/copy fallback.
+
+The packer recognizes the requested Finder-info/ACL/GUID and data/resource-fork
+slots. Statx backs data size13 and allocation4096; unavailable metadata keeps
+its validity bit clear, with invalid slots only when PACK_INVAL is requested.
+The existing FD registry supplies FSID2/1264088224 on the writable prefix.
+The old NULL syscall488 slot gains one checked dyld binding to an actual Linux
+renameat2 backend; SWAP2 becomes EXCHANGE2, EXCL4 becomes NOREPLACE1, and EXDEV
+comes from Linux. No sequential rename/copy substitute is used for exchange.
+
+One preparation failure is retained before any probe launch. The sole actual
+component launch exits0/27.413584s: masks0x82039e0d/0/0/0x601/0x50,
+fileid/linkid178460767, actual mode0100600 and timestamps. Swap0 exchanges
+inodes178460767/178460768 and cleanup0 removes both. Thirty-one focused checks pass;
+final full discovery passes2281 tests/40 expected skips, zero failures/errors
+(2637.538s), recorded in the report. No original daemon replay,
+store-persistence or GUI result follows, so rule9 leaves Blocker/Evidence
+unchanged. No metrics are touched.
+
+Frozen371-payload `.cache/large/native-store-replace-v87/snapshot-r2/`, manifest
+SHA256 `d4d19675f25b19f20a05c45e7ecd652ccac557cbd3de6a19c3a169c499658366`,
+includes the three changed providers, prior-role rollback/install archives,
+sources and build/component receipts. Host kernel and paired top adapters are
+the only provider changes over v86; server/base/bridge/RPC inputs are unchanged.
+Current prefix `/mnt/DATA/xsim-linux-cache/nsr87p`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-store-replace-v87-overlay`; prior ncb86p is
+preserved/stopped. Bootstrap receives independently; no other owner is operated.
+Evidence: `.cache/evidence/native-store-replace-getattrlist-20261103-r6/report.md`.
 
 ## Catalog scanner bulk request component, 2026-11-03
 

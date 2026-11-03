@@ -1,7 +1,54 @@
 ## Status
 Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
-Next: Bootstrap and display should independently receive the frozen catalog bulk provider and measure original lsd's ordinary scan and the first registered application.
+Next: Bootstrap should independently receive frozen native-store-replace-v87 and measure original lsd's metadata preflight, atomic store replacement and session save.
+
+## Writable LaunchServices store replacement component, 2026-11-03
+
+The exact metadata request that bootstrap observed returning45 now succeeds on
+a writable prefix regular file, and renamex_np(RENAME_SWAP) exchanges two actual
+inodes. This is a component result; no original lsd lifecycle is replayed, so
+rule9 preserves this note's existing Blocker and Evidence lines.
+
+Before the run, REA/Ghidra decompiles CSI corePropertyProviderPrepareValues at
+0x19acb and _URLReplaceObject at0x22b42. The former calls filtered getattrlist
+at0x19fe6/options0x25 and turns syscall errors into POSIX errors. The latter's
+conditional swap at0x2449b passes the temporary and destination paths with
+flags2; its failure branch does not retry with plain rename or copy.
+The measured request is count5/reserved0/common0xd7dfde0d/volume0/directory5/
+file0x3601/extended0x350/capacity1310. The old producer rejects common bits
+0x01c04000 and file bits0x3600 at its allowlist. FULLPATH is not requested;
+the options already pass validation, and the FD identity producer serves the
+writable prefix without a runtime-only restriction.
+
+V87 recognizes those layouts, supplies held-descriptor data size/allocation,
+and omits unavailable Finder info, ACL, GUID and resource-fork metadata with
+clear RETURNED_ATTRS bits. PACK_INVAL retains zero invalid slots. Unknown bits,
+unavailable non-RETURNED requests and identity failures retain errors. A larger
+record buffer covers the new fixed reservations with maximum FULLPATH/NAME.
+The existing Darling syscall488 slot is NULL; one checked dyld binding routes
+it to Linux renameat2, mapping SWAP to EXCHANGE and EXCL to NOREPLACE. Cross-
+filesystem exchange returns actual EXDEV, and unsupported flags remain errors.
+
+One setup attempt stops before the probe because the fresh prefix has no
+private/var/tmp. The sole actual probe launch then exits0 in27.413584s from
+private/var: 312-byte record, returned masks0x82039e0d/0/0/0x601/0x50,
+fileid/linkid178460767, size13/allocation4096, real timestamps/permissions/FSID.
+Swap0 exchanges178460767 and178460768, with both probe files removed. Thirty-one
+focused tests pass, including production-probe compilation, real EXDEV and
+maximum-path/invalid-slot/copyout controls. Final full discovery passes2281 tests/40 expected skips, zero failures/errors
+(2637.538s); all implementation/probe/controller sources remain unchanged.
+
+Frozen `.cache/large/native-store-replace-v87/snapshot-r2/snapshot.json` SHA256
+`d4d19675f25b19f20a05c45e7ecd652ccac557cbd3de6a19c3a169c499658366`
+contains371 read-only payloads, install/rollback archives and build/component
+receipts. Only host libsystem_kernel and the paired top adapters change over
+v86; server, base adapters, bridge and RPC table stay fixed. Current owned
+prefix `/mnt/DATA/xsim-linux-cache/nsr87p`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-store-replace-v87-overlay`, server8635 live.
+Previous ncb86p is preserved/stopped. No other owner, metrics or Apple files are
+changed; all four acceptance checks remain open. Evidence:
+`.cache/evidence/native-store-replace-getattrlist-20261103-r6/report.md`.
 
 ## LaunchServices catalog bulk component, 2026-11-03
 

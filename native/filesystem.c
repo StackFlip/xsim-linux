@@ -141,7 +141,9 @@ struct attr_linux_statx {
     uint64_t mount_id, rest[13];
 };
 _Static_assert(sizeof(struct attr_linux_statx)==256,"Linux statx ABI");
-struct attr_record {unsigned char bytes[4608]; size_t cursor;};
+/* Full path + NAME + all recognized fixed slots, including the preflight's
+ * Finder info/ACL/GUID reservations, fit even at the namespace path limit. */
+struct attr_record {unsigned char bytes[5120]; size_t cursor;};
 static void attr_bytes(struct attr_record *r,const void *source,size_t size)
 {
     const unsigned char *p=source;
@@ -364,7 +366,7 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     if(error<0){result=translate(error);goto out;}
     if((st.mask&4) && !st.links){result=-2;goto out;}
     if(capacity<4){result=-34;goto out;}
-    if(a.count!=5){result=-22;goto out;}
+    if(a.count!=5 || a.reserved){result=-22;goto out;}
     /* Never reinterpret legacy fork bits as extended common attributes.
      * XNU vfs_attrlist.c:3338-3374 also requires extended mode for the
      * recycled GEN_COUNT/DOCUMENT_ID bits and RETURNED_ATTRS for PACK_INVAL. */
@@ -378,8 +380,12 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
      * FULLPATH implementation; do not silently omit it there. */
     if((a.common&0x08000000U) && a.volume){result=-45;goto out;}
     if(a.volume){result=attr_volume(fd,a,buffer,capacity,options);goto out;}
-    if((a.common&~0xfe1f9e0fU) || (a.directory&~5U) ||
-       (a.file&~1U) || (a.fork&~0x350U)) {result=-45;goto out;}
+    /* CSI's replacement preflight also requests Finder info, ACL and owner
+     * GUIDs, and data/resource-fork lengths. Recognize their actual layouts;
+     * unavailable metadata is omitted with RETURNED_ATTRS, not a whole-call
+     * ENOTSUP (XNU vfs_attrlist.c:2868-2910,3096-3108). */
+    if((a.common&~0xffdfde0fU) || (a.directory&~5U) ||
+       (a.file&~0x3601U) || (a.fork&~0x350U)) {result=-45;goto out;}
     if(!(st.mask&1)){result=-45;goto out;}
     unsigned type=(st.mode&0170000)==0100000?1:(st.mode&0170000)==0040000?2:
                   (st.mode&0170000)==0060000?3:(st.mode&0170000)==0020000?4:
@@ -470,6 +476,12 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
         if(!error)dirs|=4;
     }
     if(type!=2 && (st.mask&4))files|=1;
+    /* STATX_SIZE and STATX_BLOCKS describe the held regular file's data.
+     * Resource-fork allocation, Finder info, ACLs and GUIDs have no checked
+     * translation here. Do not assert their absence or manufacture values.
+     * XNU vfs_attrlist.c:2362-2386 permits data/total metadata substitutes. */
+    if(type==1 && (st.mask&0x200))files|=0x200;
+    if(type==1 && (st.mask&0x400) && st.blocks<=INT64_MAX/512)files|=0x400;
     common&=a.common;dirs&=a.directory;files&=a.file;extended&=a.fork;
     /* Outside the checked FLAGS backend above, no flags value is claimed.
      * No backend for generation/document IDs, added time, protection
@@ -498,12 +510,17 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     if(pack&0x400)attr_time(&r,(common&0x400)?st.modify:zero);
     if(pack&0x800)attr_time(&r,(common&0x800)?st.change:zero);
     if(pack&0x1000)attr_time(&r,(common&0x1000)?st.access:zero);
+    if(pack&0x4000)r.cursor+=32; /* invalid Finder info slot, zero initialized */
     if(pack&0x8000)attr_u32(&r,(common&0x8000)?st.uid:0);
     if(pack&0x10000)attr_u32(&r,(common&0x10000)?st.gid:0);
     if(pack&0x20000)attr_u32(&r,(common&0x20000)?st.mode:0);
     if(pack&0x40000)attr_u32(&r,flags);
     if(pack&0x80000)attr_u32(&r,0);
     if(pack&0x100000)attr_u32(&r,0);
+    size_t security_reference=0;
+    if(pack&0x400000){security_reference=r.cursor;attr_u32(&r,0);attr_u32(&r,0);}
+    if(pack&0x800000)r.cursor+=16; /* invalid owner GUID */
+    if(pack&0x1000000)r.cursor+=16; /* invalid group GUID */
     uint64_t fileid=(common&0x02000000)?st.inode:0, zero64=0;
     if(pack&0x02000000)attr_bytes(&r,&fileid,8);
     if(pack&0x04000000)attr_bytes(&r,&zero64,8);
@@ -515,7 +532,15 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
         uint32_t d=(options&8)?a.directory:dirs;
         if(d&1)attr_u32(&r,0);
         if(d&4)attr_u32(&r,mountstatus);
-    } else if(((options&8)?a.file:files)&1)attr_u32(&r,(files&1)?st.links:0);
+    } else {
+        uint32_t f=(options&8)?a.file:files;
+        if(f&1)attr_u32(&r,(files&1)?st.links:0);
+        uint64_t data=(files&0x200)?st.size:0, allocation=(files&0x400)?st.blocks*512:0;
+        if(f&0x200)attr_bytes(&r,&data,8);
+        if(f&0x400)attr_bytes(&r,&allocation,8);
+        if(f&0x1000)attr_bytes(&r,&zero64,8);
+        if(f&0x2000)attr_bytes(&r,&zero64,8);
+    }
     uint32_t e=(options&8)?a.fork:extended;
     uint64_t linkid=(extended&0x10)?st.inode:0;
     if(e&0x10)attr_bytes(&r,&linkid,8);
@@ -528,13 +553,20 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
      * variable data starts at that original boundary. */
     static const struct {uint32_t bit;unsigned size;} widths[]={
         {0x20000000,4},{1,8},{2,4},{4,8},{8,4},{0x200,16},{0x400,16},{0x800,16},{0x1000,16},
-        {0x8000,4},{0x10000,4},{0x20000,4},{0x40000,4},{0x80000,4},
-        {0x100000,4},{0x02000000,8},{0x04000000,8},{0x08000000,8},{0x10000000,16},{0x40000000,4},{0x80000000U,20}};
+        {0x4000,32},{0x8000,4},{0x10000,4},{0x20000,4},{0x40000,4},{0x80000,4},
+        {0x100000,4},{0x400000,8},{0x800000,16},{0x1000000,16},
+        {0x02000000,8},{0x04000000,8},{0x08000000,8},{0x10000000,16},{0x40000000,4},{0x80000000U,20}};
     size_t fixed=4;
     for(size_t i=0;i<sizeof(widths)/sizeof(widths[0]);i++)
         if(a.common&widths[i].bit)fixed+=widths[i].size;
     if(type==2) {if(a.directory&1)fixed+=4;if(a.directory&4)fixed+=4;}
-    else if(a.file&1)fixed+=4;
+    else {
+        if(a.file&1)fixed+=4;
+        if(a.file&0x200)fixed+=8;
+        if(a.file&0x400)fixed+=8;
+        if(a.file&0x1000)fixed+=8;
+        if(a.file&0x2000)fixed+=8;
+    }
     if(a.fork&0x10)fixed+=8;
     if(a.fork&0x40)fixed+=4;
     if(a.fork&0x100)fixed+=8;
@@ -545,6 +577,12 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
         for(size_t i=0;i<4;i++)r.bytes[name_reference+i]=((unsigned char *)&offset)[i];
         attr_bytes(&r,name,namelen);
         while(r.cursor&3)r.bytes[r.cursor++]=0;
+    }
+    if(security_reference) {
+        /* XNU attr_pack_common:2051-2064 packs a zero-length invalid ACL
+         * reference when PACK_INVAL is requested; its validity bit stays off. */
+        uint32_t offset=(uint32_t)(r.cursor-security_reference);
+        for(size_t i=0;i<4;i++)r.bytes[security_reference+i]=((unsigned char *)&offset)[i];
     }
     if(path_reference) {
         uint32_t offset=(uint32_t)(r.cursor-path_reference);
@@ -583,6 +621,32 @@ long xsim_sys_getattrlist(const char *path,const struct xsim_attrs *attributes,
                          void *buffer,size_t capacity,unsigned long options)
 {
     return xsim_sys_getattrlistat(-2,path,attributes,buffer,capacity,options);
+}
+
+/* Darwin syscall488. XNU vfs_syscalls.c:9533-9535 requires both swap
+ * names to exist; :9717-9725 rejects different mounts with EXDEV; :10240-
+ * 10251 validates flags. Linux renameat2 performs the actual atomic exchange
+ * and returns its real filesystem/permission errors, with no copy fallback. */
+long xsim_sys_renameatx_np(int fromfd,const char *from,int tofd,const char *to,unsigned flags)
+{
+    if((flags&~0x37U) || (flags&6)==6)return -22;
+    if(flags&~6U)return -45; /* no SECLUDE/NOFOLLOW_ANY/RESOLVE_BENEATH backend */
+    struct xsim_vchroot_args source,target;
+    int error=attr_path(source.path,from);
+    if(!error)error=attr_path(target.path,to);
+    if(error)return -error;
+    int (*atfd)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ATFD_POINTER_DELTA);
+    int (*expand)(struct xsim_vchroot_args *)=(void *)((uintptr_t)&__linux_syscall+XSIM_VCHROOT_POINTER_DELTA);
+    int (*translate)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ERRNO_POINTER_DELTA);
+    source.directory=atfd(fromfd);target.directory=atfd(tofd);
+    if((source.path[0]!='/' && source.directory!=-100 && __linux_syscall(72,source.directory,1,0,0,0,0)<0) ||
+       (target.path[0]!='/' && target.directory!=-100 && __linux_syscall(72,target.directory,1,0,0,0,0)<0))return -9;
+    source.flags=target.flags=0; /* rename names the symlink itself */
+    error=expand(&source);if(error<0)return translate(error);
+    error=expand(&target);if(error<0)return translate(error);
+    error=__linux_syscall(316,source.directory,(long)source.path,target.directory,
+                          (long)target.path,(flags&2)?2:(flags&4)?1:0,0);
+    return error<0?translate(error):error;
 }
 
 /* The measured INODE64 bulk tuple, via the same held-descriptor metadata and
