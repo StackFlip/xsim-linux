@@ -24,6 +24,13 @@ V84 = BASE/'native-sandbox-file-read-v84/snapshot-r2'
 VPIN = '1c4859bba3ae1e97c1cc732b5d490380258a6f2d8ae006a6745cc7e06b20e734'
 STAT = BASE/'native-stat-family-device-v1/snapshot'
 SPIN = '66527e47a87c62b2dd9e9225daa41e5db7330862d6fb072a135c413aa220d9af'
+V85_MODE = os.environ.get('XSIM_MAPDB_V85') == '1'
+if V85_MODE:
+    ROOT = BASE/'display-mapdb-store-mapped-20261103-r2'
+    PREFIX = BASE/'display-mapdb-v85-prefix'
+    V84 = BASE/'native-memory-entry-file-v85/snapshot-r2'
+    VPIN = '784fbf91daa273d9ce76c1f6116ce57243d95c30bc4ebaf345d5d916c2433aba'
+    D += ['env','XSIM_MAPDB_V85=1']
 
 
 SERVICE_LABELS=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd','com.apple.diagnosticd')
@@ -106,9 +113,10 @@ for p in old.rglob('*'):
     provider=ROOT/'provider';provider.mkdir()
     for n,row in report['files'].items():
         src=Path(row['snapshot'])
-        if n=='darlingserver':src=V84/'production/darlingserver'
+        if V85_MODE and n in v['files']:src=V84/n
+        elif n=='darlingserver':src=V84/'production/darlingserver'
         elif n in ('libsystem_kernel.dylib','libxsim_kernel.dylib','libxsim_kernel_sim.dylib','libsystem_sim_kernel.dylib','libxsim_kernel_base.dylib','libxsim_kernel_base_sim.dylib'):src=STAT/n
-        expected=v['files']['production/darlingserver'] if n=='darlingserver' else s['files'][n] if src==STAT/n else row['sha256']
+        expected=v['files'][n] if src==V84/n else v['files']['production/darlingserver'] if n=='darlingserver' else s['files'][n] if src==STAT/n else row['sha256']
         assert sha(src)==expected and not src.stat().st_mode & 0o222,str(src)
         shutil.copy2(src,provider/n);(provider/n).chmod(0o555)
         row.update(snapshot=str(provider/n),sha256=sha(provider/n))
@@ -280,6 +288,10 @@ def configuration(process, role):
         cfg['stages']['registration']=dict(vm=0x159082,capture=dict(node='rsi'),remove=['registration'],next_address='word(rsp)',add=['registration_return'])
         cfg['stages']['registration_return']=dict(vm=0,capture=dict(status=observer.SIGNED),remove=['registration_return'])
         cfg['stages']['listener']['remove']=['registration','registration_return']
+        if V85_MODE:
+            cfg['stages']['read_request']['remove']=['registration','registration_return','listener','listener_return','wire_receive']
+            cfg['stages']['read_request']['static_add'] += ['make_entry_return']
+            cfg['stages']['make_entry_return']=dict(vm=0x30d0e,image='dispatch',capture=dict(result='rax & 0xffffffff',port='word(rbp-0x2c) & 0xffffffff',size='rbx',source='word(rbp-0x38)'),once=False)
     return cfg
 
 
@@ -298,12 +310,46 @@ def wire_configuration(process):
     stages['client_receive']=dict(vm=0x14f7,image='xpc',capture=dict(connection='r15',wire='mach_message(rsi)'),accept="'62706c697374' in mach_message(rsi)['bytes']",once=False)
     stages['completion']['once']=False
     stages['completion']['capture']['error_bytes']='opaque(r9,128) if r9 else None'
+    if V85_MODE:
+        cfg['initial']=['client_wire','client_receive','completion','vm_mapped']
+        stages['vm_mapped']=dict(vm=0x10b61,image='xpc',capture=dict(result='rax & 0xffffffff',port='word(rbp-0x24) & 0xffffffff',address='word(rbp-0x30)',size='r15'),once=False)
+        stages['completion'].update(once=True,accept='rsi != 0',remove=['client_wire','client_receive','vm_mapped'],static_add=['ca_commit'])
+        ca=ca_configuration(process)
+        cfg['images']['ca']=ca['images']['ca']
+        stages['ca_commit']=ca['stages']['ca_commit']
     return cfg
 
 
 def images_ready(maps, cfg):
     return all(any('r-x' in row and row.endswith(image['image']) for row in maps.splitlines())
                for image in [cfg,*cfg['images'].values()])
+
+
+def ca_configuration(process):
+    cfg=observer.configuration(process,'springboard')
+    cfg['images']['ca']=dict(image='/System/Library/Frameworks/QuartzCore.framework/QuartzCore',sha256='548b9d4ae89c727c43d76d24d3c902fa502545d449984ba66d6534f7eab9561b',text_vm=0,fat_offset=16384)
+    cfg['initial']=['ca_commit']
+    cfg['stages']=dict(ca_commit=dict(vm=0x11adee,image='ca',capture=dict(context='rdi',transaction='rsi',chain='return_chain(rbp)'),once=False))
+    return cfg
+
+
+def replay_v85():
+    assert V85_MODE
+    code="""from pathlib import Path
+import shutil
+r=Path('/mnt/DATA/xsim-linux-cache/display-mapdb-store-mapped-20261103-r2');a=r/'attempt1';a.mkdir()
+keep={'attempt1','overlay','device','configuration','ui-configuration','ui-device','provider','receiving.json','installed-report.json','composition.json'}
+for p in list(r.iterdir()):
+ if p.name not in keep:shutil.move(str(p),a/p.name)
+p=Path('/mnt/DATA/xsim-linux-cache/display-mapdb-v85-prefix')
+for name in ('.init.pid','.darlingserver.sock'):
+ f=p/name
+ if f.exists() or f.is_symlink():f.rename(a/('candidate-'+name))
+f=p/'private/var/log/dserver.log'
+if f.exists():f.rename(a/'backend.log')
+(r/'logs').mkdir();(r/'ui-logs').mkdir()
+"""
+    command('archive-first-lifecycle',D+['python3','-c',code])
 
 
 def observe():
@@ -313,10 +359,12 @@ def observe():
     import struct
     import threading
     failures=[]
+    ca='--ca' in sys.argv
+    stop=ROOT/('ca-stop' if ca else 'observer-stop')
     ownership=owner.OwnedTree(ROOT/('observer-ownership-'+str(os.getpid())))
     def worker(role,relative):
         try:
-            out=ROOT/('observe-'+role);out.mkdir()
+            out=ROOT/('observe-'+role+('-ca' if ca else ''));out.mkdir()
             raw=(RT/relative).read_bytes();at=16384+32;uuid=None
             for _ in range(struct.unpack_from('<I',raw,16384+16)[0]):
                 cmd,size=struct.unpack_from('<II',raw,at)
@@ -325,7 +373,7 @@ def observe():
             spec=MainSpec(str(RT/relative),sha(RT/relative),uuid,(),sha('/usr/libexec/darling/usr/libexec/darling/mldr'))
             deadline=time.monotonic()+700
             while time.monotonic()<deadline:
-                if (ROOT/'observer-stop').exists():return
+                if stop.exists():return
                 selected=None
                 for p in Path('/proc').iterdir():
                     if not p.name.isdigit():continue
@@ -341,14 +389,14 @@ def observe():
             ident,maps,proof=selected
             save(out/'authentication.json',proof)
             process=dict(pid=ident['pid'],start=ident['birth'])
-            cfg=wire_configuration(process) if role=='springboard' and '--wire-client' in sys.argv else configuration(process,role)
+            cfg=ca_configuration(process) if ca else wire_configuration(process) if role=='springboard' and '--wire-client' in sys.argv else configuration(process,role)
             from tools.observe_bootstrap_bundle_node import configuration as mapped_configuration
             cfg['images'].update(mapped_configuration(process,maps)['images'])
             if '--no-registration' in sys.argv and role=='lsd':cfg['initial'].remove('registration')
-            cfg.update(stop_path=str(ROOT/'observer-stop'),profile_seconds=650)
+            cfg.update(stop_path=str(stop),profile_seconds=60 if ca else 650)
             save(out/'config.json',cfg)
             script=out/'observer.gdb';script.write_text(observer.render(cfg,REPO))
-            result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(ident['pid']),'-x',str(script)],ROOT/'observer-stop',750,out/'stdout',out/'stderr')
+            result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(ident['pid']),'-x',str(script)],stop,750,out/'stdout',out/'stderr')
             save(out/'result.json',result)
         except BaseException as error:failures.append(dict(role=role,error=repr(error)))
     pairs=[('lsd','usr/libexec/lsd'),('springboard','System/Library/CoreServices/SpringBoard.app/SpringBoard')]
@@ -358,7 +406,7 @@ def observe():
     (ROOT/'observer-ready').touch()
     for t in ts:t.join()
     ownership.finish()
-    save(ROOT/'observer-result.json',dict(errors=failures))
+    save(ROOT/('ca-observer-result.json' if ca else 'observer-result.json'),dict(errors=failures))
 
 
 def execute():
@@ -437,4 +485,4 @@ def execute():
 
 
 if __name__=='__main__':
-    {'prepare':prepare,'generate':generate,'prepare-replay':prepare_replay,'patch-composition':patch_composition,'stage-services':stage_services,'prepare-complete-replay':prepare_complete_replay,'prepare-wire-replay':prepare_wire_replay,'repair-runtime-alias':repair_runtime_alias,'observe':observe,'execute':execute}[sys.argv[1]]()
+    {'prepare':prepare,'generate':generate,'replay-v85':replay_v85,'prepare-replay':prepare_replay,'patch-composition':patch_composition,'stage-services':stage_services,'prepare-complete-replay':prepare_complete_replay,'prepare-wire-replay':prepare_wire_replay,'repair-runtime-alias':repair_runtime_alias,'observe':observe,'execute':execute}[sys.argv[1]]()

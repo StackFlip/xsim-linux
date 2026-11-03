@@ -1,7 +1,33 @@
 ## Status
-Blocker: Original lsd sends a mapdb store reply with a dead Mach port (0xffffffff), and SpringBoard's application enumeration still fails with error 4097 and zero apps.
-Evidence: .cache/evidence/display-lsd-mapdb-served-20261102-r1/report.md
-Next: Trace the database store's out-of-line memory-right creation and SpringBoard's reply decoder using the corrected observer; client send and receive wire bytes remain unmeasured.
+Blocker: SpringBoard maps lsd's database store successfully, but LSEnumerator returns zero applications.
+Evidence: .cache/evidence/display-mapdb-store-mapped-20261103-r2/report.md
+Next: Decompile lsd's application catalog seeding path, then trace the first failed directory enumeration or registration that leaves the mapped store empty.
+
+## Original SpringBoard maps the lsd store, 2026-11-03
+
+[Report](../.cache/evidence/display-mapdb-store-mapped-20261103-r2/report.md).
+Receiving accepts all 140 v85 and 1267 stat-family payloads, including immutable
+membership and SHA-256 guards. New owned `display-mapdb-v85-prefix` uses frozen
+composition 077ea3e4 and the same generated lsd-ready/display service selection.
+Two original lifecycles use one replay; the first returns zero from CoreTypes registration.
+Original lsd568/Darwin179 makes the copied memory entry with return0/name0xb00f
+and sends a 656-byte store reply, disposition17, Mach0. Its body exactly matches
+SpringBoard452/Darwin101's reply with received name0x7913; the 3768320-byte map
+returns0 at 1793663545.888302, address0x706b6c0dc000. Completion has nonnull store
+and URL, error0. The earlier 612-byte reply also maps successfully (0x6313).
+
+SpringBoard's first subsequent AppDataStore diagnostic is LSEnumerator returning
+zero apps at23:52:15.514039UTC; later enumerations repeat zero. No first app record
+exists. Store transport passes, but the combined mapped-store/populated-catalog
+gate does not pass, so PORTING and all four acceptance checks remain unchanged.
+Qt progress is again attributed to backboardd100, not a SpringBoard transaction.
+Ghidra decompiles the CA commit function. A duplicate-role observer failure
+is corrected and qualified before reattaching to the same replay process;
+a clean60.176-second CA observation captures zero commit events. This bounded
+interval does not establish absence of an earlier transaction. Exact
+qualification, full-suite and restoration results are recorded in the report. No other owner, Apple file, metrics or push.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Original lsd accepts mapdb and sends a store reply, 2026-11-02 (completed November 3)
 

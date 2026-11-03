@@ -10,6 +10,31 @@ from tests.test_bootstrap_springboard_mapdb import SpringBoardMapdbTests
 
 
 class DisplayMapdbTests(unittest.TestCase):
+    def test_ca_site_uses_original_quartzcore(self):
+        cfg=m.ca_configuration(dict(pid=1,start='2'))
+        self.assertEqual(cfg['initial'],['ca_commit'])
+        self.assertEqual(cfg['stages']['ca_commit']['vm'],0x11adee)
+        self.assertEqual(cfg['images']['ca']['sha256'],'548b9d4ae89c727c43d76d24d3c902fa502545d449984ba66d6534f7eab9561b')
+
+    def test_v85_store_sites_keep_four_hardware_slots(self):
+        with patch.object(m,'V85_MODE',True):
+            cfg=m.configuration(dict(pid=1,start='2'),'lsd')
+            active=set(cfg['initial'])
+            for name in ['registration','registration_return','listener','listener_return','read_request','handler_return','reply_bridge','server_completion','make_entry_return','reply_wire','reply_sent']:
+                if name not in active:continue
+                stage=cfg['stages'][name]
+                if stage.get('once',True):active.discard(name)
+                active.difference_update(stage.get('remove',[]))
+                active.update(stage.get('add',[]));active.update(stage.get('static_add',[]))
+                self.assertLessEqual(len(active),4,(name,active))
+            client=m.wire_configuration(dict(pid=1,start='2'))
+            self.assertEqual(len(client['initial']),4)
+            # A second store completion must not arm the same hardware role twice.
+            self.assertTrue(client['stages']['completion']['once'])
+            self.assertEqual(client['stages']['completion']['static_add'],['ca_commit'])
+            self.assertEqual(client['stages']['vm_mapped']['vm'],0x10b61)
+            self.assertEqual(cfg['stages']['make_entry_return']['vm'],0x30d0e)
+
     def test_service_staging_preserves_original_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);config=root/'configuration';config.mkdir()
@@ -46,7 +71,7 @@ class DisplayMapdbTests(unittest.TestCase):
     def test_wire_client_rotation_has_four_hardware_sites(self):
         cfg=m.wire_configuration(dict(pid=1,start='2'))
         active=set(cfg['initial'])
-        for name in ['lookup','lookup_done','client_wire','client_receive','completion']:
+        for name in (['client_wire','client_receive','vm_mapped','completion'] if m.V85_MODE else ['lookup','lookup_done','client_wire','client_receive','completion']):
             stage=cfg['stages'][name]
             if stage.get('once',True):active.discard(name)
             active.difference_update(stage.get('remove',[]))
