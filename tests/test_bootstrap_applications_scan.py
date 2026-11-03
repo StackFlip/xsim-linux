@@ -9,12 +9,32 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.prepare_native_overlay import prepare_applications_directory
+from tools.prepare_native_overlay import prepare_applications_directory, prepare_applications_bind
 from tools.prepare_simulator_bootstrap import regenerate_applications_scan, TOOL_MARKER
 from tools import measure_bootstrap_applications_scan as controller
 
 
 class ApplicationsCompositionTests(unittest.TestCase):
+    def test_directory_bind_replaces_only_the_verified_authored_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime, overlay = root / 'runtime', root / 'overlay'
+            app = runtime / 'Applications/Example.app'
+            app.mkdir(parents=True); overlay.mkdir()
+            original = app / 'Info.plist'; original.write_bytes(b'immutable source')
+            entries = prepare_applications_directory(runtime, overlay, runtime)
+            self.assertTrue(entries)
+            bind = prepare_applications_bind(runtime, overlay, runtime)
+            self.assertEqual(bind['source'], str(runtime / 'Applications'))
+            self.assertEqual(bind['options'], ['bind', 'ro'])
+            self.assertEqual(list((overlay / 'Applications').iterdir()), [])
+            self.assertEqual(prepare_applications_bind(runtime, overlay, runtime), bind)
+            self.assertEqual(original.read_bytes(), b'immutable source')
+            (overlay / 'Applications/unowned').write_text('preserve')
+            with self.assertRaisesRegex(ValueError, 'unexpected existing'):
+                prepare_applications_bind(runtime, overlay, runtime)
+            self.assertEqual((overlay / 'Applications/unowned').read_text(), 'preserve')
+
     def test_renderer_is_independent_of_controller_rebinding(self):
         cfg = dict(image='/fixture', sha256='0' * 64, text_vm=0, fat_offset=0,
                    initial=[], stages={})

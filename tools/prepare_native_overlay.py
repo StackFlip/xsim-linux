@@ -7,6 +7,29 @@ from pathlib import Path
 import shutil
 
 
+def prepare_applications_bind(source, destination, mounted_source):
+    """Stage a real scan root for a read-only bind of original Applications.
+
+    The no-follow directory open needs a real mountpoint, and MI's lstat of
+    Info.plist needs real file nodes. Validate the entire old authored mapping
+    before removing it; never recurse through a link into the Apple runtime.
+    The owner installs this descriptor in its private server mount namespace.
+    """
+    source, destination, mounted_source = map(Path, (source, destination, mounted_source))
+    target = destination / "Applications"
+    if target.is_dir() and not target.is_symlink() and not any(target.iterdir()):
+        if destination.resolve() == source.resolve() or source.resolve() in destination.resolve().parents:
+            raise ValueError("overlay must be outside the original runtime")
+        if not (source / "Applications").is_dir():
+            raise ValueError("expected original runtime Applications directory")
+    else:
+        prepare_applications_directory(source, destination, mounted_source)
+        shutil.rmtree(target)  # all nodes were just checked; no link is followed
+        target.mkdir()
+    return dict(kind="read-only-directory-bind", source=str(mounted_source / "Applications"),
+                target=str(target), options=["bind", "ro"], apple_files_copied=False)
+
+
 def prepare_applications_directory(source, destination, mounted_source):
     """Expose directories for the scanner and link every original file.
 

@@ -22,9 +22,19 @@ def render(config, source_root=None):
     helper=r'''
 import threading, os, signal
 profile_stop=threading.Event()
+def profile_interrupt():
+    # Run through GDB's event loop on its main thread, rather than delivering
+    # an OS signal into Python while it is handling a breakpoint or fault.
+    if profile_stop.is_set() or state['outcome']!='observing': return
+    thread=gdb.selected_thread()
+    if thread is not None and thread.is_running(): gdb.execute('interrupt')
 def profile_timer():
+    # GDB's native SIGINT handler must run on its main thread. Python-created
+    # workers inherit an unblocked mask, so kill(getpid(), SIGINT) can otherwise
+    # select this sender and trigger GDB's is_main_thread internal assertion.
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
     while not profile_stop.wait(CONFIG.get('sample_interval',2)):
-        os.kill(os.getpid(),signal.SIGINT)
+        gdb.post_event(profile_interrupt)
 def profile_sample():
     begin=time.time(); rows=[]
     for thread in gdb.selected_inferior().threads():
@@ -52,14 +62,19 @@ def profile_sample():
     script=script.replace("    resume='continue'", "    profile_worker=threading.Thread(target=profile_timer,daemon=True); profile_worker.start()\n    profile_deadline=time.monotonic()+CONFIG.get('profile_seconds',600)\n    resume='continue'",1)
     script=script.replace("        command,resume=resume,'continue'; gdb.execute(command)","""        command,resume=resume,'continue'
         try: gdb.execute(command)
-        except KeyboardInterrupt: last_signal='SIGINT'
+        except KeyboardInterrupt:
+            if last_signal is None: last_signal='SIGINT'
         if last_signal=='SIGINT':
             profile_sample()
             if time.monotonic()>=profile_deadline:
                 state['outcome']='bounded'; break
             continue""")
     script=script.replace("            if self.role=='registration_entry' and CONFIG.get('registration_ready'):","            if self.role=='registration_entry': profile_deadline=time.monotonic()+600\n            if self.role=='registration_entry' and CONFIG.get('registration_ready'):")
-    script=script.replace('finally:\n    for site', 'finally:\n    profile_stop.set()\n    for site')
+    # A timer tick can already be in flight when a fault stops the inferior.
+    # Ignore SIGINT before joining the timer and taking the final snapshot:
+    # KeyboardInterrupt is a BaseException and otherwise escapes that cleanup,
+    # losing the final receipt after a perfectly valid fault observation.
+    script=script.replace('finally:\n    for site', "finally:\n    signal.signal(signal.SIGINT, signal.SIG_IGN)\n    profile_stop.set()\n    if 'profile_worker' in globals(): profile_worker.join()\n    for site")
     return script
 
 

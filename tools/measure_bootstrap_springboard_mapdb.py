@@ -111,7 +111,7 @@ def render(config, source_root=None):
         "emit('fault_delivery',signal=last_signal,pc=int(gdb.parse_and_eval('$pc')),chain=return_chain(int(gdb.parse_and_eval('$rbp'))),stack=opaque(int(gdb.parse_and_eval('$rsp')),1024))")
     # A fatal original trap can reap a thread between the final snapshot's
     # thread list and register read. Preserve that refusal and the final receipt.
-    marker = 'finally:\n    profile_stop.set()\n'
+    marker = 'finally:\n    signal.signal(signal.SIGINT, signal.SIG_IGN)\n    profile_stop.set()\n'
     head, cleanup = script.rsplit(marker, 1)
     cleanup, result = cleanup.split("    state['elapsed_seconds']=", 1)
     guarded = '    try:\n' + ''.join('    '+line if line.strip() else line

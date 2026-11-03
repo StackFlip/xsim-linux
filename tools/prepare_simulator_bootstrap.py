@@ -16,7 +16,7 @@ MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 LOGGING_DIRECTORIES = ("Library/Preferences/Logging", "Library/Preferences/Logging/Subsystems")
 
 
-def regenerate_applications_scan(configuration, output, entries):
+def regenerate_applications_scan(configuration, output, entries, *, directory_bind=None):
     """Bind scanner roots to this composition and seal its runtime app links."""
     configuration, output = Path(configuration), Path(output)
     manifest = json.loads((configuration / "manifest.json").read_text())
@@ -50,6 +50,10 @@ def regenerate_applications_scan(configuration, output, entries):
     manifest = rooted(manifest)
     manifest["runtime_applications"] = dict(path=root + "/Applications", kind="directory",
         children={name: entries[name] for name in sorted(entries)})
+    if directory_bind is not None:
+        if directory_bind.get("kind") != "read-only-directory-bind" or directory_bind.get("options") != ["bind", "ro"]:
+            raise ValueError("Applications requires a read-only directory bind")
+        manifest["runtime_applications"] = dict(path=root + "/Applications", **directory_bind)
     manifest["generated_files"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest

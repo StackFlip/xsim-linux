@@ -71,6 +71,39 @@ class SpringBoardMapdbTests(unittest.TestCase):
                            'test_stop_request_detaches_and_preserves_later_fault'):
                 with self.subTest(method=method):getattr(signals.DiagnosticModeTests(),method)()
 
+    def test_inflight_timer_interrupt_during_final_detach_keeps_receipt(self):
+        # Reproduce the full-suite failure at its actual seam: a timer SIGINT
+        # arriving after a fault, during GDB cleanup. No wall-clock race needed.
+        from tests import test_lsd_registration_observer as engine
+        def interrupt_at_detach(cfg):
+            script = controller.render(cfg)
+            needle = "state['detach']=gdb.execute('detach',to_string=True)"
+            self.assertIn(needle, script)
+            return script.replace(needle, needle + "; os.kill(os.getpid(),signal.SIGINT)")
+        with patch.object(engine, 'render', interrupt_at_detach):
+            engine.RegistrationObserverTests().capture('fault')
+
+    def test_timer_thread_never_handles_gdb_interrupt(self):
+        # Force the real process-directed signal race onto the sending worker.
+        # GDB's SIGINT handler requires its main thread; the timer must block it.
+        base = controller.render
+        def worker_interrupt(cfg):
+            return base(cfg).replace("    while not profile_stop.wait(CONFIG.get('sample_interval',2)):",
+                "    signal.pthread_kill(threading.get_ident(),signal.SIGINT)\n    while not profile_stop.wait(CONFIG.get('sample_interval',2)):")
+        with patch.object(signals, 'controller', controller), patch.object(controller, 'render', worker_interrupt):
+            signals.DiagnosticModeTests().test_periodic_samples_before_fault()
+
+    def test_timer_ticks_during_slow_snapshot_preserve_the_fault(self):
+        from tests import test_lsd_registration_observer as engine
+        base=controller.render
+        def slow(cfg):
+            cfg['sample_interval']=.02
+            return base(cfg).replace('    begin=time.time(); rows=[]',
+                '    time.sleep(.12)\n    begin=time.time(); rows=[]')
+        source=engine.SOURCE.replace('*(volatile int*)0=1;', 'usleep(1200000); *(volatile int*)0=1;')
+        with patch.object(engine,'SOURCE',source),patch.object(engine,'render',slow):
+            engine.RegistrationObserverTests().capture('fault')
+
     def test_fatal_trap_keeps_the_final_receipt(self):
         import shutil, signal, subprocess, time
         from tests import test_lsd_registration_observer as engine
