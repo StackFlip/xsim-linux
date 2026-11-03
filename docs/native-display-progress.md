@@ -1,7 +1,53 @@
 ## Status
-Blocker: Original backboardd presents no fresh IOSurface while SpringBoard commits Core Animation, leaving Qt on backboardd's earlier boot logo.
-Evidence: .cache/evidence/display-migration-complete-20261103-r6/report.md
-Next: Decompile backboardd's render-server receive and software-composite path for SpringBoard's display context, then join its writes and SFB presentations to the allocator surfaces.
+Blocker: Original SpringBoard aborts before its migration reply when darlingserver panics converting a semaphore wait result, so no SpringBoard render context is observed in backboardd.
+Evidence: .cache/evidence/display-render-present-20261103-r7/report.md
+Next: Kernel owner must capture the bad result at semaphore_convert_wait_result (darlingserver offset 0x17c9c0, panic call 0x17ca29), then hand off a frozen server for the SpringBoard render/present replay.
+
+## Original CPU rendering reaches Qt; a server panic aborts SpringBoard, 2026-11-03
+
+[Report](../.cache/evidence/display-render-present-20261103-r7/report.md).
+Decompile-first analysis corrects the previous CA claim: QuartzCore 0x11adee
+is a static context sweep, with CA::Transaction* in RDI. Its entry does not
+prove a context submission. Actual send 0x11ed88, server lookup 0x167c2a,
+creation options, display binding, timer callback, renderer and SFB return
+sites are now separate qualified observations. No listener/provider change.
+
+Two original lifecycles reuse the display v87 prefix and frozen composition
+96b6d43c. The first has an early image-readiness failure and an explicit late
+allocation/renderer coverage gap. The replay arms before all three allocations.
+Backboardd Linux 1251/Darwin 103 records 2888 updates, 2887 CA::OGL::SWContext
+renderer entries and 2873 successful SFB submissions. Every recorded renderer
+destination maps to our allocator's pixels at mapping+4096, stride 4864, on
+surfaces 1376257–9. All three registered contexts belong to backboardd 103 or
+client 430, bind to display 1, and request displayable:true with capabilities 7.
+No SpringBoard creation, actual send or migration reply is captured in this replay.
+
+The final 300 seconds before failure contain 158 updates (0.526667/s), 158
+renderer entries and 145 successful submit returns, including one call begun
+before the window. SFB and Qt join sequence 2873 and payload aeae40e7. The
+retained Qt image shows the Apple logo and progress bar. This is other clients' component evidence;
+acceptance check 3 remains open.
+
+At 13:57:28.616985 UTC the owned server exits by SIGABRT, raw wait 134, with no
+cleanup signal. Its output names semaphore_block at sync_sema.c:635; clients
+then report semaphore_timedwait/mach_msg_overwrite internal -111. SpringBoard
+delivers SIGABRT before check-in. The triggering wait result and caller are
+unmeasured; last neighboring RPCs are not assigned as the panic's cause.
+Outcome (d) is a kernel handoff. The requested five minutes after an actual
+SpringBoard send cannot be measured because that send is never reached.
+
+SpringBoard's GDB result preserves its process-exit cleanup error despite
+command exit 0; backboardd records exited/error:null and retains its warnings.
+The terminal-status marker and dead-server cleanup now prevent a stale progress
+file from looking active or cleanup from starting another server. Final observer
+qualification passes 41 tests, zero skips/failures/errors. The measured run used
+the retained earlier qualified bytes; the cleanup correction is offline only.
+Final full discovery passes 2322 tests/40 skips, zero failures/errors, in
+2018.975 seconds. The first completed 2320-test run has one
+unchanged synthetic HID deadline error; its isolated recheck passes. All attempts
+remain in the report. Only display is restarted after accepted restoration;
+final census has no server, original process, debugger or zombie. No Apple,
+other-owner, metrics or push operation.
 
 ## Original migration check-in and SpringBoard application records pass, 2026-11-03
 
@@ -20,7 +66,8 @@ completion/NSError0 and shell status2 at0x51707. Original SpringBoard
 Linux5296/Darwin4072 logs161 distinct added application records, including
 com.apple.MobileSMS, com.apple.Preferences and com.apple.mobilesafari. This is
 the consumed-record count; a raw LSEnumerator batch return is not instrumented.
-Its first observed QuartzCore transaction commit is captured at11:39:21.706401UTC.
+Its first observed QuartzCore static context-sweep entry is captured at11:39:21.706401UTC;
+the later render/present decompile corrects the former context/submission interpretation.
 
 The Qt window and all three allocator surfaces are retained. They show the
 boot logo; SFB's last recorded sequence12315 is attributed to backboardd109,

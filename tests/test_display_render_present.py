@@ -1,0 +1,151 @@
+"""Display render-path recording and allocator byte-level controls."""
+import hashlib
+import json
+from pathlib import Path
+import plistlib
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tools import measure_display_render_present as measurement
+
+
+class DisplayRenderPresentTests(unittest.TestCase):
+    def test_every_render_channel_interleaving_fits_four_hardware_slots(self):
+        for role in ('springboard', 'backboardd'):
+            cfg = measurement.configuration(dict(pid=1, start='2'), role)
+            pending, seen = [frozenset(cfg['initial'])], set()
+            while pending:
+                active = pending.pop()
+                if active in seen:
+                    continue
+                seen.add(active)
+                self.assertLessEqual(len(active), 4, (role, active))
+                for name in active:
+                    spec = cfg['stages'][name]
+                    following = set(active)
+                    if spec.get('once', True):
+                        following.remove(name)
+                    following.difference_update(spec.get('remove', []))
+                    following.update(spec.get('add', []))
+                    following.update(spec.get('static_add', []))
+                    choices = [None]
+                    if name == 'client_send':
+                        choices = ['client_wire', 'client_wire_debug']
+                    elif name == 'sfb_added':
+                        choices = ['sfb_present', 'sfb_add']
+                    elif name == 'server_dispatch':
+                        choices = ['register_begin', 'commit_receive']
+                    for choice in choices:
+                        pending.append(frozenset(following | ({choice} if choice else set())))
+            self.assertGreaterEqual(len(seen), 4)
+
+    def test_reused_engine_preserves_rt_trap_fault_and_bounded_detach(self):
+        from tests import test_bootstrap_diagnostic_mode as signals
+        with patch.object(signals, 'controller', measurement), patch.object(signals, 'render', measurement.render):
+            for method in ('test_engine_passes_rt_trap_fault_and_detaches',
+                           'test_periodic_samples_before_fault',
+                           'test_stop_request_detaches_and_preserves_later_fault'):
+                with self.subTest(method=method):
+                    getattr(signals.DiagnosticModeTests(), method)()
+
+    def test_event_reader_preserves_split_records_without_recounting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'stream'
+            reader = measurement.EventReader(path)
+            self.assertEqual(reader.read(), [])
+            path.write_bytes(b'noise\nXSIM_REGISTRATION_EVENT {"kind":"update_')
+            self.assertEqual(reader.read(), [])
+            with path.open('ab') as stream:
+                stream.write(b'tick","unix_time":10}\n')
+            self.assertEqual(reader.read(), [dict(kind='update_tick', unix_time=10)])
+            self.assertEqual(reader.read(), [])
+
+    def test_surface_hash_covers_pixels_including_stride_padding(self):
+        raw = bytearray(8192)
+        struct.pack_into('<6IQ4I', raw, 0, 0x53535358, 1, 2, 2, 16,
+                         0x42475241, len(raw), 123, 4, 0, 4096)
+        raw[4096:4128] = bytes(range(32))
+        result = measurement.surface_metadata(raw)
+        self.assertEqual(result['surface_id'], 123)
+        self.assertEqual(result['seed'], 4)
+        self.assertEqual(result['payload_sha256'], hashlib.sha256(bytes(range(32))).hexdigest())
+        raw[4111] ^= 1
+        self.assertNotEqual(measurement.surface_metadata(raw)['payload_sha256'], result['payload_sha256'])
+
+    def test_surface_rejects_short_or_out_of_bounds_storage(self):
+        for raw in (b'', bytes(4096)):
+            with self.assertRaises(ValueError):
+                measurement.surface_metadata(raw)
+        raw = bytearray(8192)
+        struct.pack_into('<6IQ4I', raw, 0, 0x53535358, 1, 1170, 2532, 4864,
+                         0x42475241, len(raw), 123, 4, 0, 4096)
+        with self.assertRaises(ValueError):
+            measurement.surface_metadata(raw)
+
+    def test_ended_capture_preserves_fault_cleanup_error_without_a_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'observe-springboard'
+            output.mkdir()
+            result = dict(pid=23, start_ticks='45', outcome='observer-error',
+                error='no such process', cleanup_error='no such process',
+                process_exit=dict(exit_code=None, unix_time=10),
+                events=[dict(kind='fault_delivery', signal='SIGABRT')])
+            (output / 'stdout').write_text('XSIM_REGISTRATION_RESULT ' + json.dumps(result) + '\n')
+            measurement.save(output / 'result.json', dict(exit_code=0, finished_unix=11))
+            measurement.save(root / 'observation-progress.json',
+                dict(first_commit=None, total_counts={'springboard:fault_delivery': 1}, unix_time=11))
+            ended = measurement.finish_observation(root)
+            self.assertEqual(ended['status'], 'ended')
+            self.assertFalse(ended['window_complete'])
+            self.assertIsNone(ended['first_commit'])
+            self.assertEqual(ended['roles']['springboard']['result']['cleanup_error'], 'no such process')
+            self.assertEqual(ended['roles']['springboard']['control']['exit_code'], 0)
+            self.assertEqual(ended['last_progress']['total_counts']['springboard:fault_delivery'], 1)
+            self.assertIsNone(ended['roles']['backboardd']['result'])
+
+    def test_dead_server_cleanup_requires_the_exact_owned_prefix(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for rows, live in (('', False),
+                    ('42 darlingserver /owned/display-prefix-old 0 0\n', False),
+                    ('42 darlingserver /owned/display-prefix 0 0\n', True)):
+                def census(label, argv, **options):
+                    self.assertFalse(options['check'])
+                    (root / (label + '.stdout')).write_text(rows)
+                with patch.object(measurement.lifecycle, 'ROOT', root), \
+                        patch.object(measurement.lifecycle, 'PREFIX', Path('/owned/display-prefix')), \
+                        patch.object(measurement.lifecycle, 'command', side_effect=census):
+                    self.assertEqual(measurement.lifecycle.server_alive_for_cleanup(), live)
+
+    def test_new_output_composition_preserves_prior_and_reuses_device(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            prior, output = base / 'prior', base / 'new'
+            prior.mkdir()
+            for name in ('device', 'ui-device', 'overlay'):
+                (prior / name).mkdir()
+            for name in ('installed-report.json', 'receiving.json'):
+                (prior / name).write_text('{}')
+            for name in ('configuration', 'ui-configuration'):
+                config = prior / name
+                (config / 'jobs').mkdir(parents=True)
+                job = config / 'jobs/job.plist'
+                job.write_bytes(plistlib.dumps(dict(StandardErrorPath=str(prior / 'logs/error'),
+                    EnvironmentVariables=dict(HOME=str(prior / 'device/home')))))
+                measurement.save(config / 'manifest.json', dict(generated_files={
+                    'jobs/job.plist': measurement.digest(job)}))
+            before = {str(p.relative_to(prior)): p.read_bytes() for p in prior.rglob('*') if p.is_file()}
+            measurement.prepare(output, prior)
+            self.assertEqual(before, {str(p.relative_to(prior)): p.read_bytes() for p in prior.rglob('*') if p.is_file()})
+            self.assertEqual((output / 'device').resolve(), prior / 'device')
+            changed = plistlib.loads((output / 'configuration/jobs/job.plist').read_bytes())
+            self.assertEqual(changed['StandardErrorPath'], str(output / 'logs/error'))
+            manifest = json.loads((output / 'configuration/manifest.json').read_text())
+            self.assertEqual(manifest['generated_files']['jobs/job.plist'], measurement.digest(output / 'configuration/jobs/job.plist'))
+
+
+if __name__ == '__main__':
+    unittest.main()

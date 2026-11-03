@@ -79,6 +79,16 @@ Kernel, OpenAI gpt-6.1-sol: frozen `/mnt/DATA/xsim-linux-cache/native-access-ext
 
 Display R6, OpenAI gpt-6.1-sol: shared-generator installd staging on reused v87 passes lsd seeding/header1 and174 apps. The original migration completes; one targeted SpringBoard job replay captures backboardd reply0, completion NSError0, shell status2,161 consumed app records (MobileSMS/Preferences/MobileSafari included) and its first CA commit. Qt and three captured surfaces still contain backboardd's boot logo, last SFB12315; the new display blocker is the unjoined render/presentation path. Observer gaps and the first process's later LaunchServices lock wait remain explicit. Full discovery2305/40 skips passes; no metrics or GUI acceptance clear. Evidence: `.cache/evidence/display-migration-complete-20261103-r6/report.md`.
 
+Display R7, OpenAI gpt-6.1-sol: decompile corrects R6's CA entry to a static
+context sweep. Original replay joins2887 CPU-render entries and2873 SFB/Qt
+presentations on three allocator surfaces, all from other clients. Before
+SpringBoard's migration reply or actual send, darlingserver panics in the
+semaphore wait-result converter (ELF0x17c9c0/panic0x17ca29), exits SIGABRT and
+clients report internal-111. Outcome(d): kernel must capture the bad value and
+caller; no post-commit window or acceptance3 pass. Final full discovery passes
+2322 tests/40 skips; earlier synthetic failures remain recorded. Owned restoration/census is
+clean. Evidence: `.cache/evidence/display-render-present-20261103-r7/report.md`.
+
 Kernel, OpenAI gpt-6.1-sol: self-PID FrontBoard shared-memory read/create passes
 on actual NONE with filter5/flags1; UNKNOWN/foreign/unaligned45 and unsupported78
 remain truthful. Frozen `/mnt/DATA/xsim-linux-cache/native-sandbox-posix-shm-v89/snapshot`,

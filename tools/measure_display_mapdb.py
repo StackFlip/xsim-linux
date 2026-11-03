@@ -95,7 +95,7 @@ def command(label, argv, timeout=120, check=True):
     with (ROOT/(label+'.stdout')).open('wb') as out,(ROOT/(label+'.stderr')).open('wb') as err:
         try:p=subprocess.run(list(map(str,argv)),stdout=out,stderr=err,timeout=timeout)
         except BaseException as error:failure=error
-    save(ROOT/(label+'.json'),dict(command=list(map(str,argv)),exit_code=p.returncode if p is not None else None,elapsed_seconds=time.time()-start,error=repr(failure) if failure else None,timeout_seconds=timeout))
+    save(ROOT/(label+'.json'),dict(command=list(map(str,argv)),exit_code=p.returncode if p is not None else None,started_unix=start,finished_unix=time.time(),elapsed_seconds=time.time()-start,error=repr(failure) if failure else None,timeout_seconds=timeout))
     if failure is not None:raise failure
     if check and p.returncode:raise RuntimeError((label,p.returncode))
     return p.returncode
@@ -438,7 +438,7 @@ if f.exists():f.rename(a/'backend.log')
     command('archive-first-lifecycle',D+['python3','-c',code])
 
 
-def observe():
+def observe(configuration_factory=None, role_pairs=None, add_mapped_images=True):
     """Use R11's authenticated hardware observer, with unchanged mapdb sites."""
     from tools.observe_bootstrap_container_result import controlled_debugger
     from tools.run_display_ls_client import MainSpec, mapped_main_spec, authenticate
@@ -465,7 +465,8 @@ def observe():
                     if not p.name.isdigit():continue
                     try:
                         maps=(p/'maps').read_text()
-                        if str(RT/relative) not in maps or not images_ready(maps,configuration(dict(pid=int(p.name),start='0'),role)):continue
+                        factory=configuration_factory or configuration
+                        if str(RT/relative) not in maps or not images_ready(maps,factory(dict(pid=int(p.name),start='0'),role)):continue
                         ident=owner.identity(int(p.name));proof=authenticate(int(p.name),mapped_main_spec(int(p.name),spec),ident['birth'])
                         selected=ident,maps,proof;break
                     except (OSError,ValueError):continue
@@ -475,9 +476,10 @@ def observe():
             ident,maps,proof=selected
             save(out/'authentication.json',proof)
             process=dict(pid=ident['pid'],start=ident['birth'])
-            cfg=ca_configuration(process) if ca else wire_configuration(process, migration=DATAMIGRATION_MODE or '--migration' in sys.argv) if role=='springboard' and '--wire-client' in sys.argv else configuration(process,role)
-            from tools.observe_bootstrap_bundle_node import configuration as mapped_configuration
-            cfg['images'].update(mapped_configuration(process,maps)['images'])
+            cfg=configuration_factory(process,role) if configuration_factory else ca_configuration(process) if ca else wire_configuration(process, migration=DATAMIGRATION_MODE or '--migration' in sys.argv) if role=='springboard' and '--wire-client' in sys.argv else configuration(process,role)
+            if add_mapped_images:
+                from tools.observe_bootstrap_bundle_node import configuration as mapped_configuration
+                cfg['images'].update(mapped_configuration(process,maps)['images'])
             if DATAMIGRATION_MODE and '--resume' in sys.argv:
                 from tools.measure_display_datamigration import resume_configuration
                 cfg=resume_configuration(cfg,role)
@@ -490,6 +492,7 @@ def observe():
         except BaseException as error:failures.append(dict(role=role,error=repr(error)))
     pairs=[('lsd','usr/libexec/lsd'),('springboard','System/Library/CoreServices/SpringBoard.app/SpringBoard')]
     if DATAMIGRATION_MODE:pairs.append(('backboardd','usr/libexec/backboardd'))
+    if role_pairs is not None:pairs=role_pairs
     if '--role' in sys.argv:pairs=[p for p in pairs if p[0]==sys.argv[sys.argv.index('--role')+1]]
     ts=[threading.Thread(target=worker,args=p) for p in pairs]
     for t in ts:t.start()
@@ -499,7 +502,14 @@ def observe():
     save(ROOT/('ca-observer-result.json' if ca else 'observer-result.json'),dict(errors=failures))
 
 
-def execute():
+def server_alive_for_cleanup():
+    """A dead server has no jobs to unload; Darling would start another one."""
+    command('cleanup-server-census', D + ['pgrep', '-af', '^darlingserver '], check=False)
+    rows = (ROOT / 'cleanup-server-census.stdout').read_text().splitlines()
+    return any(row.split()[1:3] == ['darlingserver', str(PREFIX)] for row in rows)
+
+
+def execute(observer_command=None):
     from tools.run_display_host_services import Services
     ROOT.mkdir(exist_ok=True)
     validate_composition()
@@ -544,7 +554,7 @@ def execute():
                 "import os,json,stat;from pathlib import Path;p=Path('/proc')/str("+str(pid)+")/'root'/"+repr(bind['target'].lstrip('/'))+"/'BarcodeScanner.app/Info.plist';s=p.lstat();assert stat.S_ISREG(s.st_mode);print(json.dumps(dict(path=str(p),mode=oct(s.st_mode),size=s.st_size,unix=__import__('time').time())))"])
         services=Services(ROOT,prefix=PREFIX);services.start()
         assert not services.readiness_errors
-        obs=subprocess.Popen(D+['python3',str(REPO/'tools/measure_display_mapdb.py'),'observe','--wire-client'],stdout=(ROOT/'observer-launch.stdout').open('wb'),stderr=(ROOT/'observer-launch.stderr').open('wb'))
+        obs=subprocess.Popen(D+(observer_command or ['python3',str(REPO/'tools/measure_display_mapdb.py'),'observe','--wire-client']),stdout=(ROOT/'observer-launch.stdout').open('wb'),stderr=(ROOT/'observer-launch.stderr').open('wb'))
         while not(ROOT/'observer-ready').exists():
             if obs.poll() is not None:raise RuntimeError('observer discovery failed')
             time.sleep(.1)
@@ -564,6 +574,9 @@ def execute():
         until=time.monotonic()+(10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 650)
         enumeration_seen=None
         while time.monotonic()<until and not(ROOT/'finish').exists():
+            if observer_command is not None and obs.poll() is not None:
+                save(ROOT/'observer-exited.json',dict(exit_code=obs.returncode,unix_time=time.time()))
+                break
             if MIGRATION_COMPLETE_MODE and enumeration_seen is None:
                 log = ROOT/'observe-springboard/stdout'
                 if log.exists() and '"kind": "migration_reply"' in log.read_text(errors='replace'):
@@ -579,8 +592,13 @@ def execute():
     finally:
         command('stop-observers',D+['touch',ROOT/'observer-stop'])
         if obs is not None:obs.wait(timeout=60)
-        if loaded:command('unload-parent',shell+['/bin/launchctl','unload',parent],60,check=False)
-        if services is not None:services.close()
+        server_live = observer_command is None or server_alive_for_cleanup()
+        if loaded and server_live:command('unload-parent',shell+['/bin/launchctl','unload',parent],60,check=False)
+        if services is not None:
+            if not server_live:
+                save(ROOT/'retired-server-jobs.json',dict(reason='owned server already exited',labels=services.jobs))
+                services.jobs=[]
+            services.close()
         if (ROOT/'candidate').exists():
             command('stop-candidate',D+['touch',ROOT/'candidate/stop'])
             deadline=time.monotonic()+90
