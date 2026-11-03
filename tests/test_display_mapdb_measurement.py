@@ -14,7 +14,7 @@ class DisplayMapdbTests(unittest.TestCase):
         import os
         result=m.subprocess.run([m.sys.executable,'-c',
             'from tools import measure_display_mapdb as m; import json; print(json.dumps([m.V85_MODE,str(m.ROOT),str(m.PREFIX),str(m.V84),m.VPIN,m.D]))'],
-            env={**os.environ,'XSIM_CATALOG_V86':'1'},capture_output=True,text=True,check=True)
+            env={**os.environ,'XSIM_CATALOG_V86':'1','XSIM_ENUMERATION_R4':'0'},capture_output=True,text=True,check=True)
         mode,root,prefix,snapshot,pin,command=json.loads(result.stdout)
         self.assertTrue(mode)
         self.assertTrue(root.endswith('display-catalog-populated-20261103-r3'))
@@ -22,6 +22,28 @@ class DisplayMapdbTests(unittest.TestCase):
         self.assertTrue(snapshot.endswith('native-catalog-bulk-v86/snapshot'))
         self.assertEqual(pin,'bbbbf3c254f1434ad6d8a83c8820df76eb3e1c4139a7ae25304a61d6521c305c')
         self.assertIn('XSIM_CATALOG_V86=1',command)
+
+    def test_enumeration_reuses_v86_prefix_and_separate_evidence(self):
+        import os
+        result=m.subprocess.run([m.sys.executable,'-c',
+            'from tools import measure_display_mapdb as m; print(m.ROOT); print(m.PREFIX); print(m.D)'],
+            env={**os.environ,'XSIM_CATALOG_V86':'1','XSIM_ENUMERATION_R4':'1'},capture_output=True,text=True,check=True)
+        self.assertIn('display-springboard-enumeration-20261103-r4',result.stdout)
+        self.assertIn('display-catalog-v86-prefix',result.stdout)
+        self.assertIn('XSIM_ENUMERATION_R4=1',result.stdout)
+
+    def test_migration_sites_rotate_with_store_and_ca_within_four_slots(self):
+        with patch.object(m.sys,'argv',['observer','--migration']),patch.object(m,'V85_MODE',True),patch.object(m,'sha',return_value='a'*64):
+            cfg=m.wire_configuration(dict(pid=1,start='2'),migration=True)
+        active=set(cfg['initial'])
+        for name in ['migration_endpoint','migration_endpoint_return','migration_send','client_receive','vm_mapped','completion','migration_reply']:
+            stage=cfg['stages'][name]
+            if stage.get('once',True):active.discard(name)
+            active.difference_update(stage.get('remove',[]))
+            active.update(stage.get('static_add',[]))
+            self.assertLessEqual(len(active),4)
+        self.assertEqual(cfg['stages']['migration_send']['vm'],0x51320)
+        self.assertEqual(cfg['stages']['migration_reply']['vm'],0x5163b)
 
     def test_ca_site_uses_original_quartzcore(self):
         cfg=m.ca_configuration(dict(pid=1,start='2'))

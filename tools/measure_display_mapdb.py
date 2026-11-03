@@ -41,6 +41,12 @@ if V86_MODE:
     D += ['XSIM_CATALOG_V86=1']
 
 
+ENUMERATION_MODE = os.environ.get('XSIM_ENUMERATION_R4') == '1'
+if ENUMERATION_MODE:
+    assert V86_MODE
+    ROOT = BASE/'display-springboard-enumeration-20261103-r4'
+    D += ['XSIM_ENUMERATION_R4=1']
+
 SERVICE_LABELS=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd','com.apple.diagnosticd')
 UI_LABELS=('com.apple.runningboardd','com.apple.backboardd','com.apple.SpringBoard')
 
@@ -86,6 +92,22 @@ def relocate(value, replacements):
     if isinstance(value,list):return [relocate(v,replacements) for v in value]
     if isinstance(value,dict):return {k:relocate(v,replacements) for k,v in value.items()}
     return value
+
+
+def prepare_enumeration():
+    """Restage jobs on the cold v86 prefix without changing providers."""
+    assert ENUMERATION_MODE
+    ROOT.mkdir(exist_ok=True)
+    old=BASE/'display-catalog-populated-20261103-r3'
+    command('cold-census',D+['pgrep','-af','^darlingserver '],check=False)
+    assert not (ROOT/'cold-census.stdout').read_bytes()
+    assert PREFIX.is_dir() and not (ROOT/'overlay').exists()
+    (ROOT/'overlay').symlink_to(Path('..')/old.name/'overlay',target_is_directory=True)
+    for name in ('installed-report.json','receiving.json'):
+        shutil.copyfile(old/name,ROOT/name)
+    for name in ('.init.pid','.darlingserver.sock'):
+        command('clear-cold-'+name,D+['rm','-f',PREFIX/name])
+    command('generate',D+['python3',REPO/'tools/measure_display_mapdb.py','generate'])
 
 
 def prepare():
@@ -176,12 +198,18 @@ def generate():
 def prepare_catalog():
     from tools.prepare_native_overlay import prepare_applications_directory
     from tools.prepare_simulator_bootstrap import regenerate_applications_scan
-    entries=prepare_applications_directory(RT,ROOT/'overlay',RT)
+    if ENUMERATION_MODE:
+        from tools.prepare_native_overlay import prepare_applications_bind
+        bind=prepare_applications_bind(RT,(ROOT/'overlay').resolve(),RT)
+        entries={}
+    else:
+        bind=None
+        entries=prepare_applications_directory(RT,ROOT/'overlay',RT)
     for name in ('configuration','ui-configuration'):
         config=ROOT/name
         backup=ROOT/(name+'-before-applications')
         config.rename(backup)
-        regenerate_applications_scan(backup,config,entries)
+        regenerate_applications_scan(backup,config,entries,directory_bind=bind)
     patch_composition()
     validate_composition()
 
@@ -317,7 +345,7 @@ def configuration(process, role):
     return cfg
 
 
-def wire_configuration(process):
+def wire_configuration(process, migration=False):
     """Capture packed async requests and decoded incoming Mach envelopes.
 
     The pack site precedes enqueue and destination-port assignment. It does
@@ -339,6 +367,16 @@ def wire_configuration(process):
         ca=ca_configuration(process)
         cfg['images']['ca']=ca['images']['ca']
         stages['ca_commit']=ca['stages']['ca_commit']
+    if migration:
+        cfg['images']['bks']=dict(image='/System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices',sha256=sha(BASE/'thin-x86_64/BackBoardServices.x86_64'),text_vm=0,fat_offset=16384)
+        # Full original image hash, rather than the analysis slice hash.
+        cfg['images']['bks']['sha256']=sha(RT/'System/Library/PrivateFrameworks/BackBoardServices.framework/BackBoardServices')
+        cfg['initial'].remove('client_wire')
+        cfg['initial'].append('migration_endpoint')
+        stages['migration_endpoint']=dict(vm=0x511ce,image='bks',capture=dict(mach_name='string(word(rdx+16))',service='string(word(rcx+16))',instance='r8',chain='return_chain(rbp)'),static_add=['migration_endpoint_return'])
+        stages['migration_endpoint_return']=dict(vm=0x511d4,image='bks',capture=dict(endpoint='rax'),static_add=['migration_send'])
+        stages['migration_send']=dict(vm=0x51320,image='bks',capture=dict(target='rdi',completion='rdx',selector='string(rsi)',chain='return_chain(rbp)'),static_add=['migration_reply'])
+        stages['migration_reply']=dict(vm=0x5163b,image='bks',capture=dict(error='rsi',chain='return_chain(rbp)'),once=False)
     return cfg
 
 
@@ -411,7 +449,7 @@ def observe():
             ident,maps,proof=selected
             save(out/'authentication.json',proof)
             process=dict(pid=ident['pid'],start=ident['birth'])
-            cfg=ca_configuration(process) if ca else wire_configuration(process) if role=='springboard' and '--wire-client' in sys.argv else configuration(process,role)
+            cfg=ca_configuration(process) if ca else wire_configuration(process, migration='--migration' in sys.argv) if role=='springboard' and '--wire-client' in sys.argv else configuration(process,role)
             from tools.observe_bootstrap_bundle_node import configuration as mapped_configuration
             cfg['images'].update(mapped_configuration(process,maps)['images'])
             if '--no-registration' in sys.argv and role=='lsd':cfg['initial'].remove('registration')
@@ -467,6 +505,13 @@ def execute():
         for alias in ('host-runtime-mount','runtime26-mount'):
             mount=BASE/alias
             for i,args in enumerate([['mount','--no-canonicalize','--make-private',mount],['mount','--no-canonicalize','--bind','/ios-mount-root',mount],['mount','--no-canonicalize','-o','remount,bind,ro',mount]]):command('private-view-'+alias+'-'+str(i),ns+args)
+        if ENUMERATION_MODE:
+            from tools.measure_bootstrap_applications_regular import bind_commands
+            bind=json.loads((ROOT/'configuration/manifest.json').read_text())['runtime_applications']
+            for i,args in enumerate(bind_commands(pid,bind)):
+                command('applications-bind-'+str(i),D+args)
+            command('applications-prefix-stat',D+['python3','-c',
+                "import os,json,stat;from pathlib import Path;p=Path('/proc')/str("+str(pid)+")/'root'/"+repr(bind['target'].lstrip('/'))+"/'BarcodeScanner.app/Info.plist';s=p.lstat();assert stat.S_ISREG(s.st_mode);print(json.dumps(dict(path=str(p),mode=oct(s.st_mode),size=s.st_size,unix=__import__('time').time())))"])
         services=Services(ROOT,prefix=PREFIX);services.start()
         assert not services.readiness_errors
         obs=subprocess.Popen(D+['python3',str(REPO/'tools/measure_display_mapdb.py'),'observe','--wire-client'],stdout=(ROOT/'observer-launch.stdout').open('wb'),stderr=(ROOT/'observer-launch.stderr').open('wb'))
@@ -515,4 +560,4 @@ def execute():
 
 
 if __name__=='__main__':
-    {'prepare-catalog':prepare_catalog,'prepare':prepare,'generate':generate,'replay-v85':replay_v85,'prepare-replay':prepare_replay,'patch-composition':patch_composition,'stage-services':stage_services,'prepare-complete-replay':prepare_complete_replay,'prepare-wire-replay':prepare_wire_replay,'repair-runtime-alias':repair_runtime_alias,'observe':observe,'execute':execute}[sys.argv[1]]()
+    {'prepare-enumeration':prepare_enumeration,'prepare-catalog':prepare_catalog,'prepare':prepare,'generate':generate,'replay-v85':replay_v85,'prepare-replay':prepare_replay,'patch-composition':patch_composition,'stage-services':stage_services,'prepare-complete-replay':prepare_complete_replay,'prepare-wire-replay':prepare_wire_replay,'repair-runtime-alias':repair_runtime_alias,'observe':observe,'execute':execute}[sys.argv[1]]()

@@ -1,7 +1,38 @@
 ## Status
-Blocker: Original lsd scans zero Applications apps because MICreateCFBundleEnforcingInfoPlistSize rejects their symlinked Info.plist files as not regular files.
-Evidence: .cache/evidence/display-catalog-populated-20261103-r3/report.md
-Next: Expose the original Applications files through a read-only directory view, then measure SpringBoard's application records; separately trace lsd's CSStore atomic-replacement error 45.
+Blocker: Original SpringBoard's migration check-in to backboardd's DataMigrationCheckIn service waits for a synchronous reply after mapping the populated LaunchServices store.
+Evidence: .cache/evidence/display-springboard-enumeration-20261103-r4/report.md
+Next: Trace backboardd's com.apple.datamigrator request and reply before staging further jobs, then retry SpringBoard's shell initialization.
+
+## Original SpringBoard maps the populated store and waits for migration, 2026-11-03
+
+[Report](../.cache/evidence/display-springboard-enumeration-20261103-r4/report.md).
+Reuse display-catalog-v86-prefix with unchanged frozen provider b8ed8ab4;
+regenerate current jobs and bind original Applications read-only in the owned
+server namespace. Info.plist mode0100664/size1946; composition25c958ed.
+Two parent lifecycles use one replay; the first fails before UI import on an
+authored absolute overlay link, corrected to relative. One SpringBoard lifecycle.
+Lsd4775/Darwin183 scans Applications158/CoreServices16, reports numApplications174
+and numPlugins456; v86 atomic-store45 persists independently. SpringBoard4661/
+Darwin103 maps7278592bytes with return0/non-null store/URL/error0 at06:01:31UTC.
+After623.757seconds no LSEnumerator diagnostic or CA commit is captured.
+No consumed app count/three identifiers or SpringBoard surface is claimed.
+
+Decompilation and actual endpoint/request sites name com.apple.backboard.system-app-server,
+DataMigrationCheckIn and checkInAfterDataMigrationUsingCompletionBlock:.
+Final main stack at623.827seconds remains in synchronous XPC receive via
+BackBoardServices0x51323/FrontBoard0x6c5ee. Lookup returns nonnull; no matching
+migration completion is captured. Backboardd logs com.apple.datamigrator activation;
+its actual exchange is next, without attributing a backend cause from that log.
+Qualified observers renew on the same PIDs, detach cleanly; closing provider audit
+passes and final census has no server/original/debugger/helper/zombie.
+
+Display discovery:2280 tests,1 unchanged synthetic startup-trap failure,40 skips.
+Later independent shared-tree discovery passes2281 tests/40 skips; its receipts
+and unchanged display source hashes are verified in the report. Both isolated
+affected tests and26 display qualification checks pass. Earlier failures remain
+explicit; no assertion/timeout is changed.
+No PORTING enumeration/GUI gate passes, metrics change, Apple edit or push.
+
 
 ## Original lsd builds sixteen application records, 2026-11-03
 
