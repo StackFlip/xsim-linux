@@ -16,6 +16,45 @@ MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 LOGGING_DIRECTORIES = ("Library/Preferences/Logging", "Library/Preferences/Logging/Subsystems")
 
 
+def regenerate_applications_scan(configuration, output, entries):
+    """Bind scanner roots to this composition and seal its runtime app links."""
+    configuration, output = Path(configuration), Path(output)
+    manifest = json.loads((configuration / "manifest.json").read_text())
+    if manifest.get("tool") != TOOL_MARKER or output.exists():
+        raise ValueError("expected owned configuration and a new output directory")
+    root = manifest["darwin_runtime_root"]
+
+    def rooted(value):
+        if isinstance(value, dict):
+            return {key: root if key in ("SIMULATOR_ROOT", "IPHONE_SIMULATOR_ROOT")
+                    else rooted(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [rooted(item) for item in value]
+        return value
+
+    files = {}
+    for name, digest in manifest["generated_files"].items():
+        data = (configuration / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"generated file was edited: {name}")
+        if name.endswith(".plist"):
+            data = plistlib.dumps(rooted(plistlib.loads(data)), sort_keys=False)
+        elif name.endswith(".json"):
+            data = (json.dumps(rooted(json.loads(data)), indent=2) + "\n").encode()
+        files[name] = data
+    for name, data in files.items():
+        path = output / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        path.chmod(0o755 if name.endswith(".sh") else 0o444)
+    manifest = rooted(manifest)
+    manifest["runtime_applications"] = dict(path=root + "/Applications", kind="directory",
+        children={name: entries[name] for name in sorted(entries)})
+    manifest["generated_files"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    return manifest
+
+
 def regenerate_springboard_service(configuration, output):
     """Append the shipped UI job without changing any existing generated input."""
     import shutil

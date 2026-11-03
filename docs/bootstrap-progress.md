@@ -1,7 +1,41 @@
 ## Status
-Blocker: Original SpringBoard's display initialization fails to find the main CADisplay after its com.apple.CARenderServer lookup reports unknown service, before any LaunchServices mapdb request is observed.
-Evidence: `.cache/evidence/bootstrap-springboard-mapdb-20261102-r11/report.md`.
-Next: Measure SpringBoard's mapdb request in a composition with the real display services required to pass its earlier display initialization.
+Blocker: Original lsd opens Applications successfully, but its first getattrlistbulk call fails with unsupported error 45 before creating any application records.
+Evidence: `.cache/evidence/bootstrap-applications-scan-20261103-r12/report.md`.
+Next: Independently receive the frozen catalog-enumeration provider, then measure original lsd's Applications records with this overlay.
+
+## Original lsd opens Applications and reaches the first bulk-enumeration failure, 2026-11-03
+
+Original lsd's Applications open now returns raw EAX43 at the saved original
+call site. Its first getattrlistbulk then fails at entry0 with unsupported45,
+before any application entry is processed. Lsd reports numApplications=0;
+Applications alone creates zero records. The unchanged System/Library45 errors
+are retained as expected context, not a new kernel finding.
+
+Ghidra pins the root to IPHONE_SIMULATOR_ROOT, stored at self+0x88, followed by
+the Applications component. The scanner opens with O_DIRECTORY|O_NOFOLLOW and
+ignores symlink children. The authored overlay now supplies actual directory
+nodes, including245 app roots, with every file linked to the read-only runtime.
+The generator also corrects stale Simulator root values to the owned overlay.
+Composition8e1dc4a4 replacesc03d5650; bsv84p and installed68103aa7 are reused.
+No provider changes or Apple files are supplied.
+
+Built-in system content is gathered locally inside lsd, with no bundle container
+or installd connection in that chain. Installd is not staged. The separate
+containerized upcall still reports com.apple.mobile.installd lookup3/Cocoa4099.
+It supplies containerized installation records, not the RuntimeRoot app tree.
+
+Two original lifecycles, one replay. The first observer recurses before attaching;
+its renderer binding is fixed and covered by a regression before the replay.
+The replay observer exits0/error:null after300.367s, detaches cleanly and validates
+TracerPid0. Only the Applications call and return are captured; the optional
+generic Linux-syscall site has no event. Raw43 is the original _open return,
+not a separately observed Linux syscall result. Lsd's later diagnostics supply
+the complete directory errors, installd error and zero count before unload0.
+
+Exact commands, image/provider hashes, decompile offsets, composition diff,
+attempts, restoration and validation receipts are in
+`.cache/evidence/bootstrap-applications-scan-20261103-r12/report.md`.
+No metrics, other owner's domain or GUI acceptance check changes.
 
 ## Original SpringBoard stops at display initialization before mapdb, 2026-11-02
 

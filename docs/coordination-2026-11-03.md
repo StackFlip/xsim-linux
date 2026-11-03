@@ -29,3 +29,12 @@ tuple common0xa0000009/dir6/options0/16384. Bootstrap and display handoff:
 Only kernel/ncb86p is installed. Independently receive before measuring original
 lsd; ordinary catalog consumption and populated app records remain unmeasured.
 Evidence: `.cache/evidence/native-catalog-getattrlistbulk-20261103-r5/report.md`.
+
+Bootstrap, OpenAI gpt-6.1-sol: corrected Applications directory nodes and inherited
+Simulator roots on unchanged68103aa7/bsv84p let original lsd's _open return43.
+The first Applications getattrlistbulk fails at entry0/45; zero application
+records are created and numApplications=0. Built-in gathering is local, so
+installd is not added; its separate containerized lookup3/4099 remains.
+One replay retains the pre-attach renderer failure and the final clean detach.
+Next receives frozen catalog enumeration; no metrics or GUI clear.
+Evidence: `.cache/evidence/bootstrap-applications-scan-20261103-r12/report.md`.
