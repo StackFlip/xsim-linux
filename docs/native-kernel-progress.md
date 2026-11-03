@@ -1,7 +1,33 @@
 ## Status
 Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
-Next: Bootstrap should independently receive frozen native-access-extended-v88, retain original lsd's entries/results and group state, and measure store replacement and persistence.
+Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
+
+## Sandbox POSIX shared-memory component, 2026-11-03
+
+FrontBoard's state-store preflight now has bounded NONE self-PID support for
+ipc-posix-shm-read-data and ipc-posix-shm-write-create, internal filter5/flags1.
+REA/Ghidra decompiles hasSandboxAccessForIdentifier0x6a366 and name helper0x6a91f
+before the component run: sandbox_check(getpid(),operation,0x40000011,name),
+names /FBW1:<identifier> and /FBW2:<identifier>. The same list also contains
+write-unlink, which remains78; unobserved write-data remains78. Names are1–31
+bytes plus NUL. UNKNOWN/foreign-token/unaligned45 and unsupported78 preserve output.
+
+One xsim-native attempt exits0 in60.858s: parent31checks, fork/exec child3checks,
+raw UNKNOWN2controls, zero failures. The complete v88 adapters, including
+access_extended, stay byte-identical; only the server changes to99d0e2e4.
+New owned prefix /mnt/DATA/xsim-linux-cache/nps89p reuses
+/mnt/DATA/xsim-linux-cache/ios26-access-extended-v88-overlay; server11473 is live.
+Prior nax88p is stopped/preserved. This component result leaves the original
+Blocker/Evidence unchanged. Independent original FrontBoard receiving is required.
+Frozen `/mnt/DATA/xsim-linux-cache/native-sandbox-posix-shm-v89/snapshot`,
+snapshot.json SHA256 `2a5d782f1945fe80ef9e73539ce1a7bb97255cc77c981b5f314b8b5d2c6881e3`, contains747
+read-only payloads, complete v88 adapters, corrected current source/build metadata,
+install/rollback archives and qualification receipts. Full discovery passes2320
+tests/40 expected skips, zero failures/errors (2196.658s). Two existing host-only
+qualification races are repaired: bounded GDB load60s and a target-completion
+barrier before synthetic detach; production observers remain unchanged.
+Evidence: `.cache/evidence/native-sandbox-posix-shm-20261103-r8/report.md`.
 
 ## Bulk access permission component, 2026-11-03
 

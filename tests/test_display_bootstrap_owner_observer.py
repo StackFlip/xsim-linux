@@ -319,7 +319,8 @@ class InstalledFillLayout(unittest.TestCase):
     def test_selected_channel_extent_field_without_attachment(self):
         command=['gdb','-q','-nx','-batch','/mnt/DATA/xsim-linux-cache/display-lsd-r10/capsule/darlingserver',
             '-ex','ptype ((struct knote*)0)->kn_kevent.kei_ext']
-        result=subprocess.run(command,capture_output=True,text=True,timeout=10)
+        # Loading the frozen debug ELF can exceed 10 seconds during full discovery.
+        result=subprocess.run(command,capture_output=True,text=True,timeout=60)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertIn('[4]',result.stdout)
 

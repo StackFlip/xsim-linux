@@ -154,7 +154,7 @@ class TransformerCaptureTests(unittest.TestCase):
 #include <unistd.h>
 #include <sys/prctl.h>
 static int n;void h(int s){n++;}extern void capture(void);
-int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);fclose(fopen(v[1],"w"));while(access(v[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");capture();printf("handled=%d\n",n);fflush(stdout);if(c>3)while(1)pause();*(volatile int*)0=1;}
+int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);fclose(fopen(v[1],"w"));while(access(v[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");capture();FILE*done=fopen(v[1],"w");fputs("captured",done);fclose(done);printf("handled=%d\n",n);fflush(stdout);if(c>3)while(1)pause();*(volatile int*)0=1;}
 ''')
             built=subprocess.run(['cc','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],capture_output=True,text=True)
             self.assertEqual(built.returncode,0,built.stderr)
@@ -172,8 +172,12 @@ int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN
                 if mode=='detach':
                     end=time.monotonic()+5
                     while not(d/'go').exists() and time.monotonic()<end:time.sleep(.01)
-                    time.sleep(.2);debugger.send_signal(signal.SIGINT)
+                    # Detach only after the synthetic target traversed every capture site.
+                    end=time.monotonic()+15
+                    while (d/'ready').read_text()!='captured' and time.monotonic()<end:time.sleep(.01)
+                    debugger.send_signal(signal.SIGINT)
                 out,err=debugger.communicate(timeout=15)
+                if mode=='detach':self.assertEqual((d/'ready').read_text(),'captured',out+err)
                 result=json.loads(next(l.split(' ',1)[1] for l in out.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
                 if mode in ('birth','image'):
                     self.assertIsNotNone(result['error']);self.assertEqual(result['events'],[])

@@ -78,3 +78,11 @@ Bootstrap R14, OpenAI gpt-6.1-sol: receives v87 d4d19675 into new owned bis87p (
 Kernel, OpenAI gpt-6.1-sol: frozen `/mnt/DATA/xsim-linux-cache/native-access-extended-v88/snapshot-r2`, snapshot.json SHA256 `ea082ecd26f150f13714da958cccd5dc8ade93cbffbc031bfad37b070dc358ad`, implements syscall284 real-credential R/W/X access. Static CSI shape is one WRITE_OK destination descriptor, offset16/total1040; original bytes were not captured. Component attempt2 passes existing[0], malformed EINVAL22 and missing[2] after explicit fixture group setup; attempt1 unknown groups45 and attempt3 file-creation exit3 remain recorded. Full discovery2305 tests/40 expected skips passes with zero failures/errors. Bootstrap must capture actual buffers/groups and replay original persistence independently. Evidence: `.cache/evidence/native-access-extended-20261103-r7/report.md`.
 
 Display R6, OpenAI gpt-6.1-sol: shared-generator installd staging on reused v87 passes lsd seeding/header1 and174 apps. The original migration completes; one targeted SpringBoard job replay captures backboardd reply0, completion NSError0, shell status2,161 consumed app records (MobileSMS/Preferences/MobileSafari included) and its first CA commit. Qt and three captured surfaces still contain backboardd's boot logo, last SFB12315; the new display blocker is the unjoined render/presentation path. Observer gaps and the first process's later LaunchServices lock wait remain explicit. Full discovery2305/40 skips passes; no metrics or GUI acceptance clear. Evidence: `.cache/evidence/display-migration-complete-20261103-r6/report.md`.
+
+Kernel, OpenAI gpt-6.1-sol: self-PID FrontBoard shared-memory read/create passes
+on actual NONE with filter5/flags1; UNKNOWN/foreign/unaligned45 and unsupported78
+remain truthful. Frozen `/mnt/DATA/xsim-linux-cache/native-sandbox-posix-shm-v89/snapshot`,
+snapshot.json SHA256 `2a5d782f1945fe80ef9e73539ce1a7bb97255cc77c981b5f314b8b5d2c6881e3`,
+retains complete v88 access_extended. Full discovery2320/40 skips passes. Original
+FrontBoard replay remains independent; no metrics or GUI acceptance change.
+Evidence: `.cache/evidence/native-sandbox-posix-shm-20261103-r8/report.md`.

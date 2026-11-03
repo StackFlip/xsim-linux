@@ -185,3 +185,33 @@ return the actual target audit PID/version through public task_info and are
 deallocated. Missing/dead targets and an invalid receiving port fail.
 These are component results. Receiving-owner replay is still required before
 claiming original RunningBoard or SpringBoard progress.
+
+## POSIX shared-memory self preflight (v89)
+
+FrontBoard x86_64 `+[FBWorkspaceConnectionsStateStore hasSandboxAccessForIdentifier:]`
+at0x6a366 calls `sandbox_check(getpid(),operation, SANDBOX_CHECK_NO_REPORT|0x11,name)`
+at0x6a634. Its constant array at0xee1d0 contains `ipc-posix-shm-read-data`,
+`ipc-posix-shm-write-unlink`, `ipc-posix-shm-write-create`. V89 supports only
+read-data and write-create. Write-unlink and write-data remain78. Public filter
+0x11 maps through original libsystem_sandbox's table0x10f0 to0xfa8, which writes
+internal filter5. NO_REPORT sets internal flags1. FrontBoard builds names
+`/FBW%d:%@` (constant0xde6b8) with buffer numbers1/2 and1–25-character identifiers.
+
+These operations accept **PID self only**, Sandbox call2/RPC operation0,
+internal filter5/control1. The header copy is exactly48bytes: eight-byte result,
+signed self PID, operation pointer, filter and name pointer at0/8/16/24/32;
+control at40 and reserved32bits at44. PID form never reads pidversion at48.
+Operation strings remain bounded to31bytes plus NUL; names must contain1–31
+bytes plus NUL within32bytes, matching XNU's PSHMNAMLEN+1 name-copy bound
+(`bsd/kern/posix_shm.c:315-326`, `bsd/sys/posix_shm.h:53`). No prefix-based policy rule or object existence
+is inferred from the fixture names. The backend answers only whether an actual
+NONE task has a Sandbox restriction; real shm operations remain separate.
+
+UNKNOWN and foreign subjects return45; a resolved foreign audit token returns45,
+while audit-self form is unsupported78. Other filters/flags, empty/overlong names,
+unsupported operations and nonzero reserved words return78. Unreadable names
+return14. Unaligned output returns45; inaccessible aligned output14. Only a
+validated NONE query writes an aligned eight-byte zero and reports success.
+Errors preserve the output. State, delegation, audit validation, profile refusal
+and earlier file/Mach queries are unchanged. Evidence and decompile:
+`.cache/evidence/native-sandbox-posix-shm-20261103-r8/report.md`.

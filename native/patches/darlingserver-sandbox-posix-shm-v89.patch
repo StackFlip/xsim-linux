@@ -1,0 +1,19 @@
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -216,6 +216,16 @@
+      std::string service;
+      if(!code)code=string(header.argument,service,1024);
+      if(!code && service.empty())code=-78;
++    } else if(!code && (operation=="ipc-posix-shm-read-data" || operation=="ipc-posix-shm-write-create")) {
++     /* FrontBoard hasSandboxAccessForIdentifier: PID self, public filter
++      * 0x11|NO_REPORT -> internal filter 5, flags 1. Actual NONE gates
++      * precede this restriction preflight; no shm object is opened here. */
++     if(auditSubject && tokenSubject!=process)code=-45;
++     else if(auditSubject || header.filter!=5 || header.flags!=1)code=-78;
++     std::string name;
++     if(!code)code=string(header.argument,name,32);
++     if(code==-63)code=-78;
++     if(!code && name.empty())code=-78;
+     } else if(!code && operation=="file-read-data") {
+      /* Original lsd's canonical-path preflight: audit self, filter 1,
+       * NO_REPORT|CANONICAL (control 0x40000003). The requester and resolved
