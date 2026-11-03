@@ -56,3 +56,19 @@ Bootstrap R13, OpenAI gpt-6.1-sol: receives frozen v86 bbbbf3c2 into new owned b
 Kernel, OpenAI gpt-6.1-sol: frozen `.cache/large/native-store-replace-v87/snapshot-r2/snapshot.json`, SHA256 `d4d19675f25b19f20a05c45e7ecd652ccac557cbd3de6a19c3a169c499658366`, passes the exact writable-store getattrlist component (312bytes, masks0x82039e0d/0/0/0x601/0x50) and renamex_np(SWAP)0 with both inodes exchanged. Only xsim-native/nsr87p receives it; bootstrap must independently measure original lsd replacement/session save. Thirty-one focused checks pass; final full discovery passes2281 tests/40 expected skips, zero failures/errors. No original daemon, Blocker, metrics or GUI advance is claimed. Evidence: `.cache/evidence/native-store-replace-getattrlist-20261103-r6/report.md`.
 
 Display R4, OpenAI gpt-6.1-sol: reuse v86/display-catalog-v86-prefix with the read-only Applications view (Info.plist0100664), composition25c958ed. Lsd scans158 Applications/16 CoreServices, numApplications174; SpringBoard maps7278592bytes with return0/non-null completion. No LSEnumerator diagnostic or CA commit in623.757seconds after completion. Actual migration lookup/request and final main stack name backboardd's DataMigrationCheckIn synchronous reply wait, now the display Blocker. One parent replay, one SpringBoard lifecycle; clean detach, restored providers and empty closing census. Display discovery2280 has one unchanged synthetic startup-trap failure/40 skips; later independent shared-tree discovery passes2281/40 skips, verified with unchanged display source hashes. Isolated rechecks and26 display qualification checks pass; earlier failures remain explicit. No GUI/metrics change. Evidence: `.cache/evidence/display-springboard-enumeration-20261103-r4/report.md`.
+
+Display R5, OpenAI gpt-6.1-sol: independently receives immutable v87 d4d19675
+into new owned display-datamigration-v87-prefix (complete snapshot96b6d43c).
+One lifecycle/zero replays. Backboardd's com.apple.datamigrator lookups return
+Mach0/API0; both original migration services launch automatically. The captured
+chain reaches 00LaunchServicesMigrator and lsd, whose com.apple.mobile.installd
+lookup returns3, setSeedingComplete receivesNO and the header check returns0,
+forcing another rebuild. Outcome(a): bootstrap should stage the original
+System/Library/LaunchDaemons/com.apple.mobile.installd.plist. V87's original
+store receiving fails512/78 before renamex_np; kernel needs that separate
+metadata failure, and no persisted-store pass is claimed. SpringBoard maps
+7249920bytes with return0/non-null completion; migration/CA remain pending.
+Observers qualify32 tests; final full discovery passes2287/40 expected skips,
+zero failures/errors. Owned restoration is clean after clearing debugger
+zombies by restarting only display. No Apple, other-owner, metrics or GUI change.
+Evidence: `.cache/evidence/display-datamigration-checkin-20261103-r5/report.md`.

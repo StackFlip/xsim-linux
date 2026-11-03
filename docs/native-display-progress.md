@@ -1,7 +1,51 @@
 ## Status
-Blocker: Original SpringBoard's migration check-in to backboardd's DataMigrationCheckIn service waits for a synchronous reply after mapping the populated LaunchServices store.
-Evidence: .cache/evidence/display-springboard-enumeration-20261103-r4/report.md
-Next: Trace backboardd's com.apple.datamigrator request and reply before staging further jobs, then retry SpringBoard's shell initialization.
+Blocker: Original lsd cannot find com.apple.mobile.installd (lookup returns 3), leaves database seeding incomplete and makes backboardd wait through another rebuild.
+Evidence: .cache/evidence/display-datamigration-checkin-20261103-r5/report.md
+Next: Bootstrap owner: stage original System/Library/LaunchDaemons/com.apple.mobile.installd.plist to complete containerized seeding, while the kernel owner diagnoses the separate pre-rename store-save error 78 recorded in the report.
+
+## Original lsd leaves migration blocked on unstaged installd, 2026-11-03
+
+[Report](../.cache/evidence/display-datamigration-checkin-20261103-r5/report.md).
+Independent receiving accepts frozen v87 d4d19675 (371 immutable payloads) and
+its unchanged stat baseline. New owned display-datamigration-v87-prefix,
+complete display provider96b6d43c; overlay is the report's large/overlay.
+The unchanged generator and accepted host services are retained. One original
+lifecycle, zero replays. Original backboardd receives the DataMigrationCheckIn
+connection and looks up com.apple.datamigrator twice with Mach0/decoded0.
+The original embedded datamigrator and migrationpluginwrapper launch
+automatically; no datamigrator LaunchDaemon is missing and no job is added.
+The progress-host request replies; DMPerformMigrationIfNeeded enters and its
+migration request remains pending for2304.414seconds at the final sample.
+
+Decompilation and qualified snapshots join backboardd to datamigrator, then
+00LaunchServicesMigrator and lsd. Lsd scans Applications158/CoreServices16,
+Frameworks28/PrivateFrameworks126/ExtensionKit172 and reports174 apps/456 plugins.
+Its containerized-registration lookup of com.apple.mobile.installd returns3;
+Foundation reports4099, the builder receives setSeedingComplete:NO, the header
+check returns0 and the migrator forces another rebuild. Outcome(a): bootstrap
+must stage the original com.apple.mobile.installd.plist (mobile/mobile,
+/usr/libexec/installd). This job is distinct from local built-in enumeration.
+
+V87 does not pass original store persistence here. The selected replacement
+returns0 with NSError512 before the renamex_np site; system and user-store logs
+report underlying ENOSYS78. No rename return or successful persisted catalog is
+claimed. Kernel needs the next actual metadata failure; its component probe
+remains a separate passing scope. SpringBoard maps7249920bytes with return0,
+nonnull store/URL/error0, but its migration completion and CA commit remain
+unhit through252.304seconds after store completion. No SpringBoard enumeration,
+frame or acceptance pass follows.
+
+Final observer qualification passes32 tests with zero skips; all resumed PIDs
+and starts match, and the33-35second detach/reattach gaps are retained. Observers
+detach cleanly. The three short standalone profiles leave defunct GDB children
+under container PID1 after correct detach; after original/provider cleanup,
+only xsim-display is restarted and its read-only runtime mount recovered.
+Post-restart audit passes with no server, original, debugger, helper or zombie;
+final-source full discovery passes2287 tests/40 expected skips, zero failures or
+errors, in2077.470seconds (command2079.543400seconds). The earlier2285-test
+run also passes; no R4 startup-trap recurrence or assertion/timeout change.
+No other owner's container/prefix, Apple file, metrics or push is involved.
+
 
 ## Original SpringBoard maps the populated store and waits for migration, 2026-11-03
 

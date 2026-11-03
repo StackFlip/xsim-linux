@@ -24,7 +24,8 @@ V84 = BASE/'native-sandbox-file-read-v84/snapshot-r2'
 VPIN = '1c4859bba3ae1e97c1cc732b5d490380258a6f2d8ae006a6745cc7e06b20e734'
 STAT = BASE/'native-stat-family-device-v1/snapshot'
 SPIN = '66527e47a87c62b2dd9e9225daa41e5db7330862d6fb072a135c413aa220d9af'
-V86_MODE = os.environ.get('XSIM_CATALOG_V86') == '1'
+DATAMIGRATION_MODE = os.environ.get('XSIM_DATAMIGRATION_R5') == '1'
+V86_MODE = os.environ.get('XSIM_CATALOG_V86') == '1' or DATAMIGRATION_MODE
 V85_MODE = os.environ.get('XSIM_MAPDB_V85') == '1' or V86_MODE
 if V85_MODE:
     ROOT = BASE/'display-mapdb-store-mapped-20261103-r2'
@@ -41,11 +42,18 @@ if V86_MODE:
     D += ['XSIM_CATALOG_V86=1']
 
 
-ENUMERATION_MODE = os.environ.get('XSIM_ENUMERATION_R4') == '1'
+ENUMERATION_MODE = os.environ.get('XSIM_ENUMERATION_R4') == '1' or DATAMIGRATION_MODE
 if ENUMERATION_MODE:
     assert V86_MODE
     ROOT = BASE/'display-springboard-enumeration-20261103-r4'
     D += ['XSIM_ENUMERATION_R4=1']
+
+if DATAMIGRATION_MODE:
+    ROOT = BASE/'display-datamigration-checkin-20261103-r5'
+    PREFIX = BASE/'display-datamigration-v87-prefix'
+    V84 = BASE/'native-store-replace-v87/snapshot-r2'
+    VPIN = 'd4d19675f25b19f20a05c45e7ecd652ccac557cbd3de6a19c3a169c499658366'
+    D += ['XSIM_DATAMIGRATION_R5=1']
 
 SERVICE_LABELS=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd','com.apple.diagnosticd')
 UI_LABELS=('com.apple.runningboardd','com.apple.backboardd','com.apple.SpringBoard')
@@ -326,6 +334,9 @@ def repair_runtime_alias():
 
 
 def configuration(process, role):
+    if DATAMIGRATION_MODE and role in ('backboardd', 'lsd'):
+        from tools.measure_display_datamigration import configuration as migration_configuration
+        return migration_configuration(process, role)
     cfg=observer.configuration(process,role)
     if role=='springboard':
         cfg['stages']['lookup']['remove']=['send','sync','serialized','copy_store']
@@ -431,7 +442,7 @@ def observe():
                 if cmd==27:uuid=raw[at+8:at+24].hex()
                 at+=size
             spec=MainSpec(str(RT/relative),sha(RT/relative),uuid,(),sha('/usr/libexec/darling/usr/libexec/darling/mldr'))
-            deadline=time.monotonic()+1800 if V86_MODE else time.monotonic()+700
+            deadline=time.monotonic()+(10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 700)
             while time.monotonic()<deadline:
                 if stop.exists():return
                 selected=None
@@ -449,17 +460,21 @@ def observe():
             ident,maps,proof=selected
             save(out/'authentication.json',proof)
             process=dict(pid=ident['pid'],start=ident['birth'])
-            cfg=ca_configuration(process) if ca else wire_configuration(process, migration='--migration' in sys.argv) if role=='springboard' and '--wire-client' in sys.argv else configuration(process,role)
+            cfg=ca_configuration(process) if ca else wire_configuration(process, migration=DATAMIGRATION_MODE or '--migration' in sys.argv) if role=='springboard' and '--wire-client' in sys.argv else configuration(process,role)
             from tools.observe_bootstrap_bundle_node import configuration as mapped_configuration
             cfg['images'].update(mapped_configuration(process,maps)['images'])
+            if DATAMIGRATION_MODE and '--resume' in sys.argv:
+                from tools.measure_display_datamigration import resume_configuration
+                cfg=resume_configuration(cfg,role)
             if '--no-registration' in sys.argv and role=='lsd':cfg['initial'].remove('registration')
-            cfg.update(stop_path=str(stop),profile_seconds=1800 if V86_MODE else 60 if ca else 650)
+            cfg.update(stop_path=str(stop),profile_seconds=10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 60 if ca else 650)
             save(out/'config.json',cfg)
             script=out/'observer.gdb';script.write_text(observer.render(cfg,REPO))
-            result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(ident['pid']),'-x',str(script)],stop,1900 if V86_MODE else 750,out/'stdout',out/'stderr')
+            result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(ident['pid']),'-x',str(script)],stop,10900 if DATAMIGRATION_MODE else 1900 if V86_MODE else 750,out/'stdout',out/'stderr')
             save(out/'result.json',result)
         except BaseException as error:failures.append(dict(role=role,error=repr(error)))
     pairs=[('lsd','usr/libexec/lsd'),('springboard','System/Library/CoreServices/SpringBoard.app/SpringBoard')]
+    if DATAMIGRATION_MODE:pairs.append(('backboardd','usr/libexec/backboardd'))
     if '--role' in sys.argv:pairs=[p for p in pairs if p[0]==sys.argv[sys.argv.index('--role')+1]]
     ts=[threading.Thread(target=worker,args=p) for p in pairs]
     for t in ts:t.start()
@@ -531,7 +546,7 @@ def execute():
         request=shell+['env','-i','XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1',numeric,'/Volumes/SystemRoot'+str(runtime_helper),library,env['XPC_SIMULATOR_LAUNCHD_NAME'],env['HOME'],'/Volumes/SystemRoot'+str(ROOT/'import.stdout'),'/Volumes/SystemRoot'+str(ROOT/'import.stderr'),env['SIMULATOR_ROOT']+'/bin/launchctl','bootstrap','system','/Volumes/SystemRoot'+str(ROOT/'ui-configuration/jobs'),'--']+[k+'='+v for k,v in sorted(env.items())]
         command('import-ui',request,180,check=False)
         # Bounded observation with progress communicated by the parent agent.
-        until=time.monotonic()+(1800 if V86_MODE else 650)
+        until=time.monotonic()+(10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 650)
         enumeration_seen=None
         while time.monotonic()<until and not(ROOT/'finish').exists():
             if V86_MODE and enumeration_seen is None:
