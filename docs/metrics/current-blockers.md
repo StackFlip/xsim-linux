@@ -1,5 +1,18 @@
 # Current blocker index
 
+## Current Blocker lines, 2026-11-03 (daily review, through `01123ba`)
+
+Ledger balance 89 new / 77 cleared / 12 remaining; 0 of 4 GUI acceptance checks pass. The live chain is SpringBoard shell initialization on the display owner.
+
+| Note | Blocker line (verbatim) | Evidence | Reading |
+| --- | --- | --- | --- |
+| `docs/native-display-progress.md` | Original SpringBoard's migration check-in to backboardd's DataMigrationCheckIn service waits for a synchronous reply after mapping the populated LaunchServices store. | `.cache/evidence/display-springboard-enumeration-20261103-r4/report.md` | Open, current stop, counted new 2026-11-03. Display R5 is in flight. |
+| `docs/bootstrap-progress.md` | Original lsd's atomic LaunchServices store replacement stops when getattrlist on the existing store returns unsupported error 45. | `.cache/evidence/bootstrap-applications-regular-files-20261103-r13/report.md` | Open, counted new 2026-11-03. Kernel v87 passes a component probe only (`3e1bdff`); original lsd not yet measured on it. |
+| `docs/native-kernel-progress.md` | Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem. | `.cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md` | Stale. This obstacle was cleared 2026-11-02 by bootstrap `297d977`. The note's Next already points at v87 receiving. |
+| `docs/filesystem-identity-progress.md` | Original native lsd's application/catalog traversal in its ordinary namespace remains unmeasured after successful consumption of genuine runtime bundle entries in a diagnostic view. | `.cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md` | Old line, not counted. The catalog is now populated in the bootstrap and display namespaces (174 apps); the native namespace is not re-measured. |
+
+Open tree nodes after this review: `storeswap`, `dmcheckin` (new), plus the earlier `sigbc`, `lslock` and `fileids`. Whether `lslock` and `fileids` were passed by the 2026-11-02/03 runs is left for a reconciliation decision. Visualization: `.cache/visuals/blocker-tree.html`.
+
 Fixed-scope preservation reconciliation, 2026-11-01 R10: exact boundary `2013c2ec0beb366933d45e12b31bf0b206736c7d`; baseline metrics `1a86415d4392523f29293994cd9967fda5a03967` (R60 r9). Newly include auxiliary R42 `175f2a9`, display R29 `23bcb17`, kernel R61 `342dfd8` and bootstrap R13 `2013c2e`, using their committed progress notes, PORTING rows and internal reports. Later commits and in-flight work are excluded. Offline file-only reconciliation; commit pending root.
 
 **No count change:** 80 new / 70 cleared / 10 remaining across 21 daily rows; November1 remains 0 cleared / 0 new; GUI acceptance remains 0/4. CSV bytes are unchanged. These checkpoints supply no new counted obstacle or clear. All107 hover cards, inferred/stale/duplicate markings and the `r8panic` duplicate edge to `sem` remain. Whether October26's semaphore recurrence reopens the bounded v80 clear is recorded, not decided; the historical clear remains counted.

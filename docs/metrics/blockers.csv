@@ -20,3 +20,5 @@ blockers_cleared,new_blockers,date,net_change,cumulative_new_blockers,cumulative
 7,5,2026-10-30,-2,80,70,10
 0,0,2026-10-31,0,80,70,10
 0,0,2026-11-01,0,80,70,10
+4,5,2026-11-02,1,85,74,11
+3,4,2026-11-03,1,89,77,12

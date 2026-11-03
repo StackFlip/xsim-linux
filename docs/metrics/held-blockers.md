@@ -1,5 +1,15 @@
 # Held and unverified blockers: why each is not counted
 
+## Held and unverified, 2026-11-03 (daily review, through `01123ba`)
+
+No held or unverified card changes: the six held (`enum45`, `auxreturn`, `kernrecv`, `bvpaths`, `logdkill`, `hidparent`) and four unverified (`udata`, `hidwake`, `senddead`, `wpeperm`) stand as below. `r8panic` stays a duplicate of `sem`.
+
+Recorded but not carded on 2026-11-02/03, none counted:
+
+- ManagedSettings.framework openat ENOENT in original lsd: decompilation (`8891576`) shows lsd tolerates it.
+- Original SpringBoard "no main CADisplay" in the bootstrap composition (`8891576`): the composition has no backboardd; the display owner is already past this.
+- The display-aux HID note still reads: "Original SpringBoard stays on compositor progress output and reports LaunchServices service lookup and application-enumeration failures, while its separately sampled main receive has no observed return or established backend cause." (`hidparent`, unchanged since 2026-10-30.)
+
 Fixed-scope preservation reconciliation, 2026-11-01 R10: exact boundary `2013c2ec0beb366933d45e12b31bf0b206736c7d`; baseline metrics `1a86415d4392523f29293994cd9967fda5a03967` (R60 r9). Newly include auxiliary R42 `175f2a9`, display R29 `23bcb17`, kernel R61 `342dfd8` and bootstrap R13 `2013c2e`, using their committed progress notes, PORTING rows and internal reports. Later commits and in-flight work are excluded. Offline file-only reconciliation; commit pending root.
 
 **No count change:** 80 new / 70 cleared / 10 remaining across 21 daily rows; November1 remains 0 cleared / 0 new; GUI acceptance remains 0/4. CSV bytes are unchanged. These checkpoints supply no new counted obstacle or clear. All107 hover cards, inferred/stale/duplicate markings and the `r8panic` duplicate edge to `sem` remain. Whether October26's semaphore recurrence reopens the bounded v80 clear is recorded, not decided; the historical clear remains counted.
