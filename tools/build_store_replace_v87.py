@@ -16,12 +16,12 @@ PIN='bbbbf3c254f1434ad6d8a83c8820df76eb3e1c4139a7ae25304a61d6521c305c'
 WORK=CACHE/'native-store-replace-v87'
 
 
-def bind_rename(original,destination):
+def bind_rename(original,destination,number=488,target="_xsim_sys_renameatx_np",base=BASE):
     """Add one dyld binding to an empty slot in the pinned authored client."""
     if original.resolve()==destination.resolve():raise ValueError('separate output required')
-    if sha(original)!=sha(BASE/'libsystem_kernel.dylib'):raise ValueError('unexpected host client')
+    if sha(original)!=sha(base/'libsystem_kernel.dylib'):raise ValueError('unexpected host client')
     m=MachO.open(original);data=bytearray(m.data)
-    address=m.symbols['___bsd_syscall_table']+488*8
+    address=m.symbols['___bsd_syscall_table']+number*8
     if struct.unpack_from('<Q',data,m.file_offset(address))[0]:raise ValueError('syscall488 is not empty')
     segment=next(i for i,s in enumerate(m.segments) if s.address<=address<s.address+s.file_size)
     ordinal=0;adapter=None
@@ -34,7 +34,6 @@ def bind_rename(original,destination):
     offset,size=struct.unpack_from('<II',data,info+16)
     binds=bytes(data[offset:offset+size]).rstrip(b'\0')
     if not binds or binds[-1]!=0x90:raise ValueError('unsupported bind termination')
-    target='_xsim_sys_renameatx_np'
     added=bytes([0x10|adapter,0x40])+target.encode()+b'\0\x51\x60\0'
     added+=bytes([0x70|segment])+uleb(address-m.segments[segment].address)+b'\x90'
     binds+=added+b'\0';binds=binds.ljust((len(binds)+7)//8*8,b'\0')
@@ -55,7 +54,7 @@ def bind_rename(original,destination):
     if result.symbols!=m.symbols:raise ValueError('symbol addresses changed')
     if result.data[m.file_offset(address):m.file_offset(address)+8]!=bytes(8):raise ValueError('slot bytes changed')
     destination.write_bytes(data)
-    return dict(number=488,address=address,target=target,adapter_ordinal=adapter,
+    return dict(number=number,address=address,target=target,adapter_ordinal=adapter,
                 added_bind_hex=added.hex(),original_sha256=sha(original),patched_sha256=sha(destination))
 
 

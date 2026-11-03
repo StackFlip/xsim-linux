@@ -1,7 +1,41 @@
 ## Status
 Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
-Next: Bootstrap should independently receive frozen native-store-replace-v87 and measure original lsd's metadata preflight, atomic store replacement and session save.
+Next: Bootstrap should independently receive frozen native-access-extended-v88, retain original lsd's entries/results and group state, and measure store replacement and persistence.
+
+## Bulk access permission component, 2026-11-03
+
+The static destination-file WRITE_OK request now passes syscall284 in
+xsim-native: one descriptor, offset16, flags0x400, total1040bytes. Original
+entries/results were not captured in bootstrap aff8d25. REA/Ghidra and the
+original instructions at0x23150-0x23195 derive this shape from
+CoreServicesInternal __URLReplaceObject; its path is the existing destination
+URL, not a directory/two-file array. The concrete original pathname is unknown.
+
+XNU vfs_syscalls.c:6970,7033-7040 ignores the supplied uid and uses the selected
+real credentials. The provider reads those credentials from darlingserver and
+uses Linux faccessat2 in an isolated credential worker. Unknown groups and
+rights without equivalent Linux semantics retain ENOTSUP. No server change.
+The first probe returns per-entry45 for unknown supplementary groups; the
+second explicitly establishes its real GID through setgroups, then returns
+existing[0], malformed EINVAL22 with unchanged sentinel, and missing[2]. The
+third exits3 creating its fixture file before any permission check; no fourth
+launch is made and the additional UID-transition control remains unverified.
+The frozen probe source is exactly the passing second attempt's source.
+
+Frozen `/mnt/DATA/xsim-linux-cache/native-access-extended-v88/snapshot-r2/snapshot.json`, SHA256
+`ea082ecd26f150f13714da958cccd5dc8ade93cbffbc031bfad37b070dc358ad`, includes read-only providers, install/rollback archives,
+source/build/qualification receipts and the measured probe. Only the host
+libsystem_kernel and paired top adapters change from v87; no other owner is
+installed into. Current prefix `/mnt/DATA/xsim-linux-cache/nax88p`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-access-extended-v88-overlay`; server10506 is
+live and prior nsr87p is preserved/stopped. Rule9 preserves the original
+Blocker/Evidence lines because this is a component result, not an original
+lsd replay. Bootstrap must retain actual entries/results and credential groups
+on its next lifecycle and measure replacement/persistence independently.
+Full discovery passes2305 tests/40 expected skips, zero failures/errors
+(2938.895s); the final frozen seal includes its complete receipt and streams.
+Evidence: `.cache/evidence/native-access-extended-20261103-r7/report.md`.
 
 ## Writable LaunchServices store replacement component, 2026-11-03
 

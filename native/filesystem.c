@@ -868,3 +868,98 @@ done:
     return count?count:result;
 #endif
 }
+
+/* Bulk access uses the server's selected real credential, including groups.
+ * No Linux credentials of the calling thread are changed. The raw-fork worker
+ * makes no libc/Mach calls and exits before returning into Darling. */
+extern long xsim_sys_getuid(void) __attribute__((weak)),xsim_sys_getgid(void) __attribute__((weak));
+extern long xsim_sys_gettid(uint32_t *,uint32_t *) __attribute__((weak)),xsim_sys_getgroups(uint32_t,uint32_t *) __attribute__((weak));
+static int accessx_check(const char *path,int flags)
+{
+    struct xsim_vchroot_args a;
+    int e=attr_path(a.path,path);if(e)return e;
+    int (*expand)(struct xsim_vchroot_args *)=(void *)((uintptr_t)&__linux_syscall+XSIM_VCHROOT_POINTER_DELTA);
+    int (*translate)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ERRNO_POINTER_DELTA);
+    a.flags=1; /* VCHROOT_FOLLOW, matching XNU FOLLOW lookup. */
+    a.directory=-100;e=expand(&a);if(e<0)return -translate(e);
+    if(!xsim_sys_getuid || !xsim_sys_getgid || !xsim_sys_gettid || !xsim_sys_getgroups)return 45;
+    uint32_t uid,gid,groups[16];
+    long r=xsim_sys_gettid(&uid,&gid);
+    if(r==-3) {
+        r=xsim_sys_getuid();if(r<0)return -r;uid=(uint32_t)r;
+        r=xsim_sys_getgid();if(r<0)return -r;gid=(uint32_t)r;
+    } else if(r<0)return -r;
+    long n=xsim_sys_getgroups(16,groups);if(n<=0 || n>16)return n<0?-n:45;
+    /* kauth_cred_copy_real replaces groups[0], swapping if already present. */
+    for(long i=1;i<n;i++)if(groups[i]==gid){groups[i]=groups[0];break;}
+    groups[0]=gid;
+    uint32_t linux_groups[16];
+    int ln=__linux_syscall(115,16,(long)linux_groups,0,0,0,0);
+    int same=ln>=0 && __linux_syscall(102,0,0,0,0,0,0)==(int)uid &&
+        __linux_syscall(104,0,0,0,0,0,0)==(int)gid;
+    for(int i=0;i<ln && same;i++) {
+        int found=linux_groups[i]==gid;
+        for(long j=1;j<n;j++)if(linux_groups[i]==groups[j])found=1;
+        if(!found)same=0;
+    }
+    for(long i=1;i<n && same;i++) {
+        int found=groups[i]==gid;
+        for(int j=0;j<ln;j++)if(groups[i]==linux_groups[j])found=1;
+        if(!found)same=0;
+    }
+    int pipefd[2];r=__linux_syscall(293,(long)pipefd,02000000,0,0,0,0);
+    if(r<0)return -translate(r);
+    unsigned long all_signals=~0UL,old_signals=0;
+    long masked=__linux_syscall(14,0,(long)&all_signals,(long)&old_signals,8,0,0);
+    if(masked<0) {
+        __linux_syscall(3,pipefd[0],0,0,0,0,0);
+        __linux_syscall(3,pipefd[1],0,0,0,0,0);
+        return -translate(masked);
+    }
+    r=__linux_syscall(57,0,0,0,0,0,0);
+    if(r==0) {
+        __linux_syscall(3,pipefd[0],0,0,0,0,0);
+        int answer=0;
+        long rc=same?0:__linux_syscall(116,n,(long)groups,0,0,0,0);
+        if(!same && !rc)rc=__linux_syscall(119,gid,gid,gid,0,0,0);
+        if(!same && !rc)rc=__linux_syscall(117,uid,uid,uid,0,0,0);
+        if(rc<0)answer=45; /* credentials cannot be installed, not an access denial */
+        else {
+            rc=__linux_syscall(439,a.directory,(long)a.path,0,0,0,0);
+            if(rc<0)answer=-translate(rc);
+            else {
+                unsigned f=(unsigned)flags,mode=f&7;
+                if(f&0x3ffe00U) {
+                    /* Linux R/W/X are equivalent for these three rights only.
+                     * ACL deletion/append/metadata/ownership are not guessed. */
+                    if(f&~0xe00U)answer=45;
+                    mode=((f&0x200)?4:0)|((f&0x400)?2:0)|((f&0x800)?1:0);
+                } else if(f&~7U)answer=45;
+                if(!answer) {
+                    rc=__linux_syscall(439,a.directory,(long)a.path,mode,0,0,0);
+                    if(rc<0)answer=-translate(rc);
+                }
+            }
+        }
+        __linux_syscall(1,pipefd[1],(long)&answer,sizeof(answer),0,0,0);
+        __linux_syscall(60,0,0,0,0,0,0);
+        __builtin_unreachable();
+    }
+    __linux_syscall(3,pipefd[1],0,0,0,0,0);
+    int answer=5,status=0;long bytes=-1,waited=-1;
+    if(r>0) {
+        do {bytes=__linux_syscall(0,pipefd[0],(long)&answer,sizeof(answer),0,0,0);}while(bytes==-4);
+        do {waited=__linux_syscall(61,r,(long)&status,0,0,0,0);}while(waited==-4);
+    }
+    __linux_syscall(3,pipefd[0],0,0,0,0,0);
+    __linux_syscall(14,2,(long)&old_signals,0,8,0,0);
+    if(r<0)return -translate(r);
+    return bytes==sizeof(answer)&&waited==r&&status==0?answer:5;
+}
+#define AX_COPY attr_copy
+#define AX_CHECK accessx_check
+#include "access_extended.h"
+long xsim_sys_access_extended(const void *entries,size_t size,int *results,uint32_t uid)
+{return accessx_run(entries,size,results,uid);}
+#undef AX_COPY
+#undef AX_CHECK
