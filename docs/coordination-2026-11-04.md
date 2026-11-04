@@ -379,6 +379,15 @@ remain unchanged. Attribution for this result:
 `Co-Authored-By: Z.ai glm-5.3-flash <noreply@z.ai>` and
 `Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
 
+## Codex dispatch tier correction, 2026-11-04
+
+The user corrected the replacement coordinator's tier choice in this session:
+future Codex children use `serviceTier: ultrafast`, superseding this session's
+earlier `priority` request. Static work keeps `reasoningEffort: xhigh`; live
+work keeps `reasoningEffort: high`. The user reported manually editing the two
+already dispatched children. The coordinator does not replace those tasks.
+Claude's existing routing restrictions and `fastMode: false` stay in force.
+
 ## Bootstrap static dispatch bridge preserved, 2026-11-04
 
 Original lsd's GETGROUPS repair remains unassigned: the server dispatch chain
