@@ -13,6 +13,7 @@ launch offline with a synthetic host process (rule 10 signal shape), both
 console streams, PID/start/exe identity, signal-exit decoding and the refusal
 of ambiguous pre-existing or identity-mismatched servers.
 """
+from contextlib import contextmanager
 from pathlib import Path
 import json
 import shutil
@@ -252,7 +253,7 @@ class SupervisedControlTests(unittest.TestCase):
         cls.root = Path(tempfile.mkdtemp(dir=ROOT / '.cache/large', prefix='v90-supervised-'))
         source = cls.root / 'fixture.c'
         source.write_text(textwrap.dedent(SYNTHETIC_SUPERVISED_FIXTURE))
-        cls.fixture = cls.root / 'supervised-fixture'
+        cls.fixture = cls.root / 'darlingserver'
         subprocess.run(['clang', '-Wall', '-Wextra', '-Wno-unused-parameter',
                         str(source), '-o', str(cls.fixture)], check=True, capture_output=True)
         cls.expected_sha = builder.sha(cls.fixture)
@@ -264,13 +265,42 @@ class SupervisedControlTests(unittest.TestCase):
     def attempt(self, name):
         return self.root / (name + '-evidence') / ('diagnostic-supervised-' + name)
 
+    def fixture_census_command(self):
+        # The unique executable path bounds the offline supervisor's domain,
+        # just as the owned container bounds the production census. Keep real
+        # ps rows so pre-existing fixture servers still reach the refusal.
+        return ['python3', '-c', textwrap.dedent('''
+            import subprocess
+            import sys
+
+            census = subprocess.run(['ps', '-eo', 'pid=,stat=,args='],
+                                    check=True, capture_output=True, text=True)
+            for line in census.stdout.splitlines():
+                fields = line.split(None, 2)
+                if len(fields) == 3 and fields[2].split(None, 1)[0] == sys.argv[1]:
+                    print(line)
+        '''), str(self.fixture)]
+
+    @contextmanager
+    def running_fixture(self, executable, name):
+        ready, go = self.root / (name + '-ready.marker'), self.root / (name + '-go')
+        proc = subprocess.Popen([str(executable), str(ready), str(go)],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            self.assertTrue(runner._wait_ready(ready, proc, 30.))
+            yield proc
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+            proc.wait(timeout=15.)
+
     def supervised(self, name, **kwargs):
         ready, go = self.root / (name + '-ready.marker'), self.root / (name + '-go')
         self.root.joinpath(name + '-dserver.log').write_text(
             'ordinary kmsg debug line\n'
             '(dtape, Error) XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=9 site=test semaphore=0x1\n')
         arguments = dict(
-            ps_command=['ps', '-eo', 'pid=,stat=,args='],
+            ps_command=self.fixture_census_command(),
             launch_command=[str(self.fixture), str(ready), str(go)],
             launch_match=str(self.fixture),
             identity_command=['python3', '-c', runner.PROC_IDENTITY],
@@ -343,6 +373,30 @@ class SupervisedControlTests(unittest.TestCase):
         self.assertIn('XSIM_SEMAPHORE_WAIT_RESULT_V90 synthetic stderr', console_stderr)
         self.assertNotIn('duct-tape panic', console_stderr)
 
+    def test_fixture_census_isolates_unrelated_server_but_refuses_measured_server(self):
+        unrelated = self.root / 'unrelated' / 'darlingserver'
+        unrelated.parent.mkdir()
+        shutil.copy2(self.fixture, unrelated)
+        with self.running_fixture(unrelated, 'unrelated') as outside:
+            host = subprocess.run(['ps', '-eo', 'pid=,stat=,args='],
+                                  check=True, capture_output=True, text=True)
+            self.assertIn(outside.pid, runner._find_launched_pid(host.stdout, str(unrelated)))
+            measured = subprocess.run(self.fixture_census_command(),
+                                      check=True, capture_output=True, text=True)
+            self.assertNotIn(outside.pid,
+                             runner._find_launched_pid(measured.stdout, str(unrelated)))
+            verdict = self.supervised('unrelated-host-server')
+            self.assertEqual(verdict['server']['wait']['signal'], 'SIGSEGV')
+            with self.running_fixture(self.fixture, 'measured') as inside:
+                measured = subprocess.run(self.fixture_census_command(),
+                                          check=True, capture_output=True, text=True)
+                self.assertIn(inside.pid,
+                              runner._find_launched_pid(measured.stdout, str(self.fixture)))
+                with self.assertRaisesRegex(ValueError, 'ambiguous pre-existing'):
+                    self.supervised('measured-preexisting')
+                self.assertFalse((self.attempt('measured-preexisting') /
+                                  'server-console.stdout').exists())
+
     def test_supervised_control_refuses_ambiguous_preexisting_server(self):
         name = 'preexisting'
         real_record = runner.record
@@ -377,7 +431,7 @@ class SupervisedControlTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'differs from the pinned server'):
                 runner.supervised_control(
                     name,
-                    ps_command=['ps', '-eo', 'pid=,stat=,args='],
+                    ps_command=self.fixture_census_command(),
                     launch_command=[str(self.fixture), str(ready), str(go)],
                     launch_match=str(self.fixture),
                     identity_command=['python3', '-c', runner.PROC_IDENTITY],

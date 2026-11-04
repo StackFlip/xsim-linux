@@ -84,3 +84,34 @@ the sole live lane, beginning with runtime preflight and full discovery.
 The coordinator sent it the partial-import provenance and restoration
 receipt. Next kernel work after GLM reset remains completing and qualifying
 the three supervisor corrections, then one measured auxiliary replay.
+
+## Offline supervised-fixture census isolation, 2026-11-04
+
+Offline discovery now passes with the synthetic supervisor's real process
+census limited to its unique fixture executable path in both launch paths.
+The regression excludes an unrelated synthetic server visible in the enclosing
+host census and still refuses a pre-existing server inside the measured census.
+Existing assertions, deadlines and the injected ambiguity-refusal test are
+unchanged; the production census and runner are unchanged.
+
+`python3 -m unittest discover -s tests -p test_semaphore_wait_result_v90.py -v`
+passes all 10 tests, exit 0, command elapsed 5.181811 seconds.
+`python3 -m unittest discover -s tests` passes 2,354 tests with 40 skips,
+zero failures/errors, exit 0, command elapsed 2,287.258505 seconds. The initial
+discovery recorder exited 143 without a final verdict; its partial streams and
+unknown child wait status are preserved separately from the completed repeat.
+Exact commands, streams, timings, red/green regression evidence and source pins:
+`.cache/evidence/supervised-fixture-census-isolation-20261104-r1/report.md`.
+
+Original lsd still has zero capture attempts for v89 receiving. No original
+launch or container operation occurred in this host-test task. The saved kernel
+technical brief and the production runner's deferred review corrections were
+not resumed. The coordinator stages and commits these two owned files.
+
+### Later GLM budget correction, 2026-11-04
+
+The user's normal-rate usage correction and the resulting dispatch policy
+are recorded in [glm-quota.md](glm-quota.md), commit d90a439. That policy
+supersedes the earlier reset-only kernel continuation above: GLM stays idle
+until off-peak eligibility and its timezone are verified separately. Eligible
+Codex work continues. The saved technical brief's provider constraints remain.
