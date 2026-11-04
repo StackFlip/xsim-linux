@@ -3,6 +3,21 @@ Blocker: Original SpringBoard aborts before its migration reply when darlingserv
 Evidence: .cache/evidence/display-render-present-20261103-r7/report.md
 Next: Kernel owner must capture the bad result at semaphore_convert_wait_result (darlingserver offset 0x17c9c0, panic call 0x17ca29), then hand off a frozen server for the SpringBoard render/present replay.
 
+## Offline passive presentation comparison prepared, 2026-11-04
+
+`tools/analyze_display_observer_cadence.py` preserves listener timestamps,
+sequences, surface/seed, damage and payload provenance, and compares explicit
+observer ON/OFF/ON windows only with matching lifecycle and workload receipts.
+Thirty focused host tests pass. Reanalysis joins all 2,873 retained R7 listener
+transfers; that capture has no authenticated comparison windows or clock receipt,
+so rates in seconds and observer-effect attribution remain unproved. This is
+offline preparation, with no new original process run or acceptance change.
+Evidence and future integration:
+`.cache/evidence/display-observer-cadence-prep-20261104-r1/report.md` and
+`integration-recipe.md` in the same directory. Keeping original lifetimes through
+full debugger detach and restoring steady-state tracing on reattach still need
+controller work after the frozen kernel successor is available.
+
 ## Original CPU rendering reaches Qt; a server panic aborts SpringBoard, 2026-11-03
 
 [Report](../.cache/evidence/display-render-present-20261103-r7/report.md).
