@@ -15939,3 +15939,19 @@ zero failures/errors in2,306.372s. Independent accepted closing passes again
 after discovery; five source pins remain unchanged. Exact receipts:
 `large/fix-full-suite-final.json`, `large/fix-independent-after-suite.json`
 and `large/fix-final-audit.json` under the evidence root above.
+
+
+## Stable access-time path witness preserves the GID0 question, 2026-11-04
+
+One additional original lifecycle/attachment (third and last receiving capture) authenticates lsd6695/start2575442 and calling thread6894/start2607329 on unchanged bvr89p/installed270792d13b1e06c0563ed63b885240b73708369b33d9d65d50ac08a278bf2b3e. At both existing scoped group-return sites, metadata-only double walks/held-fd checks are stable. Exact destinations remain regular UID0/GID0/0660, dev82/inodes179622725/179622726, matching fresh prelaunch metadata. All ancestor pure-DAC search checks allow; destination DAC retains unresolved GID0. Conditional offline DAC grants for GID0 membership and denies for exclusion; neither is measured membership. Checked Linux ACL absence is not Darwin ACL authority. Overlay policy and Btrfs mount-device0:67/stat0:82 remain unknown. Full raw joined witnesses and separate discriminator: `.cache/evidence/bootstrap-access-auth-followup-20261104-r1/report.md`, large/access-witnesses.json and large/witness-summary.json.
+
+Both accesses retain typed-45/groups:null with UID/GID1000, raw0/per-entry45/public0 and false replacement/write. This does not measure server UNKNOWN/unresolved versus client malformed-reply rejection; static launcher/operation18 context proves no group publication loss. No groups, credentials, providers or backend changed. Same failure: Status/Blocker/PORTING/metrics unchanged.
+
+Three prelaunch controller refusals preserve zero original launches (container-child routing; historical candidate marker lookup; original-child routing). Narrow authorized controller/tests fixes retain exact output, pinned receipt and shared zombie PID/start checks. Final explicit xsim-bootstrap suite-v1 qualification passes98 tests, zero failures/errors/skips; all15 qualified input hashes stay unchanged through the sole capture. No fourth original attempt, new prefix/prepare, new breakpoint/inferior call, other-owner operation or broad testing.
+
+Observer0, original-run0, unload0, clean bounded detach/TracerPid0 and observer errors:[]/alive:false; controller1 is the preserved immediate owner-restored membership refusal, separate from final-settled0. Namespace/runtime reversals, outer FUSE restoration, cleanup audit and independent accepted-owner closing pass. Exact argv/exit/elapsed/image/provider pins and every refused attempt remain in linked large evidence. Model OpenAI gpt-6.1-sol, high; no children, filter/capacity stop or routing change. No staging/commit/push; coordinator owns integration and broad final validation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Next question: Which authenticated client/server branch produces original lsd's GETGROUPS operation18 failure while preserving the measured GID0 dependency and policy unknowns?
+
+Final focused6 progress-note tests, in-memory compilation and owned whitespace checks pass. The extra post-validation independent closing retains an iokitd8055/start2781048 membership refusal; separate existing strict settling and independent-final-after-validation-r2 both pass afterward, with no policy relaxation or job cleanup. Full source pins and failed/passing closing receipts remain under the same evidence root.

@@ -887,6 +887,48 @@ class ContinuationEvidenceTests(unittest.TestCase):
                     inherited.assert_not_called();self.assertFalse((Path(tmp)/'new').exists())
                     if pattern!='fresh lifecycle':qualify.assert_called_once_with('/fresh/receipt',access_auth=True)
 
+    def test_access_auth_container_actions_validate_output_before_inherited_controller(self):
+        import subprocess, sys
+        code = r'''
+import sys, tempfile
+from pathlib import Path
+from tools import measure_bootstrap_installd_seeding as m
+m.qualified_lifecycle=lambda *a,**k:None
+with tempfile.TemporaryDirectory() as tmp:
+    m.ACCESS_AUTH_ROOT=Path(tmp)/'followup'
+    output=str(m.access_auth_output())
+    for action in ('inspect','stage-runtime','live-runtime','reverse-live-runtime','reverse-runtime','install','archive-marker','archive-accepted-stopped','ORIGINAL'):
+        for destination in ('/old/invocation6/run2',output):
+            seen=[]
+            m.previous.main=lambda:seen.append(True)
+            sys.argv=['script',*(['--original'] if action=='ORIGINAL' else ['--container-action',action]),'--output',destination,'--access-auth-followup','--lifecycle-qualification','/fresh/receipt']
+            try:m.main()
+            except ValueError as error:
+                assert destination!=output and 'child output' in str(error),str(error)
+            else:assert destination==output and seen==[True]
+'''
+        result=subprocess.run([sys.executable,'-B','-c',code],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+
+    def test_access_auth_marker_requires_pinned_receipt_and_exact_prefix_pid(self):
+        import json
+        m=controller
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);prefix=root/'prefix';prefix.mkdir();(prefix/'.init.pid').write_text('3514')
+            receipt=root/'artifacts/invocation6/run2/candidate-owner.stdout';receipt.parent.mkdir(parents=True)
+            row=dict(pid=3514,start='1677376',argv=['darlingserver',str(prefix)])
+            receipt.write_text(json.dumps(dict(passed=True,role='candidate',server=[row])))
+            fallback=__import__('unittest.mock',fromlist=['Mock']).Mock(return_value=None)
+            pin='160c5f7f50921c1ef60f5a145de4547222f454c3897caa0ebfdfde5097dacb65'
+            with patch.object(m,'ROOT',root),patch.object(m,'ACCESS_AUTH_ROOT',root),patch.object(m.c,'sha',return_value=pin):
+                self.assertEqual(m.access_auth_marker_lifetime(root,root,prefix,fallback),row)
+                fallback.assert_not_called()
+                (prefix/'.init.pid').write_text('999')
+                self.assertIsNone(m.access_auth_marker_lifetime(root,root,prefix,fallback))
+                fallback.assert_called_once()
+            with patch.object(m,'ROOT',root),patch.object(m.c,'sha',return_value='changed'):
+                with self.assertRaisesRegex(ValueError,'receipt changed'):m.access_auth_marker_lifetime(root,root,prefix,fallback)
+
     def test_access_auth_occupied_record_labels_refuse_before_recorder(self):
         import sys
         m=controller

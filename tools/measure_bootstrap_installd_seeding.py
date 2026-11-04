@@ -431,6 +431,26 @@ def access_auth_child(command, qualification):
     return command
 
 
+def access_auth_marker_lifetime(output, prepared, prefix, fallback):
+    """Authenticate the retained v89 marker across the exclusive output move."""
+    marker = Path(prefix)/'.init.pid'
+    receipts = [(ROOT/'artifacts/invocation6/run2/candidate-owner.stdout',
+                 '160c5f7f50921c1ef60f5a145de4547222f454c3897caa0ebfdfde5097dacb65'),
+                (ACCESS_AUTH_ROOT/'artifacts/prelaunch-original-selector-refusal-r3/run1/candidate-owner.stdout',
+                 'b4e5e5bef4b2a0bd1ae101eb649e35cf61c9ef9ba837a1cf3dd0678c650e37d8')]
+    if marker.exists():
+        for receipt, pin in receipts:
+            if not receipt.exists(): continue
+            if c.sha(receipt) != pin:
+                raise ValueError('retained v89 candidate receipt changed')
+            record = json.loads(receipt.read_text())
+            rows = [row for row in record['server'] if row['pid'] == int(marker.read_text())
+                    and row['argv'][1] == str(prefix)]
+            if record['passed'] is True and record['role'] == 'candidate' and len(rows) == 1:
+                return rows[0]
+    return fallback(output, prepared, prefix)
+
+
 def main():
     access_auth = access_auth_mode(sys.argv)
     root = ACCESS_AUTH_ROOT if access_auth else ROOT
@@ -450,13 +470,15 @@ def main():
     if access_auth:
         if not qualification: raise ValueError('access-auth-followup needs fresh lifecycle qualification')
         output = access_auth_output()
-        helpers = ('--observe', '--fresh-original-preflight', '--logs-before', '--logs-after')
+        helpers = ('--observe', '--fresh-original-preflight', '--logs-before', '--logs-after', '--container-action', '--original')
         selected = [flag for flag in helpers if flag in sys.argv]
         if len(selected) > 1 or (selected and '--execute' in sys.argv):
             raise ValueError('ambiguous access-auth-followup action')
         if selected:
             flag = selected[0]
-            if sys.argv.count(flag) != 1 or Path(sys.argv[sys.argv.index(flag)+1]) != output:
+            path_flag = '--output' if flag in ('--container-action', '--original') else flag
+            if (sys.argv.count(flag) != 1 or sys.argv.count(path_flag) != 1 or
+                    Path(sys.argv[sys.argv.index(path_flag)+1]) != output):
                 raise ValueError('access-auth-followup child output mismatch')
         elif '--execute' not in sys.argv:
             raise ValueError('access-auth-followup requires execute or a scoped child')
@@ -490,6 +512,10 @@ def main():
     previous.render = render
     # The regular-applications controller does not forward its render binding.
     previous.previous.render = render
+    if access_auth:
+        fallback = previous.previous.marker_lifetime
+        previous.previous.marker_lifetime = lambda output, prepared, prefix: access_auth_marker_lifetime(
+            output, prepared, prefix, fallback)
     from tools import observe_bootstrap_container_result as debugger
     original_debugger = debugger.controlled_debugger
     def bounded_debugger(command, stop, seconds, stdout, stderr):
