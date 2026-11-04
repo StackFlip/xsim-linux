@@ -55,3 +55,32 @@ observer records. The measured 0.526667 updates per second cannot establish
 Apple's timer cadence. Its decompiled timer and dirty-region chain informs
 the next render replay; no display-provider repair follows from this rate.
 Evidence: `.cache/evidence/display-update-rate-static-20261104-r1/report.md`.
+
+## Kernel correction capacity stop, 2026-11-04 10:04 EET
+
+GLM-5.3 stopped before completing or testing its correction. The provider
+returned: "Usage limit reached for 5 hour. Your limit will reset at
+2026-11-04 20:04:38". The quota API reports 2006/2000 five-hour credits and
+6026/10000 weekly credits, with reset at 14:04 EET (20:04 UTC+8). This is a
+capacity stop; the original Codex rejection and technical Claude routing
+hold remain in force.
+
+The child left only a partial runner edit. Its exact bytes are preserved
+read-only under
+`/mnt/DATA/xsim-linux-cache/native-semaphore-wait-result-v90/capacity-preservation-20261104-r1/`,
+SHA-256 `279d4cd523d21aef309b7b3cd9b1a0ea6429d16618a189188c1e631550b250c6`.
+The partial adds a wait-status parent and helper functions but leaves the
+controller and tests unfinished. It was not compiled, qualified or run.
+The coordinator restored that known-owned runner to checkpoint 1aab6f6's
+bytes so partial imports cannot contaminate bootstrap's validation.
+The runner remains unaccepted for live use because its recorded review
+objections have not been resolved. No original run or gate change occurred.
+Exact brief, diff, quota streams and preservation receipt:
+`.cache/evidence/native-semaphore-wait-result-20261103-r9/capacity-stop-20261104-r1/`.
+
+Bootstrap preparation landed in 9f115f4, with 43 focused tests and 19 staged
+checks passing. Its Codex gpt-6.1-sol high/priority receiving dispatch owns
+the sole live lane, beginning with runtime preflight and full discovery.
+The coordinator sent it the partial-import provenance and restoration
+receipt. Next kernel work after GLM reset remains completing and qualifying
+the three supervisor corrections, then one measured auxiliary replay.
