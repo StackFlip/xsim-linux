@@ -7,15 +7,24 @@ interrupt), a timed-out wait is reported instead of masked as an error, and the
 simple wrapper bails on interrupted/terminated while keeping its panic for
 genuinely unknown values. Source assertions pin the converter diagnostic and
 the two wait-publication fixes (thread_release and Thread::terminate).
+
+The SupervisedControlTests cover the runner's supervised diagnostic-server
+launch offline with a synthetic host process (rule 10 signal shape), both
+console streams, PID/start/exe identity, signal-exit decoding and the refusal
+of ambiguous pre-existing or identity-mismatched servers.
 """
 from pathlib import Path
+import json
+import shutil
 import subprocess
 import tarfile
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
 
 from tools import build_semaphore_wait_result_v90_server as builder
+from tools import run_semaphore_wait_result_v90 as runner
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -191,6 +200,199 @@ class SemaphoreWaitResultV90Tests(unittest.TestCase):
                                thread_cpp.index('std::shared_ptr<DarlingServer::Thread> DarlingServer::Thread::currentThread')]
         self.assertIn('dtape_thread_abort_wait', terminate)
         self.assertIn('resume()', terminate)
+
+
+SYNTHETIC_SUPERVISED_FIXTURE = '''
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <unistd.h>
+static volatile sig_atomic_t handled = 0;
+static void handler(int s) { (void)s; handled++; }
+int main(int argc, char **argv) {
+    struct rlimit core_limit = {0, 0};
+    setrlimit(RLIMIT_CORE, &core_limit);
+    prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY);
+    signal(SIGRTMIN + 1, handler);
+    signal(SIGTRAP, handler);
+    /* readiness byte: the wrapper's fd-4 protocol kept in a file */
+    int fd = open(argv[1], O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0 || write(fd, ".", 1) != 1) return 2;
+    close(fd);
+    /* the run's ordinary signals: SIGRTMIN+1, then a breakpoint trap */
+    raise(SIGRTMIN + 1);
+    __asm__ volatile("int3");
+    printf("duct-tape panic: synthetic handled=%d\\n", (int)handled);
+    fflush(stdout);
+    fprintf(stderr, "XSIM_SEMAPHORE_WAIT_RESULT_V90 synthetic stderr\\n");
+    fflush(stderr);
+    /* the probe arms the fault, as the live control provokes the server */
+    while (access(argv[2], F_OK)) usleep(1000);
+    *(volatile int *)0 = 1;
+    return 0;
+}
+'''
+
+
+class SupervisedControlTests(unittest.TestCase):
+    """Offline supervision of the diagnostic server launch.
+
+    A synthetic host process raises the run's ordinary signals (SIGRTMIN+1, a
+    breakpoint trap) and then faults. The supervisor must own its launch,
+    capture stdout and stderr separately, record its /proc PID/start/exe
+    identity, and join his signal exit with the probe's own ending, while
+    ambiguous pre-existing servers and identity mismatches are refused before
+    any measurement.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(tempfile.mkdtemp(dir=ROOT / '.cache/large', prefix='v90-supervised-'))
+        source = cls.root / 'fixture.c'
+        source.write_text(textwrap.dedent(SYNTHETIC_SUPERVISED_FIXTURE))
+        cls.fixture = cls.root / 'supervised-fixture'
+        subprocess.run(['clang', '-Wall', '-Wextra', '-Wno-unused-parameter',
+                        str(source), '-o', str(cls.fixture)], check=True, capture_output=True)
+        cls.expected_sha = builder.sha(cls.fixture)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.root, ignore_errors=True)
+
+    def attempt(self, name):
+        return self.root / (name + '-evidence') / ('diagnostic-supervised-' + name)
+
+    def supervised(self, name, **kwargs):
+        ready, go = self.root / (name + '-ready.marker'), self.root / (name + '-go')
+        self.root.joinpath(name + '-dserver.log').write_text(
+            'ordinary kmsg debug line\n'
+            '(dtape, Error) XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=9 site=test semaphore=0x1\n')
+        arguments = dict(
+            ps_command=['ps', '-eo', 'pid=,stat=,args='],
+            launch_command=[str(self.fixture), str(ready), str(go)],
+            launch_match=str(self.fixture),
+            identity_command=['python3', '-c', runner.PROC_IDENTITY],
+            stop_command=['kill'],
+            probe_command=['sh', '-c', 'touch ' + str(go)
+                           + '; printf "semaphore_timedwait failed (internally): -111\\n"'],
+            dserver_log=self.root / (name + '-dserver.log'),
+            ready_marker=ready, ready_timeout=30., exit_grace=15.,
+            expected_exe_sha256=self.expected_sha)
+        arguments.update(kwargs)
+        with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
+             patch.object(runner, 'installed', lambda output, label, receipt: None):
+            verdict = runner.supervised_control(name, **arguments)
+        return verdict
+
+    def test_decode_wait_code_and_census_selection(self):
+        self.assertEqual(runner.decode_wait_code(-11),
+                         dict(raw=-11, kind='signal', signal='SIGSEGV', exit_code=None))
+        self.assertEqual(runner.decode_wait_code(134),
+                         dict(raw=134, kind='signal', signal='SIGABRT', exit_code=None))
+        self.assertEqual(runner.decode_wait_code(0), dict(raw=0, kind='exit', signal=None, exit_code=0))
+        self.assertEqual(runner.decode_wait_code(None)['kind'], 'alive')
+        self.assertEqual(runner.decode_wait_code(255)['kind'], 'exit')
+        ps = ('  20 ZN   [darlingserver] <defunct>\n'
+              ' 944 SNl darlingserver /mnt/DATA/xsim-linux-cache/nswr90p 0 0 4 1\n'
+              ' 945 SNl darlingserver /mnt/other-prefix 0 0 4 1\n'
+              ' 946 SN  sleep infinity\n')
+        self.assertEqual(len(runner._live_server_lines(ps)), 2)
+        self.assertEqual(len(runner._live_server_lines(ps, '/mnt/DATA/xsim-linux-cache/nswr90p')), 1)
+        with self.assertRaisesRegex(ValueError, 'ambiguous pre-existing'):
+            runner.refuse_existing_servers(ps)
+        runner.refuse_existing_servers('  20 ZN   [darlingserver] <defunct>\n')
+        self.assertEqual(runner._find_launched_pid(ps, 'sleep infinity'), [946])
+        self.assertEqual(runner._find_launched_pid(ps, 'never-matches'), [])
+
+    def test_supervised_round_joins_console_streams_identity_and_signal_exit(self):
+        name = 'synthetic-full'
+        verdict = self.supervised(name)
+        attempt = self.attempt(name)
+        self.assertEqual(verdict['probe_exit'], 0)
+        self.assertTrue(verdict['probe_reported_negative_111'])
+        self.assertEqual(verdict['probe_missing_markers'], [])
+        self.assertEqual(verdict['server']['wait'],
+                         dict(raw=-11, kind='signal', signal='SIGSEGV', exit_code=None))
+        identity = verdict['server']['identity']
+        self.assertEqual(identity['exe_sha256'], self.expected_sha)
+        self.assertIsInstance(identity['starttime'], int)
+        self.assertIn(str(self.fixture), ' '.join(identity['argv']))
+        self.assertFalse(verdict['server']['stopped_by_controller'])
+        self.assertTrue(any('duct-tape panic: synthetic handled=2' in line
+                            for line in verdict['console_stdout_panic_lines']),
+                        verdict['console_stdout_panic_lines'])
+        self.assertTrue(any('XSIM_SEMAPHORE_WAIT_RESULT_V90' in line and 'stderr' in line
+                            for line in verdict['console_stderr_panic_lines']),
+                        verdict['console_stderr_panic_lines'])
+        self.assertTrue(any('XSIM_SEMAPHORE_WAIT_RESULT_V90' in line
+                            for line in verdict['dserver']['marker_lines']))
+        readiness = json.loads((attempt / 'server-readiness.json').read_text())
+        self.assertTrue(readiness['ready'])
+        self.assertEqual(readiness['marker_bytes_hex'], b'.'.hex())
+        self.assertTrue((attempt / 'verdict.json').exists())
+        self.assertFalse((attempt / 'server-stop.json').exists())
+        launch_wait = json.loads((attempt / 'launch-wait.json').read_text())
+        self.assertEqual(launch_wait['wait']['signal'], 'SIGSEGV')
+        self.assertFalse(launch_wait['stopped_by_controller'])
+        console_stdout = (attempt / 'server-console.stdout').read_text()
+        console_stderr = (attempt / 'server-console.stderr').read_text()
+        self.assertIn('duct-tape panic: synthetic handled=2', console_stdout)
+        self.assertNotIn('XSIM_SEMAPHORE_WAIT_RESULT_V90 synthetic stderr', console_stdout)
+        self.assertIn('XSIM_SEMAPHORE_WAIT_RESULT_V90 synthetic stderr', console_stderr)
+        self.assertNotIn('duct-tape panic', console_stderr)
+
+    def test_supervised_control_refuses_ambiguous_preexisting_server(self):
+        name = 'preexisting'
+        real_record = runner.record
+
+        def census_with_live_server(output, label, command, timeout=180):
+            if label == 'server-census-before':
+                result = subprocess.CompletedProcess(command, 0)
+                result.stdout = (b'  944 SNl darlingserver '
+                                 b'/mnt/DATA/xsim-linux-cache/nswr90p 0 0 4 1\n')
+                result.stderr = b''
+                return result
+            return real_record(output, label, command, timeout)
+
+        with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
+             patch.object(runner, 'installed', lambda output, label, receipt: None), \
+             patch.object(runner, 'record', side_effect=census_with_live_server):
+            with self.assertRaisesRegex(ValueError, 'ambiguous pre-existing'):
+                runner.supervised_control(name)
+        attempt = self.attempt(name)
+        # The refusal happened before the launch: no console streams were ever
+        # opened and no post-launch census receipt exists.
+        self.assertFalse((attempt / 'server-console.stdout').exists())
+        self.assertFalse((attempt / 'server-console.stderr').exists())
+        self.assertFalse((attempt / 'server-processes-launched.json').exists())
+        self.assertFalse((attempt / 'launch-wait.json').exists())
+
+    def test_supervised_control_refuses_identity_mismatch_and_stops_launch(self):
+        name = 'mismatch'
+        ready, go = self.root / (name + '-ready.marker'), self.root / (name + '-go')
+        with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
+             patch.object(runner, 'installed', lambda output, label, receipt: None):
+            with self.assertRaisesRegex(ValueError, 'differs from the pinned server'):
+                runner.supervised_control(
+                    name,
+                    ps_command=['ps', '-eo', 'pid=,stat=,args='],
+                    launch_command=[str(self.fixture), str(ready), str(go)],
+                    launch_match=str(self.fixture),
+                    identity_command=['python3', '-c', runner.PROC_IDENTITY],
+                    stop_command=['kill'],
+                    ready_marker=ready, ready_timeout=30.,
+                    expected_exe_sha256='0' * 64)
+        attempt = self.attempt(name)
+        stop = json.loads((attempt / 'server-stop.json').read_text())
+        self.assertEqual(stop['exit_code'], 0)
+        self.assertTrue((attempt / 'server-identity.stdout').exists())
+        self.assertFalse((attempt / 'verdict.json').exists())
+        # The refused launch's own wait status is still recorded.
+        launch_wait = json.loads((attempt / 'launch-wait.json').read_text())
+        self.assertEqual(launch_wait['wait']['signal'], 'SIGTERM')
+        self.assertTrue(launch_wait['stopped_by_controller'])
 
 
 if __name__ == '__main__':
