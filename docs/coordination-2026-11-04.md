@@ -265,3 +265,49 @@ Its command, streams and exit receipt are retained under
 `.cache/evidence/native-semaphore-wait-result-20261103-r9/pidfd-escalation-fix-20261104-r1/`.
 This is host supervision preparation; no auxiliary measurement or original
 Apple-process advance is established by it.
+
+## R9 supervised s2c-race control measured on GLM-5.3-Flash, 2026-11-04
+
+At `d875d79` the prepared single supervised control ran on `xsim-native-aux`
+(reused owned `nswr90p` and the v90 overlay, diagnostic server
+`0585cf9f…17dfe0fc`). The pinned server **survived the entire control**:
+launched PID 214/birth 105804 verified against the pinned `/proc` exe hash, it
+kept replying to ordinary calls through the probe's whole 240 s window
+(dserver.log tail ends with call #38 reply 0 and call #62
+semaphore_timedwait received), and it ended only by the controller's owned
+pidfd stop — SIGTERM, exit observed, parent waitpid receipt decoded -15 with
+docker transport 0. The probe reported internal `-111` on mach_msg_overwrite,
+dserver_rpc_interrupt_enter and semaphore_timedwait, then hung until timeout
+killed it (exit 124). No panic text on either console sink and zero marker
+lines in the retained 256 KiB dserver.log tail. That tail covers only the final
+seconds, not the whole control; it does not establish converter branch coverage.
+The launched PID has no observed spontaneous ending or ordinary exit134. The
+historical recapture server death is neither reproduced nor explained, and its
+unknown cause stands. The probe reports interrupt-enter -111 while the launched
+server remains alive and other clients still receive replies. This does not
+establish every worker's health or the failing request's result. An r1 attempt
+was consumed and fully preserved by a real environment
+refusal (the aux container has no python3; the runner's container-side launch
+parent/identity/stop helpers need it — OCI exec 127 before any server
+existed), repaired by the established temporary `/usr/local/bin/python3`
+symlink (content-identical replica of the frozen 3.12.3 copy, e50d468e…),
+removed with absence verified after the round. Focused runner tests re-run
+17 OK on the exact bytes before launch; closing census has no live server
+(three explicit init-parented zombies). Quota receipts: five-hour 16/2000
+before, 88/2000 after; weekly 6294/10000 before, 6366/10000 after. Evidence
+and every command/stream/exit: `.cache/evidence/native-semaphore-wait-result-20261103-r9/supervised-live-flash-r1/report.md`
+(attempt outputs under `../diagnostic-supervised-diagnostic-s2c-race-supervised-flash-r{1,2}/`).
+Worker: Z.ai glm-5.3-flash; `Co-Authored-By: Z.ai glm-5.3-flash <noreply@z.ai>`.
+
+Coordinator review: the prescribed command ran
+`probe-s2c/s2c_target_death_probe_sim`; the historical race used
+`probe-s2c-race/semaphore_s2c_death_race_probe_sim`. The coordinator selected
+the different probe, so this control is not a same-reproducer replay. Matching
+numeric arguments alone do not establish matching workload semantics. The
+historical death and the original display blocker remain unchanged; this is a
+component result, not a new original-process round. The closing census also
+retains a defunct darlingserver worker whose lifetime is not joined to the
+launched PID's wait receipt. Next: statically compare the exact two probes and
+trace the retained -111 diagnostic to its producer before choosing one corrected
+live reproducer. Review:
+`.cache/evidence/native-semaphore-wait-result-20261103-r9/supervised-live-flash-r1/coordinator-review.md`.
