@@ -511,3 +511,19 @@ for isolated checkouts is a proposal, not implemented work. The prepared natural
 lsd GETGROUPS capture may now proceed after its fresh host/owner qualification.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap root-view refusal before original launch, 2026-11-04
+
+Owner recovery and host/owner qualification each pass 76 tests, but the first
+execution refuses while staging the runtime view: default-user access succeeds
+and root access to the inherited FUSE mount fails. No original lifecycle or
+observer starts. The fixed run1 output is preserved and cannot be reused.
+Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r2/report.md`.
+
+The runtime bind is reversed. Independent owner, Mach and bridge checks pass;
+the wrapper still exits 1 because it returns a successful receipt dictionary
+through `sys.exit`. The nonzero wrapper results remain recorded as failures.
+The accepted owner passes strict settlement with its existing providers and
+assets. Next: test root-aware recovery, numeric wrapper success and a fresh
+exclusive output selector before another execution. This is environment and
+controller preparation; no original Blocker, PORTING gate or metric changes.
