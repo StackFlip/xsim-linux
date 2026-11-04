@@ -378,3 +378,50 @@ technical lane. Existing technical stops, owner Status blocks, gates and metrics
 remain unchanged. Attribution for this result:
 `Co-Authored-By: Z.ai glm-5.3-flash <noreply@z.ai>` and
 `Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
+
+## Bootstrap static dispatch bridge preserved, 2026-11-04
+
+Original lsd's GETGROUPS repair remains unassigned: the server dispatch chain
+is statically located, but no retained observation joins this original client's
+actual send to the received datagram and specific server Call. Matching request
+keys cannot supply that missing causal transfer.
+
+Provenance: OpenAI gpt-6.1-sol, finished child final148,
+`.cache/evidence/bootstrap-group-dispatch-join-static-20261104-r1/{report.md,findings.json,followup-brief.md,input-verification.json}`;
+independent OpenAI gpt-6.1-sol preservation review at base `223fda0`:
+`.cache/evidence/coordinator-preserved-results-review-20261104-r1/report.md`.
+The review rehashed 12 sender/received-provider inputs, 98 retained output pins
+and 57 archived source members against their pins and build provenance. Sender
+manifest `2a5d782f…6881e3`, received manifest `270792d1…bf2b3e`, and server
+`99d0e2e4…fa46d7` match; this is no fresh rebuild or all-747-payload validation.
+
+Verified source and retained disassembly distinguish the task target from the
+calling thread: MIG converts a TASK CONTROL destination, while the handler
+obtains its thread through current_thread (`mach_eventlink.defs:122-130`,
+`mach_types.defs:124-130`, archived `thread-credentials.c:324-327`). The ordinary
+Call admission checks the kernel-supplied process PID but does not explicitly
+check Thread::process against that Process; the future observer must verify
+that relation and both lifetimes. IDs, cached reply ports, audit generations,
+worker TIDs and recurring pointers do not uniquely identify this invocation.
+The original transport's actual binding and the complete Call/request/reply
+lifetime chain remain observational requirements, not captured facts.
+
+Under the task lock, archived `thread-credentials.c:219` returns operation -45
+for unresolved process credentials before selecting any credential; `:228-230`
+also returns -45 after selection when copied ngroups is zero. Thus even a future
+valid client -45 selects neither path, proves no UNKNOWN group_origin and
+establishes no publication loss. Selected bytes, flags and group_origin must be
+observed before classifying the state; state alone would not prove its history.
+The read-only XNU reference `bsd/kern/kern_prot.c:419-448` supplies selected-cred
+getgroups count/capacity/list semantics, not this invocation's identity or groups.
+
+Next: prepare proof of the proposed datagram-lifetime witness on pinned host
+kernel/BTF and authored fixtures, or record the exact unavailable prerequisite.
+Its kernel hooks, availability and offline qualification are still unproved;
+the saved follow-up brief is preparation only. It does not extend or delay the
+separate qualified client-only capture. This integration ran no tests or live
+analysis; canonical suite validation belongs to the other child. Existing
+provider stops, owner Status blocks, PORTING gates and metrics remain unchanged;
+this distinct bootstrap preparation stays on the eligible Codex lane and does
+not reopen the filtered kernel brief. Attribution for this result:
+`Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
