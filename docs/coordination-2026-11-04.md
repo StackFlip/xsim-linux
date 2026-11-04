@@ -388,6 +388,11 @@ work keeps `reasoningEffort: high`. The user reported manually editing the two
 already dispatched children. The coordinator does not replace those tasks.
 Claude's existing routing restrictions and `fastMode: false` stay in force.
 
+The user also selected `zai-coding-plan/glm-5.3-flash` for GLM work in this
+session. The coordinator requested cancellation of the newly dispatched full
+GLM-5.3 provenance task and assigned its replacement to Flash. Future GLM
+dispatches retain this model choice; the provider-routing stops still apply.
+
 ## Bootstrap static dispatch bridge preserved, 2026-11-04
 
 Original lsd's GETGROUPS repair remains unassigned: the server dispatch chain
