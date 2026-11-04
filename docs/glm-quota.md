@@ -61,3 +61,18 @@ discounted eligibility.
 **2026-11-04 coordinator policy:** Keep GLM idle after reset until off-peak
 eligibility is separately verified with the applicable timezone. Continue eligible
 Codex work and preserve the saved technical brief's provider/filter constraints.
+
+**2026-11-04 hold superseded:** The user later requested a GLM continue after
+the quota reset and explicitly requested a trial of `zai-coding-plan/glm-5.3-flash`
+on the preserved R9 supervision correction. The off-peak-only hold above is
+superseded by that request; the historical normal-rate correction above stands
+unchanged. Availability and discount remain distinct: the reset restored
+five-hour 32/2000 and weekly 6059/10000 (measured after coordinator review), and
+no 0.5x multiplier is assumed, required or invented for any dispatch. The Flash
+trial's observed credit delta (9 for one small review) is recorded in
+`.cache/evidence/glm53-flash-usage-trial-20261104-r1/coordinator-assessment.json`;
+it is not a matched-work comparison or a proved pricing multiplier. The full
+`zai-coding-plan/glm-5.3` run of the same correction was confirmed interrupted
+(activeRunId null) and left no tracked edits; its preserved partial is completed
+under the Flash trial in
+`.cache/evidence/native-semaphore-wait-result-20261103-r9/resume-capture-flash-r1/`.

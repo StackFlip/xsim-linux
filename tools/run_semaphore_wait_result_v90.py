@@ -13,7 +13,14 @@ launch whose /proc executable is not the pinned binary, captures the server's
 stdout and stderr separately (duct-tape panic text goes to stdout, the XSIM
 marker to dserver.log) plus the launch's wait/exit status, and only then runs
 the control once, so a probe-side -111 stays distinct from the server's real
-exit signal.
+exit signal. The launch goes through one container-side parent whose waitpid
+receipt is the only authoritative server ending (a signal death is negative,
+an ordinary exit(134) stays 134); the controller-side client's code — docker
+exec's ambiguous 128+n form — is recorded as transport and never names a
+signal. A launch that never reports readiness is refused before the probe,
+and teardown opens the pidfd first, rechecks the recorded /proc birth inside
+that pinned window and signals only that descriptor, so an unsupported pidfd
+API or a reused PID refuses the stop instead of signaling a number.
 """
 import argparse
 import json
@@ -118,25 +125,111 @@ PROC_IDENTITY = (
     "    exe_sha256=hashlib.sha256((p / 'exe').read_bytes()).hexdigest())))\n"
 )
 
+# The container-side launch parent: the only authoritative server-wait owner.
+# It spawns the pinned server argv with the fd-4 readiness byte in the polled
+# marker file, keeps the launch's inherited stdout/stderr (the two console
+# sinks) flowing to the controller-side client, and reports one waitpid
+# receipt: a signal death decoded negative (WIFSIGNALED), an ordinary exit
+# kept as its own code. Kept as one plain `python3 -c` script so the offline
+# test runs the identical parent on the host against authored processes.
+SERVER_PARENT = (
+    "import json, os, subprocess, sys, time\n"
+    "cfg = json.loads(open(sys.argv[1]).read())\n"
+    "fd = os.open(cfg['marker'], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)\n"
+    "if fd != 4:\n"
+    "    os.dup2(fd, 4)\n"
+    "    os.close(fd)\n"
+    "child = subprocess.Popen(cfg['argv'], pass_fds=(4,))\n"
+    "fields = open('/proc/%d/stat' % child.pid).read().rsplit(')', 1)[1].split()\n"
+    "birth = int(fields[19])\n"
+    "while True:\n"
+    "    try:\n"
+    "        pid, status = os.waitpid(child.pid, 0)\n"
+    "        break\n"
+    "    except InterruptedError:\n"
+    "        continue\n"
+    "decoded = -os.WTERMSIG(status) if os.WIFSIGNALED(status) else os.WEXITSTATUS(status)\n"
+    "open(cfg['status'], 'w').write(json.dumps(dict(pid=child.pid, birth=birth,\n"
+    "    raw_wait_status=status, decoded_exit=decoded, unix_time=time.time())))\n"
+)
+
+# The container-side stop helper: cleanup targets one verified process
+# instance, never a number after a racy check. It opens the pidfd first
+# (os.pidfd_open pins the instance), rechecks the recorded /proc birth only
+# inside that pinned window, then signals only that descriptor
+# (signal.pidfd_send_signal, the API tools/run_display_owned_server.py uses;
+# there is no os.pidfd_send_signal). Every refusal — unsupported pidfd,
+# unreadable identity, reused PID, already-exited instance — prints its
+# reason and exits nonzero instead of signaling.
+SERVER_STOP = (
+    "import json, os, pathlib, signal, sys\n"
+    "pid, birth = int(sys.argv[1]), int(sys.argv[2])\n"
+    "try:\n"
+    "    fd = os.pidfd_open(pid)\n"
+    "except (AttributeError, OSError) as error:\n"
+    "    print(json.dumps(dict(refused='pidfd_open failed', pid=pid, error=repr(error))))\n"
+    "    raise SystemExit(3)\n"
+    "try:\n"
+    "    try:\n"
+    "        fields = (pathlib.Path('/proc') / str(pid) / 'stat').read_text().rsplit(')', 1)[1].split()\n"
+    "    except FileNotFoundError:\n"
+    "        print(json.dumps(dict(refused='identity unreadable; process likely already gone',\n"
+    "                              pid=pid, recorded_birth=birth)))\n"
+    "        raise SystemExit(6)\n"
+    "    if int(fields[19]) != birth:\n"
+    "        print(json.dumps(dict(refused='PID reused before signal: birth differs', pid=pid,\n"
+    "                              recorded_birth=birth, current_birth=int(fields[19]))))\n"
+    "        raise SystemExit(4)\n"
+    "    try:\n"
+    "        signal.pidfd_send_signal(fd, signal.SIGTERM)\n"
+    "    except ProcessLookupError:\n"
+    "        print(json.dumps(dict(refused='pinned instance already exited; descriptor not reused',\n"
+    "                              pid=pid, recorded_birth=birth)))\n"
+    "        raise SystemExit(5)\n"
+    "    print(json.dumps(dict(sent='SIGTERM', pid=pid, birth=birth, via='pidfd')))\n"
+    "finally:\n"
+    "    os.close(fd)\n"
+)
+
 
 def decode_wait_code(code):
-    """Name a wait result without guessing its form.
+    """Decode an authoritative waited exit code; signal deaths are negative.
 
-    A directly waited host child reports signal deaths negative; docker exec
-    reports them as 128+signal. Anything else is an ordinary exit code, and a
-    live process has no wait result at all.
+    This is the waited-parent form (WIFSIGNALED decoded to -signal): a
+    negative code is a signal death, anything else is an ordinary exit, and
+    None means still alive. docker exec's 128+n transport code never reaches
+    here: a transport 134 is ambiguous between SIGABRT and exit(134), so it
+    goes to decode_transport_code, which never names a signal.
     """
     if code is None:
         return dict(raw=None, kind='alive', signal=None, exit_code=None)
     if code < 0:
         return dict(raw=code, kind='signal', signal=signal.Signals(-code).name, exit_code=None)
+    return dict(raw=code, kind='exit', signal=None, exit_code=code)
+
+
+def decode_transport_code(code):
+    """docker exec's client-side transport status, distinct from the wait.
+
+    The transport code cannot prove a server signal: 128+n may be a signal
+    death or an ordinary exit(128+n), so the candidate is reported unnamed;
+    only a waited parent's negative code (decode_wait_code) names a signal.
+    A negative code here means the transport client itself died by signal.
+    """
+    if code is None:
+        return dict(raw=None, kind='transport', signal=None, exit_code=None, alive=True)
+    if code < 0:
+        return dict(raw=code, kind='transport', signal=None, exit_code=None,
+                    client_signal=signal.Signals(-code).name)
     if code > 128:
         try:
-            return dict(raw=code, kind='signal', signal=signal.Signals(code - 128).name,
-                        exit_code=None)
+            candidate = signal.Signals(code - 128).name
         except ValueError:
-            pass
-    return dict(raw=code, kind='exit', signal=None, exit_code=code)
+            candidate = None
+        return dict(raw=code, kind='transport', signal=None, exit_code=None,
+                    candidate_signal=dict(number=code - 128, name=candidate),
+                    ambiguous='docker 128+n: signal death or ordinary exit')
+    return dict(raw=code, kind='transport', signal=None, exit_code=code)
 
 
 def _stream_marker_lines(text):
@@ -166,6 +259,45 @@ def _wait_ready(marker, proc, timeout):
             return False
         time.sleep(0.05)
     return False
+
+
+def _read_status_file(path):
+    """One best-effort read of the parent's waitpid receipt, if it exists."""
+    try:
+        return json.loads(Path(path).read_text())
+    except (FileNotFoundError, ValueError):
+        return None
+
+
+def _wait_authoritative_wait(status, proc, timeout):
+    """The container-side parent's waitpid receipt, polled like readiness."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        found = _read_status_file(status)
+        if found is not None:
+            return found
+        if proc.poll() is not None:
+            # The client is gone; allow a short grace for the parent's final write.
+            grace = time.monotonic() + 5.
+            while time.monotonic() < grace:
+                found = _read_status_file(status)
+                if found is not None:
+                    return found
+                time.sleep(0.05)
+            return None
+        time.sleep(0.05)
+    return None
+
+
+def stop_launch(out, stop_command, pid, birth):
+    """One recorded stop attempt through the verified-pidfd helper.
+
+    The helper pins the instance with os.pidfd_open, rechecks the recorded
+    /proc birth inside that pinned window, and signals only the descriptor.
+    A nonzero exit is a refusal: the reason is in the recorded stdout JSON.
+    """
+    return record(out, 'server-stop',
+                  [str(x) for x in (*stop_command, str(pid), str(birth))], 30)
 
 
 def server_log_window(output, name, note, log=None):
@@ -267,16 +399,25 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
                        ps_command=None, launch_command=None, launch_match=None,
                        identity_command=None, stop_command=None, probe_command=None,
                        dserver_log=None, ready_marker=None, ready_timeout=90., exit_grace=20.,
-                       expected_exe_sha256=None):
+                       status_file=None, expected_exe_sha256=None):
     """Own one diagnostic-server launch and run one control against it.
 
     Refuses a pre-existing live server and a launch whose /proc executable is
-    not the pinned server binary. The launch's stdout and stderr are captured
-    separately (the panic text and the XSIM marker use different sinks), its
-    PID/start/exe identity is recorded, and its wait/exit status is joined with
-    the probe's own exit into one verdict: a probe -111 stays distinct from the
-    server's actual exit signal. Commands default to the owned container; the
-    offline test substitutes host commands for a synthetic process.
+    not the pinned server binary. The launch goes through one container-side
+    parent (SERVER_PARENT): the parent spawns the pinned argv with the fd-4
+    readiness byte in a polled marker file, keeps stdout and stderr flowing to
+    the two separately captured console sinks, and reports the only
+    authoritative server ending — its own waitpid receipt, where a signal
+    death is negative and an ordinary exit(134) stays 134. The controller-side
+    client's code (docker exec's 128+n form in the container) is recorded as
+    transport and never names a signal. A launch that never reports readiness
+    is refused before the probe runs, and teardown stops the server only
+    through the verified pidfd helper (SERVER_STOP): the descriptor is opened
+    first, the recorded /proc birth is rechecked inside that pinned window,
+    and only the descriptor is signaled, so a reused PID or an unsupported
+    pidfd API refuses the stop instead of signaling a number.
+    Commands default to the owned container; the offline test substitutes host
+    commands and the identical parent/helper scripts for synthetic processes.
     """
     binary, receipt = receipt_for(server)
     pinned = expected_exe_sha256 or SERVERS[server][1]
@@ -284,17 +425,23 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
                                    else DOCKER + ['ps', '-eo', 'pid=,stat=,args='])]
     identity_command = [str(x) for x in (identity_command if identity_command is not None
                                          else DOCKER + ['python3', '-c', PROC_IDENTITY])]
-    stop_command = [str(x) for x in (stop_command if stop_command is not None else DOCKER + ['kill'])]
+    stop_command = [str(x) for x in (stop_command if stop_command is not None
+                                     else DOCKER + ['python3', '-c', SERVER_STOP])]
     ready_marker = Path(ready_marker) if ready_marker is not None \
         else WORK / (name + '-supervised-ready.marker')
+    status_file = Path(status_file) if status_file is not None \
+        else WORK / (name + '-server-wait.json')
     launch_match = launch_match if launch_match is not None else 'darlingserver ' + str(PREFIX)
     if launch_command is None:
-        if ' ' in str(ready_marker) or ' ' in str(PREFIX):
-            raise ValueError('spaces in the marker/prefix would break the container launch')
+        config = WORK / (name + '-parent-config.json')
+        if ' ' in str(ready_marker) or ' ' in str(status_file) or ' ' in str(PREFIX):
+            raise ValueError('spaces in the marker/status/prefix would break the container launch')
         ready_marker.unlink(missing_ok=True)
+        status_file.unlink(missing_ok=True)
+        config.write_text(json.dumps(dict(marker=str(ready_marker), status=str(status_file),
+                                          argv=['darlingserver', str(PREFIX), '0', '0', '4', '1'])))
         launch_command = ['docker', 'exec', '--user', 'root', '--env', 'DSERVER_LOG_LEVEL=debug',
-                          'xsim-native-aux', 'sh', '-c',
-                          'exec 4>>%s; exec darlingserver %s 0 0 4 1' % (ready_marker, PREFIX)]
+                          'xsim-native-aux', 'python3', '-c', SERVER_PARENT, str(config)]
     launch_command = [str(x) for x in launch_command]
     out = EVIDENCE / (server + '-supervised-' + name)
     if out.exists():
@@ -303,7 +450,8 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
     save(out / 'intent.json', dict(control=name, server=server, server_sha256=SERVERS[server][1],
                                    supervised=True, probe=probe, args=list(args),
                                    launch_command=launch_command, launch_match=launch_match,
-                                   ready_marker=str(ready_marker), expected_exe_sha256=pinned,
+                                   ready_marker=str(ready_marker), status_file=str(status_file),
+                                   expected_exe_sha256=pinned,
                                    controller_sha256=sha(Path(__file__))))
     record(out, 'disk-floor', ['python3', str(ROOT / 'tools/disk_floor.py')]).check_returncode()
     installed(out, 'installed-hashes', receipt)
@@ -323,6 +471,8 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
                                                                    if ready_marker.exists() else None),
                                                  launch_pid=proc.pid,
                                                  launch_early_exit=proc.poll()))
+        if not ready:
+            raise ValueError('launch never reported readiness; refusing the probe')
         after = record(out, 'server-processes-launched', ps_command)
         after.check_returncode()
         found = _find_launched_pid(after.stdout.decode(), launch_match)
@@ -351,16 +501,21 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
         ps_after = record(out, 'processes-after', ps_command)
         ps_after.check_returncode()
         alive_after = len(_find_launched_pid(ps_after.stdout.decode(), launch_match)) == 1
+        authoritative = _wait_authoritative_wait(status_file, proc, exit_grace)
         try:
-            code = proc.wait(timeout=exit_grace)
+            transport_code = proc.wait(timeout=5.)
         except subprocess.TimeoutExpired:
-            code = None
+            transport_code = None
             stopped = True
         console_out = stdout_path.read_text(errors='replace')
         console_err = stderr_path.read_text(errors='replace')
         verdict = dict(probe_exit=r.returncode, probe_reported_negative_111='-111' in text,
                        probe_missing_markers=missing,
-                       server=dict(pid=pid, identity=identity, wait=decode_wait_code(code),
+                       server=dict(pid=pid, identity=identity,
+                                   wait=decode_wait_code(authoritative['decoded_exit']
+                                                         if authoritative else None),
+                                   transport=decode_transport_code(transport_code),
+                                   receipt=authoritative,
                                    alive_after=alive_after, stopped_by_controller=stopped),
                        console_stdout_panic_lines=_stream_marker_lines(console_out),
                        console_stderr_panic_lines=_stream_marker_lines(console_err),
@@ -371,19 +526,37 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
     finally:
         console['stdout'].close()
         console['stderr'].close()
+        receipt = _read_status_file(status_file)
+        if receipt is not None and pid is None:
+            # The parent's receipt is authoritative about which instance ended.
+            pid = receipt.get('pid')
+        birth = (identity or {}).get('starttime')
+        if birth is None and receipt is not None:
+            birth = receipt.get('birth')
         if proc.poll() is None:
             stopped = True
-            if pid is not None:
-                record(out, 'server-stop', [*stop_command, str(pid)], 30)
+            if pid is not None and birth is not None:
+                stop_launch(out, stop_command, pid, birth)
+            else:
+                save(out / 'server-stop-refused.json',
+                     dict(pid=pid, reason='no recorded birth to recheck; refusing the stop',
+                          recorded_identity=identity, receipt=receipt))
             try:
                 proc.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 proc.terminate()
                 proc.wait(timeout=15)
-        # The launch's wait status is the round's central fact: record it even
-        # on the refusal paths, where no verdict is written.
-        save(out / 'launch-wait.json', dict(wait=decode_wait_code(proc.poll()),
-                                            stopped_by_controller=stopped))
+        # Re-read after the wait: a stop or natural ending completes the
+        # parent's receipt after the first read above.
+        receipt = _read_status_file(status_file) or receipt
+        # The launch's ending is the round's central fact: the parent's
+        # waitpid receipt when it exists, the client's transport code
+        # separately, recorded even on the refusal paths where no verdict is
+        # written.
+        save(out / 'launch-wait.json',
+             dict(wait=decode_wait_code(receipt['decoded_exit']) if receipt else None,
+                  receipt=receipt, transport=decode_transport_code(proc.poll()),
+                  stopped_by_controller=stopped))
 
 
 def main():

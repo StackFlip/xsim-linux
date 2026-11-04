@@ -115,6 +115,9 @@ are recorded in [glm-quota.md](glm-quota.md), commit d90a439. That policy
 supersedes the earlier reset-only kernel continuation above: GLM stays idle
 until off-peak eligibility and its timezone are verified separately. Eligible
 Codex work continues. The saved technical brief's provider constraints remain.
+Superseded later the same day: the user's quota-reset continue request and the
+explicit Flash trial below took over the preserved R9 correction; the
+normal-rate correction itself stands unchanged.
 
 ## Original lsd store access reaches unavailable group state, 2026-11-04
 
@@ -136,3 +139,64 @@ Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Kernel next determines the minimum truthful permission/credential behavior
 required by the actual request before selecting a provider change. The
 separate semaphore brief and GLM hold remain intact.
+
+## R9 supervision correction completed on the requested GLM-5.3-Flash trial, 2026-11-04
+
+The full `zai-coding-plan/glm-5.3` run of the R9 supervision correction was
+confirmed interrupted (activeRunId null, no tracked edits from that resumed
+run); its preserved capacity partial
+(`run_semaphore_wait_result_v90.py.incomplete`, SHA-256 279d4cd5…b250c6, untested
+preparation, `Co-Authored-By: Z.ai GLM-5.3 <noreply@z.ai>`) is now finished into
+the current runner at the user's explicit request to trial
+`zai-coding-plan/glm-5.3-flash`. The completion keeps the later test-only
+fixture-census isolation and corrects the three review defects: (1) the launch
+goes through one container-side parent whose waitpid receipt is the only
+authority naming a server signal — an actual SIGABRT decodes to -6 while an
+ordinary exit(134) stays exit 134, and the docker transport code is recorded
+separately via decode_transport_code and never names a signal; (2) a launch
+that never reports readiness is refused before the probe; (3) cleanup opens the
+pidfd first (os.pidfd_open), rechecks the recorded /proc birth inside that
+pinned window and signals only that descriptor (signal.pidfd_send_signal, the
+API tools/run_display_owned_server.py uses; os.pidfd_send_signal does not
+exist), truthfully refusing an unsupported pidfd API, an unreadable identity, a
+reused PID or an already-exited instance instead of signaling a number. Both
+console streams, launch identity/status and owned cleanup receipts are
+preserved on every refusal path.
+
+Focused offline tests run the identical SERVER_PARENT and SERVER_STOP scripts
+on the host against authored processes: parent receipt SIGABRT (-6, raw status
+0x80|6) versus ordinary exit134, no probe after missing readiness, stale birth
+refusal with a live canary untouched, post-pin death reaching no successor,
+the identity-mismatch stop going through the verified pidfd helper (via='pidfd'),
+and the existing SIGRTMIN+1/trap/fault synthetic coverage. 14 tests pass,
+exit 0, elapsed 9.8 s. No container operation, rebuild, install, original
+capture, prefix or behavioral patch change occurred; the full unittest discover
+suite was not rerun in this child (focused only per brief; no other test file
+imports the runner). The Codex bootstrap child's in-progress edit to
+tools/measure_bootstrap_installd_seeding.py sits unstaged in the same tree and
+was left untouched, as were the five bootstrap witness files.
+
+Evidence: `.cache/evidence/native-semaphore-wait-result-20261103-r9/resume-capture-flash-r1/`.
+The coordinator stages and commits; attribution spans Z.ai GLM-5.3 (preserved
+partial) and Z.ai glm-5.3-flash (completion). Parent quota after coordinator
+review was 32/2000 five-hour and 6059/10000 weekly; the parent measures again
+after completion. The off-peak-only hold is superseded as recorded in
+[glm-quota.md](glm-quota.md).
+
+### Coordinator review of the Flash preparation, 2026-11-04
+
+This result is checkpointed as incomplete preparation. The fourteen passing
+tests cover a not-ready child that exits on its own; they do not cover a live
+child that remains not ready. In that path no launch identity is available
+before readiness, and terminating the Docker client does not establish owned
+server cleanup. A missing parent wait receipt also must remain unknown when
+the server's actual lifetime is unavailable. Duplicate attempt refusal must
+precede resetting its startup/status artifacts. These cases need targeted
+offline controls before the auxiliary measurement.
+
+The child reports that the first failed test streams were overwritten. That
+historical evidence gap remains explicit; the final stable streams survive.
+The implementation interval increases both quota counters by112 credits,
+from32 to144 in the five-hour counter. This is one scoped coding attempt,
+not a matched-model price comparison. Exact quota receipts are under
+`.cache/evidence/glm53-flash-usage-trial-20261104-r1/`.

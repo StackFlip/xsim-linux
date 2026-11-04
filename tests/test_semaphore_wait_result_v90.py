@@ -11,12 +11,22 @@ the two wait-publication fixes (thread_release and Thread::terminate).
 The SupervisedControlTests cover the runner's supervised diagnostic-server
 launch offline with a synthetic host process (rule 10 signal shape), both
 console streams, PID/start/exe identity, signal-exit decoding and the refusal
-of ambiguous pre-existing or identity-mismatched servers.
+of ambiguous pre-existing or identity-mismatched servers. The identical
+container-side SERVER_PARENT and SERVER_STOP scripts run on the host against
+authored processes: the parent's waitpid receipt is the only authority that
+names a server signal (SIGABRT as -6, an ordinary exit(134) stays 134, the
+docker transport code is recorded separately and never names a signal), a
+missing readiness refuses before the probe, and the stop helper pins the
+instance with os.pidfd_open before rechecking the recorded birth and signals
+only that descriptor (signal.pidfd_send_signal, as in
+tools/run_display_owned_server.py).
 """
 from contextlib import contextmanager
 from pathlib import Path
 import json
+import os
 import shutil
+import signal
 import subprocess
 import tarfile
 import tempfile
@@ -296,15 +306,22 @@ class SupervisedControlTests(unittest.TestCase):
 
     def supervised(self, name, **kwargs):
         ready, go = self.root / (name + '-ready.marker'), self.root / (name + '-go')
+        status, config = self.root / (name + '-server-wait.json'), self.root / (name + '-parent-config.json')
         self.root.joinpath(name + '-dserver.log').write_text(
             'ordinary kmsg debug line\n'
             '(dtape, Error) XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=9 site=test semaphore=0x1\n')
+        # The offline launch runs the identical container-side parent on the
+        # host: it spawns the fixture with the fd-4 marker, waitpids it and
+        # writes the authoritative receipt the verdict decodes.
+        config.write_text(json.dumps(dict(marker=str(ready), status=str(status),
+                                          argv=[str(self.fixture), str(ready), str(go)])))
         arguments = dict(
             ps_command=self.fixture_census_command(),
-            launch_command=[str(self.fixture), str(ready), str(go)],
+            launch_command=['python3', '-c', runner.SERVER_PARENT, str(config)],
             launch_match=str(self.fixture),
             identity_command=['python3', '-c', runner.PROC_IDENTITY],
-            stop_command=['kill'],
+            stop_command=['python3', '-c', runner.SERVER_STOP],
+            status_file=status,
             probe_command=['sh', '-c', 'touch ' + str(go)
                            + '; printf "semaphore_timedwait failed (internally): -111\\n"'],
             dserver_log=self.root / (name + '-dserver.log'),
@@ -319,11 +336,26 @@ class SupervisedControlTests(unittest.TestCase):
     def test_decode_wait_code_and_census_selection(self):
         self.assertEqual(runner.decode_wait_code(-11),
                          dict(raw=-11, kind='signal', signal='SIGSEGV', exit_code=None))
+        self.assertEqual(runner.decode_wait_code(-6),
+                         dict(raw=-6, kind='signal', signal='SIGABRT', exit_code=None))
+        # An ordinary exit(134) is not proof of SIGABRT: only a waited
+        # parent's negative code names a signal.
         self.assertEqual(runner.decode_wait_code(134),
-                         dict(raw=134, kind='signal', signal='SIGABRT', exit_code=None))
+                         dict(raw=134, kind='exit', signal=None, exit_code=134))
         self.assertEqual(runner.decode_wait_code(0), dict(raw=0, kind='exit', signal=None, exit_code=0))
         self.assertEqual(runner.decode_wait_code(None)['kind'], 'alive')
         self.assertEqual(runner.decode_wait_code(255)['kind'], 'exit')
+        # docker's transport form is recorded separately and never names a
+        # signal: 128+n keeps an unnamed candidate with its ambiguity.
+        self.assertEqual(runner.decode_transport_code(0),
+                         dict(raw=0, kind='transport', signal=None, exit_code=0))
+        docker_134 = runner.decode_transport_code(134)
+        self.assertEqual(docker_134['kind'], 'transport')
+        self.assertIsNone(docker_134['signal'])
+        self.assertEqual(docker_134['candidate_signal'], dict(number=6, name='SIGABRT'))
+        self.assertTrue(docker_134['ambiguous'])
+        self.assertEqual(runner.decode_transport_code(-15)['client_signal'], 'SIGTERM')
+        self.assertTrue(runner.decode_transport_code(None)['alive'])
         ps = ('  20 ZN   [darlingserver] <defunct>\n'
               ' 944 SNl darlingserver /mnt/DATA/xsim-linux-cache/nswr90p 0 0 4 1\n'
               ' 945 SNl darlingserver /mnt/other-prefix 0 0 4 1\n'
@@ -336,6 +368,49 @@ class SupervisedControlTests(unittest.TestCase):
         self.assertEqual(runner._find_launched_pid(ps, 'sleep infinity'), [946])
         self.assertEqual(runner._find_launched_pid(ps, 'never-matches'), [])
 
+    def test_parent_receipt_separates_sigabrt_from_exit134_and_transport(self):
+        """The identical SERVER_PARENT runs on the host over authored children.
+
+        Its waitpid receipt is the only authority that names a signal: an
+        aborting child decodes to -6 (SIGABRT), a child that calls exit(134)
+        stays exit 134, and the parent client's own code is transport only.
+        """
+        children = dict(
+            sigabrt=['python3', '-c',
+                     'import os, resource, signal; '
+                     'resource.setrlimit(resource.RLIMIT_CORE, (0, 0)); '
+                     'os.kill(os.getpid(), signal.SIGABRT)'],
+            exit134=['python3', '-c', 'import os; os._exit(134)'],
+        )
+        for label, argv in children.items():
+            config = self.root / (label + '-parent-config.json')
+            status = self.root / (label + '-server-wait.json')
+            marker = self.root / (label + '-ready.marker')
+            config.write_text(json.dumps(dict(marker=str(marker), status=str(status), argv=argv)))
+            client = subprocess.run(['python3', '-c', runner.SERVER_PARENT, str(config)],
+                                    capture_output=True, text=True, timeout=60)
+            self.assertEqual(client.returncode, 0, label + ' parent client failed')
+            receipt = json.loads(status.read_text())
+            self.assertIsInstance(receipt['pid'], int)
+            self.assertIsInstance(receipt['birth'], int)
+            decoded = runner.decode_wait_code(receipt['decoded_exit'])
+            transport = runner.decode_transport_code(client.returncode)
+            if label == 'sigabrt':
+                # 0x80 is the kernel's core-dump flag, set on every SIGABRT
+                # death; the parent decodes with WIFSIGNALED/WTERMSIG, never
+                # by 128+n arithmetic, so the receipt still names -6.
+                self.assertEqual(receipt['raw_wait_status'], 0x80 | 6)
+                self.assertEqual(receipt['decoded_exit'], -6)
+                self.assertEqual(decoded, dict(raw=-6, kind='signal', signal='SIGABRT',
+                                               exit_code=None))
+            else:
+                self.assertEqual(receipt['raw_wait_status'], 134 << 8)
+                self.assertEqual(receipt['decoded_exit'], 134)
+                # The correction: an ordinary exit(134) is a plain exit.
+                self.assertEqual(decoded, dict(raw=134, kind='exit', signal=None, exit_code=134))
+            # The transport code never names a server signal, in either run.
+            self.assertEqual(transport, dict(raw=0, kind='transport', signal=None, exit_code=0))
+
     def test_supervised_round_joins_console_streams_identity_and_signal_exit(self):
         name = 'synthetic-full'
         verdict = self.supervised(name)
@@ -343,12 +418,22 @@ class SupervisedControlTests(unittest.TestCase):
         self.assertEqual(verdict['probe_exit'], 0)
         self.assertTrue(verdict['probe_reported_negative_111'])
         self.assertEqual(verdict['probe_missing_markers'], [])
+        # The parent's waitpid receipt is the only authority naming the
+        # signal; the client code is recorded separately as transport.
         self.assertEqual(verdict['server']['wait'],
                          dict(raw=-11, kind='signal', signal='SIGSEGV', exit_code=None))
+        self.assertEqual(verdict['server']['transport'],
+                         dict(raw=0, kind='transport', signal=None, exit_code=0))
+        receipt = verdict['server']['receipt']
+        # 0x80 is the kernel's core-dump flag; the parent decodes the signal
+        # with WTERMSIG, so the receipt names SIGSEGV regardless.
+        self.assertEqual(receipt['raw_wait_status'], 0x80 | 11)
+        self.assertEqual(receipt['decoded_exit'], -11)
         identity = verdict['server']['identity']
         self.assertEqual(identity['exe_sha256'], self.expected_sha)
         self.assertIsInstance(identity['starttime'], int)
         self.assertIn(str(self.fixture), ' '.join(identity['argv']))
+        self.assertEqual(receipt['birth'], identity['starttime'])
         self.assertFalse(verdict['server']['stopped_by_controller'])
         self.assertTrue(any('duct-tape panic: synthetic handled=2' in line
                             for line in verdict['console_stdout_panic_lines']),
@@ -365,6 +450,7 @@ class SupervisedControlTests(unittest.TestCase):
         self.assertFalse((attempt / 'server-stop.json').exists())
         launch_wait = json.loads((attempt / 'launch-wait.json').read_text())
         self.assertEqual(launch_wait['wait']['signal'], 'SIGSEGV')
+        self.assertEqual(launch_wait['transport']['exit_code'], 0)
         self.assertFalse(launch_wait['stopped_by_controller'])
         console_stdout = (attempt / 'server-console.stdout').read_text()
         console_stderr = (attempt / 'server-console.stderr').read_text()
@@ -397,6 +483,108 @@ class SupervisedControlTests(unittest.TestCase):
                 self.assertFalse((self.attempt('measured-preexisting') /
                                   'server-console.stdout').exists())
 
+    def test_missing_readiness_refuses_before_probe(self):
+        """A launch that never reports readiness never reaches the probe."""
+        name = 'not-ready'
+        ready, status = self.root / (name + '-ready.marker'), self.root / (name + '-server-wait.json')
+        config = self.root / (name + '-parent-config.json')
+        sentinel = self.root / (name + '-probe-ran')
+        # The child never writes the readiness byte and exits on its own; the
+        # parent still writes its ordinary-exit receipt afterwards.
+        config.write_text(json.dumps(dict(marker=str(ready), status=str(status),
+                                          argv=['python3', '-c', 'import time; time.sleep(1.5)'])))
+        with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
+             patch.object(runner, 'installed', lambda output, label, receipt: None):
+            with self.assertRaisesRegex(ValueError, 'never reported readiness'):
+                runner.supervised_control(
+                    name,
+                    ps_command=self.fixture_census_command(),
+                    launch_command=['python3', '-c', runner.SERVER_PARENT, str(config)],
+                    launch_match='never-matches-any-process',
+                    identity_command=['python3', '-c', runner.PROC_IDENTITY],
+                    stop_command=['python3', '-c', runner.SERVER_STOP],
+                    probe_command=['sh', '-c', 'touch ' + str(sentinel)],
+                    status_file=status, ready_marker=ready,
+                    ready_timeout=1., exit_grace=15.)
+        attempt = self.attempt(name)
+        readiness = json.loads((attempt / 'server-readiness.json').read_text())
+        self.assertFalse(readiness['ready'])
+        # The probe never ran and no verdict exists.
+        self.assertFalse((attempt / 'control.json').exists())
+        self.assertFalse(sentinel.exists())
+        self.assertFalse((attempt / 'verdict.json').exists())
+        # Cleanup had no recorded birth to recheck and truthfully refused.
+        refused = json.loads((attempt / 'server-stop-refused.json').read_text())
+        self.assertEqual(refused['reason'], 'no recorded birth to recheck; refusing the stop')
+        # The launch's own ending is still recorded from the parent's receipt.
+        launch_wait = json.loads((attempt / 'launch-wait.json').read_text())
+        self.assertIsNotNone(launch_wait['receipt'])
+        self.assertEqual(launch_wait['wait'], dict(raw=0, kind='exit', signal=None, exit_code=0))
+        self.assertEqual(launch_wait['transport']['exit_code'], 0)
+
+    def test_stale_birth_refuses_pidfd_stop_and_leaves_live_canary_untouched(self):
+        """SERVER_STOP refuses a birth mismatch; the live canary is untouched."""
+        recorded = subprocess.Popen(['python3', '-c', 'import time; time.sleep(5)'])
+        stale = json.loads(subprocess.run(['python3', '-c', runner.PROC_IDENTITY,
+                                           str(recorded.pid)],
+                                          check=True, capture_output=True,
+                                          text=True).stdout)['starttime']
+        recorded.kill()
+        recorded.wait()
+        canary = subprocess.Popen(['python3', '-c', 'import time; time.sleep(30)'])
+        try:
+            result = subprocess.run(['python3', '-c', runner.SERVER_STOP,
+                                     str(canary.pid), str(stale)],
+                                    capture_output=True, text=True, timeout=60)
+            refusal = json.loads(result.stdout)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(refusal['refused'], 'PID reused before signal: birth differs')
+            self.assertEqual(refusal['recorded_birth'], stale)
+            self.assertNotEqual(refusal['current_birth'], stale)
+            self.assertIsNone(canary.poll())
+        finally:
+            canary.terminate()
+            canary.wait(timeout=15)
+        # A target that is already gone is refused just as truthfully: either
+        # the pidfd_open itself fails (3) or a reused slot fails the birth
+        # recheck (4) — never a signal to an unknown instance.
+        gone = subprocess.Popen(['python3', '-c', 'import time; time.sleep(2)'])
+        birth = json.loads(subprocess.run(['python3', '-c', runner.PROC_IDENTITY,
+                                           str(gone.pid)],
+                                          check=True, capture_output=True,
+                                          text=True).stdout)['starttime']
+        gone.kill()
+        gone.wait()
+        result = subprocess.run(['python3', '-c', runner.SERVER_STOP, str(gone.pid), str(birth)],
+                                capture_output=True, text=True, timeout=60)
+        self.assertIn(result.returncode, (3, 4))
+        self.assertIn('refused', json.loads(result.stdout))
+
+    def test_post_pin_death_signals_only_the_pinned_descriptor(self):
+        """After the pin, a dead target's descriptor cannot reach a successor.
+
+        SERVER_STOP's exact API sequence: os.pidfd_open pins the instance
+        first, the birth is rechecked inside that window, and
+        signal.pidfd_send_signal targets only the descriptor.
+        """
+        target = subprocess.Popen(['python3', '-c', 'import time; time.sleep(30)'])
+        fd = os.pidfd_open(target.pid)
+        try:
+            stat = Path('/proc') / str(target.pid) / 'stat'
+            birth = int(stat.read_text().rsplit(')', 1)[1].split()[19])
+            target.kill()
+            target.wait()
+            successor = subprocess.Popen(['python3', '-c', 'import time; time.sleep(30)'])
+            try:
+                with self.assertRaises(ProcessLookupError):
+                    signal.pidfd_send_signal(fd, signal.SIGTERM)
+                self.assertIsNone(successor.poll())
+            finally:
+                successor.terminate()
+                successor.wait(timeout=15)
+        finally:
+            os.close(fd)
+
     def test_supervised_control_refuses_ambiguous_preexisting_server(self):
         name = 'preexisting'
         real_record = runner.record
@@ -410,11 +598,9 @@ class SupervisedControlTests(unittest.TestCase):
                 return result
             return real_record(output, label, command, timeout)
 
-        with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
-             patch.object(runner, 'installed', lambda output, label, receipt: None), \
-             patch.object(runner, 'record', side_effect=census_with_live_server):
+        with patch.object(runner, 'record', side_effect=census_with_live_server):
             with self.assertRaisesRegex(ValueError, 'ambiguous pre-existing'):
-                runner.supervised_control(name)
+                self.supervised(name)
         attempt = self.attempt(name)
         # The refusal happened before the launch: no console streams were ever
         # opened and no post-launch census receipt exists.
@@ -426,27 +612,36 @@ class SupervisedControlTests(unittest.TestCase):
     def test_supervised_control_refuses_identity_mismatch_and_stops_launch(self):
         name = 'mismatch'
         ready, go = self.root / (name + '-ready.marker'), self.root / (name + '-go')
+        status, config = self.root / (name + '-server-wait.json'), self.root / (name + '-parent-config.json')
+        config.write_text(json.dumps(dict(marker=str(ready), status=str(status),
+                                          argv=[str(self.fixture), str(ready), str(go)])))
         with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
              patch.object(runner, 'installed', lambda output, label, receipt: None):
             with self.assertRaisesRegex(ValueError, 'differs from the pinned server'):
                 runner.supervised_control(
                     name,
                     ps_command=self.fixture_census_command(),
-                    launch_command=[str(self.fixture), str(ready), str(go)],
+                    launch_command=['python3', '-c', runner.SERVER_PARENT, str(config)],
                     launch_match=str(self.fixture),
                     identity_command=['python3', '-c', runner.PROC_IDENTITY],
-                    stop_command=['kill'],
+                    stop_command=['python3', '-c', runner.SERVER_STOP],
+                    status_file=status,
                     ready_marker=ready, ready_timeout=30.,
                     expected_exe_sha256='0' * 64)
         attempt = self.attempt(name)
         stop = json.loads((attempt / 'server-stop.json').read_text())
         self.assertEqual(stop['exit_code'], 0)
+        # The stop went through the verified pidfd helper, not a numeric kill.
+        self.assertEqual(json.loads((attempt / 'server-stop.stdout').read_text())['via'], 'pidfd')
         self.assertTrue((attempt / 'server-identity.stdout').exists())
         self.assertFalse((attempt / 'verdict.json').exists())
-        # The refused launch's own wait status is still recorded.
+        # The refused launch's own wait status is still recorded, from the
+        # parent's receipt (SIGTERM decoded negative), with the transport
+        # code of the parent client kept separate.
         launch_wait = json.loads((attempt / 'launch-wait.json').read_text())
         self.assertEqual(launch_wait['wait']['signal'], 'SIGTERM')
         self.assertTrue(launch_wait['stopped_by_controller'])
+        self.assertEqual(launch_wait['transport']['kind'], 'transport')
 
 
 if __name__ == '__main__':
