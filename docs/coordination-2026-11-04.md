@@ -469,3 +469,26 @@ prepared bootstrap capture remain the active original-process path.
 
 Contributors: `Co-Authored-By: Z.ai glm-5.3-flash <noreply@z.ai>` and
 `Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
+
+## Interrupt error can come from transport or reply, 2026-11-04
+
+The exact measured client can return -111 from either transport or the
+interrupt-enter reply field. Complete retained disassembly of image
+`9a1c5116…9595c5a` shows raw negative send/receive returns reaching the result
+slot, and a second route copying the accepted eight-byte reply's second word
+without a sign or range check at `0x700aa`–`0x700b9`. A matching reply carrying
+-111 is therefore indistinguishable at this caller from a transport error.
+This supersedes the earlier transport-only inference; it does not establish
+that the measured server sent such a reply.
+
+Evidence: `.cache/evidence/native-semaphore-wait-result-20261103-r9/client-return-path-flash-20261104-r1/report.md`;
+complete functions, all six result assignments and command receipts are retained
+beside it. This proves only the interrupt-enter path. Neither other printed
+operations nor an emitting lifetime, endpoint or historical server ending is
+assigned. The report's auxiliary syscall-name glossary is not needed for this
+result and is not adopted. Next prepare the exact historical workload and retain
+the entire measured server-log interval; add a client reply observation only
+if the resulting live ambiguity requires it. No original Blocker or gate changes.
+
+Contributors: `Co-Authored-By: Z.ai glm-5.3-flash <noreply@z.ai>` and
+`Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
