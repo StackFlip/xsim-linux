@@ -492,3 +492,22 @@ if the resulting live ambiguity requires it. No original Blocker or gate changes
 
 Contributors: `Co-Authored-By: Z.ai glm-5.3-flash <noreply@z.ai>` and
 `Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
+
+## Canonical host discovery passes, 2026-11-04
+
+Canonical `python3 -m unittest discover -s tests` passes 2,464 tests with zero
+failures/errors and 41 skips in 2,302.625 seconds. All 58 focused tests and 30
+affected imports also pass. The isolated checkout's missing retained inputs,
+ext4 scratch and Git-nested patch context explain its separate failures; those
+unchanged affected tests pass on canonical DATA btrfs scratch outside Git.
+
+Evidence: `.cache/evidence/canonical-discovery-20261104-r1/report.md` and its
+invocation, source-audit and comparison receipts. During the run HEAD moved from
+`223fda0` to `7dd1cef` through coordination-documentation changes only. Production
+and test hashes remained stable across 77 samples; an entirely between-sample
+change is not excluded. The 41 skipped scopes and all original/GUI acceptance
+checks remain unproved. No test or provider was altered. A prerequisite manifest
+for isolated checkouts is a proposal, not implemented work. The prepared natural
+lsd GETGROUPS capture may now proceed after its fresh host/owner qualification.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
