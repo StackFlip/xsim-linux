@@ -195,10 +195,44 @@ class InstalldSeedingTests(unittest.TestCase):
             root=Path(tmp);dmg=root/'original.dmg';dmg.write_bytes(b'authored wrong image')
             with self.assertRaisesRegex(ValueError,'DMG hash mismatch'):
                 controller.fresh_original_preflight(root,dmg,root)
-            result=json.loads((root/'fresh-original-preflight.json').read_text())
+            result=json.loads((root/'fresh-original-preflight-details.json').read_text())
             self.assertFalse(result['verified']);self.assertIn('dmg_sha256',result)
             with self.assertRaises(FileNotFoundError): controller.fresh_original_preflight(root,root/'missing',root)
-            self.assertFalse(json.loads((root/'fresh-original-preflight.json').read_text())['verified'])
+            self.assertFalse(json.loads((root/'fresh-original-preflight-details.json').read_text())['verified'])
+
+    def test_mixed_user_preflight_details_and_command_receipt_do_not_collide(self):
+        import os
+        import subprocess
+        from tools.observe_native_getcwd import record
+        container = os.environ.get('XSIM_OBSERVER_TEST_CONTAINER')
+        if container != 'xsim-bootstrap':
+            self.skipTest('container qualification requires explicit XSIM_OBSERVER_TEST_CONTAINER')
+        # Exercise the actual root container writer and the unprivileged host
+        # recorder, including its historical same-name failure.
+        with tempfile.TemporaryDirectory(dir=controller.c.LARGE, prefix='preflight-test-') as tmp:
+            root = Path(tmp); root.chmod(0o755)
+            dmg = root/'wrong.dmg'; dmg.write_bytes(b'authored wrong image')
+            code = ('from pathlib import Path; from tools.measure_bootstrap_installd_seeding '
+                    'import fresh_original_preflight; fresh_original_preflight('
+                    + repr(tmp) + ',' + repr(str(dmg)) + ',' + repr(tmp) + ')')
+            command = ['docker', 'exec', '--user', 'root',
+                       container,
+                       'python3', '-B', '-c', code]
+            result = record(root, 'fresh-original-preflight', command)
+            self.assertNotEqual(result.returncode, 0)
+            detail = root/'fresh-original-preflight-details.json'
+            self.assertEqual(detail.stat().st_uid, 0)
+            self.assertFalse(json.loads(detail.read_text())['verified'])
+            self.assertIn('DMG hash mismatch', json.loads(detail.read_text())['error'])
+            original = detail.read_bytes()
+            if os.geteuid() != 0:
+                with self.assertRaises(PermissionError):
+                    record(root, 'fresh-original-preflight-details', ['true'])
+            receipt = json.loads((root/'fresh-original-preflight.json').read_text())
+            self.assertEqual(receipt['command'], command)
+            self.assertEqual(receipt['exit_code'], result.returncode)
+            self.assertEqual(detail.read_bytes(), original)
+            # Leave root-owned data alone; the host owns its containing directory.
 
     def test_prepare_receives_twelve_frozen_roles_without_rebuilding_or_restaging(self):
         import shutil

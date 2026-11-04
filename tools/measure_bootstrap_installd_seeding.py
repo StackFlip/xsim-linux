@@ -109,7 +109,7 @@ def fresh_original_preflight(runtime, dmg, output):
         receipt['error'] = repr(error)
         raise
     finally:
-        c.save(Path(output)/'fresh-original-preflight.json', receipt)
+        c.save(Path(output)/'fresh-original-preflight-details.json', receipt)
 
 
 def prepare_log_sink(manifest, prepared):

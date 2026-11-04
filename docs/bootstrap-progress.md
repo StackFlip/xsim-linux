@@ -3,6 +3,34 @@ Blocker: Original lsd's atomic LaunchServices store replacement fails when acces
 Evidence: `.cache/evidence/bootstrap-installd-seeding-20261103-r14/report.md`.
 Next: Kernel owner: implement the measured access_extended(entries=0x7419ca4fe080, size=1040, results=0x7419ca4fe490, uid=1000), Darwin syscall284 returning raw-78, then independently remeasure the original store save and seeded header; buffer contents were not captured and no kernel change belongs in this workstream.
 
+## Prepared v89 receiving stops before original launch, 2026-11-04
+
+Original lsd persistence remains unmeasured. The resumed controller passes fresh
+43-test rendered-observer qualification and original-image authentication, then
+stops before launching an original process. Its root container preflight writes
+`fresh-original-preflight.json` at the host command recorder's receipt path;
+the host user cannot overwrite that file. The final exception reports the
+immediate accepted-restoration membership failure, masking this earlier receipt
+collision. A separate read/write-open reproduction records PermissionError
+without modifying the receipt. This is an ordinary controller failure, returned
+to the coordinator for CLAUDE.md routing; no provider fallback was launched.
+
+Four controller invocations, zero original lifecycles or attachments: three
+prelaunch mount refusals are preserved before the fourth reaches authentication.
+Prepared bvr89p and installed manifest270792d1 are reused without preparing or
+creating a prefix. All1,211 non-document source pins match the completed
+2,354-test/40-skip suite; that pass is reused. No source changes were made.
+The accepted bootstrap-r45 settled restoration and independent closing
+owner/provider/inventory/Mach/power/quiet checks pass. Temporary owned mount
+views are reversed, including the retained prior runtime mount. The original
+Blocker, PORTING gates and four GUI acceptance checks are unchanged.
+
+Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`,
+appended resume result; historical failed/interrupted suites remain intact.
+Next preparation: separate detailed image authentication output from the host
+command receipt, regress the mixed-user path, then requalify before the first
+original lifecycle. Shared-tree staging and commits remain with the coordinator.
+
 ## Original installd answers the containerized seeding request, 2026-11-03
 
 R14 receives immutable v87 snapshot d4d19675f25b19f20a05c45e7ecd652ccac557cbd3de6a19c3a169c499658366 into new owned `/mnt/DATA/xsim-linux-cache/bis87p`; receiving accepts all371 immutable payloads, exact membership and every hash. Installed provider snapshot: `2aaefc5160d1ee5d7165e6646c4fafdde88d1660943fbfec36631e817eb1d6f8`. Configuration changes from0abc70f9 to7f5ac12d437a060e928a548bd2a58617791d33412d0ecab07b1f35a2430c7e14. The generator stages the original com.apple.mobile.installd plist through the diagnosticd conventions and creates only empty device-data directories. Existing containermanagerd jobs and the embedded MobileInstallation helper satisfy the decompiled dependencies; no duplicate service or Apple edit is added.
@@ -15836,3 +15864,42 @@ Next: trace the original zero-filesystem-ID fallback on this same mount, without
 substituting a different zero-FSID row or inventing an identity.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## 2026-11-04: preflight receipt collision fixed; accepted-member prelaunch refusal
+
+The detailed root authentication output now uses
+`fresh-original-preflight-details.json`; the host command receipt retains
+`fresh-original-preflight.json`. The historical run4 detailed output and failed
+controller receipt remain intact. A real root-container writer/unprivileged-host
+recorder regression proves both records survive and reproduces PermissionError
+when the recorder deliberately targets the root-owned detailed file. No ownership
+change or shared recorder edit was made. All44 affected tests and a fresh final
+`--qualify` pass; evidence is the appended
+`.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
+
+Controller invocation5 (`artifacts/run5`) stops before candidate activation at
+`owner-before-activation`: the strict accepted-member census finds respawning
+`/usr/sbin/iokitd`, outside its pinned allowed membership. Entry-owner passed;
+final-settled also passed separately. Original lifecycles/attachments/replays
+remain zero, including all four earlier invocations. The command label
+`fix-lifecycle-controller5-original1` describes the intended first original,
+not an executed original. No fresh actual-image preflight was reached by this
+invocation. The frozen installed manifest and existing bvr89p were reverified;
+prepare and prefix creation were never repeated.
+
+The unlaunched observer was explicitly stopped; runtime-view retention/bind
+changes were reversed and independent accepted closing passes. The new refusal
+belongs to shared `run_bootstrap_lsd_user_container.py` membership handling,
+outside this dispatch's edit list; it was preserved without relaxing the census.
+Status, PORTING and metrics remain unchanged. Complete final-source discovery
+is recorded separately after closure. Coordinator owns staging and commits;
+Claude routing and GLM holds remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+Final validation: complete final-source discovery passes2,355 tests/40 skips,
+zero failures/errors in2,306.372s. Independent accepted closing passes again
+after discovery; five source pins remain unchanged. Exact receipts:
+`large/fix-full-suite-final.json`, `large/fix-independent-after-suite.json`
+and `large/fix-final-audit.json` under the evidence root above.
