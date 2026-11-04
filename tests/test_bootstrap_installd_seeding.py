@@ -90,39 +90,82 @@ class InstalldSeedingTests(unittest.TestCase):
             return text
         self.assertEqual([r['process']['pid'] for r in controller.installd_rows(processes, maps)], [0])
 
-    def test_phase_transitions_keep_four_hardware_slots(self):
-        cfg = observer.configuration(dict(pid=1, start='2'))
-        for request_order in (['installd_lookup', 'installd_lookup_return', 'request_send'],
-                              ['request_send', 'installd_lookup', 'installd_lookup_return']):
-            for tail in (['seed_store', 'seed_store_return', 'seed_check', 'seed_check_return'],
-                         ['seed_check', 'seed_store', 'seed_check_return', 'seed_store_return']):
-                active = set(cfg['initial'])
-                order = ['store_replace', 'bsd_entry', 'bsd_return', 'bsd_entry', 'bsd_return', 'store_return',
-                         *request_order, 'container_reply', 'seeding_complete', *tail]
-                for name in order:
-                    self.assertIn(name, active); spec = cfg['stages'][name]; active.remove(name)
-                    active.difference_update(spec.get('remove', []))
-                    active.update(spec.get('add', [])); active.update(spec.get('static_add', []))
-                    self.assertLessEqual(len(active), 4, (name, active))
-                self.assertFalse(active)
-        self.assertEqual(cfg['stages']['request_send']['vm'], 0x3d07a)
-        self.assertIn('rdx+8', cfg['stages']['request_send']['capture']['target_uid'])
-        self.assertIn('rsi', cfg['stages']['container_reply']['capture']['error'])
+    def test_every_reachable_phase_keeps_four_hardware_slots(self):
+        import ast
+        cfg=observer.configuration(dict(pid=1,start='2'))
+        queue=[frozenset(cfg['initial'])]; seen=set()
+        while queue:
+            active=queue.pop()
+            if active in seen: continue
+            seen.add(active)
+            self.assertLessEqual(len(active),4,active)
+            for name in active:
+                spec=cfg['stages'][name]
+                after=set(active)-{name}-set(spec.get('remove',[]))
+                additions=set(spec.get('add',[]))|set(spec.get('static_add',[]))
+                def destinations(node):
+                    if isinstance(node,ast.IfExp): return destinations(node.body)+destinations(node.orelse)
+                    if isinstance(node,ast.Constant) and node.value in cfg['stages']: return [node.value]
+                    return [None]
+                choices=destinations(ast.parse(spec.get('next_stage','None'),mode='eval').body)
+                for choice in choices:
+                    for dynamic in (False,True) if 'dynamic_if' in spec else (True,):
+                        for static in (False,True) if 'static_if' in spec else (True,):
+                            following=after|additions
+                            if not dynamic: following-=set(spec.get('add',[]))
+                            if not static: following-=set(spec.get('static_add',[]))
+                            if choice: following.add(choice)
+                            queue.append(frozenset(following))
+        self.assertGreater(len(seen),40)
+        self.assertEqual(cfg['stages']['request_send']['vm'],0x3d07a)
+        self.assertIn('uint32',cfg['stages']['request_send']['capture']['target_uid'])
+        self.assertIn('rsi',cfg['stages']['container_reply']['capture']['error'])
+        self.assertIn('seeded_store_match',cfg['stages']['seed_store_write']['accept'])
 
     def test_syscall_arguments_keep_xattr_names_and_fd_distinction(self):
-        capture = observer.configuration(dict(pid=1, start='2'))['stages']['bsd_entry']['capture']
-        env = dict(rax=234, rdi=0x1000, rsi=0x2000, string=lambda p: {0x1000:'/store', 0x2000:'com.apple.FinderInfo'}[p])
-        self.assertEqual(eval(capture['path'], {'__builtins__':{}}, env), '/store')
-        self.assertEqual(eval(capture['attribute_name'], {'__builtins__':{}}, env), 'com.apple.FinderInfo')
-        env.update(rax=235, rdi=5)
-        self.assertIsNone(eval(capture['path'], {'__builtins__':{}}, env))
+        capture=observer.configuration(dict(pid=1,start='2'))['stages']['tail_entry']['capture']
+        env=dict(rax=234,rdi=0x1000,rsi=0x2000,string=lambda p:{0x1000:'/store',0x2000:'com.apple.FinderInfo'}[p])
+        self.assertEqual(eval(capture['path'],{'__builtins__':{}},env),'/store')
+        self.assertEqual(eval(capture['attribute_name'],{'__builtins__':{}},env),'com.apple.FinderInfo')
+        env.update(rax=235,rdi=5)
+        self.assertIsNone(eval(capture['path'],{'__builtins__':{}},env))
 
-    def test_kernel_image_matches_the_live_prefix_alias_with_the_exact_v87_pin(self):
-        kernel = observer.configuration(dict(pid=1, start='2'))['images']['kernel']
-        actual = '/mnt/DATA/xsim-linux-cache/bis87p/usr/lib/system/libsystem_kernel.dylib'
-        self.assertTrue(actual.endswith(kernel['image']))
-        self.assertEqual(kernel['sha256'], '46f6160404cf871e976b520e00ff854059785526e8aba507e7b5f32dcc0a0b83')
-        self.assertFalse('/usr/lib/system/libsystem_sim_kernel.dylib'.endswith(kernel['image']))
+    def test_v89_exact_pins_r14_base_and_prefix_alias(self):
+        cfg=observer.configuration(dict(pid=1,start='2')); kernel=cfg['images']['kernel']
+        self.assertTrue(str(controller.PREFIX/'usr/lib/system/libsystem_kernel.dylib').endswith(kernel['image']))
+        self.assertEqual(kernel['sha256'],'9a1c51161cf92a0ff1a6aa5639c49862d3c4f8b81a3ce897a359ac6169595c5a')
+        self.assertEqual(controller.OLD.name,'prepared'); self.assertEqual(controller.OLD.parent.name,'bootstrap-installd-seeding-20261103-r14')
+        self.assertEqual(controller.OLD_PREFIX.name,'bis87p'); self.assertEqual(controller.PREFIX.name,'bvr89p')
+        self.assertEqual([x['entry'] for x in cfg['access_backends']],[0x7470,0x74c0])
+        self.assertEqual(controller.PIN,'2a5d782f1945fe80ef9e73539ce1a7bb97255cc77c981b5f314b8b5d2c6881e3')
+        self.assertEqual(cfg['observer_seconds'],5400)
+
+    def test_configuration_relocation_retains_r14_job_and_all_provider_bytes(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); source=root/'source'; source.mkdir(); target=root/'target'
+            (source/'jobs').mkdir()
+            job=dict(Label='com.apple.mobile.installd',UserName='mobile',GroupName='mobile',
+                     MachServices={'com.apple.mobile.installd':True},ProgramArguments=[str(controller.OLD/'overlay/usr/libexec/installd')])
+            (source/'jobs/com.apple.mobile.installd.plist').write_bytes(plistlib.dumps(job))
+            (source/'start.sh').write_text('DPREFIX='+str(controller.OLD_PREFIX)+'\n')
+            names=['start.sh','jobs/com.apple.mobile.installd.plist']
+            (source/'manifest.json').write_text(json.dumps(dict(data_root=str(controller.OLD/'device/data'),generated_files={n:controller.c.sha(source/n) for n in names})))
+            shutil.copytree(source,target)
+            before={str(p.relative_to(source)):p.read_bytes() for p in source.rglob('*') if p.is_file()}
+            result=controller.relocate_configuration(source,target)
+            self.assertTrue(result['inverse_equal'])
+            actual=plistlib.loads((target/'jobs/com.apple.mobile.installd.plist').read_bytes())
+            self.assertEqual(controller.relocate(actual,reverse=True),job)
+            manifest=json.loads((target/'manifest.json').read_text())
+            for name,pin in manifest['generated_files'].items(): self.assertEqual(controller.c.sha(target/name),pin)
+            self.assertEqual(before,{str(p.relative_to(source)):p.read_bytes() for p in source.rglob('*') if p.is_file()})
+        # prepare copies only frozen roles and never invokes a provider build or job generator.
+        import inspect
+        preparation=inspect.getsource(controller.prepare)
+        self.assertNotIn('regenerate_installd_service',preparation)
+        self.assertIn('libxsim_kernel_base_sim.dylib',preparation)
+        self.assertIn('shutil.copyfile(SENDER/name',preparation)
 
     def test_real_rt_trap_fault_periodic_and_live_detach(self):
         with patch.object(signals, 'controller', observer), patch.object(signals, 'render', observer.render):
@@ -130,6 +173,575 @@ class InstalldSeedingTests(unittest.TestCase):
                            'test_periodic_samples_before_fault',
                            'test_stop_request_detaches_and_preserves_later_fault'):
                 with self.subTest(method=method): getattr(signals.DiagnosticModeTests(), method)()
+
+    def test_return_join_refuses_recycled_thread_wrong_stack_and_wrong_caller(self):
+        birth=dict(ptid=[1,2,0],start_ticks='3')
+        env=dict(thread_birth=lambda:birth)
+        exec(observer.HELPERS,env)
+        old=dict(rsp=0x2000,rbp=0x2100,rip=0x4000)
+        request=dict(context=dict(birth=dict(birth)),registers=old,caller=0x5000)
+        match=env['scope_match']
+        self.assertTrue(match(request,dict(old),'frame'))
+        self.assertTrue(match(request,dict(old,rsp=0x2008,rip=0x5000),'return'))
+        for changes in (dict(rsp=0x2010,rip=0x5000),dict(rsp=0x2008,rip=0x5001),dict(rsp=0x2008,rip=0x5000,rbp=0x2110)):
+            self.assertFalse(match(request,dict(old,**changes),'return'))
+        birth['start_ticks']='4'
+        self.assertFalse(match(request,dict(old),'frame'))
+        birth['ptid']=[1,8,0]
+        self.assertFalse(match(request,dict(old),'stack'))
+
+    def test_fresh_original_preflight_preserves_absence_and_hash_refusal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);dmg=root/'original.dmg';dmg.write_bytes(b'authored wrong image')
+            with self.assertRaisesRegex(ValueError,'DMG hash mismatch'):
+                controller.fresh_original_preflight(root,dmg,root)
+            result=json.loads((root/'fresh-original-preflight.json').read_text())
+            self.assertFalse(result['verified']);self.assertIn('dmg_sha256',result)
+            with self.assertRaises(FileNotFoundError): controller.fresh_original_preflight(root,root/'missing',root)
+            self.assertFalse(json.loads((root/'fresh-original-preflight.json').read_text())['verified'])
+
+    def test_prepare_receives_twelve_frozen_roles_without_rebuilding_or_restaging(self):
+        import shutil
+        from contextlib import ExitStack
+        from tools.receive_bootstrap_resource_identifier import freeze
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);old=root/'old';prepared=root/'prepared';prefix=root/'new-prefix'
+            old_prefix=root/'old-prefix';old_prefix.mkdir();Path(str(old_prefix)+'-bridge').mkdir()
+            sender=root/'sender';sender.mkdir();output=root/'output';output.mkdir()
+            roles=['darlingserver','mldr','libsystem_kernel.dylib','libxsim_kernel.dylib','libxsim_kernel_sim.dylib',
+                   'libsystem_sim_kernel.dylib','role6','role7','role8','role9']
+            all_roles=roles+['libxsim_kernel_base.dylib','libxsim_kernel_base_sim.dylib']
+            for name in ('overlay/usr/lib/system','configuration/jobs','device/data','dependencies','provider'):
+                (old/name).mkdir(parents=True)
+            for name in all_roles:
+                (sender/name).write_bytes(('new '+name).encode());(old/'provider'/name).write_bytes(('old '+name).encode())
+            freeze(old/'provider',dict(kind='synthetic baseline'))
+            for name in ('libxsim_kernel.dylib','libxsim_kernel_base.dylib','libsystem_sim_kernel.dylib'):
+                (old/'overlay/usr/lib/system'/name).write_bytes(b'old overlay')
+            job=dict(Label='com.apple.mobile.installd',UserName='mobile',GroupName='mobile',MachServices={'com.apple.mobile.installd':True})
+            (old/'configuration/jobs/com.apple.mobile.installd.plist').write_bytes(plistlib.dumps(job))
+            (old/'configuration/jobs/com.apple.lsd.plist').write_bytes(plistlib.dumps(dict(Label='com.apple.lsd')))
+            manifest=dict(data_root=str(old/'device/data'),runtime_applications=dict(kind='read-only-directory-bind',options=['bind','ro']),
+                          exception_logging=dict(log_directory='/Volumes/SystemRoot'+str(old/'evidence/logs')),
+                          generated_files={str(p.relative_to(old/'configuration')):controller.c.sha(p) for p in (old/'configuration/jobs').iterdir()})
+            (old/'configuration/manifest.json').write_text(json.dumps(manifest))
+            (old/'run-spec.json').write_text(json.dumps(dict(manifest_sha256='old',job_sha256='old')))
+            baseline=dict(source_snapshot=str(old/'provider'),source_snapshot_sha256=controller.c.sha(old/'provider/snapshot.json'),
+                          providers={n:controller.c.sha(old/'provider'/n) for n in roles})
+            (old/'candidate-state.json').write_text(json.dumps(baseline))
+            frozen={n:controller.c.sha(sender/n) for n in all_roles}
+            receiver=controller.previous.prior.r
+            def copy(label,command,*args,**kw):
+                if label.startswith('clone-'):
+                    source,dest=map(Path,command[-2:]);shutil.copytree(source,dest,symlinks=True)
+                else: raise AssertionError('unexpected offline preparation action '+label)
+            with ExitStack() as stack:
+                for name,value in dict(ROOT=output,OLD=old,OLD_PREFIX=old_prefix,PREPARED=prepared,PREFIX=prefix,SENDER=sender,
+                                       BEFORE=controller.c.sha(old/'configuration/manifest.json')).items():
+                    stack.enter_context(patch.object(controller,name,value))
+                stack.enter_context(patch.object(controller.c,'OUT',output))
+                stack.enter_context(patch.object(controller.c,'run',copy))
+                stack.enter_context(patch.object(controller.c,'census',return_value=[]))
+                stack.enter_context(patch.object(controller.previous.prior.receiving,'verify',return_value=dict(files=frozen)))
+                controller.prepare()
+            self.assertEqual({n:controller.c.sha(sender/n) for n in all_roles},frozen)
+            self.assertEqual({n:controller.c.sha(prepared/'provider'/n) for n in all_roles},frozen)
+            self.assertEqual({n:controller.c.sha(old/'provider'/n) for n in roles},baseline['providers'])
+            self.assertEqual(plistlib.loads((prepared/'configuration/jobs/com.apple.mobile.installd.plist').read_bytes()),job)
+            received=json.loads((prepared/'provider/snapshot.json').read_text())
+            self.assertEqual(set(received['files']),set(all_roles))
+            self.assertEqual(json.loads((prepared/'configuration/manifest.json').read_text())['runtime_applications'],manifest['runtime_applications'])
+
+    def test_post_unload_uses_surviving_namespace_and_requires_clean_exit(self):
+        import os
+        from tools import bootstrap_store_receipt as receipt
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+            root=Path(tmp);source=root/'temporary';destination=root/'destination'
+            source.write_bytes(b'synthetic generated bytes')
+            before=receipt.file_receipt(source,[root],retain=root/'retained')
+            source.replace(destination);after=receipt.file_receipt(destination,[root])
+            rows=[dict(kind='seed_atomic_swap',flags=2,to_path='/unproved-vchroot-path',files=dict(
+                        temporary=before,destination_path=str(destination))),
+                  dict(kind='seed_swap_return',result=0,destination=after),
+                  dict(kind='seed_store_return',success=1),dict(kind='seed_write_return',success=1,destination=after)]
+            (root/'lsd.stdout').write_text(''.join('XSIM_REGISTRATION_EVENT '+json.dumps(r)+'\n' for r in rows))
+            (root/'unload-original.json').write_text('{"exit_code":0}')
+            (root/'lsd-identity.json').write_text(json.dumps(dict(process=dict(pid=999999999,start='0'))))
+            settings=dict(server={},roots=[str(root)],aliases=[])
+            with patch.object(receipt,'process_identity',return_value=Path('/')) as namespace:
+                controller.persistence_after_unload(root,settings)
+            result=json.loads((root/'store-persistence.json').read_text())
+            self.assertTrue(result['receipts'][1]['verdict']['passes']);namespace.assert_called()
+            self.assertFalse(result['original_complete_seen_at_read'])
+            self.assertEqual(result['header_observation']['state'],'unobserved')
+            (root/'unload-original.json').write_text('{"exit_code":1}')
+            with patch.object(receipt,'process_identity',return_value=Path('/')): controller.persistence_after_unload(root,settings)
+            self.assertFalse(json.loads((root/'store-persistence.json').read_text())['receipts'][1]['verdict']['passes'])
+            raw=Path('/proc/self/stat').read_text()
+            (root/'unload-original.json').write_text('{"exit_code":0}')
+            (root/'lsd-identity.json').write_text(json.dumps(dict(process=dict(pid=os.getpid(),start=raw[raw.rindex(')')+2:].split()[19]))))
+            with patch.object(receipt,'process_identity',return_value=Path('/')): controller.persistence_after_unload(root,settings)
+            self.assertFalse(json.loads((root/'store-persistence.json').read_text())['clean_unload'])
+
+
+
+
+# Authored host-only analogue of every staged ABI. The actual rendered observer,
+# including helper reads/authentication/filtering, runs against hardware sites.
+ASSEMBLY = r'''
+.text
+.global fixture_write
+fixture_write:
+ push %rbp
+ mov %rsp,%rbp
+ sub $0xb0,%rsp
+ mov %r8,-0x90(%rbp)
+ cmpq $6,mode(%rip)
+ je write_early
+ movq $0,-0xa8(%rbp)
+ lea selector(%rip),%rsi
+.global fixture_replace
+fixture_replace:
+ nop
+ call fixture_csi
+.global fixture_store_return
+fixture_store_return:
+ nop
+ jmp write_done
+write_early:
+ xor %eax,%eax
+write_done:
+ test %eax,%eax
+ jne write_leave
+ mov -0x90(%rbp),%rdx
+ lea error_object(%rip),%rcx
+ mov %rcx,(%rdx)
+write_leave:
+ leave
+ ret
+fixture_csi:
+ push %rbp
+ mov %rsp,%rbp
+ sub $0x900,%rsp
+ lea -0x840(%rbp),%rdi
+ lea request_bytes(%rip),%rsi
+ mov $1040,%ecx
+ rep movsb
+ movl $85,-0x430(%rbp)
+ lea -0x840(%rbp),%rdi
+ mov $1040,%esi
+ lea -0x430(%rbp),%rdx
+ mov $1000,%ecx
+.global fixture_access
+fixture_access:
+ nop
+ call fixture_public_wrapper
+.global fixture_access_public
+fixture_access_public:
+ nop
+ cmpq $0,foreign_return(%rip)
+ jne foreign_done
+ test %eax,%eax
+ jne csi_fail
+ cmpl $0,-0x430(%rbp)
+ jne csi_fail
+ movq $1,tail_remaining(%rip)
+ cmpq $16,mode(%rip)
+ jne tail_loop
+ movq $33,tail_remaining(%rip)
+tail_loop:
+ mov $5,%eax
+ lea destination(%rip),%rdi
+ call fixture_bsd
+ decq tail_remaining(%rip)
+ jne tail_loop
+ cmpq $5,mode(%rip)
+ je csi_fail
+ lea temporary(%rip),%rdi
+ lea destination(%rip),%rsi
+ mov $2,%edx
+.global fixture_swap
+fixture_swap:
+ nop
+ call fixture_exchange
+.global fixture_swap_return
+fixture_swap_return:
+ nop
+ test %eax,%eax
+ jne csi_fail
+ mov $1,%eax
+ leave
+ ret
+csi_fail:
+ xor %eax,%eax
+ leave
+ ret
+foreign_done:
+ ret
+.global fixture_foreign
+fixture_foreign:
+ push %rbp
+ mov %rsp,%rbp
+ call fixture_access_public
+ leave
+ ret
+fixture_public_wrapper:
+ push %rbp
+ mov %rsp,%rbp
+ mov $284,%eax
+ call fixture_bsd
+ test %rax,%rax
+ jns public_done
+ mov $-1,%eax
+public_done:
+ leave
+ ret
+.global fixture_bsd
+fixture_bsd:
+ nop
+ cmp $284,%eax
+ jne tail_failure
+ sub $8,%rsp
+ call fixture_backend
+ add $8,%rsp
+ jmp raw_done
+tail_failure:
+ mov $-2,%rax
+raw_done:
+.global fixture_raw_return
+fixture_raw_return:
+ nop
+ ret
+.global fixture_backend
+fixture_backend:
+ push %rbp
+ mov %rsp,%rbp
+ sub $0x1300,%rsp
+ mov %rdx,-0x100(%rbp)
+ cmpq $3,mode(%rip)
+ je backend_raw_error
+ call wrong_hits
+ movl $1000,-0x58(%rbp)
+ movl $20,-0x4c(%rbp)
+ lea destination(%rip),%rsi
+ lea -0x12a8(%rbp),%rdi
+ mov $4096,%ecx
+ rep movsb
+ lea -0xd0(%rbp),%rdi
+ mov $16,%ecx
+ xor %eax,%eax
+fill_groups:
+ mov %eax,(%rdi)
+ add $4,%rdi
+ inc %eax
+ loop fill_groups
+ mov tid_result(%rip),%rax
+ .org fixture_backend+0x32f,0x90
+.global fixture_tid
+fixture_tid:
+ nop
+ cmp $0,%rax
+ je groups_begin
+ cmp $-3,%rax
+ jne credential_failure
+groups_begin:
+ mov group_count(%rip),%rax
+ .org fixture_backend+0x391,0x90
+.global fixture_groups
+fixture_groups:
+ nop
+ cmp $1,%rax
+ jl credential_failure
+ cmp $16,%rax
+ jg credential_failure
+ mov -0x100(%rbp),%rdx
+ movl $0,(%rdx)
+ xor %eax,%eax
+ leave
+ ret
+credential_failure:
+ mov -0x100(%rbp),%rdx
+ movl $45,(%rdx)
+ xor %eax,%eax
+ leave
+ ret
+backend_raw_error:
+ mov $-78,%rax
+ leave
+ ret
+.global fixture_seeding
+fixture_seeding:
+ push %rbp
+ mov %rsp,%rbp
+ lea database(%rip),%rdi
+ mov $1,%esi
+.global fixture_database
+fixture_database:
+ nop
+ leave
+ ret
+.global fixture_getter
+fixture_getter:
+ push %rbp
+ mov %rsp,%rbp
+ sub $0xd0,%rsp
+ mov %rdi,%rsi
+ lea -0xd0(%rbp),%rdi
+ call fixture_get_header
+.global fixture_copy
+fixture_copy:
+ nop
+ mov $1,%eax
+ testb $2,-0xa8(%rbp)
+ je getter_done
+ xor %eax,%eax
+getter_done:
+ leave
+ ret
+fixture_get_header:
+ push %rbp
+ mov %rsp,%rbp
+ sub $0x40,%rsp
+ mov %rbx,-8(%rbp)
+ mov %r14,-16(%rbp)
+ mov %rdi,%rbx
+ mov %rsi,%r14
+ movl $192,-0x34(%rbp)
+ lea header_bytes(%rip),%rax
+ cmpq $8,mode(%rip)
+ jne source_ready
+ movl $0,-0x34(%rbp)
+ xor %eax,%eax
+source_ready:
+.global fixture_source
+fixture_source:
+ nop
+ mov %rbx,%rdi
+ lea header_bytes(%rip),%rsi
+ mov $192,%ecx
+ rep movsb
+ mov -8(%rbp),%rbx
+ mov -16(%rbp),%r14
+ leave
+ ret
+'''
+
+FIXTURE = r'''
+#define _GNU_SOURCE
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <errno.h>
+#include <pthread.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+long mode,foreign_return,tail_remaining,tid_result,group_count=2;
+unsigned char request_bytes[1040],header_bytes[192];
+uint64_t error_object[16]={512,78};
+char temporary[4096],destination[4096],selector[]="replaceItemAtURL:";
+uintptr_t database[8];
+extern long fixture_write(void*,void*,void*,long,void*);
+extern void fixture_seeding(void*,void*,long);
+extern long fixture_getter(void*);
+extern void fixture_backend(void),fixture_foreign(void);
+void *access_slot=&fixture_backend;
+static volatile sig_atomic_t handled;
+static void handler(int s){handled++;}
+static void* foreign(void*x){fixture_foreign();return 0;}
+void wrong_hits(void){
+ foreign_return=1;fixture_foreign();pthread_t t;pthread_create(&t,0,foreign,0);pthread_join(t,0);foreign_return=0;
+}
+long fixture_exchange(const char*from,const char*to,unsigned flags){
+ if(mode==4){errno=13;return -1;}
+ return syscall(SYS_renameat2,-100,from,-100,to,flags);
+}
+__attribute__((noinline)) long fixture_lookup(const char*name){return 0;}
+__attribute__((noinline)) void fixture_callback(void*block,void*error){__asm__ volatile("nop");}
+struct block {long a,b;void(*invoke)(void*,void*);};
+__attribute__((noinline)) void fixture_request(void*proxy,const char*selector,void*options,struct block*block){struct block copied=*block;block->invoke(&copied,0);}
+__ASSEMBLY__
+int main(int argc,char**argv){
+ alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+ signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+ mode=atol(argv[3]);snprintf(temporary,4096,"%s/temporary",argv[4]);snprintf(destination,4096,"%s/destination",argv[4]);
+ unsigned*desc=(unsigned*)request_bytes;desc[0]=16;desc[1]=0x400;strcpy((char*)request_bytes+16,destination);
+ database[5]=0x123400;database[6]=0xaabbccdd00000007UL;
+ if(mode==1)group_count=-45;
+ if(mode==2)tid_result=-45;
+ if(mode==14)group_count=0;
+ if(mode==17)group_count=17;
+ if(mode==18)group_count=16;
+ if(mode==15)tid_result=-3;
+ if(mode==9)access_slot=(char*)&fixture_backend+1;
+ if(mode==12)header_bytes[0x28]=2;
+ FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
+ while(access(argv[2],F_OK))usleep(1000);
+ raise(SIGRTMIN+1);__asm__ volatile("int3");
+ void*error=0;
+ fixture_write((void*)0x777,0,0,4,&error);
+ fixture_lookup("other.service");fixture_lookup("com.apple.mobile.installd");
+ struct {long isa;unsigned uid,adjacent;} options={0,1000,0xdeadbeef};
+ struct block block={0,0,fixture_callback};
+ fixture_request(0,"triggerRegistrationForContainerizedContentForOptions:withCompletion:",&options,&block);
+ fixture_seeding((void*)0x888,0,1);
+ fixture_write((void*)0x999,0,0,4,&error);
+ f=fopen(temporary,"w");fputs("seeded generated bytes",f);fclose(f);
+ fixture_write((void*)database[5],0,0,4,&error);
+ if(mode!=7)fixture_getter(database);
+ printf("handled=%d\n",handled);fflush(stdout);
+ if(mode==13){f=fopen(argv[5],"w");fclose(f);usleep(500000);}
+ *(volatile int*)0=1;
+}
+'''
+
+
+class RenderedSeedingTests(unittest.TestCase):
+    def capture(self, mode=0, refusal=None):
+        import os, shutil, subprocess, signal, time
+        from tools.observe_native_getcwd import record
+        base=Path('/mnt/DATA/xsim-linux-cache')
+        with tempfile.TemporaryDirectory(dir=base,prefix='v89-offline-') as tmp:
+            d=Path(tmp); (d/'fixture.c').write_text(FIXTURE.replace('__ASSEMBLY__','__asm__('+json.dumps(ASSEMBLY)+');'))
+            built=subprocess.run(['cc','-static','-pthread','-g','-O0','-no-pie','-o',str(d/'fixture'),str(d/'fixture.c')],capture_output=True,text=True)
+            self.assertEqual(built.returncode,0,built.stderr)
+            symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+            self.assertEqual(symbols['fixture_tid']-symbols['fixture_backend'],0x32f)
+            self.assertEqual(symbols['fixture_groups']-symbols['fixture_backend'],0x391)
+            image=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
+            cfg=observer.configuration(dict(pid=1,start='2')); cfg.pop('pid');cfg.pop('start_ticks')
+            cfg.update(image);cfg['images']={name:dict(image) for name in cfg['images']}
+            cfg.update(bsd_dispatch_vm=symbols['fixture_bsd'],access_slot_vm=symbols['access_slot'],
+                       access_backends=[dict(image,entry=symbols['fixture_backend'])],
+                       release_path=str(d/'go'),stop_path=str(d/'stop'),sample_interval=.05,profile_seconds=5)
+            names=dict(store_write='write',write_return=None,store_replace='replace',store_return='store_return',
+                       access='access',access_public='access_public',bsd_entry='bsd',bsd_return='raw_return',
+                       credential_tid=None,credential_groups=None,atomic_swap='swap',swap_return='swap_return',
+                       tail_entry='bsd',tail_return='raw_return',installd_lookup='lookup',installd_lookup_return=None,
+                       request_send='request',container_reply=None,seeding_complete='seeding',database_setter='database',
+                       seed_check='getter',header_source='source',header_copy='copy',seed_check_return=None)
+            for name,spec in cfg['stages'].items():
+                key=name.removeprefix('seed_') if name not in ('seed_check','seed_check_return') else name
+                if key in names and names[key]: spec['vm']=symbols['fixture_'+names[key]]
+            raw=Path('/proc/self/stat').read_text()
+            cfg['store_files']=dict(server=dict(pid=os.getpid(),start=raw[raw.rindex(')')+2:].split()[19],
+                sha256=hashlib.sha256(Path('/proc/self/exe').read_bytes()).hexdigest()),roots=[str(d)],aliases=[],retained_directory=str(d))
+            if refusal=='wrong-image': cfg['images']['store']['sha256']='0'*64
+            if refusal=='wrong-start': cfg['start_ticks']='-1'
+            if refusal=='wrong-backend-hash': cfg['access_backends'][0]['sha256']='0'*64
+            (d/'temporary').write_bytes(b'initial generated bytes');(d/'destination').write_bytes(b'old destination')
+            (d/'observer.gdb').write_text(observer.render(cfg))
+            child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go'),str(mode),str(d),str(d/'stop')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                end=time.monotonic()+5
+                while not (d/'ready').exists() and time.monotonic()<end: time.sleep(.01)
+                self.assertTrue((d/'ready').exists())
+                command=['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')]
+                result=record(d,'gdb',command,15)
+                evidence=os.environ.get('XSIM_SEEDING_FIXTURE_EVIDENCE')
+                if evidence:
+                    Path(evidence).mkdir(parents=True,exist_ok=True)
+                    target=Path(tempfile.mkdtemp(dir=Path(evidence),prefix='mode-%s-%s-'%(mode,refusal or 'normal')))
+                    for name in ('gdb.stdout','gdb.stderr','gdb.json','observer.gdb'):
+                        shutil.copyfile(d/name,target/name)
+                    (target/'fixture-pin.json').write_text(json.dumps(dict(sha256=image['sha256'],synthetic=True,mode=mode,refusal=refusal)))
+                stdout=result.stdout.decode();stderr=result.stderr.decode()
+                if not refusal and mode in (0,13):
+                    self.assertGreaterEqual(sum(l.startswith('XSIM_PROFILE ') for l in stdout.splitlines()),1)
+                rows=[json.loads(l.split(' ',1)[1]) for l in stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')]
+                self.assertEqual(result.returncode,0,stdout+stderr);self.assertEqual(len(rows),1,stdout+stderr)
+                row=rows[0]
+                self.assertIn('detached',row['detach'])
+                if refusal or mode==9:
+                    self.assertEqual(row['outcome'],'observer-error');self.assertTrue(row['error'])
+                    if refusal in ('wrong-image','wrong-start'): self.assertFalse((d/'go').exists())
+                else:
+                    self.assertIsNone(row['error'],stdout+stderr)
+                    self.assertEqual(row['outcome'],'bounded' if mode==13 else 'fault')
+                    self.assertEqual(len(row['traps']),1)
+                    if mode==13:
+                        self.assertIn('\nTracerPid:\t0\n',Path('/proc',str(child.pid),'status').read_text())
+                    out,err=child.communicate(timeout=3)
+                    self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(out,b'handled=2\n')
+                    self.assertFalse(err)
+                return row
+            finally:
+                if child.poll() is None: child.kill()
+                child.communicate()
+
+    def test_rendered_success_seeded_save_header_and_read_only_credentials(self):
+        row=self.capture(); events=row['events']; kinds=[e['kind'] for e in events]
+        for prefix in ('','seed_'):
+            for name in ('store_write','store_replace','access','bsd_entry','credential_tid','credential_groups',
+                         'bsd_return','access_public','tail_entry','tail_return','atomic_swap','swap_return','store_return','write_return'):
+                self.assertEqual(kinds.count(prefix+name),1,(name,kinds))
+            def event(name): return next(e for e in events if e['kind']==prefix+name)
+            self.assertEqual(event('access')['request']['count'],1)
+            self.assertEqual(event('access')['request']['results_before']['values'],[85])
+            self.assertEqual(event('bsd_return')['raw_result'],0)
+            self.assertEqual(event('access_public')['results']['values'],[0])
+            self.assertEqual(event('credential_groups')['credentials']['groups'],[0,1])
+            self.assertEqual(event('credential_groups')['credentials']['uid'],1000)
+            self.assertEqual(event('swap_return')['result'],0)
+            self.assertEqual(event('atomic_swap')['flags'],2)
+            source=event('atomic_swap')['files']['temporary'];dest=event('swap_return')['destination'];written=event('write_return')['destination']
+            self.assertTrue(source['available']);self.assertTrue(dest['available']);self.assertTrue(written['available'])
+            self.assertEqual(source['sha256'],dest['sha256']);self.assertEqual(dest['sha256'],written['sha256'])
+            self.assertEqual(source['before']['inode'],dest['before']['inode'])
+            self.assertEqual(event('write_return')['success'],1)
+        self.assertEqual(next(e for e in events if e['kind']=='request_send')['target_uid'],1000)
+        self.assertEqual(next(e for e in events if e['kind']=='container_reply')['error'],0)
+        self.assertEqual(next(e for e in events if e['kind']=='database_setter')['header_table'],7)
+        self.assertEqual(kinds.count('outside_seeded_store'),1)
+        self.assertEqual(next(e for e in events if e['kind']=='seed_check_return')['complete'],1)
+        self.assertTrue(next(e for e in events if e['kind']=='seed_check_return')['header']['passes'])
+        self.assertEqual(next(e for e in events if e['kind']=='header_source')['size'],192)
+        self.assertGreaterEqual(len([l for l in row['validations'] if l['role']=='access-backend-resolution']),4)
+        self.assertTrue(all('start_ticks' in e['context']['birth'] for e in events if 'context' in e))
+
+    def test_rendered_error_early_and_absent_paths_retain_seeding(self):
+        for mode in (1,2,3,4,5,6,7,8,12,14,15,17,18):
+            with self.subTest(mode=mode):
+                row=self.capture(mode); events=row['events'];kinds=[e['kind'] for e in events]
+                self.assertIn('seeding_complete',kinds);self.assertIn('container_reply',kinds)
+                self.assertIn('seed_write_return',kinds)
+                if mode==6:
+                    self.assertNotIn('access',kinds);self.assertNotIn('seed_access',kinds)
+                    self.assertEqual(next(e for e in events if e['kind']=='seed_write_return')['success'],0)
+                    error=next(e for e in events if e['kind']=='seed_write_return')['error']
+                    self.assertNotEqual(error['object'],0)
+                    self.assertEqual(int.from_bytes(bytes.fromhex(error['slot']['bytes']),'little'),error['object'])
+                    self.assertEqual(len(bytes.fromhex(error['bytes']['bytes'])),128)
+                if mode in (1,14,17):
+                    group=next(e for e in events if e['kind']=='credential_groups')['credentials']
+                    self.assertIsNone(group['groups']);self.assertNotIn('atomic_swap',kinds)
+                    self.assertEqual(next(e for e in events if e['kind']=='bsd_return')['raw_result'],0)
+                    self.assertEqual(next(e for e in events if e['kind']=='access_public')['results']['values'],[45])
+                if mode==2: self.assertNotIn('credential_groups',kinds)
+                if mode==3:
+                    self.assertEqual(next(e for e in events if e['kind']=='bsd_return')['raw_result'],-78)
+                    self.assertEqual(next(e for e in events if e['kind']=='access_public')['result'],-1)
+                if mode==4:
+                    self.assertEqual(next(e for e in events if e['kind']=='swap_return')['result'],-1)
+                    self.assertEqual(next(e for e in events if e['kind']=='seed_write_return')['success'],0)
+                if mode==5: self.assertNotIn('atomic_swap',kinds)
+                if mode==7: self.assertNotIn('seed_check',kinds)
+                if mode==8:
+                    self.assertEqual(next(e for e in events if e['kind']=='header_source')['source'],0)
+                    self.assertFalse(next(e for e in events if e['kind']=='seed_check_return')['header']['passes'])
+                if mode==12:
+                    self.assertEqual(next(e for e in events if e['kind']=='seed_check_return')['complete'],0)
+                    self.assertFalse(next(e for e in events if e['kind']=='seed_check_return')['header']['passes'])
+                if mode==18: self.assertEqual(len(next(e for e in events if e['kind']=='credential_groups')['credentials']['groups']),16)
+
+    def test_rendered_tail_budget_detach_and_authentication_refusals(self):
+        row=self.capture(16)
+        self.assertEqual(len([e for e in row['events'] if e['kind']=='tail_entry']),32)
+        self.capture(13)
+        for mode,refusal in ((9,None),(0,'wrong-image'),(0,'wrong-start'),(0,'wrong-backend-hash')):
+            with self.subTest(mode=mode,refusal=refusal): self.capture(mode,refusal)
 
 
 if __name__ == '__main__': unittest.main()

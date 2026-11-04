@@ -1,9 +1,10 @@
-"""Own the v87 bootstrap composition and original installd seeding capture."""
+"""Receive frozen v89 on cold R14, retaining original seeding and byte receipts."""
 import json
 import os
 from pathlib import Path
 import plistlib
 import shutil
+import struct
 import sys
 import threading
 import time
@@ -11,28 +12,104 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools import measure_bootstrap_applications_regular as previous
 from tools.observe_native_getcwd import record
-from tools.observe_bootstrap_installd_seeding import configuration, render
+from tools.observe_bootstrap_installd_seeding import configuration as observer_configuration, render
+from tools import bootstrap_store_receipt as store_receipt
 
 c = previous.c
-ROOT = c.LARGE / 'bootstrap-installd-seeding-20261103-r14'
+ROOT = c.LARGE / 'bootstrap-v89-receiving-20261104-r1'
 PREPARED = ROOT / 'prepared'
-PREFIX = c.LARGE / 'bis87p'
-OLD = previous.PREPARED
-OLD_PREFIX = previous.PREFIX
-SENDER = c.LARGE / 'native-store-replace-v87/snapshot-r2'
-PIN = 'd4d19675f25b19f20a05c45e7ecd652ccac557cbd3de6a19c3a169c499658366'
+PREFIX = c.LARGE / 'bvr89p'
+OLD = c.LARGE / 'bootstrap-installd-seeding-20261103-r14/prepared'
+OLD_PREFIX = c.LARGE / 'bis87p'
+SENDER = c.LARGE / 'native-sandbox-posix-shm-v89/snapshot'
+PIN = '2a5d782f1945fe80ef9e73539ce1a7bb97255cc77c981b5f314b8b5d2c6881e3'
 SELF = '/workspace/tools/measure_bootstrap_installd_seeding.py'
-BEFORE = '0abc70f9819456d28b107ea815a3e23e4d71f6ced8521aa34ed86024e49a4d2f'
+BEFORE = '7f5ac12d437a060e928a548bd2a58617791d33412d0ecab07b1f35a2430c7e14'
+CAPTURE_OUTPUT = None
 
 
-def relocate(value):
+def relocate(value, reverse=False):
+    old, new = (PREPARED, OLD) if reverse else (OLD, PREPARED)
+    old_prefix, new_prefix = (PREFIX, OLD_PREFIX) if reverse else (OLD_PREFIX, PREFIX)
     if isinstance(value, str):
-        return value.replace(str(OLD), str(PREPARED)).replace(str(OLD_PREFIX), str(PREFIX))
+        return value.replace(str(old), str(new)).replace(str(old_prefix), str(new_prefix))
     if isinstance(value, list):
-        return [relocate(x) for x in value]
+        return [relocate(x, reverse) for x in value]
     if isinstance(value, dict):
-        return {key: relocate(item) for key, item in value.items()}
+        return {key: relocate(item, reverse) for key, item in value.items()}
     return value
+
+
+def relocate_configuration(source, target):
+    """R14 already stages original installd. Relocate it without regeneration."""
+    source, target = Path(source), Path(target)
+    comparisons = {}
+    for path in source.rglob('*'):
+        if not path.is_file(): continue
+        name = path.relative_to(source)
+        destination = target/name
+        destination.chmod(0o644)
+        if path.suffix == '.plist':
+            value = plistlib.loads(path.read_bytes())
+            destination.write_bytes(plistlib.dumps(relocate(value), sort_keys=False))
+            restored = relocate(plistlib.loads(destination.read_bytes()), reverse=True)
+        elif path.suffix == '.json':
+            value = json.loads(path.read_text())
+            c.save(destination, relocate(value))
+            restored = relocate(json.loads(destination.read_text()), reverse=True)
+        else:
+            value = path.read_text()
+            destination.write_text(relocate(value))
+            restored = relocate(destination.read_text(), reverse=True)
+        if restored != value:
+            raise ValueError('inverse relocation differs: '+str(name))
+        comparisons[str(name)] = dict(inverse_equal=True, before=c.sha(path), after=c.sha(destination))
+    manifest = json.loads((target/'manifest.json').read_text())
+    manifest['generated_files'] = {name: c.sha(target/name) for name in manifest['generated_files']}
+    c.save(target/'manifest.json', manifest)
+    restored_manifest = relocate(manifest, reverse=True)
+    restored_manifest['generated_files'] = json.loads((source/'manifest.json').read_text())['generated_files']
+    if restored_manifest != json.loads((source/'manifest.json').read_text()):
+        raise ValueError('final manifest differs beyond relocation and regenerated hashes')
+    comparisons['manifest.json']['after'] = c.sha(target/'manifest.json')
+    for path in target.rglob('*'):
+        if path.is_file(): path.chmod(0o444)
+    return dict(files=comparisons, inverse_equal=True, generated_hashes_verified=True,
+                manifest_sha256=c.sha(target/'manifest.json'))
+
+
+def fresh_original_preflight(runtime, dmg, output):
+    """Must run afresh in the owned container before a future original launch."""
+    from tools.observe_bootstrap_installd_seeding import CSI, STORE, ICL, ui
+    images = list((ui.CS, CSI, STORE, ICL))
+    images += [dict(image='/RuntimeRoot/usr/libexec/lsd', sha256='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1'),
+               dict(image='/RuntimeRoot/usr/libexec/installd', sha256='44d3f25b6baef29a2de381a36d1dde6781c4d4752aa694e68b8d5736a369863c')]
+    receipt = dict(verified=False, images=[], runtime=str(runtime), dmg=str(dmg))
+    try:
+        receipt['dmg_sha256'] = c.sha(Path(dmg))
+        if receipt['dmg_sha256'] != 'e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29':
+            raise ValueError('fresh original DMG hash mismatch')
+        thin = dict(CoreServices='95dad3e22f4496c4b95d95ad053be9713c1d9958035a90e47b83dd51bdcf45cc',
+                    CoreServicesInternal='d093a6eb95d720bc8a3b4b06076fc424b1087de206f456285ee651889b4e1f4e',
+                    CoreServicesStore='966e8e8fc4c8262dc8d1b6662f1299b315aa7f5b31b74d5709e61d69f0fed6c9')
+        import hashlib
+        for image in images:
+            path = Path(runtime)/image['image'].removeprefix('/RuntimeRoot/').lstrip('/')
+            data = path.read_bytes(); digest = hashlib.sha256(data).hexdigest()
+            row = dict(path=str(path), sha256=digest); receipt['images'].append(row)
+            if digest != image['sha256']: raise ValueError('fresh original image hash mismatch: '+str(path))
+            if path.name in thin:
+                if data[:4] != bytes.fromhex('cafebabe'): raise ValueError('original universal header absent')
+                slices = [struct.unpack_from('>5I', data, 8+i*20) for i in range(struct.unpack_from('>I', data, 4)[0])]
+                _, _, offset, size, _ = next(s for s in slices if s[0] == 0x1000007)
+                row['thin_sha256'] = hashlib.sha256(data[offset:offset+size]).hexdigest()
+                if row['thin_sha256'] != thin[path.name]: raise ValueError('retained thin slice identity mismatch')
+        receipt['verified'] = True
+    except (OSError, ValueError, StopIteration, struct.error) as error:
+        receipt['error'] = repr(error)
+        raise
+    finally:
+        c.save(Path(output)/'fresh-original-preflight.json', receipt)
 
 
 def prepare_log_sink(manifest, prepared):
@@ -63,21 +140,23 @@ def prepare():
         c.run('clone-'+name, ['cp', '-a', '--reflink=always', str(OLD/name), str(PREPARED/name)])
     for original in (OLD/'overlay').rglob('*'):
         if original.is_symlink():
-            target = Path(os.path.normpath(str(original.parent/os.readlink(original))))
+            target = Path(relocate(os.path.normpath(str(original.parent/os.readlink(original)))))
             link = PREPARED/'overlay'/original.relative_to(OLD/'overlay')
             link.unlink(); link.symlink_to(os.path.relpath(target, link.parent))
     provider = PREPARED/'provider'
     provider.chmod(0o755); (provider/'snapshot.json').unlink()
     installed = {}
+    deltas = {}
     for name in dict.fromkeys([*baseline['providers'], 'libxsim_kernel_base.dylib', 'libxsim_kernel_base_sim.dylib']):
         if name not in sender['files']:
             raise ValueError('sender missing installed provider '+name)
         target = provider/name
+        before = c.sha(target)
         target.unlink(); shutil.copyfile(SENDER/name, target); target.chmod(0o555)
         assert c.sha(target) == sender['files'][name]
-        if name in baseline['providers']:
-            installed[name] = sender['files'][name]
-    receiver.base.freeze(provider, dict(kind='Bootstrap v87 received composition', sender_sha256=PIN))
+        deltas[name] = dict(before=before, after=sender['files'][name], changed=before != sender['files'][name])
+        if name in baseline['providers']: installed[name] = sender['files'][name]
+    receiver.base.freeze(provider, dict(kind='Bootstrap v89 received composition', sender_sha256=PIN))
     for directory in [provider, *(p for p in provider.rglob('*') if p.is_dir())]:
         directory.chmod(0o555)
     for source, name in [('libxsim_kernel_sim.dylib', 'libxsim_kernel.dylib'),
@@ -86,27 +165,12 @@ def prepare():
         target = PREPARED/'overlay/usr/lib/system'/name
         target.unlink(); shutil.copyfile(provider/source, target); target.chmod(0o555)
     config = PREPARED/'configuration'
-    for path in config.rglob('*'):
-        if not path.is_file(): continue
-        path.chmod(0o644)
-        if path.suffix == '.plist':
-            path.write_bytes(plistlib.dumps(relocate(plistlib.loads(path.read_bytes())), sort_keys=False))
-        elif path.suffix == '.json': c.save(path, relocate(json.loads(path.read_text())))
-        else: path.write_text(relocate(path.read_text()))
+    relocation = relocate_configuration(OLD/'configuration', config)
     manifest = json.loads((config/'manifest.json').read_text())
-    manifest['generated_files'] = {name: c.sha(config/name) for name in manifest['generated_files']}
-    c.save(config/'manifest.json', manifest)
-    c.save(ROOT/'configuration-relocated.json', dict(sha256=c.sha(config/'manifest.json')))
-    from tools.prepare_simulator_bootstrap import regenerate_installd_service, prepare_installd_directories
-    manifest = regenerate_installd_service(config, ROOT/'regenerated')
+    c.save(ROOT/'configuration-relocated.json', relocation)
+    from tools.prepare_simulator_bootstrap import prepare_installd_directories
     prepare_installd_directories(Path(manifest['data_root']))
     prepare_log_sink(manifest, PREPARED)
-    for source in (ROOT/'regenerated').rglob('*'):
-        if not source.is_file(): continue
-        target = config/source.relative_to(ROOT/'regenerated')
-        target.parent.mkdir(exist_ok=True, parents=True)
-        if target.exists(): target.chmod(0o644)
-        shutil.copyfile(source, target); target.chmod(0o444)
     spec = relocate(json.loads((OLD/'run-spec.json').read_text()))
     spec.update(manifest_sha256=c.sha(config/'manifest.json'), job_sha256=c.sha(config/'jobs/com.apple.lsd.plist'))
     c.save(PREPARED/'run-spec.json', spec)
@@ -115,10 +179,81 @@ def prepare():
     c.save(PREPARED/'candidate-state.json', state)
     c.save(PREPARED/'receiving.json', dict(verdict='ACCEPT: exact membership, every SHA-256 and immutable modes',
         handoff=PIN, sender_payloads=len(sender['files']), provider=state['source_snapshot_sha256'],
-        prefix=str(PREFIX), providers=installed))
+        prefix=str(PREFIX), providers=installed, provider_deltas=deltas))
     c.save(ROOT/'composition.json', dict(before=BEFORE, after=spec['manifest_sha256'],
         provider=state['source_snapshot_sha256'], prefix=str(PREFIX),
-        directory_bind=manifest['runtime_applications']))
+        directory_bind=manifest['runtime_applications'], provider_deltas=deltas))
+    c.save(ROOT/'cold-data-inventory.json', data_inventory(manifest['data_root']))
+
+
+def data_inventory(root):
+    """Distinguish preexisting generated data from later saves; never delete it."""
+    root = Path(root)
+    return [store_receipt.file_receipt(path, [root]) for path in sorted(root.rglob('*'))
+            if path.is_file() and not path.is_symlink()]
+
+
+def store_settings(output):
+    manifest = json.loads((PREPARED/'configuration/manifest.json').read_text())
+    root = Path(manifest['data_root'])
+    # Manifest roots are authored, not proof of a Darling alias. The observer
+    # joins the actual adapter expansion before passing a canonical data path.
+    if not root.is_absolute() or not root.resolve().is_relative_to(PREPARED.resolve()):
+        raise ValueError('received data root escapes composition')
+    server = json.loads((Path(output)/'candidate-owner.stdout').read_text())['server'][0]
+    if server['argv'][1] != str(PREFIX): raise ValueError('wrong receiving server prefix')
+    identity = dict(pid=server['pid'], start=server['start'],
+                    sha256=json.loads((PREPARED/'candidate-state.json').read_text())['providers']['darlingserver'])
+    store_receipt.process_identity(identity)
+    retained = Path(output)/'store-data'; retained.mkdir(exist_ok=True)
+    return dict(server=identity, roots=[str(root)], aliases=[], retained_directory=str(retained))
+
+
+def configuration(process, role='lsd'):
+    cfg = observer_configuration(process, role)
+    if CAPTURE_OUTPUT is not None: cfg['store_files'] = store_settings(CAPTURE_OUTPUT)
+    return cfg
+
+
+def persistence_after_unload(output, settings):
+    """Run before namespace reversal/server stop, using its surviving lifetime."""
+    output = Path(output)
+    rows = [json.loads(line.split(' ', 1)[1]) for line in (output/'lsd.stdout').read_text().splitlines()
+            if line.startswith('XSIM_REGISTRATION_EVENT ')]
+    # Absence or failure is retained independently of matching bytes.
+    unload_path = output/'unload-original.json'
+    unload = json.loads(unload_path.read_text()) if unload_path.exists() else {}
+    # This hook executes immediately after unload, before original_run writes
+    # original-complete.json or reverses any namespace. The command receipt and
+    # the original PID/start's actual exit establish this boundary.
+    clean = unload.get('exit_code') == 0
+    identity = json.loads((output/'lsd-identity.json').read_text())['process']
+    proc = Path('/proc')/str(identity['pid'])
+    if proc.exists():
+        raw = (proc/'stat').read_text(); fields = raw[raw.rindex(')')+2:].split()
+        if fields[19] == str(identity['start']) and fields[0] != 'Z': clean = False
+    receipts = []
+    for prefix in ('', 'seed_'):
+        def event(name): return next((e for e in rows if e['kind'] == prefix+name), {})
+        swap, returned, replacement, written = (event(n) for n in ('atomic_swap','swap_return','store_return','write_return'))
+        destination = dict(available=False, error='swap pathname unobserved')
+        expanded = swap.get('files', {}).get('destination_path')
+        if expanded:
+            destination = store_receipt.server_file_receipt(expanded, settings)
+        verdict = store_receipt.persistence(swap.get('files', {}).get('temporary', {}),
+            returned.get('destination', {}), written.get('destination', {}), destination,
+            flags=swap.get('flags'), rename=returned.get('result'), replacement=replacement.get('success'),
+            write=written.get('success'), seeded=bool(prefix), clean_unload=clean)
+        receipts.append(dict(phase=prefix or 'initial', after_unload=destination, verdict=verdict,
+                             events=dict(swap=swap, returned=returned, replacement=replacement, written=written)))
+    getters = [e for e in rows if e['kind'] == 'seed_check_return']
+    getter_state = 'observed' if getters else 'incomplete' if any(e['kind'] == 'seed_check' for e in rows) else 'unobserved'
+    c.save(output/'store-persistence.json', dict(clean_unload=clean, unload=unload, receipts=receipts,
+        original_complete_seen_at_read=(output/'original-complete.json').exists(),
+        header_observation=dict(state=getter_state, returns=getters),
+        seeding_observations=[e for e in rows if e['kind'] in (
+            'installd_lookup_return','request_send','container_reply','seeding_complete','database_setter','outside_seeded_store')],
+        scope='component persistence only; header getter remains independently measured or unobserved'))
 
 
 def installd_rows(processes, read_maps):
@@ -134,7 +269,9 @@ def installd_rows(processes, read_maps):
 
 def capture(output):
     """Reuse the qualified debugger and retain installd's original lifecycle census."""
+    global CAPTURE_OUTPUT
     output = Path(output)
+    CAPTURE_OUTPUT = output
     stop = threading.Event()
     def monitor():
         known = set()
@@ -166,6 +303,7 @@ def capture(output):
         return previous.previous.ORIGINAL_CAPTURE(output)
     finally:
         stop.set(); worker.join()
+        CAPTURE_OUTPUT = None
 
 
 def freeze():
@@ -200,6 +338,7 @@ def freeze():
         runtime_dmg_sha256='e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29'))
     sources = ['tools/prepare_native_overlay.py', 'tools/prepare_simulator_bootstrap.py',
         'tools/measure_bootstrap_installd_seeding.py', 'tools/observe_bootstrap_installd_seeding.py',
+        'tools/bootstrap_store_receipt.py', 'tests/test_bootstrap_store_receipt.py',
         'tools/measure_bootstrap_applications_regular.py', 'tools/measure_bootstrap_applications_scan.py',
         'tools/measure_bootstrap_log_stream.py', 'tools/profile_bootstrap_registration.py',
         'tools/measure_bootstrap_springboard_mapdb.py', 'tools/observe_lsd_registration.py',
@@ -224,6 +363,16 @@ def main():
         return record(ROOT, sys.argv[i+1], sys.argv[i+2:], 14400).returncode
     if '--prepare' in sys.argv:
         return prepare()
+    if '--fresh-original-preflight' in sys.argv:
+        output = Path(sys.argv[sys.argv.index('--fresh-original-preflight')+1])
+        fresh_original_preflight(c.RT, '/runtime-image.dmg', output)
+        from tools.receive_bootstrap_stat_family import verify
+        pin = c.sha(PREPARED/'provider/snapshot.json')
+        received = verify(PREPARED/'provider', pin)
+        c.save(output/'received-installed-subset.json', dict(sha256=pin, files=received['files']))
+        manifest = json.loads((PREPARED/'configuration/manifest.json').read_text())
+        c.save(output/'data-before-launch.json', data_inventory(manifest['data_root']))
+        return
     if '--freeze' in sys.argv:
         return freeze()
     previous.ROOT, previous.PREPARED, previous.PREFIX = ROOT, PREPARED, PREFIX
@@ -242,7 +391,15 @@ def main():
         if label == 'original-run':
             command = list(command)
             command[command.index('--post-helper-seconds')+1] = '6000'
-        return old_run(label, command, *args, **kwargs)
+            old_run('fresh-original-preflight', c.DOCKER+['python3','-B',SELF,
+                '--fresh-original-preflight',str(c.OUT)], 14400)
+        result = old_run(label, command, *args, **kwargs)
+        if label == 'unload-original':
+            try:
+                persistence_after_unload(c.OUT, store_settings(c.OUT))
+            except (OSError, ValueError, KeyError) as error:
+                c.save(c.OUT/'store-persistence-refusal.json', dict(error=repr(error), passes=False))
+        return result
     c.run = routed
     return previous.main()
 
