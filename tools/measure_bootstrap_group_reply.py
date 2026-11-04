@@ -1,0 +1,511 @@
+#!/usr/bin/env python3
+"""One fresh bootstrap lifecycle for the first armed capacity16 GETGROUPS.
+
+No preparation, replay, guest query or credential change is exposed here.
+Qualify on both the host and owner before --execute; --commands prints argv.
+"""
+import argparse
+import contextlib
+import json
+from pathlib import Path
+import shutil
+import sys
+import threading
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import measure_bootstrap_installd_seeding as seeding
+from tools import observe_bootstrap_group_reply as observer
+from tools import launch_qualified_observer as qualifier
+from tools import measure_bootstrap_log_stream as logs
+from tools import measure_bootstrap_bundle_node as bundle
+
+c = seeding.c
+r = seeding.previous.prior.r
+ROOT = c.LARGE / 'bootstrap-group-reply-followup-20261104-r1'
+OUTPUT = ROOT / 'artifacts/group-reply-r1/run1'
+SELF = '/workspace/tools/measure_bootstrap_group_reply.py'
+PREPARED, PREFIX = seeding.PREPARED, seeding.PREFIX
+OBSERVERS = ('tools/observe_bootstrap_group_reply.py',)
+DEPENDENCIES = tuple(dict.fromkeys((
+    'tools/measure_bootstrap_group_reply.py', 'tools/measure_bootstrap_installd_seeding.py',
+    'tools/measure_bootstrap_applications_regular.py', 'tools/measure_bootstrap_bundle_node.py',
+    'tools/measure_bootstrap_log_stream.py', 'tools/receive_bootstrap_volume_attributes.py',
+    'tools/receive_bootstrap_stat_family.py', 'tools/launch_qualified_observer.py',
+    'tools/observe_bootstrap_installd_seeding.py', 'tools/observe_bootstrap_store_replace.py',
+    'tools/measure_bootstrap_applications_scan.py', 'tools/measure_bootstrap_springboard_mapdb.py',
+    'tools/start_bootstrap_native.py', 'tools/disk_floor.py', 'tools/run_simulator_bootstrap.py',
+    'tools/replay_ui_snapshot.py', 'tools/observe_bootstrap_parent_start.py',
+    'tools/bootstrap_store_receipt.py', 'tools/measure_bootstrap_cfprefsd.py',
+    'tools/measure_bootstrap_diagnosticd.py', 'tools/measure_bootstrap_mapdb.py',
+    'tools/measure_bootstrap_registration_stage.py', 'tools/observe_bootstrap_bundle_node.py',
+    'tools/observe_bootstrap_diagnosticd.py', 'tools/observe_bootstrap_registration_stage.py',
+    'tools/observe_bootstrap_stat_route.py', 'tools/observe_bootstrap_volume_attributes.py',
+    'tools/observe_display_container_error.py', 'tools/observe_native_getcwd.py',
+    'tools/prepare_native_overlay.py', 'tools/prepare_simulator_bootstrap.py',
+    'tools/profile_bootstrap_registration.py', 'tools/receive_bootstrap_sandbox_v84.py',
+    'tests/test_bootstrap_installd_seeding.py',
+    'tools/credential_reply_receipt.py', *r.DEPENDENCIES)))
+TESTS = ('tests/test_bootstrap_group_reply_measurement.py', 'tests/test_bootstrap_group_reply.py',
+         'tests/test_credential_reply_receipt.py', 'tests/test_bootstrap_lsd_user_container.py')
+
+
+def tooling():
+    result = {}
+    for name in ('gdb', 'cc'):
+        path = shutil.which(name)
+        if path is None:
+            raise ValueError('qualification tool unavailable: ' + name)
+        result[name] = dict(path=str(Path(path).resolve()), sha256=c.sha(path))
+    return result
+
+
+def qualify(receipt):
+    receipt = Path(receipt)
+    for path in (receipt, receipt.with_suffix('.stdout'), receipt.with_suffix('.stderr')):
+        fresh(path)
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    paths = lambda names: [c.ROOT / name for name in names]
+    before = tooling()
+    result = qualifier.qualify(receipt, paths(OBSERVERS), paths(DEPENDENCIES), paths(TESTS))
+    if tooling() != before:
+        raise ValueError('qualification tooling changed')
+    result['tooling'] = before
+    # The launcher has published a new receipt exclusively; add this controller's
+    # debugger/compiler pin to that receipt before it can authorize execution.
+    c.save(receipt, result)
+
+
+def validate_qualification(receipt, local_tools=True):
+    """Same canonical receipt across /workspace and the host repository binding."""
+    value = json.loads(Path(receipt).read_text())
+    expected = dict(observers=OBSERVERS, dependencies=DEPENDENCIES, tests=TESTS)
+    if value.get('contract') != 'suite-v1' or value.get('completed') is not True:
+        raise ValueError('missing complete suite-v1 qualification')
+    if value.get('successful') is not True:
+        raise ValueError('qualification did not pass without skips')
+    for key in ('failures', 'errors', 'skips', 'unexpected_successes'):
+        qualifier.integer(value[key], 0)
+    if qualifier.completed(value) != qualifier.integer(value['tests_run']):
+        raise ValueError('qualification count mismatch')
+    pins = value['inputs']
+    if set(pins) != set(expected):
+        raise ValueError('qualification input groups differ')
+    for group, names in expected.items():
+        if len(pins[group]) != len(names):
+            raise ValueError('qualification input membership differs: ' + group)
+        for name in names:
+            matches = [digest for path, digest in pins[group].items() if path.endswith('/' + name)]
+            if matches != [c.sha(c.ROOT / name)]:
+                raise ValueError('unqualified source or test: ' + name)
+    if value['used_inputs'] != sorted(p for group in pins.values() for p in group):
+        raise ValueError('qualification omitted an input')
+    if value['command'][1:] != ['-m', 'unittest', *[Path(p).stem for p in pins['tests']]]:
+        raise ValueError('qualification test command differs')
+    if local_tools and value.get('tooling') != tooling():
+        raise ValueError('qualified debugger/compiler differs in this namespace')
+    return value
+
+
+def fresh(path):
+    path = Path(path)
+    if any(p.is_symlink() for p in (path, *path.parents)):
+        raise ValueError('output has a symlink ancestor')
+    if path.exists():
+        raise ValueError('occupied attempt: ' + str(path))
+
+
+def marker_lifetime(output, prepared, prefix):
+    """Retain the v89 lifetime proof without consulting the exhausted followup."""
+    marker = Path(prefix) / '.init.pid'
+    receipt = seeding.ROOT / 'artifacts/invocation6/run2/candidate-owner.stdout'
+    if marker.exists() and receipt.exists():
+        if c.sha(receipt) != '160c5f7f50921c1ef60f5a145de4547222f454c3897caa0ebfdfde5097dacb65':
+            raise ValueError('retained v89 candidate receipt changed')
+        value = json.loads(receipt.read_text())
+        rows = [p for p in value['server'] if p['pid'] == int(marker.read_text())
+                and p['argv'][1] == str(prefix)]
+        if value['passed'] is True and value['role'] == 'candidate' and len(rows) == 1:
+            return rows[0]
+    return r.candidate_marker_lifetime(output, prepared, str(prefix))
+
+
+def preflight(output):
+    """Details have separate names from host command receipts."""
+    seeding.fresh_original_preflight(c.RT, '/runtime-image.dmg', output)
+    from tools.receive_bootstrap_stat_family import verify
+    received = verify(PREPARED / 'provider', observer.PROVIDER_SHA)
+    state = json.loads((PREPARED / 'candidate-state.json').read_text())
+    if (state['source_snapshot_sha256'] != observer.PROVIDER_SHA or
+            state['names']['prefix'] != str(PREFIX)):
+        raise ValueError('prepared provider/prefix differs')
+    c.save(Path(output) / 'group-provider-details.json',
+           dict(sha256=observer.PROVIDER_SHA, files=received['files']))
+
+
+def verify_preflight(output):
+    original = json.loads((output / 'fresh-original-preflight-details.json').read_text())
+    provider = json.loads((output / 'group-provider-details.json').read_text())
+    if (original.get('verified') is not True or original.get('dmg_sha256') !=
+            'e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29'
+            or provider.get('sha256') != observer.PROVIDER_SHA or any(provider['files'].get(name) != digest
+            for name, digest in (('darlingserver', observer.SERVER_SHA),
+                ('libxsim_kernel_base_sim.dylib', observer.BASE_SHA), ('libxsim_kernel_sim.dylib', observer.TOP_SHA)))):
+        raise ValueError('fresh original/provider preflight incomplete')
+
+
+def detached(process):
+    """A vanished, recycled or traced client never proves a clean live detach."""
+    proc = Path('/proc') / str(process['pid'])
+    def lifetime():
+        raw = (proc / 'stat').read_text()
+        fields = raw[raw.rindex(')') + 2:].split()
+        if fields[19] != str(process['start']) or fields[0] in ('Z', 'X'):
+            raise ValueError('original client lifetime changed')
+    lifetime()
+    tasks = list((proc / 'task').iterdir())
+    if not tasks:
+        raise ValueError('original client has no tasks')
+    for task in tasks:
+        status = (task / 'status').read_text()
+        if next(line.split()[1] for line in status.splitlines() if line.startswith('TracerPid:')) != '0':
+            raise ValueError('original client is still traced')
+    lifetime()
+    return dict(validated=True, tracer_pid=0, process=process, tasks=len(tasks))
+
+
+def completed_pair(result, process):
+    if (result.get('outcome') != 'following-operation' or result.get('error') is not None
+            or not result.get('detach') or result.get('pid') != process['pid']
+            or str(result.get('start_ticks')) != str(process['start'])):
+        raise ValueError('incomplete original exchange')
+    rows = result['events']
+    def one(kind):
+        selected = [row['capture'] for row in rows if row['kind'] == kind]
+        if len(selected) != 1:
+            raise ValueError('missing or ambiguous ' + kind)
+        return selected[0]
+    request, reply, helper = (one('group_' + name) for name in ('request', 'reply', 'result'))
+    receipt = observer.client_receipt(request, reply, helper)
+    if receipt != helper['receipt'] or receipt['agrees_with_pinned_client'] is not True:
+        raise ValueError('client/decoder disagreement')
+    branches = [row['kind'].removeprefix('group_') for row in rows
+                if row['kind'] in ('group_accepted', 'group_rejected')]
+    expected = [] if reply['transport_status'] else [helper['validation_branch']]
+    if branches != expected:
+        raise ValueError('missing or ambiguous actual validation branch')
+    if any(str(row['context'][key]) != str(process[field])
+           for row in (request, reply, helper) for key, field in
+           (('host_pid', 'pid'), ('host_start', 'start'))):
+        raise ValueError('exchange belongs to another original lifetime')
+    return receipt
+
+
+def capture(output, sequence, debugger):
+    """Discover only this owner's lsd, then hand an explicit PID/start to observer."""
+    output = Path(output)
+    fresh(output / 'client')
+    errors, process = [], None
+    c.save(output / 'observer-required.json', dict(unix_time=time.time()))
+    # The established natural request starts lsd after this readiness handshake.
+    # This marker makes no claim that lsd itself is already armed.
+    (output / 'launchd-armed').touch(exist_ok=False)
+    try:
+        end = time.monotonic() + 600
+        while time.monotonic() < end:
+            if any((output / name).exists() for name in ('observer-stop-request.json', 'wire-stop.json')):
+                raise ValueError('owner cleanup before original client authentication')
+            if not all((output / name).exists() for name in
+                       ('fresh-original-preflight-details.json', 'group-provider-details.json')):
+                time.sleep(.1)
+                continue
+            verify_preflight(output)
+            selected = []
+            for p in c.census():
+                if p['comm'] != 'mldr' or p['state'] == 'Z':
+                    continue
+                try:
+                    maps = Path('/proc', str(p['pid']), 'maps').read_text()
+                except OSError:
+                    continue
+                if all(any('r-x' in row and row.endswith(suffix) for row in maps.splitlines())
+                       for suffix in ('/RuntimeRoot/usr/libexec/lsd', '/libxsim_kernel_base.dylib',
+                                      '/libxsim_kernel.dylib')):
+                    selected.append((p, maps))
+            if len(selected) > 1:
+                raise ValueError('ambiguous original lsd')
+            if selected:
+                break
+            time.sleep(.1)
+        else:
+            raise ValueError('original client mapping deadline incomplete')
+        process, maps = selected[0]
+        proof = c.authenticate_original(process, maps, '/RuntimeRoot/usr/libexec/lsd', observer.LSD_SHA)
+        c.save(output / 'lsd-identity.json', dict(process=process, maps=maps, proof=proof))
+        config = observer.configuration(process, sequence, 60)
+        config['release_path'] = str(output / 'lsd-armed')
+        try:
+            result = observer.run_observer(config, output / 'client', debugger)
+        finally:
+            c.save(output / 'observer-detach-validation.json', detached(process))
+        c.save(output / 'group-exchange.json', completed_pair(result, process))
+        validation = json.loads((output / 'observer-detach-validation.json').read_text())
+        validation['completed'] = True
+        c.save(output / 'observer-detach-validation.json', validation)
+        # The lifecycle watches this exact terminal marker to end its normal wait.
+        (output / 'registration-observer.stdout').write_bytes((output / 'client/gdb.stdout').read_bytes())
+    except BaseException as error:
+        errors.append(repr(error))
+        raise
+    finally:
+        c.save(output / 'observer-finished.json', dict(unix_time=time.time(), errors=errors))
+
+
+@contextlib.contextmanager
+def lifecycle(args):
+    """Bind existing lifecycle helpers without invoking historical mode mains."""
+    saved = []
+    def bind(module, name, value):
+        saved.append((module, name, getattr(module, name)))
+        setattr(module, name, value)
+    original_run, original_action = c.run, c.container_action
+    try:
+        for name in r.DEPENDENCIES:
+            # This lifecycle source is independently qualified above. Keep the
+            # received composition's remaining frozen dependency gates intact.
+            if name != 'tools/run_bootstrap_lsd_user_container.py' and c.sha(c.ROOT / name) != c.sha(PREPARED / 'dependencies' / name):
+                raise ValueError('frozen lifecycle dependency drift: ' + name)
+        for name, value in dict(PREPARED=PREPARED, PREFIX=PREFIX, PROVIDER=observer.PROVIDER_SHA,
+                DESCRIPTOR_HANDOFF=PREPARED / 'provider', DESCRIPTOR_ROOT=PREPARED.parent).items():
+            bind(r, name, value)
+        manifest = seeding.previous.prior.receiving.verify(PREPARED / 'provider', observer.PROVIDER_SHA)
+        bind(r, 'ADAPTERS', {n: manifest['files'][n] for n in
+                           ('darlingserver', 'libxsim_kernel.dylib', 'libxsim_kernel_sim.dylib', 'libsystem_sim_kernel.dylib')})
+        bind(c, 'pinned_platform_state', r.guard)
+        bind(c, 'candidate_marker_lifetime', marker_lifetime)
+        def action(operation, role):
+            if operation == 'install' and role == 'candidate':
+                c.wait_quiet()
+                r.companion_files()
+            result = original_action(operation, role)
+            if operation == 'install' and role == 'accepted' and (c.OUT / 'companions-before.json').exists():
+                r.companion_files(reverse=True)
+            return result
+        bind(c, 'container_action', action)
+        bind(seeding.previous, 'PREFIX', PREFIX)
+        bind(seeding.previous.prior.prior.m, 'original_run', c.original_run)
+        bind(c, 'original_run', seeding.previous.original)
+        for name, value in dict(OUT=args.output, CANDIDATE_STATE=PREPARED / 'candidate-state.json',
+                POWER=c.LARGE / 'bootstrap-lsd-user-container-20261028-r1/power.sock',
+                PARENT_START_OBSERVATION=True, CONTAINER_RESULT=True, LIVE_RUNTIME=True,
+                RESOURCE_IDENTIFIER=True, POST_HELPER_SECONDS=90).items():
+            bind(c, name, value)
+        def routed(label, command, *positional, **keywords):
+            command = list(command)
+            own = {str(c.ROOT / 'tools/run_bootstrap_lsd_user_container.py'),
+                   '/workspace/tools/run_bootstrap_lsd_user_container.py', SELF,
+                   str(c.ROOT / 'tools/measure_bootstrap_group_reply.py')}
+            if any(str(v) in own for v in command):
+                inside = command[:len(c.DOCKER)] == c.DOCKER
+                script = SELF if inside else str(c.ROOT / 'tools/measure_bootstrap_group_reply.py')
+                command = [script if str(v) in own else v for v in command]
+                receipt = args.owner_qualification if inside else args.qualification
+                options = [('--qualification', receipt), ('--sequence', str(args.sequence))]
+                if not inside:
+                    options.append(('--owner-qualification', args.owner_qualification))
+                for flag, value in options:
+                    if flag in command:
+                        if command.count(flag) != 1 or command[command.index(flag) + 1] != value:
+                            raise ValueError('child qualification/sequence differs')
+                    else:
+                        command += [flag, value]
+            if label == 'genuine-request':
+                end = time.monotonic() + 60
+                while not (OUTPUT / 'launchd-armed').exists():
+                    if (OUTPUT / 'observer-finished.json').exists() or time.monotonic() >= end:
+                        raise ValueError('observer readiness absent before natural request')
+                    time.sleep(.1)
+            if label == 'unload-original' and (OUTPUT / 'observer-required.json').exists():
+                # The committed observer owns its 60s deadline and at most 20s
+                # watchdog cleanup. Do not unload a client underneath its detach.
+                end = time.monotonic() + 90
+                while not (OUTPUT / 'observer-finished.json').exists():
+                    if time.monotonic() >= end:
+                        raise ValueError('observer cleanup incomplete before unload')
+                    time.sleep(.1)
+                if (OUTPUT / 'lsd-identity.json').exists():
+                    validation = json.loads((OUTPUT / 'observer-detach-validation.json').read_text())
+                    if validation.get('validated') is not True or validation.get('tracer_pid') != 0:
+                        raise ValueError('original client detach incomplete before unload')
+            if label == 'original-run':
+                original_run('group-image-preflight-command', child(args, '--preflight'), 14400)
+                original_run('group-log-cursors-command', child(args, '--logs-before'), 120)
+            if label in ('candidate-start', 'load-original', 'genuine-request') or any(
+                    str(v).endswith('/start_bootstrap_native.py') for v in command):
+                floor = c.DOCKER + ['python3', '/workspace/tools/disk_floor.py'] if command[0] == 'docker' else [
+                    sys.executable, str(c.ROOT / 'tools/disk_floor.py')]
+                original_run('disk-floor-' + label, floor, 60)
+            try:
+                if label == 'owner-restored':
+                    result = original_run(label, command, *positional, **dict(keywords, check=False))
+                    return result if result['exit_code'] == 0 else c.verify_settled('owner-restored-settled')
+                return original_run(label, command, *positional, **keywords)
+            finally:
+                if label == 'original-run':
+                    original_run('group-log-deltas-command', child(args, '--logs-after'), 120)
+        bind(c, 'run', routed)
+        yield
+    finally:
+        for module, name, value in reversed(saved):
+            setattr(module, name, value)
+
+
+def child(args, action):
+    return [*c.DOCKER, 'python3', '-B', SELF, action, '--output', str(OUTPUT),
+            '--qualification', args.owner_qualification, '--sequence', str(args.sequence)]
+
+
+def execute(args):
+    fresh(OUTPUT.parent)
+    OUTPUT.mkdir(parents=True, exist_ok=False)
+    errors = []
+    def observe():
+        try:
+            c.run('group-observation-command', child(args, '--observe'), 750)
+        except BaseException as error:
+            errors.append(repr(error))
+    worker = threading.Thread(target=observe)
+    staged = False
+    try:
+        c.run('entry-owner', c.inner('inspect'))
+        c.run('stage-runtime-command', c.inner('stage-runtime', 'candidate'))
+        staged = True
+        worker.start()
+        c.measure()
+    finally:
+        if worker.ident is not None:
+            # The original controller may already have published this as root.
+            # Never overwrite that cross-user receipt or its earlier timestamp.
+            try:
+                with (OUTPUT / 'observer-stop-request.json').open('x') as stream:
+                    json.dump(dict(unix_time=time.time()), stream)
+            except FileExistsError:
+                pass
+            worker.join(100)
+        try:
+            if staged or (OUTPUT / 'runtime-stage.json').exists():
+                c.run('reverse-runtime-command', c.inner('reverse-runtime', 'candidate'))
+        finally:
+            try:
+                c.run('final-settled', [sys.executable, '-B', str(c.ROOT / 'tools/run_bootstrap_lsd_user_container.py'),
+                                      '--verify-restored', *c.control_options()], 240)
+            finally:
+                old = r.OUT
+                try:
+                    r.OUT = ROOT / 'artifacts'
+                    # Reuse the independent owner/Mach/power/quiet closing checks.
+                    old_argv = sys.argv
+                    try:
+                        sys.argv = [__file__, '--closing']
+                        r.independent()
+                    finally:
+                        sys.argv = old_argv
+                finally:
+                    r.OUT = old
+                    c.OUT = OUTPUT
+                    c.save(OUTPUT / 'group-controller-closure.json',
+                           dict(observer_alive=worker.is_alive(), errors=errors))
+    if errors or worker.is_alive():
+        raise ValueError('incomplete capture: ' + repr(errors))
+    receipt = json.loads((OUTPUT / 'original-run.json').read_text())
+    if receipt['exit_code'] or not (OUTPUT / 'group-exchange.json').exists():
+        raise ValueError('original lifecycle or client exchange incomplete')
+
+
+def commands():
+    host = str(ROOT / 'host-qualification.json')
+    owner = str(ROOT / 'owner-qualification.json')
+    script = str(c.ROOT / 'tools/measure_bootstrap_group_reply.py')
+    return dict(qualify_host=[sys.executable, '-B', script, '--qualify', host],
+                qualify_owner=[*c.DOCKER, 'python3', '-B', SELF, '--qualify', owner],
+                execute=[sys.executable, '-B', script, '--execute', '--qualification', host,
+                         '--owner-qualification', owner, '--sequence', '0'],
+                closure=[sys.executable, '-B', script, '--verify-restored', '--qualification', host,
+                         '--owner-qualification', owner, '--output', str(OUTPUT), '--sequence', '0'])
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument('--commands', action='store_true')
+    action.add_argument('--qualify', type=Path)
+    for name in ('execute', 'observe', 'preflight', 'logs-before', 'logs-after', 'original', 'verify-restored'):
+        action.add_argument('--' + name, action='store_true')
+    action.add_argument('--container-action', choices=('inspect', 'install', 'archive-marker',
+        'archive-accepted-stopped', 'stage-runtime', 'reverse-runtime', 'live-runtime', 'reverse-live-runtime'))
+    parser.add_argument('--qualification')
+    parser.add_argument('--owner-qualification')
+    parser.add_argument('--sequence', type=int, default=0)
+    parser.add_argument('--output', type=Path, default=OUTPUT)
+    parser.add_argument('--role', choices=('accepted', 'candidate'), default='accepted')
+    # Only exact inherited control options are accepted; they cannot select state.
+    parser.add_argument('--candidate-state', type=Path, default=PREPARED / 'candidate-state.json')
+    parser.add_argument('--power-socket', type=Path, default=c.LARGE / 'bootstrap-lsd-user-container-20261028-r1/power.sock')
+    parser.add_argument('--post-helper-seconds', type=int, default=90)
+    for flag in ('container-result', 'parent-start-observation', 'resource-identifier'):
+        parser.add_argument('--' + flag, action='store_true')
+    args = parser.parse_args(argv)
+    if args.commands:
+        print(json.dumps(commands(), indent=2))
+        return 0
+    if args.qualify:
+        qualify(args.qualify)
+        return 0
+    closing = (args.output == ROOT / 'artifacts/independent-closing'
+               and args.container_action == 'inspect' and args.role == 'accepted')
+    if ((args.output != OUTPUT and not closing) or args.candidate_state != PREPARED / 'candidate-state.json'
+            or args.power_socket != c.LARGE / 'bootstrap-lsd-user-container-20261028-r1/power.sock'
+            or args.post_helper_seconds != 90 or args.sequence < 0):
+        raise ValueError('exclusive group-reply output/state/window required')
+    if not args.qualification:
+        raise ValueError('fresh lifecycle qualification required')
+    validate_qualification(args.qualification)
+    args.owner_qualification = args.owner_qualification or args.qualification
+    if args.owner_qualification != args.qualification:
+        validate_qualification(args.owner_qualification, local_tools=False)
+    if args.execute:
+        fresh(OUTPUT.parent)
+    else:
+        if any(p.is_symlink() for p in (args.output, *args.output.parents)) or not args.output.is_dir():
+            raise ValueError('scoped owner attempt is absent or symlinked')
+    with lifecycle(args):
+        if args.execute:
+            return execute(args)
+        if args.observe:
+            return capture(OUTPUT, args.sequence, tooling()['gdb']['path'])
+        if args.preflight:
+            return preflight(OUTPUT)
+        if args.verify_restored:
+            # Activation retries, final settlement and a later independent
+            # closure command must keep distinct command receipts.
+            return c.verify_settled('group-verify-restored-%d-' % time.time_ns())
+        if args.container_action:
+            return c.container_action(args.container_action, args.role)
+        if args.original:
+            return c.original_run()
+        manifest = json.loads((PREPARED / 'configuration/manifest.json').read_text())
+        directory = manifest['exception_logging']['log_directory'].removeprefix('/Volumes/SystemRoot')
+        cursor = OUTPUT / 'original-log-cursors.json'
+        if args.logs_before:
+            c.save(cursor, logs.log_cursors(directory))
+        else:
+            c.save(OUTPUT / 'original-log-deltas.json', logs.retain_log_deltas(directory,
+                   json.loads(cursor.read_text()), OUTPUT / 'logging-output'))
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError, KeyError) as error:
+        print('group lifecycle refused: ' + str(error), file=sys.stderr)
+        sys.exit(2)

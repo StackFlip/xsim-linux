@@ -5,6 +5,13 @@ Next: Capture original lsd's GETGROUPS request, reply and actual validation bran
 
 ## Qualified client GETGROUPS capture prepared, 2026-11-04
 
+The standalone lifecycle integration in `tools/measure_bootstrap_group_reply.py`
+adds fresh output, exact host/owner qualification and the existing natural request
+and strict restoration path. Seventy-six combined offline qualification tests
+pass with no skips. Its observer window is sixty seconds; no original/container
+operation ran during preparation. Exact future owner commands and source pins:
+`.cache/evidence/bootstrap-group-reply-lifecycle-prep-20261104-r1/report.md`.
+
 `tools/observe_bootstrap_group_reply.py` can retain one capacity16 request,
 transport return, raw reply, actual accepted/rejected validation branch and
 helper result from the pinned client. The new decompiles of the request helper
