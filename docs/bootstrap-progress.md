@@ -1,7 +1,25 @@
 ## Status
 Blocker: Original lsd's access_extended check returns per-entry unsupported45 because supplementary-group lookup returns typed -45, so both initial and seeded store replacement fail with permission denied13 before rename.
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
-Next: Kernel owner: provide truthful supplementary-group state for original lsd UID/GID1000 at the measured access backend, then independently remeasure the same received store writes without setting groups or changing credentials.
+Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
+
+## Qualified client GETGROUPS capture prepared, 2026-11-04
+
+`tools/observe_bootstrap_group_reply.py` can retain one capacity16 request,
+transport return, raw reply, actual accepted/rejected validation branch and
+helper result from the pinned client. The new decompiles of the request helper
+and GETGROUPS wrapper precede its planned hardware sites. Thirty combined host
+qualification tests pass with no skips, including the actual generated debugger
+script under ordinary signals, breakpoint trap and fault. Evidence, hashes and
+integration recipe:
+`.cache/evidence/bootstrap-group-reply-observer-prep-20261104-r1/report.md`.
+
+This is offline preparation. No original exchange, path association, registered
+guest identity/request bridge or selected server credential is measured by it.
+The client frame pairing deliberately leaves the server join unproved. The
+previous receiving capture is exhausted; the next capture needs its own output
+and qualification under the existing owner lifecycle. No provider or guest
+credential change is justified by the preparation.
 
 ## Original lsd reaches access checks but cannot obtain groups, 2026-11-04
 
