@@ -49,4 +49,15 @@ UTC+8 time that appears on the page.
 
 Before sending a brief to GLM-5.3, run the script. A window at or near 100%
 is a **capacity** stop (see CLAUDE.md "Delegated work"), not a filter: the
-brief waits for the reset time or goes to the next provider.
+brief stays pending or goes to another eligible provider. A reset alone is
+not a GLM dispatch trigger.
+
+**2026-11-04 user correction:** GLM runs from 08:00–12:00 local were outside
+off-peak, so the 0.5x usage multiplier did not apply. The supplied quota response
+showed five-hour `currentValue` 2006/2000 and weekly 6026/10000. The quota endpoint
+fields do not identify an off-peak multiplier; capacity reset does not establish
+discounted eligibility.
+
+**2026-11-04 coordinator policy:** Keep GLM idle after reset until off-peak
+eligibility is separately verified with the applicable timezone. Continue eligible
+Codex work and preserve the saved technical brief's provider/filter constraints.
