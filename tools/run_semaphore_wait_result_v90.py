@@ -173,8 +173,10 @@ SERVER_PARENT = (
 # there is no os.pidfd_send_signal). Every refusal — unsupported pidfd,
 # unreadable identity, reused PID, already-exited instance — prints its
 # reason and exits nonzero instead of signaling.
+# Delivery is not termination: wait for pidfd exit readiness, escalate through
+# that same descriptor if SIGTERM is ignored, and leave reaping to the parent.
 SERVER_STOP = (
-    "import json, os, pathlib, signal, sys\n"
+    "import json, os, pathlib, select, signal, sys\n"
     "pid, birth = int(sys.argv[1]), int(sys.argv[2])\n"
     "try:\n"
     "    fd = os.pidfd_open(pid)\n"
@@ -192,13 +194,29 @@ SERVER_STOP = (
     "        print(json.dumps(dict(refused='PID reused before signal: birth differs', pid=pid,\n"
     "                              recorded_birth=birth, current_birth=int(fields[19]))))\n"
     "        raise SystemExit(4)\n"
-    "    try:\n"
-    "        signal.pidfd_send_signal(fd, signal.SIGTERM)\n"
-    "    except ProcessLookupError:\n"
-    "        print(json.dumps(dict(refused='pinned instance already exited; descriptor not reused',\n"
-    "                              pid=pid, recorded_birth=birth)))\n"
-    "        raise SystemExit(5)\n"
-    "    print(json.dumps(dict(sent='SIGTERM', pid=pid, birth=birth, via='pidfd')))\n"
+    "    waiter = select.poll()\n"
+    "    waiter.register(fd, select.POLLIN)\n"
+    "    sent = []\n"
+    "    for signo, grace_ms in ((signal.SIGTERM, 15000), (signal.SIGKILL, 10000)):\n"
+    "        try:\n"
+    "            signal.pidfd_send_signal(fd, signo)\n"
+    "        except ProcessLookupError:\n"
+    "            print(json.dumps(dict(refused='pinned instance already exited; descriptor not reused',\n"
+    "                                  pid=pid, recorded_birth=birth, signals=sent)))\n"
+    "            raise SystemExit(5)\n"
+    "        sent.append(signal.Signals(signo).name)\n"
+    "        events = waiter.poll(grace_ms)\n"
+    "        if any(mask & (select.POLLIN | select.POLLHUP) for _, mask in events):\n"
+    "            print(json.dumps(dict(sent=sent[-1], signals=sent, pid=pid, birth=birth,\n"
+    "                                  via='pidfd', exit_observed=True)))\n"
+    "            raise SystemExit(0)\n"
+    "        if events:\n"
+    "            print(json.dumps(dict(refused='unexpected pidfd poll event', events=events,\n"
+    "                                  pid=pid, recorded_birth=birth, signals=sent)))\n"
+    "            raise SystemExit(8)\n"
+    "    print(json.dumps(dict(refused='pinned instance did not exit after escalation',\n"
+    "                          pid=pid, recorded_birth=birth, signals=sent)))\n"
+    "    raise SystemExit(7)\n"
     "finally:\n"
     "    os.close(fd)\n"
 )
@@ -309,6 +327,8 @@ def stop_launch(out, stop_command, pid, birth):
 
     The helper pins the instance with os.pidfd_open, rechecks the recorded
     /proc birth inside that pinned window, and signals only the descriptor.
+    It observes exit through that descriptor, escalating to SIGKILL if needed;
+    the launching parent remains responsible for reaping the child.
     A nonzero exit is a refusal: the reason is in the recorded stdout JSON.
     """
     return record(out, 'server-stop',
@@ -592,13 +612,16 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
                 save(out / 'server-stop-refused.json',
                      dict(pid=pid, reason='no recorded birth to recheck; refusing the stop',
                           recorded_identity=identity, receipt=receipt, published=published))
+        parent_wait_incomplete = False
         if proc.poll() is None:
             stopped = True
             try:
                 proc.wait(timeout=15)
             except subprocess.TimeoutExpired:
-                proc.terminate()
-                proc.wait(timeout=15)
+                parent_wait_incomplete = True
+                save(out / 'server-parent-wait-incomplete.json',
+                     dict(parent_client_pid=proc.pid, server_pid=pid, birth=birth,
+                          reason='wait owner retained; child reaping is incomplete'))
         # Re-read after the wait: a stop or natural ending completes the
         # parent's receipt after the first read above.
         receipt = _read_status_file(status_file) or receipt
@@ -611,7 +634,10 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
              dict(wait=decode_wait_code(receipt['decoded_exit'] if receipt else None),
                   receipt=receipt, published_identity=published,
                   transport=decode_transport_code(proc.poll()),
-                  stopped_by_controller=stopped))
+                  stopped_by_controller=stopped,
+                  parent_wait_incomplete=parent_wait_incomplete))
+        if parent_wait_incomplete:
+            raise RuntimeError('owned server parent is still waiting; ownership retained')
 
 
 def main():

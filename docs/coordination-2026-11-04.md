@@ -242,3 +242,26 @@ left untouched; nothing staged. The coordinator stages and commits with
 are host-proven only; live coverage still waits on the auxiliary owner's own
 container and the coordinator's go for the single `supervised-control`
 round.
+
+### Supervised cleanup escalation after the independent counterexample, 2026-11-04
+
+At `aad0d7d`, an authored child that ignored SIGTERM survived the controller's
+cleanup: the controller terminated the waiting parent after fifteen seconds.
+The independent review retained the matching birth, successful signal delivery,
+surviving adopted child and subsequent harness cleanup in
+`.cache/evidence/host-supervision-refusal-review-20261104-r1/control-r2/counterexample-result.json`.
+This supersedes the preceding broad host cleanup claim for that case; the
+unknown-ending and occupied-attempt contracts had no substantiated blocker.
+
+The coordinator's narrow correction waits for exit readiness on the verified
+pidfd, sends SIGKILL through the same descriptor after fifteen seconds if
+needed, and waits up to ten further seconds. Signal delivery alone no longer
+reports successful cleanup. The controller retains a still-waiting parent and
+records incomplete ownership instead of terminating the reaper. A new authored
+SIGTERM-ignoring regression requires both signals, observed exit and the
+parent's SIGKILL waitpid receipt, with no surviving fixture; the existing
+SIGTERM control remains. The staged hook qualifies seventeen focused tests.
+Its command, streams and exit receipt are retained under
+`.cache/evidence/native-semaphore-wait-result-20261103-r9/pidfd-escalation-fix-20261104-r1/`.
+This is host supervision preparation; no auxiliary measurement or original
+Apple-process advance is established by it.

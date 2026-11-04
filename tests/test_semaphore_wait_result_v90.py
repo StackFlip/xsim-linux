@@ -517,6 +517,17 @@ class SupervisedControlTests(unittest.TestCase):
                                   'server-console.stdout').exists())
 
     def test_hanging_not_ready_child_stopped_verified_and_reaped(self):
+        self._hanging_not_ready_case('not-ready-hang',
+            'import time; time.sleep(60)  # v90-hang-fixture',
+            15, ['SIGTERM'])
+
+    def test_sigterm_ignoring_not_ready_child_is_killed_and_reaped(self):
+        self._hanging_not_ready_case('not-ready-ignore-term',
+            'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); '
+            'time.sleep(60)  # v90-hang-fixture',
+            9, ['SIGTERM', 'SIGKILL'])
+
+    def _hanging_not_ready_case(self, name, hang, expected_signal, expected_signals):
         """A live child that never reports readiness never reaches the probe.
 
         SERVER_PARENT publishes the owned child's PID/birth before it waits,
@@ -525,8 +536,6 @@ class SupervisedControlTests(unittest.TestCase):
         running — and the parent stays the reaper whose waitpid receipt is
         the authoritative ending.
         """
-        name = 'not-ready-hang'
-        hang = 'import time; time.sleep(60)  # v90-hang-fixture'
         ready = self.root / (name + '-ready.marker')
         status = self.root / (name + '-server-wait.json')
         publish = self.root / (name + '-server-publish.json')
@@ -565,6 +574,8 @@ class SupervisedControlTests(unittest.TestCase):
         self.assertEqual(stopped['via'], 'pidfd')
         self.assertEqual(stopped['pid'], published['pid'])
         self.assertEqual(stopped['birth'], published['birth'])
+        self.assertEqual(stopped['signals'], expected_signals)
+        self.assertTrue(stopped['exit_observed'])
         # The parent reaped the stopped child: its receipt is the only
         # authority naming the ending (SIGTERM decoded negative).
         launch_wait = json.loads((attempt / 'launch-wait.json').read_text())
@@ -572,10 +583,13 @@ class SupervisedControlTests(unittest.TestCase):
         self.assertIsNotNone(receipt)
         self.assertEqual(receipt['pid'], published['pid'])
         self.assertEqual(receipt['birth'], published['birth'])
-        self.assertEqual(receipt['decoded_exit'], -15)
+        self.assertEqual(receipt['decoded_exit'], -expected_signal)
         self.assertEqual(launch_wait['wait'],
-                         dict(raw=-15, kind='signal', signal='SIGTERM', exit_code=None))
+                         dict(raw=-expected_signal, kind='signal',
+                              signal=signal.Signals(expected_signal).name, exit_code=None))
         self.assertTrue(launch_wait['stopped_by_controller'])
+        self.assertFalse(launch_wait['parent_wait_incomplete'])
+        self.assertEqual(launch_wait['transport']['exit_code'], 0)
         # No leftover processes: the hanging child is really gone.
         leftover = ''
         deadline = time.monotonic() + 10.
