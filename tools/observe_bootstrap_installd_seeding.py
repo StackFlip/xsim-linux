@@ -68,7 +68,8 @@ def configuration(process, role='lsd'):
         # The dynamic group address uses add rather than static_add; a nonviable
         # typed gettid result never reads uninitialized IDs/groups.
         stage('credential_groups', 'kernel', 0, dict(credentials='store_read.credential_result(memory,rbp,rax)',
-            expanded_path='store_read.cstring(memory,rbp-0x12a8)', errno='tsd_errno()'),
+            expanded_path='store_read.cstring(memory,rbp-0x12a8)', errno='tsd_errno()',
+            authorization="access_authorization(r,'"+prefix+"')"),
             accept=match('credential_tid', 'frame'))
         access_ok = "store_read.signed(rax,32)==0 and store_read.results(memory,"+saved('access')+"['request']['results_address'],"+saved('access')+"['request']['count'])['values'][0]==0"
         stage('access_public', 'csi', 0x2319a, dict(result='store_read.signed(rax,32)',
@@ -216,6 +217,22 @@ def tail_budget(prefix):
 def data_receipt(path,retain=None):
     settings=CONFIG.get('store_files',{})
     return store_read.server_file_receipt(path,settings,retain)
+def access_authorization(r,prefix):
+    request=saved[prefix+'access']
+    context=scope_context(r)
+    try:
+        if not scope_match(saved[prefix+'credential_tid'],r,'frame'): raise ValueError('group return scope changed')
+        birth=context['birth']
+        caller=dict(pid=pid,start=start,tid=birth['ptid'][1],thread_start=birth['start_ticks'])
+        witness=store_read.authorization_witness(request['request'],store_read.cstring(memory,r['rbp']-0x12a8),
+            store_read.credential_result(memory,r['rbp'],r['rax']),CONFIG.get('store_files',{}),caller)
+        if birth!=thread_birth():
+            witness.update(state='unknown',decision=dict(verdict='unknown',reason='calling thread changed during witness'))
+        return dict(witness,context=context,request_context=request['context'],backend=dict(access_backend),
+                    finished_monotonic_ns=time.monotonic_ns())
+    except (KeyError,OSError,ValueError,IndexError) as error:
+        return dict(state='unknown',metadata_only=True,context=context,error=repr(error),
+                    decision=dict(verdict='unknown',reason='unavailable scoped authorization witness'))
 def swap_files(r,prefix):
     settings=CONFIG.get('store_files',{})
     directory=settings.get('retained_directory')
@@ -248,7 +265,7 @@ def render(config, source_root=None):
         'memory=memory, store_read=store_read, scope_context=scope_context, getter_context=getter_context, scope_match=scope_match, seeded_store_match=seeded_store_match, '
         'resolve_access_backend=resolve_access_backend, access_backend=access_backend, '
         'error_receipt=error_receipt, tail_budget=tail_budget, tail_counts=tail_counts, '
-        'swap_files=swap_files, destination_receipt=destination_receipt, getter_header=getter_header, word=word, string=string,')
+        'access_authorization=access_authorization, swap_files=swap_files, destination_receipt=destination_receipt, getter_header=getter_header, word=word, string=string,')
     # A typed gettid failure retires its watch without arming uninitialized groups.
     needle = "            pending_change=(self.role,spec,dynamic,next_stage)"
     assert needle in script

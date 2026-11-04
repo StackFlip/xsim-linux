@@ -4,11 +4,12 @@ XNU bsd/sys/unistd.h:132-138 and bsd/vfs/vfs_syscalls.c:7043-7105
 define descriptor extents and zero-offset reuse. No helper calls an inferior.
 """
 import hashlib
+import errno
 import os
 from pathlib import Path
 import stat
 import struct
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 
 
 def exact(read, address, size):
@@ -269,6 +270,259 @@ def server_file_receipt(path, settings, retain=None):
         process_identity(settings['server'])
     except (KeyError, OSError, ValueError) as error:
         result.update(available=False, error=repr(error))
+    return result
+
+
+def bounded_text(path, limit=1 << 20):
+    with Path(path).open('rb') as stream:
+        data = stream.read(limit+1)
+    if len(data) > limit:
+        raise ValueError('metadata extent exceeded')
+    return data.decode('utf-8', errors='surrogateescape')
+
+
+def posix_acl(data):
+    """Linux UAPI posix_acl_xattr.h, not Darwin ordered deny/allow ACEs."""
+    if not 28 <= len(data) <= 8196 or (len(data)-4) % 8 or uint_version(data) != 2:
+        raise ValueError('unrecognized Linux POSIX ACL')
+    entries = [dict(tag=t, perm=p, id=i) for t, p, i in struct.iter_unpack('<HHI', data[4:])]
+    order = {1: 0, 2: 1, 4: 2, 8: 3, 16: 4, 32: 5}
+    keys = []
+    for e in entries:
+        if e['tag'] not in order or e['perm'] & ~7:
+            raise ValueError('unrecognized ACL tag or permissions')
+        named = e['tag'] in (2, 8)
+        if named == (e['id'] == 0xffffffff):
+            raise ValueError('invalid ACL identity')
+        keys.append((order[e['tag']], e['id']))
+    tags = [e['tag'] for e in entries]
+    if keys != sorted(set(keys)) or any(tags.count(t) != 1 for t in (1, 4, 32)) or tags.count(16) > 1:
+        raise ValueError('noncanonical ACL entries')
+    if any(t in tags for t in (2, 8)) and 16 not in tags:
+        raise ValueError('named ACL lacks mask')
+    return entries
+
+
+def uint_version(data):
+    return struct.unpack_from('<I', data)[0]
+
+
+def metadata_acl(fd):
+    """Read only ACL/policy xattrs through an O_PATH inode, never store bytes.
+
+    ENODATA is checked absence; EOPNOTSUPP/EPERM are unknown. Linux transport
+    absence does not establish XNU va_acl absence (vfs_subr.c:9698-9754).
+    """
+    path = '/proc/self/fd/%d' % fd
+    result = dict(state='unknown', raw={}, darwin=dict(state='unknown',
+        reason='Linux xattrs do not establish Darwin ordered deny/allow policy'))
+    try:
+        names = os.listxattr(path)
+        if len(names) > 256 or sum(len(os.fsencode(n))+1 for n in names) > 65536:
+            raise ValueError('xattr inventory extent exceeded')
+        result['names'] = sorted(names)
+        relevant = set(n for n in names if any(s in n.lower() for s in ('acl', 'security', 'selinux', 'apparmor', 'smack', 'overlay')))
+        relevant.add('system.posix_acl_access')
+        if stat.S_ISDIR(os.fstat(fd).st_mode): relevant.add('system.posix_acl_default')
+        for name in sorted(relevant):
+            try:
+                value = os.getxattr(path, name)
+                if len(value) > 8196: raise ValueError('ACL extent exceeded')
+                result['raw'][name] = dict(state='present', bytes=value.hex())
+            except OSError as error:
+                if error.errno != errno.ENODATA: raise
+                result['raw'][name] = dict(state='checked-absent', errno=error.errno)
+        unknown = relevant - {'system.posix_acl_access', 'system.posix_acl_default'}
+        if unknown: raise ValueError('unrecognized or Darwin policy xattrs: '+repr(sorted(unknown)))
+        for name, row in result['raw'].items():
+            if row['state'] == 'present': row['entries'] = posix_acl(bytes.fromhex(row['bytes']))
+        result['state'] = 'observed'
+    except (OSError, ValueError) as error:
+        result['error'] = repr(error)
+    return result
+
+
+def posix_decision(info, policy, uid, gid, bit, membership=None):
+    """A DAC-only verdict, never an access(2) answer or membership initializer.
+
+    membership is an explicit per-GID authoritative witness supplied by a
+    caller/test, not an observed list treated as exhaustive. The capture passes
+    none. Positive real GID equality is sufficient; other groups stay unknown.
+    XNU vfs_subr.c:9366-9431 also requires exclusion groups to be respected.
+    """
+    result = dict(verdict='unknown', unresolved_gids=[], scope='Linux POSIX DAC only')
+    try:
+        if bit not in (1, 2) or type(uid) is not int or type(gid) is not int or not 0 <= uid < 0xffffffff or not 0 <= gid < 0xffffffff:
+            raise ValueError('unrepresented identity or access right')
+        if uid == 0: raise ValueError('privileged identity policy unrepresented')
+        if policy['state'] != 'observed': raise ValueError('ACL unavailable or unrecognized')
+        row = policy['raw']['system.posix_acl_access']
+        mode = info['mode']
+        if row['state'] == 'checked-absent':
+            owner, other, mask = (mode >> 6) & 7, mode & 7, 7
+            named = []
+            groups = [(info['gid'], (mode >> 3) & 7)]
+        elif row['state'] == 'present':
+            entries = posix_acl(bytes.fromhex(row['bytes']))
+            perms = {e['tag']: e['perm'] for e in entries if e['tag'] not in (2, 8)}
+            owner, other, mask = perms[1], perms[32], perms.get(16, 7)
+            if ((mode >> 6) & 7, (mode >> 3) & 7, mode & 7) != (owner, perms.get(16, perms[4]), other):
+                raise ValueError('ACL/mode mismatch')
+            named = [e for e in entries if e['tag'] == 2 and e['id'] == uid]
+            groups = [(info['gid'], perms[4])]+[(e['id'], e['perm']) for e in entries if e['tag'] == 8]
+        else: raise ValueError('unchecked ACL absence')
+        if uid == info['uid']:
+            outcomes = {bool(owner & bit)}; reason = 'exact owner'
+        elif named:
+            outcomes = {bool(named[0]['perm'] & mask & bit)}; reason = 'Linux named-user ACL and mask'
+        else:
+            members, unknown = [], []
+            for group, perm in groups:
+                fact = True if group == gid else (membership or {}).get(group)
+                if fact is not None and type(fact) is not bool: raise ValueError('invalid membership witness')
+                if fact is True: members.append(perm & mask)
+                if fact is None: unknown.append((group, perm & mask))
+            outcomes = {any(p & bit for p in members)} if members else {bool(other & bit)}
+            if members:
+                if not any(p & bit for p in members) and any(p & bit for _, p in unknown): outcomes.add(True)
+            else: outcomes.update(bool(p & bit) for _, p in unknown)
+            reason = 'group/world and explicit membership facts'
+            if len(outcomes) != 1: result['unresolved_gids'] = sorted(set(g for g, _ in unknown))
+        result.update(verdict=('allow' if outcomes == {True} else 'deny' if outcomes == {False} else 'unknown'), reason=reason)
+    except (KeyError, OSError, ValueError) as error:
+        result['reason'] = str(error)
+    return result
+
+
+def mount_table(proc):
+    raw = bounded_text(proc/'mountinfo')
+    rows = {}
+    def unescape(value):
+        for code, char in (('040', ' '), ('011', '\t'), ('012', '\n'), ('134', '\\')):
+            value = value.replace('\\'+code, char)
+        return value
+    for line in raw.splitlines():
+        left, right = line.split(' - ', 1); a, b = left.split(), right.split()
+        row = dict(id=int(a[0]), parent=int(a[1]), device=a[2], root=unescape(a[3]),
+                   point=unescape(a[4]), flags=a[5].split(','), optional=a[6:],
+                   filesystem=b[0], source=unescape(b[1]), super_flags=b[2].split(','))
+        if row['id'] in rows: raise ValueError('ambiguous mount identity')
+        rows[row['id']] = row
+    return dict(sha256=hashlib.sha256(os.fsencode(raw)).hexdigest(), rows=rows)
+
+
+def metadata_component(fd, path, mounts):
+    before = stat_fields(os.fstat(fd))
+    fields = bounded_text(Path('/proc/self/fdinfo')/str(fd), 65536)
+    ids = [int(l.split(':', 1)[1]) for l in fields.splitlines() if l.startswith('mnt_id:')]
+    if len(ids) != 1 or ids[0] not in mounts['rows']: raise ValueError('unrepresented mount ID')
+    mount = mounts['rows'][ids[0]]
+    device = '%d:%d' % (os.major(before['dev']), os.minor(before['dev']))
+    # Btrfs subvolumes can report a different st_dev from mountinfo. Retain
+    # both facts; do not invent a device equivalence or discard the path facts.
+    mount = dict(mount, stat_device=device, device_matches_stat=mount['device'] == device)
+    result = dict(path=path, stat=before, type=stat.S_IFMT(before['mode']), mount=mount)
+    if stat.S_ISLNK(before['mode']):
+        result['symlink'] = os.readlink('', dir_fd=fd)
+        result['acl'] = dict(state='unknown', reason='symlink FOLLOW equivalence unproved')
+    else: result['acl'] = metadata_acl(fd)
+    if before != stat_fields(os.fstat(fd)): raise ValueError('component changed during metadata read')
+    return result
+
+
+def metadata_chain(rootfd, expanded, mounts, stack, observed=None):
+    parts = Path(expanded).parts[1:]
+    if not 1 <= len(parts) <= 128: raise ValueError('path component bound exceeded')
+    fd = os.dup(rootfd); stack.callback(os.close, fd)
+    held = [(fd, metadata_component(fd, '/', mounts))]
+    if observed is not None: observed.append(held[-1][1])
+    for part in parts:
+        if not stat.S_ISDIR(held[-1][1]['stat']['mode']): raise ValueError('ancestor is not a directory')
+        fd = os.open(part, os.O_PATH | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+        stack.callback(os.close, fd)
+        row = metadata_component(fd, str(Path(held[-1][1]['path'])/part), mounts)
+        held.append((fd, row))
+        if observed is not None: observed.append(row)
+        if row.get('symlink') is not None: break
+    return held
+
+
+def namespace_facts(caller, server):
+    """Authenticate the actual calling thread's Linux namespace, not vchroot."""
+    proc = Path('/proc')/str(caller['pid'])
+    task = proc/'task'/str(caller['tid'])
+    for path, expected in ((proc, caller['start']), (task, caller['thread_start'])):
+        raw = bounded_text(path/'stat', 65536)
+        if raw[raw.rindex(')')+2:].split()[19] != str(expected): raise ValueError('caller PID/thread birth changed')
+    server_root = process_identity(server)
+    result = dict(caller_root=stat_fields((task/'root').stat()), server_root=stat_fields(server_root.stat()))
+    for name in ('mnt', 'user'):
+        values = [os.readlink(p/'ns'/name) for p in (task, server_root.parent, Path('/proc/self'))]
+        result[name] = values
+        # Mount namespaces can differ from the observer: traversal is anchored
+        # to the calling thread. Numeric UID/GID interpretation cannot differ.
+        if values[0] != values[1] or (name == 'user' and len(set(values)) != 1):
+            raise ValueError('caller/server namespace mismatch')
+    if result['caller_root'] != result['server_root']: raise ValueError('caller/server root mismatch')
+    return task, result
+
+
+def authorization_witness(request, expanded, credentials, settings, caller):
+    """Metadata only, called while the scoped original thread is stopped.
+
+    Two path walks plus held-fd rechecks retain races as unknown. No content,
+    faccessat/root-open authority, inferred empty groups or credential writes.
+    Ancestors before the data root are included: data_descriptor is insufficient.
+    """
+    result = dict(state='unknown', stable=False, metadata_only=True, credentials=dict(credentials),
+                  requested_path=None, expanded_path=str(expanded), components=[],
+                  decision=dict(verdict='unknown', reason='incomplete path/policy witness'),
+                  scope='stable metadata samples at scoped stopped-thread group return; not atomic against other writers')
+    try:
+        if request['count'] != 1 or len(request['entries']) != 1 or request['entries'][0]['flags'] != 0x400:
+            raise ValueError('only one exact WRITE_OK descriptor is supported')
+        requested = request['entries'][0]['path']; result['requested_path'] = requested
+        if requested not in (str(expanded), '/Volumes/SystemRoot'+str(expanded)):
+            raise ValueError('unproved adapter pathname alias')
+        data_path(expanded, settings['roots'])
+        if len(os.fsencode(expanded)) > 4096: raise ValueError('pathname bound exceeded')
+        task, before = namespace_facts(caller, settings['server']); result['namespace_before'] = before
+        mounts = mount_table(task); result['mountinfo_before_sha256'] = mounts['sha256']
+        with ExitStack() as stack:
+            fd = os.open(task/'root', os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+            stack.callback(os.close, fd)
+            if stat_fields(os.fstat(fd)) != before['caller_root']: raise ValueError('namespace root changed')
+            held = metadata_chain(fd, expanded, mounts, stack, result['components'])
+            again = [r for _, r in metadata_chain(fd, expanded, mounts, stack)]
+            final = [metadata_component(f, r['path'], mounts) for f, r in held]
+            _, after = namespace_facts(caller, settings['server'])
+            after_mounts = mount_table(task)
+            result.update(namespace_after=after, mountinfo_after_sha256=after_mounts['sha256'],
+                          stable=before == after and mounts == after_mounts and result['components'] == again == final)
+            if not result['stable']: raise ValueError('namespace/path/ACL/mount metadata raced')
+        if result['components'][-1]['path'] != str(expanded) or any('symlink' in r for r in result['components']):
+            raise ValueError('symlink FOLLOW equivalence unproved')
+        if not stat.S_ISREG(result['components'][-1]['stat']['mode']): raise ValueError('destination is not regular data')
+        linux = []
+        for i, row in enumerate(result['components']):
+            decision = posix_decision(row['stat'], row['acl'], credentials['uid'], credentials['gid'],
+                                      2 if i == len(result['components'])-1 else 1)
+            row['posix_dac'] = decision
+            mount = row['mount']
+            if (not mount['device_matches_stat'] or mount['filesystem'] not in ('ext2', 'ext3', 'ext4', 'btrfs', 'tmpfs', 'xfs') or
+                    any(v.startswith(('idmapped', 'uidmap', 'gidmap')) for v in mount['optional']+mount['super_flags'])):
+                decision = dict(verdict='unknown', reason='opaque or unrecognized mount policy',
+                                unresolved_gids=decision['unresolved_gids'])
+            elif i == len(result['components'])-1 and 'ro' in mount['flags']:
+                decision = dict(verdict='deny', reason='Linux read-only mount', unresolved_gids=[])
+            row['linux_posix'] = decision; linux.append(decision['verdict'])
+        result.update(state='observed', linux_posix=dict(
+            verdict='unknown' if 'unknown' in linux else 'deny' if 'deny' in linux else 'allow',
+            unresolved_gids=sorted({g for r in result['components'] for g in r['linux_posix']['unresolved_gids']}),
+            scope='Linux DAC/search and mount facts only; inode flags, LSM and Darwin policy not established'))
+        result['decision'] = dict(verdict='unknown', reason='Darwin ACL/search and Linux-to-guest policy equivalence unrepresented; preserve per-entry 45')
+    except (KeyError, OSError, ValueError, IndexError, TypeError) as error:
+        result['error'] = repr(error)
     return result
 
 

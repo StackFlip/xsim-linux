@@ -26,6 +26,7 @@ PIN = '2a5d782f1945fe80ef9e73539ce1a7bb97255cc77c981b5f314b8b5d2c6881e3'
 SELF = '/workspace/tools/measure_bootstrap_installd_seeding.py'
 BEFORE = '7f5ac12d437a060e928a548bd2a58617791d33412d0ecab07b1f35a2430c7e14'
 CAPTURE_OUTPUT = None
+ACCESS_AUTH_ROOT = c.LARGE / 'bootstrap-access-auth-followup-20261104-r1'
 
 
 def relocate(value, reverse=False):
@@ -356,7 +357,7 @@ def freeze():
     print(json.dumps(dict(path=str(target), sha256=pin, payloads=len(manifest['files']), verdict='ACCEPT'), indent=2))
 
 
-def qualified_lifecycle(receipt):
+def qualified_lifecycle(receipt, access_auth=False):
     """Authorize only the changed lifecycle source against completed qualification."""
     from tools.launch_qualified_observer import completed
     record = json.loads(Path(receipt).read_text())
@@ -366,6 +367,9 @@ def qualified_lifecycle(receipt):
                 'tools/measure_bootstrap_installd_seeding.py',
                 'tests/test_bootstrap_lsd_user_container.py',
                 'tests/test_bootstrap_installd_seeding.py')
+    if access_auth:
+        required += ('tools/observe_bootstrap_installd_seeding.py', 'tools/bootstrap_store_receipt.py',
+                     'tests/test_bootstrap_store_receipt.py')
     pins = {name: digest for group in inputs.values() for name, digest in group.items()}
     for name in required:
         matches = [digest for path, digest in pins.items() if path.endswith('/'+name)]
@@ -384,11 +388,80 @@ def execute_continuation(execute):
     return execute()
 
 
+def access_auth_mode(argv):
+    """Refuse mixed selectors before qualification, mkdir or owner operations."""
+    if '--access-auth-followup' not in argv: return False
+    forbidden = ('--invocation6', '--prepare', '--freeze', '--stage', '--regenerate', '--trace-store-preflight')
+    if argv.count('--access-auth-followup') != 1 or any(
+            v in forbidden or v.startswith('--attempt') for v in argv):
+        raise ValueError('access-auth-followup requires an exclusive output selector')
+    return True
+
+
+def access_auth_output():
+    output = ACCESS_AUTH_ROOT/'artifacts/access-auth-followup-r1/run1'
+    if any(p.is_symlink() for p in (output, *output.parents)):
+        raise ValueError('access-auth-followup output has a symlink ancestor')
+    return output
+
+
+def execute_access_auth(execute):
+    """The inherited executor creates run1 exclusively; no receiving replay."""
+    access_auth_mode(sys.argv)
+    if any(v.startswith('--attempt') or v == '--invocation6' for v in sys.argv):
+        raise ValueError('access-auth-followup cannot reuse an attempt')
+    receiver = previous.prior.r
+    receiver.OUT = access_auth_output().parent
+    receiver.OUT.mkdir(parents=True, exist_ok=False)
+    return execute()
+
+
+def access_auth_child(command, qualification):
+    """Route each self-invocation, including preflight and log/observe helpers."""
+    if not any(str(v) in (SELF, str(c.ROOT/'tools/measure_bootstrap_installd_seeding.py')) for v in command):
+        return command
+    if not qualification: raise ValueError('access-auth-followup needs fresh lifecycle qualification')
+    command = list(command)
+    if '--access-auth-followup' not in command: command.append('--access-auth-followup')
+    access_auth_mode(command)
+    if '--lifecycle-qualification' not in command: command += ['--lifecycle-qualification', qualification]
+    i = command.index('--lifecycle-qualification')
+    if command.count('--lifecycle-qualification') != 1 or command[i+1] != qualification:
+        raise ValueError('access-auth-followup child qualification mismatch')
+    return command
+
+
 def main():
-    ROOT.mkdir(exist_ok=True)
+    access_auth = access_auth_mode(sys.argv)
+    root = ACCESS_AUTH_ROOT if access_auth else ROOT
     if '--record' in sys.argv:
         i = sys.argv.index('--record')
-        return record(ROOT, sys.argv[i+1], sys.argv[i+2:], 14400).returncode
+        label = sys.argv[i+1]
+        if access_auth and (Path(label).name != label or any((root/(label+s)).exists() for s in ('.json', '.stdout', '.stderr'))):
+            raise ValueError('access-auth-followup command label is occupied or invalid')
+        root.mkdir(exist_ok=True)
+        return record(root, label, sys.argv[i+2:], 14400).returncode
+    qualification = None
+    if '--lifecycle-qualification' in sys.argv:
+        index = sys.argv.index('--lifecycle-qualification')
+        qualification = sys.argv[index+1]
+        del sys.argv[index:index+2]
+        qualified_lifecycle(qualification, access_auth=access_auth)
+    if access_auth:
+        if not qualification: raise ValueError('access-auth-followup needs fresh lifecycle qualification')
+        output = access_auth_output()
+        helpers = ('--observe', '--fresh-original-preflight', '--logs-before', '--logs-after')
+        selected = [flag for flag in helpers if flag in sys.argv]
+        if len(selected) > 1 or (selected and '--execute' in sys.argv):
+            raise ValueError('ambiguous access-auth-followup action')
+        if selected:
+            flag = selected[0]
+            if sys.argv.count(flag) != 1 or Path(sys.argv[sys.argv.index(flag)+1]) != output:
+                raise ValueError('access-auth-followup child output mismatch')
+        elif '--execute' not in sys.argv:
+            raise ValueError('access-auth-followup requires execute or a scoped child')
+        sys.argv.remove('--access-auth-followup')
+    root.mkdir(exist_ok=True)
     if '--prepare' in sys.argv:
         return prepare()
     if '--fresh-original-preflight' in sys.argv:
@@ -403,17 +476,15 @@ def main():
         return
     if '--freeze' in sys.argv:
         return freeze()
-    qualification = None
-    if '--lifecycle-qualification' in sys.argv:
-        index = sys.argv.index('--lifecycle-qualification')
-        qualification = sys.argv[index+1]
-        del sys.argv[index:index+2]
-        qualified_lifecycle(qualification)
-    if '--invocation6' in sys.argv:
+    if access_auth and '--execute' in sys.argv:
+        receiver = previous.prior.r
+        execute = receiver.execute
+        receiver.execute = lambda: execute_access_auth(execute)
+    elif '--invocation6' in sys.argv:
         receiver = previous.prior.r
         execute = receiver.execute
         receiver.execute = lambda: execute_continuation(execute)
-    previous.ROOT, previous.PREPARED, previous.PREFIX = ROOT, PREPARED, PREFIX
+    previous.ROOT, previous.PREPARED, previous.PREFIX = root, PREPARED, PREFIX
     previous.SENDER, previous.PIN, previous.SELF = SENDER, PIN, SELF
     previous.configuration, previous.capture = configuration, capture
     previous.render = render
@@ -431,13 +502,14 @@ def main():
                        '--verify-restored', *c.control_options()]
         if qualification and any(str(v) in (SELF, str(c.ROOT/'tools/measure_bootstrap_installd_seeding.py')) for v in command):
             command = [*command, '--lifecycle-qualification', qualification]
+        if access_auth: command = access_auth_child(command, qualification)
         if label in ('original-run', 'volume-observation') and args:
             args = (6500, *args[1:])
         if label == 'original-run':
             command = list(command)
             command[command.index('--post-helper-seconds')+1] = '6000'
-            old_run('fresh-original-preflight', c.DOCKER+['python3','-B',SELF,
-                '--fresh-original-preflight',str(c.OUT)], 14400)
+            preflight = c.DOCKER+['python3','-B',SELF,'--fresh-original-preflight',str(c.OUT)]
+            old_run('fresh-original-preflight', access_auth_child(preflight, qualification) if access_auth else preflight, 14400)
         result = old_run(label, command, *args, **kwargs)
         if label == 'unload-original':
             try:
