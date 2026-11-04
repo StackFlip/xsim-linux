@@ -311,3 +311,26 @@ launched PID's wait receipt. Next: statically compare the exact two probes and
 trace the retained -111 diagnostic to its producer before choosing one corrected
 live reproducer. Review:
 `.cache/evidence/native-semaphore-wait-result-20261103-r9/supervised-live-flash-r1/coordinator-review.md`.
+
+## Coordinator filter stop and handoff, 2026-11-04 22:00 EET
+
+The Codex coordinator thread
+`mcp:launch:66560b91aa709ceac15a638f1a1e0d9649482a7896436a55300ffc3b6534432c`
+(OpenAI gpt-6.1-sol) stopped after three consecutive coordinator turns
+(runs 30-32, 21:58-22:00 EET) drew "This content was flagged for possible
+cybersecurity risk". Each turn was reading finished child results: Flash's
+race-reproducer/-111 comparison, full unit discovery on the fixed checkpoint,
+and the static GETGROUPS server-identity bridge. Those three child results are
+finished but unreviewed and uncommitted by the coordinator; read them from
+their delegate threads. The working tree was clean at the stop; last commit
+`6feeb20`.
+
+Next unblocked work, in order:
+1. Bootstrap live: run the qualified natural GETGROUPS capture (`6feeb20`,
+   `tools/measure_bootstrap_group_reply.py`) on original lsd to separate a
+   server operation error from client reply rejection.
+2. Kernel semaphore race/panic reproducer: per CLAUDE.md the filtered brief
+   goes to GLM (Z.ai), not Claude; check `tools/glm_usage.py` first.
+
+Replacement coordinator: Codex gpt-6.1-sol, serviceTier priority at the
+user's request (2026-11-04), children also serviceTier priority.
