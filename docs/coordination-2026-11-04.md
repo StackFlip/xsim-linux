@@ -439,3 +439,33 @@ provider stops, owner Status blocks, PORTING gates and metrics remain unchanged;
 this distinct bootstrap preparation stays on the eligible Codex lane and does
 not reopen the filtered kernel brief. Attribution for this result:
 `Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
+
+## Measured guest-client bytes located, 2026-11-04
+
+The guest client used by the supervised semaphore control matches retained
+immutable images; its compile-time source revision remains unjoined. Flash
+rehashed `9a1c5116…9595c5a` in both v88 snapshots and the received bootstrap
+provider. The installation receipt maps it to the path hashed by the live run.
+Retained v87/v88 build receipts connect `c0639e7f…` through `46f61604…` to
+those bytes by authored client bind additions. These are static image and
+receipt results, not a new original-process observation.
+
+The retained image contains all three observed error formats and the matching
+print-and-abort branches. The semaphore wrapper maps -4 to 14 and prints then
+aborts on other negative returns. The interrupt wrapper passes its explicit
+helper's result through, apart from its negative-fd guard returning -32. The
+saved explicit-helper excerpt lists calls and the common return but omits the
+complete branch and assignment flow. It does not yet prove which syscall or
+reply field supplies -111. No emitting process, endpoint, request or historical
+server ending is identified by this static result.
+
+Evidence: `.cache/evidence/native-semaphore-wait-result-20261103-r9/client-build-provenance-flash-20261104-r1/report.md`,
+`static-pins.txt`, `authenticated-image.sha256` and the disassembly excerpts.
+The report's stronger transport and source-vintage exclusions await complete
+return-path evidence. The next narrow preparation retains and checks that
+function's full control flow and command receipts from the pinned image;
+another source-provenance search is deferred. Canonical validation and the
+prepared bootstrap capture remain the active original-process path.
+
+Contributors: `Co-Authored-By: Z.ai glm-5.3-flash <noreply@z.ai>` and
+`Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
