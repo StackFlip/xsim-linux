@@ -200,3 +200,45 @@ The implementation interval increases both quota counters by112 credits,
 from32 to144 in the five-hour counter. This is one scoped coding attempt,
 not a matched-model price comparison. Exact quota receipts are under
 `.cache/evidence/glm53-flash-usage-trial-20261104-r1/`.
+
+### Refusal contracts completed on GLM-5.3-Flash, 2026-11-04
+
+The three review objections above are now corrected and host-tested in the
+same two owned files. (1) `SERVER_PARENT` publishes its owned child's
+PID/birth before its waitpid loop (`cfg['publish']`,
+`publish_file`/`launch_config` parameters); a fixture that stays alive
+without readiness is refused before the probe, stopped through the verified
+pidfd helper (`via='pidfd'`, recorded birth rechecked), reaped by its parent
+whose receipt decodes SIGTERM as -15, with a no-leftover census; a client
+killed after publication leaves the orphan to be stopped by the helper —
+killing only the launch client is never counted as cleanup. (2) A missing
+waitpid receipt is now an unknown ending: `decode_wait_code(None)` is
+`kind='unknown'` (never `alive`), `launch-wait.json` always carries the
+decoded wait with receipt and transport separate, tested with a failed
+parent (exit 7, stop refused without a recorded birth) and a dead parent
+(clean transport 0 recorded, ending still unknown). (3) The occupied-attempt
+refusal now precedes the marker/status/publish unlinks and the launch-config
+rewrite; the regression proves the prior marker, receipt and config bytes
+identical and no new files. All prior controls are preserved: SIGABRT -6
+(raw 0x80|6) vs exit134, transport ambiguity, stale-birth canary, post-pin
+death, identity-mismatch pidfd stop, pre-existing-server refusal, and the
+SIGRTMIN+1/trap/fault synthetic round.
+
+Focused runs on final source:
+`python3 -m unittest tests.test_semaphore_wait_result_v90 -v` — 16 tests OK,
+exit 0 (green-r5 12.4 s, repeat green-r6 16.4 s). Every attempted run has a
+unique retained receipt including two honest failures kept as evidence
+(green-r2 census self-match, green-r4 receipt-shell text matching the
+census; the census was tightened to `python3 -c` rows). Post-run host
+censuses are empty for this task's fixtures; the broad census rows naming
+`darlingserver` belong to other owners and were not touched. Final pins:
+runner `c8e783d6…631914`, tests `22efdcd4…076c0`. Full receipt set and
+limits: `.cache/evidence/native-semaphore-wait-result-20261103-r9/resume-capture-flash-refusals-r1/preparation.md`.
+The historical overwritten first streams of the earlier Flash child remain
+an explicit gap. No container operation, rebuild, install, original capture,
+prefix or behavioral patch change; the unstaged Codex bootstrap edits were
+left untouched; nothing staged. The coordinator stages and commits with
+`Co-Authored-By: Z.ai glm-5.3-flash <noreply@z.ai>`. The refusal contracts
+are host-proven only; live coverage still waits on the auxiliary owner's own
+container and the coordinator's go for the single `supervised-control`
+round.

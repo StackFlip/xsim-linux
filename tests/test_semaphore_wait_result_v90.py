@@ -15,11 +15,15 @@ of ambiguous pre-existing or identity-mismatched servers. The identical
 container-side SERVER_PARENT and SERVER_STOP scripts run on the host against
 authored processes: the parent's waitpid receipt is the only authority that
 names a server signal (SIGABRT as -6, an ordinary exit(134) stays 134, the
-docker transport code is recorded separately and never names a signal), a
-missing readiness refuses before the probe, and the stop helper pins the
-instance with os.pidfd_open before rechecking the recorded birth and signals
-only that descriptor (signal.pidfd_send_signal, as in
-tools/run_display_owned_server.py).
+docker transport code is recorded separately and never names a signal), the
+parent publishes its owned child's PID/birth before it waits so a child that
+stays alive without readiness is stopped through the verified pidfd helper
+and reaped by its parent, a missing wait receipt keeps the server ending
+unknown (never kind=alive, never a transport-inferred signal), an occupied
+attempt is refused before any marker, status or launch-config byte changes,
+and the stop helper pins the instance with os.pidfd_open before rechecking
+the recorded birth and signals only that descriptor
+(signal.pidfd_send_signal, as in tools/run_display_owned_server.py).
 """
 from contextlib import contextmanager
 from pathlib import Path
@@ -31,6 +35,7 @@ import subprocess
 import tarfile
 import tempfile
 import textwrap
+import time
 import unittest
 from unittest.mock import patch
 
@@ -291,6 +296,31 @@ class SupervisedControlTests(unittest.TestCase):
                     print(line)
         '''), str(self.fixture)]
 
+    def needle_census_command(self, needle):
+        # A ps census bounded to one argument needle, for synthetic children
+        # that are not the compiled fixture executable. Keep real ps rows so
+        # leftover processes (including zombies) reach the assertions; the
+        # census excludes only its own process, whose argv carries the
+        # needle it searches for.
+        return ['python3', '-c', textwrap.dedent('''
+            import os
+            import subprocess
+            import sys
+
+            census = subprocess.run(['ps', '-eo', 'pid=,stat=,args='],
+                                    check=True, capture_output=True, text=True)
+            for line in census.stdout.splitlines():
+                fields = line.split(None, 2)
+                words = fields[2].split(None, 1) if len(fields) == 3 else []
+                # Only python3 -c rows: shell or unittest lines that merely
+                # carry the needle text in a larger command must not match.
+                if len(fields) == 3 and fields[0] != str(os.getpid()) \\
+                        and len(words) == 2 and words[0].endswith('python3') \\
+                        and words[1].startswith('-c') \\
+                        and sys.argv[1] in fields[2]:
+                    print(line)
+        '''), needle]
+
     @contextmanager
     def running_fixture(self, executable, name):
         ready, go = self.root / (name + '-ready.marker'), self.root / (name + '-go')
@@ -343,7 +373,10 @@ class SupervisedControlTests(unittest.TestCase):
         self.assertEqual(runner.decode_wait_code(134),
                          dict(raw=134, kind='exit', signal=None, exit_code=134))
         self.assertEqual(runner.decode_wait_code(0), dict(raw=0, kind='exit', signal=None, exit_code=0))
-        self.assertEqual(runner.decode_wait_code(None)['kind'], 'alive')
+        # A missing receipt is an unknown ending: the server's actual
+        # lifetime is unavailable, so it is never reported as alive.
+        self.assertEqual(runner.decode_wait_code(None),
+                         dict(raw=None, kind='unknown', signal=None, exit_code=None))
         self.assertEqual(runner.decode_wait_code(255)['kind'], 'exit')
         # docker's transport form is recorded separately and never names a
         # signal: 128+n keeps an unnamed candidate with its ambiguity.
@@ -483,44 +516,210 @@ class SupervisedControlTests(unittest.TestCase):
                 self.assertFalse((self.attempt('measured-preexisting') /
                                   'server-console.stdout').exists())
 
-    def test_missing_readiness_refuses_before_probe(self):
-        """A launch that never reports readiness never reaches the probe."""
-        name = 'not-ready'
-        ready, status = self.root / (name + '-ready.marker'), self.root / (name + '-server-wait.json')
+    def test_hanging_not_ready_child_stopped_verified_and_reaped(self):
+        """A live child that never reports readiness never reaches the probe.
+
+        SERVER_PARENT publishes the owned child's PID/birth before it waits,
+        so the supervisor stops the hanging child itself through the verified
+        pidfd helper — killing only the launch client would leave the child
+        running — and the parent stays the reaper whose waitpid receipt is
+        the authoritative ending.
+        """
+        name = 'not-ready-hang'
+        hang = 'import time; time.sleep(60)  # v90-hang-fixture'
+        ready = self.root / (name + '-ready.marker')
+        status = self.root / (name + '-server-wait.json')
+        publish = self.root / (name + '-server-publish.json')
         config = self.root / (name + '-parent-config.json')
         sentinel = self.root / (name + '-probe-ran')
-        # The child never writes the readiness byte and exits on its own; the
-        # parent still writes its ordinary-exit receipt afterwards.
         config.write_text(json.dumps(dict(marker=str(ready), status=str(status),
-                                          argv=['python3', '-c', 'import time; time.sleep(1.5)'])))
+                                          publish=str(publish),
+                                          argv=['python3', '-c', hang])))
         with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
              patch.object(runner, 'installed', lambda output, label, receipt: None):
             with self.assertRaisesRegex(ValueError, 'never reported readiness'):
                 runner.supervised_control(
                     name,
-                    ps_command=self.fixture_census_command(),
+                    ps_command=self.needle_census_command('v90-hang-fixture'),
                     launch_command=['python3', '-c', runner.SERVER_PARENT, str(config)],
-                    launch_match='never-matches-any-process',
+                    launch_match='v90-hang-fixture',
                     identity_command=['python3', '-c', runner.PROC_IDENTITY],
                     stop_command=['python3', '-c', runner.SERVER_STOP],
                     probe_command=['sh', '-c', 'touch ' + str(sentinel)],
-                    status_file=status, ready_marker=ready,
-                    ready_timeout=1., exit_grace=15.)
+                    status_file=status, ready_marker=ready, publish_file=publish,
+                    launch_config=config, ready_timeout=1., exit_grace=15.)
         attempt = self.attempt(name)
         readiness = json.loads((attempt / 'server-readiness.json').read_text())
         self.assertFalse(readiness['ready'])
+        published = readiness['published_identity']
+        self.assertIsInstance(published['pid'], int)
+        self.assertIsInstance(published['birth'], int)
         # The probe never ran and no verdict exists.
-        self.assertFalse((attempt / 'control.json').exists())
         self.assertFalse(sentinel.exists())
         self.assertFalse((attempt / 'verdict.json').exists())
-        # Cleanup had no recorded birth to recheck and truthfully refused.
+        # The child itself was stopped through the verified pidfd helper:
+        # killing only the launch client never counts as server cleanup.
+        stop = json.loads((attempt / 'server-stop.json').read_text())
+        self.assertEqual(stop['exit_code'], 0)
+        stopped = json.loads((attempt / 'server-stop.stdout').read_text())
+        self.assertEqual(stopped['via'], 'pidfd')
+        self.assertEqual(stopped['pid'], published['pid'])
+        self.assertEqual(stopped['birth'], published['birth'])
+        # The parent reaped the stopped child: its receipt is the only
+        # authority naming the ending (SIGTERM decoded negative).
+        launch_wait = json.loads((attempt / 'launch-wait.json').read_text())
+        receipt = launch_wait['receipt']
+        self.assertIsNotNone(receipt)
+        self.assertEqual(receipt['pid'], published['pid'])
+        self.assertEqual(receipt['birth'], published['birth'])
+        self.assertEqual(receipt['decoded_exit'], -15)
+        self.assertEqual(launch_wait['wait'],
+                         dict(raw=-15, kind='signal', signal='SIGTERM', exit_code=None))
+        self.assertTrue(launch_wait['stopped_by_controller'])
+        # No leftover processes: the hanging child is really gone.
+        leftover = ''
+        deadline = time.monotonic() + 10.
+        while time.monotonic() < deadline:
+            leftover = subprocess.run(self.needle_census_command('v90-hang-fixture'),
+                                      capture_output=True, text=True).stdout.strip()
+            if not leftover:
+                break
+            time.sleep(0.2)
+        self.assertEqual(leftover, '')
+
+    def test_missing_wait_receipt_records_unknown_ending_never_alive(self):
+        """Without the parent's waitpid receipt the ending stays unknown.
+
+        A parent that fails before spawning writes nothing: the stop is
+        truthfully refused and the server ending is kind=unknown, never
+        alive, with no signal inferred from the client's transport code. A
+        parent killed after publishing its child leaves the child orphaned —
+        the supervisor still stops that verified instance, and the ending
+        still stays unknown because no receipt exists.
+        """
+        name = 'parent-failed'
+        ready = self.root / (name + '-ready.marker')
+        status = self.root / (name + '-server-wait.json')
+        publish = self.root / (name + '-server-publish.json')
+        config = self.root / (name + '-parent-config.json')
+        config.write_text(json.dumps(dict(marker=str(ready), status=str(status),
+                                          publish=str(publish),
+                                          argv=['python3', '-c', 'import time; time.sleep(60)'])))
+        with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
+             patch.object(runner, 'installed', lambda output, label, receipt: None):
+            with self.assertRaisesRegex(ValueError, 'never reported readiness'):
+                runner.supervised_control(
+                    name,
+                    ps_command=self.needle_census_command('parent-failed-launch'),
+                    launch_command=['python3', '-c', 'import sys; sys.exit(7)'],
+                    launch_match='parent-failed-launch',
+                    identity_command=['python3', '-c', runner.PROC_IDENTITY],
+                    stop_command=['python3', '-c', runner.SERVER_STOP],
+                    probe_command=['sh', '-c', 'true'],
+                    status_file=status, ready_marker=ready, publish_file=publish,
+                    launch_config=config, ready_timeout=5., exit_grace=15.)
+        attempt = self.attempt(name)
         refused = json.loads((attempt / 'server-stop-refused.json').read_text())
         self.assertEqual(refused['reason'], 'no recorded birth to recheck; refusing the stop')
-        # The launch's own ending is still recorded from the parent's receipt.
         launch_wait = json.loads((attempt / 'launch-wait.json').read_text())
-        self.assertIsNotNone(launch_wait['receipt'])
-        self.assertEqual(launch_wait['wait'], dict(raw=0, kind='exit', signal=None, exit_code=0))
-        self.assertEqual(launch_wait['transport']['exit_code'], 0)
+        self.assertIsNone(launch_wait['receipt'])
+        self.assertIsNone(launch_wait['published_identity'])
+        self.assertEqual(launch_wait['wait'],
+                         dict(raw=None, kind='unknown', signal=None, exit_code=None))
+        self.assertEqual(launch_wait['transport'],
+                         dict(raw=7, kind='transport', signal=None, exit_code=7))
+        self.assertFalse(launch_wait['stopped_by_controller'])
+
+        # The dead-parent case: the client is killed once the child identity
+        # is published, leaving the owned child orphaned and alive.
+        name = 'parent-dead'
+        ready = self.root / (name + '-ready.marker')
+        status = self.root / (name + '-server-wait.json')
+        publish = self.root / (name + '-server-publish.json')
+        config = self.root / (name + '-parent-config.json')
+        hang = 'import time; time.sleep(60)  # v90-hang-fixture-dead-parent'
+        config.write_text(json.dumps(dict(marker=str(ready), status=str(status),
+                                          publish=str(publish),
+                                          argv=['python3', '-c', hang])))
+        killer = textwrap.dedent('''
+            import json, os, signal, subprocess, sys, time
+            cfg = json.loads(open(sys.argv[1]).read())
+            parent = subprocess.Popen([sys.executable, '-c', sys.argv[2], sys.argv[1]])
+            deadline = time.time() + 30
+            while time.time() < deadline:
+                try:
+                    json.loads(open(cfg['publish']).read())
+                    break
+                except (FileNotFoundError, ValueError):
+                    time.sleep(0.02)
+            else:
+                raise SystemExit('parent never published the child identity')
+            os.kill(parent.pid, signal.SIGKILL)
+            parent.wait()
+        ''')
+        with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
+             patch.object(runner, 'installed', lambda output, label, receipt: None):
+            with self.assertRaisesRegex(ValueError, 'never reported readiness'):
+                runner.supervised_control(
+                    name,
+                    ps_command=self.needle_census_command('v90-hang-fixture-dead-parent'),
+                    launch_command=['python3', '-c', killer, str(config), runner.SERVER_PARENT],
+                    launch_match='v90-hang-fixture-dead-parent',
+                    identity_command=['python3', '-c', runner.PROC_IDENTITY],
+                    stop_command=['python3', '-c', runner.SERVER_STOP],
+                    probe_command=['sh', '-c', 'true'],
+                    status_file=status, ready_marker=ready, publish_file=publish,
+                    launch_config=config, ready_timeout=5., exit_grace=15.)
+        attempt = self.attempt(name)
+        readiness = json.loads((attempt / 'server-readiness.json').read_text())
+        self.assertFalse(readiness['ready'])
+        published = readiness['published_identity']
+        self.assertIsInstance(published['pid'], int)
+        stop = json.loads((attempt / 'server-stop.json').read_text())
+        self.assertEqual(stop['exit_code'], 0)
+        stopped = json.loads((attempt / 'server-stop.stdout').read_text())
+        self.assertEqual(stopped['via'], 'pidfd')
+        self.assertEqual(stopped['pid'], published['pid'])
+        launch_wait = json.loads((attempt / 'launch-wait.json').read_text())
+        self.assertIsNone(launch_wait['receipt'])
+        self.assertEqual(launch_wait['wait'],
+                         dict(raw=None, kind='unknown', signal=None, exit_code=None))
+        # Even a clean client exit (transport 0) never names a server signal.
+        self.assertIsNone(launch_wait['transport']['signal'])
+        self.assertTrue(launch_wait['stopped_by_controller'])
+        leftover = ''
+        deadline = time.monotonic() + 10.
+        while time.monotonic() < deadline:
+            leftover = subprocess.run(
+                self.needle_census_command('v90-hang-fixture-dead-parent'),
+                capture_output=True, text=True).stdout.strip()
+            if not leftover:
+                break
+            time.sleep(0.2)
+        self.assertEqual(leftover, '')
+
+    def test_occupied_attempt_refused_before_unlinking_markers_or_config(self):
+        """A repeat attempt is refused before any startup/status byte changes.
+
+        The occupied refusal happens before the marker/status unlink and
+        before the launch-config rewrite, so every prior byte survives
+        exactly and the recorded attempt gains no new files.
+        """
+        name = 'occupied'
+        ready = self.root / (name + '-ready.marker')
+        status = self.root / (name + '-server-wait.json')
+        config = self.root / (name + '-parent-config.json')
+        self.supervised(name)
+        before = {path: path.read_bytes() for path in (ready, status, config)}
+        listing = sorted(path.name for path in self.attempt(name).iterdir())
+        with patch.object(runner, 'EVIDENCE', self.root / (name + '-evidence')), \
+             patch.object(runner, 'installed', lambda output, label, receipt: None):
+            with self.assertRaisesRegex(ValueError, 'attempt already recorded'):
+                self.supervised(name, launch_command=None, launch_config=config,
+                                ready_marker=ready, status_file=status)
+        after = {path: path.read_bytes() for path in (ready, status, config)}
+        self.assertEqual(after, before)
+        self.assertEqual(sorted(path.name for path in self.attempt(name).iterdir()), listing)
 
     def test_stale_birth_refuses_pidfd_stop_and_leaves_live_canary_untouched(self):
         """SERVER_STOP refuses a birth mismatch; the live canary is untouched."""
