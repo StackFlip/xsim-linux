@@ -779,3 +779,75 @@ class RenderedSeedingTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+class ContinuationEvidenceTests(unittest.TestCase):
+    def test_new_invocation_preserves_prior_attempts_and_prepared_prefix(self):
+        from unittest.mock import patch
+        import tempfile
+        from tools import measure_bootstrap_installd_seeding as m
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory); (root/'artifacts/run1').mkdir(parents=True)
+            old=root/'artifacts/run1/refusal';old.write_text('preserved')
+            prepared,prefix=m.PREPARED,m.PREFIX
+            with patch.object(m,'ROOT',root), patch.object(m.previous.prior.r,'OUT',root/'old'):
+                seen=[]
+                m.execute_continuation(lambda:seen.append(m.previous.prior.r.OUT))
+                self.assertEqual(seen,[root/'artifacts/invocation6'])
+                with self.assertRaises(FileExistsError):m.execute_continuation(lambda:self.fail('reused evidence'))
+            self.assertEqual(old.read_text(),'preserved')
+            self.assertEqual((m.PREPARED,m.PREFIX),(prepared,prefix))
+
+class QualifiedLifecycleTests(unittest.TestCase):
+    def test_changed_or_missing_source_refuses_without_exempting_frozen_dependencies(self):
+        m=controller
+        names=['tools/run_bootstrap_lsd_user_container.py','tools/measure_bootstrap_installd_seeding.py',
+               'tests/test_bootstrap_lsd_user_container.py','tests/test_bootstrap_installd_seeding.py']
+        with tempfile.TemporaryDirectory() as directory:
+            receipt=Path(directory)/'qualification.json'
+            pins={str(m.c.ROOT/n):m.c.sha(m.c.ROOT/n) for n in names}
+            for bad in ('changed','missing'):
+                inputs=dict(pins)
+                if bad=='changed':inputs[str(m.c.ROOT/names[0])]='0'*64
+                else:del inputs[str(m.c.ROOT/names[0])]
+                receipt.write_text(json.dumps(dict(inputs=dict(dependencies=inputs))))
+                with patch('tools.launch_qualified_observer.completed'), patch.object(m.previous.prior.r,'DEPENDENCIES',names.copy()):
+                    with self.assertRaisesRegex(ValueError,'unqualified lifecycle'):m.qualified_lifecycle(receipt)
+                    self.assertEqual(m.previous.prior.r.DEPENDENCIES,names)
+            receipt.write_text(json.dumps(dict(inputs=dict(dependencies=pins))))
+            with patch('tools.launch_qualified_observer.completed'), patch.object(m.previous.prior.r,'DEPENDENCIES',names.copy()):
+                m.qualified_lifecycle(receipt)
+                self.assertEqual(m.previous.prior.r.DEPENDENCIES,names[1:])
+
+    def test_incomplete_receipt_never_changes_dependency_checks(self):
+        m=controller
+        with tempfile.TemporaryDirectory() as directory:
+            receipt=Path(directory)/'qualification.json';receipt.write_text('{}')
+            before=list(m.previous.prior.r.DEPENDENCIES)
+            with self.assertRaises(KeyError):m.qualified_lifecycle(receipt)
+            self.assertEqual(m.previous.prior.r.DEPENDENCIES,before)
+
+
+class RuntimeRendererRoutingTests(unittest.TestCase):
+    def test_inherited_controller_delivers_the_qualified_renderer(self):
+        import subprocess, sys
+        code = """
+from tools import measure_bootstrap_installd_seeding as m
+from tools import measure_bootstrap_log_stream as leaf
+from tools import observe_bootstrap_installd_seeding as observer
+def check():
+    cfg=observer.configuration(dict(pid=1,start='2'))
+    script=leaf.render(cfg)
+    assert 'def scope_context(' in script
+    assert 'scope_context=scope_context' in script
+    assert 'def resolve_access_backend(' in script
+    command=m.c.run('final-settled',['python3','/stale/receiver.py'])
+    assert command[2].endswith('/tools/run_bootstrap_lsd_user_container.py')
+    assert '--verify-restored' in command
+    return 0
+m.c.run=lambda label,command,*a,**kw:command
+leaf.main=check
+m.main()
+"""
+        result=subprocess.run([sys.executable,'-B','-c',code],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)

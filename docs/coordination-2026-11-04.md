@@ -115,3 +115,24 @@ are recorded in [glm-quota.md](glm-quota.md), commit d90a439. That policy
 supersedes the earlier reset-only kernel continuation above: GLM stays idle
 until off-peak eligibility and its timezone are verified separately. Eligible
 Codex work continues. The saved technical brief's provider constraints remain.
+
+## Original lsd store access reaches unavailable group state, 2026-11-04
+
+Bootstrap's original lsd now executes access_extended on both initial and
+matched seeded store writes. Syscall284 returns raw0 and per-entry45; its
+actual supplementary-group query returns typed-45 at UID/GID1000. Both
+replacement and enclosing write return false before rename. Installd replies
+nil and seeding completes; no swap, persisted bytes or natural header-getter
+return is measured. This advances the original blocker from the empty syscall
+slot to the unavailable group state, on the same frozen v89 composition.
+
+Two original captures include one observer-error attempt and one qualified
+replay. Final qualification passes78 tests. Complete discovery runs2361 tests
+with41 skips and one owned Evidence-path syntax failure; the corrected note
+passes all6 progress-note tests. No later full-suite pass is claimed. Runtime
+views reverse and strict accepted restoration plus independent closing pass.
+Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
+
+Kernel next determines the minimum truthful permission/credential behavior
+required by the actual request before selecting a provider change. The
+separate semaphore brief and GLM hold remain intact.

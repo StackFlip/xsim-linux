@@ -1,7 +1,43 @@
 ## Status
-Blocker: Original lsd's atomic LaunchServices store replacement fails when access_extended returns Function not implemented (78) before rename.
-Evidence: `.cache/evidence/bootstrap-installd-seeding-20261103-r14/report.md`.
-Next: Kernel owner: implement the measured access_extended(entries=0x7419ca4fe080, size=1040, results=0x7419ca4fe490, uid=1000), Darwin syscall284 returning raw-78, then independently remeasure the original store save and seeded header; buffer contents were not captured and no kernel change belongs in this workstream.
+Blocker: Original lsd's access_extended check returns per-entry unsupported45 because supplementary-group lookup returns typed -45, so both initial and seeded store replacement fail with permission denied13 before rename.
+Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
+Next: Kernel owner: provide truthful supplementary-group state for original lsd UID/GID1000 at the measured access backend, then independently remeasure the same received store writes without setting groups or changing credentials.
+
+## Original lsd reaches access checks but cannot obtain groups, 2026-11-04
+
+Two original lifecycles reuse prepared bvr89p and immutable installed manifest
+270792d13b1e06c0563ed63b885240b73708369b33d9d65d50ac08a278bf2b3e.
+Invocations1–5 and invocation6's dependency refusal launched no original.
+The first attachment stops at store entry with an observer NameError; its raw
+error and clean detach are preserved. The inherited controller omitted the
+qualified renderer binding. A regression traverses that controller path, and
+fresh explicit xsim-bootstrap qualification passes78 tests before replay2.
+
+Replay2 authenticates lsd3673/start1703980. Initial and matched seeded writes
+capture the complete1040-byte access request: one descriptor, offset16,
+WRITE_OK0x400, actual UID argument1000 and results-before/after bytes. Typed
+gettid returns-3; supplementary groups returns-45 with UID/GID1000 and unknown
+groups, not an empty group set. Raw syscall284 returns0/per-entry45 and public
+access returns0. Both replacement and enclosing write return false; original
+logs report Cocoa513/POSIX13. No rename, inode swap or persisted-byte pass occurs.
+Installd lookup0/request targetUID1000/nil NSError and builder setterYES precede
+the matched database/store association. The natural header getter is unobserved
+through the three-minute post-setter window. No credentials were changed.
+
+The strict accepted membership policy is unchanged. Bounded read-only settling
+reuses the restored-owner checker, deadline and distinct command receipts before
+activation. Frozen dependencies are preserved; changed lifecycle source requires
+a completed qualification receipt with matching source/test hashes. The first
+restoration's inherited settled-command dependency refusal is retained; corrected
+routing and standalone strict restoration pass. Replay2 observer/original/unload
+exit0; immediate owner-restored1 remains, settled28 passes separately. Both bind
+layers reverse, outer runtime-view repair reverses, and independent closing
+owner/provider/assets/accounts/inventory/Mach/power/quiet checks pass. Complete discovery after closure runs2361 tests/41 skips with one failure in this
+note's Evidence-path syntax; the single-path correction passes all six progress-note
+tests. No code changed afterward and no second broad-suite pass is claimed.
+No metrics, backend, provider, other-owner or GUI acceptance change. Coordinator
+owns staging/commits. OpenAI gpt-6.1-sol; no subagents.
+
 
 ## Prepared v89 receiving stops before original launch, 2026-11-04
 

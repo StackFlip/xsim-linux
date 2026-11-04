@@ -317,7 +317,9 @@ def container_action(action, role):
     s = owned_state(role)
     if action=='inspect': return inspect(role)
     if action=='archive-accepted-stopped':
-        expected=json.loads((OUT/'owner-before-activation.stdout').read_text())['server'][0]
+        passed=OUT/'owner-before-activation-passed.json'
+        source=Path(json.loads(passed.read_text())['stdout']) if passed.exists() else OUT/'owner-before-activation.stdout'
+        expected=json.loads(source.read_text())['server'][0]
         assert expected['argv'][1]==owned_state('accepted')['names']['prefix']
         print(json.dumps(clear_marker(expected['argv'][1],OUT/'accepted-stopped-init.pid',census(),expected)))
         return
@@ -596,8 +598,23 @@ def original_run():
         save(OUT/'original-complete.json',dict(unix_time=time.time(),log_windows_sha256=sha(OUT/'dserver-windows.json')))
 
 
+def verify_settled(label='owner-restored-settled', initial=None):
+    """Retry the complete read-only strict checker; time alone never grants ownership."""
+    deadline=time.monotonic()+180
+    if initial is not None:
+        result=run(initial,inner('inspect'),30,False)
+        if result['exit_code']==0:return result
+    for attempt in range(1,121):
+        if time.monotonic()>=deadline:break
+        result=run(label+str(attempt),inner('inspect'),30,False)
+        if result['exit_code']==0:return result
+        time.sleep(1)
+    raise RuntimeError('accepted owner did not settle')
+
+
 def measure():
-    run('owner-before-activation',inner('inspect'))
+    passed=verify_settled('owner-before-activation-settled', 'owner-before-activation')
+    save(OUT/'owner-before-activation-passed.json',passed)
     s=owned_state('candidate');accepted=owned_state('accepted')
     try:
         run('stop-accepted',DOCKER+['env','DPREFIX='+accepted['names']['prefix'],'timeout','--kill-after=3','40','darling','shutdown'],55)
@@ -774,13 +791,7 @@ def main():
     LIVE_RUNTIME=args.live_runtime
     if args.container_action: return container_action(args.container_action,args.role)
     if args.verify_restored:
-        deadline=time.monotonic()+180
-        for attempt in range(1,121):
-            result=run('owner-restored-settled%d'%attempt,inner('inspect'),30,False)
-            if result['exit_code']==0:break
-            if time.monotonic()>=deadline:raise RuntimeError('accepted owner did not settle')
-            time.sleep(1)
-        else:raise RuntimeError('accepted owner did not settle')
+        verify_settled()
     if args.restore:
         run('restore-accepted-files-retry',inner('install'))
         start('accepted','restored')

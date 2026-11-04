@@ -33,6 +33,37 @@ class MarkerRecoveryTests(unittest.TestCase):
             self.assertEqual(run.call_count,1)
             self.assertEqual(run.call_args.args[0],'owner-before-activation')
 
+    def test_transient_strict_refusal_then_pass_precedes_activation(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        calls=[]
+        def run(label, command, *args, **kwargs):
+            calls.append((label,command))
+            if label=='stop-accepted':raise RuntimeError('activation boundary')
+            return dict(exit_code=int(label=='owner-before-activation'), stdout=label+'.stdout')
+        with patch.object(c,'run',side_effect=run), patch.object(c,'save') as save, patch.object(c.time,'sleep'):
+            with self.assertRaisesRegex(RuntimeError,'activation boundary'):c.measure()
+        self.assertEqual([x[0] for x in calls[:3]], ['owner-before-activation','owner-before-activation-settled1','stop-accepted'])
+        self.assertEqual(calls[0][1],c.inner('inspect'))
+        self.assertEqual(calls[1][1],c.inner('inspect'))
+        self.assertEqual(save.call_args.args[1]['stdout'],'owner-before-activation-settled1.stdout')
+
+    def test_permanent_or_changed_foreign_owner_never_activates(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        for symptom in ('unexpected accepted member','changed server','foreign prefix'):
+            with self.subTest(symptom=symptom):
+                calls=[]
+                def run(label,command,*args,**kwargs):
+                    calls.append((label,command))
+                    return dict(exit_code=1,stderr=symptom)
+                with patch.object(c,'run',side_effect=run), patch.object(c,'save') as save, patch.object(c,'owned_state') as state, patch.object(c.time,'sleep'), patch.object(c.time,'monotonic',side_effect=[0,1,181]):
+                    with self.assertRaisesRegex(RuntimeError,'did not settle'):c.measure()
+                self.assertEqual([x[0] for x in calls],['owner-before-activation','owner-before-activation-settled1'])
+                self.assertTrue(all(x[1]==c.inner('inspect') for x in calls))
+                save.assert_not_called()
+                state.assert_not_called()
+
     def test_candidate_failure_attempts_restoration(self):
         from unittest.mock import patch
         from tools import run_bootstrap_lsd_user_container as controller
@@ -40,7 +71,8 @@ class MarkerRecoveryTests(unittest.TestCase):
         def run(label,*args,**kwargs):
             calls.append(label)
             if label=='install-candidate':raise RuntimeError('install refused')
-        with patch.object(controller,'run',side_effect=run), patch.object(controller,'start') as start:
+            return dict(exit_code=0,stdout='strict-pass.stdout')
+        with patch.object(controller,'run',side_effect=run), patch.object(controller,'save'), patch.object(controller,'start') as start:
             with self.assertRaisesRegex(RuntimeError,'install refused'):controller.measure()
             self.assertEqual(calls[-4:],['stop-candidate','restore-accepted-files','archive-accepted-stopped-marker','owner-restored'])
             start.assert_called_once_with('accepted','restored')
@@ -162,7 +194,7 @@ class LiveRuntimeTests(unittest.TestCase):
         from tools import run_bootstrap_lsd_user_container as c
         labels=[]
         with tempfile.TemporaryDirectory() as directory:
-            with patch.object(c,'OUT',Path(directory)),patch.object(c,'LIVE_RUNTIME',True),patch.object(c,'run',side_effect=lambda label,*a,**k:labels.append(label)),patch.object(c,'start'):
+            with patch.object(c,'OUT',Path(directory)),patch.object(c,'LIVE_RUNTIME',True),patch.object(c,'run',side_effect=lambda label,*a,**k:(labels.append(label) or dict(exit_code=0,stdout='strict-pass.stdout'))),patch.object(c,'start'):
                 c.measure()
         self.assertIn('stage-live-runtime-command',labels)
         self.assertNotIn('live-runtime-stage',labels)

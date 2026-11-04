@@ -356,6 +356,34 @@ def freeze():
     print(json.dumps(dict(path=str(target), sha256=pin, payloads=len(manifest['files']), verdict='ACCEPT'), indent=2))
 
 
+def qualified_lifecycle(receipt):
+    """Authorize only the changed lifecycle source against completed qualification."""
+    from tools.launch_qualified_observer import completed
+    record = json.loads(Path(receipt).read_text())
+    completed(record)
+    inputs = record['inputs']
+    required = ('tools/run_bootstrap_lsd_user_container.py',
+                'tools/measure_bootstrap_installd_seeding.py',
+                'tests/test_bootstrap_lsd_user_container.py',
+                'tests/test_bootstrap_installd_seeding.py')
+    pins = {name: digest for group in inputs.values() for name, digest in group.items()}
+    for name in required:
+        matches = [digest for path, digest in pins.items() if path.endswith('/'+name)]
+        if matches != [c.sha(c.ROOT/name)]:
+            raise ValueError('unqualified lifecycle source: '+name)
+    receiver = previous.prior.r
+    receiver.DEPENDENCIES = [name for name in receiver.DEPENDENCIES
+                            if name != 'tools/run_bootstrap_lsd_user_container.py']
+
+
+def execute_continuation(execute):
+    """Keep the inherited attempt labels beneath a fresh invocation directory."""
+    receiver = previous.prior.r
+    receiver.OUT = ROOT/'artifacts'/'invocation6'
+    receiver.OUT.mkdir(exist_ok=any(flag in sys.argv for flag in ('--attempt2', '--attempt3')))
+    return execute()
+
+
 def main():
     ROOT.mkdir(exist_ok=True)
     if '--record' in sys.argv:
@@ -375,10 +403,22 @@ def main():
         return
     if '--freeze' in sys.argv:
         return freeze()
+    qualification = None
+    if '--lifecycle-qualification' in sys.argv:
+        index = sys.argv.index('--lifecycle-qualification')
+        qualification = sys.argv[index+1]
+        del sys.argv[index:index+2]
+        qualified_lifecycle(qualification)
+    if '--invocation6' in sys.argv:
+        receiver = previous.prior.r
+        execute = receiver.execute
+        receiver.execute = lambda: execute_continuation(execute)
     previous.ROOT, previous.PREPARED, previous.PREFIX = ROOT, PREPARED, PREFIX
     previous.SENDER, previous.PIN, previous.SELF = SENDER, PIN, SELF
     previous.configuration, previous.capture = configuration, capture
     previous.render = render
+    # The regular-applications controller does not forward its render binding.
+    previous.previous.render = render
     from tools import observe_bootstrap_container_result as debugger
     original_debugger = debugger.controlled_debugger
     def bounded_debugger(command, stop, seconds, stdout, stderr):
@@ -386,6 +426,11 @@ def main():
     debugger.controlled_debugger = bounded_debugger
     old_run = c.run
     def routed(label, command, *args, **kwargs):
+        if label == 'final-settled':
+            command = ['python3', '-B', str(c.ROOT/'tools/run_bootstrap_lsd_user_container.py'),
+                       '--verify-restored', *c.control_options()]
+        if qualification and any(str(v) in (SELF, str(c.ROOT/'tools/measure_bootstrap_installd_seeding.py')) for v in command):
+            command = [*command, '--lifecycle-qualification', qualification]
         if label in ('original-run', 'volume-observation') and args:
             args = (6500, *args[1:])
         if label == 'original-run':
