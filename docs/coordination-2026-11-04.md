@@ -334,3 +334,47 @@ Next unblocked work, in order:
 
 Replacement coordinator: Codex gpt-6.1-sol, serviceTier priority at the
 user's request (2026-11-04), children also serviceTier priority.
+
+## Kernel static result preserved with attribution limits, 2026-11-04
+
+The supervised semaphore control did not replay the historical server death,
+and its retained -111 output still cannot identify the emitting process or
+the precise guest-client failure path. This integrates finished evidence at
+base `223fda0`; it supplies no new original-process result.
+
+Provenance: Z.ai `zai-coding-plan/glm-5.3-flash`, finished child final155,
+`.cache/evidence/native-semaphore-wait-result-20261103-r9/reproducer-static-flash-r1/report.md`;
+independent preservation review by OpenAI gpt-6.1-sol:
+`.cache/evidence/coordinator-preserved-results-review-20261104-r1/report.md`.
+The review rehashed both source/build manifests and probe binaries, and checked
+the retained command/stream and server wait receipts. The supervised probe
+`s2c_target_death_probe_sim` has `main(void)` and ignores 32/250/16; its source
+uses one 4 KiB live allocation, then SIGSTOP/waitpid before a fixed one-second
+killer. The historical `semaphore_s2c_death_race_probe_sim` parses those values
+as rounds, delay step and allocation MiB, with no preceding SIGSTOP. Retained
+supervised output reaches the live allocation print but contains no stop-result
+print; this does not independently locate its blocked call. Historical receipts
+show the race banner, first killer and server-alive false; the exact ending
+remains unknown. The supervised launched PID's separate final wait receipt
+records controller SIGTERM, not a spontaneous server death.
+
+In the inspected candidate guest source, 111 is Linux ECONNREFUSED and RPC
+hooks return raw sendmsg/recvmsg errors. This supports a transport-error
+interpretation, conditional on the missing source/build join for the running
+guest `libsystem_kernel.dylib` (`9a1c5116…9595c5a`). Neither that source vintage
+nor the generated client has been authenticated as that image's exact build.
+The precise producer, syscall, endpoint and failing request therefore remain
+unproved. Diagnostic text on both console sinks does not prove two distinct
+guest emitters or identify any PID. Missing markers in the final 256 KiB of a
+22,535,129-byte log do not establish whole-window branch coverage or exclude a
+server-side cause. The child report's stronger exclusions and vintage/emitter
+attributions are retained as hypotheses, not adopted conclusions.
+
+Next: recover the exact guest-client source/build receipt before selecting the
+corrected historical-race measurement. The proposed runner-choice addition and
+full-window log retention remain unapplied preparation; the filtered kernel
+technical implementation stays routed to GLM, never Codex or the held Claude
+technical lane. Existing technical stops, owner Status blocks, gates and metrics
+remain unchanged. Attribution for this result:
+`Co-Authored-By: Z.ai glm-5.3-flash <noreply@z.ai>` and
+`Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
