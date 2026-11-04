@@ -3,6 +3,23 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Natural GETGROUPS capture refused before owner qualification, 2026-11-04
+
+The GETGROUPS question remains unanswered: xsim-bootstrap was stopped, so
+fresh owner qualification could not start. Host qualification passed76 tests
+with zero failures/errors/skips. Docker returned exit1 before the owner
+controller started; the prepared independent restoration verifier returned
+exit2 because its required owner receipt was absent. No original lifecycle,
+attachment, observer window or runtime/provider change occurred. Existing
+Blocker, Evidence, Next and PORTING gate remain unchanged.
+
+Exact commands, streams, timing, unchanged source pins and expected original/
+provider pins are in
+`.cache/evidence/bootstrap-group-reply-followup-20261104-r1/report.md`.
+The smallest correction is existing bootstrap-only environment recovery followed
+by fresh owner qualification in a separately dispatched continuation. Recovery
+and retries were not performed, and occupied receipts remain preserved.
+
 ## Qualified client GETGROUPS capture prepared, 2026-11-04
 
 The standalone lifecycle integration in `tools/measure_bootstrap_group_reply.py`
