@@ -527,3 +527,13 @@ The accepted owner passes strict settlement with its existing providers and
 assets. Next: test root-aware recovery, numeric wrapper success and a fresh
 exclusive output selector before another execution. This is environment and
 controller preparation; no original Blocker, PORTING gate or metric changes.
+
+### Bootstrap root-readability preparation, 2026-11-04
+
+Recovery now tests the selected bootstrap runtime view as root, repairs it with
+the existing private read-only mount when needed, and checks that view after
+starting a stopped container. Thirteen offline fake-command tests pass,
+including failed repair and unchanged other-owner behavior; shell syntax also
+passes. Evidence: `.cache/evidence/bootstrap-root-recovery-prep-20261104-r1/report.md`.
+No live repair or original-process advance is established by these tests. The
+fresh-output controller preparation remains separate before the next capture.

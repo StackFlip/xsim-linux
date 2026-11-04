@@ -170,8 +170,11 @@ container_running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/nu
 # same path. This never restarts the container and never touches a prefix,
 # server or Apple file.
 repair_container_host_view() {
-    local c=$1 src user=ubuntu opts=() env=()
-    if docker exec "$c" sh -c "ls \"$HOST_MOUNT\" >/dev/null 2>&1 && test -r \"$RT/sbin/launchd_sim\""; then
+    local c=$1 src user=ubuntu opts=() env=() read_args=()
+    # Bootstrap stages the runtime as root; the inherited user FUSE view can
+    # be readable to the default user while denying that actual reader.
+    [ "$c" = xsim-bootstrap ] && read_args=(--user root)
+    if docker exec "${read_args[@]}" "$c" sh -c "ls \"$HOST_MOUNT\" >/dev/null 2>&1 && test -r \"$RT/sbin/launchd_sim\""; then
         skip "$c sees $RT/sbin/launchd_sim through $HOST_MOUNT"
         return
     fi
@@ -180,23 +183,29 @@ repair_container_host_view() {
         *) src=/runtime-image.dmg ;;
     esac
     case $c in
+        xsim-bootstrap) user=root; opts=(-o ro,allow_other) ;;
         # the display image has no fusermount3 for non-root users; use the
         # same root allow_other form as its /ios-mount-root
         xsim-display|xsim-display-aux) user=root; opts=(-o ro,allow_other); env=(--env "LD_LIBRARY_PATH=$DISPLAY_FUSE_LIB") ;;
     esac
     log "run   $c: umount -l $HOST_MOUNT; apfs-fuse ${opts[*]-} $src $HOST_MOUNT (as $user)"
     docker exec --user root "$c" sh -c "umount -l \"$HOST_MOUNT\" 2>/dev/null; true"
-    if [ -n "$(docker exec "$c" sh -c "ls -A \"$HOST_MOUNT\" 2>/dev/null")" ]; then
+    if [ -n "$(docker exec "${read_args[@]}" "$c" sh -c "ls -A \"$HOST_MOUNT\" 2>/dev/null")" ]; then
         fail "$c: $HOST_MOUNT still non-empty after lazy unmount; not mounting over it"
         return
     fi
-    docker exec -d --user "$user" "${env[@]}" "$c" "$APFS" "${opts[@]}" "$src" "$HOST_MOUNT"
+    if docker exec -d --user "$user" "${env[@]}" "$c" "$APFS" "${opts[@]}" "$src" "$HOST_MOUNT"; then
+        :
+    else
+        fail "$c: apfs-fuse private-view repair exited $?"
+        return
+    fi
     for _ in $(seq "$MOUNT_WAIT_SECONDS"); do
-        docker exec "$c" sh -c "test -r \"$RT/sbin/launchd_sim\"" 2>/dev/null && break
+        docker exec "${read_args[@]}" "$c" sh -c "test -r \"$RT/sbin/launchd_sim\"" 2>/dev/null && break
         sleep 1
     done
-    if docker exec "$c" sh -c "test -r \"$RT/sbin/launchd_sim\"" 2>/dev/null; then
-        done_ "$c: in-container $HOST_MOUNT restored ($(docker exec "$c" sh -c "grep \" $HOST_MOUNT \" /proc/mounts | cut -d' ' -f4"))"
+    if docker exec "${read_args[@]}" "$c" sh -c "test -r \"$RT/sbin/launchd_sim\"" 2>/dev/null; then
+        done_ "$c: in-container $HOST_MOUNT restored ($(docker exec "${read_args[@]}" "$c" sh -c "grep \" $HOST_MOUNT \" /proc/mounts | cut -d' ' -f4"))"
     else
         fail "$c: $HOST_MOUNT not readable within ${MOUNT_WAIT_SECONDS}s"
     fi
@@ -213,6 +222,7 @@ for c in "${CONTAINERS[@]}"; do
     else
         if docker start "$c" >/dev/null; then
             done_ "started $c"
+            [ "$c" = xsim-bootstrap ] && repair_container_host_view "$c"
         else
             fail "docker start $c"
         fi
