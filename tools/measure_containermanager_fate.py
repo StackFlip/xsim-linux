@@ -43,7 +43,8 @@ def snapshot(root):
 
 
 def selected(process):
-    return bool(process['argv'] and Path(process['argv'][0]).name == 'containermanagerd_system')
+    return bool(process['argv'] and Path(process['argv'][0]).name in
+                ('containermanagerd_system', 'containermanagerd', 'lsd', 'launchd_sim'))
 
 
 class Sampler:
@@ -86,16 +87,21 @@ class Sampler:
 
 
 @contextlib.contextmanager
-def binding():
+def binding(post_helper_seconds=90):
     args = SimpleNamespace(output=OUT, qualification='', owner_qualification='',
                            sequence=1, observation='getgroups', recovery_output=None)
     raw_run = c.run
     # Exact prior owner receipt, checked by the existing marker validator.
     receipt = group.ROOT / 'artifacts/group-reply-r12/run12/candidate-owner.stdout'
     old_receipts = group.CANDIDATE_MARKER_RECEIPTS
-    group.CANDIDATE_MARKER_RECEIPTS += ((receipt, '82249f092125aad3df77ed40415eac8fd8f00c93bfd40f940e74c90bab2a5f16'),)
+    group.CANDIDATE_MARKER_RECEIPTS += (
+        (receipt, '82249f092125aad3df77ed40415eac8fd8f00c93bfd40f940e74c90bab2a5f16'),
+        (c.LARGE / 'bootstrap-containermanagerd-fate-20261105-r1/run1/candidate-owner.stdout',
+         '455ae5b2857e58d25ab743a959693cfc8be59824d7e4f86d6b8f783bd9932815'),
+    )
     try:
         with group.lifecycle(args):
+            c.POST_HELPER_SECONDS = post_helper_seconds
             sampler = Sampler(OUT)
             worker = None
             def run(label, command, *positional, **keywords):
@@ -111,6 +117,8 @@ def binding():
                     floor = c.DOCKER + ['python3', '/workspace/tools/disk_floor.py'] if command[0] == 'docker' else [
                         sys.executable, str(c.ROOT / 'tools/disk_floor.py')]
                     raw_run('disk-floor-'+label, floor, 60)
+                if '--post-helper-seconds' in command:
+                    command[command.index('--post-helper-seconds') + 1] = str(post_helper_seconds)
                 if label == 'original-run':
                     raw_run('image-preflight', c.DOCKER+['python3', SELF, '--preflight'], 14400)
                 if label == 'load-original':
@@ -126,7 +134,8 @@ def binding():
                     worker.join(10)
                     c.save(OUT/'manager-sampling-result.json', dict(first=sampler.first,
                         ended=time.monotonic(), alive=sampler.alive, error=sampler.error))
-                    shutil.copyfile(group.PREFIX/'private/var/log/dserver.log', OUT/'dserver-full.log')
+                    # The lifecycle retains bounded server windows and complete job logs.
+                    # Do not extend the window by copying the multi-GB server log.
                 return raw_run(label, command, *positional, **keywords)
             c.run = run
             try:
@@ -141,6 +150,7 @@ def binding():
 
 
 def main():
+    global OUT
     parser = argparse.ArgumentParser()
     parser.add_argument('--execute', action='store_true')
     parser.add_argument('--preflight', action='store_true')
@@ -151,11 +161,15 @@ def main():
     parser.add_argument('--output')
     parser.add_argument('--power-socket')
     parser.add_argument('--candidate-state')
-    parser.add_argument('--post-helper-seconds')
+    parser.add_argument('--post-helper-seconds', type=int, default=90)
     for flag in ('container-result', 'parent-start-observation', 'resource-identifier'):
         parser.add_argument('--'+flag, action='store_true')
     args = parser.parse_args()
-    with binding():
+    if args.output:
+        OUT = Path(args.output)
+    if args.post_helper_seconds < 0:
+        parser.error('--post-helper-seconds must be nonnegative')
+    with binding(args.post_helper_seconds):
         if args.preflight:
             group.preflight(OUT)
             group.verify_preflight(OUT)

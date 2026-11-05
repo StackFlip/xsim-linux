@@ -1,7 +1,30 @@
 ## Status
-Blocker: Original lsd's system-container query to original containermanagerd_system now succeeds after 75 seconds, but its next container query (class 10, for its user container) gets no reply in the 46 seconds before cleanup stops the run, and the daemon that should answer it is unidentified.
-Evidence: `.cache/evidence/bootstrap-containermanagerd-fate-20261105-r1/report.md`.
-Next: Rerun with a capture window of at least 300 seconds and identify which daemon receives lsd's class-10 query and whether it replies.
+Blocker: Original lsd now gets both of its container lookups, starts its services and seeds its database (209 app and extension registrations), but each container lookup takes about 80 seconds and seeding is still running when cleanup stops the run, so its store save is unmeasured.
+Evidence: `.cache/evidence/bootstrap-lsd-class10-receiver-20261105-r1/report.md`.
+Next: Run lsd with a 30-minute window to measure whether seeding finishes and its store save succeeds, and time containermanagerd's per-query latency.
+
+## lsd's user-container query is answered; lsd seeds its database, 2026-11-05
+
+lsd's class-10 query is routed to `user/1000/com.apple.containermanagerd`, the
+plain agent service (static route plus retained Ghidra decompiles and staged job
+definitions). launchd schedules the job at 20:21:28.099 UTC and xpcproxy starts at
+20:21:28.220. containermanagerd is recorded running at 20:22:04.859, accepts lsd
+(peer 90) at 20:22:45.209, and lsd logs success at 20:22:48.109. The query took
+80.075 s. lsd then creates its recovery file, rebuilds its database after
+`_LSSchemaConfigureForStore` -10817 on the old store, logs "Seeding database with
+UID: 1000", starts its seven lsd Mach services and registers about 209 app
+bundles and extensions. Side errors: `com.apple.iconservices` unavailable when
+clearing the icon cache, missing declaring frameworks for some extension points,
+and the `com.apple.lsd.iconNames` preferences path not accessible. Cleanup starts
+534.9 s after the query, while registration is still running. The XPC
+invalidations after 20:30:31 come from cleanup.
+
+Passive run: `tools/measure_containermanager_fate.py` with an extended deadline
+(five tests). Original lifecycle exit 0 in 901.1 s; outer exit 1 on transient
+iokitd closing check; strict owner restoration and the Mach and bridge checks pass.
+Log: `artifacts/com.apple.lsd.stderr.log` beside the report. Codex gpt-6.1-sol
+run; coordinator-verified (Claude Opus 5.5), which replaced the child's proposed
+icon-services Blocker with the unfinished seeding.
 
 ## containermanagerd_system serves lsd's system-container query, 2026-11-05
 

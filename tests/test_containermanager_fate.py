@@ -1,3 +1,4 @@
+import contextlib
 import json
 from pathlib import Path
 import tempfile
@@ -42,6 +43,25 @@ class ManagerFateTests(unittest.TestCase):
                 self.assertIsNone(sampler.error)
                 rows = json.loads(path.read_text())['rows']
                 self.assertEqual(len(rows), expected)
+
+    def test_selects_both_managers_and_request_lifecycle(self):
+        for name in ('containermanagerd', 'containermanagerd_system', 'lsd', 'launchd_sim'):
+            self.assertTrue(fate.selected({'argv': ['/overlay/usr/libexec/' + name]}))
+
+    def test_extended_window_reaches_child_and_lifecycle(self):
+        calls = []
+        def run(label, command, *args, **kwargs):
+            calls.append((label, command))
+        with patch.object(fate.group, 'lifecycle', return_value=contextlib.nullcontext()), \
+             patch.object(fate.c, 'run', run), \
+             patch.object(fate.c, 'POST_HELPER_SECONDS', 90):
+            with fate.binding(660):
+                self.assertEqual(fate.c.POST_HELPER_SECONDS, 660)
+                fate.c.run('probe', ['docker', '/workspace/tools/run_bootstrap_lsd_user_container.py',
+                                     '--post-helper-seconds', '90'])
+            self.assertIs(fate.c.run, run)
+        self.assertEqual(calls, [('probe', ['docker', fate.SELF,
+                                          '--post-helper-seconds', '660'])])
 
     def test_unrelated_argv_is_not_selected(self):
         self.assertFalse(fate.selected({'argv': ['/usr/bin/python', 'containermanagerd_system']}))
