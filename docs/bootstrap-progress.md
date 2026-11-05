@@ -4,6 +4,23 @@ Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
 
+## Startup receive precedes the store observation, 2026-11-05
+
+Retained run5 samples place lsd's main thread in original libdispatch's
+synchronous Mach reply receive after its initial system-container query.
+The specific transaction is not joined. The later container exception follows
+unload and is not assigned as the cause of the earlier wait. The GETGROUPS
+route matches the pinned providers; filtered zero-event output does not prove
+that the shared request instruction never executed.
+
+The prior matching capture reached its store write much later in startup.
+The next bounded observation will pair the original system-container call with
+its dispatch invocation and return, using newly retained decompiles and four
+staged hardware sites. It will preserve the existing discovery/client bounds.
+Evidence and exact observation plan:
+`.cache/evidence/bootstrap-lsd-before-groups-static-20261105-r1/report.md`.
+No group-state, backend, original Blocker or gate change follows static analysis.
+
 ## Natural GETGROUPS run5 authenticates lsd but records no request, 2026-11-05
 
 Original lsd authenticates as PID4156/start761150, then the qualified60-second
