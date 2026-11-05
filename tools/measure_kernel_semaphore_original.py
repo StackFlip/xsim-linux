@@ -21,10 +21,16 @@ DIAGNOSTIC_SHA = '0585cf9fea7ba2fd33c0632392356c8d9ce6cc891d4b6beed8f4c3dd17dfe0
 
 
 def route(argv):
-    """Rewrite only Docker's exact owner token, preserving guest arguments."""
+    """Rewrite only Docker's owner token, preserving guest arguments.
+
+    The owner token also reaches the parser as 'xsim-display:' + path in
+    docker cp destinations (measure_display_mapdb.execute installs and
+    restores providers that way); left unchanged, Docker would address the
+    display owner's container, which this kernel run must never touch."""
     argv = list(map(str, argv))
     if argv and argv[0] == 'docker':
-        argv = ['xsim-native' if x == 'xsim-display' else x for x in argv]
+        argv = ['xsim-native:' + x.split(':', 1)[1] if x.startswith('xsim-display:')
+                else 'xsim-native' if x == 'xsim-display' else x for x in argv]
     return argv
 
 
@@ -105,6 +111,16 @@ def prepare():
     run.validate_composition()
 
 
+def install_mode(entry_files, installed_path):
+    """The container's original provider mode, from the entry audit receipt.
+
+    prepare freezes every snapshot file read-only (rule 2), so install would
+    land host-launchd and mldr unexecutable; the probe then dies with
+    'Failed to exec launchd: Permission denied' before any guest process."""
+    row = (entry_files or {}).get(installed_path) or {}
+    return row.get('mode')
+
+
 def hooks():
     configure()
     original_command = run.command
@@ -121,7 +137,20 @@ def hooks():
                 argv = ['docker', 'cp', row['snapshot'], 'xsim-native:' + row['installed_path']]
         if 'darling' in argv:
             original_command(label + '-disk-floor', ['python3', run.REPO / 'tools/disk_floor.py'])
-        return original_command(label, argv, timeout, check)
+        result = original_command(label, argv, timeout, check)
+        if label.startswith('install-'):
+            name = label[len('install-'):]
+            row = baseline['files'].get(name)
+            if row is not None and 'installed_path' in row:
+                try:
+                    entry_files = json.loads((OUT / 'entry.stdout').read_text()).get('files', {})
+                except (OSError, ValueError):
+                    entry_files = {}
+                mode = install_mode(entry_files, row['installed_path'])
+                if mode is not None:
+                    original_command(label + '-exec-mode',
+                        run.D + ['chmod', format(mode, 'o'), row['installed_path']])
+        return result
     def record(label, argv, timeout=90):
         argv = route(argv)
         if 'darling' in argv:
@@ -138,6 +167,12 @@ def hooks():
 
 def observe():
     configure()
+    # The child runs as `python3 -m tools.<mod>` inside the container (cwd on
+    # sys.path, not tools/); run_display_ls_client imports its sibling
+    # run_display_owned_server by bare name, which only resolves when tools/
+    # itself is importable. Script-path launches (display r7) got this for
+    # free from sys.path[0]; restore it here without touching shared tools.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     stopped = threading.Event()
     watcher = threading.Thread(target=render.monitor, args=(stopped, OUT), daemon=True)
     watcher.start()
