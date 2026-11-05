@@ -1,7 +1,31 @@
 ## Status
-Blocker: Original lsd's startup system-container call remains in its joined synchronous Mach receive at the capture deadline, with no path return observed.
-Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r8/report.md`.
-Next: Capture the joined request's destination after kernel copyin to identify its actual receiving task or forwarding state before choosing a backend repair.
+Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
+Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
+Next: Follow the in-transit receive right's destination chain to identify its state and terminal holder, while keeping message delivery unproved.
+
+## Startup request copyin succeeds into an in-transit port, 2026-11-05
+
+The newly selected original lsd Command39/class12/com.apple.lsd request passes
+`ipc_kmsg_copyin` with raw result0. Its translated destination has active bits,
+four references, receive name0 and a nonzero forwarding pointer. The exact
+final-send selection, acknowledgement and server entry/result pair authenticate
+the sender; no reciprocal receiving-process identity or handler execution is
+proved. The joined receive and path call remain unreturned; this run observes
+13.760134 seconds from receive entry to its unchanged deadline.
+In-transit describes the receive right's state; this snapshot does not establish
+automatic message forwarding or delivery to a service.
+
+Both fresh host and root-owner qualifications pass177 tests without skips.
+Both independent observer detaches pass. The original lifecycle exits0, while
+the helper exits1 and the enclosing execute exits2 on its closing owner check.
+The cleanup guard reads a container PID in host `/proc` and fails before
+restoring the accepted providers. All failures are retained. Existing cleanup
+operations with owner-namespace lifetime/detach checks restore the accepted
+server; subsequent generated closure and independent owner/Mach/bridge checks
+pass, as do root readability and original/DMG hashes. No source repair or replay.
+
+Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
+Only this progress note changes; no acceptance gate or metrics changes.
 
 ## Full regression after destination lifecycle integration, 2026-11-05
 
