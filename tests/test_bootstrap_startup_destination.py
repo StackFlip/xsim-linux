@@ -128,10 +128,19 @@ int main(int argc,char**argv){
  msg.h={0x1513,300,5555,6666,0,0x40000000};kmsg.ikm_header=&msg.h;
  if(!strcmp(mode,"wrong_body"))msg.body[64]^=1;
  snprintf(path,sizeof(path),"%s/addresses",root);f=fopen(path,"w");fprintf(f,"%lu",(uintptr_t)&msg);fclose(f);
- mark("ready");snprintf(path,sizeof(path),"%s/go",root);while(access(path,F_OK))usleep(1000);
+ mark("ready");snprintf(path,sizeof(path),"%s/go",root);while(access(path,F_OK)){
+  char early[4096];snprintf(early,sizeof(early),"%s/early",root);
+  if(!access(early,F_OK)){invoke(&kmsg,&space,(uintptr_t)&msg);msg.h.msgh_remote_port=5555;}
+  usleep(1000);}
  raise(SIGRTMIN+1);asm volatile("int3");
  if(!strcmp(mode,"deadline")){for(;;)usleep(1000);}
- invoke(&kmsg,&space,(uintptr_t)&msg);
+ uintptr_t user_address=(uintptr_t)&msg;
+ if(!strcmp(mode,"joined")){snprintf(path,sizeof(path),"%s/sender",root);while(access(path,F_OK))usleep(1000);}
+ snprintf(path,sizeof(path),"%s/sender",root);f=fopen(path,"r");
+ if(f){unsigned sender;fscanf(f,"%u %lu",&sender,&user_address);fclose(f);
+  process._pid=process._nspid=dtask.saved_pid=dtask.xnu_task.audit_token.val[5]=sender;
+  thread._tid=thread._nstid=sender;}
+ invoke(&kmsg,&space,user_address);
  mark("after");*(volatile int*)0=1;
 }
 '''
@@ -221,6 +230,8 @@ class SelectionTests(unittest.TestCase):
     def test_original_selection_requires_authenticated_exact_sites(self):
         s = self.selection()
         s.update(selector_kind='authenticated-original-send', startup_event_sha256='a'*64,
+            dispatch_frame=1,dispatch_caller_frame=2,dispatch_return_pc=3,final_frame=1,
+            frame_chain=dict(frames=[dict(frame=1,saved_frame=2,return_pc=3)]),
             image_validations=dict(lsd=dict(sha256=observer.LSD_SHA, file_offset=0x4000),
                 **{name:dict(sha256=observer.DISPATCH_SHA, file_offset=0x4000+vm,
                               instruction_bytes=observer.SEND_BYTES[vm])
@@ -239,6 +250,7 @@ class SelectionTests(unittest.TestCase):
         data[0x58:0x58+292] = wire
         stack = bytearray(0x1000)
         struct.pack_into('<Q', stack, 0x800-0x70, 0x55550000)
+        struct.pack_into('<QQ', stack, 0x800, 0x30000900, 0x10000100)
         maps = ('10000000-10045000 r-xp 00004000 00:01 1 /x/RuntimeRoot/usr/lib/system/libdispatch.dylib\n'
                 '20000000-20003000 r-xp 00004000 00:01 2 /x/RuntimeRoot/usr/libexec/lsd\n'
                 '30000000-30001000 rw-p 00000000 00:00 0 [stack]\n'
@@ -251,7 +263,8 @@ class SelectionTests(unittest.TestCase):
                 return dict(sha256=sha, file_offset=0x4000, instruction_bytes='fixture')
             vm = address-0x10000000
             return dict(sha256=sha, file_offset=0x4000+vm, instruction_bytes=observer.SEND_BYTES[vm])
-        event = dict(kind='dispatch_entry', joined=True, context=sender, request=dict(object=obj))
+        event = dict(kind='dispatch_entry', joined=True, context=sender, request=dict(object=obj),
+                     channel=0x55550000, registers=dict(rsp=rbp+8, rbp=0x30000900))
         regs = dict(rip=0x10020d84, r14=obj, rbx=obj+0x58, rbp=rbp)
         with patch.object(observer, 'checked_image_site', side_effect=authenticate) as auth:
             s = observer.select_request(sender, 7, regs, read, maps, event)
@@ -287,7 +300,8 @@ class GeneratedObserverTests(unittest.TestCase):
             time.sleep(.01)
         return path.exists()
 
-    def capture(self, mode='in_space', mutate=None, max_events=512, seconds=8, installed_copy=False):
+    def capture(self, mode='in_space', mutate=None, max_events=512, seconds=8, installed_copy=False,
+                early_copyins=False):
         root = Path(tempfile.mkdtemp(prefix=mode+'-', dir=self.root))
         (root/'body').write_bytes(observer.BODY)
         stdout, stderr = (root/'fixture.stdout').open('wb'), (root/'fixture.stderr').open('wb')
@@ -320,6 +334,10 @@ class GeneratedObserverTests(unittest.TestCase):
                 if (root/'armed').exists() or not runner.is_alive():break
                 time.sleep(.01)
             if (root/'armed').exists():
+                if early_copyins:
+                    (root/'early').touch()
+                    time.sleep(.15)
+                    (root/'early').unlink()
                 selection['selected_monotonic_ns'] = time.monotonic_ns()
                 payload = [selection, selection] if mode == 'ambiguous' else selection
                 (root/'selection.new').write_text(json.dumps(payload))
@@ -432,6 +450,11 @@ class GeneratedObserverTests(unittest.TestCase):
         self.assertEqual(result['outcome'], 'cancelled')
         result, _, _ = self.capture(max_events=1)
         self.assertEqual(result['outcome'], 'event-bound')
+
+    def test_preselection_copyins_do_not_spend_selected_event_budget(self):
+        result, _, root = self.capture(max_events=2, early_copyins=True)
+        self.assertEqual(result['outcome'], 'snapshot', str(root)+str(result))
+        self.assertEqual(result['events'], 2)
 
 
 if __name__ == '__main__':

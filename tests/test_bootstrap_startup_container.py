@@ -33,7 +33,10 @@ SOURCE = r'''
 #include <sys/stat.h>
 int scenario, count; volatile sig_atomic_t handled;
 char identifier[]="com.apple.lsd", path[]="/authored/system/container";
-unsigned char message_object[256], payload[128], channel[160];
+unsigned char message_object[512], payload[128], channel[160];
+const char *destination_go,*destination_done;
+void final_send_impl(void){FILE*f=fopen(destination_go,"w");if(f)fclose(f);
+ while(access(destination_done,F_OK))usleep(1000);}
 static void handler(int s){handled++;}
 extern void dispatch_entry(void*,void*,int);
 extern void* outer(void);
@@ -62,14 +65,19 @@ __asm__(
  ".global dispatch_entry\ndispatch_entry:\npush %rbp\nmov %rsp,%rbp\nsub $0x100,%rsp\n"
  "mov %rdi,-0x58(%rbp)\nmovq $0xa03,-0x38(%rbp)\nmov %rsp,-0x48(%rbp)\n"
  "movq $0x2703,-0x68(%rbp)\nsub $0x4000,%rsp\n"
+ "cmpl $11,scenario(%rip)\njne 6f\ncall send_helper\n6:\n"
  "5:\nsub $16,%rsp\nlea 16(%rsp),%rdi\nmov $0x700420e,%esi\nxor %edx,%edx\n"
  "mov $0x4000,%ecx\nmov $0xa03,%r8d\nxor %r9d,%r9d\nmovq $0x2703,(%rsp)\n"
  ".global receive_pre\nreceive_pre:\ncall receive_impl\n"
- ".global receive_post\nreceive_post:\nadd $16,%rsp\ncmp $0x10004004,%eax\nje 5b\nleave\nret\n");
+ ".global receive_post\nreceive_post:\nadd $16,%rsp\ncmp $0x10004004,%eax\nje 5b\nleave\nret\n"
+ "send_helper:\npush %rbp\nmov %rsp,%rbp\npush %rbx\npush %r14\nsub $0x80,%rsp\n"
+ "lea channel(%rip),%rax\nmov %rax,-0x70(%rbp)\nlea message_object(%rip),%r14\nlea 0x58(%r14),%rbx\n"
+ ".global final_send\nfinal_send:\ncall final_send_impl\nlea -16(%rbp),%rsp\npop %r14\npop %rbx\nleave\nret\n");
 int main(int argc,char**argv){
  struct rlimit limit={0,0};setrlimit(RLIMIT_CORE,&limit);
  alarm(15);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
  signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);scenario=atoi(argv[3]);
+ if(scenario==11){destination_go=argv[4];destination_done=argv[6];}
  if(scenario==10){
   unsigned char *p=(void*)0x401000;
   if(mprotect(p,4096,PROT_READ|PROT_WRITE|PROT_EXEC))return 93;
@@ -87,6 +95,8 @@ int main(int argc,char**argv){
  }
  uint32_t header[]={0x1513,48,0x103,0xa03,0,0x40000000};
  memcpy(payload,header,24);memcpy(message_object+0x58,header,24);
+ if(scenario==11){uint32_t h[]={0x1513,292,5555,6666,0,0x40000000};
+  memcpy(message_object+0x58,h,24);FILE*b=fopen(argv[5],"rb");fread(message_object+0x58+24,1,268,b);fclose(b);}
  if(scenario==7){*(uint32_t*)(message_object+0x48)=1;void*p=payload;memcpy(message_object+0x58,&p,8);}
  FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
  while(access(argv[2],F_OK))usleep(1000);
@@ -393,8 +403,91 @@ class MappingTests(unittest.TestCase):
                 check(read=lambda a,n: b'\0'*n)
 
 
+def fixture_selection(process, sequence, registers, read_memory, maps, event):
+    """Only used by generated authored-fixture GDB, with real captured bytes."""
+    from tools import observe_bootstrap_startup_destination as dest
+    from test_bootstrap_startup_destination import SelectionTests
+    if '/RuntimeRoot/' in maps:
+        raise ValueError('authored selector refuses original maps')
+    value = SelectionTests().selection()
+    value.update(sender=process, sequence=sequence, user_address=registers['rbx'],
+                 dispatch_message=registers['r14'], wire=bytes(read_memory(registers['rbx'],292)).hex(),
+                 channel=observer.Memory(read_memory,maps).integer(registers['rbp']-0x70),
+                 startup_event_sha256=hashlib.sha256(json.dumps(event,sort_keys=True).encode()).hexdigest())
+    dest.validate_selection(value,fixture=True)
+    return value
+
+
+class DestinationHandshakeTests(unittest.TestCase):
+    def test_selected_final_send_preserves_nested_dispatch_frame_and_four_sites(self):
+        fixture = StateTests(); fixture.setUp()
+        fixture.config['destination'] = {'fixture':True}
+        fixture.addresses['final_send'] = 0x300800
+        fixture.join()
+        self.assertEqual(fixture.state.active, {'container_return', 'final_send'})
+        frame = fixture.dispatch_frame-0x200
+        fixture.fake.words(frame, fixture.dispatch_frame, 0x300900)
+        fixture.fake.words(frame-0x70, 0x402000)
+        regs = dict(fixture.r, rbp=frame, r14=0x401000, rip=0x300800)
+        for key, value in (('rbp', frame-8), ('r14', 0x401001)):
+            fixture.hit('final_send', dict(regs, **{key:value}))
+            self.assertIn('final_send', fixture.state.active)
+        fixture.hit('final_send', regs)
+        self.assertEqual(fixture.state.active, {'container_return','receive_pre','receive_post'})
+        self.assertTrue(fixture.state.result['events'][-1]['joined'])
+        self.assertLessEqual(len(fixture.state.active), 4)
+
+    def test_atomic_selection_ack_is_exact_and_does_not_restart_clock(self):
+        from tools import observe_bootstrap_startup_destination as dest
+        from test_bootstrap_group_reply_measurement import AuthoredClock
+        from test_bootstrap_startup_destination import SelectionTests
+        from unittest.mock import Mock
+        for bad in (None, 'hash', 'server', 'sender', 'sequence', 'deadline', 'cancel', 'timeout'):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);clock=AuthoredClock();sequence=8;deadline=1060
+                selected=SelectionTests().selection();selected['sequence']=sequence
+                context=selected['sender'];server=dict(context, pid=context['pid']+1)
+                paths=dict(server=server, authentication={'fixture':True}, cancel_paths=[str(root/'cancel')],
+                    **{k+'_path':str(root/k) for k in ('request','armed','selection','acknowledged')})
+                cfg=dict(destination=paths, sequence=sequence)
+                events=[]
+                def armed():
+                    self.assertTrue(Path(paths['request_path']).exists())
+                    self.assertFalse(Path(paths['selection_path']).exists())
+                    events.append('armed')
+                    dest.publish(paths['armed_path'], dict(server=server, authentication=paths['authentication'],deadline=deadline))
+                def ack():
+                    selection,digest=dest.read_handshake(paths['selection_path'])
+                    events.append('ack')
+                    value=dict(selection_sha256=digest, server=server,sender=context,sequence=sequence,deadline=deadline)
+                    if bad in ('hash','server','sender','sequence','deadline'):
+                        key={'hash':'selection_sha256'}.get(bad,bad)
+                        value[key] = 'wrong'
+                    dest.publish(paths['acknowledged_path'], value)
+                clock.later(1040, armed)
+                if bad=='cancel':clock.later(1041,lambda:(root/'cancel').touch())
+                elif bad!='timeout':clock.later(1042,ack)
+                def select(*args):
+                    self.assertEqual(events,['armed']);events.append('select')
+                    return selected
+                memory=Mock(read=Mock(),maps_text='fixture')
+                with patch.object(observer.time,'monotonic',clock.monotonic), \
+                        patch.object(observer.time,'sleep',clock.sleep), \
+                        patch.object(dest,'select_request',side_effect=select), \
+                        patch.object(observer,'thread_identity',return_value=context):
+                    if bad:
+                        with self.assertRaises(ValueError):observer.destination_handshake(cfg,context,{},memory,{},deadline)
+                    else:
+                        result=observer.destination_handshake(cfg,context,{},memory,{},deadline)
+                        self.assertEqual(result['selection'],selected)
+                        self.assertEqual(events,['armed','select','ack'])
+                        self.assertLessEqual(result['released_monotonic'],deadline)
+                self.assertLess(clock.now,deadline+.02)
+                self.assertFalse(list(root.glob('*.tmp')))
+
+
 class HostQualificationTests(unittest.TestCase):
-    def capture(self, scenario=0, *, seconds=2, outer=False, bad=None):
+    def capture(self, scenario=0, *, seconds=2, outer=False, bad=None, destination_setup=None):
         self.assertIsNotNone(shutil.which('gdb'), 'host GDB is required; zero skips')
         self.assertIsNotNone(shutil.which('cc'), 'host C compiler is required')
         evidence = os.environ.get('XSIM_STARTUP_CONTAINER_QUALIFICATION_OUTPUT')
@@ -428,6 +521,10 @@ class HostQualificationTests(unittest.TestCase):
             symbols = {parts[2]: int(parts[0], 16) for line in symbols_result.stdout.decode().splitlines()
                        if len(parts := line.split()) == 3}
             argv = [str(root/'fixture'), str(root/'ready'), str(root/'go'), str(scenario)]
+            if scenario == 11:
+                from tools import observe_bootstrap_startup_destination as dest
+                (root/'body').write_bytes(dest.BODY)
+                argv += [str(destination_setup['root']/'go'), str(root/'body'), str(destination_setup['root']/'done')]
             began = time.monotonic()
             child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             try:
@@ -459,6 +556,11 @@ class HostQualificationTests(unittest.TestCase):
                 cfg['provider_sha256'] = 'not-applicable-authored-host-fixture'
                 cfg['sites'] = {role: dict(image='host', vm=symbols[role]) for role in observer.SITES}
                 cfg['release_path'] = str(root/'go')
+                if destination_setup is not None:
+                    cfg['destination'] = destination_setup['paths']
+                    cfg['client_deadline'] = time.monotonic()+seconds
+                    cfg['sites']['final_send'] = dict(image='host', vm=symbols['final_send'])
+                    destination_setup['config'] = cfg
                 if bad == 'hash':
                     cfg['images']['host']['sha256'] = '0'*64
                 elif bad == 'start':
@@ -506,7 +608,19 @@ class HostQualificationTests(unittest.TestCase):
                         for p in Path('/proc', str(child.pid), 'task').glob('*/status')))
                     (root/'go').touch()
                 else:
-                    result = observer.run_observer(cfg, root/'capture')
+                    if destination_setup is None:
+                        result = observer.run_observer(cfg, root/'capture')
+                    else:
+                        render = observer.render
+                        def fixture_render(config):
+                            text = render(config)
+                            injection = ('from tools import observe_bootstrap_startup_destination as d\n'
+                                'sys.path.insert(0, '+repr(str(Path(__file__).parent))+')\n'
+                                'from test_bootstrap_startup_container import fixture_selection\n'
+                                'd.select_request = fixture_selection\n')
+                            return text.replace('_observe_gdb('+repr(config)+')', injection+'_observe_gdb('+repr(config)+')')
+                        with patch.object(observer, 'render', side_effect=fixture_render):
+                            result = observer.run_observer(cfg, root/'capture')
                     self.assertIsNone(result['error'])
                     self.assertIn('detached', result['detach'].lower())
                     self.assertEqual(len(result.get('traps', [])), 1)
@@ -528,6 +642,65 @@ class HostQualificationTests(unittest.TestCase):
                 if child.poll() is None:
                     child.kill()
                 child.communicate()
+
+    def test_two_generated_observers_share_final_send_ack_deadline_and_detach(self):
+        import threading
+        from tools import observe_bootstrap_startup_destination as dest
+        from test_bootstrap_startup_destination import GeneratedObserverTests
+        GeneratedObserverTests.setUpClass()
+        server_root = GeneratedObserverTests.root/'joined-lifecycle'
+        server_root.mkdir()
+        (server_root/'body').write_bytes(dest.BODY)
+        stdout=(server_root/'fixture.stdout').open('wb');stderr=(server_root/'fixture.stderr').open('wb')
+        child=subprocess.Popen([str(GeneratedObserverTests.image),str(server_root),'joined'],stdout=stdout,stderr=stderr)
+        outcome={};runner=None
+        try:
+            self.assertTrue(GeneratedObserverTests().wait_path(server_root/'ready'))
+            server=dest.thread_identity(child.pid,child.pid)
+            paths=dict(authentication=GeneratedObserverTests.auth,server=server,
+                cancel_paths=[str(server_root/'stop')],
+                **{k+'_path':str(server_root/k) for k in ('request','selection','armed','acknowledged','stop')})
+            setup=dict(root=server_root,paths=paths)
+            def supervise():
+                try:
+                    if not GeneratedObserverTests().wait_path(server_root/'request',10):
+                        raise ValueError('client never reached final send')
+                    request,_=dest.read_handshake(server_root/'request')
+                    config=dest.configuration(GeneratedObserverTests.auth,server,server_root/'selection',
+                        server_root/'armed',server_root/'acknowledged',server_root/'stop',request['client_deadline'],
+                        allow_fixture=True,scope=request)
+                    # The server fixture adopts the selected client's PID and original
+                    # user address only after publication, before the resumed send.
+                    def sender_file():
+                        if not GeneratedObserverTests().wait_path(server_root/'selection',10):return
+                        selected,_=dest.read_handshake(server_root/'selection')
+                        (server_root/'sender').write_text(str(selected['sender']['pid'])+' '+str(selected['user_address']))
+                    writer=threading.Thread(target=sender_file);writer.start()
+                    outcome['capture']=dest.run_observer(config,server_root/'capture')
+                    writer.join(1)
+                except BaseException as error:outcome['error']=repr(error)
+                finally:(server_root/'done').touch()
+            runner=threading.Thread(target=supervise);runner.start()
+            result=self.capture(11,seconds=10,destination_setup=setup)
+            runner.join(15)
+            self.assertFalse(runner.is_alive())
+            self.assertNotIn('error',outcome)
+            server_result,record=outcome['capture']
+            self.assertEqual(server_result['outcome'],'snapshot',str(server_root)+str(server_result))
+            self.assertEqual(server_result['snapshot']['raw_result'],0)
+            self.assertEqual(server_result['selection'],result['destination']['selection'])
+            self.assertEqual(server_result['acknowledgement'],result['destination']['acknowledgement'])
+            self.assertEqual(server_result['deadline'],result['client_deadline'])
+            self.assertTrue(record['detach_verified'])
+            self.assertTrue(all(len(change['active'])<=4 for change in result['site_changes']))
+            self.assertTrue(any(e['kind']=='final_send' for e in result['events']))
+            self.assertFalse(Path(record['command'][-1]).exists())
+        finally:
+            (server_root/'stop').touch();(server_root/'done').touch()
+            if runner:runner.join(15)
+            if child.poll() is None:child.kill()
+            child.wait();stdout.close();stderr.close()
+
 
     def test_generated_observer_normal_return_and_outer(self):
         result = self.capture(outer=True)

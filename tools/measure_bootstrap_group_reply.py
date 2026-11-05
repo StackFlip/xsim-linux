@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools import measure_bootstrap_installd_seeding as seeding
 from tools import observe_bootstrap_group_reply as observer
 from tools import observe_bootstrap_startup_container as startup
+from tools import observe_bootstrap_startup_destination as destination
 from tools import launch_qualified_observer as qualifier
 from tools import measure_bootstrap_log_stream as logs
 from tools import measure_bootstrap_bundle_node as bundle
@@ -52,7 +53,8 @@ DEPENDENCIES = tuple(dict.fromkeys((
     'tools/profile_bootstrap_registration.py', 'tools/receive_bootstrap_sandbox_v84.py',
     'tests/test_bootstrap_installd_seeding.py',
     'tools/credential_reply_receipt.py', 'tools/observe_bootstrap_startup_container.py',
-    'tools/observe_lsd_registration.py', 'tools/observer_mapped_image.py', *r.DEPENDENCIES)))
+    'tools/observe_lsd_registration.py', 'tools/observer_mapped_image.py',
+    *destination.DEPENDENCIES, 'tests/test_bootstrap_startup_destination.py', *r.DEPENDENCIES)))
 TESTS = ('tests/test_bootstrap_group_reply_measurement.py', 'tests/test_bootstrap_group_reply.py',
          'tests/test_credential_reply_receipt.py', 'tests/test_bootstrap_lsd_user_container.py',
          'tests/test_bootstrap_startup_container.py')
@@ -69,8 +71,10 @@ CANDIDATE_MARKER_RECEIPTS = (
      '270c9bc413f7545f4692b3e6d5d9cb8161e9cdb653b899452d52bd0f547b5e0e'),
     (ROOT / 'artifacts/group-reply-r6/run6/candidate-owner.stdout',
      '93a238377067b2f30944b5d77568e46055d1788d678f133c01517710b983f3fb'),
+    (ROOT / 'artifacts/group-reply-r7/run7/candidate-owner.stdout',
+     '9148791882ffe21b188249c8ace5794c7bc33304af1e62b31c633df63be40f29'),
 )
-OBSERVATIONS = ('getgroups', 'startup-container')
+OBSERVATIONS = ('getgroups', 'startup-container', 'startup-destination')
 DISCOVERY_SECONDS, CLIENT_SECONDS, DETACH_SECONDS = 600, 60, 20
 CAPTURE_KEYS = ('output', 'observation', 'sequence', 'discovery_started_monotonic',
                 'discovery_deadline_monotonic')
@@ -81,6 +85,13 @@ def qualification_inputs(observation):
         raise ValueError('unknown observation')
     if observation == 'getgroups':
         return dict(observers=OBSERVERS, dependencies=DEPENDENCIES, tests=TESTS)
+    if observation == 'startup-destination':
+        observers = ('tools/observe_bootstrap_startup_container.py',
+                     'tools/observe_bootstrap_startup_destination.py')
+        return dict(observers=observers,
+                    dependencies=tuple(n for n in dict.fromkeys((*DEPENDENCIES, *OBSERVERS,
+                        *destination.DEPENDENCIES)) if n not in (*observers, 'tests/test_bootstrap_startup_destination.py')),
+                    tests=(*TESTS, 'tests/test_bootstrap_startup_destination.py'))
     return dict(observers=('tools/observe_bootstrap_startup_container.py',),
                 dependencies=tuple(name for name in (*DEPENDENCIES, *OBSERVERS)
                                    if name != 'tools/observe_bootstrap_startup_container.py'),
@@ -349,6 +360,228 @@ def completed_pair(result, process, sequence=None):
     return receipt
 
 
+def destination_paths(output, authentication, server):
+    return dict(authentication=authentication, server=server,
+                **{key+'_path': str(output / ('destination-'+name+'.json')) for key, name in (
+                    ('request', 'requested'), ('selection', 'selection'), ('armed', 'armed'),
+                    ('acknowledged', 'acknowledged'), ('stop', 'stop'))},
+                cancel_paths=[str(output / name) for name in
+                              ('observer-stop-request.json', 'wire-stop.json', 'destination-stop.json')])
+
+
+def candidate_server(output, sequence):
+    """Only this attempt's authenticated candidate receipt, never an owner search."""
+    path = output / 'candidate-owner.stdout'
+    value, pin = destination.read_handshake(path)
+    command_path = output / 'candidate-owner.json'
+    command, command_pin = destination.read_handshake(command_path)
+    argv = command['command']
+    if (command['exit_code'] != 0 or command['stdout_sha256'] != pin
+            or command['stdout'] != str(path) or argv[:len(c.DOCKER)] != c.DOCKER
+            or any(argv.count(flag) != 1 or argv[argv.index(flag)+1] != value for flag, value in (
+                ('--container-action', 'inspect'), ('--role', 'candidate'), ('--output', str(output)),
+                ('--sequence', str(sequence)), ('--observation', 'startup-destination')))):
+        raise ValueError('candidate command receipt differs from this attempt')
+    rows = value.get('server', [])
+    if (value.get('passed') is not True or value.get('role') != 'candidate' or len(rows) != 1
+            or value.get('providers', {}).get('/usr/bin/darlingserver') != destination.SERVER_SHA):
+        raise ValueError('fresh candidate server receipt required')
+    row = rows[0]
+    if (row['comm'] != 'darlingserver' or row['argv'][1] != str(PREFIX)
+            or row['state'] in ('Z', 'X')):
+        raise ValueError('fresh candidate prefix/process differs')
+    identity = startup.thread_identity(row['pid'], row['pid'])
+    if str(row['start']) != identity['start']:
+        raise ValueError('fresh candidate server PID reused')
+    return dict(path=str(path), sha256=pin, command_sha256=command_pin, process=row, identity=identity,
+                mapped_image='/usr/bin/darlingserver')
+
+
+def supervise_destination(output, paths, deadline, sequence, debugger):
+    """Arm late, use the client's absolute deadline, and always prove detach."""
+    record = dict(outcome='not-selected', error=None, deadline=deadline, attached=False)
+    try:
+        while not Path(paths['request_path']).exists():
+            if any(Path(p).exists() for p in paths['cancel_paths']):
+                record['outcome'] = 'cancelled'
+                return
+            if time.monotonic() >= deadline:
+                return
+            time.sleep(.01)
+        request, _ = destination.read_handshake(paths['request_path'])
+        if (request['sequence'] != sequence or request['client_deadline'] != deadline
+                or request['sender']['pid'] <= 0):
+            raise ValueError('final-send request scope differs')
+        config = destination.configuration(paths['authentication'], paths['server'],
+            paths['selection_path'], paths['armed_path'], paths['acknowledged_path'],
+            paths['stop_path'], deadline, mapped_image='/usr/bin/darlingserver', scope=request)
+        record['attached'] = True
+        result, command = destination.run_observer(config, output / 'destination', debugger)
+        record.update(outcome=result['outcome'], result=result, command=command)
+    except BaseException as error:
+        record.update(outcome='observer-error', error=repr(error))
+        Path(paths['stop_path']).touch(exist_ok=True)
+    finally:
+        try:
+            before = startup.thread_identity(paths['server']['pid'], paths['server']['tid'])
+            validation = detached(paths['server'])
+            after = startup.thread_identity(paths['server']['pid'], paths['server']['tid'])
+            if not startup.same_identity(before, paths['server']) or before != after:
+                raise ValueError('server lifetime changed during independent detach')
+            c.save(output / 'destination-detach-validation.json', validation)
+        except BaseException as error:
+            record['detach_error'] = repr(error)
+        c.save(output / 'destination-supervision.json', record)
+
+
+def destination_receipt(output, process, readiness):
+    """Rebuild the cross-observer join from raw files, including measured failures."""
+    verify_preflight(output)
+    config = json.loads((output / 'client/configuration.json').read_text())
+    paths, deadline = config['destination'], config['client_deadline']
+    auth = paths['authentication']
+    if (auth['kind'] != 'frozen-v89' or auth['image_sha256'] != destination.SERVER_SHA
+            or auth['provider_sha256'] != destination.PROVIDER_SHA
+            or auth['source_archive_sha256'] != destination.ARCHIVE_SHA
+            or auth['image'] != str(PREPARED / 'provider/darlingserver')
+            or auth['sites'] != destination.SITES
+            or auth['layout'] != dict({k:v[2] for k,v in destination.FIELDS.items()}, header_size=32,tls_size=16)):
+        raise ValueError('destination frozen source/image/DWARF prerequisite differs')
+    candidate = json.loads((output / 'destination-candidate.json').read_text())
+    raw_candidate, pin = destination.read_handshake(output / 'candidate-owner.stdout')
+    if (pin != candidate['sha256'] or c.sha(output / 'candidate-owner.json') != candidate['command_sha256']
+            or raw_candidate.get('passed') is not True
+            or raw_candidate.get('role') != 'candidate' or raw_candidate['server'] != [candidate['process']]
+            or raw_candidate.get('providers', {}).get('/usr/bin/darlingserver') != destination.SERVER_SHA
+            or candidate['process']['argv'][1] != str(PREFIX)
+            or str(candidate['process']['start']) != candidate['identity']['start']
+            or candidate['process']['pid'] != candidate['identity']['pid']
+            or paths != destination_paths(output, json.loads(
+                (output / 'destination-prerequisites.json').read_text()), candidate['identity'])
+            or candidate['mapped_image'] != '/usr/bin/darlingserver'):
+        raise ValueError('destination candidate receipt/source join differs')
+    supervision = json.loads((output / 'destination-supervision.json').read_text())
+    if supervision['deadline'] != deadline:
+        raise ValueError('destination deadline restarted')
+    client = json.loads((output / 'client/result.json').read_text())
+    client_detach = json.loads((output / 'observer-detach-validation.json').read_text())
+    # This controller-only flag is published after technical validation. It is
+    # checked separately by capture_detach(completed=True), not part of the
+    # immutable process/tracer evidence joined before that publication.
+    client_detach.pop('completed', None)
+    server_detach = json.loads((output / 'destination-detach-validation.json').read_text())
+    for validation, expected in ((client_detach, process), (server_detach, candidate['identity'])):
+        if (validation.get('validated') is not True or validation.get('tracer_pid') != 0
+                or validation.get('process') != expected or validation.get('tasks', 0) <= 0):
+            raise ValueError('both independent detach records required')
+    result = dict(schema='bootstrap-startup-destination-capture-v1',
+        **{k: readiness[k] for k in CAPTURE_KEYS}, process=process, candidate=candidate,
+        authentication=paths['authentication'], client_deadline=deadline,
+        preflight_pins={name:c.sha(output/name) for name in
+                        ('fresh-original-preflight-details.json','group-provider-details.json')},
+        client_detach=client_detach, server_detach=server_detach,
+        supervision=supervision, outcome=supervision['outcome'])
+    if not supervision['attached']:
+        if client.get('destination') or Path(paths['selection_path']).exists():
+            raise ValueError('selection without server observer')
+        return result
+    if not all((output / ('destination/'+name+'.json')).exists() for name in
+               ('configuration', 'result', 'command')):
+        result.update(outcome='observer-error', available_artifacts={str(p.relative_to(output)):c.sha(p)
+            for p in (output/'destination').glob('*') if p.is_file()})
+        return result
+    server_config = json.loads((output / 'destination/configuration.json').read_text())
+    server_result = json.loads((output / 'destination/result.json').read_text())
+    command = json.loads((output / 'destination/command.json').read_text())
+    if supervision.get('error'):
+        result.update(outcome='observer-error', server_result=server_result, command=command)
+        return result
+    if supervision.get('result') != server_result or supervision.get('command') != command:
+        raise ValueError('destination supervision differs from raw capture')
+    result.update(server_result=server_result, command=command)
+    if server_result.get('error') is not None:
+        result['outcome'] = 'observer-error'
+        return result
+    if (server_config['authentication'] != paths['authentication']
+            or server_config['server'] != paths['server'] or server_config['deadline'] != deadline
+            or server_config['mapped_image'] != candidate['mapped_image']
+            or server_result['authentication'] != paths['authentication'] or server_result['deadline'] != deadline
+            or command['exit_code'] != 0 or command.get('detach_verified') is not True
+            or command.get('lifetime_after') != paths['server'] or any(command['tracers'])
+            or 'forced-kill' in command['end_reason']
+            or server_result['detach'] in ('unproved', 'inferior-exited')
+            or server_result['detach'].startswith('failed')
+            or command['source_pins'] != server_config['source_pins']
+            or any(c.sha(c.ROOT / n) != h for n, h in command['source_pins'].items())):
+        raise ValueError('destination server source/lifetime/detach differs')
+    if set(command['source_pins']) != set(destination.DEPENDENCIES):
+        raise ValueError('destination source pin membership differs')
+    validations = server_result['validations']
+    if ({v['role'] for v in validations} != set(destination.SITES) or len(validations) != 3
+            or any(v['sha256'] != destination.SERVER_SHA
+                   or v['instruction_bytes'] != auth['site_bytes'][v['role']]
+                   or v['mapping'].split(maxsplit=5)[-1] != candidate['mapped_image'] for v in validations)):
+        raise ValueError('destination server mapped image/site proof differs')
+    if (server_result.get('outcome') == 'snapshot') != (server_result.get('snapshot') is not None):
+        raise ValueError('destination outcome/snapshot contradiction')
+    result['outcome'] = server_result['outcome']
+    if not Path(paths['selection_path']).exists():
+        return result
+    selection, digest = destination.read_handshake(paths['selection_path'])
+    destination.validate_selection(selection)
+    if (selection['sequence'] != readiness['sequence']
+            or selection['sender']['pid'] != process['pid']
+            or selection['sender']['start'] != str(process['start'])
+            or server_config['scope'] != dict(sender=selection['sender'], sequence=readiness['sequence'],
+                                             client_deadline=deadline)):
+        raise ValueError('destination selection mode/sequence/lifetime differs')
+    result.update(selection=selection, selection_sha256=digest)
+    if not Path(paths['acknowledged_path']).exists():
+        result['outcome'] = 'acknowledgement-incomplete'
+        return result
+    ack, _ = destination.read_handshake(paths['acknowledged_path'])
+    destination.validate_ack(ack, selection, digest, paths['server'], deadline)
+    if server_result.get('selection') != selection or server_result.get('acknowledgement') != ack:
+        raise ValueError('server acknowledged another selection')
+    result['acknowledgement'] = ack
+    final = client.get('destination')
+    if not final or final['selection'] != selection or final['selection_sha256'] != digest or final['acknowledgement'] != ack:
+        result['outcome'] = 'client-release-unproved'
+        return result
+    if not selection['selected_monotonic_ns']/1e9 <= final['released_monotonic'] <= deadline:
+        raise ValueError('final send released outside original client interval')
+    events = client['events']
+    joined = [e for e in events if e['kind'] == 'dispatch_entry' and e.get('joined')]
+    sends = [e for e in events if e['kind'] == 'final_send' and e.get('joined')]
+    if (len(joined) != 1 or len(sends) != 1 or
+            hashlib.sha256(json.dumps(joined[0], sort_keys=True).encode()).hexdigest() != selection['startup_event_sha256']
+            or sends[0]['context'] != selection['sender']
+            or sends[0]['registers']['r14'] != selection['dispatch_message']
+            or sends[0]['registers']['rbp'] != selection['final_frame']
+            or sends[0]['chain'] != selection['frame_chain']
+            or joined[0]['channel'] != selection['channel']
+            or joined[0]['request']['object'] != selection['dispatch_message']):
+        raise ValueError('final send lacks joined original invocation')
+    snapshot = server_result['snapshot']
+    if snapshot is not None:
+        entry = snapshot['entry']
+        if (type(snapshot['raw_result']) is not int or snapshot['raw_result'] != snapshot['result_register_64'] & 0xffffffff
+                or entry['selection'] != selection or entry['user_header'] != selection['wire'][:48]
+                or entry['body'] != selection['wire'][48:]
+                or entry['user_address'] != selection['user_address']
+                or not startup.same_identity(entry['sender']['host'], selection['sender'])
+                or not selection['selected_monotonic_ns'] <= entry['monotonic_ns'] <= snapshot['monotonic_ns'] <= deadline*1e9):
+            raise ValueError('copyin entry/result does not join exact selection')
+        result['outcome'] = ('copyin-failure' if snapshot['raw_result'] else
+                             'copyin-success-identity-unproved' if snapshot['identity'] != 'paired-copyin-success'
+                             else 'copyin-success' if snapshot['destination'].get('ownership') != 'unproved'
+                             else 'copyin-success-owner-unproved')
+        if snapshot['raw_result'] and (snapshot['identity'] != 'paired-copyin-frame-failure'
+                or snapshot['destination'] is not None or any(k in snapshot for k in ('header','body','translated_remote_port'))):
+            raise ValueError('copyin failure must retain no destination/result reads')
+    return result
+
+
 def startup_receipt(output, process, readiness):
     try:
         return _startup_receipt(output, process, readiness)
@@ -362,6 +595,10 @@ def _startup_receipt(output, process, readiness):
     expected = startup.configuration(process, readiness['sequence'], CLIENT_SECONDS,
                                      discovery_deadline=readiness['discovery_deadline_monotonic'])
     expected['release_path'] = str(output / 'lsd-armed')
+    is_destination = readiness['observation'] == 'startup-destination'
+    if is_destination:
+        expected.update(destination=config['destination'], client_deadline=config['client_deadline'])
+        expected['sites']['final_send'] = dict(image='dispatch', vm=0x20d84)
     if config != expected:
         raise ValueError('startup configuration/lifetime/deadline differs')
     result = json.loads((output / 'client/result.json').read_text())
@@ -376,12 +613,15 @@ def _startup_receipt(output, process, readiness):
             or result.get('provider_sha256') != expected['provider_sha256']
             or result.get('discovery_deadline') != expected['discovery_deadline']):
         raise ValueError('startup result mode/sequence/deadline or completion differs')
-    begun = qualifier.finite(result['client_deadline']) - CLIENT_SECONDS
+    scope_begun = qualifier.finite(result['client_deadline']) - CLIENT_SECONDS
+    begun = qualifier.finite(result['observer_started_monotonic']) if is_destination else scope_begun
     elapsed = qualifier.finite(result['elapsed_seconds'])
     armed = qualifier.finite(result['armed_monotonic'])
-    if (not readiness['discovery_started_monotonic'] <= begun <= armed < expected['discovery_deadline']
+    if (not readiness['discovery_started_monotonic'] <= scope_begun <= begun <= armed < expected['discovery_deadline']
             or not 0 < elapsed <= CLIENT_SECONDS + DETACH_SECONDS
-            or (result['outcome'] == 'bounded' and elapsed < CLIENT_SECONDS)
+            or (result['outcome'] == 'bounded' and elapsed < CLIENT_SECONDS and not is_destination)
+            or (is_destination and result['client_deadline'] != config['client_deadline'])
+            or (is_destination and armed >= result['client_deadline'])
             or armed > begun + elapsed or begun + elapsed > time.monotonic()):
         raise ValueError('startup client deadline/window differs')
     if (type(command.get('exit_code')) is not int or command['exit_code'] != 0
@@ -492,7 +732,14 @@ def _startup_receipt(output, process, readiness):
 
 
 def completed_capture(output, process, readiness):
-    if readiness['observation'] == 'startup-container':
+    if readiness['observation'] == 'startup-destination':
+        receipt = destination_receipt(output, process, readiness)
+        if receipt != json.loads((output / 'startup-destination-result.json').read_text()):
+            raise ValueError('destination receipt differs from completed observer results')
+        if receipt['outcome'] not in ('copyin-success', 'copyin-success-owner-unproved') or receipt['supervision']['error']:
+            raise ValueError('destination observation incomplete: ' + receipt['outcome'])
+        startup_receipt(output, process, readiness)
+    elif readiness['observation'] == 'startup-container':
         if startup_receipt(output, process, readiness) != json.loads(
                 (output / 'startup-container-result.json').read_text()):
             raise ValueError('startup receipt differs from completed client result')
@@ -550,6 +797,13 @@ def capture_detach(output, completed=False):
             or validation.get('process') != process
             or (completed and validation.get('completed') is not True)):
         raise ValueError('original client detach incomplete before unload')
+    ready = output / 'observer-required.json'
+    if ready.exists() and json.loads(ready.read_text()).get('observation') == 'startup-destination':
+        candidate = json.loads((output / 'destination-candidate.json').read_text())
+        server = json.loads((output / 'destination-detach-validation.json').read_text())
+        if (server.get('validated') is not True or server.get('tracer_pid') != 0
+                or server.get('process') != candidate['identity'] or server.get('tasks', 0) <= 0):
+            raise ValueError('server detach incomplete before original unload')
     return process
 
 
@@ -587,11 +841,16 @@ def capture(output, sequence, debugger, observation='getgroups'):
     fresh(output / 'client')
     for name in ('observer-required.json', 'observer-finished.json', 'launchd-armed',
                  'lsd-identity.json', 'observer-detach-validation.json',
-                 'group-exchange.json', 'startup-container-result.json'):
+                 'group-exchange.json', 'startup-container-result.json', 'startup-destination-result.json',
+                 'destination', 'destination-prerequisites.json', 'destination-candidate.json',
+                 'destination-supervision.json', 'destination-detach-validation.json',
+                 'destination-requested.json', 'destination-selection.json', 'destination-armed.json',
+                 'destination-acknowledged.json', 'destination-stop.json'):
         fresh(output / name)
-    module = startup if observation == 'startup-container' else observer
+    is_destination = observation == 'startup-destination'
+    module = startup if observation != 'getgroups' else observer
     qualification_inputs(observation)
-    errors, process = [], None
+    errors, process, server_worker, paths = [], None, None, None
     start = time.monotonic()
     end = start + DISCOVERY_SECONDS
     readiness = dict(output=str(output), observation=observation, sequence=sequence, unix_time=time.time(),
@@ -599,8 +858,22 @@ def capture(output, sequence, debugger, observation='getgroups'):
     publish_capture(output / 'observer-required.json', readiness)
     # The established natural request starts lsd after this readiness handshake.
     # This marker makes no claim that lsd itself is already armed.
-    (output / 'launchd-armed').touch(exist_ok=False)
     try:
+        if is_destination:
+            # Archive/source/DWARF work consumes discovery, never the client's
+            # remaining interval. Natural load/release waits for launchd-armed.
+            authentication = destination.authenticate_provider(PREPARED / 'provider',
+                c.LARGE / 'native-sandbox-posix-shm-v89/snapshot')
+            c.save(output / 'destination-prerequisites.json', authentication)
+            while not (output / 'candidate-owner.json').exists():
+                if time.monotonic() >= end or any((output / n).exists() for n in
+                        ('observer-stop-request.json', 'wire-stop.json')):
+                    raise ValueError('fresh candidate receipt unavailable in discovery scope')
+                time.sleep(.1)
+            candidate = candidate_server(output, sequence)
+            c.save(output / 'destination-candidate.json', candidate)
+            paths = destination_paths(output, authentication, candidate['identity'])
+        (output / 'launchd-armed').touch(exist_ok=False)
         while time.monotonic() < end:
             if any((output / name).exists() for name in ('observer-stop-request.json', 'wire-stop.json')):
                 raise ValueError('owner cleanup before original client authentication')
@@ -619,7 +892,7 @@ def capture(output, sequence, debugger, observation='getgroups'):
                     continue
                 suffixes = [image['suffix'] for image in startup.configuration(
                     p, sequence, CLIENT_SECONDS, discovery_deadline=end)['images'].values()
-                    ] if observation == 'startup-container' else (
+                    ] if observation != 'getgroups' else (
                         '/RuntimeRoot/usr/libexec/lsd', '/libxsim_kernel_base.dylib', '/libxsim_kernel.dylib')
                 if all(any('r-x' in row and row.endswith(suffix) for row in maps.splitlines())
                        for suffix in suffixes):
@@ -635,13 +908,29 @@ def capture(output, sequence, debugger, observation='getgroups'):
         proof = c.authenticate_original(process, maps, '/RuntimeRoot/usr/libexec/lsd', module.LSD_SHA)
         c.save(output / 'lsd-identity.json', dict(process=process, maps=maps, proof=proof))
         config = (startup.configuration(process, sequence, CLIENT_SECONDS, discovery_deadline=end)
-                  if observation == 'startup-container' else observer.configuration(process, sequence, CLIENT_SECONDS))
+                  if observation != 'getgroups' else observer.configuration(process, sequence, CLIENT_SECONDS))
+        if is_destination:
+            deadline = time.monotonic() + CLIENT_SECONDS
+            config = startup.configuration(process, sequence, CLIENT_SECONDS, discovery_deadline=end,
+                                           destination=paths, client_deadline=deadline)
+            server_worker = threading.Thread(target=supervise_destination,
+                args=(output, paths, deadline, sequence, debugger))
+            server_worker.start()
         config['release_path'] = str(output / 'lsd-armed')
         try:
             result = module.run_observer(config, output / 'client', debugger)
         finally:
+            if server_worker is not None:
+                # Never unload while either observer might still trace its target.
+                Path(paths['stop_path']).touch(exist_ok=True)
+                server_worker.join(max(0, deadline-time.monotonic()) + DETACH_SECONDS)
+                if server_worker.is_alive():
+                    raise ValueError('destination observer detach deadline incomplete')
             c.save(output / 'observer-detach-validation.json', detached(process))
-        if observation == 'startup-container':
+        if is_destination:
+            c.save(output / 'startup-destination-result.json', destination_receipt(output, process, readiness))
+            completed_capture(output, process, readiness)
+        elif observation == 'startup-container':
             if result != json.loads((output / 'client/result.json').read_text()):
                 raise ValueError('startup returned result differs from saved result')
             c.save(output / 'startup-container-result.json', startup_receipt(output, process, readiness))
@@ -654,6 +943,11 @@ def capture(output, sequence, debugger, observation='getgroups'):
         (output / 'registration-observer.stdout').write_bytes((output / 'client/gdb.stdout').read_bytes())
     except BaseException as error:
         errors.append(repr(error))
+        if is_destination and process is not None and (output / 'destination-supervision.json').exists():
+            try:
+                c.save(output / 'startup-destination-result.json', destination_receipt(output, process, readiness))
+            except BaseException as receipt_error:
+                c.save(output / 'destination-receipt-error.json', dict(error=repr(receipt_error)))
         raise
     finally:
         publish_capture(output / 'observer-finished.json', dict(readiness,
@@ -727,17 +1021,23 @@ def lifecycle(args):
                             raise ValueError('child output/qualification/sequence differs')
                     else:
                         command += [flag, value]
-            if label == 'genuine-request':
-                end = time.monotonic() + 60
+            if label == 'genuine-request' or label == 'load-original' and args.observation == 'startup-destination':
+                end = time.monotonic() + (DISCOVERY_SECONDS if args.observation == 'startup-destination' else 60)
                 while not (args.output / 'launchd-armed').exists():
+                    if args.observation == 'startup-destination' and (args.output / 'observer-required.json').exists():
+                        end = capture_readiness(args.output, args.sequence, args.observation)['discovery_deadline_monotonic']
                     if (args.output / 'observer-finished.json').exists() or time.monotonic() >= end:
                         raise ValueError('observer readiness absent before natural request')
                     time.sleep(.1)
                 readiness = capture_readiness(args.output, args.sequence, args.observation)
-            if label == 'unload-original' and (args.output / 'observer-required.json').exists():
+            cleanup = label == 'unload-original' or (args.observation == 'startup-destination' and label in
+                ('reverse-live-runtime-command', 'stop-candidate', 'restore-accepted-files', 'reverse-runtime-command'))
+            if cleanup and (args.output / 'observer-required.json').exists():
                 # The committed observer owns its 60s deadline and at most 20s
                 # watchdog cleanup. Do not unload a client underneath its detach.
-                end = time.monotonic() + 90
+                ready = capture_readiness(args.output, args.sequence, args.observation)
+                end = (ready['discovery_deadline_monotonic'] + CLIENT_SECONDS + DETACH_SECONDS
+                       if args.observation == 'startup-destination' else time.monotonic() + 90)
                 while not (args.output / 'observer-finished.json').exists():
                     if time.monotonic() >= end:
                         raise ValueError('observer cleanup incomplete before unload')
@@ -748,6 +1048,14 @@ def lifecycle(args):
                     process = capture_detach(args.output)
                     if not terminal['errors']:
                         completed_capture(args.output, process, readiness)
+                if args.observation == 'startup-destination' and (args.output / 'destination-candidate.json').exists():
+                    server = json.loads((args.output / 'destination-candidate.json').read_text())['identity']
+                    if label in ('unload-original', 'reverse-live-runtime-command', 'stop-candidate'):
+                        # The server is still alive here; later restoration can
+                        # only re-read the retained proof after owned shutdown.
+                        if not startup.same_identity(startup.thread_identity(server['pid'], server['tid']), server):
+                            raise ValueError('candidate server lifetime changed before cleanup')
+                        c.save(args.output / ('destination-before-'+label+'.json'), detached(server))
             if label == 'original-run':
                 original_run('group-image-preflight-command', child(args, '--preflight'), 14400)
                 original_run('group-log-cursors-command', child(args, '--logs-before'), 120)
@@ -838,10 +1146,11 @@ def execute(args):
     if errors or worker.is_alive():
         raise ValueError('incomplete capture: ' + repr(errors))
     receipt = json.loads((output / 'original-run.json').read_text())
-    result_name = 'startup-container-result.json' if args.observation == 'startup-container' else 'group-exchange.json'
+    result_name = {'startup-container': 'startup-container-result.json',
+                   'startup-destination': 'startup-destination-result.json'}.get(args.observation, 'group-exchange.json')
     if receipt['exit_code'] or not (output / result_name).exists():
         raise ValueError('original lifecycle or client exchange incomplete')
-    if args.observation == 'startup-container':
+    if args.observation != 'getgroups':
         readiness = capture_readiness(output, args.sequence, args.observation)
         terminal = capture_terminal(output, readiness)
         if terminal['errors']:
@@ -903,6 +1212,8 @@ def main(argv=None):
         raise ValueError('fresh lifecycle qualification required')
     validate_qualification(args.qualification, observation=args.observation)
     args.owner_qualification = args.owner_qualification or args.qualification
+    if args.execute and args.observation == 'startup-destination' and args.owner_qualification == args.qualification:
+        raise ValueError('distinct host and owner qualifications required for destination observation')
     if args.owner_qualification != args.qualification:
         validate_qualification(args.owner_qualification, local_tools=False, observation=args.observation)
     if args.execute:
@@ -920,9 +1231,15 @@ def main(argv=None):
         if args.verify_restored:
             # Activation retries, final settlement and a later independent
             # closure command must keep distinct command receipts.
+            if args.observation == 'startup-destination' and not (args.output / 'observer-required.json').exists():
+                c.verify_settled('group-verify-restored-%d-' % time.time_ns())
+                raise ValueError('destination capture absent at independent closure')
             if (args.output / 'observer-required.json').exists():
                 readiness = capture_readiness(args.output, args.sequence, args.observation)
                 terminal = capture_terminal(args.output, readiness)
+                if args.observation == 'startup-destination' and terminal['errors']:
+                    c.verify_settled('group-verify-restored-%d-' % time.time_ns())
+                    raise ValueError('destination capture failed: ' + repr(terminal['errors']))
                 if not terminal['errors']:
                     completed_capture(args.output, capture_detach(args.output, completed=True), readiness)
             c.verify_settled('group-verify-restored-%d-' % time.time_ns())

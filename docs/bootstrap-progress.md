@@ -3,6 +3,21 @@ Blocker: Original lsd's startup system-container call remains in its joined sync
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r8/report.md`.
 Next: Capture the joined request's destination after kernel copyin to identify its actual receiving task or forwarding state before choosing a backend repair.
 
+## Matched destination lifecycle qualified offline, 2026-11-05
+
+The lifecycle can hold the joined original final send, arm the authenticated
+server observer, and resume only after acknowledgement of that exact request.
+Both observers share the original client deadline. Completion and cleanup
+require their independent detach receipts; copyin failure, uncertain ownership
+and absent capture remain distinct results.
+
+All 177 focused qualification tests pass without skips, including the authored
+two-process handshake and cleanup failures. Evidence and the unexecuted run8
+plan:
+`.cache/evidence/bootstrap-startup-destination-lifecycle-prep-20261105-r1/report.md`.
+No original process ran. Canonical regression and fresh owner qualification
+remain before the destination measurement; Status and gates are unchanged.
+
 ## Startup destination observer prepared offline, 2026-11-05
 
 The new observer pairs the exact selected request with the current server's

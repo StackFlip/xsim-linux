@@ -197,6 +197,10 @@ def startup_files(output, readiness, clock, state='empty', publish=True):
     config = m.startup.configuration(process, readiness['sequence'], 60,
                                     discovery_deadline=readiness['discovery_deadline_monotonic'])
     config['release_path'] = str(output / 'lsd-armed')
+    if readiness['observation'] == 'startup-destination':
+        config.update(destination={'fixture':True}, client_deadline=clock.now)
+        config['sites']['final_send'] = dict(image='dispatch',vm=0x20d84)
+        result['observer_started_monotonic'] = clock.now-60
     slides = {key: 0x1000000*(index+1) for index, key in enumerate(config['images'])}
     maps = ''.join('%x-%x r-xp %08x 00:01 42 /fixture%s\n' % (
         slides[key]+segment['vm'], slides[key]+segment['vm']+segment['size'],
@@ -1247,6 +1251,280 @@ class StartupLifecycleTests(unittest.TestCase):
             owner.assert_not_called()
 
 
+class DestinationLifecycleTests(unittest.TestCase):
+    def test_explicit_mode_pins_both_observers_and_tests_and_next_commands(self):
+        plan = m.commands(m.ROOT / 'artifacts/group-reply-r8/run8', 8, 'startup-destination')
+        self.assertNotEqual(plan['qualify_host'][4], plan['qualify_owner'][-3])
+        for name, command in plan.items():
+            self.assertEqual(command[command.index('--observation')+1], 'startup-destination')
+            if name in ('execute', 'closure'):
+                self.assertEqual(command[command.index('--sequence')+1], '8')
+        inputs = m.qualification_inputs('startup-destination')
+        for name in ('startup_container', 'startup_destination'):
+            self.assertIn('tools/observe_bootstrap_'+name+'.py', inputs['observers'])
+            self.assertIn('tests/test_bootstrap_'+name+'.py', inputs['tests'])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'q.json'
+            original = qualification(path, 'startup-destination')
+            m.validate_qualification(path, observation='startup-destination')
+            for group in inputs:
+                bad = copy.deepcopy(original)
+                key = next(iter(bad['inputs'][group]))
+                bad['inputs'][group][key] = '0'*64
+                m.c.save(path, bad)
+                with self.assertRaises(ValueError):
+                    m.validate_qualification(path, local_tools=False, observation='startup-destination')
+
+    def test_fresh_candidate_exact_role_prefix_provider_and_pid_reuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            identity = dict(pid=17, start='18', tid=17, thread_start='18', boot_id='b', pid_namespace='n')
+            value = dict(passed=True, role='candidate', providers={'/usr/bin/darlingserver': m.destination.SERVER_SHA},
+                         server=[dict(pid=17, start='18', comm='darlingserver', state='S',
+                                      argv=['darlingserver', str(m.PREFIX)])])
+            with patch.object(m.startup, 'thread_identity', return_value=identity):
+                m.c.save(out/'candidate-owner.stdout', value)
+                m.c.save(out/'candidate-owner.json', dict(exit_code=0,stdout=str(out/'candidate-owner.stdout'),
+                    stdout_sha256=m.c.sha(out/'candidate-owner.stdout'),command=[*m.c.DOCKER,'python3',m.SELF,
+                        '--container-action','inspect','--role','candidate','--output',str(out),
+                        '--sequence','8','--observation','startup-destination']))
+                self.assertEqual(m.candidate_server(out,8)['identity'], identity)
+                for field in ('role', 'passed', 'providers', 'server'):
+                    bad = copy.deepcopy(value)
+                    bad[field] = {'role':'accepted', 'passed':False, 'providers':{}, 'server':[]}[field]
+                    m.c.save(out/'candidate-owner.stdout', bad)
+                    with self.assertRaises(ValueError):m.candidate_server(out,8)
+                m.c.save(out/'candidate-owner.stdout', value)
+                with patch.object(m.startup, 'thread_identity', return_value=dict(identity, start='19')):
+                    with self.assertRaisesRegex(ValueError, 'reused'):m.candidate_server(out,8)
+
+    def test_run7_pin_retained_and_reused_pid_refused(self):
+        self.assertIn((m.ROOT/'artifacts/group-reply-r7/run7/candidate-owner.stdout',
+            '9148791882ffe21b188249c8ace5794c7bc33304af1e62b31c633df63be40f29'), m.CANDIDATE_MARKER_RECEIPTS)
+        for start in ('1359662', '1359663'):
+            zombie = dict(pid=7485, start=start, state='Z', comm='darlingserver')
+            with marker_controller(raw=b'7485\n', censuses=([zombie], [zombie]),
+                    priors=({'pid':7485, 'start':'1359662'},)) as f:
+                if start == '1359662':
+                    f['invoke']()
+                    self.assertEqual(f['clear'].call_args.args[3]['start'], start)
+                else:
+                    with self.assertRaises(ValueError):f['invoke']()
+                    self.assertEqual(f['marker'].read_bytes(), b'7485\n')
+
+    def test_late_server_arming_same_deadline_cancellation_and_detach(self):
+        for mode in ('snapshot', 'deadline', 'error', 'cancelled', 'not-selected'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp); clock = AuthoredClock(); deadline = 1060
+                server = dict(pid=10, start='20', tid=10, thread_start='20', boot_id='b', pid_namespace='n')
+                paths = m.destination_paths(out, {'kind':'fixture'}, server)
+                request = dict(sender=server, sequence=8, client_deadline=deadline)
+                def request_late():m.destination.publish(paths['request_path'], request)
+                if mode == 'cancelled':clock.later(1002, lambda: Path(paths['cancel_paths'][0]).touch())
+                elif mode != 'not-selected':clock.later(1045, request_late)
+                configured = []
+                def configure(*args, **kwargs):
+                    self.assertTrue(1045 <= clock.now < 1045.02)
+                    self.assertEqual(args[6], deadline)
+                    self.assertEqual(kwargs['scope'], request)
+                    configured.append(True)
+                    return {'deadline':deadline}
+                def run(config, output, debugger):
+                    if mode == 'error':raise RuntimeError('authored server error')
+                    return dict(outcome=mode), dict(exit_code=0)
+                with patch.object(m.time, 'monotonic', clock.monotonic), patch.object(m.time, 'sleep', clock.sleep), \
+                        patch.object(m.destination, 'configuration', side_effect=configure), \
+                        patch.object(m.destination, 'run_observer', side_effect=run) as capture, \
+                        patch.object(m.startup, 'thread_identity', return_value=server), \
+                        patch.object(m, 'detached', return_value=dict(validated=True, process=server, tasks=2, tracer_pid=0)):
+                    m.supervise_destination(out, paths, deadline, 8, 'gdb')
+                receipt = json.loads((out/'destination-supervision.json').read_text())
+                self.assertEqual(receipt['outcome'], 'observer-error' if mode == 'error' else mode)
+                self.assertTrue((out/'destination-detach-validation.json').exists())
+                self.assertEqual(capture.call_count, int(mode not in ('not-selected', 'cancelled')))
+                self.assertLessEqual(clock.now, deadline+.01)
+
+    def destination_files(self, out, raw_result=0, ownership='unproved'):
+        from test_bootstrap_startup_destination import SelectionTests
+        clock=AuthoredClock();ready=capture_readiness(out,clock,sequence=8,observation='startup-destination')
+        preflight_files(out)
+        sender=dict(pid=10,start='20',tid=10,thread_start='20',boot_id='b',pid_namespace='n')
+        server=dict(sender,pid=30,tid=30,start='40',thread_start='40')
+        auth=dict(kind='frozen-v89',image_sha256=m.destination.SERVER_SHA,
+            provider_sha256=m.destination.PROVIDER_SHA,source_archive_sha256=m.destination.ARCHIVE_SHA,
+            image=str(m.PREPARED/'provider/darlingserver'),sites=m.destination.SITES,
+            layout=dict({k:v[2] for k,v in m.destination.FIELDS.items()},header_size=32,tls_size=16),
+            site_bytes={k:'00'*16 for k in m.destination.SITES})
+        paths=m.destination_paths(out,auth,server);deadline=1060
+        selected=SelectionTests().selection()
+        selected.update(sender=sender,sequence=8,selected_monotonic_ns=1050_000_000_000,
+            selector_kind='authenticated-original-send',
+            dispatch_frame=1,dispatch_caller_frame=2,dispatch_return_pc=3,final_frame=1,
+            frame_chain=dict(frames=[dict(frame=1,saved_frame=2,return_pc=3)]),
+            image_validations=dict(lsd=dict(sha256=m.destination.LSD_SHA,file_offset=0x4000),
+                **{n:dict(sha256=m.destination.DISPATCH_SHA,file_offset=0x4000+vm,
+                          instruction_bytes=m.destination.SEND_BYTES[vm])
+                   for n,vm in (('send',0x20d84),('post',0x20d89))}))
+        joined=dict(kind='dispatch_entry',joined=True,context=sender,channel=selected['channel'],request=dict(object=selected['dispatch_message']))
+        selected['startup_event_sha256']=hashlib.sha256(json.dumps(joined,sort_keys=True).encode()).hexdigest()
+        candidate_row=dict(pid=30,start='40',argv=['darlingserver',str(m.PREFIX)])
+        m.c.save(out/'candidate-owner.stdout',dict(passed=True,role='candidate',server=[candidate_row],providers={'/usr/bin/darlingserver':m.destination.SERVER_SHA}))
+        m.c.save(out/'candidate-owner.json',{'fixture':'fresh-command'})
+        m.c.save(out/'destination-candidate.json',dict(sha256=m.c.sha(out/'candidate-owner.stdout'),
+            command_sha256=m.c.sha(out/'candidate-owner.json'),process=candidate_row,identity=server,
+            mapped_image='/usr/bin/darlingserver'))
+        m.c.save(out/'destination-prerequisites.json',auth)
+        (out/'client').mkdir()
+        m.c.save(out/'client/configuration.json',dict(destination=paths,client_deadline=deadline))
+        digest=m.destination.publish(paths['selection_path'],selected)
+        ack=dict(selection_sha256=digest,server=server,sender=sender,sequence=8,deadline=deadline)
+        m.destination.publish(paths['acknowledged_path'],ack)
+        m.c.save(out/'client/result.json',dict(destination=dict(selection=selected,selection_sha256=digest,
+            acknowledgement=ack,released_monotonic=1051),events=[joined,dict(kind='final_send',joined=True,context=sender,registers=dict(r14=selected['dispatch_message'],rbp=1),chain=selected['frame_chain'])]))
+        for name,process in (('observer',sender),('destination',server)):
+            m.c.save(out/(name+'-detach-validation.json'),dict(validated=True,tracer_pid=0,process=process,tasks=2))
+        (out/'destination').mkdir()
+        pins={n:m.c.sha(m.c.ROOT/n) for n in m.destination.DEPENDENCIES}
+        m.c.save(out/'destination/configuration.json',dict(authentication=auth,server=server,
+            mapped_image='/usr/bin/darlingserver',deadline=deadline,source_pins=pins,
+            scope=dict(sender=sender,sequence=8,client_deadline=deadline)))
+        snapshot=dict(raw_result=raw_result,result_register_64=raw_result,
+            identity='paired-copyin-frame-failure' if raw_result else 'paired-copyin-success',
+            destination=None if raw_result else dict(ownership=ownership),monotonic_ns=1052_000_000_000,
+            entry=dict(selection=selected,user_header=selected['wire'][:48],body=selected['wire'][48:],
+                user_address=selected['user_address'],sender=dict(host=sender),monotonic_ns=1051_000_000_000))
+        result=dict(authentication=auth,deadline=deadline,detach='detached',selection=selected,
+            acknowledgement=ack,snapshot=snapshot,outcome='snapshot',
+            validations=[dict(role=k,sha256=m.destination.SERVER_SHA,instruction_bytes='00'*16,
+                              mapping='1000-2000 r-xp 0000 00:01 12 /usr/bin/darlingserver') for k in m.destination.SITES])
+        command=dict(exit_code=0,detach_verified=True,lifetime_after=server,tracers=[0,0],
+                     source_pins=pins,end_reason='completed')
+        m.c.save(out/'destination/result.json',result);m.c.save(out/'destination/command.json',command)
+        m.c.save(out/'destination-supervision.json',dict(deadline=deadline,attached=True,outcome='snapshot',
+                                                       result=result,command=command,error=None))
+        return sender,ready
+
+    def test_raw_failure_unproved_owner_deadline_and_exact_join_receipt(self):
+        for raw,ownership,expected in ((0,'unproved','copyin-success-owner-unproved'),
+                (0,'reciprocal-task-process-and-proc-lifetime','copyin-success'),
+                (0x10000003,'unproved','copyin-failure')):
+            with tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp);sender,ready=self.destination_files(out,raw,ownership)
+                receipt=m.destination_receipt(out,sender,ready)
+                self.assertEqual(receipt['outcome'],expected)
+                if raw:self.assertIsNone(receipt['server_result']['snapshot']['destination'])
+        for case in ('hash','sequence','server-start','body','raw-result','server-detach','client-detach','pins','deadline'):
+            with self.subTest(case=case),tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp);sender,ready=self.destination_files(out)
+                if case in ('hash','sequence','server-start'):
+                    p=out/'destination-acknowledged.json';v=json.loads(p.read_text())
+                    if case=='hash':v['selection_sha256']='0'*64
+                    elif case=='sequence':v['sequence']+=1
+                    else:v['server']['start']='41'
+                elif case in ('body','raw-result'):
+                    p=out/'destination/result.json';v=json.loads(p.read_text())
+                    if case=='body':v['snapshot']['entry']['body']='00'
+                    else:v['snapshot']['raw_result']=7
+                    sup=json.loads((out/'destination-supervision.json').read_text());sup['result']=v
+                    m.c.save(out/'destination-supervision.json',sup)
+                elif case.endswith('detach'):
+                    p=out/('destination-detach-validation.json' if case=='server-detach' else 'observer-detach-validation.json')
+                    v=json.loads(p.read_text());v['tracer_pid']=42
+                elif case=='pins':
+                    p=out/'destination/command.json';v=json.loads(p.read_text());v['source_pins']={}
+                else:
+                    p=out/'client/configuration.json';v=json.loads(p.read_text());v['client_deadline']=1061
+                m.c.save(p,v)
+                with self.assertRaises(ValueError):m.destination_receipt(out,sender,ready)
+
+    def test_fast_return_uses_observer_start_without_restarting_client_deadline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);clock=AuthoredClock()
+            ready=capture_readiness(out,clock,observation='startup-destination')
+            clock.now+=60
+            process,config,result,_=startup_files(out,ready,clock,'returned',publish=False)
+            result.update(observer_started_monotonic=1001,armed_monotonic=1001.01,elapsed_seconds=.1)
+            clock.now=1001.2
+            m.c.save(out/'client/result.json',result)
+            with patch.object(m.time,'monotonic',clock.monotonic):
+                receipt=m.startup_receipt(out,process,ready)
+                self.assertEqual(receipt['result']['client_deadline'],1060)
+                for key,value in (('observer_started_monotonic',999),('armed_monotonic',1061)):
+                    bad=dict(result,**{key:value});m.c.save(out/'client/result.json',bad)
+                    with self.assertRaises(ValueError):m.startup_receipt(out,process,ready)
+
+    def test_controller_completion_flag_does_not_change_joined_detach_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);sender,ready=self.destination_files(out)
+            before=m.destination_receipt(out,sender,ready)
+            path=out/'observer-detach-validation.json'
+            validation=json.loads(path.read_text());validation['completed']=True;m.c.save(path,validation)
+            self.assertEqual(before,m.destination_receipt(out,sender,ready))
+
+    def test_no_match_deadline_error_and_unproved_success_remain_distinct(self):
+        for outcome in ('deadline','event-bound','observer-error','copyin-success-identity-unproved'):
+            with self.subTest(outcome=outcome),tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp);sender,ready=self.destination_files(out)
+                p=out/'destination/result.json';v=json.loads(p.read_text())
+                if outcome=='copyin-success-identity-unproved':
+                    v['snapshot']['identity']='unproved';v['snapshot']['destination']=None
+                else:
+                    v['snapshot']=None;v['outcome']=outcome
+                if outcome=='observer-error':v['error']='authored authentication failure'
+                sup=json.loads((out/'destination-supervision.json').read_text());sup['result']=v;sup['outcome']=v['outcome']
+                m.c.save(p,v);m.c.save(out/'destination-supervision.json',sup)
+                self.assertEqual(m.destination_receipt(out,sender,ready)['outcome'],outcome)
+
+    def test_unproved_server_detach_blocks_shutdown_and_restoration(self):
+        with scope() as (_,out):
+            out.mkdir(parents=True);clock=AuthoredClock()
+            ready=capture_readiness(out,clock,observation='startup-destination')
+            capture_finished(out,clock,ready,errors=['authored observer failure'])
+            server=dict(pid=30,start='40',tid=30,thread_start='40',boot_id='b',pid_namespace='n')
+            m.c.save(out/'destination-candidate.json',dict(identity=server))
+            with patch.object(m.c,'run',return_value=dict(exit_code=0)) as run, \
+                    lifecycle(arguments(out,'startup-destination')), \
+                    patch.object(m.startup,'thread_identity',return_value=server), \
+                    patch.object(m,'detached',side_effect=ValueError('server still traced')):
+                for label in ('unload-original','reverse-live-runtime-command','stop-candidate'):
+                    with self.assertRaisesRegex(ValueError,'still traced'):
+                        m.c.run(label,['authored-command'])
+                run.assert_not_called()
+
+    def test_prerequisite_failure_precedes_natural_launch_and_keeps_terminal_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            with patch.object(m.destination,'authenticate_provider',side_effect=ValueError('frozen prerequisite')) as auth, \
+                    patch.object(m.c,'census') as census, patch.object(m.startup,'run_observer') as observer:
+                with self.assertRaisesRegex(ValueError,'frozen prerequisite'):
+                    m.capture(out,8,'gdb','startup-destination')
+            auth.assert_called_once();census.assert_not_called();observer.assert_not_called()
+            self.assertFalse((out/'launchd-armed').exists())
+            terminal=json.loads((out/'observer-finished.json').read_text())
+            self.assertIn('frozen prerequisite',terminal['errors'][0])
+            self.assertEqual(terminal['discovery_deadline_monotonic']-terminal['discovery_started_monotonic'],600)
+
+    def test_completion_and_independent_closure_reject_raw_failure_or_drift(self):
+        with scope() as (_, output):
+            output.mkdir(parents=True)
+            clock = AuthoredClock(); ready = capture_readiness(output, clock, observation='startup-destination')
+            capture_pair(output)
+            record = dict(outcome='copyin-failure', supervision=dict(error=None))
+            m.c.save(output/'startup-destination-result.json', record)
+            with patch.object(m, 'destination_receipt', return_value=record):
+                with self.assertRaisesRegex(ValueError, 'copyin-failure'):
+                    m.completed_capture(output, {}, ready)
+            capture_finished(output, clock, ready)
+            with patch.object(m, 'validate_qualification'), lifecycle(arguments(output, 'startup-destination')), \
+                    patch.object(m, 'capture_detach', return_value={}), \
+                    patch.object(m, 'completed_capture', side_effect=ValueError('exact selection mismatch')), \
+                    patch.object(m.c, 'verify_settled') as restored:
+                with self.assertRaisesRegex(ValueError, 'exact selection mismatch'):
+                    m.main(['--verify-restored', '--output', str(output), '--qualification', '/fixture',
+                            '--observation', 'startup-destination', '--sequence', '7'])
+                restored.assert_not_called()
+
+
 class CandidateMarkerTests(unittest.TestCase):
     zombie = dict(pid=123, start='456', state='Z', comm='darlingserver', argv=[])
 
@@ -1269,7 +1547,7 @@ class CandidateMarkerTests(unittest.TestCase):
                     self.preserved(f, b'4002\n')
 
     def test_run6_literal_pin_preserves_history_and_refuses_pid_reuse(self):
-        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 6)
+        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 7)
         self.assertIn((m.ROOT / 'artifacts/group-reply-r6/run6/candidate-owner.stdout',
             '93a238377067b2f30944b5d77568e46055d1788d678f133c01517710b983f3fb'), m.CANDIDATE_MARKER_RECEIPTS)
         for start in ('1228548', '1228549'):

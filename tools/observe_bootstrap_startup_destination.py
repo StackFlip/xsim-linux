@@ -95,6 +95,33 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def publish(path, value):
+    """One exclusive, atomically visible handshake; return its exact byte hash."""
+    path = Path(path)
+    raw = (json.dumps(value, sort_keys=True) + '\n').encode()
+    temporary = path.with_suffix(path.suffix + '.tmp')
+    if path.exists():
+        raise ValueError('handshake already published: ' + str(path))
+    with temporary.open('xb') as stream:
+        stream.write(raw)
+    temporary.replace(path)
+    return hashlib.sha256(raw).hexdigest()
+
+
+def read_handshake(path):
+    with Path(path).open('rb') as stream:
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        raise ValueError('handshake exceeds bounded size')
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+
+
+def validate_ack(ack, selection, digest, server, deadline):
+    if (ack != dict(selection_sha256=digest, server=server,
+                    sender=selection['sender'], sequence=selection['sequence'], deadline=deadline)):
+        raise ValueError('selection acknowledgement bytes/lifetime/scope mismatch')
+
+
 def dwarf_layout(gdb):
     result = {}
     for key, (typ, field, _) in FIELDS.items():
@@ -193,6 +220,13 @@ def select_request(process, sequence, registers, read_memory, maps, startup_even
             or startup_event['request']['object'] != registers['r14']):
         raise ValueError('original startup invocation/lifetime is not joined')
     memory = Memory(read_memory, maps)
+    prior = startup_event['registers']
+    frame = prior['rsp']-8
+    chain = memory.walk(registers['rbp'])
+    link = next((f for f in chain['frames'] if f['frame'] == frame
+                 and f['saved_frame'] == prior['rbp']), None)
+    if link is None:
+        raise ValueError('final send lost selected dispatch frame')
     proofs, anchors = {}, {}
     images = startup_configuration(process, sequence)['images']
     for name in ('lsd', 'dispatch'):
@@ -211,11 +245,16 @@ def select_request(process, sequence, registers, read_memory, maps, startup_even
     header = memory.integer(obj+0x58) if mode else obj+0x58
     if header != registers['rbx']:
         raise ValueError('dispatch message/header identity mismatch')
+    channel = memory.integer(registers['rbp']-0x70)
+    if channel != startup_event['channel']:
+        raise ValueError('dispatch channel changed at final send')
     selection = dict(schema='startup-destination-selection-v1', sender=process, sequence=sequence,
-        user_address=header, dispatch_message=obj, channel=memory.integer(registers['rbp']-0x70),
+        user_address=header, dispatch_message=obj, channel=channel,
         selected_monotonic_ns=time.monotonic_ns(), wire=memory.exact(header, 292).hex(),
         lsd_sha256=LSD_SHA, dispatch_sha256=DISPATCH_SHA, send_vm=0x20d84, post_vm=0x20d89,
         selector_kind='authenticated-original-send', image_validations=proofs,
+        dispatch_frame=frame, dispatch_caller_frame=prior['rbp'], dispatch_return_pc=link['return_pc'],
+        final_frame=registers['rbp'], frame_chain=chain,
         startup_event_sha256=hashlib.sha256(json.dumps(startup_event, sort_keys=True).encode()).hexdigest())
     validate_selection(selection)
     if not same_identity(thread_identity(process['pid'], process['tid']), process):
@@ -265,11 +304,19 @@ def validate_selection(selection, *, fixture=False):
                 raise ValueError('original dispatch site/bytes not authenticated')
         if len(selection.get('startup_event_sha256', '')) != 64:
             raise ValueError('joined startup selection receipt required')
+        if (any(type(selection.get(k)) is not int or selection[k] <= 0 for k in
+                ('dispatch_frame', 'dispatch_caller_frame', 'dispatch_return_pc', 'final_frame'))
+                or not any(f['frame'] == selection['dispatch_frame']
+                           and f['saved_frame'] == selection['dispatch_caller_frame']
+                           and f['return_pc'] == selection['dispatch_return_pc']
+                           for f in selection['frame_chain']['frames'])):
+            raise ValueError('exact selected dispatch frame proof required')
     return raw
 
 
 def configuration(authentication, server, selection_path, armed_path, acknowledged_path,
-                  stop_path, deadline, *, mapped_image=None, max_events=512, allow_fixture=False):
+                  stop_path, deadline, *, mapped_image=None, max_events=512, allow_fixture=False,
+                  scope=None):
     if authentication.get('kind') != 'frozen-v89' and not allow_fixture:
         raise ValueError('authenticated current provider required')
     if authentication.get('kind') != 'frozen-v89' and authentication['image_sha256'] == SERVER_SHA:
@@ -294,11 +341,15 @@ def configuration(authentication, server, selection_path, armed_path, acknowledg
     if len(set(paths)) != 4 or any(p.exists() for p in paths):
         raise ValueError('distinct fresh handshake paths required')
     root = Path(__file__).resolve().parents[1]
+    if scope is not None and (scope['client_deadline'] != deadline
+            or not same_identity(scope['sender'], scope['sender'])
+            or type(scope['sequence']) is not int):
+        raise ValueError('selected client scope differs')
     return dict(authentication=authentication, server=server, mapped_image=str(mapped_image),
                 selection_path=str(selection_path),
                 armed_path=str(armed_path), acknowledged_path=str(acknowledged_path),
                 stop_path=str(stop_path), deadline=deadline, max_events=max_events,
-                source_pins={name: sha(root/name) for name in DEPENDENCIES})
+                source_pins={name: sha(root/name) for name in DEPENDENCIES}, scope=scope)
 
 
 class Reader:
@@ -609,7 +660,8 @@ def observe_gdb(config):
         gdb.events.stop.connect(stopped)
         connected = True
         result['outcome'] = 'observing'
-        Path(config['armed_path']).write_text(json.dumps(dict(server=identity(), authentication=auth)))
+        publish(config['armed_path'], dict(server=identity(), authentication=auth,
+                                          deadline=config['deadline']))
         threading.Thread(target=timer, daemon=True).start()
         resume = 'continue'
         while result['outcome'] == 'observing' and gdb.selected_inferior().pid:
@@ -617,22 +669,28 @@ def observe_gdb(config):
                 result['outcome'] = 'deadline' if not Path(config['stop_path']).exists() else 'cancelled'
                 break
             if selection is None and Path(config['selection_path']).exists():
-                with open(config['selection_path']) as f:
-                    raw = f.read(16385)
-                if len(raw) > 16384:
-                    raise ValueError('selection bound')
-                selection = json.loads(raw)
+                selection, selection_digest = read_handshake(config['selection_path'])
                 validate_selection(selection, fixture=auth['kind'] == 'authored-host-fixture')
                 if selection['selected_monotonic_ns'] < int(started*1e9):
                     raise ValueError('stale selection predates arming')
                 if not same_identity(thread_identity(selection['sender']['pid'], selection['sender']['tid']), selection['sender']):
                     raise ValueError('selected sender lifetime changed')
-                Path(config['acknowledged_path']).write_text(json.dumps(dict(
-                    selection_sha256=hashlib.sha256(raw.encode()).hexdigest(), server=identity())))
+                scope = config.get('scope')
+                if scope is not None and (selection['sender'] != scope['sender']
+                        or selection['sequence'] != scope['sequence']):
+                    raise ValueError('selection differs from client scope')
+                ack = dict(selection_sha256=selection_digest, server=identity(),
+                           sender=selection['sender'], sequence=selection['sequence'], deadline=config['deadline'])
+                publish(config['acknowledged_path'], ack)
+                result.update(selection=selection, acknowledgement=ack)
             pending = last_signal = None
             command, resume = resume, 'continue'
             gdb.execute(command, to_string=True)
             if pending is not None:
+                if selection is None or pending == 'result' and entry is None:
+                    # The client is held at its final send. Startup copyins do
+                    # not spend the selected request's finite event budget.
+                    continue
                 result['events'] += 1
                 if result['events'] > config['max_events']:
                     result['outcome'] = 'event-bound'
@@ -713,7 +771,7 @@ def run_observer(config, output, debugger='gdb'):
                 '-iex', 'add-auto-load-safe-path /usr/lib/x86_64-linux-gnu/libthread_db.so.1',
                 config['authentication']['image'],
                 '-p', str(config['server']['pid']), '-x', str(script_path)]
-        record = controlled_debugger(argv, config['stop_path'], max(.1, config['deadline']-time.monotonic())+3,
+        record = controlled_debugger(argv, config['stop_path'], max(.1, config['deadline']-time.monotonic()),
                                      output/'stdout', output/'stderr')
     record.update(source_pins=config['source_pins'], script_sha256=hashlib.sha256(script.encode()).hexdigest(),
                   stdout_sha256=sha(output/'stdout'), stderr_sha256=sha(output/'stderr'),

@@ -41,7 +41,8 @@ SITES = dict(container_call=('core', 0xc0f99), container_return=('core', 0xc0f9e
 MAPS_LIMIT = 4 * 1024 * 1024
 
 
-def configuration(process, sequence, seconds=60, *, discovery_deadline=None, outer=False):
+def configuration(process, sequence, seconds=60, *, discovery_deadline=None, outer=False,
+                  destination=None, client_deadline=None):
     """Use an already authenticated candidate; never start/reset discovery here."""
     if (type(process['pid']) is not int or process['pid'] <= 0
             or not str(process['start']).isdigit() or int(process['start']) <= 0
@@ -59,7 +60,7 @@ def configuration(process, sequence, seconds=60, *, discovery_deadline=None, out
         return dict(suffix=suffix, sha256=sha, text_vm=vm, text_file_offset=offset,
                     executable_segments=[dict(vm=v, file_offset=f, size=n)
                                          for v, f, n in segments])
-    return dict(pid=process['pid'], start_ticks=str(process['start']), sequence=sequence,
+    result = dict(pid=process['pid'], start_ticks=str(process['start']), sequence=sequence,
                 seconds=seconds, discovery_seconds=600, discovery_deadline=discovery_deadline,
                 outer=outer, provider_sha256=PROVIDER_SHA, max_events=192,
                 images=dict(core=image('/CoreServices.framework/CoreServices', CORE_SHA, 0x271000, 0x4000),
@@ -72,6 +73,45 @@ def configuration(process, sequence, seconds=60, *, discovery_deadline=None, out
                                                 (0xb1000, 0x9f000, 0x1000),
                                                 (0xb2000, 0xa0000, 0x1000)))),
                 sites={name: dict(image=key, vm=vm) for name, (key, vm) in SITES.items()})
+    if destination is not None:
+        if (outer or client_deadline is None or not math.isfinite(client_deadline)
+                or not 0 < client_deadline-time.monotonic() <= seconds):
+            raise ValueError('destination requires the existing absolute client deadline')
+        result.update(destination=destination, client_deadline=client_deadline)
+        result['sites']['final_send'] = dict(image='dispatch', vm=0x20d84)
+    return result
+
+
+def destination_handshake(config, context, registers, memory, event, deadline):
+    """Hold the selected final send until this server acknowledges exact bytes."""
+    from tools import observe_bootstrap_startup_destination as destination
+    paths = config['destination']
+    def wait(path):
+        while True:
+            if any(Path(p).exists() for p in paths['cancel_paths']):
+                raise ValueError('destination handshake cancelled')
+            if time.monotonic() >= deadline:
+                raise ValueError('destination handshake deadline')
+            if Path(path).exists():
+                return destination.read_handshake(path)
+            time.sleep(.01)
+    destination.publish(paths['request_path'], dict(sender=context, sequence=config['sequence'],
+                        client_deadline=deadline))
+    armed, _ = wait(paths['armed_path'])
+    if (armed['server'] != paths['server'] or armed['authentication'] != paths['authentication']
+            or armed['deadline'] != deadline):
+        raise ValueError('destination armed identity/authentication/deadline mismatch')
+    selection = destination.select_request(context, config['sequence'], registers,
+                                           memory.read, memory.maps_text, event)
+    digest = destination.publish(paths['selection_path'], selection)
+    ack, _ = wait(paths['acknowledged_path'])
+    destination.validate_ack(ack, selection, digest, paths['server'], deadline)
+    if not same_identity(thread_identity(context['pid'], context['tid']), context):
+        raise ValueError('sender lifetime changed before final send release')
+    if time.monotonic() >= deadline:
+        raise ValueError('destination acknowledgement missed client deadline')
+    return dict(selection=selection, selection_sha256=digest, acknowledgement=ack,
+                released_monotonic=time.monotonic())
 
 
 def select_image_anchor(maps, image, facts):
@@ -146,6 +186,7 @@ def same_identity(left, right):
 class Memory:
     """Every read is bounded and checked against the stopped process's maps."""
     def __init__(self, read, maps):
+        self.maps_text = maps
         self.read = read
         self.maps = []
         for line in maps.splitlines():
@@ -332,6 +373,22 @@ class Observation:
             self.result['dispatch'] = self.dispatch
             self.result['transaction_join'] = 'proved-stopped-client-frame-chain'
             self.active.remove('dispatch_entry')
+            if self.config.get('destination'):
+                self.active.add('final_send')
+            else:
+                self.active.update(('receive_pre', 'receive_post'))
+        elif role == 'final_send':
+            chain = mem.walk(r['rbp'])
+            if (not self.dispatch or not same_identity(context, self.dispatch['context'])
+                    or not any(f['frame'] == self.dispatch['frame']
+                               and f['saved_frame'] == self.dispatch['caller_frame']
+                               and f['return_pc'] == self.dispatch['caller'] for f in chain['frames'])
+                    or r['r14'] != self.dispatch['message']
+                    or mem.integer(r['rbp']-0x70) != self.dispatch['channel']):
+                self.reject(role, 'dispatch-frame-channel-request-or-lifetime')
+                return
+            self.emit(role, context, r, joined=True, chain=chain)
+            self.active.remove('final_send')
             self.active.update(('receive_pre', 'receive_post'))
         elif role in ('receive_pre', 'receive_post'):
             if not self.dispatch or not self.matched(context, r, self.dispatch):
@@ -414,7 +471,7 @@ def _observe_gdb(config):
     import threading
 
     begun = time.monotonic()
-    deadline = begun+config['seconds']
+    deadline = config.get('client_deadline', begun+config['seconds'])
     sites, addresses, validations = {}, {}, []
     stopped = threading.Event()
     pending_role = None
@@ -465,7 +522,9 @@ def _observe_gdb(config):
                 pass
 
     def interrupt_at_deadline():
-        if not stopped.is_set() and time.monotonic() >= deadline:
+        cancelled = config.get('destination') and any(
+            Path(p).exists() for p in config['destination']['cancel_paths'])
+        if not stopped.is_set() and (time.monotonic() >= deadline or cancelled):
             thread = gdb.selected_thread()
             if thread is not None and thread.is_running():
                 gdb.execute('interrupt')
@@ -480,6 +539,8 @@ def _observe_gdb(config):
     try:
         if pid != config['pid'] or start_ticks('/proc/%d/stat' % pid) != str(config['start_ticks']):
             raise ValueError('PID/start mismatch')
+        if begun >= deadline:
+            raise ValueError('client deadline expired before attachment')
         if config['discovery_deadline'] is not None and begun >= config['discovery_deadline']:
             raise ValueError('original discovery deadline expired before attachment')
         with Path('/proc/%d/maps' % pid).open('rb') as stream:
@@ -519,6 +580,9 @@ def _observe_gdb(config):
         worker.start()
         resume = 'continue'
         while result['outcome'] == 'observing' and gdb.selected_inferior().pid:
+            if config.get('destination') and any(Path(p).exists() for p in config['destination']['cancel_paths']):
+                result['outcome'] = 'cancelled'
+                break
             if time.monotonic() >= deadline:
                 result['outcome'] = 'bounded'
                 break
@@ -526,7 +590,13 @@ def _observe_gdb(config):
             gdb.execute(resume)
             resume = 'continue'
             if pending_role is not None:
-                observation.hit(pending_role, *snapshot())
+                context, registers, mem = snapshot()
+                count = len(result['events'])
+                observation.hit(pending_role, context, registers, mem)
+                if pending_role == 'final_send' and len(result['events']) > count:
+                    event = next(row for row in result['events']
+                                 if row['kind'] == 'dispatch_entry' and row.get('joined'))
+                    result['destination'] = destination_handshake(config, context, registers, mem, event, deadline)
                 desired = observation.active
                 if desired != set(sites):
                     for role in sorted(set(sites)-desired):
@@ -590,6 +660,8 @@ def _observe_gdb(config):
                       elapsed_seconds=time.monotonic()-begun,
                       client_deadline=deadline, discovery_deadline=config['discovery_deadline'],
                       sequence=config['sequence'], provider_sha256=config['provider_sha256'])
+        if config.get('destination'):
+            result['observer_started_monotonic'] = begun
         print('XSIM_STARTUP_CONTAINER_RESULT '+json.dumps(result), flush=True)
 
 
@@ -612,7 +684,9 @@ def run_observer(config, output, debugger='gdb'):
         argv = [executable, '-q', '-nx', '-batch', '-p', str(config['pid']), '-x', str(path)]
         child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            stdout, stderr = child.communicate(timeout=config['seconds']+15)
+            remaining = (max(0, config['client_deadline']-time.monotonic())
+                         if 'client_deadline' in config else config['seconds'])
+            stdout, stderr = child.communicate(timeout=remaining+15)
         except subprocess.TimeoutExpired:
             watchdog = True
             child.send_signal(signal.SIGINT)
