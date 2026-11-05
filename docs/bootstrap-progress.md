@@ -1,7 +1,19 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Validate the combined reader and cleanup changes, then match the terminal receive right to a live launchd port-table or endpoint record.
+Next: Match the terminal receive right to a live launchd port-table or endpoint record with the qualified loader-isolated reader.
+
+## Combined reader and cleanup changes pass full discovery, 2026-11-05
+
+Canonical host discovery at 6a71d29 passes 2,664 tests: 2,623 passed,
+41 skipped, zero failures or errors. All 89 source samples and the 16 retained
+prerequisites remained stable. Evidence and the unexecuted sequence12 plan:
+`.cache/evidence/canonical-discovery-20261105-r8/report.md`.
+
+This validates the combined loader fix, cleanup continuation, cancellation
+fixture and archive pin on host fixtures. The documented GDB debug-register
+cleanup limit remains. Fresh owner qualification and the next original
+endpoint capture are still pending; no runtime or acceptance gate changes.
 
 ## Run11 candidate receipt retained for marker archival, 2026-11-05
 
