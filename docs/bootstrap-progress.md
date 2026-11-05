@@ -1,7 +1,26 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Qualify cleanup after launchd exits and restore the accepted bootstrap owner, then correct the reader's internal-breakpoint refusal before another capture.
+Next: Integrate and qualify the loader-isolated launchd reader, then match the terminal receive right to a live launchd port-table or endpoint record.
+
+## Accepted owner restored after exited launchd, 2026-11-05
+
+The prepared cleanup-only continuation restores the accepted bootstrap owner,
+exiting 0 in 71.279 seconds. Fresh host and root-owner qualification each pass 247
+checks with zero failures/errors/skips. Authenticated prior detach/unload and
+fresh namespace absence proofs permit both runtime reversals, candidate shutdown
+and accepted-file restoration. Strict settlement passes at attempt 26 after the
+retained startup-member refusals; independent owner/Mach/final-owner checks pass.
+Accepted server 28934/start4545319 runs bootstrap-r45-prefix with 85fc6aad;
+all 10 providers, 72 assets, 22 inventory entries, accounts and quiet census pass.
+Power bridge 36287/start196242 and separate root runtime readability/hash pass.
+Mach output retains iokitd status-11, outside this recovery's repair scope.
+
+All 213 original run11 raw files and 186 cleanup inputs remain unchanged. The
+capture stays launchd-unproved; no original request/capture replay, reader
+integration, source/test repair, full discovery, staging or commit occurred.
+Evidence: `.cache/evidence/bootstrap-run11-owner-restoration-20261105-r1/report.md`.
+The Status block is left for the coordinator; next is separate reader qualification.
 
 ## Cancellation fixture ordering repaired, 2026-11-05
 
