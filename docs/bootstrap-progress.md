@@ -3,6 +3,16 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Anchor the destination-chain capture at original lsd's main-entry boundary after dependency loading, then identify the chain's state and terminal holder without implying message delivery.
 
+## Full regression passes after fixture timing repair, 2026-11-05
+
+Canonical discovery at `166f84f` passes all 2,626 tests: 2,585 passed,
+41 skipped, no failures or errors. All 1,222 source/test files, index and
+HEAD remain unchanged across 81 samples in the single 2,407-second run.
+Evidence: `.cache/evidence/canonical-discovery-20261105-r6/report.md`.
+This clears the host regression failure. Fresh owner qualification and the
+phase-anchored original destination-chain capture remain ahead; runtime Status
+and acceptance gates are unchanged.
+
 ## Trap qualification timer corrected, 2026-11-05
 
 The failed fixture's three-second timer included GDB setup, leaving less than
