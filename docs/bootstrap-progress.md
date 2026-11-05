@@ -1,7 +1,21 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Follow the in-transit receive right's destination chain to identify its state and terminal holder, while keeping message delivery unproved.
+Next: Anchor the destination-chain capture at original lsd's main-entry boundary after dependency loading, then identify the chain's state and terminal holder without implying message delivery.
+
+## Missing startup window resolved to pre-main loading, 2026-11-05
+
+Retained run9 stack bytes place lsd in launch-time dependency-signature
+verification before its main entry. Later samples show that loading continuing
+after the observer deadline. Run8 finishes the same phase in time to reach the
+selected container call. The current timer therefore spends its destination
+window on earlier loader work; the reason loading is slower remains unproved.
+
+Evidence, recovered frames and original decompiles:
+`.cache/evidence/bootstrap-startup-window-static-20261105-r1/report.md`.
+The next preparation will wait for authenticated `_LSServerMain` within the
+existing discovery limit, then start the 60-second destination interval once.
+This static finding supplies no new call failure, signature rejection or gate.
 
 ## Chain measurement records no selected startup request, 2026-11-05
 
