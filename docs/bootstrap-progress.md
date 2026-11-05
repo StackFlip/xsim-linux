@@ -3,6 +3,16 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Full regression after the discovery correction, 2026-11-05
+
+Canonical discovery passes 2,514 tests total: 2,473 passed, 41 skipped, zero
+failures or errors. The single 1,992-second run covers source at `71d15d9`;
+all 1,218 production/test pins stayed unchanged while only coordination
+documentation advanced to `8242a99`. Evidence:
+`.cache/evidence/canonical-discovery-20261105-r2/report.md`.
+This completes the pending full regression check for the preparation below.
+Fresh owner qualification and the original run4 exchange remain unmeasured.
+
 ## Existing discovery deadline preserved by the controller, 2026-11-05
 
 The controller now waits for the matching group observer's terminal receipt
