@@ -3,6 +3,23 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Retained launchctl samples expose premature observer cleanup, 2026-11-05
+
+The same run3 child later has launchctl mappings in 114 retained samples.
+These retrospective samples are not a fresh live image-authentication receipt;
+the missing launchctl identity entry does not establish exec failure. The
+enclosing helper command's exit1 is also not its child's wait status. A prior
+matching natural request returned the same exit1 and later authenticated lsd.
+
+The group observer allows 600 seconds for discovery, but the controller starts
+cleanup after 90 post-helper seconds. The prior lsd authentication occurred
+92.754 seconds after helper completion. This proves an incompatible wait
+contract, not a guarantee that more time will produce lsd. Next follow the group
+observer's existing absolute deadline and terminal receipt while keeping its
+60-second client window. Evidence, matched composition and decompiles:
+`.cache/evidence/bootstrap-spawn-handoff-static-20261105-r1/report.md`.
+No original Blocker or gate changes from this static finding.
+
 ## Natural GETGROUPS run3 did not authenticate lsd, 2026-11-05
 
 The natural launch helper exits1 after121 seconds before the observer authenticates
