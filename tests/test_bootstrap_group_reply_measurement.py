@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -1476,20 +1477,15 @@ class DestinationLifecycleTests(unittest.TestCase):
                 self.assertEqual(m.destination_receipt(out,sender,ready)['outcome'],outcome)
 
     def test_unproved_server_detach_blocks_shutdown_and_restoration(self):
-        with scope() as (_,out):
-            out.mkdir(parents=True);clock=AuthoredClock()
-            ready=capture_readiness(out,clock,observation='startup-destination')
-            capture_finished(out,clock,ready,errors=['authored observer failure'])
-            server=dict(pid=30,start='40',tid=30,thread_start='40',boot_id='b',pid_namespace='n')
-            m.c.save(out/'destination-candidate.json',dict(identity=server))
-            with patch.object(m.c,'run',return_value=dict(exit_code=0)) as run, \
-                    lifecycle(arguments(out,'startup-destination')), \
-                    patch.object(m.startup,'thread_identity',return_value=server), \
-                    patch.object(m,'detached',side_effect=ValueError('server still traced')):
-                for label in ('unload-original','reverse-live-runtime-command','stop-candidate'):
-                    with self.assertRaisesRegex(ValueError,'still traced'):
-                        m.c.run(label,['authored-command'])
-                run.assert_not_called()
+        with cleanup_controller() as fixture:
+            (fixture['proc'] / '10114/task/10130/status').write_text('TracerPid:\t99\n')
+            for label in m.LIVE_CLEANUP:
+                with self.assertRaisesRegex(ValueError, 'owner command failed'):
+                    m.c.run(label, ['authored-command'])
+            for label in ('restore-accepted-files', 'reverse-runtime-command'):
+                with self.assertRaisesRegex(ValueError, 'owner command failed'):
+                    m.c.run(label, ['authored-command'])
+            self.assertFalse(fixture['actions'])
 
     def test_prerequisite_failure_precedes_natural_launch_and_keeps_terminal_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1525,6 +1521,274 @@ class DestinationLifecycleTests(unittest.TestCase):
                 restored.assert_not_called()
 
 
+@contextlib.contextmanager
+def cleanup_controller():
+    """Execute generated owner argv through real main with two authored /proc views.
+
+    Only command execution, qualification and files representing the kernel are
+    fixtures. Routing, candidate joins, lifetime checks and proof validation run.
+    """
+    with scope() as (root, out):
+        out.mkdir(parents=True)
+        args = arguments(out, 'startup-destination')
+        clock = AuthoredClock()
+        ready = capture_readiness(out, clock, observation=args.observation)
+        capture_finished(out, clock, ready)
+        server = dict(pid=10114, start='2042794', tid=10114, thread_start='2042794',
+                      boot_id='owner-boot', pid_namespace='pid:[4026533234]')
+        row = dict(pid=server['pid'], start=server['start'], comm='darlingserver', state='S',
+                   argv=['darlingserver', str(m.PREFIX), '0', '0', '4', '0'])
+        candidate_command = [*m.c.DOCKER, 'python3', '-B', m.SELF, '--container-action', 'inspect',
+            '--role', 'candidate', '--output', str(out), '--sequence', '7',
+            '--observation', args.observation, '--qualification', args.owner_qualification]
+        m.c.save(out / 'candidate-owner.stdout', dict(passed=True, role='candidate', server=[row],
+            providers={'/usr/bin/darlingserver':m.destination.SERVER_SHA}))
+        m.c.save(out / 'candidate-owner.json', dict(command=candidate_command, exit_code=0,
+            stdout=str(out/'candidate-owner.stdout'), stdout_sha256=m.c.sha(out/'candidate-owner.stdout')))
+        m.c.save(out / 'destination-candidate.json', dict(path=str(out/'candidate-owner.stdout'),
+            sha256=m.c.sha(out/'candidate-owner.stdout'), command_sha256=m.c.sha(out/'candidate-owner.json'),
+            process=row, identity=server, mapped_image='/usr/bin/darlingserver'))
+        proc = root / 'owner-proc'; host = root / 'host-proc'
+        decoy = host / '10114/stat'; decoy.parent.mkdir(parents=True)
+        decoy.write_text('HOST DECOY: this PID is unrelated\n')
+        def stat_line(pid, start):
+            return str(pid) + ' (darlingserver) S ' + '0 '*18 + str(start) + '\n'
+        for tid, start in ((10114, '2042794'), (10130, '2042801')):
+            task = proc / ('10114/task/%d' % tid); task.mkdir(parents=True)
+            (task/'stat').write_text(stat_line(tid, start))
+            (task/'status').write_text('TracerPid:\t0\n')
+        (proc/'10114/stat').write_text(stat_line(10114, '2042794'))
+        (proc/'10114/cmdline').write_bytes(b'\0'.join(s.encode() for s in row['argv'])+b'\0')
+        image = root/'authored-server'; image.write_bytes(b'authored server image')
+        (proc/'10114/exe').symlink_to('/usr/bin/darlingserver')
+        for name in ('10114/ns', 'self/ns'):
+            (proc/name).mkdir(parents=True)
+            (proc/name/'pid').symlink_to(server['pid_namespace'])
+        (proc/'sys/kernel/random').mkdir(parents=True)
+        (proc/'sys/kernel/random/boot_id').write_text(server['boot_id'])
+        real_sha = m.c.sha
+        f = dict(out=out, args=args, proc=proc, decoy=decoy, server=server,
+                 actions=[], events=[], commands=[], qualification=[], owner=False, mutate=None)
+        def path(*parts):
+            value = Path(*parts)
+            if value == Path('/proc') or Path('/proc') in value.parents:
+                if not f['owner']:
+                    raise AssertionError('host PID decoy must never be read: ' + str(value))
+                return proc / value.relative_to('/proc')
+            return value
+        def sha(value):
+            value = Path(value)
+            if value == proc/'10114/exe':
+                return f.get('image_sha', m.destination.SERVER_SHA)
+            try:
+                value = m.c.ROOT / value.relative_to(m.PREPARED/'dependencies')
+            except ValueError:
+                pass
+            return real_sha(value)
+        def qualify(receipt, **kwargs):
+            f['qualification'].append((receipt, kwargs))
+            if receipt != args.owner_qualification:
+                raise AssertionError('wrong qualification selected for owner')
+        def run(label, command, *positional, **keywords):
+            if '--cleanup-label' not in command:
+                f['actions'].append(label);f['events'].append(('action',label))
+                if label == 'stop-candidate':
+                    shutil.rmtree(proc/'10114')
+                return dict(exit_code=0)
+            f['commands'].append(command)
+            action = command[command.index('--cleanup-label')+1]
+            prefix = ['python3','-B',m.SELF] if action == 'unload-original' else [*m.c.DOCKER,'python3','-B',m.SELF]
+            if command[:len(prefix)] != prefix:
+                raise AssertionError('wrong host/owner command route')
+            f['events'].append(('verify',action))
+            error = ''
+            stdout = io.StringIO()
+            f['owner'] = True
+            try:
+                with contextlib.redirect_stdout(stdout):
+                    m.main(command[len(prefix):])
+            except Exception as exc:
+                error = repr(exc)
+            finally:
+                f['owner'] = False
+            command_path=out/(label+'.json')
+            receipt=dict(command=command,exit_code=int(bool(error)))
+            for name, text in (('stdout',stdout.getvalue()),('stderr',error)):
+                stream=command_path.with_suffix('.'+name);stream.write_text(text)
+                receipt[name]=str(stream);receipt[name+'_sha256']=real_sha(stream)
+            m.c.save(command_path, receipt)
+            if f['mutate']:
+                f['mutate'](command_path)
+            return receipt
+        manifest=dict(files={n:n for n in ('darlingserver','libxsim_kernel.dylib',
+                                          'libxsim_kernel_sim.dylib','libsystem_sim_kernel.dylib')})
+        with patch.object(m.c,'run',side_effect=run), patch.object(m.c,'sha',side_effect=sha), \
+                patch.object(m.seeding.previous.prior.receiving,'verify',return_value=manifest), \
+                patch.object(m,'Path',side_effect=path), patch.object(m.startup,'Path',side_effect=path), \
+                patch.object(m,'validate_qualification',side_effect=qualify), patch.object(m.os,'geteuid',return_value=0), \
+                m.lifecycle(args):
+            yield f
+
+
+class DestinationCleanupTests(unittest.TestCase):
+    def test_host_never_interprets_owner_pid_before_cleanup(self):
+        with scope() as (_, out):
+            out.mkdir(parents=True)
+            clock = AuthoredClock()
+            ready = capture_readiness(out, clock, observation='startup-destination')
+            capture_finished(out, clock, ready, errors=['authored capture failure'])
+            server = dict(pid=10114, start='2042794', tid=10114, thread_start='2042794',
+                          boot_id='owner-boot', pid_namespace='pid:[owner]')
+            m.c.save(out / 'destination-candidate.json', dict(identity=server))
+            calls = []
+            def owner(label, command, *args, **kwargs):
+                calls.append((label, command))
+                raise ValueError('authored owner refusal')
+            with patch.object(m.c, 'run', side_effect=owner), lifecycle(arguments(out, 'startup-destination')), \
+                    patch.object(m.startup, 'thread_identity', side_effect=AssertionError('host PID decoy read')):
+                with self.assertRaisesRegex(ValueError, 'authored owner refusal'):
+                    m.c.run('stop-candidate', ['authored-stop'])
+            self.assertEqual(calls[0][1][:len(m.c.DOCKER)], m.c.DOCKER)
+
+    def test_generated_owner_checks_precede_all_cleanup_and_restoration(self):
+        with cleanup_controller() as f:
+            for label in (*m.LIVE_CLEANUP, 'restore-accepted-files', 'reverse-runtime-command'):
+                m.c.run(label, ['authored-'+label])
+            self.assertEqual(f['events'], [item for label in m.LIVE_CLEANUP
+                for item in (('verify',label),('action',label))] +
+                [('action','restore-accepted-files'),('action','reverse-runtime-command')])
+            self.assertEqual(len(f['qualification']), 3)
+            self.assertTrue(all(item == ('/owner.json', {'observation':'startup-destination'})
+                                for item in f['qualification']))
+            self.assertEqual(f['decoy'].read_text(), 'HOST DECOY: this PID is unrelated\n')
+            self.assertFalse((f['proc']/'10114').exists())
+            self.assertTrue(m.retained_cleanup(f['args'])['validated'])
+            self.assertEqual(len(list(f['out'].glob('destination-before-*-proof.json'))),3)
+            with patch.object(m,'capture_detach',return_value={}), \
+                    patch.object(m,'completed_capture'), patch.object(m.c,'verify_settled') as closing:
+                m.main(['--verify-restored','--output',str(f['out']), '--qualification','/owner.json',
+                        '--observation','startup-destination','--sequence','7'])
+                closing.assert_called_once()
+
+    def test_owner_reuse_tracing_namespace_image_and_prefix_fail_closed(self):
+        for case in ('pid','thread','boot','namespace','owner-namespace','traced-task','image','prefix','zombie'):
+            with self.subTest(case=case), cleanup_controller() as f:
+                proc=f['proc']
+                if case in ('pid','zombie'):
+                    p=proc/'10114/stat';p.write_text(p.read_text().replace('2042794','2042795')
+                        if case=='pid' else p.read_text().replace(') S ',') Z '))
+                elif case=='thread':
+                    p=proc/'10114/task/10114/stat';p.write_text(p.read_text().replace('2042794','2042795'))
+                elif case=='boot':(proc/'sys/kernel/random/boot_id').write_text('other-boot')
+                elif case in ('namespace','owner-namespace'):
+                    p=proc/('10114/ns/pid' if case=='namespace' else 'self/ns/pid')
+                    p.unlink();p.symlink_to('pid:[other]')
+                elif case=='traced-task':(proc/'10114/task/10130/status').write_text('TracerPid:\t99\n')
+                elif case=='image':f['image_sha']='0'*64
+                else:(proc/'10114/cmdline').write_bytes(b'darlingserver\0/other-prefix\0')
+                with self.assertRaisesRegex(ValueError,'owner command failed'):
+                    m.c.run('stop-candidate',['authored-stop'])
+                self.assertFalse(f['actions'])
+                proofs=list(f['out'].glob('destination-before-*-proof.json'))
+                self.assertEqual(len(proofs),1)
+                proof=json.loads(proofs[0].read_text())
+                self.assertFalse(proof['validated']);self.assertTrue(proof['error'])
+
+    def test_command_proof_stream_and_same_attempt_mismatches_refuse(self):
+        for case in ('command','proof','proof-is-command','missing-command','missing-proof',
+                     'failed-command','stream','candidate','sequence','traced-proof','rebound-traced-proof'):
+            with self.subTest(case=case), cleanup_controller() as f:
+                def mutate(path):
+                    proof=path.with_name(path.name.replace('-command.json','-proof.json'))
+                    if case.startswith('missing-'):
+                        (path if case=='missing-command' else proof).unlink();return
+                    target=path if case in ('command','failed-command','stream') else proof
+                    v=json.loads(target.read_text())
+                    if case=='command':v['command'][v['command'].index('--qualification')+1]='/wrong.json'
+                    elif case=='failed-command':v['exit_code']=1
+                    elif case=='stream':v['stdout']=str(proof)
+                    elif case=='proof':v['token']='0'
+                    elif case=='sequence':v['sequence']=8
+                    elif case=='candidate':v['candidate']['identity']['start']='2042795'
+                    elif case in ('traced-proof','rebound-traced-proof'):v['tasks'][1]['tracers']=['99']
+                    else:v=json.loads(path.read_text())
+                    m.c.save(target,v)
+                    if case=='rebound-traced-proof':
+                        stream=path.with_suffix('.stdout')
+                        m.c.save(stream,dict(proof=str(proof),sha256=m.c.sha(proof)))
+                        receipt=json.loads(path.read_text());receipt['stdout_sha256']=m.c.sha(stream)
+                        m.c.save(path,receipt)
+                f['mutate']=mutate
+                with self.assertRaises((ValueError,FileNotFoundError)):
+                    m.c.run('stop-candidate',['authored-stop'])
+                self.assertFalse(f['actions'])
+
+    def test_missing_pre_stop_proof_blocks_restoration_and_later_failed_attempt_is_retained(self):
+        with cleanup_controller() as f:
+            for label in ('restore-accepted-files','reverse-runtime-command'):
+                with self.assertRaisesRegex(ValueError,'receipt missing'):
+                    m.c.run(label,['authored-restore'])
+            m.c.run('stop-candidate',['authored-stop'])
+            first={p:p.read_bytes() for p in f['out'].glob('destination-before-*')}
+            with self.assertRaisesRegex(ValueError,'owner command failed'):
+                m.c.run('stop-candidate',['authored-stop-again'])
+            with self.assertRaisesRegex(ValueError,'owner command failed'):
+                m.c.run('restore-accepted-files',['authored-restore'])
+            self.assertEqual(f['actions'],['stop-candidate'])
+            self.assertTrue(all(p.read_bytes()==raw for p,raw in first.items()))
+            self.assertEqual(len(list(f['out'].glob('destination-before-*-command.json'))),2)
+
+    def test_later_missing_command_receipt_cannot_fall_back_to_prior_success(self):
+        with cleanup_controller() as f:
+            m.c.run('stop-candidate',['authored-stop'])
+            f['mutate']=lambda path:path.unlink()
+            with self.assertRaises(FileNotFoundError):
+                m.c.run('stop-candidate',['authored-stop-again'])
+            with self.assertRaises(FileNotFoundError):
+                m.c.run('restore-accepted-files',['authored-restore'])
+            self.assertEqual(f['actions'],['stop-candidate'])
+            self.assertEqual(len(list(f['out'].glob('destination-before-*-command.stderr'))),2)
+
+    def test_task_reuse_between_all_task_snapshots_refuses_cleanup(self):
+        with cleanup_controller() as f:
+            identity=m.startup.thread_identity
+            sampled=[]
+            def reuse(pid,tid):
+                if tid==10130:
+                    sampled.append(tid)
+                    if len(sampled)==2:
+                        p=f['proc']/'10114/task/10130/stat'
+                        p.write_text(p.read_text().replace('2042801','2042802'))
+                return identity(pid,tid)
+            with patch.object(m.startup,'thread_identity',side_effect=reuse):
+                with self.assertRaisesRegex(ValueError,'owner command failed'):
+                    m.c.run('stop-candidate',['authored-stop'])
+            self.assertFalse(f['actions'])
+            proof=json.loads(next(f['out'].glob('*-proof.json')).read_text())
+            self.assertNotEqual(proof['tasks'],proof['tasks_after'])
+
+    def test_owner_qualification_failure_precedes_any_pid_read(self):
+        with cleanup_controller() as f, patch.object(m,'validate_qualification',side_effect=ValueError('stale qualification')), \
+                patch.object(m.startup,'thread_identity',side_effect=AssertionError('unqualified PID read')):
+            with self.assertRaisesRegex(ValueError,'owner command failed'):
+                m.c.run('stop-candidate',['authored-stop'])
+            self.assertFalse(f['actions'])
+            self.assertFalse(list(f['out'].glob('*-proof.json')))
+            self.assertIn('stale qualification',next(f['out'].glob('*-command.stderr')).read_text())
+
+    def test_owner_action_requires_exact_scope_and_fresh_proof(self):
+        with cleanup_controller() as f:
+            m.c.run('reverse-live-runtime-command',['authored-reverse'])
+            command=f['commands'][0]
+            f['owner']=True
+            try:
+                with self.assertRaisesRegex(ValueError,'occupied'):
+                    m.main(command[len(m.c.DOCKER)+3:])
+            finally:f['owner']=False
+            with self.assertRaisesRegex(ValueError,'explicit candidate'):
+                m.main(['--container-action','verify-destination-detach'])
+
+
 class CandidateMarkerTests(unittest.TestCase):
     zombie = dict(pid=123, start='456', state='Z', comm='darlingserver', argv=[])
 
@@ -1547,7 +1811,7 @@ class CandidateMarkerTests(unittest.TestCase):
                     self.preserved(f, b'4002\n')
 
     def test_run6_literal_pin_preserves_history_and_refuses_pid_reuse(self):
-        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 7)
+        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 8)
         self.assertIn((m.ROOT / 'artifacts/group-reply-r6/run6/candidate-owner.stdout',
             '93a238377067b2f30944b5d77568e46055d1788d678f133c01517710b983f3fb'), m.CANDIDATE_MARKER_RECEIPTS)
         for start in ('1228548', '1228549'):
@@ -1562,6 +1826,20 @@ class CandidateMarkerTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'PID exists'):
                         f['invoke']()
                     self.preserved(f, b'5907\n')
+
+    def test_run8_literal_pin_and_owner_pid_reuse(self):
+        self.assertIn((m.ROOT / 'artifacts/group-reply-r8/run8/candidate-owner.stdout',
+            'f6b628b60776010e8fb6a9ed82c1ea4453aed7c66af9b4f5da99e3ba3bcb0b17'), m.CANDIDATE_MARKER_RECEIPTS)
+        for start in ('2042794','2042795'):
+            zombie=dict(self.zombie,pid=10114,start=start)
+            with self.subTest(start=start), marker_controller(raw=b'10114\n',
+                    censuses=([zombie],[zombie]),priors=({'pid':10114,'start':'2042794'},)) as f:
+                if start=='2042794':
+                    f['invoke']()
+                    self.assertEqual(f['clear'].call_args.args[3]['start'],'2042794')
+                else:
+                    with self.assertRaisesRegex(ValueError,'PID exists'):f['invoke']()
+                    self.preserved(f,b'10114\n')
 
     def preserved(self, fixture, raw=b'123\n'):
         self.assertEqual(fixture['marker'].read_bytes(), raw)

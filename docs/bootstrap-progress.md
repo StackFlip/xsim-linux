@@ -3,6 +3,20 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Follow the in-transit receive right's destination chain to identify its state and terminal holder, while keeping message delivery unproved.
 
+## Destination cleanup checks moved into the owner namespace, 2026-11-05
+
+Cleanup verifies the candidate's lifetime, image and all-task detach state in
+the root owner namespace. The host checks the separately retained command and
+proof instead of interpreting the container PID in host `/proc`. Restoration
+and later closure require the latest pre-stop proof, including failed attempts.
+The exact run8 candidate receipt is also retained for the next marker check.
+
+All 78 focused measurement tests pass. Evidence and the unexecuted run9 plan:
+`.cache/evidence/bootstrap-destination-cleanup-prep-20261105-r1/report.md`.
+No container or original process ran. The separate destination-chain preparation
+and fresh combined qualification remain before the next measurement; Status and
+gates are unchanged.
+
 ## Startup request copyin succeeds into an in-transit port, 2026-11-05
 
 The newly selected original lsd Command39/class12/com.apple.lsd request passes

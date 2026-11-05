@@ -73,11 +73,14 @@ CANDIDATE_MARKER_RECEIPTS = (
      '93a238377067b2f30944b5d77568e46055d1788d678f133c01517710b983f3fb'),
     (ROOT / 'artifacts/group-reply-r7/run7/candidate-owner.stdout',
      '9148791882ffe21b188249c8ace5794c7bc33304af1e62b31c633df63be40f29'),
+    (ROOT / 'artifacts/group-reply-r8/run8/candidate-owner.stdout',
+     'f6b628b60776010e8fb6a9ed82c1ea4453aed7c66af9b4f5da99e3ba3bcb0b17'),
 )
 OBSERVATIONS = ('getgroups', 'startup-container', 'startup-destination')
 DISCOVERY_SECONDS, CLIENT_SECONDS, DETACH_SECONDS = 600, 60, 20
 CAPTURE_KEYS = ('output', 'observation', 'sequence', 'discovery_started_monotonic',
                 'discovery_deadline_monotonic')
+LIVE_CLEANUP = ('unload-original', 'reverse-live-runtime-command', 'stop-candidate')
 
 
 def qualification_inputs(observation):
@@ -369,7 +372,7 @@ def destination_paths(output, authentication, server):
                               ('observer-stop-request.json', 'wire-stop.json', 'destination-stop.json')])
 
 
-def candidate_server(output, sequence):
+def candidate_owner(output, sequence):
     """Only this attempt's authenticated candidate receipt, never an owner search."""
     path = output / 'candidate-owner.stdout'
     value, pin = destination.read_handshake(path)
@@ -390,11 +393,152 @@ def candidate_server(output, sequence):
     if (row['comm'] != 'darlingserver' or row['argv'][1] != str(PREFIX)
             or row['state'] in ('Z', 'X')):
         raise ValueError('fresh candidate prefix/process differs')
+    return dict(path=str(path), sha256=pin, command_sha256=command_pin, process=row,
+                mapped_image='/usr/bin/darlingserver')
+
+
+def candidate_server(output, sequence):
+    candidate = candidate_owner(output, sequence)
+    row = candidate['process']
     identity = startup.thread_identity(row['pid'], row['pid'])
     if str(row['start']) != identity['start']:
         raise ValueError('fresh candidate server PID reused')
-    return dict(path=str(path), sha256=pin, command_sha256=command_pin, process=row, identity=identity,
-                mapped_image='/usr/bin/darlingserver')
+    return dict(candidate, identity=identity)
+
+
+def cleanup_candidate(output, sequence):
+    candidate, pin = destination.read_handshake(output / 'destination-candidate.json')
+    expected = candidate_owner(output, sequence)
+    identity = candidate['identity']
+    if (candidate != dict(expected, identity=identity)
+            or not startup.same_identity(identity, identity)
+            or identity['pid'] != expected['process']['pid'] or identity['tid'] != identity['pid']
+            or identity['start'] != str(expected['process']['start'])
+            or identity['thread_start'] != identity['start']):
+        raise ValueError('cleanup candidate differs from this attempt')
+    return candidate, pin
+
+
+def cleanup_paths(output, label, token):
+    if label not in LIVE_CLEANUP or not token.isascii() or not token.isdecimal():
+        raise ValueError('invalid destination cleanup attempt')
+    stem = 'destination-before-' + label + '-' + token
+    return output / (stem + '-command.json'), output / (stem + '-proof.json')
+
+
+def cleanup_command(args, label, token):
+    command = child(args, '--container-action')
+    command.insert(command.index('--container-action') + 1, 'verify-destination-detach')
+    command += ['--role', 'candidate', '--cleanup-label', label, '--cleanup-token', token]
+    # unload-original runs inside the root-owner original lifecycle already.
+    return command[len(c.DOCKER):] if label == 'unload-original' else command
+
+
+def prove_destination_detach(args):
+    """Runs only through the qualified root-owner route, before any teardown."""
+    _, path = cleanup_paths(args.output, args.cleanup_label, args.cleanup_token)
+    fresh(path)
+    proof = dict(schema='bootstrap-destination-cleanup-v1', output=str(args.output),
+                 sequence=args.sequence, observation=args.observation, label=args.cleanup_label,
+                 token=args.cleanup_token, validated=False, error=None)
+    # A failed verification is evidence too; never replace an earlier attempt.
+    with path.open('x') as stream:
+        try:
+            if os.geteuid() != 0:
+                raise ValueError('destination cleanup verification requires root owner')
+            candidate, pin = cleanup_candidate(args.output, args.sequence)
+            server = candidate['identity']
+            proof.update(candidate=candidate, candidate_sha256=pin)
+            proc = Path('/proc') / str(server['pid'])
+            proof['owner_namespace'] = str(Path('/proc/self/ns/pid').readlink())
+            before = startup.thread_identity(server['pid'], server['tid'])
+            proof['before'] = before
+            if proof['owner_namespace'] != server['pid_namespace'] or not startup.same_identity(before, server):
+                raise ValueError('candidate server lifetime/owner namespace changed before cleanup')
+            def image():
+                value = dict(path=str((proc / 'exe').readlink()), sha256=c.sha(proc / 'exe'),
+                             argv=[v.decode() for v in (proc / 'cmdline').read_bytes().split(b'\0') if v])
+                if (value['path'] != candidate['mapped_image'] or value['sha256'] != destination.SERVER_SHA
+                        or value['argv'] != candidate['process']['argv']):
+                    raise ValueError('candidate server image/prefix changed before cleanup')
+                return value
+            proof['image'] = image()
+            proof['detach'] = detached(server)
+            def task_snapshot(key):
+                proof[key] = []
+                for task in sorted((proc / 'task').iterdir(), key=lambda p: int(p.name)):
+                    identity = startup.thread_identity(server['pid'], int(task.name))
+                    status = (task / 'status').read_text().splitlines()
+                    tracers = [line.split()[1] for line in status if line.startswith('TracerPid:')]
+                    proof[key].append(dict(identity=identity, tracers=tracers))
+                    if tracers != ['0']:
+                        raise ValueError('candidate server task is still traced')
+                return proof[key]
+            tasks = task_snapshot('tasks')
+            task_snapshot('tasks_after')
+            proof['after'] = startup.thread_identity(server['pid'], server['tid'])
+            if (not startup.same_identity(proof['after'], server) or image() != proof['image']
+                    or not tasks or len(tasks) != proof['detach']['tasks']
+                    or tasks != proof['tasks_after']):
+                raise ValueError('candidate server changed during cleanup verification')
+            proof['validated'] = True
+        except BaseException as error:
+            proof['error'] = repr(error)
+            raise
+        finally:
+            json.dump(proof, stream, indent=2)
+            stream.write('\n')
+    print(json.dumps(dict(proof=str(path), sha256=c.sha(path))))
+
+
+def validate_cleanup(args, label, token):
+    """Read retained owner evidence; never interpret an owner PID in host /proc."""
+    command_path, proof_path = cleanup_paths(args.output, label, token)
+    command, _ = destination.read_handshake(command_path)
+    if command['command'] != cleanup_command(args, label, token) or command['exit_code'] != 0:
+        raise ValueError('destination cleanup owner command failed or differs')
+    for name in ('stdout', 'stderr'):
+        stream = command_path.with_suffix('.' + name)
+        if command[name] != str(stream) or command[name + '_sha256'] != c.sha(stream):
+            raise ValueError('destination cleanup command stream differs')
+    proof, proof_pin = destination.read_handshake(proof_path)
+    published, _ = destination.read_handshake(command_path.with_suffix('.stdout'))
+    if published != dict(proof=str(proof_path), sha256=proof_pin):
+        raise ValueError('destination cleanup command/proof binding differs')
+    candidate, pin = cleanup_candidate(args.output, args.sequence)
+    server = candidate['identity']
+    if (proof.get('schema') != 'bootstrap-destination-cleanup-v1'
+            or proof.get('output') != str(args.output) or proof.get('sequence') != args.sequence
+            or proof.get('observation') != args.observation or proof.get('label') != label
+            or proof.get('token') != token or proof.get('validated') is not True or proof.get('error') is not None
+            or proof.get('candidate') != candidate or proof.get('candidate_sha256') != pin
+            or proof.get('owner_namespace') != server['pid_namespace']
+            or proof.get('before') != server or proof.get('after') != server
+            or proof.get('image') != dict(path=candidate['mapped_image'], sha256=destination.SERVER_SHA,
+                                         argv=candidate['process']['argv'])):
+        raise ValueError('destination cleanup owner proof differs')
+    detach, tasks = proof['detach'], proof['tasks']
+    tids = [t['identity']['tid'] for t in tasks]
+    if (proof.get('tasks_after') != tasks
+            or detach.get('validated') is not True or detach.get('process') != server
+            or detach.get('tracer_pid') != 0 or detach.get('tasks') != len(tasks) or not tasks
+            or tids != sorted(set(tids)) or server['tid'] not in tids
+            or any(t['tracers'] != ['0'] or not startup.same_identity(t['identity'], dict(server,
+                   tid=t['identity']['tid'], thread_start=t['identity']['thread_start'])) for t in tasks)):
+        raise ValueError('destination cleanup all-task detach unproved')
+    return proof
+
+
+def retained_cleanup(args):
+    prefix = 'destination-before-stop-candidate-'
+    tokens = {p.name[len(prefix):].split('-', 1)[0] for p in args.output.glob(prefix + '*')}
+    if not tokens:
+        raise ValueError('destination cleanup pre-stop owner receipt missing')
+    if any(not token.isascii() or not token.isdecimal() for token in tokens):
+        raise ValueError('destination cleanup attempt name differs')
+    # A later failed attempt cannot be concealed by an earlier passing one.
+    # Include streams/proofs: a failed command may never publish its receipt.
+    return validate_cleanup(args, 'stop-candidate', max(tokens, key=int))
 
 
 def supervise_destination(output, paths, deadline, sequence, debugger):
@@ -1049,13 +1193,17 @@ def lifecycle(args):
                     if not terminal['errors']:
                         completed_capture(args.output, process, readiness)
                 if args.observation == 'startup-destination' and (args.output / 'destination-candidate.json').exists():
-                    server = json.loads((args.output / 'destination-candidate.json').read_text())['identity']
-                    if label in ('unload-original', 'reverse-live-runtime-command', 'stop-candidate'):
-                        # The server is still alive here; later restoration can
-                        # only re-read the retained proof after owned shutdown.
-                        if not startup.same_identity(startup.thread_identity(server['pid'], server['tid']), server):
-                            raise ValueError('candidate server lifetime changed before cleanup')
-                        c.save(args.output / ('destination-before-'+label+'.json'), detached(server))
+                    if label in LIVE_CLEANUP:
+                        token = str(time.time_ns())
+                        receipt, proof = cleanup_paths(args.output, label, token)
+                        for path in (receipt, receipt.with_suffix('.stdout'), receipt.with_suffix('.stderr'), proof):
+                            fresh(path)
+                        original_run(receipt.stem, cleanup_command(args, label, token), 60, check=False)
+                        validate_cleanup(args, label, token)
+                    else:
+                        # The candidate may have stopped; require its successful
+                        # owner-side pre-stop proof, including command streams.
+                        retained_cleanup(args)
             if label == 'original-run':
                 original_run('group-image-preflight-command', child(args, '--preflight'), 14400)
                 original_run('group-log-cursors-command', child(args, '--logs-before'), 120)
@@ -1181,8 +1329,10 @@ def main(argv=None):
     action.add_argument('--qualify', type=Path)
     for name in ('execute', 'observe', 'preflight', 'logs-before', 'logs-after', 'original', 'verify-restored'):
         action.add_argument('--' + name, action='store_true')
-    action.add_argument('--container-action', choices=('inspect', 'install', 'archive-marker',
+    action.add_argument('--container-action', choices=('inspect', 'install', 'archive-marker', 'verify-destination-detach',
         'archive-accepted-stopped', 'stage-runtime', 'reverse-runtime', 'live-runtime', 'reverse-live-runtime'))
+    parser.add_argument('--cleanup-label', choices=LIVE_CLEANUP)
+    parser.add_argument('--cleanup-token')
     parser.add_argument('--qualification')
     parser.add_argument('--owner-qualification')
     parser.add_argument('--sequence', type=int, default=0)
@@ -1196,6 +1346,12 @@ def main(argv=None):
     for flag in ('container-result', 'parent-start-observation', 'resource-identifier'):
         parser.add_argument('--' + flag, action='store_true')
     args = parser.parse_args(argv)
+    if args.container_action == 'verify-destination-detach':
+        if (args.observation != 'startup-destination' or args.role != 'candidate'
+                or args.cleanup_label is None or args.cleanup_token is None):
+            raise ValueError('explicit candidate destination cleanup scope required')
+    elif args.cleanup_label is not None or args.cleanup_token is not None:
+        raise ValueError('cleanup scope requires the owner verification action')
     if args.commands:
         print(json.dumps(commands(args.output, args.sequence, args.observation), indent=2))
         return 0
@@ -1235,6 +1391,8 @@ def main(argv=None):
                 c.verify_settled('group-verify-restored-%d-' % time.time_ns())
                 raise ValueError('destination capture absent at independent closure')
             if (args.output / 'observer-required.json').exists():
+                if args.observation == 'startup-destination' and (args.output / 'destination-candidate.json').exists():
+                    retained_cleanup(args)
                 readiness = capture_readiness(args.output, args.sequence, args.observation)
                 terminal = capture_terminal(args.output, readiness)
                 if args.observation == 'startup-destination' and terminal['errors']:
@@ -1245,6 +1403,8 @@ def main(argv=None):
             c.verify_settled('group-verify-restored-%d-' % time.time_ns())
             return 0
         if args.container_action:
+            if args.container_action == 'verify-destination-detach':
+                return prove_destination_detach(args)
             return c.container_action(args.container_action, args.role)
         if args.original:
             return c.original_run()
