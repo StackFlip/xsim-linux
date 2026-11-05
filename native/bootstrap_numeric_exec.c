@@ -3,6 +3,7 @@
 #include <stdint.h>
 extern unsigned getuid(void), geteuid(void), getgid(void), getegid(void);
 extern int getpid(void), setuid(unsigned), seteuid(unsigned), setgid(unsigned);
+extern int setgroups(int, const unsigned *), getgroups(int, unsigned *);
 extern int proc_pidinfo(int, int, uint64_t, void *, int), *__error(void);
 extern uint32_t mach_task_self_;
 extern int task_info(uint32_t, int, void *, uint32_t *);
@@ -21,7 +22,9 @@ static int verify(const char *phase)
     int bytes = proc_pidinfo(getpid(), 13, 1, &value, sizeof(value));
     uint32_t token[8] = {0}, count = 8;
     int audit_error = task_info(mach_task_self_, 15, token, &count);
-    int okay = bytes == 64 && value.pid == (unsigned)getpid() &&
+    unsigned groups[2] = {0};
+    int group_count = getgroups(2, groups);
+    int okay = group_count == 1 && groups[0] == 1000 && bytes == 64 && value.pid == (unsigned)getpid() &&
         getuid() == 1000 && geteuid() == 1000 && getgid() == 1000 && getegid() == 1000 &&
         value.uid == 1000 && value.ruid == 1000 && value.suid == 1000 &&
         value.gid == 1000 && value.rgid == 1000 && value.sgid == 1000 &&
@@ -32,6 +35,8 @@ static int verify(const char *phase)
            "proc_egid=%u proc_sgid=%u verified=%d linux_credentials_changed=0\n",
            phase, getpid(), getuid(), geteuid(), getgid(), getegid(), bytes,
            value.ruid, value.uid, value.suid, value.rgid, value.gid, value.sgid, okay);
+    printf("numeric_darwin_exec groups_count=%d groups=[%u%s]\n",
+           group_count, groups[0], group_count > 1 ? ",unexpected-extra-group" : "");
     fflush(0);
     printf("numeric_darwin_audit error=%d count=%u euid=%u egid=%u ruid=%u rgid=%u "
            "pid=%u generation=%u\n", audit_error, count, token[1], token[2], token[3], token[4], token[5], token[7]);
@@ -44,7 +49,8 @@ int main(int argc, char **argv)
     if (argc < 2) return 64;
     if (!strcmp(argv[1], "--inherited")) return verify("after-fork-exec") ? 0 : 77;
     if (getuid() || geteuid()) return 77;
-    if (setgid(1000) || setuid(1000)) {
+    const unsigned groups[] = {1000};
+    if (setgroups(1, groups) || setgid(1000) || setuid(1000)) {
         printf("numeric_darwin_exec transition_failed errno=%d\n", *__error());
         return 77;
     }

@@ -1,7 +1,22 @@
 ## Status
 Blocker: Original lsd finishes seeding its LaunchServices database in 16 minutes, but its atomic replacement of both store files fails with permission denied (13), so its session save fails; its Darwin supplementary-group list is unknown because our launcher sets UID and GID without setting groups.
 Evidence: `.cache/evidence/bootstrap-lsd-seeding-save-20261105-r1/report.md`.
-Next: Set the Darwin group list to the launch GID in `native/bootstrap_numeric_exec.c` before it drops to UID 1000, then rerun lsd for 30 minutes and measure its store save.
+Next: Rerun lsd with the setgroups helper (snapshot adc5306b) in an isolated run of at least 45 minutes, with no concurrent test suite, and measure its store save.
+
+## Darwin group list set at launch; store save not reached in 30 minutes, 2026-11-05
+
+`native/bootstrap_numeric_exec.c` now calls setgroups(1, [1000]) before setgid/setuid,
+and verify() requires getgroups to return exactly [1000]. Parent and request helpers
+print `groups_count=1 groups=[1000] verified=1`. Frozen helper snapshot SHA-256
+adc5306b8911249a60d65c204542c151d612c66d0f2def751e754b707a6c8bb9, new prefix bgs5p;
+kernel snapshot unchanged (270792d1…). One run: lsd seeds from 21:49:28 UTC but has
+258 extension registrations and no SeedingComplete, store replacement or
+`_LSSessionSave` line at unload 22:15:12. The full test suite ran concurrently, so
+the slower seeding is not a runtime-speed conclusion. lsd's own group-list and
+access_extended results are not in the server log, so the fix is unproved on lsd. A
+measurement limit; the Blocker stands. Evidence:
+`.cache/evidence/bootstrap-lsd-groups-store-save-20261105-r1/report.md`. Codex
+gpt-6.1-sol run; coordinator review Claude Opus 5.5.
 
 ## lsd finishes seeding; both store replacements fail with permission denied, 2026-11-05
 

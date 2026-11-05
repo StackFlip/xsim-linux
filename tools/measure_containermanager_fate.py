@@ -6,6 +6,8 @@ import argparse
 import contextlib
 import json
 import math
+import os
+import plistlib
 from pathlib import Path
 import shutil
 import sys
@@ -20,7 +22,94 @@ c = group.c
 OUT = c.LARGE / 'bootstrap-containermanagerd-fate-20261105-r1' / 'run1'
 SELF = '/workspace/tools/measure_containermanager_fate.py'
 IMAGE = 'usr/libexec/containermanagerd_system'
+GROUP_ROOT = c.LARGE / 'bootstrap-lsd-groups-store-save-20261105-r1'
+GROUP_HELPER = c.LARGE / 'bootstrap-host-rendezvous-groups-20261105-r1'
+GROUP_PREFIX = c.LARGE / 'bgs5p'
+GROUP_MODE = False
 IMAGE_SHA = '70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4'
+
+
+def relocate_groups(value, old_prepared, old_prefix):
+    if isinstance(value, str):
+        return value.replace(str(old_prepared), str(GROUP_ROOT / 'prepared')).replace(str(old_prefix), str(GROUP_PREFIX))
+    if isinstance(value, list):
+        return [relocate_groups(v, old_prepared, old_prefix) for v in value]
+    if isinstance(value, dict):
+        return {k: relocate_groups(v, old_prepared, old_prefix) for k, v in value.items()}
+    return value
+
+
+def select_groups():
+    group.PREPARED = GROUP_ROOT / 'prepared'
+    group.PREFIX = GROUP_PREFIX
+    group.seeding.PREPARED = group.PREPARED
+    group.seeding.PREFIX = GROUP_PREFIX
+    group.seeding.previous.PREPARED = group.PREPARED
+
+
+def prepare_groups():
+    """Clone cold bootstrap state; only authored paths and helper pins change."""
+    from tools.observe_native_getcwd import record
+    old, prefix = group.PREPARED, group.PREFIX
+    prepared = GROUP_ROOT / 'prepared'
+    assert not prepared.exists() and not GROUP_PREFIX.exists()
+    assert not any(p['state'] != 'Z' and str(prefix) in p['argv'] for p in c.census())
+    manifest = json.loads((GROUP_HELPER / 'snapshot.json').read_text())
+    assert not GROUP_HELPER.stat().st_mode & 0o222
+    for name, digest in manifest['files'].items():
+        assert c.sha(GROUP_HELPER / name) == digest
+        assert not (GROUP_HELPER / name).stat().st_mode & 0o222
+    GROUP_ROOT.mkdir(exist_ok=True)
+    prepared.mkdir()
+    for src, dst in ((prefix, GROUP_PREFIX), (Path(str(prefix)+'-bridge'), Path(str(GROUP_PREFIX)+'-bridge'))):
+        command = group.r.cold_prefix_clone_command(src, dst)[len(c.DOCKER):]
+        record(GROUP_ROOT, 'clone-'+dst.name, command, 600).check_returncode()
+    for name in ('.init.pid', '.darlingserver.sock'):
+        (GROUP_PREFIX / name).unlink(missing_ok=True)
+    for name in ('overlay', 'configuration', 'device', 'dependencies', 'provider'):
+        record(GROUP_ROOT, 'clone-'+name, ['cp', '-a', '--reflink=always', old/name, prepared/name], 600).check_returncode()
+    relocate = lambda value: relocate_groups(value, old, prefix)
+    for original in (old/'overlay').rglob('*'):
+        if original.is_symlink():
+            target = relocate(os.path.normpath(str(original.parent/os.readlink(original))))
+            link = prepared/'overlay'/original.relative_to(old/'overlay')
+            link.unlink()
+            link.symlink_to(os.path.relpath(target, link.parent))
+    config = prepared / 'configuration'
+    for path in config.rglob('*'):
+        if not path.is_file():
+            continue
+        path.chmod(0o644)
+        if path.suffix == '.plist':
+            path.write_bytes(plistlib.dumps(relocate(plistlib.loads(path.read_bytes())), sort_keys=False))
+        elif path.suffix == '.json':
+            c.save(path, relocate(json.loads(path.read_text())))
+        else:
+            path.write_text(relocate(path.read_text()))
+    numeric = GROUP_HELPER/'bootstrap-numeric-exec'
+    parent = config/'parent-job.plist'
+    job = plistlib.loads(parent.read_bytes())
+    job['ProgramArguments'][0] = '/Volumes/SystemRoot'+str(numeric)
+    parent.write_bytes(plistlib.dumps(job, sort_keys=False))
+    data = json.loads((config/'manifest.json').read_text())
+    data['receiving_selection'].update(numeric_parent_wrapper='/Volumes/SystemRoot'+str(numeric),
+                                      numeric_parent_wrapper_sha256=c.sha(numeric))
+    data['generated_files'] = {name:c.sha(config/name) for name in data['generated_files']}
+    c.save(config/'manifest.json', data)
+    group.seeding.prepare_log_sink(data, prepared)
+    spec = relocate(json.loads((old/'run-spec.json').read_text()))
+    spec.update(numeric_wrapper=str(numeric), numeric_wrapper_sha256=c.sha(numeric),
+                numeric_wrapper_source=str(GROUP_HELPER/'bootstrap_numeric_exec.c'),
+                manifest_sha256=c.sha(config/'manifest.json'), job_sha256=c.sha(config/'jobs/com.apple.lsd.plist'))
+    # Both original launchd_sim and the genuine request use the verified helper.
+    spec['exact_command'] = ['/Volumes/SystemRoot'+str(numeric) if v.endswith('/bootstrap-numeric-exec') else v for v in spec['exact_command']]
+    spec['numeric_wrapper'] = str(numeric)
+    c.save(prepared/'run-spec.json', spec)
+    state = relocate(json.loads((old/'candidate-state.json').read_text()))
+    c.save(prepared/'candidate-state.json', state)
+    c.save(GROUP_ROOT/'groups-preparation.json', dict(helper_snapshot=str(GROUP_HELPER/'snapshot.json'),
+        helper_snapshot_sha256=c.sha(GROUP_HELPER/'snapshot.json'), kernel_snapshot_sha256=state['source_snapshot_sha256'],
+        old_prefix=str(prefix), prefix=str(GROUP_PREFIX), apple_files_modified=False))
 
 
 def snapshot(root):
@@ -124,6 +213,8 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                 command = [SELF if v in scripts and command[0] == 'docker' else
                            str(c.ROOT / 'tools/measure_containermanager_fate.py') if v in scripts else v
                            for v in command]
+                if GROUP_MODE and SELF in command:
+                    command += ['--groups-store-save']
                 if label in ('candidate-start', 'load-original', 'genuine-request') or any(
                         str(v).endswith('/start_bootstrap_native.py') for v in command):
                     floor = c.DOCKER + ['python3', '/workspace/tools/disk_floor.py'] if command[0] == 'docker' else [
@@ -179,8 +270,10 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
 
 
 def main():
-    global OUT
+    global OUT, GROUP_MODE
     parser = argparse.ArgumentParser()
+    parser.add_argument('--groups-store-save', action='store_true')
+    parser.add_argument('--prepare-groups', action='store_true')
     parser.add_argument('--execute', action='store_true')
     parser.add_argument('--preflight', action='store_true')
     parser.add_argument('--original', action='store_true')
@@ -199,6 +292,11 @@ def main():
         OUT = Path(args.output)
     if args.post_helper_seconds < 0 or args.lsd_seconds < 0:
         parser.error('window durations must be nonnegative')
+    GROUP_MODE = args.groups_store_save
+    if args.prepare_groups:
+        return prepare_groups()
+    if GROUP_MODE:
+        select_groups()
     with binding(args.post_helper_seconds, args.lsd_seconds):
         if args.preflight:
             group.preflight(OUT)

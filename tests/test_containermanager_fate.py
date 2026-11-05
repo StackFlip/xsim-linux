@@ -9,6 +9,24 @@ from tools import measure_containermanager_fate as fate
 
 
 class ManagerFateTests(unittest.TestCase):
+    def test_group_composition_relocates_only_owned_paths(self):
+        old = Path('/old/prepared')
+        prefix = Path('/old/prefix')
+        value = {'paths': ['/old/prepared/configuration', '/old/prefix', '/ios-mount/original']}
+        self.assertEqual(fate.relocate_groups(value, old, prefix), {'paths': [
+            str(fate.GROUP_ROOT/'prepared/configuration'), str(fate.GROUP_PREFIX), '/ios-mount/original']})
+        self.assertEqual(value['paths'][0], '/old/prepared/configuration')
+
+    def test_group_mode_reaches_child(self):
+        calls = []
+        def run(label, command, *args, **kwargs):
+            calls.append(command)
+        with patch.object(fate.group, 'lifecycle', return_value=contextlib.nullcontext()), \
+             patch.object(fate.c, 'run', run), patch.object(fate, 'GROUP_MODE', True):
+            with fate.binding():
+                fate.c.run('probe', ['docker', '/workspace/tools/run_bootstrap_lsd_user_container.py'])
+        self.assertEqual(calls[-1][-1], '--groups-store-save')
+
     def test_lsd_window_counts_from_first_observation(self):
         self.assertEqual(fate.remaining_window(100, 1800, 220.25), 1680)
         self.assertEqual(fate.remaining_window(100, 1800, 1901), 0)

@@ -18,7 +18,8 @@ class RegistrarCredentialTests(unittest.TestCase):
 #define main numeric_main
 #include "''' + str(ROOT / "native/bootstrap_numeric_exec.c") + r'''"
 #undef main
-static unsigned uid, gid;
+static unsigned uid, gid, group_value;
+static int group_set;
 static int mode, executed, error;
 uint32_t mach_task_self_=123;
 int task_info(uint32_t task,int flavor,void *buffer,uint32_t *count) {
@@ -32,8 +33,18 @@ unsigned getgid(void) { return gid; }
 unsigned getegid(void) { return gid; }
 int getpid(void) { return 777; }
 int *__error(void) { return &error; }
-int setuid(unsigned value) { if(mode==1) { error=1; return -1; } uid=value; return 0; }
-int setgid(unsigned value) { if(mode==2) { error=1; return -1; } gid=value; return 0; }
+int setgroups(int count,const unsigned *groups) {
+    if(uid || gid || count!=1 || groups[0]!=1000 || mode==7) { error=1; return -1; }
+    group_set=1; group_value=groups[0]; return 0;
+}
+int getgroups(int count,unsigned *groups) {
+    if(mode==8) { error=45; return -1; }
+    groups[0]=mode==9 ? 0 : group_value;
+    if(mode==10) { groups[1]=2000; return 2; }
+    return group_set && mode!=11 ? 1 : 0;
+}
+int setuid(unsigned value) { if(!group_set || mode==1) { error=1; return -1; } uid=value; return 0; }
+int setgid(unsigned value) { if(!group_set || mode==2) { error=1; return -1; } gid=value; return 0; }
 int seteuid(unsigned value) { if(mode==4) { uid=value; return 0; } error=1; return -1; }
 int proc_pidinfo(int pid,int flavor,uint64_t arg,void *buffer,int size) {
     struct identity value={0}; value.pid=777;
@@ -46,7 +57,7 @@ int waitpid(int pid,int *status,int flags) { return -1; }
 int execv(const char *path,char *const *argv) { executed++; error=2; return -1; }
 void _exit(int status) { __builtin_trap(); }
 int main(int argc,char **argv) {
-    mode=argv[1][0]-'0'; if(mode==5) uid=1000;
+    mode=argv[1][0]-'0'; if(argv[1][1]) mode=10+argv[1][1]-'0'; if(mode==5) uid=1000;
     char *args[]={"numeric-exec","synthetic-missing-child",0};
     int result=numeric_main(2,args);
     printf("CONTROL mode=%d result=%d executed=%d\n",mode,result,executed);
@@ -56,10 +67,12 @@ int main(int argc,char **argv) {
             built = subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
                                     str(source), "-o", str(binary)], capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr)
-            for mode in range(7):
+            for mode in range(12):
                 with self.subTest(mode=mode):
                     result = subprocess.run([str(binary), str(mode)], capture_output=True, text=True, timeout=10)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    if mode == 0:
+                        self.assertIn("groups_count=1 groups=[1000]", result.stdout)
 
     def test_endpoint_rollback_and_credential_restore(self):
         self.assertIsNotNone(shutil.which("cc"))
