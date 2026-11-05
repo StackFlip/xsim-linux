@@ -3,6 +3,31 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+
+## Startup-container capture refused before arming, 2026-11-05
+
+The sole planned lifecycle authenticates original lsd6064/start1254353, but the
+observer refuses kernel image authentication before installing breakpoints:
+`missing/ambiguous image mapping: kernel`. Retained discovery maps have four
+executable segments for the same kernel file, while the committed selector
+requires exactly one. Transaction and receive joins remain unproved; the path
+is unobserved, with no selected-call context, return or saved-frame walk.
+No original call failure or backend cause is established. Status and gates stay
+unchanged. Evidence:
+`.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r7/report.md`.
+
+Fresh host and root-owner suite-v1 qualification each pass139 tests with zero
+skips. The single execute exits2 after393.055seconds; no repair or replay.
+GDB exits0 and same-lifetime detach verifies TracerPid0. The helper's separate
+exit1 has no observed child wait result. Initial and27 settling membership
+refusals remain retained; final settlement, generated closure, independent
+accepted-owner/Mach/bridge checks, root readability and image pins pass.
+No source edits, staging or commit. Next is coordinator integration of a
+qualified mapping selector that handles the kernel's executable segments
+without weakening image authentication.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Full regression after startup-container integration, 2026-11-05
 
 Canonical discovery passes 2,551 tests: 2,510 passed, 41 skipped and no failures
