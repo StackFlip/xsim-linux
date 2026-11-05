@@ -3,6 +3,17 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Anchor the destination-chain capture at original lsd's main-entry boundary after dependency loading, then identify the chain's state and terminal holder without implying message delivery.
 
+## Full regression caught a trap-observer qualification failure, 2026-11-05
+
+Canonical discovery at `0615f3f` runs 2,624 tests: 2,582 passed, 41 skipped,
+one failure and no errors. The selected-thread observer fixture records zero
+traps where one is required during concurrent thread exit. Source, index and
+HEAD remain stable across 79 samples. Evidence:
+`.cache/evidence/canonical-discovery-20261105-r5/report.md`.
+This is a failed regression gate. Focused diagnosis and repair precede another
+full validation and the planned original destination-chain capture. The cause
+is not yet established; runtime Status and acceptance gates are unchanged.
+
 ## Destination interval anchored at main entry, 2026-11-05
 
 The destination observer waits for authenticated `_LSServerMain` within the
