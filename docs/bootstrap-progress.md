@@ -3,6 +3,22 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Startup-container observer qualified on authored processes, 2026-11-05
+
+The new observer pairs the selected system-container call with its dispatch
+entry and Mach receive through the stopped client's saved frames. It records
+the path return separately and preserves an unreturned receive at the deadline.
+The actual generated observer passes 23 host tests without skips, including
+ordinary signals, a breakpoint trap, faults, lifetime mismatches and detach;
+30 existing helper regressions also pass.
+
+Evidence and the lifecycle integration recipe:
+`.cache/evidence/bootstrap-startup-container-observer-prep-20261105-r1/report.md`.
+The observer keeps at most four staged hardware sites and bounded memory reads.
+No original process ran. Lifecycle integration and fresh owner qualification
+remain before the original system-container measurement; Status and gates stay
+unchanged.
+
 
 ## Startup receive precedes the store observation, 2026-11-05
 

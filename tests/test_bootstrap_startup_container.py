@@ -1,0 +1,476 @@
+"""Qualify the actual generated observer on authored host processes, never Docker."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import struct
+import subprocess
+import tempfile
+import time
+import unittest
+from contextlib import nullcontext
+from unittest.mock import patch
+
+from tools import observe_bootstrap_startup_container as observer
+from tools import launch_qualified_observer
+
+
+SOURCE = r'''
+#define _GNU_SOURCE
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <pthread.h>
+int scenario, count; volatile sig_atomic_t handled;
+char identifier[]="com.apple.lsd", path[]="/authored/system/container";
+unsigned char message_object[256], payload[128], channel[160];
+static void handler(int s){handled++;}
+extern void dispatch_entry(void*,void*,int);
+extern void* outer(void);
+void* other(void* p){dispatch_entry(channel,message_object,4);return 0;}
+void run_other(void){pthread_t t;pthread_create(&t,0,other,0);pthread_join(t,0);}
+int receive_impl(void *buf,int options,int send,int size,int port,int timeout,int notify){
+ if(scenario==2)usleep(750000);
+ if(scenario==3){printf("handled=%d receive-fault\n",handled);fflush(stdout);*(volatile int*)0=1;}
+ uint32_t words[]={0x12,48,0,0xa03,0,0x40000000};memcpy(buf,words,24);
+ if(scenario==1 && count++==0){((uint32_t*)buf)[1]=0x4000;return 0x10004004;}
+ return 0;
+}
+__asm__(
+ ".text\n.global outer\nouter:\npush %rbp\nmov %rsp,%rbp\ncall container_wrapper\n"
+ ".global outer_return\nouter_return:\nleave\nret\n"
+ "container_wrapper:\npush %rbp\nmov %rsp,%rbp\nsub $0x450,%rsp\n"
+ "lea identifier(%rip),%rdi\nlea -0x448(%rbp),%rsi\nmovq $1,(%rsi)\n"
+ ".global container_call\ncontainer_call:\ncall container_helper\n"
+ ".global container_return\ncontainer_return:\ntest %rax,%rax\nleave\nret\n"
+ "container_helper:\npush %rbp\nmov %rsp,%rbp\nsub $16,%rsp\nmov %rsi,-8(%rbp)\n"
+ "cmpl $4,scenario(%rip)\njne 1f\ncall run_other\n1:\n"
+ "cmpl $5,scenario(%rip)\njne 2f\nmov (%rbp),%rax\nmov %rax,-16(%rbp)\nmovq $0,(%rbp)\n2:\n"
+ "lea channel(%rip),%rdi\nlea message_object(%rip),%rsi\nmov $4,%edx\ncall dispatch_entry\n"
+ "cmpl $5,scenario(%rip)\njne 3f\nmov -16(%rbp),%rax\nmov %rax,(%rbp)\n3:\n"
+ "lea path(%rip),%rax\ncmpl $6,scenario(%rip)\njne 4f\nmov -8(%rbp),%rcx\nmovq $51,(%rcx)\nxor %eax,%eax\n4:\nleave\nret\n"
+ ".global dispatch_entry\ndispatch_entry:\npush %rbp\nmov %rsp,%rbp\nsub $0x100,%rsp\n"
+ "mov %rdi,-0x58(%rbp)\nmovq $0xa03,-0x38(%rbp)\nmov %rsp,-0x48(%rbp)\n"
+ "movq $0x2703,-0x68(%rbp)\nsub $0x4000,%rsp\n"
+ "5:\nsub $16,%rsp\nlea 16(%rsp),%rdi\nmov $0x700420e,%esi\nxor %edx,%edx\n"
+ "mov $0x4000,%ecx\nmov $0xa03,%r8d\nxor %r9d,%r9d\nmovq $0x2703,(%rsp)\n"
+ ".global receive_pre\nreceive_pre:\ncall receive_impl\n"
+ ".global receive_post\nreceive_post:\nadd $16,%rsp\ncmp $0x10004004,%eax\nje 5b\nleave\nret\n");
+int main(int argc,char**argv){
+ struct rlimit limit={0,0};setrlimit(RLIMIT_CORE,&limit);
+ alarm(15);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+ signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);scenario=atoi(argv[3]);
+ uint32_t header[]={0x1513,48,0x103,0xa03,0,0x40000000};
+ memcpy(payload,header,24);memcpy(message_object+0x58,header,24);
+ if(scenario==7){*(uint32_t*)(message_object+0x48)=1;void*p=payload;memcpy(message_object+0x58,&p,8);}
+ FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
+ while(access(argv[2],F_OK))usleep(1000);
+ raise(SIGRTMIN+1);__asm__ volatile("int3");
+ outer();printf("handled=%d done\n",handled);fflush(stdout);*(volatile int*)0=1;
+}
+'''
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def identity():
+    return dict(pid=10, start='20', tid=11, thread_start='21', boot_id='boot', pid_namespace='ns')
+
+
+class FakeMemory:
+    def __init__(self):
+        self.data = {}
+        self.calls = []
+        self.memory = observer.Memory(self.read,
+            '100000-200000 rw-p 00000000 00:00 0 [stack]\n'
+            '300000-310000 r-xp 00000000 00:00 1 /authored\n'
+            '400000-410000 rw-p 00000000 00:00 0 [data]\n')
+
+    def put(self, address, data):
+        self.data.update({address+i: byte for i, byte in enumerate(data)})
+
+    def words(self, address, *values):
+        self.put(address, struct.pack('<'+'Q'*len(values), *values))
+
+    def read(self, address, size):
+        self.calls.append((address, size))
+        return bytes(self.data.get(address+i, 0) for i in range(size))
+
+
+class StateTests(unittest.TestCase):
+    def setUp(self):
+        self.config = observer.configuration(dict(pid=10, start='20'), 4)
+        self.addresses = dict(zip(observer.SITES, range(0x300100, 0x300700, 0x100)))
+        self.state = observer.Observation(self.config, self.addresses)
+        self.fake = FakeMemory()
+        self.mem = self.fake.memory
+        self.container_frame = 0x110000
+        self.helper_frame = 0x10fb80
+        self.dispatch_frame = 0x10fb00
+        self.fake.words(self.container_frame, 0x110100, self.addresses['outer_return'])
+        self.fake.words(0x110100, 0, 0x300f00)
+        self.fake.words(self.helper_frame, self.container_frame, self.addresses['container_return'])
+        self.fake.words(self.dispatch_frame, self.helper_frame, 0x300f10)
+        self.fake.put(0x400000, b'com.apple.lsd\0')
+        self.fake.put(0x400100, b'/test/path\0')
+        self.fake.words(self.container_frame-0x448, 1)
+        self.fake.put(0x401058, struct.pack('<6I', 0x1513, 24, 1, 2, 0, 123))
+        self.r = dict(rbp=self.container_frame, rsp=self.container_frame-0x450,
+                      rdi=0x400000, rsi=self.container_frame-0x448, rax=0,
+                      rdx=4, rcx=0, r8=0, r9=0, rip=self.addresses['container_call'])
+
+    def hit(self, role, r=None, context=None):
+        self.state.hit(role, context or identity(), r or self.r, self.mem)
+
+    def join(self):
+        self.hit('container_call')
+        self.fake.words(self.dispatch_frame+8, 0x300f10)
+        r = dict(self.r, rbp=self.helper_frame, rsp=self.dispatch_frame+8,
+                 rdi=0x402000, rsi=0x401000)
+        self.hit('dispatch_entry', r)
+        for offset, value in ((-0x58, 0x402000), (-0x38, 0xa03),
+                              (-0x68, 0x2703), (-0x48, self.dispatch_frame-0x100)):
+            self.fake.words(self.dispatch_frame+offset, value)
+        return dict(r, rbp=self.dispatch_frame, rsp=0x10ba00, rdi=0x10ba10,
+                    rsi=0x700420e, rdx=0, rcx=0x4000, r8=0xa03, r9=0)
+
+    def test_configuration_pins_sites_and_scopes(self):
+        self.assertEqual(self.config['seconds'], 60)
+        self.assertEqual(self.config['discovery_seconds'], 600)
+        self.assertIsNone(self.config['discovery_deadline'])
+        self.assertEqual(self.config['sites']['container_call']['vm'], 0xc0f99)
+        self.assertEqual(self.config['sites']['container_return']['vm'], 0xc0f9e)
+        self.assertEqual(self.config['sites']['dispatch_entry']['vm'], 0x1c906)
+        self.assertEqual(self.config['images']['core']['sha256'], observer.CORE_SHA)
+        self.assertEqual(self.config['images']['dispatch']['sha256'], observer.DISPATCH_SHA)
+        for seconds in (0, -1, 61, float('nan'), float('inf')):
+            with self.assertRaises(ValueError):
+                observer.configuration(dict(pid=10, start='20'), 4, seconds)
+        script = observer.render(self.config)
+        self.assertIn('_observe_gdb(', script)
+        self.assertIn('SIG35', script)
+        self.assertNotIn('write_memory', Path(observer.__file__).read_text())
+
+    def test_staged_replacement_never_exceeds_four_sites(self):
+        self.assertEqual(self.state.active, {'container_call', 'container_return', 'dispatch_entry'})
+        r = self.join()
+        self.assertEqual(self.state.active, {'container_return', 'receive_pre', 'receive_post'})
+        self.assertEqual(self.state.result['transaction_join'], 'proved-stopped-client-frame-chain')
+        self.hit('container_return', dict(self.r, rax=0x400100))
+        self.assertEqual(self.state.result['path_result'], 'nonnull')
+        self.assertEqual(self.state.result['outcome'], 'container-return')
+        self.assertEqual(self.state.result['before_db_bootstrap'], 'path-returned-on-pinned-startup-chain')
+        self.assertFalse(self.state.active)
+
+    def test_optional_outer_uses_only_fourth_slot_and_exact_frame(self):
+        self.config['outer'] = True
+        self.join()
+        self.assertEqual(len(self.state.active), 4)
+        self.hit('container_return', dict(self.r, rax=0x400100))
+        self.assertEqual(self.state.active, {'outer_return'})
+        self.hit('outer_return', dict(self.r, rbp=0x110100, rsp=self.container_frame+16))
+        self.assertEqual(self.state.result['outcome'], 'outer-return')
+
+    def test_all_lifetime_keys_and_frame_are_required_for_returns(self):
+        self.hit('container_call')
+        for key in observer.IDENTITY:
+            changed = dict(identity(), **{key: 'stale'})
+            self.hit('container_return', dict(self.r, rax=0x400100), changed)
+        self.hit('container_return', dict(self.r, rbp=self.r['rbp']+8, rax=0x400100))
+        self.hit('container_return', dict(self.r, rsp=self.r['rsp']+8, rax=0x400100))
+        self.assertEqual(self.state.result['path_result'], 'unreturned')
+        self.assertEqual(len(self.state.result['events']), 1)
+        self.assertEqual(sum(self.state.result['rejections'].values()), len(observer.IDENTITY)+2)
+
+    def test_missing_link_or_wrong_thread_cannot_select_receive(self):
+        self.hit('container_call')
+        r = dict(self.r, rbp=self.helper_frame, rsp=self.dispatch_frame+8,
+                 rdi=0x402000, rsi=0x401000)
+        self.hit('dispatch_entry', r, dict(identity(), tid=12))
+        self.fake.words(self.helper_frame, 0, 0x300fff)
+        self.hit('dispatch_entry', r)
+        self.assertEqual(self.state.result['transaction_join'], 'unproved')
+        self.assertIn('dispatch_entry', self.state.active)
+        self.assertNotIn('receive_pre', self.state.active)
+        self.assertFalse(self.state.result['events'][-1]['joined'])
+
+    def test_receive_pair_retry_and_unreturned_are_distinct(self):
+        r = self.join()
+        self.fake.words(r['rsp'], 0x2703)
+        self.hit('receive_pre', r)
+        self.hit('receive_post', dict(r, rax=0), dict(identity(), thread_start='old'))
+        first = self.state.result['receives'][0]
+        self.assertEqual(first['status'], 'unreturned')
+        self.assertNotIn('eax', first)
+        self.hit('receive_post', dict(r, rax=0x10004004))
+        self.assertTrue(first['retry_branch'])
+        self.assertEqual(first['args']['notify'], 0x2703)
+        self.assertEqual(first['receive_join'], 'proved')
+        self.hit('receive_pre', r)
+        self.hit('receive_post', dict(r, rax=0))
+        self.assertFalse(self.state.result['receives'][1]['retry_branch'])
+        self.hit('receive_pre', r)
+        self.assertEqual(self.state.result['receives'][2]['status'], 'unreturned')
+        self.assertNotIn('eax', self.state.result['receives'][2])
+
+    def test_receive_slot_mismatch_is_retained_as_unproved(self):
+        r = self.join()
+        self.fake.words(r['rsp'], 0x2703)
+        self.fake.words(r['rbp']-0x38, 0xbad)
+        self.hit('receive_pre', r)
+        receive = self.state.result['receives'][0]
+        self.assertEqual(receive['receive_join'], 'unproved')
+        self.assertFalse(receive['saved_argument_matches']['reply_port'])
+        self.assertEqual(receive['args']['receive_name'], 0xa03)
+        self.assertEqual(int.from_bytes(bytes.fromhex(receive['saved']['reply_port']['bytes']),
+                                       'little'), 0xbad)
+
+    def test_null_and_unreadable_paths_do_not_invent_success(self):
+        self.join()
+        self.hit('container_return', dict(self.r, rax=0))
+        self.assertEqual(self.state.result['path_result'], 'null')
+        self.assertEqual(self.state.result['before_db_bootstrap'], 'unproved')
+        self.assertEqual(self.state.result['events'][-1]['branch'], 'null-to-c101f')
+
+    def test_boundary_walk_crosses_allocation_gap_using_only_frames(self):
+        r = self.join()
+        low = 0x10b800
+        self.fake.words(low, self.dispatch_frame, 0x300ef0)
+        self.fake.words(self.dispatch_frame-0x48, self.dispatch_frame-0x100)
+        self.fake.calls.clear()
+        self.state.terminal_stack(identity(), dict(r, rbp=low), self.mem)
+        walk = self.state.result['terminal_stack']
+        self.assertTrue(walk['dispatch_in_current_chain'])
+        self.assertEqual(walk['chain']['frames'][1]['frame'], self.dispatch_frame)
+        self.assertTrue(all(size <= 16 for _, size in self.fake.calls))
+
+    def test_inline_pointer_malformed_and_unmapped_reads(self):
+        inline = observer.message(self.mem, 0x401000)
+        self.assertEqual(inline['layout'], 'inline')
+        self.assertEqual(inline['header']['id'], 123)
+        self.fake.put(0x401048, struct.pack('<I', 1))
+        self.fake.words(0x401058, 0x403000)
+        self.fake.put(0x403000, struct.pack('<6I', 1, 0xffffffff, 2, 3, 4, 5))
+        pointer = observer.message(self.mem, 0x401000)
+        self.assertEqual(pointer['location'], 0x403000)
+        self.assertEqual(pointer['data']['captured'], 1024)
+        self.fake.words(0x401058, (1 << 64)-8)
+        self.assertIn('unavailable', observer.message(self.mem, 0x401000))
+        self.assertIn('unavailable', self.mem.sample(0, 24))
+        self.assertIn('unavailable', self.mem.sample(0x400000, -1))
+        self.fake.put(0x40fffe, b'xx')
+        text = self.mem.cstring(0x40fffe)
+        self.assertFalse(text['terminated'])
+        self.assertEqual(text['text'], 'xx')
+        self.fake.put(0x404000, b'x'*1024)
+        self.assertIn('unterminated', self.mem.cstring(0x404000)['unavailable'])
+
+    def test_malformed_and_bounded_frame_walks(self):
+        for fp in (0, 0x110001, (1 << 64)-4):
+            self.assertEqual(self.mem.walk(fp)['frames'], [])
+        self.fake.words(0x110200, 0x110200, 0x300f00)
+        self.assertIn('cyclic', self.mem.walk(0x110200)['stop'])
+        self.fake.words(0x110200, 0x130000, 0x300f00)
+        self.assertIn('excessive', self.mem.walk(0x110200, span=16384)['stop'])
+        self.fake.words(0x110200, 0, 0x400000)
+        self.assertIn('unmapped', self.mem.walk(0x110200)['stop'])
+        self.assertEqual(self.mem.walk(self.helper_frame, max_frames=1)['stop'], 'frame-bound')
+        short = observer.Memory(lambda a, n: b'x', '1000-2000 r--p 0 00:00 0 x')
+        self.assertIn('short memory', short.sample(0x1000, 8)['unavailable'])
+
+
+class HostQualificationTests(unittest.TestCase):
+    def capture(self, scenario=0, *, seconds=2, outer=False, bad=None):
+        self.assertIsNotNone(shutil.which('gdb'), 'host GDB is required; zero skips')
+        self.assertIsNotNone(shutil.which('cc'), 'host C compiler is required')
+        evidence = os.environ.get('XSIM_STARTUP_CONTAINER_QUALIFICATION_OUTPUT')
+        saved = None
+        if evidence:
+            Path(evidence).mkdir(parents=True, exist_ok=True)
+            saved = Path(tempfile.mkdtemp(prefix='host-', dir=evidence))
+
+        def record(label, argv, result, began):
+            if saved:
+                (saved/(label+'.stdout')).write_bytes(result.stdout)
+                (saved/(label+'.stderr')).write_bytes(result.stderr)
+                (saved/(label+'.json')).write_text(json.dumps(dict(argv=argv,
+                    exit_code=result.returncode, elapsed_seconds=time.monotonic()-began,
+                    source_sha256=hashlib.sha256(SOURCE.encode()).hexdigest()), indent=2)+'\n')
+
+        with tempfile.TemporaryDirectory(prefix='startup-container-host-') as tmp:
+            root = Path(tmp)
+            (root/'fixture.c').write_text(SOURCE)
+            argv = ['cc', '-static', '-pthread', '-g', '-O0', '-fno-omit-frame-pointer',
+                    '-no-pie', '-o', str(root/'fixture'), str(root/'fixture.c')]
+            began = time.monotonic()
+            compile_result = subprocess.run(argv, capture_output=True)
+            record('compile', argv, compile_result, began)
+            self.assertEqual(compile_result.returncode, 0, compile_result.stderr.decode())
+            argv = ['nm', str(root/'fixture')]
+            began = time.monotonic()
+            symbols_result = subprocess.run(argv, capture_output=True)
+            record('symbols', argv, symbols_result, began)
+            self.assertEqual(symbols_result.returncode, 0)
+            symbols = {parts[2]: int(parts[0], 16) for line in symbols_result.stdout.decode().splitlines()
+                       if len(parts := line.split()) == 3}
+            argv = [str(root/'fixture'), str(root/'ready'), str(root/'go'), str(scenario)]
+            began = time.monotonic()
+            child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            try:
+                timeout = time.monotonic()+3
+                while not (root/'ready').exists() and time.monotonic() < timeout:
+                    time.sleep(.01)
+                self.assertTrue((root/'ready').exists())
+                cfg = observer.configuration(dict(pid=child.pid,
+                    start=observer.start_ticks('/proc/%d/stat' % child.pid)), 7, seconds, outer=outer)
+                cfg['images'] = dict(host=dict(suffix=str(root/'fixture'), sha256=digest(root/'fixture'),
+                                               text_vm=0x400000, fat_offset=0))
+                cfg['provider_sha256'] = 'not-applicable-authored-host-fixture'
+                cfg['sites'] = {role: dict(image='host', vm=symbols[role]) for role in observer.SITES}
+                cfg['release_path'] = str(root/'go')
+                if bad == 'hash':
+                    cfg['images']['host']['sha256'] = '0'*64
+                elif bad == 'start':
+                    cfg['start_ticks'] = '1'
+                elif bad == 'mapping':
+                    cfg['images']['host']['suffix'] = '/absent'
+                elif bad == 'deadline':
+                    cfg['discovery_deadline'] = time.monotonic()-1
+                elif bad == 'capture':
+                    cfg['max_events'] = None  # Exercise exception cleanup after arming.
+                if bad:
+                    # Parent pre-launch refusal is tested separately. The new
+                    # GDB process sees the real clock and exercises its own
+                    # expired-deadline detach, without a timing race.
+                    clock = (patch.object(observer.time, 'monotonic',
+                             return_value=cfg['discovery_deadline']-1)
+                             if bad == 'deadline' else nullcontext())
+                    with clock, self.assertRaises(RuntimeError):
+                        observer.run_observer(cfg, root/'capture')
+                    self.assertEqual((root/'go').exists(), bad == 'capture')
+                    result = json.loads((root/'capture/result.json').read_text())
+                    self.assertIsNotNone(result['error'])
+                    self.assertIn('detached', result['detach'].lower())
+                    # Check actual surviving tasks before releasing the fixture.
+                    self.assertTrue(all('TracerPid:\t0\n' in p.read_text()
+                        for p in Path('/proc', str(child.pid), 'task').glob('*/status')))
+                    (root/'go').touch()
+                else:
+                    result = observer.run_observer(cfg, root/'capture')
+                    self.assertIsNone(result['error'])
+                    self.assertIn('detached', result['detach'].lower())
+                    self.assertEqual(len(result.get('traps', [])), 1)
+                    self.assertTrue(all(len(row['active']) <= 4 for row in result['site_changes']))
+                stdout, stderr = child.communicate(timeout=5)
+                record('fixture', argv, subprocess.CompletedProcess(argv, child.returncode, stdout, stderr), began)
+                self.assertEqual(child.returncode, -signal.SIGSEGV)
+                self.assertIn(b'handled=2 ', stdout)
+                if saved:
+                    for file in (root/'capture').iterdir():
+                        shutil.copyfile(file, saved/file.name)
+                    (saved/'fixture-pin.json').write_text(json.dumps(dict(
+                        binary_sha256=digest(root/'fixture'), scenario=scenario), indent=2)+'\n')
+                return result
+            finally:
+                if saved and (root/'capture').exists():
+                    for file in (root/'capture').iterdir():
+                        shutil.copyfile(file, saved/file.name)
+                if child.poll() is None:
+                    child.kill()
+                child.communicate()
+
+    def test_generated_observer_normal_return_and_outer(self):
+        result = self.capture(outer=True)
+        self.assertEqual(result['outcome'], 'outer-return')
+        self.assertEqual(result['transaction_join'], 'proved-stopped-client-frame-chain')
+        self.assertEqual(result['path_result'], 'nonnull')
+        self.assertEqual(result['receives'][0]['eax'], 0)
+        self.assertEqual(result['receives'][0]['args']['notify'], 0x2703)
+        self.assertEqual(result['receives'][0]['receive_join'], 'proved')
+        entry = next(e for e in result['events'] if e['kind'] == 'dispatch_entry')
+        self.assertEqual(entry['request']['layout'], 'inline')
+        self.assertEqual(entry['request']['header']['id'], 0x40000000)
+        path = next(e for e in result['events'] if e['kind'] == 'container_return')
+        self.assertEqual(path['path']['text'], '/authored/system/container')
+
+    def test_generated_observer_pointer_message(self):
+        result = self.capture(7)
+        entry = next(e for e in result['events'] if e['kind'] == 'dispatch_entry')
+        self.assertEqual(entry['request']['layout'], 'pointer')
+        self.assertEqual(entry['request']['header']['id'], 0x40000000)
+
+    def test_generated_observer_retry_branch(self):
+        result = self.capture(1)
+        self.assertEqual([r['eax'] for r in result['receives']], [0x10004004, 0])
+        self.assertTrue(result['receives'][0]['retry_branch'])
+
+    def test_generated_observer_deadline_retains_unreturned_and_gap_walk(self):
+        result = self.capture(2, seconds=.35)
+        self.assertEqual(result['outcome'], 'bounded')
+        self.assertEqual(result['path_result'], 'unreturned')
+        self.assertEqual(result['receives'][0]['status'], 'unreturned')
+        self.assertNotIn('eax', result['receives'][0])
+        boundary = result['terminal_stack']
+        self.assertTrue(boundary['selected_lifetime'])
+        self.assertTrue(boundary['dispatch_in_current_chain'])
+        frames = boundary['chain']['frames']
+        self.assertTrue(any(f['saved_frame']-f['frame'] >= 0x4000 for f in frames))
+        self.assertLess(result['elapsed_seconds'], 1.5)
+
+    def test_generated_observer_fault_signal_detaches(self):
+        result = self.capture(3)
+        self.assertEqual(result['outcome'], 'fault')
+        self.assertEqual(result['fault'], 'SIGSEGV')
+        self.assertEqual(result['receives'][0]['status'], 'unreturned')
+
+    def test_generated_observer_rejects_other_thread_before_join(self):
+        result = self.capture(4)
+        self.assertGreater(result['rejections'].get('dispatch_entry:no-active-call-on-thread-lifetime', 0), 0)
+        self.assertEqual(result['transaction_join'], 'proved-stopped-client-frame-chain')
+        self.assertEqual(len(result['receives']), 1)
+
+    def test_generated_observer_missing_chain_does_not_arm_receive(self):
+        result = self.capture(5)
+        self.assertEqual(result['transaction_join'], 'unproved')
+        self.assertEqual(result['receives'], [])
+        self.assertEqual(result['path_result'], 'nonnull')
+
+    def test_generated_observer_null_path_error_slot(self):
+        result = self.capture(6)
+        self.assertEqual(result['path_result'], 'null')
+        returned = next(e for e in result['events'] if e['kind'] == 'container_return')
+        self.assertEqual(int.from_bytes(bytes.fromhex(returned['error_slot']['bytes']), 'little'), 51)
+
+    def test_generated_observer_detaches_on_authentication_errors(self):
+        for bad in ('hash', 'start', 'mapping', 'deadline'):
+            with self.subTest(bad=bad):
+                self.capture(bad=bad)
+
+    def test_generated_observer_detaches_on_capture_exception(self):
+        self.capture(bad='capture')
+
+    def test_qualification_contract_helpers_are_used_read_only(self):
+        pins = launch_qualified_observer.hashes([observer.__file__])
+        self.assertEqual(next(iter(pins.values())), digest(observer.__file__))
+
+    def test_expired_discovery_refuses_before_any_debugger_or_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = observer.configuration(dict(pid=os.getpid(), start='1'), 0,
+                                             discovery_deadline=time.monotonic()-1)
+            output = Path(tmp)/'capture'
+            with self.assertRaisesRegex(ValueError, 'before debugger launch'):
+                observer.run_observer(config, output)
+            self.assertFalse(output.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

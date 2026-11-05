@@ -1,0 +1,593 @@
+#!/usr/bin/env python3
+"""Bounded, read-only upstream system-container observation (no lifecycle).
+
+Sites/fields are from bootstrap-lsd-before-groups-static-20261105-r1's pinned
+CoreServices and libdispatch C/assembly. At 1c906 the prologue has NOT run:
+the future dispatch RBP is RSP-8. At 1cb4b RSP still addresses argument seven.
+Only a complete saved-frame link to c0f9e selects a dispatch invocation.
+XNU osfmk/mach/message.h:1007-1011,1029-1031 defines the receive/timeout bits;
+no transport outcome or server identity is inferred from a waiting thread.
+
+The caller owns discovery (one 600-second clock), qualification and lifecycle.
+configuration()/render()/run_observer() also support authored host fixtures.
+"""
+
+import hashlib
+import json
+import math
+from pathlib import Path
+import shutil
+import signal
+import struct
+import subprocess
+import tempfile
+import time
+
+from tools.observe_lsd_registration import HEADER
+from tools.observer_mapped_image import checked_image_site
+
+
+LSD_SHA = 'c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1'
+CORE_SHA = 'f5c71c6e76b7564fac5342fb7be146862975ee07694aac8bd2c32f0f3e5207be'
+DISPATCH_SHA = 'c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459'
+BASE_SHA = '6a5cbe94bcf000a47ab83a51f934d9894cdf5b1771630572d23380ace4983f98'
+TOP_SHA = 'c7d2c1d5e2090931a1fac9aa394aee6e631a2c4ec839f4d0394734dcf0fb1040'
+KERNEL_SHA = '9a1c51161cf92a0ff1a6aa5639c49862d3c4f8b81a3ce897a359ac6169595c5a'
+PROVIDER_SHA = '270792d13b1e06c0563ed63b885240b73708369b33d9d65d50ac08a278bf2b3e'
+IDENTITY = ('pid', 'start', 'tid', 'thread_start', 'boot_id', 'pid_namespace')
+SITES = dict(container_call=('core', 0xc0f99), container_return=('core', 0xc0f9e),
+             dispatch_entry=('dispatch', 0x1c906), receive_pre=('dispatch', 0x1cb46),
+             receive_post=('dispatch', 0x1cb4b), outer_return=('core', 0x16ffa1))
+
+
+def configuration(process, sequence, seconds=60, *, discovery_deadline=None, outer=False):
+    """Use an already authenticated candidate; never start/reset discovery here."""
+    if (type(process['pid']) is not int or process['pid'] <= 0
+            or not str(process['start']).isdigit() or int(process['start']) <= 0
+            or type(sequence) is not int or sequence < 0
+            or type(seconds) not in (int, float) or not math.isfinite(seconds)
+            or not 0 < seconds <= 60
+            or (discovery_deadline is not None and
+                (not math.isfinite(discovery_deadline) or discovery_deadline <= 0))):
+        raise ValueError('positive PID/start, sequence and client scope <=60 seconds required')
+    def image(suffix, sha, fat=0x4000):
+        return dict(suffix=suffix, sha256=sha, text_vm=0, fat_offset=fat)
+    return dict(pid=process['pid'], start_ticks=str(process['start']), sequence=sequence,
+                seconds=seconds, discovery_seconds=600, discovery_deadline=discovery_deadline,
+                outer=outer, provider_sha256=PROVIDER_SHA, max_events=192,
+                images=dict(core=image('/CoreServices.framework/CoreServices', CORE_SHA),
+                            dispatch=image('/usr/lib/system/libdispatch.dylib', DISPATCH_SHA),
+                            lsd=image('/RuntimeRoot/usr/libexec/lsd', LSD_SHA, 0),
+                            base=image('/libxsim_kernel_base.dylib', BASE_SHA, 0),
+                            top=image('/libxsim_kernel.dylib', TOP_SHA, 0),
+                            kernel=image('/libsystem_kernel.dylib', KERNEL_SHA, 0)),
+                sites={name: dict(image=key, vm=vm) for name, (key, vm) in SITES.items()})
+
+
+def start_ticks(path):
+    raw = Path(path).read_text()
+    return raw[raw.rindex(')') + 2:].split()[19]
+
+
+def thread_identity(pid, tid):
+    root = Path('/proc') / str(pid)
+    task = root / 'task' / str(tid)
+    start, birth = start_ticks(root / 'stat'), start_ticks(task / 'stat')
+    result = dict(pid=pid, start=start, tid=tid, thread_start=birth,
+                  boot_id=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+                  pid_namespace=str((root / 'ns/pid').readlink()))
+    if start_ticks(root / 'stat') != start or start_ticks(task / 'stat') != birth:
+        raise ValueError('lifetime changed during observation')
+    return result
+
+
+def same_identity(left, right):
+    return all(left.get(k) is not None and left[k] == right.get(k) for k in IDENTITY)
+
+
+class Memory:
+    """Every read is bounded and checked against the stopped process's maps."""
+    def __init__(self, read, maps):
+        self.read = read
+        self.maps = []
+        for line in maps.splitlines():
+            row = line.split(maxsplit=5)
+            lo, hi = (int(v, 16) for v in row[0].split('-'))
+            self.maps.append((lo, hi, row[1], row[5] if len(row) == 6 else ''))
+
+    def mapping(self, address, size=1, permission='r'):
+        if (type(address) is not int or type(size) is not int or address <= 0
+                or size < 0 or size > 65536 or address + size > 1 << 64):
+            raise ValueError('invalid bounded address/length')
+        for lo, hi, perms, path in self.maps:
+            if lo <= address and address + size <= hi and permission in perms:
+                return dict(start=lo, end=hi, permissions=perms, path=path,
+                            offset=address-lo)
+        raise ValueError('unmapped or unreadable range')
+
+    def exact(self, address, size):
+        self.mapping(address, size)
+        data = bytes(self.read(address, size))
+        if len(data) != size:
+            raise ValueError('short memory read')
+        return data
+
+    def integer(self, address, size=8):
+        return int.from_bytes(self.exact(address, size), 'little')
+
+    def sample(self, address, size, cap=1024):
+        length = min(size, cap) if type(size) is int and size >= 0 else -1
+        row = dict(address=address, requested=size, captured=0, capped=length != size)
+        try:
+            row['bytes'] = self.exact(address, length).hex()
+            row['captured'] = length
+        except (OSError, ValueError, RuntimeError) as error:
+            row['unavailable'] = str(error)
+        return row
+
+    def cstring(self, address, limit=1024):
+        data = bytearray()
+        row = dict(address=address, terminated=False)
+        try:
+            if not 0 < limit <= 1024:
+                raise ValueError('invalid string bound')
+            for offset in range(limit):
+                byte = self.exact(address+offset, 1)
+                if byte == b'\0':
+                    row['terminated'] = True
+                    break
+                data.extend(byte)
+            else:
+                row['unavailable'] = 'unterminated bounded string'
+        except (OSError, ValueError, RuntimeError) as error:
+            row['unavailable'] = str(error)
+        return dict(row, bytes=data.hex(), text=data.decode(errors='replace'))
+
+    def walk(self, frame, max_frames=48, span=1024*1024):
+        rows, origin = [], frame
+        for _ in range(max_frames):
+            try:
+                if frame % 8 or frame < origin or frame-origin > span:
+                    raise ValueError('unaligned, backwards or excessive frame gap')
+                raw = self.exact(frame, 16)
+                saved, pc = struct.unpack('<QQ', raw)
+                mapping = self.mapping(pc, permission='x')
+                rows.append(dict(frame=frame, saved_frame=saved, return_pc=pc,
+                                 mapping=mapping, raw=raw.hex()))
+                if saved == 0:
+                    return dict(frames=rows, stop='root')
+                if saved <= frame:
+                    raise ValueError('cyclic or backwards frame')
+                frame = saved
+            except (OSError, ValueError, RuntimeError) as error:
+                return dict(frames=rows, stop=str(error), stopped_frame=frame)
+        return dict(frames=rows, stop='frame-bound', stopped_frame=frame)
+
+
+def message(memory, address):
+    """dispatch_mach_msg: uint32 at +48; inline bytes or pointer at +58."""
+    row = dict(object=address)
+    try:
+        mode = memory.integer(address+0x48, 4)
+        location = memory.integer(address+0x58) if mode else address+0x58
+        row.update(storage=mode, location=location, layout='pointer' if mode else 'inline')
+        raw = memory.exact(location, 24)
+        fields = struct.unpack('<6I', raw)
+        row['header'] = dict(zip(('bits', 'size', 'remote', 'local', 'voucher', 'id'), fields))
+        row['header_bytes'] = raw.hex()
+        if fields[1] < 24:
+            row['unavailable'] = 'message size smaller than Mach header'
+        else:
+            row['data'] = memory.sample(location, fields[1])
+    except (OSError, ValueError, RuntimeError) as error:
+        row['unavailable'] = str(error)
+    return row
+
+
+class Observation:
+    """Pure staged state machine; the GDB adapter owns only stops and sites."""
+    def __init__(self, config, addresses):
+        self.config, self.addresses = config, addresses
+        self.active = {'container_call', 'container_return', 'dispatch_entry'}
+        self.container = self.dispatch = self.pending = None
+        self.result = dict(schema='bootstrap-startup-container-v1', events=[], site_changes=[],
+                           hit_counts={}, rejections={}, receives=[], error=None,
+                           transaction_join='unproved', path_result='unobserved',
+                           before_db_bootstrap='unproved', outcome='observing')
+
+    def reject(self, role, reason):
+        key = role+':'+reason
+        self.result['rejections'][key] = self.result['rejections'].get(key, 0)+1
+
+    def emit(self, role, context, registers, **fields):
+        self.result['events'].append(dict(kind=role, context=context, registers=registers,
+                                         monotonic_ns=time.monotonic_ns(), **fields))
+
+    def matched(self, context, registers, frame):
+        return same_identity(frame['context'], context) and registers['rbp'] == frame['frame']
+
+    def hit(self, role, context, r, mem):
+        self.result['hit_counts'][role] = self.result['hit_counts'].get(role, 0)+1
+        if len(self.result['events']) >= self.config['max_events']:
+            self.result['outcome'] = 'event-bound'
+            return
+        if role == 'container_call':
+            if self.container is not None:
+                self.reject(role, 'already-selected')
+                return
+            chain = mem.walk(r['rbp'])
+            self.container = dict(context=context, frame=r['rbp'], rsp=r['rsp'],
+                                  caller=mem.integer(r['rbp']+8), slot=r['rsi'], chain=chain)
+            self.result['container'] = self.container
+            self.result['path_result'] = 'unreturned'
+            self.container['slot_matches_frame'] = r['rsi'] == r['rbp']-0x448
+            self.container['outer_frames'] = [f for f in chain['frames']
+                if f['return_pc'] == self.addresses['outer_return']]
+            self.emit(role, context, r, identifier=mem.cstring(r['rdi']),
+                      error_slot=mem.sample(r['rsi'], 8), chain=chain,
+                      slot_matches_frame=self.container['slot_matches_frame'])
+            self.active.remove('container_call')
+            if self.config['outer'] and self.container['outer_frames']:
+                self.active.add('outer_return')
+        elif role == 'container_return':
+            if not self.container or not self.matched(context, r, self.container):
+                self.reject(role, 'frame-or-lifetime')
+                return
+            if (r['rsp'] != self.container['rsp'] or
+                    mem.integer(r['rbp']+8) != self.container['caller']):
+                self.reject(role, 'caller-or-stack')
+                return
+            path = mem.cstring(r['rax']) if r['rax'] else None
+            self.emit(role, context, r, rax=r['rax'], path=path,
+                      error_slot=mem.sample(self.container['slot'], 8),
+                      branch='null-to-c101f' if not r['rax'] else 'nonnull-to-c0fa3')
+            self.result['path_result'] = 'nonnull' if r['rax'] else 'null'
+            if (path and path['terminated'] and self.container['slot_matches_frame']
+                    and self.container['outer_frames']):
+                self.result['before_db_bootstrap'] = 'path-returned-on-pinned-startup-chain'
+            self.active.intersection_update({'outer_return'})
+            if not self.active:
+                self.result['outcome'] = 'container-return'
+        elif role == 'dispatch_entry':
+            if not self.container or not same_identity(context, self.container['context']):
+                self.reject(role, 'no-active-call-on-thread-lifetime')
+                return
+            chain = mem.walk(r['rbp'])
+            # The callee frame immediately below the container frame must carry
+            # its exact return site; the container's own saved caller must agree.
+            link = any(f['saved_frame'] == self.container['frame'] and
+                       f['return_pc'] == self.addresses['container_return']
+                       for f in chain['frames'])
+            direct = (r['rbp'] == self.container['frame'] and
+                      mem.integer(r['rsp']) == self.addresses['container_return'])
+            own = any(f['frame'] == self.container['frame'] and
+                      f['return_pc'] == self.container['caller'] for f in chain['frames'])
+            joined = (link or direct) and own and self.container['slot_matches_frame']
+            self.emit(role, context, r, chain=chain, joined=joined,
+                      request=message(mem, r['rsi']), channel=r['rdi'], flags=r['rdx'] & 0xffffffff,
+                      channel_flags=mem.sample(r['rdi']+0x74, 4))
+            if not joined:
+                self.reject(role, 'missing-caller-chain-link')
+                return
+            self.dispatch = dict(context=context, frame=r['rsp']-8, caller_frame=r['rbp'],
+                                 caller=mem.integer(r['rsp']), channel=r['rdi'], message=r['rsi'])
+            self.result['dispatch'] = self.dispatch
+            self.result['transaction_join'] = 'proved-stopped-client-frame-chain'
+            self.active.remove('dispatch_entry')
+            self.active.update(('receive_pre', 'receive_post'))
+        elif role in ('receive_pre', 'receive_post'):
+            if not self.dispatch or not self.matched(context, r, self.dispatch):
+                self.reject(role, 'frame-or-lifetime')
+                return
+            if (mem.integer(r['rbp']+8) != self.dispatch['caller'] or
+                    mem.integer(r['rbp']) != self.dispatch['caller_frame']):
+                self.reject(role, 'saved-caller')
+                return
+            if role == 'receive_pre':
+                if self.pending is not None:
+                    self.reject(role, 'unpaired-previous-receive')
+                    return
+                args = dict(zip(('buffer', 'options', 'send_size', 'receive_size',
+                                 'receive_name', 'timeout'),
+                                (r[k] if k == 'rdi' else r[k] & 0xffffffff
+                                 for k in ('rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9'))))
+                args['notify'] = mem.integer(r['rsp'], 4)
+                saved = {name: mem.sample(r['rbp']+offset, 8) for name, offset in
+                         (('preallocation_rsp', -0x48), ('reply_port', -0x38),
+                          ('channel', -0x58), ('notify', -0x68))}
+                def saved_value(name):
+                    raw = saved[name].get('bytes')
+                    return int.from_bytes(bytes.fromhex(raw), 'little') if raw else None
+                matches = dict(channel=saved_value('channel') == self.dispatch['channel'],
+                               reply_port=saved_value('reply_port') == args['receive_name'],
+                               notify=saved_value('notify') == args['notify'])
+                self.pending = dict(context=context, frame=r['rbp'], rsp=r['rsp'],
+                                    args=args, status='unreturned', before=mem.sample(
+                                        args['buffer'], args['receive_size']), saved=saved,
+                                    saved_argument_matches=matches,
+                                    receive_join='proved' if all(matches.values()) else 'unproved')
+                self.result['receives'].append(self.pending)
+                self.emit(role, context, r, receive_index=len(self.result['receives'])-1)
+            else:
+                if not self.pending or r['rsp'] != self.pending['rsp']:
+                    self.reject(role, 'missing-pre-or-stack')
+                    return
+                value = r['rax'] & 0xffffffff
+                self.pending.update(status='returned', eax=value,
+                                    retry_branch=value == 0x10004004,
+                                    branch_target=0x1cb5d if value == 0x10004004 else 0x1cbb8,
+                                    after=mem.sample(self.pending['args']['buffer'],
+                                                     self.pending['args']['receive_size']))
+                self.emit(role, context, r, receive_index=len(self.result['receives'])-1,
+                          eax=value, retry_branch=value == 0x10004004)
+                self.pending = None
+        elif role == 'outer_return':
+            frames = self.container['outer_frames'] if self.container else []
+            if (not self.container or not same_identity(context, self.container['context'])
+                    or not any(f['saved_frame'] == r['rbp'] and f['frame']+16 == r['rsp']
+                               for f in frames)):
+                self.reject(role, 'outer-frame-or-lifetime')
+                return
+            self.emit(role, context, r, object=r['rax'])
+            self.active.clear()
+            self.result['outcome'] = 'outer-return'
+
+    def terminal_stack(self, context, r, mem):
+        same = self.dispatch and same_identity(context, self.dispatch['context'])
+        row = dict(context=context, registers=r, chain=mem.walk(r['rbp']),
+                   selected_lifetime=bool(same))
+        if same:
+            row['saved_dispatch_frame'] = mem.walk(self.dispatch['frame'])
+            row['preallocation_rsp'] = mem.sample(self.dispatch['frame']-0x48, 8)
+            row['dispatch_in_current_chain'] = any(
+                f['frame'] == self.dispatch['frame'] for f in row['chain']['frames'])
+        self.result['terminal_stack'] = row
+
+
+def render(config, source_root=None):
+    root = str(source_root or Path(__file__).resolve().parents[1])
+    return (HEADER + '\npython\nimport sys\nsys.path.insert(0, '+repr(root)+')\n'
+            'from tools.observe_bootstrap_startup_container import _observe_gdb\n'
+            '_observe_gdb('+repr(config)+')\nend\n')
+
+
+def _observe_gdb(config):
+    import gdb
+    import threading
+
+    begun = time.monotonic()
+    deadline = begun+config['seconds']
+    sites, addresses, validations = {}, {}, []
+    stopped = threading.Event()
+    pending_role = None
+    last_signal = None
+    observation = None
+    result = dict(schema='bootstrap-startup-container-v1', error=None, outcome='authentication',
+                  events=[], receives=[], transaction_join='unproved', path_result='unobserved')
+    pid = gdb.selected_inferior().pid
+
+    def memory(address, size):
+        try:
+            return bytes(gdb.selected_inferior().read_memory(address, size))
+        except gdb.error as error:
+            raise ValueError(str(error)) from error
+
+    def snapshot():
+        tid = gdb.selected_thread().ptid[1]
+        context = thread_identity(pid, tid)
+        if context['start'] != str(config['start_ticks']):
+            raise ValueError('process lifetime changed')
+        r = {n: int(gdb.parse_and_eval('$'+n)) & ((1 << 64)-1)
+             for n in ('rax', 'rbx', 'rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9',
+                       'r12', 'r13', 'r14', 'r15', 'rsp', 'rbp', 'rip')}
+        return context, r, Memory(memory, Path('/proc/%d/maps' % pid).read_text())
+
+    class Site(gdb.Breakpoint):
+        def __init__(self, role):
+            super().__init__('*%#x' % addresses[role], gdb.BP_HARDWARE_BREAKPOINT, internal=True)
+            self.role = role
+
+        def stop(self):
+            nonlocal pending_role
+            pending_role = self.role
+            return True
+
+    def on_stop(event):
+        nonlocal last_signal
+        last_signal = getattr(event, 'stop_signal', None)
+        # GDB sometimes emits a generic StopEvent for an authored int3 after
+        # attaching, as in the shared observer's qualified signal handling.
+        if last_signal is None and not isinstance(event, gdb.BreakpointEvent):
+            try:
+                if int(gdb.parse_and_eval('$_siginfo.si_signo')) == 5:
+                    last_signal = 'SIGTRAP'
+            except gdb.error:
+                pass
+
+    def interrupt_at_deadline():
+        if not stopped.is_set() and time.monotonic() >= deadline:
+            thread = gdb.selected_thread()
+            if thread is not None and thread.is_running():
+                gdb.execute('interrupt')
+
+    def timer():
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+        while not stopped.wait(.025):
+            gdb.post_event(interrupt_at_deadline)
+
+    connected = False
+    worker = None
+    try:
+        if pid != config['pid'] or start_ticks('/proc/%d/stat' % pid) != str(config['start_ticks']):
+            raise ValueError('PID/start mismatch')
+        if config['discovery_deadline'] is not None and begun >= config['discovery_deadline']:
+            raise ValueError('original discovery deadline expired before attachment')
+        maps = Path('/proc/%d/maps' % pid).read_text()
+        slides = {}
+        for key, image in config['images'].items():
+            rows = [line.split(maxsplit=5) for line in maps.splitlines()
+                    if len(line.split(maxsplit=5)) == 6 and
+                    line.split()[1].startswith('r-x') and line.endswith(image['suffix'])]
+            if len(rows) != 1:
+                raise ValueError('missing/ambiguous image mapping: '+key)
+            row = rows[0]
+            base = int(row[0].split('-')[0], 16)
+            slides[key] = base-(image['text_vm']+int(row[2], 16)-image['fat_offset'])
+            validations.append(dict(checked_image_site(pid, maps, image['suffix'], base,
+                                                       image['sha256'], memory), role=key))
+        for role, spec in config['sites'].items():
+            image = config['images'][spec['image']]
+            addresses[role] = slides[spec['image']]+spec['vm']
+            validations.append(dict(checked_image_site(pid, maps, image['suffix'], addresses[role],
+                                                       image['sha256'], memory), role=role))
+        if config['discovery_deadline'] is not None and time.monotonic() >= config['discovery_deadline']:
+            raise ValueError('original discovery deadline expired during authentication')
+        observation = Observation(config, addresses)
+        result = observation.result
+        gdb.events.stop.connect(on_stop)
+        connected = True
+        for role in sorted(observation.active):
+            sites[role] = Site(role)
+        result['site_changes'].append(dict(active=sorted(sites), monotonic_ns=time.monotonic_ns()))
+        result['armed_monotonic'] = time.monotonic()
+        print('XSIM_STARTUP_CONTAINER_ARMED '+json.dumps(dict(pid=pid, deadline=deadline)), flush=True)
+        if config.get('release_path'):
+            Path(config['release_path']).touch()
+        worker = threading.Thread(target=timer, daemon=True)
+        worker.start()
+        resume = 'continue'
+        while result['outcome'] == 'observing' and gdb.selected_inferior().pid:
+            if time.monotonic() >= deadline:
+                result['outcome'] = 'bounded'
+                break
+            last_signal, pending_role = None, None
+            gdb.execute(resume)
+            resume = 'continue'
+            if pending_role is not None:
+                observation.hit(pending_role, *snapshot())
+                desired = observation.active
+                if desired != set(sites):
+                    for role in sorted(set(sites)-desired):
+                        sites.pop(role).delete()
+                    for role in sorted(desired-set(sites)):
+                        if len(sites) >= 4:
+                            raise ValueError('four-site budget exceeded')
+                        sites[role] = Site(role)
+                    result['site_changes'].append(dict(active=sorted(sites),
+                                                        monotonic_ns=time.monotonic_ns()))
+            elif last_signal == 'SIGTRAP':
+                traps = result.setdefault('traps', [])
+                if len(traps) >= config['max_events']:
+                    result['outcome'] = 'trap-bound'
+                else:
+                    traps.append(dict(pc=int(gdb.parse_and_eval('$pc'))))
+                    resume = 'signal SIGTRAP'
+            elif last_signal in ('SIGSEGV', 'SIGBUS', 'SIGILL', 'SIGABRT'):
+                result.update(outcome='fault', fault=last_signal)
+            elif last_signal == 'SIGINT':
+                result['outcome'] = 'bounded'
+        if result['outcome'] == 'observing':
+            result['outcome'] = 'exited'
+    except KeyboardInterrupt:
+        result['outcome'] = 'bounded'
+    except Exception as error:
+        result.update(outcome='observer-error', error=repr(error))
+    finally:
+        stopped.set()
+        if worker:
+            worker.join(timeout=1)
+        if observation and gdb.selected_inferior().pid:
+            try:
+                selected = observation.dispatch or observation.container
+                if selected:
+                    tid = selected['context']['tid']
+                    thread = next(t for t in gdb.selected_inferior().threads() if t.ptid[1] == tid)
+                    thread.switch()
+                observation.terminal_stack(*snapshot())
+            except Exception as error:
+                result['terminal_stack'] = dict(unavailable=repr(error))
+        for site in sites.values():
+            try:
+                if site.is_valid():
+                    site.delete()
+            except gdb.error as error:
+                result['error'] = repr(error)
+        if connected:
+            gdb.events.stop.disconnect(on_stop)
+        try:
+            if gdb.selected_inferior().pid:
+                if last_signal in ('SIGTRAP', 'SIGSEGV', 'SIGBUS', 'SIGILL', 'SIGABRT'):
+                    gdb.execute('handle '+last_signal+' stop print pass', to_string=True)
+                result['detach'] = gdb.execute('detach', to_string=True)
+            else:
+                result['detach'] = 'inferior-exited'
+        except gdb.error as error:
+            result['error'] = repr(error)
+            result['detach'] = 'failed'
+        result.update(validations=validations, elapsed_seconds=time.monotonic()-begun,
+                      client_deadline=deadline, discovery_deadline=config['discovery_deadline'],
+                      sequence=config['sequence'], provider_sha256=config['provider_sha256'])
+        print('XSIM_STARTUP_CONTAINER_RESULT '+json.dumps(result), flush=True)
+
+
+def run_observer(config, output, debugger='gdb'):
+    """Attach only to explicit PID; save outputs even on error, verify all detach TIDs."""
+    if config['discovery_deadline'] is not None and time.monotonic() >= config['discovery_deadline']:
+        raise ValueError('original discovery deadline expired before debugger launch')
+    output = Path(output)
+    output.mkdir(exist_ok=False)
+    executable = shutil.which(debugger)
+    if executable is None:
+        raise ValueError('host debugger unavailable')
+    (output/'configuration.json').write_text(json.dumps(config, indent=2)+'\n')
+    script = render(config)
+    started = time.time()
+    watchdog = False
+    with tempfile.TemporaryDirectory(prefix='startup-container-observer-') as temporary:
+        path = Path(temporary)/'observer.gdb'
+        path.write_text(script)
+        argv = [executable, '-q', '-nx', '-batch', '-p', str(config['pid']), '-x', str(path)]
+        child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            stdout, stderr = child.communicate(timeout=config['seconds']+15)
+        except subprocess.TimeoutExpired:
+            watchdog = True
+            child.send_signal(signal.SIGINT)
+            try:
+                stdout, stderr = child.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                stdout, stderr = child.communicate()
+    for name, data in (('stdout', stdout), ('stderr', stderr)):
+        (output/('gdb.'+name)).write_bytes(data)
+    record = dict(argv=argv, exit_code=child.returncode, started_unix_time=started,
+                  elapsed_seconds=time.time()-started, watchdog=watchdog,
+                  debugger_sha256=hashlib.sha256(Path(executable).read_bytes()).hexdigest(),
+                  generated_observer_sha256=hashlib.sha256(script.encode()).hexdigest(),
+                  stdout_sha256=hashlib.sha256(stdout).hexdigest(),
+                  stderr_sha256=hashlib.sha256(stderr).hexdigest())
+    rows = [json.loads(line.split(' ', 1)[1]) for line in stdout.decode(errors='replace').splitlines()
+            if line.startswith('XSIM_STARTUP_CONTAINER_RESULT ')]
+    detached = []
+    root = Path('/proc')/str(config['pid'])
+    if root.exists():
+        try:
+            if start_ticks(root/'stat') != str(config['start_ticks']):
+                raise ValueError('PID lifetime changed')
+            for task in sorted((root/'task').iterdir()):
+                tracer = next(line.split()[1] for line in (task/'status').read_text().splitlines()
+                              if line.startswith('TracerPid:'))
+                detached.append(dict(tid=int(task.name), tracer_pid=int(tracer)))
+        except FileNotFoundError:
+            pass  # A racing exit is not a surviving traced thread.
+        except ValueError as error:
+            record['detach_error'] = str(error)
+    record['threads_after_detach'] = detached
+    (output/'command.json').write_text(json.dumps(record, indent=2)+'\n')
+    if len(rows) == 1:
+        (output/'result.json').write_text(json.dumps(rows[0], indent=2)+'\n')
+    if (len(rows) != 1 or child.returncode or watchdog or rows[0]['error']
+            or rows[0].get('detach') in (None, 'failed') or record.get('detach_error')
+            or any(t['tracer_pid'] for t in detached)):
+        raise RuntimeError('observer/detach did not finish cleanly; see '+str(output))
+    return rows[0]
