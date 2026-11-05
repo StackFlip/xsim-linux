@@ -3,6 +3,8 @@
 
 No preparation, replay, guest query or credential change is exposed here.
 Qualify on both the host and owner before --execute; --commands prints argv.
+Fresh attempts use --output ROOT/artifacts/group-reply-rN/runN; the whole
+group-reply-rN parent must be absent before execution.
 """
 import argparse
 import contextlib
@@ -109,10 +111,38 @@ def validate_qualification(receipt, local_tools=True):
 
 def fresh(path):
     path = Path(path)
+    if '..' in path.parts:
+        raise ValueError('output traversal is forbidden')
     if any(p.is_symlink() for p in (path, *path.parents)):
         raise ValueError('output has a symlink ancestor')
     if path.exists():
         raise ValueError('occupied attempt: ' + str(path))
+
+
+def output_path(value):
+    # Check before Path normalizes away explicit dot components.
+    if any(part in ('.', '..') for part in value.split('/')):
+        raise argparse.ArgumentTypeError('exclusive output cannot contain traversal')
+    return Path(value)
+
+
+def selected_output(output, closing=False):
+    """Only numbered siblings of the original attempt can select output."""
+    output = Path(output)
+    if any(p.is_symlink() for p in (output, *output.parents)):
+        raise ValueError('output has a symlink ancestor')
+    if closing and output == ROOT / 'artifacts/independent-closing':
+        return output  # Retained, read-only accepted-owner inspection route.
+    try:
+        parent, leaf = output.relative_to(ROOT / 'artifacts').parts
+    except ValueError:
+        raise ValueError('exclusive group-reply output required') from None
+    number = parent.removeprefix('group-reply-r')
+    if (not parent.startswith('group-reply-r') or not number.isascii()
+            or not number.isdecimal() or number.startswith('0')
+            or (leaf != 'run' + number and not (closing and leaf == 'independent-closing'))):
+        raise ValueError('exclusive group-reply output required')
+    return output
 
 
 def marker_lifetime(output, prepared, prefix):
@@ -310,31 +340,32 @@ def lifecycle(args):
                 script = SELF if inside else str(c.ROOT / 'tools/measure_bootstrap_group_reply.py')
                 command = [script if str(v) in own else v for v in command]
                 receipt = args.owner_qualification if inside else args.qualification
-                options = [('--qualification', receipt), ('--sequence', str(args.sequence))]
+                options = [('--output', str(c.OUT)), ('--qualification', receipt),
+                           ('--sequence', str(args.sequence))]
                 if not inside:
                     options.append(('--owner-qualification', args.owner_qualification))
                 for flag, value in options:
                     if flag in command:
                         if command.count(flag) != 1 or command[command.index(flag) + 1] != value:
-                            raise ValueError('child qualification/sequence differs')
+                            raise ValueError('child output/qualification/sequence differs')
                     else:
                         command += [flag, value]
             if label == 'genuine-request':
                 end = time.monotonic() + 60
-                while not (OUTPUT / 'launchd-armed').exists():
-                    if (OUTPUT / 'observer-finished.json').exists() or time.monotonic() >= end:
+                while not (args.output / 'launchd-armed').exists():
+                    if (args.output / 'observer-finished.json').exists() or time.monotonic() >= end:
                         raise ValueError('observer readiness absent before natural request')
                     time.sleep(.1)
-            if label == 'unload-original' and (OUTPUT / 'observer-required.json').exists():
+            if label == 'unload-original' and (args.output / 'observer-required.json').exists():
                 # The committed observer owns its 60s deadline and at most 20s
                 # watchdog cleanup. Do not unload a client underneath its detach.
                 end = time.monotonic() + 90
-                while not (OUTPUT / 'observer-finished.json').exists():
+                while not (args.output / 'observer-finished.json').exists():
                     if time.monotonic() >= end:
                         raise ValueError('observer cleanup incomplete before unload')
                     time.sleep(.1)
-                if (OUTPUT / 'lsd-identity.json').exists():
-                    validation = json.loads((OUTPUT / 'observer-detach-validation.json').read_text())
+                if (args.output / 'lsd-identity.json').exists():
+                    validation = json.loads((args.output / 'observer-detach-validation.json').read_text())
                     if validation.get('validated') is not True or validation.get('tracer_pid') != 0:
                         raise ValueError('original client detach incomplete before unload')
             if label == 'original-run':
@@ -361,13 +392,15 @@ def lifecycle(args):
 
 
 def child(args, action):
-    return [*c.DOCKER, 'python3', '-B', SELF, action, '--output', str(OUTPUT),
+    return [*c.DOCKER, 'python3', '-B', SELF, action, '--output', str(args.output),
             '--qualification', args.owner_qualification, '--sequence', str(args.sequence)]
 
 
 def execute(args):
-    fresh(OUTPUT.parent)
-    OUTPUT.mkdir(parents=True, exist_ok=False)
+    output = selected_output(args.output)
+    fresh(output.parent)
+    output.parent.mkdir(parents=True, exist_ok=False)
+    output.mkdir(exist_ok=False)
     errors = []
     def observe():
         try:
@@ -387,13 +420,13 @@ def execute(args):
             # The original controller may already have published this as root.
             # Never overwrite that cross-user receipt or its earlier timestamp.
             try:
-                with (OUTPUT / 'observer-stop-request.json').open('x') as stream:
+                with (output / 'observer-stop-request.json').open('x') as stream:
                     json.dump(dict(unix_time=time.time()), stream)
             except FileExistsError:
                 pass
             worker.join(100)
         try:
-            if staged or (OUTPUT / 'runtime-stage.json').exists():
+            if staged or (output / 'runtime-stage.json').exists():
                 c.run('reverse-runtime-command', c.inner('reverse-runtime', 'candidate'))
         finally:
             try:
@@ -402,7 +435,7 @@ def execute(args):
             finally:
                 old = r.OUT
                 try:
-                    r.OUT = ROOT / 'artifacts'
+                    r.OUT = output.parent
                     # Reuse the independent owner/Mach/power/quiet closing checks.
                     old_argv = sys.argv
                     try:
@@ -412,26 +445,28 @@ def execute(args):
                         sys.argv = old_argv
                 finally:
                     r.OUT = old
-                    c.OUT = OUTPUT
-                    c.save(OUTPUT / 'group-controller-closure.json',
+                    c.OUT = output
+                    c.save(output / 'group-controller-closure.json',
                            dict(observer_alive=worker.is_alive(), errors=errors))
     if errors or worker.is_alive():
         raise ValueError('incomplete capture: ' + repr(errors))
-    receipt = json.loads((OUTPUT / 'original-run.json').read_text())
-    if receipt['exit_code'] or not (OUTPUT / 'group-exchange.json').exists():
+    receipt = json.loads((output / 'original-run.json').read_text())
+    if receipt['exit_code'] or not (output / 'group-exchange.json').exists():
         raise ValueError('original lifecycle or client exchange incomplete')
 
 
-def commands():
-    host = str(ROOT / 'host-qualification.json')
-    owner = str(ROOT / 'owner-qualification.json')
+def commands(output=None):
+    output = selected_output(OUTPUT if output is None else output)
+    prefix = '' if output == OUTPUT else output.parent.name + '-'
+    host = str(ROOT / (prefix + 'host-qualification.json'))
+    owner = str(ROOT / (prefix + 'owner-qualification.json'))
     script = str(c.ROOT / 'tools/measure_bootstrap_group_reply.py')
     return dict(qualify_host=[sys.executable, '-B', script, '--qualify', host],
                 qualify_owner=[*c.DOCKER, 'python3', '-B', SELF, '--qualify', owner],
-                execute=[sys.executable, '-B', script, '--execute', '--qualification', host,
+                execute=[sys.executable, '-B', script, '--execute', '--output', str(output), '--qualification', host,
                          '--owner-qualification', owner, '--sequence', '0'],
                 closure=[sys.executable, '-B', script, '--verify-restored', '--qualification', host,
-                         '--owner-qualification', owner, '--output', str(OUTPUT), '--sequence', '0'])
+                         '--owner-qualification', owner, '--output', str(output), '--sequence', '0'])
 
 
 def main(argv=None):
@@ -446,7 +481,7 @@ def main(argv=None):
     parser.add_argument('--qualification')
     parser.add_argument('--owner-qualification')
     parser.add_argument('--sequence', type=int, default=0)
-    parser.add_argument('--output', type=Path, default=OUTPUT)
+    parser.add_argument('--output', type=output_path, default=OUTPUT)
     parser.add_argument('--role', choices=('accepted', 'candidate'), default='accepted')
     # Only exact inherited control options are accepted; they cannot select state.
     parser.add_argument('--candidate-state', type=Path, default=PREPARED / 'candidate-state.json')
@@ -456,14 +491,14 @@ def main(argv=None):
         parser.add_argument('--' + flag, action='store_true')
     args = parser.parse_args(argv)
     if args.commands:
-        print(json.dumps(commands(), indent=2))
+        print(json.dumps(commands(args.output), indent=2))
         return 0
     if args.qualify:
         qualify(args.qualify)
         return 0
-    closing = (args.output == ROOT / 'artifacts/independent-closing'
-               and args.container_action == 'inspect' and args.role == 'accepted')
-    if ((args.output != OUTPUT and not closing) or args.candidate_state != PREPARED / 'candidate-state.json'
+    closing = args.container_action == 'inspect' and args.role == 'accepted'
+    args.output = selected_output(args.output, closing=closing)
+    if (args.candidate_state != PREPARED / 'candidate-state.json'
             or args.power_socket != c.LARGE / 'bootstrap-lsd-user-container-20261028-r1/power.sock'
             or args.post_helper_seconds != 90 or args.sequence < 0):
         raise ValueError('exclusive group-reply output/state/window required')
@@ -474,7 +509,7 @@ def main(argv=None):
     if args.owner_qualification != args.qualification:
         validate_qualification(args.owner_qualification, local_tools=False)
     if args.execute:
-        fresh(OUTPUT.parent)
+        fresh(args.output.parent)
     else:
         if any(p.is_symlink() for p in (args.output, *args.output.parents)) or not args.output.is_dir():
             raise ValueError('scoped owner attempt is absent or symlinked')
@@ -482,25 +517,26 @@ def main(argv=None):
         if args.execute:
             return execute(args)
         if args.observe:
-            return capture(OUTPUT, args.sequence, tooling()['gdb']['path'])
+            return capture(args.output, args.sequence, tooling()['gdb']['path'])
         if args.preflight:
-            return preflight(OUTPUT)
+            return preflight(args.output)
         if args.verify_restored:
             # Activation retries, final settlement and a later independent
             # closure command must keep distinct command receipts.
-            return c.verify_settled('group-verify-restored-%d-' % time.time_ns())
+            c.verify_settled('group-verify-restored-%d-' % time.time_ns())
+            return 0
         if args.container_action:
             return c.container_action(args.container_action, args.role)
         if args.original:
             return c.original_run()
         manifest = json.loads((PREPARED / 'configuration/manifest.json').read_text())
         directory = manifest['exception_logging']['log_directory'].removeprefix('/Volumes/SystemRoot')
-        cursor = OUTPUT / 'original-log-cursors.json'
+        cursor = args.output / 'original-log-cursors.json'
         if args.logs_before:
             c.save(cursor, logs.log_cursors(directory))
         else:
-            c.save(OUTPUT / 'original-log-deltas.json', logs.retain_log_deltas(directory,
-                   json.loads(cursor.read_text()), OUTPUT / 'logging-output'))
+            c.save(args.output / 'original-log-deltas.json', logs.retain_log_deltas(directory,
+                   json.loads(cursor.read_text()), args.output / 'logging-output'))
 
 
 if __name__ == '__main__':

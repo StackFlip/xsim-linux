@@ -3,6 +3,18 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Fresh GETGROUPS output and closing exit prepared, 2026-11-05
+
+The controller now routes a selected numbered attempt through its child
+commands, observer markers, logs and independent closing checks. Run1 remains
+preserved. Successful strict verification exits 0; verifier failures remain
+nonzero. All 82 focused tests pass, including actual CLI exit behavior and
+existing signal, trap, fault and cleanup controls. Evidence and exact run2
+commands: `.cache/evidence/bootstrap-group-fresh-output-prep-20261104-r1/report.md`.
+This is offline preparation; no original exchange or gate change follows.
+The separately tested root-aware recovery must run before fresh host and owner
+qualification and the next original capture.
+
 ## Natural GETGROUPS capture refused before owner qualification, 2026-11-04
 
 The GETGROUPS question remains unanswered: xsim-bootstrap was stopped, so

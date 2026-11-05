@@ -4,6 +4,7 @@ import contextlib
 import copy
 import json
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -23,9 +24,9 @@ def scope():
             yield root, output
 
 
-def arguments():
+def arguments(output=None):
     return argparse.Namespace(qualification='/host.json', owner_qualification='/owner.json',
-                              sequence=7, output=m.OUTPUT)
+                              sequence=7, output=m.OUTPUT if output is None else output)
 
 
 def preflight_files(output):
@@ -57,6 +58,51 @@ def qualification(path):
     return value
 
 
+def verification_cli(root, fail=False):
+    """Run the actual __main__/sys.exit boundary with a synthetic owner backend."""
+    code = r'''
+import json, runpy, sys
+from pathlib import Path
+from unittest.mock import patch
+from tools import measure_bootstrap_group_reply as m
+sys.path.insert(0, str(m.c.ROOT / 'tests'))
+from test_bootstrap_group_reply_measurement import qualification
+root, fail = Path(sys.argv[1]), sys.argv[2] == 'fail'
+large = root / 'cache'
+output = large / 'bootstrap-group-reply-followup-20261104-r1/artifacts/group-reply-r2/run2'
+output.mkdir(parents=True)
+receipt = root / 'qualification.json'
+qualification(receipt)
+sha = m.c.sha
+def pinned(path):
+    path = Path(path)
+    try:
+        name = path.relative_to(m.PREPARED / 'dependencies')
+    except ValueError:
+        return sha(path)
+    return sha(m.c.ROOT / name)
+def owner(label, command, *args, **kwargs):
+    with (root / 'owner-calls.jsonl').open('a') as stream:
+        stream.write(json.dumps(dict(label=label, command=command)) + '\n')
+    assert command[:len(m.c.DOCKER)] == m.c.DOCKER
+    assert command[command.index('--container-action') + 1] == 'inspect'
+    assert command[command.index('--output') + 1] == str(output)
+    if fail:
+        raise RuntimeError('synthetic strict verifier failure')
+    return dict(exit_code=0, strict_owner_pass=True)
+manifest = dict(files={n: n for n in ('darlingserver', 'libxsim_kernel.dylib',
+    'libxsim_kernel_sim.dylib', 'libsystem_sim_kernel.dylib')})
+sys.argv = [str(m.c.ROOT / 'tools/measure_bootstrap_group_reply.py'),
+    '--verify-restored', '--output', str(output), '--qualification', str(receipt)]
+with patch.object(m.c, 'LARGE', large), patch.object(m.c, 'sha', side_effect=pinned), \
+        patch.object(m.c, 'run', side_effect=owner), \
+        patch.object(m.seeding.previous.prior.receiving, 'verify', return_value=manifest):
+    runpy.run_path(sys.argv[0], run_name='__main__')
+'''
+    return subprocess.run([sys.executable, '-B', '-c', code, str(root), 'fail' if fail else 'pass'],
+                          cwd=m.c.ROOT, capture_output=True, text=True, timeout=30)
+
+
 @contextlib.contextmanager
 def lifecycle(args=None):
     manifest = dict(files={n: n for n in ('darlingserver', 'libxsim_kernel.dylib',
@@ -68,6 +114,21 @@ def lifecycle(args=None):
 
 
 class QualificationTests(unittest.TestCase):
+    def test_cli_strict_restoration_success_exits_zero(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            result = verification_cli(Path(temporary))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = (Path(temporary) / 'owner-calls.jsonl').read_text().splitlines()
+            self.assertEqual(len(calls), 1)
+            self.assertIn('group-verify-restored-', json.loads(calls[0])['label'])
+
+    def test_cli_strict_restoration_failure_stays_nonzero(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            result = verification_cli(Path(temporary), fail=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('synthetic strict verifier failure', result.stderr)
+            self.assertEqual(len((Path(temporary) / 'owner-calls.jsonl').read_text().splitlines()), 1)
+
     def test_complete_exact_receipt_and_each_source_test_tool_mismatch(self):
         with scope() as (root, output):
             path = root / 'qualified.json'
@@ -126,6 +187,54 @@ class QualificationTests(unittest.TestCase):
         self.assertIn('--owner-qualification', commands['execute'])
         self.assertEqual(commands['closure'][3], '--verify-restored')
 
+    def test_commands_select_fresh_run2_without_changing_state_or_window(self):
+        output = m.ROOT / 'artifacts/group-reply-r2/run2'
+        result = subprocess.run([sys.executable, '-B', str(m.c.ROOT / 'tools/measure_bootstrap_group_reply.py'),
+                                 '--commands', '--output', str(output)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = json.loads(result.stdout)
+        for action in ('execute', 'closure'):
+            command = commands[action]
+            self.assertEqual(command[command.index('--output') + 1], str(output))
+            self.assertNotIn('group-reply-r1/run1', ' '.join(command))
+        self.assertNotEqual(commands['qualify_host'][-1], str(m.ROOT / 'host-qualification.json'))
+        self.assertNotEqual(commands['qualify_owner'][-1], str(m.ROOT / 'owner-qualification.json'))
+
+    def test_invalid_or_occupied_run2_is_rejected_before_owner_operations(self):
+        invalid = ('group-reply-r2/run1', 'group-reply-r0/run0', 'group-reply-r02/run02',
+                   'group-reply-r2/run2/extra', 'different/run2', 'group-reply-r2/independent-closing',
+                   'group-reply-r2/../group-reply-r3/run3', 'group-reply-r2/./run2')
+        with scope() as (root, old), patch.object(m, 'validate_qualification'), \
+                patch.object(m, 'lifecycle') as owner, patch.object(m.c, 'run') as run:
+            old.mkdir(parents=True)
+            preserved = old / 'preserved'; preserved.write_bytes(b'run1\x00unchanged')
+            for suffix in (*invalid, '/tmp/unscoped/run2'):
+                path = str(root / 'artifacts') + '/' + suffix if not suffix.startswith('/') else suffix
+                with self.subTest(path=path), self.assertRaises((ValueError, SystemExit)):
+                    m.main(['--execute', '--output', path, '--qualification', '/fresh'])
+            output = root / 'artifacts/group-reply-r2/run2'
+            output.parent.mkdir()
+            (output.parent / 'occupied').write_bytes(b'parent only')
+            with self.assertRaisesRegex(ValueError, 'occupied'):
+                m.main(['--execute', '--output', str(output), '--qualification', '/fresh'])
+            self.assertFalse(output.exists())
+            self.assertEqual(preserved.read_bytes(), b'run1\x00unchanged')
+            owner.assert_not_called(); run.assert_not_called()
+        for location in ('root', 'artifacts', 'parent', 'output'):
+            with self.subTest(symlink=location), scope() as (root, old), \
+                    patch.object(m, 'validate_qualification'), patch.object(m, 'lifecycle') as owner:
+                target = root / 'target'; target.mkdir()
+                output = root / 'artifacts/group-reply-r2/run2'
+                link = {'root': root / 'alias', 'artifacts': root / 'artifacts',
+                        'parent': output.parent, 'output': output}[location]
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(target, target_is_directory=True)
+                with patch.object(m, 'ROOT', link if location == 'root' else root):
+                    selected = link / 'artifacts/group-reply-r2/run2' if location == 'root' else output
+                    with self.assertRaisesRegex(ValueError, 'symlink'):
+                        m.main(['--execute', '--output', str(selected), '--qualification', '/fresh'])
+                owner.assert_not_called()
+
 
 class RoutingTests(unittest.TestCase):
     def test_final_settlement_and_later_closure_keep_distinct_executable_receipts(self):
@@ -173,7 +282,11 @@ class RoutingTests(unittest.TestCase):
                     m.marker_lifetime(output, m.PREPARED, prefix)
 
     def test_real_main_dispatches_every_scoped_helper_without_historical_main(self):
-        with scope() as (root, output):
+        with scope() as (root, old):
+            old.mkdir(parents=True)
+            old_cursor = old / 'original-log-cursors.json'
+            old_cursor.write_bytes(b'untouched run1 cursor')
+            output = root / 'artifacts/group-reply-r2/run2'
             output.mkdir(parents=True)
             (output / 'original-log-cursors.json').write_text('{}')
             with contextlib.ExitStack() as stack:
@@ -185,15 +298,16 @@ class RoutingTests(unittest.TestCase):
                 original = stack.enter_context(patch.object(m.c, 'original_run'))
                 settled = stack.enter_context(patch.object(m.c, 'verify_settled'))
                 stack.enter_context(patch.object(m.logs, 'log_cursors', return_value={}))
-                stack.enter_context(patch.object(m.logs, 'retain_log_deltas', return_value=[]))
+                deltas = stack.enter_context(patch.object(m.logs, 'retain_log_deltas', return_value=[]))
                 stack.enter_context(patch.object(Path, 'read_text', autospec=True, side_effect=lambda p, *a, **k:
                     json.dumps(dict(exception_logging=dict(log_directory='/fixture/logs'))) if p.name == 'manifest.json' else '{}'))
                 for flag in ('--observe', '--preflight', '--original', '--verify-restored', '--logs-before', '--logs-after'):
-                    m.main([flag, '--qualification', '/fresh', '--sequence', '7'])
+                    m.main([flag, '--qualification', '/fresh', '--sequence', '7', '--output', str(output)])
                 for operation in ('inspect', 'install', 'archive-marker', 'archive-accepted-stopped',
                                   'stage-runtime', 'reverse-runtime', 'live-runtime', 'reverse-live-runtime'):
-                    m.main(['--container-action', operation, '--role', 'candidate', '--qualification', '/fresh'])
-                closing = root / 'artifacts/independent-closing'; closing.mkdir()
+                    m.main(['--container-action', operation, '--role', 'candidate', '--qualification', '/fresh',
+                            '--output', str(output)])
+                closing = output.parent / 'independent-closing'; closing.mkdir()
                 m.main(['--container-action', 'inspect', '--qualification', '/fresh', '--output', str(closing)])
                 with self.assertRaisesRegex(ValueError, 'exclusive'):
                     m.main(['--container-action', 'inspect', '--role', 'candidate', '--qualification', '/fresh', '--output', str(closing)])
@@ -201,6 +315,9 @@ class RoutingTests(unittest.TestCase):
                 preflight.assert_called_once_with(output)
                 self.assertEqual(action.call_count, 9)
                 original.assert_called_once(); settled.assert_called_once()
+                self.assertEqual(deltas.call_args.args[-1], output / 'logging-output')
+            self.assertEqual(old_cursor.read_bytes(), b'untouched run1 cursor')
+            self.assertTrue((output / 'original-log-deltas.json').exists())
 
     def test_real_lifecycle_routes_children_deadlines_settling_and_restores_bindings(self):
         with scope() as (root, output):
@@ -232,6 +349,8 @@ class RoutingTests(unittest.TestCase):
                 self.assertEqual(seen[-1][1].count('--owner-qualification'), 1)
                 with self.assertRaisesRegex(ValueError, 'differs'):
                     m.c.run('bad', [*m.child(arguments(), '--observe'), '--sequence', '8'])
+                with self.assertRaisesRegex(ValueError, 'differs'):
+                    m.c.run('bad-output', [*m.child(arguments(), '--observe'), '--output', '/foreign/run1'])
                 m.c.run('original-run', m.child(arguments(), '--original'), 500, False)
                 labels = [row[0] for row in seen]
                 self.assertLess(labels.index('group-image-preflight-command'), labels.index('original-run'))
@@ -250,7 +369,13 @@ class RoutingTests(unittest.TestCase):
                               m.r.PREPARED, m.seeding.previous.PREFIX), before)
 
     def test_existing_original_body_runs_through_application_views_and_natural_handshake(self):
-        with scope() as (root, output):
+        with scope() as (root, old):
+            old.mkdir(parents=True)
+            (old / 'observer-required.json').write_text('{}')
+            (old / 'observer-finished.json').write_text('{}')
+            (old / 'lsd-identity.json').write_text('{}')
+            (old / 'observer-detach-validation.json').write_text('{"validated": false}')
+            output = root / 'artifacts/group-reply-r2/run2'
             output.mkdir(parents=True)
             prefix = root / 'prefix'; (prefix / 'private/var/log').mkdir(parents=True)
             (prefix / 'private/var/log/dserver.log').write_text('authored log')
@@ -277,7 +402,7 @@ class RoutingTests(unittest.TestCase):
                 return dict(exit_code=0)
             with patch.object(m.c, 'run', side_effect=run), patch.object(m.c, 'owned_state', return_value=state), \
                     patch.object(m.c, 'observe_originals'), patch.object(m.bundle, 'analysis_view') as analysis, \
-                    patch.object(m.seeding.previous, 'applications_view') as applications, lifecycle():
+                    patch.object(m.seeding.previous, 'applications_view') as applications, lifecycle(arguments(output)):
                 # Suppress unrelated passive sampling only for this authored
                 # body test. The real binding keeps both production flags true.
                 m.c.PARENT_START_OBSERVATION = m.c.CONTAINER_RESULT = False
@@ -368,7 +493,8 @@ class CaptureTests(unittest.TestCase):
                     m.completed_pair(bad, process)
 
     def test_capture_refusal_always_finishes_and_retains_clean_detach_separately(self):
-        with scope() as (root, output):
+        with scope() as (root, old):
+            output = root / 'artifacts/group-reply-r2/run2'
             output.mkdir(parents=True)
             preflight_files(output)
             process = dict(pid=123, start='456', comm='mldr', state='S')
@@ -408,6 +534,105 @@ class CaptureTests(unittest.TestCase):
 
 
 class ExecuteTests(unittest.TestCase):
+    def test_attempt_parent_is_reserved_exclusively_before_owner_calls(self):
+        with scope() as (root, old):
+            output = root / 'artifacts/group-reply-r2/run2'
+            mkdir = Path.mkdir
+            def compete(path, *args, **kwargs):
+                if path == output.parent:
+                    mkdir(path, parents=True)
+                    (path / 'other-attempt').write_bytes(b'occupied during selection')
+                return mkdir(path, *args, **kwargs)
+            with patch.object(Path, 'mkdir', compete), patch.object(m.c, 'run') as owner:
+                with self.assertRaises(FileExistsError):
+                    m.execute(arguments(output))
+            owner.assert_not_called()
+            self.assertFalse(output.exists())
+            self.assertEqual((output.parent / 'other-attempt').read_bytes(), b'occupied during selection')
+
+    def test_run2_real_lifecycle_measure_and_independent_closing_preserve_run1(self):
+        with scope() as (root, old):
+            old.mkdir(parents=True)
+            (old / 'launchd-armed').touch()
+            (old / 'observer-required.json').write_text('{}')
+            (old / 'observer-finished.json').write_text('{}')
+            (old / 'lsd-identity.json').write_text('{}')
+            (old / 'observer-detach-validation.json').write_text('{"validated": false}')
+            (old / 'prelaunch-refusal').write_bytes(b'run1\x00original refusal\xff')
+            previous_closing = root / 'artifacts/independent-closing'
+            previous_closing.mkdir()
+            (previous_closing / 'owner.json').write_bytes(b'previous independent check')
+            preserved = {p: p.read_bytes() for p in (root / 'artifacts').rglob('*') if p.is_file()}
+            output = root / 'artifacts/group-reply-r2/run2'
+            closing = output.parent / 'independent-closing'
+            args = arguments(output)
+            backend = root / 'backend'
+            power = backend / 'bootstrap-lsd-user-container-20261028-r1/power.sock'
+            power.parent.mkdir(parents=True)
+            bridge = dict(pid=12345, start='6789', argv=[
+                str(backend / 'native-iokit-power-v68-provider-r1/production/iokit_power_bridge'),
+                '--socket', str(power)])
+            calls = []
+            def run(label, command, *positional, **keywords):
+                calls.append((label, command, m.c.OUT))
+                self.assertIn(m.c.OUT, (output, closing))
+                self.assertNotIn(str(old), command)
+                result = dict(exit_code=0)
+                with (m.c.OUT / (label + '.json')).open('x') as stream:
+                    json.dump(result, stream)
+                if label == 'group-observation-command':
+                    (output / 'launchd-armed').touch()
+                    m.c.save(output / 'observer-required.json', {})
+                    m.c.save(output / 'observer-finished.json', {})
+                    m.c.save(output / 'lsd-identity.json', {})
+                    m.c.save(output / 'observer-detach-validation.json', dict(validated=True, tracer_pid=0))
+                    m.c.save(output / 'group-exchange.json', {})
+                return result
+            def state(role):
+                return dict(names=dict(prefix=str(m.PREFIX if role == 'candidate' else backend / 'bootstrap-r45-prefix')))
+            def start(role, label):
+                m.c.run(label + '-startup', ['python3', '/workspace/tools/start_bootstrap_native.py'])
+            before = m.c.OUT, m.r.OUT, m.c.run
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.bind(str(power))
+                with patch.object(m.c, 'run', side_effect=run), patch.object(m.c, 'owned_state', side_effect=state), \
+                        patch.object(m.c, 'start', side_effect=start), patch.object(m.c, 'census', return_value=[bridge]), \
+                        patch.object(m.r, 'DATA', backend), lifecycle(args):
+                    with patch.object(m.c, 'sha', return_value='ad2695dfb6b9640fbb45cbadf453a3b1f1d4a01d85c48986ec25281f886466e0'):
+                        m.execute(args)
+            self.assertEqual((m.c.OUT, m.r.OUT, m.c.run), before)
+            self.assertEqual({p: p.read_bytes() for p in preserved}, preserved)
+            labels = [label for label, _, _ in calls]
+            for label in ('stage-runtime-command', 'install-candidate', 'archive-candidate-marker',
+                          'group-observation-command', 'group-image-preflight-command',
+                          'group-log-cursors-command', 'original-run', 'group-log-deltas-command',
+                          'restore-accepted-files', 'owner-restored', 'reverse-runtime-command', 'final-settled'):
+                command, destination = next((cmd, out) for name, cmd, out in calls if name == label)
+                self.assertEqual(destination, output)
+                self.assertEqual(command.count('--output'), 1)
+                self.assertEqual(command[command.index('--output') + 1], str(output))
+                self.assertIn(m.SELF if command[:len(m.c.DOCKER)] == m.c.DOCKER else
+                              str(m.c.ROOT / 'tools/measure_bootstrap_group_reply.py'), command)
+                self.assertEqual(command[command.index('--sequence') + 1], '7')
+                self.assertEqual(command[command.index('--qualification') + 1],
+                                 '/owner.json' if command[:len(m.c.DOCKER)] == m.c.DOCKER else '/host.json')
+            final = next(cmd for label, cmd, _ in calls if label == 'final-settled')
+            self.assertIn('--verify-restored', final)
+            original = next(cmd for label, cmd, _ in calls if label == 'original-run')
+            self.assertIn('--parent-start-observation', original)
+            self.assertIn('--container-result', original)
+            self.assertEqual(original[original.index('--post-helper-seconds') + 1], '90')
+            for label in ('owner', 'mach', 'owner-closing'):
+                command, destination = next((cmd, out) for name, cmd, out in calls if name == label)
+                self.assertEqual(destination, closing)
+                if label != 'mach':
+                    self.assertEqual(command[command.index('--output') + 1], str(closing))
+            self.assertTrue((closing / 'bridge.json').exists())
+            self.assertFalse(json.loads((output / 'group-controller-closure.json').read_text())['observer_alive'])
+            with patch.object(m.c, 'run') as owner, self.assertRaisesRegex(ValueError, 'occupied'):
+                m.execute(args)
+            owner.assert_not_called()
+
     def test_owner_refusal_and_capture_failure_still_reverse_settle_and_independently_close(self):
         for failure in ('stage-runtime-command', 'measure', 'capture', None):
             with self.subTest(failure=failure), scope() as (root, output):
