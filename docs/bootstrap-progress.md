@@ -3,6 +3,17 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Full regression after startup-container integration, 2026-11-05
+
+Canonical discovery passes 2,551 tests: 2,510 passed, 41 skipped and no failures
+or errors. The single 2,198-second run tests committed `ab85a2a`, including the
+startup-container observer and lifecycle selection. All 1,220 source/test-scope
+files remain unchanged across 73 samples; the index, worktree and HEAD remain
+unchanged too. Evidence:
+`.cache/evidence/canonical-discovery-20261105-r3/report.md`.
+This establishes host regression coverage. Fresh owner qualification and the
+original startup-container capture remain ahead; Status and gates are unchanged.
+
 ## Startup-container lifecycle qualified offline, 2026-11-05
 
 The existing lifecycle can select the startup-container observer and retain its
