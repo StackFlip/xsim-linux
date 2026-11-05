@@ -9,6 +9,22 @@ from tools import measure_containermanager_fate as fate
 
 
 class ManagerFateTests(unittest.TestCase):
+    def test_lsd_window_counts_from_first_observation(self):
+        self.assertEqual(fate.remaining_window(100, 1800, 220.25), 1680)
+        self.assertEqual(fate.remaining_window(100, 1800, 1901), 0)
+
+    def test_lsd_window_and_outer_timeout_reach_child(self):
+        calls = []
+        def run(label, command, *args, **kwargs):
+            calls.append((label, command, args))
+        with patch.object(fate.group, 'lifecycle', return_value=contextlib.nullcontext()), \
+             patch.object(fate.c, 'run', run), \
+             patch.object(fate.c, 'POST_HELPER_SECONDS', 90):
+            with fate.binding(90, 1800):
+                fate.c.run('original-run', ['docker', '/workspace/tools/run_bootstrap_lsd_user_container.py'], 1000, False)
+        self.assertEqual(calls[-1][1][-2:], ['--lsd-seconds', '1800'])
+        self.assertEqual(calls[-1][2], (2400, False))
+
     def test_preserves_raw_exit_status_and_missing_fields(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

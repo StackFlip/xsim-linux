@@ -1,7 +1,30 @@
 ## Status
-Blocker: Original lsd now gets both of its container lookups, starts its services and seeds its database (209 app and extension registrations), but each container lookup takes about 80 seconds and seeding is still running when cleanup stops the run, so its store save is unmeasured.
-Evidence: `.cache/evidence/bootstrap-lsd-class10-receiver-20261105-r1/report.md`.
-Next: Run lsd with a 30-minute window to measure whether seeding finishes and its store save succeeds, and time containermanagerd's per-query latency.
+Blocker: Original lsd finishes seeding its LaunchServices database in 16 minutes, but its atomic replacement of both store files fails with permission denied (13), so its session save fails; its Darwin supplementary-group list is unknown because our launcher sets UID and GID without setting groups.
+Evidence: `.cache/evidence/bootstrap-lsd-seeding-save-20261105-r1/report.md`.
+Next: Set the Darwin group list to the launch GID in `native/bootstrap_numeric_exec.c` before it drops to UID 1000, then rerun lsd for 30 minutes and measure its store save.
+
+## lsd finishes seeding; both store replacements fail with permission denied, 2026-11-05
+
+Given a 30-minute window, original lsd seeds from 20:50:08.976 to 21:06:27.141 UTC
+(978.2 s), registers 356 app extensions, and posts LSNotificationDatabaseSeedingComplete.
+The system-content store's atomic move fails at 21:03:36.516 and the main
+database's at 21:06:27.037, both with Cocoa 513 (POSIX 13). `_LSSessionSave` then fails. No
+retry succeeds. Startup container queries take 71.1 s (class 12) and 91.9 s (class 10)
+from request to result; 1,094 container queries run during seeding (per-query table in
+`query-latencies.csv`, correlated by time and thread, not by payload). No SpringBoard or
+other-process peer connects to lsd's services in the window. Passive run, exit 0 in
+2,106 s; owner restored; full discovery 2,677 tests passed, 41 skipped.
+
+Coordinator analysis (Claude Opus 5.5): this is the 2026-11-04 store-access failure,
+now reached naturally after seeding. lsd's credential has UID and GID 1000 but group
+origin `XSIM_GROUPS_UNKNOWN_AT_ENTRY` (`native/darlingserver/proc-short-bsd.cpp`).
+`native/bootstrap_numeric_exec.c` calls setgid/setuid without setgroups, so getgroups
+returns 45 and the access_extended provider keeps per-entry 45. The kernel's frozen
+access_extended v88 probe returns correct answers once setgroups establishes the list
+(docs/native-kernel-progress.md). XNU treats the in-credential list as authoritative when
+the group-membership UID is none or no resolver is registered
+(bsd/kern/kern_credential.c:3004-3032). The exact failing call in this run is still
+inferred, not traced.
 
 ## lsd's user-container query is answered; lsd seeds its database, 2026-11-05
 

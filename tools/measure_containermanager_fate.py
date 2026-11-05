@@ -5,6 +5,7 @@ No debugger, process-memory reads, signals, or new cleanup operations.
 import argparse
 import contextlib
 import json
+import math
 from pathlib import Path
 import shutil
 import sys
@@ -52,6 +53,7 @@ class Sampler:
         self.output = output
         self.stop = threading.Event()
         self.first = None
+        self.lsd_first = None
         self.alive = False
         self.error = None
 
@@ -78,6 +80,10 @@ class Sampler:
                             rows.append(dict(process=process, snapshot=snapshot(root)))
                     if rows and self.first is None:
                         self.first = now
+                    if self.lsd_first is None and any(
+                            Path(row['process']['argv'][0]).name == 'lsd'
+                            for row in rows):
+                        self.lsd_first = now
                     self.alive = any(row['process']['state'] != 'Z' for row in rows)
                     stream.write(json.dumps(dict(monotonic=now, unix_time=time.time(), rows=rows))+'\n')
                     stream.flush()
@@ -86,8 +92,12 @@ class Sampler:
             self.error = repr(error)
 
 
+def remaining_window(start, duration, now):
+    return max(0, math.ceil(start + duration - now))
+
+
 @contextlib.contextmanager
-def binding(post_helper_seconds=90):
+def binding(post_helper_seconds=90, lsd_seconds=0):
     args = SimpleNamespace(output=OUT, qualification='', owner_qualification='',
                            sequence=1, observation='getgroups', recovery_output=None)
     raw_run = c.run
@@ -98,6 +108,8 @@ def binding(post_helper_seconds=90):
         (receipt, '82249f092125aad3df77ed40415eac8fd8f00c93bfd40f940e74c90bab2a5f16'),
         (c.LARGE / 'bootstrap-containermanagerd-fate-20261105-r1/run1/candidate-owner.stdout',
          '455ae5b2857e58d25ab743a959693cfc8be59824d7e4f86d6b8f783bd9932815'),
+        (c.LARGE / 'bootstrap-lsd-class10-receiver-20261105-r1/run1/candidate-owner.stdout',
+         '2443e3ba049dce193679d2a393e2517fa1c2fa7f6622ac281d91be3b8128b1e0'),
     )
     try:
         with group.lifecycle(args):
@@ -119,8 +131,11 @@ def binding(post_helper_seconds=90):
                     raw_run('disk-floor-'+label, floor, 60)
                 if '--post-helper-seconds' in command:
                     command[command.index('--post-helper-seconds') + 1] = str(post_helper_seconds)
+                if lsd_seconds and SELF in command:
+                    command += ['--lsd-seconds', str(lsd_seconds)]
                 if label == 'original-run':
                     raw_run('image-preflight', c.DOCKER+['python3', SELF, '--preflight'], 14400)
+                    positional = (max(positional[0], lsd_seconds + 600), *positional[1:])
                 if label == 'load-original':
                     worker = threading.Thread(target=sampler.run)
                     worker.start()
@@ -136,7 +151,21 @@ def binding(post_helper_seconds=90):
                         ended=time.monotonic(), alive=sampler.alive, error=sampler.error))
                     # The lifecycle retains bounded server windows and complete job logs.
                     # Do not extend the window by copying the multi-GB server log.
-                return raw_run(label, command, *positional, **keywords)
+                result = raw_run(label, command, *positional, **keywords)
+                if label == 'genuine-request' and lsd_seconds:
+                    deadline = time.monotonic() + 180
+                    while sampler.lsd_first is None and time.monotonic() < deadline:
+                        if sampler.error:
+                            raise RuntimeError(sampler.error)
+                        time.sleep(.2)
+                    if sampler.lsd_first is None:
+                        raise RuntimeError('lsd not passively observed within startup deadline')
+                    c.POST_HELPER_SECONDS = remaining_window(
+                        sampler.lsd_first, lsd_seconds, time.monotonic())
+                    c.save(OUT/'lsd-window.json', dict(first_monotonic=sampler.lsd_first,
+                        duration_seconds=lsd_seconds, deadline_monotonic=sampler.lsd_first+lsd_seconds,
+                        remaining_seconds=c.POST_HELPER_SECONDS))
+                return result
             c.run = run
             try:
                 yield
@@ -162,14 +191,15 @@ def main():
     parser.add_argument('--power-socket')
     parser.add_argument('--candidate-state')
     parser.add_argument('--post-helper-seconds', type=int, default=90)
+    parser.add_argument('--lsd-seconds', type=int, default=0)
     for flag in ('container-result', 'parent-start-observation', 'resource-identifier'):
         parser.add_argument('--'+flag, action='store_true')
     args = parser.parse_args()
     if args.output:
         OUT = Path(args.output)
-    if args.post_helper_seconds < 0:
-        parser.error('--post-helper-seconds must be nonnegative')
-    with binding(args.post_helper_seconds):
+    if args.post_helper_seconds < 0 or args.lsd_seconds < 0:
+        parser.error('window durations must be nonnegative')
+    with binding(args.post_helper_seconds, args.lsd_seconds):
         if args.preflight:
             group.preflight(OUT)
             group.verify_preflight(OUT)
