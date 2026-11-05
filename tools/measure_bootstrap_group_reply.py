@@ -83,6 +83,8 @@ CANDIDATE_MARKER_RECEIPTS = (
      'fe23cc81b9fc933cfc823c7a4f460c00e41920999af8de8935b629901f1e971e'),
     (ROOT / 'artifacts/group-reply-r10/run10/candidate-owner.stdout',
      '379b0921d3b27bf3dff6f4a991cbfd9087f37040c341e61502330e2d07d21186'),
+    (ROOT / 'artifacts/group-reply-r11/run11/candidate-owner.stdout',
+     '61b7539fa44dd778ebbbfb9bbb8905877ae407a34a6a7e0104279fcd67410ece'),
 )
 OBSERVATIONS = ('getgroups', 'startup-container', 'startup-destination', 'startup-launchd-port')
 DESTINATION_MODES = ('startup-destination', 'startup-launchd-port')

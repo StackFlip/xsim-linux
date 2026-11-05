@@ -1,7 +1,15 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Integrate and qualify the loader-isolated launchd reader, then match the terminal receive right to a live launchd port-table or endpoint record.
+Next: Validate the combined reader and cleanup changes, then match the terminal receive right to a live launchd port-table or endpoint record.
+
+## Run11 candidate receipt retained for marker archival, 2026-11-05
+
+The authenticated run11 candidate receipt is added to the existing marker
+archive list for future reuse of bvr89p. Its SHA is 61b7539f…10ece; the retained
+identity is PID23162/start4097380. Existing live-PID and reuse refusals remain.
+This receipt is never a future observer selector. Evidence:
+`.cache/evidence/bootstrap-run11-marker-pin-prep-20261105-r1/authenticated-receipt.json`.
 
 ## Loader-isolated reader integrated after owner recovery, 2026-11-05
 

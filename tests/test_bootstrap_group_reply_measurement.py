@@ -2607,7 +2607,7 @@ class CandidateMarkerTests(unittest.TestCase):
                     self.preserved(f, b'4002\n')
 
     def test_run6_literal_pin_preserves_history_and_refuses_pid_reuse(self):
-        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 10)
+        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 11)
         self.assertIn((m.ROOT / 'artifacts/group-reply-r6/run6/candidate-owner.stdout',
             '93a238377067b2f30944b5d77568e46055d1788d678f133c01517710b983f3fb'), m.CANDIDATE_MARKER_RECEIPTS)
         for start in ('1228548', '1228549'):
