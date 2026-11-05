@@ -566,3 +566,18 @@ Evidence and preserved patch:
 correction requirements are in `coordinator-review.md` beside it. The same
 GLM-5.3-Flash lane will correct and test this preparation before integration.
 No live kernel replay or original Blocker change follows the passing tests.
+
+### Historical-control snapshot corrections prepared, 2026-11-05
+
+The corrected Flash preparation selects the real historical race workload and
+streams the measured log range with descriptor device/inode checks, path
+rechecks, explicit initial-read errors and bounded marker scanning. Thirty-five
+host tests pass in the isolated worktree. Integration additionally preserves a
+replacement file from offset zero and marks post-copy path disappearance
+incomplete; the integrated staged qualifier covers those boundaries.
+
+Evidence: `.cache/evidence/native-semaphore-wait-result-20261103-r9/historical-control-correction-flash-20261105-r1/report.md`;
+integration checks and commit output are retained beneath that evidence root.
+Complete means the recorded file range was copied, not proof of append-only
+history. Later appends remain outside the explicit snapshot boundary. No live
+kernel control or original-process advance is established by this preparation.

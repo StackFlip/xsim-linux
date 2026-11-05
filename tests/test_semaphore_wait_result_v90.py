@@ -24,17 +24,38 @@ attempt is refused before any marker, status or launch-config byte changes,
 and the stop helper pins the instance with os.pidfd_open before rechecking
 the recorded birth and signals only that descriptor
 (signal.pidfd_send_signal, as in tools/run_display_owned_server.py).
+
+The measured dserver.log interval is preserved as evidence: the interval
+tests pin the launch-time identity/offset, streaming byte-for-byte
+preservation with SHA-256/boundary metadata, marker scoping to the measured
+window (an early marker beyond the old 256 KiB tail is kept, pre-run
+markers are never reported), append-at-snapshot boundaries, and the
+incomplete-coverage metadata for rotation, replacement, truncation,
+disappearance and unreadable logs. The copied bytes come from a descriptor
+validated against the snapshot device/inode, so a replacement in the
+stat→open gap or during the copy is caught by the descriptor identity and
+the post-copy path recheck; the launch-time attribution distinguishes a
+genuinely absent log from any other stat failure; and a newline-free
+multi-chunk log is scanned through bounded windows with a truncated
+preview instead of unbounded carry. Complete never claims an append-only
+history: matching size and inode cannot exclude truncate-and-regrow
+between observations. CLI dispatch tests prove the historical
+s2c death-race probe and its three arguments reach supervised_control
+unchanged and the existing choices keep working.
 """
 from contextlib import contextmanager
 from pathlib import Path
+import hashlib
 import json
 import os
 import shutil
 import signal
 import subprocess
+import sys
 import tarfile
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -43,6 +64,15 @@ from tools import build_semaphore_wait_result_v90_server as builder
 from tools import run_semaphore_wait_result_v90 as runner
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# The dserver.log content written before the supervised round: its marker is
+# deliberately pre-run history and must never be reported as this run's.
+PRE_RUN_DSERVER_LOG_TEXT = ('ordinary kmsg debug line\n'
+                            '(dtape, Error) XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=9 '
+                            'site=test semaphore=0x1\n')
+
+HISTORICAL_RACE_PROBE = 'probe-s2c-race/semaphore_s2c_death_race_probe_sim'
+HISTORICAL_RACE_ARGS = ('32', '250', '16')
 
 
 PATCHED_FILES = ['duct-tape/include/darlingserver/duct-tape.h',
@@ -246,6 +276,16 @@ int main(int argc, char **argv) {
     fflush(stderr);
     /* the probe arms the fault, as the live control provokes the server */
     while (access(argv[2], F_OK)) usleep(1000);
+    if (argc > 3) {
+        /* one measured-window marker appended to the dserver.log passed as
+           argv[3], as the real server appends to its log during the round */
+        int log_fd = open(argv[3], O_WRONLY | O_CREAT | O_APPEND, 0644);
+        if (log_fd >= 0) {
+            dprintf(log_fd, "(dtape, Error) XSIM_SEMAPHORE_WAIT_RESULT_V90 "
+                            "raw=7 site=measured-interval semaphore=0x2\\n");
+            close(log_fd);
+        }
+    }
     *(volatile int *)0 = 1;
     return 0;
 }
@@ -337,14 +377,16 @@ class SupervisedControlTests(unittest.TestCase):
     def supervised(self, name, **kwargs):
         ready, go = self.root / (name + '-ready.marker'), self.root / (name + '-go')
         status, config = self.root / (name + '-server-wait.json'), self.root / (name + '-parent-config.json')
-        self.root.joinpath(name + '-dserver.log').write_text(
-            'ordinary kmsg debug line\n'
-            '(dtape, Error) XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=9 site=test semaphore=0x1\n')
+        dserver_log = self.root / (name + '-dserver.log')
+        dserver_log.write_text(PRE_RUN_DSERVER_LOG_TEXT)
         # The offline launch runs the identical container-side parent on the
         # host: it spawns the fixture with the fd-4 marker, waitpids it and
-        # writes the authoritative receipt the verdict decodes.
+        # writes the authoritative receipt the verdict decodes. The fixture
+        # also receives the log path (argv[3]) and appends one marker inside
+        # the measured window, as the real server appends to dserver.log.
         config.write_text(json.dumps(dict(marker=str(ready), status=str(status),
-                                          argv=[str(self.fixture), str(ready), str(go)])))
+                                          argv=[str(self.fixture), str(ready), str(go),
+                                                str(dserver_log)])))
         arguments = dict(
             ps_command=self.fixture_census_command(),
             launch_command=['python3', '-c', runner.SERVER_PARENT, str(config)],
@@ -353,8 +395,8 @@ class SupervisedControlTests(unittest.TestCase):
             stop_command=['python3', '-c', runner.SERVER_STOP],
             status_file=status,
             probe_command=['sh', '-c', 'touch ' + str(go)
-                           + '; printf "semaphore_timedwait failed (internally): -111\\n"'],
-            dserver_log=self.root / (name + '-dserver.log'),
+                           + '; sleep 0.3; printf "semaphore_timedwait failed (internally): -111\\n"'],
+            dserver_log=dserver_log,
             ready_marker=ready, ready_timeout=30., exit_grace=15.,
             expected_exe_sha256=self.expected_sha)
         arguments.update(kwargs)
@@ -446,7 +488,7 @@ class SupervisedControlTests(unittest.TestCase):
 
     def test_supervised_round_joins_console_streams_identity_and_signal_exit(self):
         name = 'synthetic-full'
-        verdict = self.supervised(name)
+        verdict = self.supervised(name, probe=HISTORICAL_RACE_PROBE, args=HISTORICAL_RACE_ARGS)
         attempt = self.attempt(name)
         self.assertEqual(verdict['probe_exit'], 0)
         self.assertTrue(verdict['probe_reported_negative_111'])
@@ -474,8 +516,39 @@ class SupervisedControlTests(unittest.TestCase):
         self.assertTrue(any('XSIM_SEMAPHORE_WAIT_RESULT_V90' in line and 'stderr' in line
                             for line in verdict['console_stderr_panic_lines']),
                         verdict['console_stderr_panic_lines'])
-        self.assertTrue(any('XSIM_SEMAPHORE_WAIT_RESULT_V90' in line
-                            for line in verdict['dserver']['marker_lines']))
+        # The historical race probe and its three arguments reach the
+        # supervised control unchanged and are pinned in the attempt intent.
+        intent = json.loads((attempt / 'intent.json').read_text())
+        self.assertEqual(intent['probe'], HISTORICAL_RACE_PROBE)
+        self.assertEqual(intent['args'], list(HISTORICAL_RACE_ARGS))
+        # Marker reporting is scoped to the measured interval: the marker the
+        # fixture appended during the round is reported, the pre-run marker
+        # written before the launch never masquerades as this run's.
+        dserver = verdict['dserver']
+        self.assertTrue(dserver['complete'], dserver['incomplete_reasons'])
+        self.assertEqual(dserver['incomplete_reasons'], [])
+        self.assertTrue(any('site=measured-interval' in line
+                            for line in dserver['marker_lines']), dserver['marker_lines'])
+        self.assertFalse(any('site=test' in line for line in dserver['marker_lines']))
+        self.assertEqual(dserver['marker_line_count'], 1)
+        # The interval evidence: start identity recorded before the launch,
+        # the streamed bytes equal to the appended window, byte count and
+        # SHA-256, plus the retained tail artifact for readers.
+        start = json.loads((attempt / 'control-dserver-log-start.json').read_text())
+        self.assertTrue(start['start_exists'])
+        self.assertEqual(start['start_size'], len(PRE_RUN_DSERVER_LOG_TEXT))
+        interval_info = json.loads((attempt / 'control-dserver-interval.json').read_text())
+        log_bytes = (self.root / (name + '-dserver.log')).read_bytes()
+        interval_bytes = (attempt / 'control-dserver-interval.log').read_bytes()
+        self.assertEqual(interval_bytes,
+                         log_bytes[start['start_size']:interval_info['interval_end_offset']])
+        self.assertEqual(interval_info['interval_bytes'], len(interval_bytes))
+        self.assertEqual(interval_info['interval_sha256'],
+                         hashlib.sha256(interval_bytes).hexdigest())
+        self.assertIn(b'site=measured-interval', interval_bytes)
+        self.assertNotIn(b'site=test', interval_bytes)
+        self.assertTrue((attempt / 'control-dserver-tail.log').exists())
+        self.assertTrue((attempt / 'control-dserver-log.json').exists())
         readiness = json.loads((attempt / 'server-readiness.json').read_text())
         self.assertTrue(readiness['ready'])
         self.assertEqual(readiness['marker_bytes_hex'], b'.'.hex())
@@ -855,6 +928,486 @@ class SupervisedControlTests(unittest.TestCase):
         self.assertEqual(launch_wait['wait']['signal'], 'SIGTERM')
         self.assertTrue(launch_wait['stopped_by_controller'])
         self.assertEqual(launch_wait['transport']['kind'], 'transport')
+
+
+class ServerLogIntervalTests(unittest.TestCase):
+    """The measured dserver.log interval: scoped, hash-pinned, truthfully bounded.
+
+    The interval is [launch-time offset, explicit final snapshot) of one file
+    identity. Pre-run bytes are excluded; rotation, truncation, disappearance
+    and unreadable logs keep the available bytes but mark coverage incomplete;
+    byte count, SHA-256 and boundary metadata always accompany the snapshot.
+    """
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(dir=ROOT / '.cache/large', prefix='v90-log-'))
+        self.out = self.root / 'evidence'
+        self.out.mkdir()
+        self.log = self.root / 'dserver.log'
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    @staticmethod
+    def filler(tag, size):
+        # 80-byte lines so chunk boundaries fall inside filler text, and
+        # sizes quantize exactly (300_000 == 3750 * 80).
+        line = (tag * 96)[:79] + '\n'
+        return line * (size // len(line))
+
+    def interval(self, name, start):
+        return runner.server_log_interval(self.out, name, start, 'unit test', log=self.log)
+
+    def test_interval_excludes_pre_run_bytes_and_reports_only_window_markers(self):
+        self.log.write_text(self.filler('pre', 5000)
+                            + 'XSIM pre-run XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=9 site=test\n')
+        start = runner.server_log_start(self.log)
+        window = ('ordinary line 1\n'
+                  '(dtape, Error) XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=7 site=measured\n'
+                  'ordinary line 2\n')
+        with self.log.open('a') as handle:
+            handle.write(window)
+        info = self.interval('scoped', start)
+        self.assertTrue(info['complete'], info['incomplete_reasons'])
+        self.assertEqual(info['interval_bytes'], len(window))
+        self.assertEqual((self.out / 'scoped-dserver-interval.log').read_text(), window)
+        self.assertEqual(info['marker_lines'],
+                         ['(dtape, Error) XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=7 site=measured'])
+        self.assertEqual(info['marker_line_count'], 1)
+        self.assertEqual(info['interval_sha256'], hashlib.sha256(window.encode()).hexdigest())
+
+    def test_early_measured_marker_beyond_the_old_256kib_tail_is_reported(self):
+        """A marker farther from the end than the old 256 KiB tail is retained."""
+        self.log.write_text(self.filler('a', 1 << 20))
+        start = runner.server_log_start(self.log)
+        marker = 'EARLY XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=3 site=early-window\n'
+        window = (self.filler('b', 300_000) + marker + self.filler('c', 300_000))
+        with self.log.open('a') as handle:
+            handle.write(window)
+        info = self.interval('early', start)
+        self.assertTrue(info['complete'], info['incomplete_reasons'])
+        self.assertTrue(any('site=early-window' in line for line in info['marker_lines']),
+                        info['marker_lines'])
+        marker_offset = start['start_size'] + 300_000
+        distance_from_end = info['interval_end_offset'] - marker_offset
+        self.assertGreater(distance_from_end, 262144,
+                           'the marker must sit beyond the old tail window')
+        # The old tail-only evidence would have missed it; the interval keeps it.
+        data = self.log.read_bytes()
+        self.assertNotIn(marker.encode(), data[-262144:])
+        self.assertIn(marker.encode(),
+                      (self.out / 'early-dserver-interval.log').read_bytes())
+        self.assertEqual(info['interval_bytes'], len(window))
+
+    def test_large_interval_hash_and_range_with_chunk_boundary_marker(self):
+        pre = self.filler('p', 1 << 19)  # 512 KiB before launch
+        self.log.write_text(pre)
+        start = runner.server_log_start(self.log)
+        boundary = start['start_size'] + runner.LOG_INTERVAL_CHUNK
+        marker = 'CHUNK XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=5 site=chunk-boundary\n'
+        # One long filler line whose final bytes straddle the first streaming
+        # chunk boundary, then the marker, then more than two further chunks.
+        window = ('z' * (runner.LOG_INTERVAL_CHUNK - 31) + '\n' + marker
+                  + self.filler('w', (2 << 20) + 12345))
+        with self.log.open('a') as handle:
+            handle.write(window)
+        info = self.interval('large', start)
+        self.assertTrue(info['complete'], info['incomplete_reasons'])
+        self.assertEqual(info['interval_start_offset'], start['start_size'])
+        self.assertEqual(info['interval_end_offset'], start['start_size'] + len(window))
+        self.assertEqual(info['interval_bytes'], len(window))
+        window_bytes = window.encode()
+        self.assertEqual((self.out / 'large-dserver-interval.log').read_bytes(), window_bytes)
+        self.assertEqual(info['interval_sha256'], hashlib.sha256(window_bytes).hexdigest())
+        self.assertTrue(any('site=chunk-boundary' in line for line in info['marker_lines']),
+                        info['marker_lines'])
+
+    def test_appends_after_the_snapshot_boundary_stay_outside_the_interval(self):
+        pre = self.filler('s', 4 << 20)
+        self.log.write_text(pre)
+        start = runner.server_log_start(self.log)
+        with self.log.open('a') as handle:
+            handle.write('first window line\n')
+        stop = threading.Event()
+
+        def append_forever():
+            index = 0
+            while not stop.is_set():
+                with self.log.open('a') as handle:
+                    handle.write('late %d\n' % index)
+                    index += 1
+                time.sleep(0.005)
+
+        appender = threading.Thread(target=append_forever)
+        appender.start()
+        try:
+            info = self.interval('boundary', start)
+        finally:
+            stop.set()
+            appender.join(timeout=15)
+        self.assertTrue(info['complete'], info['incomplete_reasons'])
+        # The boundary is explicit: the interval is exactly the recorded
+        # [start, snapshot-end) slice, whatever was appended during the copy.
+        expected = self.log.read_bytes()[info['interval_start_offset']:info['interval_end_offset']]
+        interval = (self.out / 'boundary-dserver-interval.log').read_bytes()
+        self.assertEqual(interval, expected)
+        self.assertEqual(info['interval_bytes'], len(expected))
+        self.assertEqual(info['interval_sha256'], hashlib.sha256(expected).hexdigest())
+        # Bytes appended after the snapshot never join it.
+        with self.log.open('a') as handle:
+            handle.write('post-snapshot\n')
+        self.assertGreater(self.log.stat().st_size, info['interval_end_offset'])
+        self.assertEqual((self.out / 'boundary-dserver-interval.log').read_bytes(), interval)
+
+    def test_rotation_replacement_truncation_and_absence_mark_incomplete(self):
+        # Rotation: the measured path now names a different file identity.
+        self.log.write_text(self.filler('a', 1000)
+                            + 'XSIM pre XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=1 site=test\n')
+        start = runner.server_log_start(self.log)
+        self.log.replace(self.root / 'dserver.log.1')
+        replacement = 'successor XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=2 site=successor\n'
+        self.log.write_text(replacement)
+        info = self.interval('rotated', start)
+        self.assertFalse(info['complete'])
+        self.assertTrue(any('rotated or replaced' in r for r in info['incomplete_reasons']))
+        self.assertEqual((self.out / 'rotated-dserver-interval.log').read_text(), replacement)
+        self.assertEqual(info['interval_bytes'], len(replacement))
+        self.assertEqual(info['marker_lines'], [replacement.strip()])
+
+        # Truncation below the recorded start offset keeps what remains.
+        self.log.write_text(self.filler('t', 1 << 20))
+        start = runner.server_log_start(self.log)
+        with self.log.open('r+b') as handle:
+            handle.truncate(100_000)
+        info = self.interval('truncated', start)
+        self.assertFalse(info['complete'])
+        self.assertTrue(any('truncated' in r for r in info['incomplete_reasons']))
+        remaining = self.log.read_bytes()
+        self.assertEqual(info['interval_bytes'], len(remaining))
+        self.assertEqual((self.out / 'truncated-dserver-interval.log').read_bytes(), remaining)
+        self.assertEqual(info['interval_start_offset'], 0)
+
+        # Disappearance: metadata is retained, no interval file, no crash.
+        self.log.write_text('gone soon\n')
+        start = runner.server_log_start(self.log)
+        self.log.unlink()
+        info = self.interval('absent', start)
+        self.assertFalse(info['complete'])
+        self.assertTrue(any('absent' in r for r in info['incomplete_reasons']))
+        self.assertIsNone(info['interval_file'])
+        self.assertEqual(info['marker_lines'], [])
+        self.assertFalse((self.out / 'absent-dserver-interval.log').exists())
+
+    @unittest.skipIf(os.getuid() == 0, 'the unreadable-log case needs a non-root reader')
+    def test_unreadable_log_keeps_partial_evidence_and_marks_incomplete(self):
+        self.log.write_text(self.filler('u', 4096))
+        start = runner.server_log_start(self.log)
+        self.log.chmod(0)
+        try:
+            info = self.interval('unreadable', start)
+        finally:
+            self.log.chmod(0o644)
+        self.assertFalse(info['complete'])
+        self.assertTrue(any('read or write failed' in r for r in info['incomplete_reasons']))
+        self.assertEqual(info['interval_bytes'], 0)
+
+    def test_empty_window_is_complete_with_zero_bytes(self):
+        self.log.write_text(self.filler('e', 1000))
+        start = runner.server_log_start(self.log)
+        info = self.interval('empty', start)
+        self.assertTrue(info['complete'], info['incomplete_reasons'])
+        self.assertEqual(info['interval_bytes'], 0)
+        self.assertEqual(info['interval_sha256'], hashlib.sha256(b'').hexdigest())
+        self.assertEqual(info['marker_lines'], [])
+        self.assertEqual((self.out / 'empty-dserver-interval.log').read_bytes(), b'')
+
+    def test_log_created_during_the_window_is_taken_from_zero(self):
+        start = runner.server_log_start(self.log)
+        self.assertFalse(start['start_exists'])
+        self.log.write_text('born XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=4 site=born\n')
+        info = self.interval('created', start)
+        self.assertTrue(info['complete'], info['incomplete_reasons'])
+        self.assertTrue(info['created_during_window'])
+        self.assertEqual(info['interval_start_offset'], 0)
+        self.assertEqual(info['interval_bytes'], self.log.stat().st_size)
+        self.assertEqual(info['marker_lines'],
+                         ['born XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=4 site=born'])
+
+    def test_log_start_records_identity_and_offset_before_launch(self):
+        self.log.write_text('abc\n')
+        start = runner.server_log_start(self.log)
+        self.assertTrue(start['start_exists'])
+        self.assertEqual(start['start_size'], 4)
+        self.assertIsInstance(start['start_inode'], int)
+        self.assertIsInstance(start['start_mtime_ns'], int)
+        missing = runner.server_log_start(self.root / 'never.log')
+        self.assertFalse(missing['start_exists'])
+        self.assertIsNone(missing['start_size'])
+
+    def test_replacement_between_snapshot_and_open_is_caught_by_descriptor_identity(self):
+        """A swap in the stat→open gap cannot pass as the snapshot's file."""
+        self.log.write_text(self.filler('pre', 1000)
+                            + 'old XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=1 site=old\n')
+        start = runner.server_log_start(self.log)
+        # Larger than the recorded start offset, so every available byte of
+        # the opened descriptor is still preserved and copied.
+        impostor = (self.filler('imp', start['start_size'] + 4096)
+                    + 'impostor XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=2 site=impostor\n')
+        impostor_path = self.root / 'dserver.log.impostor'
+        impostor_path.write_text(impostor)
+        impostor_inode = impostor_path.stat().st_ino
+        real_open = os.open
+        swapped = []
+
+        def swap_then_open(path, flags, *args, **kwargs):
+            if str(path) == str(self.log) and not swapped:
+                swapped.append(True)
+                os.rename(str(impostor_path), str(self.log))
+            return real_open(path, flags, *args, **kwargs)
+
+        with patch.object(runner.os, 'open', swap_then_open):
+            info = self.interval('stat-open-race', start)
+        self.assertFalse(info['complete'])
+        self.assertTrue(any('replaced between the snapshot and the open' in r
+                            for r in info['incomplete_reasons']), info['incomplete_reasons'])
+        self.assertNotIn('created_during_window', info)
+        self.assertEqual(info['opened_inode'], impostor_inode)
+        self.assertNotEqual(info['opened_inode'], start['start_inode'])
+        expected = impostor.encode()
+        artifact = self.out / 'stat-open-race-dserver-interval.log'
+        self.assertEqual(artifact.read_bytes(), expected)
+        self.assertEqual(info['interval_start_offset'], 0)
+        self.assertEqual(info['interval_bytes'], len(expected))
+        self.assertEqual(info['interval_sha256'], hashlib.sha256(expected).hexdigest())
+        self.assertEqual(info['interval_end_offset'], len(impostor.encode()))
+
+    def test_device_identity_mismatch_marks_incomplete_even_with_matching_inode(self):
+        """The start check compares device and inode, never inode alone."""
+        content = (self.filler('d', 3000)
+                   + 'dev XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=4 site=dev-mismatch\n')
+        self.log.write_text(content)
+        start = runner.server_log_start(self.log)
+        # Same inode and size on a forged device: an inode-only comparison
+        # would accept this identity and report a complete interval.
+        forged = dict(start, start_dev=start['start_dev'] + 4096)
+        info = self.interval('dev-mismatch', forged)
+        self.assertFalse(info['complete'])
+        self.assertTrue(any('rotated or replaced' in r for r in info['incomplete_reasons']),
+                        info['incomplete_reasons'])
+        self.assertNotIn('created_during_window', info)
+        self.assertEqual(info['interval_start_offset'], 0)
+        expected = content.encode()
+        artifact = self.out / 'dev-mismatch-dserver-interval.log'
+        self.assertEqual(artifact.read_bytes(), expected)
+        self.assertEqual(info['interval_bytes'], len(expected))
+
+    def test_path_replacement_during_the_copy_is_caught_by_the_post_copy_recheck(self):
+        """A swap while the descriptor is open cannot pass the final recheck."""
+        self.log.write_text(self.filler('pre', 1000))
+        start = runner.server_log_start(self.log)
+        window = ('mid XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=3 site=mid-copy\n'
+                  + self.filler('w', 100_000))
+        with self.log.open('a') as handle:
+            handle.write(window)
+        successor = self.root / 'dserver.log.successor'
+        successor.write_text('successor bytes\n')
+        successor_inode = successor.stat().st_ino
+        real_open, real_stat = os.open, Path.stat
+        opened_flag, swapped = [], []
+
+        def noting_open(path, flags, *args, **kwargs):
+            if str(path) == str(self.log):
+                opened_flag.append(True)
+            return real_open(path, flags, *args, **kwargs)
+
+        def swap_then_stat(path_self, *args, **kwargs):
+            st = real_stat(path_self, *args, **kwargs)
+            if opened_flag and not swapped and path_self == self.log:
+                swapped.append(True)
+                os.rename(str(successor), str(self.log))
+                st = real_stat(path_self, *args, **kwargs)
+            return st
+
+        with patch.object(runner.os, 'open', noting_open), \
+             patch.object(Path, 'stat', swap_then_stat):
+            info = self.interval('mid-copy-race', start)
+        self.assertFalse(info['complete'])
+        self.assertTrue(any('path replaced during the interval copy' in r
+                            for r in info['incomplete_reasons']), info['incomplete_reasons'])
+        self.assertEqual(info['opened_inode'], start['start_inode'])
+        self.assertEqual(info['post_inode'], successor_inode)
+        expected = window.encode()
+        artifact = self.out / 'mid-copy-race-dserver-interval.log'
+        self.assertEqual(artifact.read_bytes(), expected)
+        self.assertEqual(info['interval_bytes'], len(expected))
+        # Markers still derive only from the copied interval's bytes.
+        self.assertEqual(info['marker_line_count'], 1)
+        self.assertTrue(any('site=mid-copy' in line for line in info['marker_lines']))
+
+    def test_path_disappearance_after_copy_keeps_bytes_but_marks_incomplete(self):
+        self.log.write_text('old log\n')
+        start = runner.server_log_start(self.log)
+        window = 'new XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=3 site=vanished\n'
+        with self.log.open('a') as handle:
+            handle.write(window)
+        real_open, real_stat = os.open, Path.stat
+        opened = []
+
+        def noting_open(path, flags, *args, **kwargs):
+            if str(path) == str(self.log):
+                opened.append(True)
+            return real_open(path, flags, *args, **kwargs)
+
+        def remove_before_post_stat(path, *args, **kwargs):
+            if opened and path == self.log:
+                self.log.unlink()
+                opened.clear()
+            return real_stat(path, *args, **kwargs)
+
+        with patch.object(runner.os, 'open', noting_open), \
+                patch.object(Path, 'stat', remove_before_post_stat):
+            info = self.interval('post-copy-missing', start)
+        self.assertFalse(info['complete'])
+        self.assertIn('post_stat_error', info)
+        self.assertTrue(any('unavailable after the interval copy' in reason
+                            for reason in info['incomplete_reasons']))
+        self.assertEqual((self.out / 'post-copy-missing-dserver-interval.log').read_bytes(),
+                         window.encode())
+        self.assertEqual(info['interval_sha256'], hashlib.sha256(window.encode()).hexdigest())
+        self.assertEqual(info['marker_line_count'], 1)
+
+    @unittest.skipIf(os.getuid() == 0, 'the unreadable-start case needs a non-root reader')
+    def test_initial_stat_failure_is_never_created_during_window(self):
+        """A preexisting log behind an unreadable directory is not 'created'."""
+        hidden = self.root / 'hidden'
+        hidden.mkdir()
+        self.log = hidden / 'dserver.log'
+        pre = self.filler('h', 2000) + 'pre XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=5 site=pre-existing\n'
+        self.log.write_text(pre)
+        hidden.chmod(0)
+        try:
+            start = runner.server_log_start(self.log)
+        finally:
+            hidden.chmod(0o755)
+        self.assertFalse(start['start_exists'])
+        self.assertFalse(start['start_absent'])
+        # Genuine absence is the only state that may claim window creation.
+        missing = runner.server_log_start(self.root / 'never-there.log')
+        self.assertFalse(missing['start_exists'])
+        self.assertTrue(missing['start_absent'])
+        window = 'later XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=6 site=after-unreadable\n'
+        with self.log.open('a') as handle:
+            handle.write(window)
+        info = self.interval('unreadable-start', start)
+        self.assertNotIn('created_during_window', info)
+        self.assertFalse(info['complete'])
+        self.assertTrue(any('launch-time identity unknown' in r
+                            for r in info['incomplete_reasons']), info['incomplete_reasons'])
+        self.assertEqual(info['interval_start_offset'], 0)
+        expected = (pre + window).encode()
+        artifact = self.out / 'unreadable-start-dserver-interval.log'
+        self.assertEqual(artifact.read_bytes(), expected)
+        self.assertEqual(info['interval_bytes'], len(expected))
+
+    def test_newline_free_multi_chunk_log_stays_bounded_and_byte_exact(self):
+        """A three-chunk line without newlines cannot grow the scan state."""
+        self.log.write_text(self.filler('n', 1024))
+        start = runner.server_log_start(self.log)
+        # The only marker straddles the first scan-window cut, so only the
+        # SCAN_OVERLAP carry can find it inside the second window.
+        marker = 'NF XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=7 site=newline-free'
+        window = ('x' * (runner.LINE_SCAN_CAP - 10) + marker
+                  + 'y' * (3 * runner.LOG_INTERVAL_CHUNK - runner.LINE_SCAN_CAP))
+        with self.log.open('a') as handle:
+            handle.write(window)
+        info = self.interval('newline-free', start)
+        self.assertTrue(info['complete'], info['incomplete_reasons'])
+        expected = window.encode()
+        artifact = self.out / 'newline-free-dserver-interval.log'
+        self.assertEqual(artifact.read_bytes(), expected)
+        self.assertEqual(info['interval_bytes'], len(expected))
+        self.assertEqual(info['interval_sha256'], hashlib.sha256(expected).hexdigest())
+        # The line is counted once and stored as a truncated preview.
+        self.assertEqual(info['marker_line_count'], 1)
+        self.assertEqual(len(info['marker_lines']), 1)
+        self.assertIn('site=newline-free', info['marker_lines'][0])
+        self.assertTrue(info['marker_preview_truncated'])
+        # Snapshot completeness never claims an append-only history.
+        self.assertIn('truncate-and-regrow', info['completeness_note'])
+
+    def test_newline_free_tail_without_final_newline_is_scanned(self):
+        """The final unfinished line of a normal log keeps its marker."""
+        self.log.write_text(self.filler('t', 1000))
+        start = runner.server_log_start(self.log)
+        tail = 'tail XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=8 site=no-final-newline'
+        with self.log.open('a') as handle:
+            handle.write(tail)
+        info = self.interval('tail-nolf', start)
+        self.assertTrue(info['complete'], info['incomplete_reasons'])
+        self.assertEqual(info['marker_lines'], [tail])
+        self.assertEqual(info['marker_line_count'], 1)
+        self.assertFalse(info['marker_preview_truncated'])
+        expected = tail.encode()
+        artifact = self.out / 'tail-nolf-dserver-interval.log'
+        self.assertEqual(artifact.read_bytes(), expected)
+        self.assertEqual(info['interval_bytes'], len(expected))
+
+
+class HistoricalProbeDispatchTests(unittest.TestCase):
+    """Exact CLI dispatch: the historical race probe and its args, unchanged."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(tempfile.mkdtemp(dir=ROOT / '.cache/large', prefix='v90-cli-'))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.root, ignore_errors=True)
+
+    def dispatch(self, argv, target):
+        captured = {}
+
+        def capture(*args, **kwargs):
+            captured['args'] = args
+            captured['kwargs'] = kwargs
+            return {}
+
+        with patch.object(runner, 'EVIDENCE', self.root), \
+             patch.object(runner, target, side_effect=capture), \
+             patch.object(sys, 'argv', ['run_semaphore_wait_result_v90.py'] + argv):
+            runner.main()
+        return captured
+
+    def test_historical_race_probe_and_three_args_reach_supervised_control(self):
+        captured = self.dispatch(['supervised-control', '--name', 'hist', '--server', 'diagnostic',
+                                  '--probe', HISTORICAL_RACE_PROBE,
+                                  '--arg', '32', '--arg', '250', '--arg', '16'],
+                                 'supervised_control')
+        # Positional call shape: (name, server, probe, args, expect, timeout).
+        self.assertEqual(captured['args'],
+                         ('hist', 'diagnostic', HISTORICAL_RACE_PROBE,
+                          HISTORICAL_RACE_ARGS, (), 240))
+
+    def test_existing_choices_still_dispatch_to_their_actions(self):
+        captured = self.dispatch(['control', '--name', 'legacy-panic', '--probe',
+                                  'probe-panic/semaphore_panic_probe_sim'], 'control')
+        self.assertEqual(captured['args'][:3],
+                         ('legacy-panic', 'diagnostic', 'probe-panic/semaphore_panic_probe_sim'))
+        captured = self.dispatch(['supervised-control', '--name', 'legacy-s2c', '--probe',
+                                  'probe-s2c/s2c_target_death_probe_sim',
+                                  '--arg', '7'], 'supervised_control')
+        self.assertEqual(captured['args'][:5],
+                         ('legacy-s2c', 'diagnostic', 'probe-s2c/s2c_target_death_probe_sim',
+                          ('7',), ()))
+
+    def test_unknown_probe_is_refused_by_the_choice_parser(self):
+        with patch.object(runner, 'EVIDENCE', self.root), \
+             patch.object(sys, 'argv', ['run_semaphore_wait_result_v90.py',
+                                        'supervised-control', '--name', 'bad',
+                                        '--probe', 'probe-s2c-race/other_sim']):
+            with self.assertRaises(SystemExit) as raised:
+                runner.main()
+        self.assertEqual(raised.exception.code, 2)
 
 
 if __name__ == '__main__':

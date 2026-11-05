@@ -13,7 +13,23 @@ launch whose /proc executable is not the pinned binary, captures the server's
 stdout and stderr separately (duct-tape panic text goes to stdout, the XSIM
 marker to dserver.log) plus the launch's wait/exit status, and only then runs
 the control once, so a probe-side -111 stays distinct from the server's real
-exit signal. The launch goes through one container-side parent whose waitpid
+exit signal. The historical s2c death-race probe (rounds/step_us/alloc_mb)
+is a selectable probe, and the measured dserver.log interval — the file
+identity and offset recorded before the launch through one explicit final
+snapshot — is streamed byte-for-byte into the attempt evidence with its
+byte count, SHA-256 and boundary metadata. The bytes come from a descriptor
+whose device/inode is validated against that snapshot and the path identity
+is rechecked after the copy. Marker reporting derives only from that
+interval through a bounded scanner, so pre-run log content cannot masquerade
+as this run's markers and a newline-free log cannot grow the scan state;
+rotation, replacement, truncation, disappearance or an unreadable log keep
+every available byte but mark the coverage explicitly incomplete, and
+absence never infers converter non-reach. Complete means the recorded byte
+range of the opened identity was fully copied; matching size and inode
+cannot exclude a truncate-and-regrow between observations, so an
+append-only history is never claimed from the snapshot alone. The familiar
+256 KiB tail artifact is retained beside the interval for readers. The launch goes
+through one container-side parent whose waitpid
 receipt is the only authoritative server ending (a signal death is negative,
 an ordinary exit(134) stays 134); the controller-side client's code — docker
 exec's ambiguous 128+n form — is recorded as transport and never names a
@@ -29,7 +45,10 @@ that descriptor, so an unsupported pidfd API or a reused PID refuses the stop
 instead of signaling a number.
 """
 import argparse
+import collections
+import hashlib
 import json
+import os
 import shutil
 import signal
 import subprocess
@@ -349,6 +368,262 @@ def server_log_window(output, name, note, log=None):
     return info
 
 
+LOG_INTERVAL_CHUNK = 1 << 20  # streaming chunk for the measured log interval
+INTERVAL_MARKER_LIMIT = 400   # bounded memory: keep the last N interval markers
+
+
+def server_log_start(log=None):
+    """Identity and offset of the owner's dserver.log before the launch.
+
+    The measured interval is [start_size, snapshot_end) of this exact file
+    identity; anything already in the log is pre-run history and must never
+    be reported as this run's markers. start_absent is true only when the
+    path was genuinely missing (FileNotFoundError); any other stat failure —
+    an unreadable directory, a symlink loop — leaves start_exists false with
+    start_absent false, so an unreadable preexisting log can never be
+    labeled created during the window later. Read-only: nothing is written
+    to the owner's log.
+    """
+    log = Path(log) if log is not None else Path(str(PREFIX) + '/private/var/log/dserver.log')
+    info = dict(path=str(log), unix_time=time.time())
+    try:
+        st = log.stat()
+        info.update(start_exists=True, start_size=st.st_size, start_inode=st.st_ino,
+                    start_dev=st.st_dev, start_mtime_ns=st.st_mtime_ns)
+    except FileNotFoundError as error:
+        info.update(start_exists=False, start_size=None, start_absent=True,
+                    start_error=repr(error))
+    except OSError as error:
+        info.update(start_exists=False, start_size=None, start_absent=False,
+                    start_error=repr(error))
+    return info
+
+
+# Scan-state bounds for the measured interval: the copy itself is always
+# byte-exact and unbounded; only the marker bookkeeping is capped.
+LINE_SCAN_CAP = 1 << 20      # unmatched-line scan buffer is never larger
+MARKER_PREVIEW_LIMIT = 256   # stored characters per marker line/preview
+# Retained across scan windows of one oversized line: a marker ending just
+# past a window cut starts within these bytes, so it is found in the next
+# window and never missed by the cut.
+SCAN_OVERLAP = max(len(marker.encode()) for marker in SERVER_MARKERS) - 1
+
+
+class _IntervalMarkerScan:
+    """Bounded marker scan over the interval's copied bytes.
+
+    Complete lines are matched exactly as before. An unmatched line longer
+    than LINE_SCAN_CAP — a newline-free log — is scanned in windows joined
+    by SCAN_OVERLAP carry, so scan state stays bounded whatever the file
+    contains; such a line is counted at most once and stored as a truncated
+    preview flagged in the interval metadata. Every artifact byte is
+    preserved by the copy, which this scanner never touches.
+    """
+
+    def __init__(self, found):
+        self.found = found          # bounded deque of marker lines/previews
+        self.pending = b''          # unfinished line, capped via windowing
+        self.scanned = 0            # bytes of the current line already windowed
+        self.counted = False        # current oversized line already counted
+        self.count = 0
+        self.truncated = False      # a stored preview was cut
+
+    def feed(self, chunk):
+        buf = self.pending + chunk if self.pending else chunk
+        parts = buf.split(b'\n')
+        self.pending = parts.pop()
+        continuation = self.scanned > 0
+        for part in parts:
+            if continuation:
+                self._oversized_piece(part)
+                continuation = False
+                self.scanned = 0
+                self.counted = False
+            else:
+                self._complete_line(part)
+        while len(self.pending) > LINE_SCAN_CAP:
+            self._oversized_piece(self.pending[:LINE_SCAN_CAP])
+            self.pending = self.pending[LINE_SCAN_CAP - SCAN_OVERLAP:]
+            self.scanned += LINE_SCAN_CAP - SCAN_OVERLAP
+
+    def close(self):
+        """The final unfinished line: a plain tail or an oversized tail."""
+        if not self.pending:
+            return
+        if self.scanned:
+            self._oversized_piece(self.pending)
+        else:
+            self._complete_line(self.pending)
+        self.pending = b''
+        self.scanned = 0
+        self.counted = False
+
+    def _complete_line(self, part):
+        line = part.decode(errors='replace')
+        if any(marker.encode() in part for marker in SERVER_MARKERS):
+            self.count += 1
+            self._store(line)
+
+    def _oversized_piece(self, window):
+        """One bounded piece of an oversized unfinished line.
+
+        The counted flag keeps such a line at one count however many
+        windows it spans; SCAN_OVERLAP keeps a marker cut by a window
+        boundary visible in the next window.
+        """
+        if self.counted:
+            return
+        if not any(marker.encode() in window for marker in SERVER_MARKERS):
+            return
+        self.counted = True
+        self.count += 1
+        self.truncated = True  # the line spans more state than one preview
+        self._store(window.decode(errors='replace'))
+
+    def _store(self, text):
+        if len(text) > MARKER_PREVIEW_LIMIT:
+            text = text[:MARKER_PREVIEW_LIMIT]
+            self.truncated = True
+        self.found.append(text)
+
+
+def server_log_interval(output, name, start, note, log=None):
+    """Streaming preservation of the complete measured dserver.log interval.
+
+    Copies every byte appended after the recorded start identity — offset
+    start_size in the file identified before the launch — through one
+    explicit final snapshot into `<name>-dserver-interval.log`, one bounded
+    chunk at a time, with the byte count, SHA-256 and boundary metadata in
+    `<name>-dserver-interval.json`. The bytes come from a descriptor opened
+    after the snapshot: its device/inode must match the snapshot identity
+    (a replacement between the snapshot and the open is caught, not
+    reported complete), and the path identity is rechecked after the copy,
+    so a replacement during the copy keeps every available byte but cannot
+    claim completeness. Marker reporting derives from exactly that interval
+    through the bounded scanner, so old pre-run markers cannot masquerade
+    as this run's and a newline-free log cannot grow the scan state; any
+    marker line longer than MARKER_PREVIEW_LIMIT is stored truncated and
+    flagged. created_during_window is set only when the path was genuinely
+    absent at launch (FileNotFoundError); any other launch-time stat
+    failure keeps every byte but is recorded incomplete. A rotation,
+    replacement, truncation, disappearance or read failure keeps every
+    available byte but marks coverage explicitly incomplete; an empty or
+    absent interval is reported as observed and never infers converter
+    non-reach from absence. Complete means only that the recorded byte
+    range of the opened identity was fully copied: agreeing size and inode
+    cannot exclude a truncate-and-regrow between observations, so an
+    append-only history is never claimed from the snapshots alone
+    (completeness_note records this limit). The owner's log is only ever
+    read.
+    """
+    log = Path(log) if log is not None else Path(str(PREFIX) + '/private/var/log/dserver.log')
+    info = dict(path=str(log), start=start, offset_note=note, unix_time=time.time(),
+                exists=log.exists(), complete=True, incomplete_reasons=[],
+                interval_bytes=0, marker_line_count=0, interval_file=None,
+                completeness_note='complete means the recorded byte range of the opened '
+                                  'file identity was fully copied; agreeing size and inode '
+                                  'cannot exclude a truncate-and-regrow between '
+                                  'observations, so an append-only history is not proven')
+    found = collections.deque(maxlen=INTERVAL_MARKER_LIMIT)
+    scan = _IntervalMarkerScan(found)
+
+    def incomplete(reason):
+        info['complete'] = False
+        info['incomplete_reasons'].append(reason)
+
+    try:
+        end = log.stat()
+    except FileNotFoundError:
+        incomplete('log absent at snapshot; no interval bytes observable')
+        end = None
+    except OSError as error:
+        incomplete('log identity unreadable at snapshot: ' + repr(error))
+        end = None
+    if end is not None:
+        info.update(end_size=end.st_size, end_inode=end.st_ino, end_dev=end.st_dev,
+                    end_mtime_ns=end.st_mtime_ns)
+        if start.get('start_exists') and (end.st_dev, end.st_ino) \
+                != (start.get('start_dev'), start.get('start_inode')):
+            incomplete('log rotated or replaced: device/inode differs from the '
+                       'launch-time identity')
+            read_from = 0
+        elif not start.get('start_exists'):
+            if start.get('start_absent'):
+                info['created_during_window'] = True
+            else:
+                incomplete('launch-time identity unknown: the initial stat failed '
+                           '(' + repr(start.get('start_error')) + '), so preexisting '
+                           'bytes cannot be attributed to this window')
+            read_from = 0
+        elif end.st_size < start['start_size']:
+            incomplete('log truncated below the recorded start offset')
+            read_from = 0
+        else:
+            read_from = start['start_size']
+        info['interval_start_offset'] = read_from
+        info['interval_end_offset'] = end.st_size
+        interval_path = output / (name + '-dserver-interval.log')
+        digest = hashlib.sha256()
+        fd = None
+        try:
+            fd = os.open(log, os.O_RDONLY)
+            opened = os.fstat(fd)
+            info.update(opened_dev=opened.st_dev, opened_inode=opened.st_ino,
+                        opened_size=opened.st_size)
+            if (opened.st_dev, opened.st_ino) == (end.st_dev, end.st_ino):
+                read_bound = end.st_size
+            else:
+                incomplete('opened descriptor identity differs from the snapshot '
+                           'identity: the path was replaced between the snapshot and '
+                           'the open')
+                read_bound = opened.st_size
+                read_from = 0
+                info['interval_start_offset'] = 0
+                info['interval_end_offset'] = read_bound
+            source = os.fdopen(fd, 'rb')
+            fd = None
+            with source, interval_path.open('wb') as sink:
+                info['interval_file'] = interval_path.name
+                remaining = max(0, read_bound - read_from)
+                source.seek(min(read_from, read_bound))
+                while remaining > 0:
+                    chunk = source.read(min(LOG_INTERVAL_CHUNK, remaining))
+                    if not chunk:
+                        incomplete('log ended before the recorded snapshot boundary')
+                        break
+                    remaining -= len(chunk)
+                    info['interval_bytes'] += len(chunk)
+                    digest.update(chunk)
+                    sink.write(chunk)
+                    scan.feed(chunk)
+                scan.close()
+        except OSError as error:
+            incomplete('interval read or write failed: ' + repr(error))
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+        info['interval_sha256'] = digest.hexdigest()
+        if info['interval_file'] is not None:
+            info['marker_line_count'] = scan.count
+            info['marker_preview_truncated'] = scan.truncated
+            try:
+                post = log.stat()
+            except OSError as error:
+                info['post_stat_error'] = repr(error)
+                incomplete('log path unavailable after the interval copy: ' + repr(error))
+            else:
+                info.update(post_dev=post.st_dev, post_inode=post.st_ino,
+                            post_size=post.st_size)
+                if (post.st_dev, post.st_ino) != (opened.st_dev, opened.st_ino):
+                    incomplete('path replaced during the interval copy: the current '
+                               'path identity differs from the copied descriptor')
+    info['marker_lines'] = list(found)
+    save(output / (name + '-dserver-interval.json'), info)
+    return info
+
+
 def install(server):
     out = EVIDENCE / ('install-' + server)
     out.mkdir(parents=True, exist_ok=False)
@@ -508,6 +783,10 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
     census = record(out, 'server-census-before', ps_command)
     census.check_returncode()
     refuse_existing_servers(census.stdout.decode())
+    # The measured log interval starts here: identity and offset of the
+    # owner's dserver.log before the launch, so pre-run bytes are excluded.
+    log_start = server_log_start(dserver_log)
+    save(out / 'control-dserver-log-start.json', log_start)
     stdout_path, stderr_path = out / 'server-console.stdout', out / 'server-console.stderr'
     console = {'stdout': stdout_path.open('xb'), 'stderr': stderr_path.open('xb')}
     proc = subprocess.Popen(launch_command, stdout=console['stdout'], stderr=console['stderr'])
@@ -552,7 +831,11 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
         save(out / 'result.json', dict(returncode=r.returncode, stdout=text,
                                        stderr=r.stderr.decode(errors='replace')))
         missing = [m for m in expect if m not in text]
-        log = server_log_window(out, 'control', 'after supervised control ' + name, dserver_log)
+        # One explicit final snapshot of the complete measured interval, then
+        # the familiar tail artifact kept beside it for readers.
+        log = server_log_interval(out, 'control', log_start,
+                                  'after supervised control ' + name, dserver_log)
+        server_log_window(out, 'control', 'after supervised control ' + name, dserver_log)
         ps_after = record(out, 'processes-after', ps_command)
         ps_after.check_returncode()
         alive_after = len(_find_launched_pid(ps_after.stdout.decode(), launch_match)) == 1
@@ -578,7 +861,15 @@ def supervised_control(name, server='diagnostic', probe=None, args=(), expect=()
                        console_stdout_panic_lines=_stream_marker_lines(console_out),
                        console_stderr_panic_lines=_stream_marker_lines(console_err),
                        dserver=dict(exists=log.get('exists'),
-                                    marker_lines=log.get('panic_or_marker_lines', [])))
+                                    # Scoped to the measured interval: an
+                                    # empty or incomplete list never infers
+                                    # converter non-reach from absence.
+                                    complete=log.get('complete'),
+                                    incomplete_reasons=log.get('incomplete_reasons', []),
+                                    interval_bytes=log.get('interval_bytes'),
+                                    interval_sha256=log.get('interval_sha256'),
+                                    marker_lines=log.get('marker_lines', []),
+                                    marker_line_count=log.get('marker_line_count')))
         save(out / 'verdict.json', verdict)
         return verdict
     finally:
@@ -646,7 +937,8 @@ def main():
     parser.add_argument('--server', choices=sorted(SERVERS), default='diagnostic')
     parser.add_argument('--name')
     parser.add_argument('--probe', choices=['probe-panic/semaphore_panic_probe_sim',
-                                            'probe-s2c/s2c_target_death_probe_sim'])
+                                            'probe-s2c/s2c_target_death_probe_sim',
+                                            'probe-s2c-race/semaphore_s2c_death_race_probe_sim'])
     parser.add_argument('--arg', action='append', default=[])
     parser.add_argument('--expect', action='append', default=[])
     parser.add_argument('--timeout', type=int, default=240)
