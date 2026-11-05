@@ -3,6 +3,19 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Match the terminal kernel port to launchd_sim's live port table or service endpoint in one coordinated stopped snapshot.
 
+## Coordinated launchd-port capture integrated offline, 2026-11-05
+
+The explicit startup-launchd-port mode joins the selected client request,
+held server stop and launchd table reader under the existing main-phase
+deadline. Its receipt requires fresh kernel checks and verified detaches;
+later cleanup cannot convert a rejected observation into an endpoint match.
+
+The integrated host qualification passes 240 tests without skips. Evidence
+and the unexecuted sequence11 plan:
+`.cache/evidence/bootstrap-launchd-lifecycle-prep-20261105-r1/report.md`.
+Full discovery and actual-owner qualification are pending. No original
+process ran, so the endpoint, delivery and reply remain unproved.
+
 ## Kernel-to-launchd bridge qualified offline, 2026-11-05
 
 The optional bridge keeps the server at the matched copyin stop while the

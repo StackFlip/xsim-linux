@@ -8,6 +8,9 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
+import resource
+import threading
 import socket
 import subprocess
 import sys
@@ -1578,7 +1581,7 @@ class DestinationLifecycleTests(unittest.TestCase):
 
 
 @contextlib.contextmanager
-def cleanup_controller():
+def cleanup_controller(observation='startup-destination'):
     """Execute generated owner argv through real main with two authored /proc views.
 
     Only command execution, qualification and files representing the kernel are
@@ -1586,7 +1589,7 @@ def cleanup_controller():
     """
     with scope() as (root, out):
         out.mkdir(parents=True)
-        args = arguments(out, 'startup-destination')
+        args = arguments(out, observation)
         clock = AuthoredClock()
         ready = capture_readiness(out, clock, observation=args.observation)
         capture_finished(out, clock, ready)
@@ -1989,6 +1992,371 @@ class DestinationCleanupTests(unittest.TestCase):
                 m.main(['--container-action','verify-destination-detach'])
 
 
+class LaunchdLifecycleTests(unittest.TestCase):
+    def test_explicit_inputs_commands_and_run10_archival_only(self):
+        inputs = m.qualification_inputs('startup-launchd-port')
+        self.assertEqual(len([n for rows in inputs.values() for n in rows]),
+                         len(set(n for rows in inputs.values() for n in rows)))
+        for name in (*m.bridge.DEPENDENCIES, *m.destination.DEPENDENCIES):
+            self.assertIn(name, inputs['observers'] + inputs['dependencies'])
+        self.assertIn('tests/test_bootstrap_launchd_kernel_bridge.py', inputs['tests'])
+        self.assertIn('tests/test_bootstrap_launchd_port.py', inputs['tests'])
+        self.assertEqual((m.DISCOVERY_SECONDS,m.CLIENT_SECONDS,m.DETACH_SECONDS),(600,60,20))
+        self.assertEqual(m.bridge.CLEANUP_SECONDS,2)
+        plan=m.commands(m.ROOT/'artifacts/group-reply-r11/run11',11,'startup-launchd-port')
+        for command in plan.values():
+            self.assertEqual(command[command.index('--observation')+1],'startup-launchd-port')
+        self.assertNotEqual(plan['qualify_host'][4],plan['qualify_owner'][-3])
+        self.assertIn((m.ROOT/'artifacts/group-reply-r10/run10/candidate-owner.stdout',
+            '379b0921d3b27bf3dff6f4a991cbfd9087f37040c341e61502330e2d07d21186'),m.CANDIDATE_MARKER_RECEIPTS)
+        for start in ('3201801','3201802'):
+            zombie=dict(pid=17321,start=start,state='Z',comm='darlingserver')
+            with marker_controller(raw=b'17321\n',censuses=([zombie],[zombie]),
+                    priors=({'pid':17321,'start':'3201801'},)) as f:
+                if start=='3201801':f['invoke']()
+                else:
+                    with self.assertRaises(ValueError):f['invoke']()
+                    self.assertEqual(f['marker'].read_bytes(),b'17321\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'q.json';value=qualification(path,'startup-launchd-port')
+            m.validate_qualification(path,observation='startup-launchd-port')
+            for name in (*m.bridge.DEPENDENCIES,'tests/test_bootstrap_group_reply_measurement.py'):
+                bad=copy.deepcopy(value)
+                group=next(g for g,rows in bad['inputs'].items() if str(m.c.ROOT/name) in rows)
+                bad['inputs'][group][str(m.c.ROOT/name)]='0'*64;m.c.save(path,bad)
+                with self.assertRaises(ValueError):m.validate_qualification(path,observation='startup-launchd-port')
+
+    def test_original_reader_render_pin_reconstructed_after_sorted_json(self):
+        w=json.loads(json.dumps(dict(selection_sha256='a'*64,launchd={},deadline=time.monotonic()+1),sort_keys=True))
+        with patch.object(m.launchd_reader,'validate'),patch.object(m.launchd_reader,'image_spec',
+                side_effect=lambda path,pin:dict(suffix=path,sha256=pin)):
+            original=m.launchd_reader.configuration(w,'b'*64,w['selection_sha256'],w['launchd'],
+                m.launchd_images(),w['deadline'])
+            reloaded=json.loads(json.dumps(original,sort_keys=True))
+            self.assertEqual(original,reloaded)
+            rebuilt=m.launchd_receipt_configuration(w,'b'*64)
+            self.assertEqual(m.bridge.render(original),m.bridge.render(rebuilt))
+
+    def test_wrong_witness_join_never_selects_reader(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            sender,ready=DestinationLifecycleTests().destination_files(out)
+            server=json.loads((out/'destination-candidate.json').read_text())['identity']
+            selected,pin=m.destination.read_handshake(out/'destination-selection.json')
+            option=dict(nonce='a'*64,directory='/fresh/private/bridge',deadline=1060)
+            w=dict(selection_sha256=pin,sequence=8,server=server,deadline=1060,nonce=option['nonce'],
+                   bridge=dict(directory=option['directory']),hold=dict(selection=selected),launchd=sender)
+            packet=dict(witness=w,witness_sha256=m.launchd_reader.digest(w))
+            self.assertEqual(m.validate_launchd_packet(out,option,packet,server,8,1060),w)
+            for key,value in (('server',sender),('launchd',dict(sender,start='0')),('deadline',1061),
+                              ('sequence',9),('nonce','b'*64),('selection_sha256','c'*64)):
+                bad=copy.deepcopy(packet);bad['witness'][key]=value
+                bad['witness_sha256']=m.launchd_reader.digest(bad['witness'])
+                with self.subTest(key=key),self.assertRaises(ValueError):
+                    m.validate_launchd_packet(out,option,bad,server,8,1060)
+
+    def test_live_all_task_detach_and_reuse_refusals(self):
+        identity=m.startup.thread_identity(os.getpid(),os.getpid())
+        proof=m.exact_detach(identity);m.validate_exact_detach(proof,identity)
+        for kind in ('birth','tracer','tasks'):
+            bad=copy.deepcopy(proof)
+            if kind=='birth':bad['task_records'][0]['identity']['start']='1'
+            elif kind=='tracer':bad['task_records'][0]['tracers']=['99']
+            else:bad['tasks_after']=[]
+            with self.assertRaises(ValueError):m.validate_exact_detach(bad,identity)
+        with self.assertRaises(ValueError):m.exact_detach(dict(identity,start='1'))
+
+    def test_optional_failure_needs_current_owner_proof_before_cleanup(self):
+        for kind in ('clean','traced','wrong-birth'):
+            with self.subTest(kind=kind),cleanup_controller('startup-launchd-port') as f:
+                target=f['server']
+                ready=json.loads((f['out']/'observer-required.json').read_text())
+                capture_finished(f['out'],AuthoredClock(),ready,errors=['cleanup-unproved; server_stop_queued'])
+                # No recorded success can replace the current owner all-task read.
+                with patch.object(m,'launchd_target',return_value=target):
+                    if kind=='traced':(f['proc']/'10114/task/10130/status').write_text('TracerPid:\t99\n')
+                    if kind=='wrong-birth':target=dict(target,start='1')
+                    with patch.object(m,'launchd_target',return_value=target):
+                        if kind=='clean':
+                            m.c.run('stop-candidate',['authored-stop'])
+                            proof=m.retained_cleanup(f['args'])
+                            self.assertTrue(proof['launchd']['validated'])
+                            self.assertEqual(f['actions'],['stop-candidate'])
+                        else:
+                            with self.assertRaises(ValueError):m.c.run('stop-candidate',['authored-stop'])
+                            self.assertEqual(f['actions'],[])
+                self.assertTrue(json.loads((f['out']/'observer-finished.json').read_text())['errors'])
+
+
+    def test_bridge_layout_source_and_configuration_membership_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);sender,ready=DestinationLifecycleTests().destination_files(out)
+            ready['observation']='startup-launchd-port'
+            auth=json.loads((out/'destination-prerequisites.json').read_text())
+            auth['layout'].update({k:v[2] for k,v in m.bridge.FIELDS.items()},entry_size=24,
+                entry_bits_size=4,entry_object_size=8,table_size_width=4)
+            auth['kernel_bridge_layout']=True
+            config=json.loads((out/'client/configuration.json').read_text())
+            config['destination']['authentication']=auth;config['destination']['launchd_images']=m.launchd_images()
+            m.c.save(out/'client/configuration.json',config);m.c.save(out/'destination-prerequisites.json',auth)
+            server=json.loads((out/'destination/configuration.json').read_text())
+            pins={n:m.c.sha(m.c.ROOT/n) for n in (*m.destination.DEPENDENCIES,*m.bridge.DEPENDENCIES)}
+            server.update(authentication=auth,source_pins=pins,max_events=512,
+                kernel_bridge=dict(directory='/new/private',nonce='a'*64,deadline=1060),
+                **{key:config['destination'][key] for key in ('selection_path','armed_path','acknowledged_path','stop_path')})
+            raw=json.loads((out/'destination/result.json').read_text());raw['authentication']=auth
+            command=json.loads((out/'destination/command.json').read_text());command['source_pins']=pins
+            supervision=json.loads((out/'destination-supervision.json').read_text())
+            phase=json.loads((out/'destination-main-phase.json').read_text())
+            phase['configuration_sha256']=m.startup.object_digest(config)
+            m.c.save(out/'destination-main-phase.json',phase)
+            client=json.loads((out/'client/result.json').read_text())
+            client.update(phase=phase,phase_sha256=m.c.sha(out/'destination-main-phase.json'))
+            m.c.save(out/'client/result.json',client)
+            supervision.update(result=raw,command=command,phase=phase)
+            m.c.save(out/'destination/result.json',raw);m.c.save(out/'destination/command.json',command)
+            m.c.save(out/'destination-supervision.json',supervision);m.c.save(out/'destination/configuration.json',server)
+            with patch.object(m.time,'monotonic',return_value=1100):
+                self.assertEqual(m._destination_receipt(out,sender,ready)['outcome'],'copyin-success-owner-unproved')
+                result=m.destination_receipt(out,sender,ready)
+                self.assertEqual(result['destination_outcome'],'copyin-success-owner-unproved')
+                self.assertEqual(result['outcome'],'launchd-unproved');self.assertIsNone(result['launchd_role'])
+                for change in ('layout','flag','source','configuration','image-path'):
+                    with self.subTest(change=change):
+                        altered=copy.deepcopy(config);bad_server=copy.deepcopy(server)
+                        if change=='layout':del altered['destination']['authentication']['layout']['entry_bits_size']
+                        elif change=='flag':altered['destination']['authentication']['kernel_bridge_layout']=False
+                        elif change=='source':
+                            del bad_server['source_pins']['tools/bootstrap_launchd_kernel_bridge.py']
+                        elif change=='configuration':bad_server['extra']='unreviewed'
+                        else:altered['destination']['launchd_images']['launchd']='/old/launchd'
+                        m.c.save(out/'client/configuration.json',altered)
+                        m.c.save(out/'destination/configuration.json',bad_server)
+                        with self.assertRaises(ValueError):m._destination_receipt(out,sender,ready)
+                m.c.save(out/'client/configuration.json',config);m.c.save(out/'destination/configuration.json',server)
+
+    def test_missing_witness_cancel_deadline_and_worker_failure_join_before_removal(self):
+        for mode in ('missing','cancel','deadline','worker-error'):
+            with self.subTest(mode=mode),tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp);deadline=time.monotonic()+(.05 if mode=='deadline' else 1)
+                identity=m.startup.thread_identity(os.getpid(),os.getpid())
+                config=dict(authentication={},server=identity,deadline=deadline,mapped_image='/fixture',
+                    selection_path=str(out/'selection'),armed_path=str(out/'armed'),
+                    acknowledged_path=str(out/'ack'),stop_path=str(out/'stop'),
+                    scope=dict(sequence=1,sender=identity,client_deadline=deadline))
+                observed=[]
+                def configure(*args,**kwargs):
+                    return dict(config,kernel_bridge=kwargs['kernel_bridge'])
+                def run(cfg,path,debugger):
+                    path.mkdir();m.c.save(path/'configuration.json',cfg)
+                    observed.append(Path(cfg['kernel_bridge']['directory']))
+                    if mode=='worker-error':raise RuntimeError('fixture worker failed')
+                    if mode=='cancel':(out/'cancel').touch()
+                    if mode=='deadline':
+                        while time.monotonic()<deadline+.02:time.sleep(.005)
+                    m.c.save(observed[0]/'holder-result.json',dict(outcome='unproved'))
+                    return dict(outcome='bounded'),dict(exit_code=0)
+                record={}
+                with patch.object(m.destination,'configuration',side_effect=configure), \
+                        patch.object(m.destination,'run_observer',side_effect=run), \
+                        patch.object(m.bridge,'run_launchd') as reader:
+                    m.coordinated_destination(out,config,'gdb',record,[str(out/'cancel')])
+                reader.assert_not_called()
+                detail=json.loads((out/'launchd-supervision.json').read_text())
+                self.assertEqual(detail['workers_alive'],[False]);self.assertFalse(observed[0].exists())
+                self.assertNotIn('packet',detail)
+                self.assertIn(detail['outcome'],('missing-witness','cancelled','deadline','observer-error'))
+                self.assertEqual(m.retained_transport(out)['workers_alive'],[False])
+                if mode!='worker-error':self.assertTrue((out/'kernel-transport/holder-result.json').exists())
+
+    def test_queued_stop_resumes_only_after_both_owner_detach_proofs(self):
+        for traced in (False,True):
+            with self.subTest(traced=traced),cleanup_controller('startup-launchd-port') as f:
+                (f['out']/'destination').mkdir()
+                m.c.save(f['out']/'destination/result.json',dict(kernel_bridge=dict(
+                    outcome='cleanup-unproved',server_stop_queued=True)))
+                with patch.object(m,'launchd_target',return_value=f['server']),patch.object(m.os,'kill') as kill:
+                    if traced:
+                        (f['proc']/'10114/task/10130/status').write_text('TracerPid:\t99\n')
+                        with self.assertRaises(ValueError):m.c.run('stop-candidate',['authored-stop'])
+                        kill.assert_not_called()
+                    else:
+                        m.c.run('stop-candidate',['authored-stop'])
+                        kill.assert_called_once_with(f['server']['pid'],signal.SIGCONT)
+                        self.assertEqual(m.retained_cleanup(f['args'])['server_resume']['signal'],signal.SIGCONT)
+                self.assertEqual(json.loads((f['out']/'destination/result.json').read_text())['kernel_bridge']['outcome'],
+                                 'cleanup-unproved')
+
+
+class CoordinatedLaunchdHostTests(unittest.TestCase):
+    """Actual client/server/launchd GDBs; only original-image inputs are fixtures."""
+    @classmethod
+    def setUpClass(cls):
+        import test_bootstrap_startup_destination as server_fixture
+        import test_bootstrap_launchd_port as launchd_fixture
+        cls.temp=tempfile.TemporaryDirectory(prefix='lifecycle-bridge-',dir='/mnt/DATA/xsim-linux-cache')
+        cls.root=Path(cls.temp.name)
+        cls.evidence=Path(os.environ.get('XSIM_LAUNCHD_LIFECYCLE_EVIDENCE',cls.root/'evidence'))
+        cls.evidence.mkdir(parents=True,exist_ok=True)
+        source=server_fixture.FIXTURE.replace('#include <signal.h>','#include <signal.h>\n#include <pthread.h>')
+        source=source.replace('int main(int argc,char**argv){',
+            'static void*worker(void*){for(;;)usleep(10000);return 0;}\nint main(int argc,char**argv){\n'
+            'pthread_t th;pthread_create(&th,0,worker,0);')
+        source=source.replace('if(!strcmp(mode,"joined"))','if(!strcmp(mode,"chain_bridge"))')
+        source=source.replace('mark("after");*(volatile int*)0=1;',
+            'mark("after");snprintf(path,sizeof(path),"%s/finish",root);'
+            'while(access(path,F_OK))usleep(1000);*(volatile int*)0=1;')
+        cls.source=cls.root/'server.cpp';cls.source.write_text(source)
+        cls.binary=cls.root/'server'
+        server_fixture.record_command(['g++','-g','-O0','-pthread','-no-pie','-fno-omit-frame-pointer',
+            str(cls.source),'-o',str(cls.binary)],cls.evidence/'compile-server')
+        raw=server_fixture.record_command(['nm',str(cls.binary)],cls.evidence/'symbols-server').stdout
+        syms={r[2]:int(r[0],16) for line in raw.decode().splitlines() if len(r:=line.split())==3}
+        cls.auth=m.destination.inspect_image(cls.binary,dict(entry=syms['ipc_kmsg_copyin'],
+            result=syms['fixture_result'],caller=syms['fixture_caller']),kernel_bridge=True)
+        cls.auth.update(kind='authored-host-fixture',source_sha256=m.c.sha(cls.source))
+        m.c.save(cls.evidence/'authentication.json',cls.auth)
+        with patch.dict(os.environ,XSIM_LAUNCHD_PORT_EVIDENCE=str(cls.evidence/'launchd-build')):
+            launchd_fixture.ObserverTests.setUpClass()
+        cls.counter=0
+
+    @classmethod
+    def tearDownClass(cls):
+        import test_bootstrap_launchd_port as launchd_fixture
+        launchd_fixture.ObserverTests.tearDownClass();cls.temp.cleanup()
+
+    def wait_path(self,path,seconds=10):
+        end=time.monotonic()+seconds
+        while not path.exists() and time.monotonic()<end:time.sleep(.01)
+        self.assertTrue(path.exists(),str(path))
+
+    def coordinated(self, mode='service', injection=''):
+        import test_bootstrap_startup_container as client_fixture
+        import test_bootstrap_launchd_port as launchd_fixture
+        type(self).counter+=1
+        out=self.evidence/('%03d-%s-%s'%(self.counter,mode,injection or 'normal'));out.mkdir()
+        work=self.root/out.name;work.mkdir()
+        (work/'body').write_bytes(m.destination.BODY)
+        launch_binary=launchd_fixture.ObserverTests.binary
+        launch=subprocess.Popen([str(launch_binary),mode],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,preexec_fn=lambda:resource.setrlimit(resource.RLIMIT_CORE,(0,0)))
+        self.assertEqual(launch.stdout.readline(),b'ready\n');(work/'holder').write_text(str(launch.pid))
+        streams=[(out/name).open('wb') for name in ('server.stdout','server.stderr')]
+        argv=[str(self.binary),str(work),'chain_bridge']
+        server=subprocess.Popen(argv,stdout=streams[0],stderr=streams[1],
+            preexec_fn=lambda:resource.setrlimit(resource.RLIMIT_CORE,(0,0)))
+        workers=[];started=time.monotonic();values={}
+        try:
+            self.wait_path(work/'ready')
+            server_id=m.startup.thread_identity(server.pid,server.pid)
+            paths=m.destination_paths(out,self.auth,server_id);paths['launchd_images']=m.launchd_images()
+            setup=dict(root=work,paths=paths)
+            configure=m.destination.configuration
+            def fixture_configuration(*args,**kwargs):
+                kwargs['allow_fixture']=True;kwargs['mapped_image']=str(self.binary)
+                return configure(*args,**kwargs)
+            def client():
+                try:values['client']=client_fixture.HostQualificationTests().capture(11,seconds=10,
+                        destination_setup=setup,discovery=12)
+                except BaseException as error:values['client_error']=repr(error)
+            def sender():
+                self.wait_path(Path(paths['selection_path']))
+                selected,_=m.destination.read_handshake(paths['selection_path'])
+                (work/'sender').write_text(str(selected['sender']['pid'])+' '+str(selected['user_address']))
+            reader_configuration=m.launchd_reader.configuration
+            def fixture_reader(w,wh,sh,identity,images,deadline):
+                cfg=launchd_fixture.ObserverTests().config(launch)
+                cfg.update(witness=w,witness_sha256=wh,selection_sha256=sh,launchd=identity,deadline=deadline)
+                return cfg
+            original_render=m.bridge.render
+            def injected_render(config):
+                text=original_render(config)
+                if injection:
+                    code=('from test_bootstrap_launchd_kernel_bridge import inject_client\n'
+                          'inject_client('+repr(injection)+')\n')
+                    text=text.replace('exchange(',code+'exchange(',1)
+                return text
+            client_dir=out/'client-fixtures'
+            with patch.object(m.destination,'configuration',side_effect=fixture_configuration), \
+                    patch.object(m.launchd_reader,'configuration',side_effect=fixture_reader), \
+                    patch.object(m.bridge,'render',side_effect=injected_render), \
+                    patch.dict(os.environ,XSIM_STARTUP_CONTAINER_QUALIFICATION_OUTPUT=str(client_dir),
+                        PYTHONPATH=os.pathsep.join([str(m.c.ROOT),str(m.c.ROOT/'tests')]),PYTHONDONTWRITEBYTECODE='1'):
+                thread=threading.Thread(target=client);workers.append(thread);thread.start()
+                until=time.monotonic()+10
+                while 'config' not in setup and time.monotonic()<until:time.sleep(.01)
+                self.assertIn('config',setup)
+                writer=threading.Thread(target=sender);workers.append(writer);writer.start()
+                m.supervise_destination(out,setup['config'],'gdb')
+                (work/'done').touch()
+                for thread in workers:thread.join(15);self.assertFalse(thread.is_alive())
+            self.assertNotIn('client_error',values)
+            detail=json.loads((out/'launchd-supervision.json').read_text())
+            captured=json.loads((out/'destination/result.json').read_text())
+            command=json.loads((out/'destination/command.json').read_text())
+            values.update(server=captured,server_command=command,launchd=detail)
+            self.assertTrue(command['detach_verified'])
+            self.assertEqual(captured['selection'],values['client']['destination']['selection'])
+            self.assertEqual(captured['deadline'],values['client']['client_deadline'])
+            self.assertEqual(detail['deadline'],values['client']['client_deadline'])
+            m.validate_exact_detach(json.loads((out/'destination-detach-validation.json').read_text()),server_id)
+            launch_id=m.startup.thread_identity(launch.pid,launch.pid)
+            m.validate_exact_detach(json.loads((out/'launchd-detach-validation.json').read_text()),launch_id)
+            self.assertFalse(Path(detail['option']['directory']).exists())
+            self.assertTrue((out/'kernel-transport/holder-result.json').exists())
+            if mode=='service' and not injection:
+                base=dict(sequence=7,client_deadline=captured['deadline'],outcome='copyin-success-owner-unproved',
+                    server_result=captured,server_detach=json.loads((out/'destination-detach-validation.json').read_text()))
+                cfg=json.loads((out/'launchd/configuration.json').read_text())
+                with patch.object(m,'launchd_receipt_configuration',side_effect=lambda w,wh:
+                        fixture_reader(w,wh,w['selection_sha256'],w['launchd'],{},w['deadline'])):
+                    result=m.validate_launchd_join(out,base,detail)
+                    self.assertEqual(result['outcome'],'launchd-role-proved')
+                    self.assertEqual(result['launchd_role']['kind'],'service-demand')
+                    self.assertNotEqual(result['root_object'],result['terminal']['object'])
+                    for field in ('error','workers_alive','source_pins','witness_file_sha256'):
+                        bad=copy.deepcopy(detail)
+                        bad[field]={'error':'failed','workers_alive':[False,True],
+                            'source_pins':{},'witness_file_sha256':'0'*64}[field]
+                        with self.subTest(field=field),self.assertRaises(ValueError):
+                            m.validate_launchd_join(out,base,bad)
+                    for field,value in (('server_stop_queued',True),('outcome','cleanup-unproved')):
+                        bad=copy.deepcopy(base);bad['server_result']['kernel_bridge'][field]=value
+                        with self.assertRaises(ValueError):m.validate_launchd_join(out,bad,detail)
+                    values['joined']=result
+            else:
+                self.assertEqual(detail['result']['outcome'],'unproved')
+                self.assertIsNone(detail['result']['role'])
+            self.assertTrue((work/'rt').exists());self.assertTrue((work/'trap').exists())
+            (work/'finish').touch();server.wait(timeout=3)
+            self.assertEqual(server.returncode,-signal.SIGSEGV)
+            launch.stdin.write(b'g');launch.stdin.flush();stdout,stderr=launch.communicate(timeout=3)
+            self.assertEqual(launch.returncode,-signal.SIGSEGV)
+            self.assertIn(b'RTF',stdout)
+            (out/'launchd.stdout').write_bytes(b'ready\n'+stdout);(out/'launchd.stderr').write_bytes(stderr)
+            return values
+        finally:
+            Path(paths['stop_path']).touch();(work/'done').touch();(work/'finish').touch()
+            for thread in workers:thread.join(15)
+            for proc in (server,launch):
+                if proc.poll() is None:proc.kill()
+                proc.wait()
+                for stream in (proc.stdin,proc.stdout,proc.stderr):
+                    if stream is not None:stream.close()
+            for stream in streams:stream.close()
+            m.c.save(out/'processes.json',dict(elapsed_seconds=time.monotonic()-started,
+                server=dict(command=argv,exit_code=server.returncode,source_sha256=m.c.sha(self.source),image_sha256=m.c.sha(self.binary)),
+                launchd=dict(command=[str(launch_binary),mode],exit_code=launch.returncode,image_sha256=m.c.sha(launch_binary))))
+            m.c.save(out/'results.json',values)
+
+    def test_actual_three_observers_and_fresh_join(self):
+        self.coordinated()
+
+    def test_actual_partial_scan_and_failed_reader_detach_stay_unproved(self):
+        self.coordinated('unreadable')
+        self.coordinated(injection='reader_detach_failure')
+
+
 class CandidateMarkerTests(unittest.TestCase):
     zombie = dict(pid=123, start='456', state='Z', comm='darlingserver', argv=[])
 
@@ -2011,7 +2379,7 @@ class CandidateMarkerTests(unittest.TestCase):
                     self.preserved(f, b'4002\n')
 
     def test_run6_literal_pin_preserves_history_and_refuses_pid_reuse(self):
-        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 9)
+        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 10)
         self.assertIn((m.ROOT / 'artifacts/group-reply-r6/run6/candidate-owner.stdout',
             '93a238377067b2f30944b5d77568e46055d1788d678f133c01517710b983f3fb'), m.CANDIDATE_MARKER_RECEIPTS)
         for start in ('1228548', '1228549'):
