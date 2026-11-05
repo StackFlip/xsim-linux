@@ -1,7 +1,23 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Decompile the endpoint state writers and consumers for flags 0x200 and a null demand source, then choose the next bounded observation.
+Next: Separate endpoint identity and state from demand success in the reader, then observe the original endpoint lifecycle.
+
+## Endpoint state decoded from original implementation, 2026-11-05
+
+Run12's endpoint is inactive, unwatched and marked needs activation, with no
+receive-demand source. Apple exports bit0x200 as needs activation; bit0x1 is
+active and bit0x2 is watching. Construction and ordinary will-spawn ignore
+handling can leave this state. The retained snapshot cannot select which
+transition occurred or explain the missing reply.
+
+The reader's demand predicate remains appropriate for watched-demand success,
+but conflates that narrower result with endpoint identity and scan completeness.
+The next correction will report those separately without promoting demand or
+delivery. Read-count clarification: 2,879 initial reads are retained; the total
+5,758 includes coherence re-reads whose second buffers were not retained.
+Evidence: `.cache/evidence/bootstrap-endpoint-state-static-20261105-r1/report.md`.
+Static work only; the original Blocker and acceptance gates are unchanged.
 
 ## Container-manager endpoint candidate found; demand role unproved, 2026-11-05
 
