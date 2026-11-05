@@ -3,6 +3,15 @@ Blocker: Original lsd's startup system-container call remains in its joined sync
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r8/report.md`.
 Next: Capture the joined request's destination after kernel copyin to identify its actual receiving task or forwarding state before choosing a backend repair.
 
+## Full regression after destination lifecycle integration, 2026-11-05
+
+Canonical discovery passes 2,589 tests: 2,548 passed, 41 skipped, no failures
+or errors. The single 2,206-second run tests `a3257c8`; all 1,222 source/test
+files remain unchanged across 74 samples, with no index or HEAD movement.
+Evidence: `.cache/evidence/canonical-discovery-20261105-r4/report.md`.
+This completes the pending host regression. Fresh owner qualification and the
+original destination capture remain ahead; Status and gates are unchanged.
+
 ## Matched destination lifecycle qualified offline, 2026-11-05
 
 The lifecycle can hold the joined original final send, arm the authenticated
