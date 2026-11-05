@@ -4,6 +4,25 @@ Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
 
+## Natural GETGROUPS run5 authenticates lsd but records no request, 2026-11-05
+
+Original lsd authenticates as PID4156/start761150, then the qualified60-second
+client window ends with zero GETGROUPS events. Neither accepted operation error
+nor malformed-reply rejection is observed. The original600-second discovery
+deadline is preserved; strict detach verifies six tasks with TracerPid0.
+The helper reports spawn0/child49 and its enclosing command exits1; no child
+wait status is inferred. Run3 marker archival and candidate startup now pass.
+
+Fresh host and root-owner qualification each pass102 tests without skips.
+The earlier2,514-test full pass remains baseline only. Strict restoration and
+independent owner/Mach/bridge checks pass on accepted4353/start772257 after
+retained transient launchctl membership refusals. Prior evidence bytes remain
+intact; the inherited bridge log appends912bytes. Status and gates stay unchanged.
+Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r6/report.md`.
+No source repair, replay, staging or commit. Next inspect the retained lsd wait
+boundary to locate the prerequisite before its first GETGROUPS request.
+
+
 ## Run3 marker receipt qualified for the next capture, 2026-11-05
 
 The controller now pins the retained run3 candidate receipt for PID1674 and
