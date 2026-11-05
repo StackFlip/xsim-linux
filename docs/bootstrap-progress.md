@@ -3,6 +3,19 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Anchor the destination-chain capture at original lsd's main-entry boundary after dependency loading, then identify the chain's state and terminal holder without implying message delivery.
 
+## Trap qualification timer corrected, 2026-11-05
+
+The failed fixture's three-second timer included GDB setup, leaving less than
+its half-second thread churn before interruption. A controlled slow-setup test
+reproduces the missing trap. The test harness now waits for the existing armed
+marker, releases the fixture, and then starts the unchanged capture interval.
+Production observers are unchanged; signal delivery and detach checks remain.
+
+Ten affected host tests pass. Evidence and the retained failing reproduction:
+`.cache/evidence/startup-trap-concurrent-exit-fix-20261105-r1/report.md`.
+Full regression remains required before the next original capture. Runtime
+Status and acceptance gates are unchanged.
+
 ## Full regression caught a trap-observer qualification failure, 2026-11-05
 
 Canonical discovery at `0615f3f` runs 2,624 tests: 2,582 passed, 41 skipped,

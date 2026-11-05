@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -15,7 +16,8 @@ from observer_fixture import observer_prefix, signal_status, uses_container
 ROOT = Path(__file__).resolve().parents[1]
 # SIGALRM ends every fixture this long after it starts. It exceeds the test's
 # own waits (ready 10 s, gdb 20 s, stop 10 s, exit 10 s), so only a fixture
-# whose stop failed lives long enough to reach it.
+# whose stop failed lives long enough to reach it. GDB's stall guard separates
+# setup (10 s), observation (3 s), and detach (5 s) within the outer 20 s.
 FIXTURE_LIFETIME = 60
 SOURCE = '#define FIXTURE_LIFETIME %d\n' % FIXTURE_LIFETIME + r'''
 #include <signal.h>
@@ -26,7 +28,12 @@ SOURCE = '#define FIXTURE_LIFETIME %d\n' % FIXTURE_LIFETIME + r'''
 #include <sys/resource.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <time.h>
 #include <unistd.h>
+static void phase(const char *name) {
+    struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+    fprintf(stderr,"fixture-phase %s %ld.%09ld\n",name,now.tv_sec,now.tv_nsec); fflush(stderr);
+}
 static volatile sig_atomic_t handled;
 static atomic_int exited_threads;
 static void *leaf(void *argument) { atomic_fetch_add(&exited_threads,1); return 0; }
@@ -44,16 +51,20 @@ int main(int argc, char **argv) {
     signal(SIGRTMIN+1, handler);
     if (strncmp(argv[3], "unhandled", 9)) signal(SIGTRAP, handler);
     FILE *ready=fopen(argv[1],"w"); fprintf(ready,"%d",getpid()); fclose(ready);
+    phase("ready");
     while (access(argv[2],F_OK)) usleep(10000);
+    phase("released");
     if (strstr(argv[3],"churn")) {
         pthread_t worker;
         for (int i=0;i<4;i++) pthread_create(&worker,0,churn,0);
+        phase("churn-start");
         usleep(500000);
+        phase("churn-end");
         printf("concurrent-thread-exits=%d\n",atomic_load(&exited_threads)); fflush(stdout);
     }
-    raise(SIGRTMIN+1); raise(SIGRTMIN+1);
+    phase("realtime-signals"); raise(SIGRTMIN+1); raise(SIGRTMIN+1);
     printf("before-trap handled=%d\n",handled); fflush(stdout);
-    __asm__ volatile("int3");
+    phase("before-trap"); __asm__ volatile("int3"); phase("after-trap");
     printf("after-trap handled=%d\n",handled); fflush(stdout);
     fixture_exit_entry(78);
     if (strstr(argv[3],"handled-stall")) while (1) pause();
@@ -84,6 +95,76 @@ except OSError:pass
         process.kill()
 
 
+def supervise_observer(command, go, directory, marker, stall, setup_bound=10, capture_bound=3, detach_bound=5):
+    """Give setup its own bound; release the fixture only after GDB is armed.
+
+    Run beside GDB (inside the selected backend), so the external SIGINT and
+    fallback SIGKILL always target this debugger's private process group.
+    Every deadline and stream survives assertions or observer failure.
+    """
+    directory = Path(directory)
+    started = time.monotonic()
+    timing = dict(command=command, started_monotonic=started, started_unix_time=time.time(), setup_bound=setup_bound,
+                  capture_bound=capture_bound if stall else None, detach_bound=detach_bound)
+    stdout_path, stderr_path = directory / 'gdb.stdout', directory / 'gdb.stderr'
+    with stdout_path.open('w') as stdout, stderr_path.open('w') as stderr:
+        debugger = subprocess.Popen(command, stdout=stdout, stderr=stderr, start_new_session=True)
+        timing['debugger_pid'] = debugger.pid
+        deadline = started + setup_bound
+        interrupted = False
+        armed = False
+        try:
+            # Incremental reads preserve the exact time the flushed marker was
+            # received, without repeatedly scanning growing trap/backtrace logs.
+            with stdout_path.open() as stream:
+                while debugger.poll() is None:
+                    now = time.monotonic()
+                    if not armed and now < deadline:
+                        for line in stream:
+                            if line.startswith(marker):
+                                armed = True
+                                timing['armed_monotonic'] = time.monotonic()
+                                Path(go).touch()
+                                timing['released_monotonic'] = time.monotonic()
+                                # Non-stall cases retain their original 20 s
+                                # total guard, reserving 5 s for clean detach.
+                                deadline = (timing['released_monotonic'] + capture_bound if stall
+                                            else started + 20 - detach_bound)
+                                break
+                    if time.monotonic() >= deadline:
+                        timing['interrupt_monotonic'] = time.monotonic()
+                        timing['interrupt_reason'] = 'capture-bound' if armed else 'setup-bound'
+                        os.killpg(debugger.pid, signal.SIGINT)
+                        interrupted = True
+                        break
+                    time.sleep(.01)
+            if interrupted:
+                try:
+                    debugger.wait(timeout=detach_bound)
+                except subprocess.TimeoutExpired:
+                    timing['kill_monotonic'] = time.monotonic()
+                    os.killpg(debugger.pid, signal.SIGKILL)
+            debugger.wait()
+        finally:
+            if debugger.poll() is None:
+                os.killpg(debugger.pid, signal.SIGKILL)
+                debugger.wait()
+            timing.update(debugger_exit_code=debugger.returncode, ended_monotonic=time.monotonic())
+            timing['exit_code'] = (125 if not armed or 'kill_monotonic' in timing else
+                                   124 if interrupted else debugger.returncode)
+            (directory / 'supervisor.json').write_text(json.dumps(timing, indent=2) + '\n')
+    return timing['exit_code']
+
+
+def observer_supervisor_main():
+    options = json.loads(sys.argv[1])
+    result = supervise_observer(**options)
+    directory = Path(options['directory'])
+    sys.stdout.write((directory / 'gdb.stdout').read_text())
+    sys.stderr.write((directory / 'gdb.stderr').read_text())
+    return result
+
+
 class StartupTrapObserverTests(unittest.TestCase):
     def test_handled_trap_reaches_fault_unhandled_trap_exits_and_bound_detaches(self):
         self.qualify((False, True, 'mapped'), ('handled-fault', 'unhandled', 'handled-stall'))
@@ -94,11 +175,35 @@ class StartupTrapObserverTests(unittest.TestCase):
     def test_selected_thread_observer_detaches_after_requested_site(self):
         self.qualify(('complete',), ('handled-fault-churn',))
 
+    def test_selected_thread_stall_bound_excludes_slow_debugger_setup(self):
+        # Before the handshake, this leaves <0.5 s of the launch-relative 3 s
+        # bound: SIGINT arrives during churn, before the real trap is raised.
+        self.qualify(('selected',), ('handled-stall-churn',), setup_delay=2.65)
+
+    def test_unarmed_debugger_has_separate_setup_deadline(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='startup-trap-setup-') as temporary:
+            directory = Path(temporary)
+            go = directory / 'go'
+            try:
+                result = supervise_observer([sys.executable, '-c', 'import time; time.sleep(30)'],
+                                            go, directory, 'XSIM_LOGGER_ARMED ', True,
+                                            setup_bound=.1, detach_bound=.2)
+            finally:
+                if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
+                    saved = Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE']) / 'unarmed-setup'
+                    shutil.copytree(directory, saved)
+            timing = json.loads((directory / 'supervisor.json').read_text())
+            self.assertEqual(result, 125)
+            self.assertEqual(timing['interrupt_reason'], 'setup-bound')
+            self.assertGreaterEqual(timing['interrupt_monotonic'] - timing['started_monotonic'], .1)
+            self.assertNotIn('released_monotonic', timing)
+            self.assertFalse(go.exists())
+
     def test_detached_stall_fixtures_expire_when_never_stopped(self):
         self.qualify((False,), ('handled-stall',), expire_after=12)
         self.qualify(('selected',), ('handled-stall-churn',), expire_after=12)
 
-    def qualify(self, trace_modes, fixture_modes, expire_after=None):
+    def qualify(self, trace_modes, fixture_modes, expire_after=None, setup_delay=0):
         self.assertIsNotNone(shutil.which('gcc'))
         prefix = observer_prefix()
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='startup-trap-fixture-') as temporary:
@@ -136,30 +241,63 @@ class StartupTrapObserverTests(unittest.TestCase):
                     with self.subTest(mode=mode, trace_exit=trace_exit):
                         ready, go = directory / (mode + str(trace_exit) + '.ready'), directory / (mode + str(trace_exit) + '.go')
                         started = time.monotonic()
-                        process = subprocess.Popen(prefix + [str(binary), str(ready), str(go), fixture_mode,
-                            *([str(expire_after)] if expire_after else [])],
+                        fixture_command = prefix + [str(binary), str(ready), str(go), fixture_mode,
+                            *([str(expire_after)] if expire_after else [])]
+                        process = subprocess.Popen(fixture_command,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                        saved = None
+                        if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
+                            saved = Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE']) / (str(trace_exit) + '-' + fixture_mode
+                                + ('-expire' if expire_after else '') + ('-slow-setup' if setup_delay else ''))
+                            saved.mkdir(parents=True, exist_ok=True)
                         try:
                             deadline = time.monotonic() + 10
                             while not ready.exists() and time.monotonic() < deadline:
                                 time.sleep(.01)
                             self.assertTrue(ready.exists())
-                            timeout = ['timeout', '--signal=INT', '--kill-after=5', '3'] if mode == 'handled-stall' else []
-                            mode_arguments = []
-                            command = prefix + timeout + ['gdb', '-q', '-nx', '-batch', *mode_arguments, '-p', ready.read_text(),
-                                '-ex', 'shell touch ' + str(go), '-x', str(observer)]
                             observed_started = time.monotonic()
-                            observed = subprocess.run(command, capture_output=True, text=True, timeout=20)
-                            saved = None
-                            if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                                saved = Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE']) / (str(trace_exit) + '-' + fixture_mode
-                                    + ('-expire' if expire_after else ''))
-                                saved.mkdir(parents=True, exist_ok=True)
-                                (saved / 'gdb.stdout').write_text(observed.stdout)
-                                (saved / 'gdb.stderr').write_text(observed.stderr)
-                                (saved / 'command.json').write_text(json.dumps(dict(command=command, exit_code=observed.returncode,
-                                    elapsed_seconds=time.monotonic()-observed_started, fixture_sha256=hashlib.sha256(binary.read_bytes()).hexdigest()), indent=2)+'\n')
-                            self.assertEqual(observed.returncode, 124 if timeout else 0, observed.stdout + observed.stderr)
+                            mode_arguments = []
+                            if setup_delay:
+                                mode_arguments = ['-ex', 'python import time; time.sleep(max(0, %r - time.monotonic()))'
+                                                  % (observed_started + setup_delay)]
+                            debugger_command = ['gdb', '-q', '-nx', '-batch', '-p', ready.read_text(), *mode_arguments,
+                                '-ex', 'python import time; print("XSIM_FIXTURE_SCRIPT_START " + str(time.monotonic()), flush=True)',
+                                '-x', str(observer)]
+                            capture_directory = directory / ('capture-' + mode + str(trace_exit))
+                            capture_directory.mkdir()
+                            options = dict(command=debugger_command, go=str(go), directory=str(capture_directory),
+                                           marker='XSIM_LOGGER_ARMED ' if trace_exit else 'XSIM_TRAP_OBSERVER_ARMED',
+                                           stall=mode == 'handled-stall')
+                            command = prefix + ['python3', '-c',
+                                'from test_startup_trap_observer import observer_supervisor_main; '
+                                'raise SystemExit(observer_supervisor_main())', json.dumps(options)]
+                            receipt = dict(command=command, fixture_command=fixture_command,
+                                started_monotonic=observed_started, setup_delay=setup_delay,
+                                fixture_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+                                fixture_source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                                observer_sha256=hashlib.sha256(observer.read_bytes()).hexdigest())
+                            if saved:
+                                (saved / 'command.json').write_text(json.dumps(receipt, indent=2)+'\n')
+                            try:
+                                observed = subprocess.run(command, capture_output=True, text=True, timeout=20)
+                                receipt['exit_code'] = observed.returncode
+                            finally:
+                                if saved:
+                                    for path in capture_directory.iterdir():
+                                        shutil.copyfile(path, saved / path.name)
+                                    receipt['elapsed_seconds'] = time.monotonic() - observed_started
+                                    (saved / 'command.json').write_text(json.dumps(receipt, indent=2)+'\n')
+                            timing = json.loads((capture_directory / 'supervisor.json').read_text())
+                            if saved:
+                                (saved / 'supervisor.stdout').write_text(observed.stdout)
+                                (saved / 'supervisor.stderr').write_text(observed.stderr)
+                            self.assertEqual(observed.returncode, 124 if mode == 'handled-stall' else 0, observed.stdout + observed.stderr)
+                            self.assertLessEqual(timing['armed_monotonic'] - timing['started_monotonic'], timing['setup_bound'])
+                            if setup_delay:
+                                self.assertGreaterEqual(timing['armed_monotonic'] - observed_started, setup_delay)
+                            if mode == 'handled-stall':
+                                self.assertEqual(timing['interrupt_reason'], 'capture-bound')
+                                self.assertGreaterEqual(timing['interrupt_monotonic'] - timing['released_monotonic'], 3)
                             rows = [json.loads(line.removeprefix(marker))
                                 for line in observed.stdout.splitlines() if line.startswith(marker)]
                             self.assertEqual(len(rows), 1, observed.stdout + observed.stderr)
@@ -184,6 +322,18 @@ class StartupTrapObserverTests(unittest.TestCase):
                                 self.assertEqual(result['outcome'], 'stall-observed')
                                 self.assertIn('detached', result['detach'].lower())
                                 self.assertIsNone(process.poll(), 'observer killed a bounded live fixture')
+                                # Verify detach independently of the debugger's
+                                # own report, before stopping the live fixture.
+                                detached = subprocess.run(prefix + ['python3', '-c',
+                                    "import pathlib,sys; print((pathlib.Path('/proc')/sys.argv[1]/'status').read_text())",
+                                    ready.read_text()], capture_output=True, text=True, timeout=10)
+                                if saved:
+                                    (saved / 'detached.status').write_text(detached.stdout)
+                                    (saved / 'detached.stderr').write_text(detached.stderr)
+                                self.assertEqual(detached.returncode, 0, detached.stderr)
+                                status = dict(line.split(':', 1) for line in detached.stdout.splitlines() if ':' in line)
+                                self.assertEqual(status['TracerPid'].strip(), '0', detached.stdout)
+                                self.assertNotIn(status['State'].split()[0], ('T', 't'), detached.stdout)
                                 if not expire_after:
                                     stop_fixture(process, ready, binary, prefix)
                             output, error = process.communicate(timeout=expire_after + 10 if expire_after else 10)
@@ -227,4 +377,10 @@ class StartupTrapObserverTests(unittest.TestCase):
                                 stop_fixture(process, ready, binary, prefix)
                             finally:
                                 # If the stop failed, the fixture's alarm still ends it and its client.
-                                process.communicate()
+                                output, error = process.communicate()
+                                if saved:
+                                    (saved / 'fixture.stdout').write_text(output)
+                                    (saved / 'fixture.stderr').write_text(error)
+                                    (saved / 'fixture-exit.json').write_text(json.dumps(dict(exit_code=process.returncode,
+                                        lifetime_seconds=expire_after or FIXTURE_LIFETIME,
+                                        lived_seconds=time.monotonic()-started))+'\n')
