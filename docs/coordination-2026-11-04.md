@@ -537,3 +537,18 @@ including failed repair and unchanged other-owner behavior; shell syntax also
 passes. Evidence: `.cache/evidence/bootstrap-root-recovery-prep-20261104-r1/report.md`.
 No live repair or original-process advance is established by these tests. The
 fresh-output controller preparation remains separate before the next capture.
+
+## Run2 reaches candidate-marker authentication, 2026-11-05
+
+Root runtime staging and both 82-test qualifications pass, but run2 stops at
+candidate-marker authentication before candidate startup or any original lsd
+launch. The failing boundary did not record the marker value or matching
+historical lifetime, so neither is reconstructed. Observer shutdown, runtime
+reversal, later strict restoration and independent owner/Mach/bridge checks pass.
+Run1 remains unchanged and run2 is preserved as occupied evidence.
+
+Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r3/report.md`.
+Next correct the selected controller's marker preflight: preserve its raw value
+and census; an absent PID can use the existing stale-marker archive path, while
+a present PID still requires its exact authenticated zombie lifetime. No
+original Blocker or acceptance gate changes from this prelaunch refusal.
