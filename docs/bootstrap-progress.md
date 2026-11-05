@@ -1,7 +1,24 @@
 ## Status
 Blocker: Original lsd's startup system-container call remains in its joined synchronous Mach receive at the capture deadline, with no path return observed.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r8/report.md`.
-Next: Identify the request and receiving-service path for that joined startup exchange before choosing a backend repair.
+Next: Capture the joined request's destination after kernel copyin to identify its actual receiving task or forwarding state before choosing a backend repair.
+
+## Startup request decoded; actual receiver unproved, 2026-11-05
+
+The captured request asks for a single path-bearing container result for
+`com.apple.lsd`, creating it if needed: Command 39, container class 12.
+Current original client code selects `com.apple.containermanagerd.system`;
+the corresponding static handler is `MCMCommandQuery`. This establishes the
+intended service and handler, not the actual receiver of the measured message.
+
+The complete request body matches two later passive samples from the same lsd
+lifetime, with populated destination and reply names. No translated destination
+object or receiving task is captured. The measured receive interval remains
+6.250076 seconds and establishes no receiver stall. Evidence and the
+decompile-derived destination-observation plan:
+`.cache/evidence/bootstrap-startup-request-static-20261105-r1/report.md`.
+No live run, backend repair, original Blocker or acceptance gate change follows
+this static result.
 
 ## Startup system-container receive joined, 2026-11-05
 
