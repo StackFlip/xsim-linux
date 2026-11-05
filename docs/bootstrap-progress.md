@@ -3,6 +3,17 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Match the terminal kernel port to launchd_sim's live port table or service endpoint in one coordinated stopped snapshot.
 
+## Full discovery passes coordinated launchd capture, 2026-11-05
+
+Canonical host discovery at 5f69675 passes 2,654 tests: 2,613 passed,
+41 skipped, no failures or errors. All 85 source samples and all 16 retained
+prerequisites remained stable. Evidence:
+`.cache/evidence/canonical-discovery-20261105-r7/report.md`.
+
+This qualifies the combined controller, bridge and reader changes on host
+fixtures. Fresh actual-owner qualification and the prepared original capture
+remain pending; the endpoint, delivery and reply are still unproved.
+
 ## Coordinated launchd-port capture integrated offline, 2026-11-05
 
 The explicit startup-launchd-port mode joins the selected client request,
