@@ -3,6 +3,22 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Startup image selection qualified for multiple segments, 2026-11-05
+
+The observer selects the primary text origin from pinned executable-segment
+layouts and requires every matching mapping to share its slide and backing
+identity. It retains the actual stopped authentication maps and selection facts,
+including refusals. The existing file-hash and live-byte checks still apply.
+The controller validates those same facts, and the retained run6 candidate
+receipt supplies the next exact marker pin.
+
+All 149 affected qualification tests pass without skips, including actual
+generated-observer captures of multiple mappings, ambiguous origins and byte
+mismatches. Evidence and the unexecuted run7 plan:
+`.cache/evidence/bootstrap-startup-mapping-prep-20261105-r1/report.md`.
+This is offline preparation; no original call or gate advanced. Fresh host and
+owner qualification precede the next startup-container capture.
+
 
 ## Startup-container capture refused before arming, 2026-11-05
 

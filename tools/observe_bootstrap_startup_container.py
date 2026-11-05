@@ -38,6 +38,7 @@ IDENTITY = ('pid', 'start', 'tid', 'thread_start', 'boot_id', 'pid_namespace')
 SITES = dict(container_call=('core', 0xc0f99), container_return=('core', 0xc0f9e),
              dispatch_entry=('dispatch', 0x1c906), receive_pre=('dispatch', 0x1cb46),
              receive_post=('dispatch', 0x1cb4b), outer_return=('core', 0x16ffa1))
+MAPS_LIMIT = 4 * 1024 * 1024
 
 
 def configuration(process, sequence, seconds=60, *, discovery_deadline=None, outer=False):
@@ -50,18 +51,75 @@ def configuration(process, sequence, seconds=60, *, discovery_deadline=None, out
             or (discovery_deadline is not None and
                 (not math.isfinite(discovery_deadline) or discovery_deadline <= 0))):
         raise ValueError('positive PID/start, sequence and client scope <=60 seconds required')
-    def image(suffix, sha, fat=0x4000):
-        return dict(suffix=suffix, sha256=sha, text_vm=0, fat_offset=fat)
+    def image(suffix, sha, size, offset=0, vm=0, extra=()):
+        # Pinned x86_64 LC_SEGMENT_64 layout, with absolute file offsets.
+        # In particular, the kernel's added segments follow zero-fill data:
+        # their VM offsets are NOT their file offsets. No row-order heuristic.
+        segments = [(vm, offset, size), *extra]
+        return dict(suffix=suffix, sha256=sha, text_vm=vm, text_file_offset=offset,
+                    executable_segments=[dict(vm=v, file_offset=f, size=n)
+                                         for v, f, n in segments])
     return dict(pid=process['pid'], start_ticks=str(process['start']), sequence=sequence,
                 seconds=seconds, discovery_seconds=600, discovery_deadline=discovery_deadline,
                 outer=outer, provider_sha256=PROVIDER_SHA, max_events=192,
-                images=dict(core=image('/CoreServices.framework/CoreServices', CORE_SHA),
-                            dispatch=image('/usr/lib/system/libdispatch.dylib', DISPATCH_SHA),
-                            lsd=image('/RuntimeRoot/usr/libexec/lsd', LSD_SHA, 0),
-                            base=image('/libxsim_kernel_base.dylib', BASE_SHA, 0),
-                            top=image('/libxsim_kernel.dylib', TOP_SHA, 0),
-                            kernel=image('/libsystem_kernel.dylib', KERNEL_SHA, 0)),
+                images=dict(core=image('/CoreServices.framework/CoreServices', CORE_SHA, 0x271000, 0x4000),
+                            dispatch=image('/usr/lib/system/libdispatch.dylib', DISPATCH_SHA, 0x45000, 0x4000),
+                            lsd=image('/RuntimeRoot/usr/libexec/lsd', LSD_SHA, 0x3000, 0x4000, 0x100000000),
+                            base=image('/libxsim_kernel_base.dylib', BASE_SHA, 0x28000),
+                            top=image('/libxsim_kernel.dylib', TOP_SHA, 0xd000),
+                            kernel=image('/libsystem_kernel.dylib', KERNEL_SHA, 0x93000,
+                                         extra=((0xaf000, 0x9d000, 0x2000),
+                                                (0xb1000, 0x9f000, 0x1000),
+                                                (0xb2000, 0xa0000, 0x1000)))),
                 sites={name: dict(image=key, vm=vm) for name, (key, vm) in SITES.items()})
+
+
+def select_image_anchor(maps, image, facts):
+    """Select a pinned text origin, retaining all executable candidates on refusal.
+
+    Every matching executable row must describe the SAME device/inode/slide
+    using one pinned segment. A second partial load cannot hide behind the
+    unique primary text row. Split text mappings are fine if the origin remains.
+    Backing identity, full SHA and live bytes still go through checked_image_site.
+    """
+    facts.update(executable_mappings=[], candidates=[], text_candidates=[], authenticated=False)
+    for line in maps.splitlines():
+        row = line.split(maxsplit=5)
+        if len(row) == 6 and 'x' in row[1] and row[5].endswith(image['suffix']):
+            facts['executable_mappings'].append(' '.join(row))
+    try:
+        for mapping in facts['executable_mappings']:
+            row = mapping.split(maxsplit=5)
+            lo, hi = (int(v, 16) for v in row[0].split('-'))
+            offset = int(row[2], 16)
+            matches = [s for s in image['executable_segments']
+                       if s['file_offset'] <= offset and
+                       offset + hi-lo <= s['file_offset'] + s['size']]
+            candidate = dict(mapping=mapping, segments=matches)
+            facts['candidates'].append(candidate)
+            if lo <= 0 or hi <= lo or not row[1].startswith('r-x') or len(matches) != 1:
+                raise ValueError('executable row has no unique pinned segment')
+            segment = matches[0]
+            slide = lo - (segment['vm'] + offset - segment['file_offset'])
+            candidate.update(slide=slide, device=row[3], inode=int(row[4]))
+            text_offset = image['text_file_offset']
+            if offset <= text_offset and text_offset + 16 <= offset + hi-lo:
+                address = lo + text_offset - offset
+                if address - image['text_vm'] != slide:
+                    raise ValueError('text origin disagrees with pinned segment')
+                facts['text_candidates'].append(dict(mapping=mapping, address=address,
+                    slide=slide, file_offset=text_offset, device=row[3], inode=int(row[4])))
+        if len(facts['text_candidates']) != 1:
+            raise ValueError('missing/ambiguous primary text origin')
+        selected = facts['text_candidates'][0]
+        if any(any(row[key] != selected[key] for key in ('slide', 'device', 'inode'))
+               for row in facts['candidates']):
+            raise ValueError('conflicting executable image loads or backing identity')
+        facts['selected'] = selected
+        return selected
+    except (KeyError, TypeError, ValueError) as error:
+        facts['error'] = str(error)
+        raise
 
 
 def start_ticks(path):
@@ -362,6 +420,8 @@ def _observe_gdb(config):
     pending_role = None
     last_signal = None
     observation = None
+    authentication = dict(pid=config['pid'], start_ticks=str(config['start_ticks']),
+                          maps_limit=MAPS_LIMIT, maps_text=None, images={})
     result = dict(schema='bootstrap-startup-container-v1', error=None, outcome='authentication',
                   events=[], receives=[], transaction_join='unproved', path_result='unobserved')
     pid = gdb.selected_inferior().pid
@@ -422,19 +482,21 @@ def _observe_gdb(config):
             raise ValueError('PID/start mismatch')
         if config['discovery_deadline'] is not None and begun >= config['discovery_deadline']:
             raise ValueError('original discovery deadline expired before attachment')
-        maps = Path('/proc/%d/maps' % pid).read_text()
+        with Path('/proc/%d/maps' % pid).open('rb') as stream:
+            raw_maps = stream.read(MAPS_LIMIT + 1)
+        maps = raw_maps[:MAPS_LIMIT].decode('utf-8', errors='surrogateescape')
+        authentication.update(maps_text=maps, maps_sha256=hashlib.sha256(
+            raw_maps[:MAPS_LIMIT]).hexdigest(), truncated=len(raw_maps) > MAPS_LIMIT)
+        if authentication['truncated']:
+            raise ValueError('authentication maps exceed bounded snapshot')
         slides = {}
         for key, image in config['images'].items():
-            rows = [line.split(maxsplit=5) for line in maps.splitlines()
-                    if len(line.split(maxsplit=5)) == 6 and
-                    line.split()[1].startswith('r-x') and line.endswith(image['suffix'])]
-            if len(rows) != 1:
-                raise ValueError('missing/ambiguous image mapping: '+key)
-            row = rows[0]
-            base = int(row[0].split('-')[0], 16)
-            slides[key] = base-(image['text_vm']+int(row[2], 16)-image['fat_offset'])
-            validations.append(dict(checked_image_site(pid, maps, image['suffix'], base,
+            facts = authentication['images'][key] = {}
+            selected = select_image_anchor(maps, image, facts)
+            slides[key] = selected['slide']
+            validations.append(dict(checked_image_site(pid, maps, image['suffix'], selected['address'],
                                                        image['sha256'], memory), role=key))
+            facts['authenticated'] = True
         for role, spec in config['sites'].items():
             image = config['images'][spec['image']]
             addresses[role] = slides[spec['image']]+spec['vm']
@@ -524,7 +586,8 @@ def _observe_gdb(config):
         except gdb.error as error:
             result['error'] = repr(error)
             result['detach'] = 'failed'
-        result.update(validations=validations, elapsed_seconds=time.monotonic()-begun,
+        result.update(validations=validations, authentication=authentication,
+                      elapsed_seconds=time.monotonic()-begun,
                       client_deadline=deadline, discovery_deadline=config['discovery_deadline'],
                       sequence=config['sequence'], provider_sha256=config['provider_sha256'])
         print('XSIM_STARTUP_CONTAINER_RESULT '+json.dumps(result), flush=True)

@@ -2,6 +2,7 @@
 import argparse
 import contextlib
 import copy
+import hashlib
 import io
 import json
 import os
@@ -196,18 +197,32 @@ def startup_files(output, readiness, clock, state='empty', publish=True):
     config = m.startup.configuration(process, readiness['sequence'], 60,
                                     discovery_deadline=readiness['discovery_deadline_monotonic'])
     config['release_path'] = str(output / 'lsd-armed')
-    mappings = {key: (0x1000000*(index+1), image) for index, (key, image) in
-                enumerate(config['images'].items())}
+    slides = {key: 0x1000000*(index+1) for index, key in enumerate(config['images'])}
+    maps = ''.join('%x-%x r-xp %08x 00:01 42 /fixture%s\n' % (
+        slides[key]+segment['vm'], slides[key]+segment['vm']+segment['size'],
+        segment['file_offset'], image['suffix']) for key, image in config['images'].items()
+        for segment in image['executable_segments'])
+    auth = dict(pid=process['pid'], start_ticks=process['start'], maps_limit=m.startup.MAPS_LIMIT,
+                maps_text=maps, maps_sha256=hashlib.sha256(maps.encode()).hexdigest(),
+                truncated=False, images={})
+    for key, image in config['images'].items():
+        facts = auth['images'][key] = {}
+        m.startup.select_image_anchor(maps, image, facts)
+        facts['authenticated'] = True
+    result['authentication'] = auth
     validations = []
     for role in (*config['images'], *config['sites']):
         site = config['sites'].get(role)
-        base, image = mappings[site['image'] if site else role]
-        address = base + site['vm'] if site else base
+        key = site['image'] if site else role
+        image = config['images'][key]
+        anchor = auth['images'][key]['selected']
+        address = slides[key]+site['vm'] if site else anchor['address']
+        base = slides[key]+image['text_vm']
         validations.append(dict(role=role, sha256=image['sha256'],
             mapping='%x-%x r-xp %08x 00:01 42 /fixture%s' % (
-                base, base+0x300000, image['fat_offset'], image['suffix']),
-            path='/proc/10/map_files/%x-%x' % (base, base+0x300000),
-            address=address, file_offset=image['fat_offset']+address-base,
+                base, base+image['executable_segments'][0]['size'], image['text_file_offset'], image['suffix']),
+            path='/proc/10/map_files/%x-%x' % (base, base+image['executable_segments'][0]['size']),
+            address=address, file_offset=image['text_file_offset']+address-base,
             inode=42, device='00:01', instruction_bytes='01'*16))
     result['validations'] = validations
     client = output / 'client'; client.mkdir(exist_ok=True)
@@ -1019,7 +1034,8 @@ class StartupLifecycleTests(unittest.TestCase):
         cases = ('mode', 'sequence', 'config-lifetime', 'config-deadline', 'config-window',
                  'deadline', 'client-deadline', 'short-window', 'late-arm', 'pin', 'missing-image', 'wrong-site',
                  'event-lifetime', 'error', 'detach', 'command-error', 'watchdog', 'traced',
-                 'empty-proof', 'invented-return', 'invented-reply', 'schema', 'missing-field', 'malformed', 'receipt')
+                 'empty-proof', 'invented-return', 'invented-reply', 'schema', 'missing-field', 'malformed', 'receipt',
+                 'auth-absent', 'auth-lifetime', 'auth-hash', 'auth-truncated', 'auth-facts', 'auth-conflict')
         for case in cases:
             with self.subTest(case=case), completion_controller('startup-container') as f:
                 output, clock = f['output'], f['clock']
@@ -1051,6 +1067,17 @@ class StartupLifecycleTests(unittest.TestCase):
                     if case == 'missing-field': result.pop('before_db_bootstrap')
                     if case == 'malformed': result['validations'] = [None]
                     if case == 'receipt': receipt['process']['start'] = 'old'
+                    if case == 'auth-absent': result.pop('authentication')
+                    if case == 'auth-lifetime': result['authentication']['start_ticks'] = 'old'
+                    if case == 'auth-hash': result['authentication']['maps_text'] += '\n'
+                    if case == 'auth-truncated': result['authentication']['truncated'] = True
+                    if case == 'auth-facts': result['authentication']['images']['kernel']['selected']['slide'] += 1
+                    if case == 'auth-conflict':
+                        auth = result['authentication']
+                        row = auth['images']['kernel']['executable_mappings'][0].split(maxsplit=5)
+                        row[0] = 'e000000-e093000'
+                        auth['maps_text'] += ' '.join(row)+'\n'
+                        auth['maps_sha256'] = hashlib.sha256(auth['maps_text'].encode()).hexdigest()
                     m.c.save(output / 'client/configuration.json', config)
                     m.c.save(output / 'client/result.json', result)
                     m.c.save(output / 'client/command.json', command)
@@ -1240,6 +1267,23 @@ class CandidateMarkerTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'PID exists'):
                         f['invoke']()
                     self.preserved(f, b'4002\n')
+
+    def test_run6_literal_pin_preserves_history_and_refuses_pid_reuse(self):
+        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 6)
+        self.assertIn((m.ROOT / 'artifacts/group-reply-r6/run6/candidate-owner.stdout',
+            '93a238377067b2f30944b5d77568e46055d1788d678f133c01517710b983f3fb'), m.CANDIDATE_MARKER_RECEIPTS)
+        for start in ('1228548', '1228549'):
+            zombie = dict(self.zombie, pid=5907, start=start)
+            with self.subTest(start=start), marker_controller(raw=b'5907\n',
+                    censuses=([zombie], [zombie]), priors=({'pid': 4002, 'start': '739228'},
+                    {'pid': 5907, 'start': '1228548'})) as f:
+                if start == '1228548':
+                    f['invoke']()
+                    self.assertEqual(f['clear'].call_args.args[3]['start'], '1228548')
+                else:
+                    with self.assertRaisesRegex(ValueError, 'PID exists'):
+                        f['invoke']()
+                    self.preserved(f, b'5907\n')
 
     def preserved(self, fixture, raw=b'123\n'):
         self.assertEqual(fixture['marker'].read_bytes(), raw)

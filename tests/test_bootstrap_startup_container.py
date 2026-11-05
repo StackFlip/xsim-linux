@@ -28,6 +28,9 @@ SOURCE = r'''
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <pthread.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 int scenario, count; volatile sig_atomic_t handled;
 char identifier[]="com.apple.lsd", path[]="/authored/system/container";
 unsigned char message_object[256], payload[128], channel[160];
@@ -67,6 +70,21 @@ int main(int argc,char**argv){
  struct rlimit limit={0,0};setrlimit(RLIMIT_CORE,&limit);
  alarm(15);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
  signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);scenario=atoi(argv[3]);
+ if(scenario==10){
+  unsigned char *p=(void*)0x401000;
+  if(mprotect(p,4096,PROT_READ|PROT_WRITE|PROT_EXEC))return 93;
+  *p^=1;
+  if(mprotect(p,4096,PROT_READ|PROT_EXEC))return 94;
+ }
+ if(scenario==8 || scenario==9){
+  int fd=open("/proc/self/exe",O_RDONLY);struct stat st;fstat(fd,&st);
+  off_t offset=(st.st_size/4096-3)*4096;
+  for(int i=0;i<3;i++)if(mmap((void*)(uintptr_t)(0x2000000+i*0x4000),4096,
+      PROT_READ|PROT_EXEC,MAP_PRIVATE|MAP_FIXED_NOREPLACE,fd,offset+i*4096)==MAP_FAILED)return 91;
+  if(scenario==9 && mmap((void*)0x2100000,4096,PROT_READ|PROT_EXEC,
+      MAP_PRIVATE|MAP_FIXED_NOREPLACE,fd,4096)==MAP_FAILED)return 92;
+  close(fd);
+ }
  uint32_t header[]={0x1513,48,0x103,0xa03,0,0x40000000};
  memcpy(payload,header,24);memcpy(message_object+0x58,header,24);
  if(scenario==7){*(uint32_t*)(message_object+0x48)=1;void*p=payload;memcpy(message_object+0x58,&p,8);}
@@ -152,6 +170,8 @@ class StateTests(unittest.TestCase):
         self.assertEqual(self.config['sites']['dispatch_entry']['vm'], 0x1c906)
         self.assertEqual(self.config['images']['core']['sha256'], observer.CORE_SHA)
         self.assertEqual(self.config['images']['dispatch']['sha256'], observer.DISPATCH_SHA)
+        self.assertEqual(self.config['images']['lsd']['text_vm'], 0x100000000)
+        self.assertEqual(self.config['images']['lsd']['text_file_offset'], 0x4000)
         for seconds in (0, -1, 61, float('nan'), float('inf')):
             with self.assertRaises(ValueError):
                 observer.configuration(dict(pid=10, start='20'), 4, seconds)
@@ -288,6 +308,91 @@ class StateTests(unittest.TestCase):
         self.assertIn('short memory', short.sample(0x1000, 8)['unavailable'])
 
 
+class MappingTests(unittest.TestCase):
+    def setUp(self):
+        self.image = observer.configuration(dict(pid=10, start='20'), 1)['images']['kernel']
+        self.origin = 0x7404e595e000
+
+    def maps(self, origin=None, inode=42):
+        origin = self.origin if origin is None else origin
+        return ''.join('%x-%x r-xp %08x 00:01 %d /p/libsystem_kernel.dylib\n' % (
+            origin+s['vm'], origin+s['vm']+s['size'], s['file_offset'], inode)
+            for s in self.image['executable_segments'])
+
+    def select(self, maps):
+        facts = {}
+        selected = observer.select_image_anchor(maps, self.image, facts)
+        return selected, facts
+
+    def test_multiple_segments_select_exact_primary_text_not_row_order(self):
+        for lines in (self.maps().splitlines(), list(reversed(self.maps().splitlines()))):
+            selected, facts = self.select('\n'.join(lines))
+            self.assertEqual(selected['address'], self.origin)
+            self.assertEqual(selected['slide'], self.origin)
+            self.assertEqual(selected['file_offset'], 0)
+            self.assertEqual(len(facts['text_candidates']), 1)
+            self.assertEqual([c['slide'] for c in facts['candidates']], [self.origin]*4)
+            self.assertEqual(len(facts['executable_mappings']), 4)
+
+    def test_two_text_origins_and_partial_conflicting_load_refuse_with_inputs(self):
+        for extra in (self.maps(self.origin-0x200000),
+                      self.maps(self.origin-0x200000).splitlines()[-1]+'\n'):
+            facts = {}
+            with self.assertRaisesRegex(ValueError, 'ambiguous primary|conflicting'):
+                observer.select_image_anchor(self.maps()+extra, self.image, facts)
+            self.assertEqual(len(facts['executable_mappings']), 4+len(extra.splitlines()))
+            self.assertIn('error', facts)
+            self.assertNotIn('selected', facts)
+
+    def test_absent_origin_and_unknown_segment_refuse(self):
+        for maps in ('\n'.join(self.maps().splitlines()[1:]),
+                     self.maps().replace('0009d000', '0009e000')):
+            facts = {}
+            with self.assertRaises(ValueError):
+                observer.select_image_anchor(maps, self.image, facts)
+            self.assertIn('error', facts)
+            self.assertTrue(facts['executable_mappings'])
+
+    def test_same_slide_different_inode_refuses(self):
+        for old, new in ((' 42 ', ' 43 '), ('00:01', '00:02')):
+            maps = self.maps().splitlines()
+            maps[-1] = maps[-1].replace(old, new)
+            with self.assertRaisesRegex(ValueError, 'backing identity'):
+                self.select('\n'.join(maps))
+
+    def test_split_text_mapping_preserves_origin(self):
+        lines = self.maps().splitlines()[1:]
+        for lo, hi in ((0, 0x1000), (0x1000, 0x93000)):
+            lines.append('%x-%x r-xp %08x 00:01 42 /p/libsystem_kernel.dylib' % (
+                self.origin+lo, self.origin+hi, lo))
+        selected, facts = self.select('\n'.join(lines))
+        self.assertEqual(selected['address'], self.origin)
+        self.assertEqual(len(facts['candidates']), 5)
+
+    def test_selected_anchor_still_requires_shared_hash_identity_and_live_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'image'
+            data = bytes(range(256))*32
+            path.write_bytes(data)
+            st = path.stat()
+            device = '%02x:%02x' % (os.major(st.st_dev), os.minor(st.st_dev))
+            maps = '100000-101000 r-xp 00000000 %s %d %s\n' % (device, st.st_ino, path)
+            image = dict(suffix=str(path), sha256=digest(path), text_vm=0,
+                         text_file_offset=0, executable_segments=[dict(vm=0,file_offset=0,size=4096)])
+            facts = {}
+            selected = observer.select_image_anchor(maps, image, facts)
+            def check(mapping=maps, sha=image['sha256'], read=lambda a,n: data[a-0x100000:a-0x100000+n]):
+                return observer.checked_image_site(os.getpid(), mapping, str(path),
+                    selected['address'], sha, read)
+            self.assertEqual(check()['file_offset'], 0)
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                check(sha='0'*64)
+            with self.assertRaisesRegex(ValueError, 'device/inode mismatch'):
+                check(mapping=maps.replace(' %d ' % st.st_ino, ' %d ' % (st.st_ino+1)))
+            with self.assertRaisesRegex(ValueError, 'live instruction bytes differ'):
+                check(read=lambda a,n: b'\0'*n)
+
+
 class HostQualificationTests(unittest.TestCase):
     def capture(self, scenario=0, *, seconds=2, outer=False, bad=None):
         self.assertIsNotNone(shutil.which('gdb'), 'host GDB is required; zero skips')
@@ -332,8 +437,25 @@ class HostQualificationTests(unittest.TestCase):
                 self.assertTrue((root/'ready').exists())
                 cfg = observer.configuration(dict(pid=child.pid,
                     start=observer.start_ticks('/proc/%d/stat' % child.pid)), 7, seconds, outer=outer)
+                data = (root/'fixture').read_bytes()
+                phoff = struct.unpack_from('<Q', data, 32)[0]
+                phsize, phnum = struct.unpack_from('<HH', data, 54)
+                segments = []
+                for index in range(phnum):
+                    kind, flags, offset, vm, _, size, _, _ = struct.unpack_from(
+                        '<II6Q', data, phoff+index*phsize)
+                    if kind == 1 and flags & 1:
+                        self.assertEqual(offset % 4096, 0)
+                        segments.append(dict(vm=vm, file_offset=offset,
+                                             size=(size+4095)//4096*4096))
+                self.assertEqual(len(segments), 1)
+                text = segments[0]
+                if scenario in (8, 9):
+                    offset = (len(data)//4096-3)*4096
+                    segments += [dict(vm=0x2000000+i*0x4000, file_offset=offset+i*4096,
+                                      size=4096) for i in range(3)]
                 cfg['images'] = dict(host=dict(suffix=str(root/'fixture'), sha256=digest(root/'fixture'),
-                                               text_vm=0x400000, fat_offset=0))
+                    text_vm=text['vm'], text_file_offset=text['file_offset'], executable_segments=segments))
                 cfg['provider_sha256'] = 'not-applicable-authored-host-fixture'
                 cfg['sites'] = {role: dict(image='host', vm=symbols[role]) for role in observer.SITES}
                 cfg['release_path'] = str(root/'go')
@@ -343,6 +465,8 @@ class HostQualificationTests(unittest.TestCase):
                     cfg['start_ticks'] = '1'
                 elif bad == 'mapping':
                     cfg['images']['host']['suffix'] = '/absent'
+                elif bad == 'absent-origin':
+                    cfg['images']['host']['text_file_offset'] = 0
                 elif bad == 'deadline':
                     cfg['discovery_deadline'] = time.monotonic()-1
                 elif bad == 'capture':
@@ -359,6 +483,23 @@ class HostQualificationTests(unittest.TestCase):
                     self.assertEqual((root/'go').exists(), bad == 'capture')
                     result = json.loads((root/'capture/result.json').read_text())
                     self.assertIsNotNone(result['error'])
+                    if bad in ('hash', 'mapping', 'absent-origin', 'two-origins', 'bytes'):
+                        auth = result['authentication']
+                        self.assertFalse(auth['truncated'])
+                        self.assertEqual(auth['maps_sha256'], hashlib.sha256(
+                            auth['maps_text'].encode()).hexdigest())
+                        facts = auth['images']['host']
+                        self.assertFalse(facts['authenticated'])
+                        self.assertEqual(facts['executable_mappings'], [
+                            ' '.join(row.split(maxsplit=5)) for row in auth['maps_text'].splitlines()
+                            if 'r-x' in row and row.endswith(cfg['images']['host']['suffix'])])
+                        if bad == 'two-origins':
+                            self.assertEqual(len(facts['text_candidates']), 2)
+                        if bad == 'bytes':
+                            self.assertIn('live instruction bytes differ', result['error'])
+                        if bad not in ('hash', 'bytes'):
+                            self.assertIn('error', facts)
+                        self.assertNotIn('site_changes', result)
                     self.assertIn('detached', result['detach'].lower())
                     # Check actual surviving tasks before releasing the fixture.
                     self.assertTrue(all('TracerPid:\t0\n' in p.read_text()
@@ -407,6 +548,24 @@ class HostQualificationTests(unittest.TestCase):
         entry = next(e for e in result['events'] if e['kind'] == 'dispatch_entry')
         self.assertEqual(entry['request']['layout'], 'pointer')
         self.assertEqual(entry['request']['header']['id'], 0x40000000)
+
+    def test_generated_observer_multiple_same_file_executable_segments(self):
+        result = self.capture(8)
+        self.assertEqual(result['outcome'], 'container-return')
+        facts = result['authentication']['images']['host']
+        self.assertTrue(facts['authenticated'])
+        self.assertEqual(len(facts['executable_mappings']), 4)
+        self.assertEqual(len(facts['text_candidates']), 1)
+        self.assertEqual({row['slide'] for row in facts['candidates']}, {0})
+        self.assertEqual(result['path_result'], 'nonnull')
+        self.assertEqual(result['receives'][0]['receive_join'], 'proved')
+
+    def test_generated_observer_retains_ambiguous_and_absent_origins(self):
+        self.capture(9, bad='two-origins')
+        self.capture(bad='absent-origin')
+
+    def test_generated_observer_retains_live_byte_refusal(self):
+        self.capture(10, bad='bytes')
 
     def test_generated_observer_retry_branch(self):
         result = self.capture(1)

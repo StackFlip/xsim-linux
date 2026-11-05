@@ -67,6 +67,8 @@ CANDIDATE_MARKER_RECEIPTS = (
      '1c3e0e1383e7d51e4d147349d3877adcac064d26232791c328c2b631c1a74fd4'),
     (ROOT / 'artifacts/group-reply-r5/run5/candidate-owner.stdout',
      '270c9bc413f7545f4692b3e6d5d9cb8161e9cdb653b899452d52bd0f547b5e0e'),
+    (ROOT / 'artifacts/group-reply-r6/run6/candidate-owner.stdout',
+     '93a238377067b2f30944b5d77568e46055d1788d678f133c01517710b983f3fb'),
 )
 OBSERVATIONS = ('getgroups', 'startup-container')
 DISCOVERY_SECONDS, CLIENT_SECONDS, DETACH_SECONDS = 600, 60, 20
@@ -396,19 +398,42 @@ def _startup_receipt(output, process, readiness):
     if (not isinstance(validations, list) or len(validations) != len(roles)
             or {row['role'] for row in validations} != roles):
         raise ValueError('startup image validation membership differs')
+    authentication = result['authentication']
+    maps = authentication['maps_text']
+    if (authentication['pid'] != process['pid']
+            or authentication['start_ticks'] != str(process['start'])
+            or authentication['maps_limit'] != startup.MAPS_LIMIT
+            or authentication['truncated'] is not False
+            or not isinstance(maps, str)
+            or len(maps.encode('utf-8', errors='surrogateescape')) > startup.MAPS_LIMIT
+            or hashlib.sha256(maps.encode('utf-8', errors='surrogateescape')).hexdigest()
+               != authentication['maps_sha256']
+            or set(authentication['images']) != set(expected['images'])):
+        raise ValueError('startup authentication maps/lifetime differ')
+    anchors = {}
+    for key, image in expected['images'].items():
+        facts = {}
+        anchors[key] = startup.select_image_anchor(maps, image, facts)
+        facts['authenticated'] = True
+        if authentication['images'][key] != facts:
+            raise ValueError('startup image selection facts differ')
     for row in validations:
         role = row['role']
         site = expected['sites'].get(role)
-        image = expected['images'][site['image'] if site else role]
+        key = site['image'] if site else role
+        image = expected['images'][key]
+        anchor = anchors[key]
         mapping = row['mapping'].split(maxsplit=5)
         if (len(mapping) != 6 or not mapping[1].startswith('r-x')
                 or not mapping[5].endswith(image['suffix'])
                 or row['sha256'] != image['sha256']
+                or row['mapping'] not in authentication['images'][key]['executable_mappings']
+                or row['device'] != anchor['device'] or row['inode'] != anchor['inode']
                 or not row['path'].startswith('/proc/%d/' % process['pid'])):
             raise ValueError('startup image pin/lifetime differs')
         base, limit = (int(v, 16) for v in mapping[0].split('-'))
         offset = int(mapping[2], 16)
-        address = base + site['vm'] - image['text_vm'] - offset + image['fat_offset'] if site else base
+        address = anchor['slide'] + site['vm'] if site else anchor['address']
         if (type(row['address']) is not int or row['address'] != address
                 or not base <= address < limit or row['file_offset'] != offset + address - base
                 or row['inode'] != int(mapping[4]) or row['device'] != mapping[3]
