@@ -1,5 +1,16 @@
 # Current blocker index
 
+## Current Blocker lines, 2026-11-05 (coordinator review, through `3be49f2`)
+
+Ledger balance 92 new / 80 cleared / 12 remaining; 0 of 4 GUI acceptance checks pass. Two live chains: original lsd's store save (bootstrap; Darwin group list unknown at launch, fix in flight) and original SpringBoard's migration reply (display; darlingserver semaphore wait-result panic, display-owned diagnostic rerun in flight).
+
+| Note | Blocker line (verbatim) | Evidence |
+| --- | --- | --- |
+| `docs/native-display-progress.md` | Original SpringBoard aborts before its migration reply when darlingserver panics converting a semaphore wait result, so no SpringBoard render context is observed in backboardd. | .cache/evidence/display-render-present-20261103-r7/report.md |
+| `docs/bootstrap-progress.md` | Original lsd finishes seeding its LaunchServices database in 16 minutes, but its atomic replacement of both store files fails with permission denied (13), so its session save fails; its Darwin supplementary-group list is unknown because our launcher sets UID and GID without setting groups. | `.cache/evidence/bootstrap-lsd-seeding-save-20261105-r1/report.md`. |
+| `docs/native-kernel-progress.md` | Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem. | .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md |
+| `docs/filesystem-identity-progress.md` | Original native lsd's application/catalog traversal in its ordinary namespace remains unmeasured after successful consumption of genuine runtime bundle entries in a diagnostic view. | .cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md |
+
 ## Current Blocker lines, 2026-11-03 (daily review, through `01123ba`)
 
 Ledger balance 89 new / 77 cleared / 12 remaining; 0 of 4 GUI acceptance checks pass. The live chain is SpringBoard shell initialization on the display owner.

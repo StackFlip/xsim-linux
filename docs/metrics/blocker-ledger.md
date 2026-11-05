@@ -1,5 +1,41 @@
 # Blocker ledger
 
+## 2026-11-05: 0 cleared, 0 new (92 new / 80 cleared / 12 remaining)
+
+Review by Claude Opus 5.5 (coordinator, at the user's request) over commits `a4dff0a`..`3be49f2`, local date 2026-11-05. Owner work by OpenAI gpt-6.1-sol and Z.ai glm-5.3-flash. All four GUI acceptance checks remain false.
+
+**Not counted: original lsd's startup system-container wait (`51f40a3`, narrowed by `615a807`).** It replaced the open group-lookup Blocker at 11:25 local. Bootstrap `9814292` showed launchd_sim spawning original containermanagerd_system, which answered lsd's class-12 query after 75 s, after the earlier captures' deadlines. Nothing was repaired; the earlier runs stopped watching too soon. Under the counting rule an observer limit is not an obstacle, so it is neither new nor cleared. Evidence: `.cache/evidence/bootstrap-containermanagerd-fate-20261105-r1/report.md`.
+
+**Not counted: lsd's class-10 user-container query with no reply (`9814292`).** Bootstrap `dd0c470` gave it 535 s: original user-domain containermanagerd answers after 80 s. Same reason: a slow reply cut by the capture window, with no repair. Evidence: `.cache/evidence/bootstrap-lsd-class10-receiver-20261105-r1/report.md`.
+
+**Not counted: unfinished seeding at the window end (`dd0c470`).** This was a measurement limit. Bootstrap `3be49f2` ran 30 minutes: lsd finishes seeding in 978 s and posts LSNotificationDatabaseSeedingComplete.
+
+**Not counted (still open, counted 2026-11-04): store replacement fails with permission denied 13 (`3be49f2`).** This is the 2026-11-04 group-lookup obstacle, now reached naturally after full seeding. The coordinator traces the unknown group list to `native/bootstrap_numeric_exec.c`, which sets UID/GID without setgroups. A fix is in flight.
+
+Also not counted: the launchd port-table reader, trap fixtures, owner-restoration qualifications and endpoint-state decoding (`a4dff0a`..`99ea36c`, `a47154e`, `3f4a1c2`), which were preparation for the startup-wait artifact. The kernel original-workload harness (`dfd4e3d`, `13c2ff9`) made four attempts, none reaching SpringBoard. Hook repair `1b02dd2`. Performance note, uncounted: each containermanagerd query takes 71-92 s, and lsd makes 1,094 during seeding.
+
+## 2026-11-04: 1 cleared, 1 new (92 new / 80 cleared / 12 remaining)
+
+Review by Claude Opus 5.5 over commits dated 2026-11-04 (`9f115f4`..`7630520`).
+
+**Cleared: original lsd's store replacement stopping at access_extended Function not implemented (78).** It was counted new on 2026-11-03 (late, below). The kernel's access_extended v88 provider answers the call. Bootstrap `3618989` measures original lsd reaching syscall 284 with raw 0.
+
+**New (open): original lsd's access_extended returns per-entry 45 because its supplementary-group lookup returns -45, so both store replacements fail with permission denied 13 (`3618989`).** Evidence: the 2026-11-04 section of docs/bootstrap-progress.md, "Original lsd reaches access checks but cannot obtain groups".
+
+Not counted: semaphore reproducer and historical-race preparation (`1aab6f6`, `666a0ec`, `efa7957`, `a2e98a4`, `d875d79`), GETGROUPS capture qualification (`ae25771`, `6feeb20`, `f092a75`, `0f647f6`, `3f75557`, `7dd1cef`), preservation checkpoints and provider-tier records.
+
+## 2026-11-03 addendum: late-day results after `01123ba` (row corrected from 3/4 to 5/6)
+
+The 2026-11-03 review ran at 08:46 and counted through `01123ba`. Commits later that day are counted here, on their own date. The CSV row changes from `3,4,...,89,77,12` to `5,6,...,91,79,12`.
+
+**Cleared: original lsd's store replacement stopping at getattrlist unsupported 45** (new earlier the same day). Bootstrap `aff8d25` measures it passing getattrlist and stopping at the next operation.
+
+**New, cleared 2026-11-04: original lsd's store replacement fails when access_extended returns 78 (`aff8d25`).**
+
+**Cleared: original SpringBoard's DataMigrationCheckIn wait on backboardd** (new earlier the same day). Display `6f51f33` passes the migration check-in gate after bootstrap staged original installd (`aff8d25`). `d71e812`'s installd lookup-3 explanation was a narrower diagnosis and is not counted separately.
+
+**New (open): original backboardd presents no fresh IOSurface while SpringBoard commits (`6f51f33`); narrowed by `7fca608` to SpringBoard aborting before its migration reply when darlingserver panics in semaphore_convert_wait_result.** The narrowing is not counted separately. Evidence: `.cache/evidence/display-render-present-20261103-r7/report.md`.
+
 ## 2026-11-03: 3 cleared, 4 new (89 new / 77 cleared / 12 remaining)
 
 Daily review by Claude Opus 5.5 over commits `8f14372`..`01123ba` (local date 2026-11-03). Owner work by OpenAI gpt-6.1-sol; coordinator notes by Claude Fable 5.1. All four GUI acceptance checks remain false.
