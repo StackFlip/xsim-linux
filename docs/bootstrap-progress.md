@@ -3,6 +3,21 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Natural GETGROUPS run3 did not authenticate lsd, 2026-11-05
+
+The natural launch helper exits1 after121 seconds before the observer authenticates
+original lsd, leaving the GETGROUPS branch question unanswered. One lifecycle ran;
+there was no client attachment, sixty-second client window or replay. Both fresh
+host and root-owner qualifications pass92 tests without skips. Original image and
+provider pins pass, the marker is absent and candidate startup succeeds. Strict
+restoration and independent owner/Mach/bridge/root-readability checks pass after
+retained transient accepted-membership refusals. The prior Blocker and gate remain
+unchanged. Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r4/report.md`.
+The inherited bridge appended to its active prior log; its exact original prefix
+and new bytes are separately preserved. No source repair, staging or commit.
+Next inspect where the natural launch_sim_spawn child stops before launchctl can
+start com.apple.lsd, using the retained evidence before qualifying a new observer.
+
 ## Candidate-marker preflight prepared, 2026-11-05
 
 The selected controller now records the marker bytes, file identity and owner
