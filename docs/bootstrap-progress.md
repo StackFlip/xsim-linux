@@ -3,6 +3,30 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Follow the in-transit receive right's destination chain to identify its state and terminal holder, while keeping message delivery unproved.
 
+## Chain measurement records no selected startup request, 2026-11-05
+
+One lifecycle on the integrated main12409ec authenticates original lsd
+PID14157/start2332452, but its unchanged client interval records zero startup,
+dispatch, final-send and receive events. The server observer never attaches;
+selection, acknowledgement, copyin result, root destination and terminal holder
+are absent. The queued chain question remains unanswered. The bounded terminal
+stack does not establish why the startup-call event was absent.
+
+Fresh host and root-owner qualifications each pass 195 tests without skips.
+Client GDB exits0 with clean independent detach; helper exits1, original-run2,
+execute2 and generated closure2 remain separate failures. All three new
+owner-namespace cleanup proofs pass. Runtime reversal, candidate stop and
+accepted-file restoration succeed; independent owner/Mach/bridge and final
+root-readability/original-image/disk checks pass. Transient accepted membership
+refusals and preparation output-directory failures are retained. No replay,
+source repair, new prefix, full discovery, other-owner action, staging or commit.
+
+Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r10/report.md`.
+This is a history entry: Status, PORTING and metrics remain unchanged. The older
+2589-test canonical pass is not current full-suite coverage.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Receive-right chain observation prepared, 2026-11-05
 
 The destination observer can follow a bounded chain of in-transit receive
