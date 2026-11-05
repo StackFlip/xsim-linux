@@ -3,6 +3,21 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Startup-container lifecycle qualified offline, 2026-11-05
+
+The existing lifecycle can select the startup-container observer and retain its
+result separately from a GETGROUPS exchange. It waits for the observer's pinned
+images within the original discovery deadline, passes that deadline to the
+observer, and validates completion and detach even when the bounded result has
+no events. The retained run5 candidate receipt also supplies the next exact
+marker-lifetime pin.
+
+All 139 focused qualification tests pass without skips. Evidence and the
+unexecuted run6 plan:
+`.cache/evidence/bootstrap-startup-container-lifecycle-prep-20261105-r1/report.md`.
+No original process ran. Canonical validation and fresh host/owner qualification
+precede the planned startup-container capture. Status and gates stay unchanged.
+
 ## Startup-container observer qualified on authored processes, 2026-11-05
 
 The new observer pairs the selected system-container call with its dispatch

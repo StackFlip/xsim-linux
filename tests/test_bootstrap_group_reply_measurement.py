@@ -26,9 +26,10 @@ def scope():
             yield root, output
 
 
-def arguments(output=None):
+def arguments(output=None, observation='getgroups'):
     return argparse.Namespace(qualification='/host.json', owner_qualification='/owner.json',
-                              sequence=7, output=m.OUTPUT if output is None else output)
+                              sequence=7, output=m.OUTPUT if output is None else output,
+                              observation=observation)
 
 
 def preflight_files(output):
@@ -39,20 +40,20 @@ def preflight_files(output):
                'libxsim_kernel_sim.dylib': m.observer.TOP_SHA}))
 
 
-def qualification(path):
+def qualification(path, observation='getgroups'):
     """Authored launcher receipt for exercising its read-only refusal boundary."""
     started = time.time() - 1
     stdout, stderr = path.with_suffix('.stdout'), path.with_suffix('.stderr')
     stdout.write_text('')
     stderr.write_text('Ran 1 test in 0.010s\n\nOK\n')
     inputs = {group: {str(m.c.ROOT / name): m.c.sha(m.c.ROOT / name) for name in names}
-              for group, names in dict(observers=m.OBSERVERS, dependencies=m.DEPENDENCIES, tests=m.TESTS).items()}
+              for group, names in m.qualification_inputs(observation).items()}
     value = dict(contract='suite-v1', completed=True, successful=True, inputs=inputs,
                  used_inputs=sorted(p for group in inputs.values() for p in group), tests_run=1,
                  failures=0, errors=0, skips=0, unexpected_successes=0, exit_code=0,
                  started_unix_time=started, finished_unix_time=started + .01, elapsed_seconds=.01,
                  command=[sys.executable, '-m', 'unittest', *[Path(p).stem for p in inputs['tests']]],
-                 tooling=m.tooling())
+                 tooling=m.tooling(), observation=observation)
     for name, stream in (('stdout', stdout), ('stderr', stderr)):
         value[name] = str(stream)
         value[name + '_sha256'] = m.c.sha(stream)
@@ -135,8 +136,8 @@ class AuthoredClock:
         self.now = end
 
 
-def capture_readiness(output, clock, sequence=7):
-    value = dict(output=str(output), sequence=sequence, unix_time=time.time(),
+def capture_readiness(output, clock, sequence=7, observation='getgroups'):
+    value = dict(output=str(output), observation=observation, sequence=sequence, unix_time=time.time(),
                  discovery_started_monotonic=clock.now,
                  discovery_deadline_monotonic=clock.now + 600)
     m.c.save(output / 'observer-required.json', value)
@@ -174,8 +175,58 @@ def capture_pair(output, sequence=7, detached=True):
         process=process, validated=detached, completed=detached, tracer_pid=0 if detached else 12))
 
 
+def startup_files(output, readiness, clock, state='empty', publish=True):
+    """Authored receipt envelope around the committed observer's state machine."""
+    from test_bootstrap_startup_container import StateTests
+    fixture = StateTests(); fixture.setUp()
+    if state != 'empty':
+        registers = fixture.join()
+        fixture.fake.words(registers['rsp'], 0x2703)
+        fixture.hit('receive_pre', registers)
+        if state == 'returned':
+            fixture.hit('receive_post', dict(registers, rax=0))
+            fixture.hit('container_return', dict(fixture.r, rax=0x400100))
+    result = fixture.state.result
+    result.update(outcome='container-return' if state == 'returned' else 'bounded',
+        detach='detached', sequence=readiness['sequence'],
+        discovery_deadline=readiness['discovery_deadline_monotonic'],
+        client_deadline=clock.now, elapsed_seconds=60, armed_monotonic=clock.now-59.99,
+        provider_sha256=m.startup.PROVIDER_SHA)
+    process = dict(pid=10, start='20', comm='mldr', state='S')
+    config = m.startup.configuration(process, readiness['sequence'], 60,
+                                    discovery_deadline=readiness['discovery_deadline_monotonic'])
+    config['release_path'] = str(output / 'lsd-armed')
+    mappings = {key: (0x1000000*(index+1), image) for index, (key, image) in
+                enumerate(config['images'].items())}
+    validations = []
+    for role in (*config['images'], *config['sites']):
+        site = config['sites'].get(role)
+        base, image = mappings[site['image'] if site else role]
+        address = base + site['vm'] if site else base
+        validations.append(dict(role=role, sha256=image['sha256'],
+            mapping='%x-%x r-xp %08x 00:01 42 /fixture%s' % (
+                base, base+0x300000, image['fat_offset'], image['suffix']),
+            path='/proc/10/map_files/%x-%x' % (base, base+0x300000),
+            address=address, file_offset=image['fat_offset']+address-base,
+            inode=42, device='00:01', instruction_bytes='01'*16))
+    result['validations'] = validations
+    client = output / 'client'; client.mkdir(exist_ok=True)
+    m.c.save(client / 'configuration.json', config)
+    m.c.save(client / 'result.json', result)
+    m.c.save(client / 'command.json', dict(exit_code=0, watchdog=False,
+                                        threads_after_detach=[dict(tid=10, tracer_pid=0)]))
+    (client / 'gdb.stdout').write_text('authored startup observer output\n')
+    m.c.save(output / 'lsd-identity.json', dict(process=process, proof={}))
+    m.c.save(output / 'observer-detach-validation.json', dict(
+        process=process, validated=True, completed=True, tracer_pid=0))
+    receipt = m.startup_receipt(output, process, readiness)
+    if publish:
+        m.c.save(output / 'startup-container-result.json', receipt)
+    return process, config, result, receipt
+
+
 @contextlib.contextmanager
-def completion_controller():
+def completion_controller(observation='getgroups'):
     """Real original body and routing; only external operations/time are authored."""
     with scope() as (root, old):
         output = root / 'artifacts/group-reply-r4/run4'
@@ -194,7 +245,7 @@ def completion_controller():
                      source_snapshot_sha256=m.observer.PROVIDER_SHA, run_spec=str(spec))
         (output / 'identity-1-launchd_sim.json').write_text('{}')
         clock = AuthoredClock()
-        readiness = capture_readiness(output, clock)
+        readiness = capture_readiness(output, clock, observation=observation)
         calls = []
         helper = dict(exit_code=1, elapsed_seconds=121.212864399, command=command)
         def run(label, argv, *args, **kwargs):
@@ -208,7 +259,7 @@ def completion_controller():
                 patch.object(m.c, 'observe_originals'), patch.object(m.bundle, 'analysis_view'), \
                 patch.object(m.seeding.previous, 'applications_view'), \
                 patch.object(m.time, 'monotonic', side_effect=clock.monotonic), \
-                patch.object(m.time, 'sleep', side_effect=clock.sleep), lifecycle(arguments(output)):
+                patch.object(m.time, 'sleep', side_effect=clock.sleep), lifecycle(arguments(output, observation)):
             m.c.PARENT_START_OBSERVATION = m.c.CONTAINER_RESULT = False
             yield dict(output=output, clock=clock, readiness=readiness, calls=calls,
                        helper=helper, invoke=m.c.original_run)
@@ -458,7 +509,7 @@ class RoutingTests(unittest.TestCase):
                 m.main(['--container-action', 'inspect', '--qualification', '/fresh', '--output', str(closing)])
                 with self.assertRaisesRegex(ValueError, 'exclusive'):
                     m.main(['--container-action', 'inspect', '--role', 'candidate', '--qualification', '/fresh', '--output', str(closing)])
-                capture.assert_called_once_with(output, 7, m.tooling()['gdb']['path'])
+                capture.assert_called_once_with(output, 7, m.tooling()['gdb']['path'], 'getgroups')
                 preflight.assert_called_once_with(output)
                 self.assertEqual(action.call_count, 9)
                 original.assert_called_once(); settled.assert_called_once()
@@ -848,8 +899,347 @@ class CaptureTests(unittest.TestCase):
             m.detached(process)
 
 
+class StartupLifecycleTests(unittest.TestCase):
+    def test_historical_group_readiness_defaults_only_to_getgroups(self):
+        with scope() as (_, output):
+            output.mkdir(parents=True); clock = AuthoredClock()
+            with patch.object(m.time, 'monotonic', side_effect=clock.monotonic):
+                ready = capture_readiness(output, clock)
+                del ready['observation']
+                m.c.save(output / 'observer-required.json', ready)
+                capture_finished(output, clock, ready)
+                current = m.capture_readiness(output, 7)
+                self.assertEqual(current['observation'], 'getgroups')
+                m.capture_terminal(output, current)
+                with self.assertRaisesRegex(ValueError, 'readiness'):
+                    m.capture_readiness(output, 7, 'startup-container')
+
+    def test_commands_qualification_and_every_child_keep_explicit_observation(self):
+        with scope() as (root, output):
+            plan = m.commands(output, 9, 'startup-container')
+            for command in plan.values():
+                self.assertEqual(command.count('--observation'), 1)
+                self.assertEqual(command[command.index('--observation')+1], 'startup-container')
+            selected = m.qualification_inputs('startup-container')
+            self.assertEqual(selected['observers'], ('tools/observe_bootstrap_startup_container.py',))
+            for name in ('tools/observe_lsd_registration.py', 'tools/observer_mapped_image.py',
+                         'tools/launch_qualified_observer.py'):
+                self.assertIn(name, selected['dependencies'])
+            self.assertIn('tests/test_bootstrap_startup_container.py', selected['tests'])
+            for names in selected.values():
+                self.assertEqual(len(names), len(set(names)))
+            path = root / 'qualify.json'
+            with patch.object(m.qualifier, 'qualify', return_value={}) as qualify:
+                m.main(['--qualify', str(path), '--observation', 'startup-container'])
+            self.assertEqual(qualify.call_args.args[1:], tuple(
+                [m.c.ROOT / name for name in selected[key]] for key in
+                ('observers', 'dependencies', 'tests')))
+            self.assertEqual(json.loads(path.read_text())['observation'], 'startup-container')
+            output.mkdir(parents=True)
+            calls = []
+            with patch.object(m.c, 'run', side_effect=lambda label, cmd, *a, **k:
+                    calls.append(cmd) or dict(exit_code=0)), lifecycle(arguments(output, 'startup-container')):
+                for flag in ('--observe', '--preflight', '--logs-before', '--logs-after', '--original'):
+                    m.c.run('child', m.child(arguments(output, 'startup-container'), flag))
+                m.c.run('settle', [sys.executable, str(m.c.ROOT / 'tools/run_bootstrap_lsd_user_container.py'),
+                                  '--verify-restored'])
+                m.c.run('closing', m.c.inner('inspect'))
+                bad = m.child(arguments(output, 'getgroups'), '--observe')
+                with self.assertRaisesRegex(ValueError, 'differs'):
+                    m.c.run('wrong-mode', bad)
+            self.assertTrue(calls)
+            for command in calls:
+                self.assertEqual(command[command.index('--observation')+1], 'startup-container')
+
+    def test_selected_membership_checked_in_host_and_owner_namespaces(self):
+        with scope() as (root, output):
+            path = root / 'qualification.json'
+            original = qualification(path, 'startup-container')
+            for owner in (False, True):
+                good = copy.deepcopy(original)
+                if owner:
+                    good['inputs'] = {key: {'/workspace/'+str(Path(p).relative_to(m.c.ROOT)): pin
+                        for p, pin in rows.items()} for key, rows in good['inputs'].items()}
+                    good['used_inputs'] = sorted(p for rows in good['inputs'].values() for p in rows)
+                    good['command'] = ['python3', '-m', 'unittest', *[Path(p).stem for p in good['inputs']['tests']]]
+                m.c.save(path, good)
+                m.validate_qualification(path, local_tools=not owner, observation='startup-container')
+                with self.assertRaisesRegex(ValueError, 'observation'):
+                    m.validate_qualification(path, local_tools=False)
+                for group in good['inputs']:
+                    for source in good['inputs'][group]:
+                        bad = copy.deepcopy(good); bad['inputs'][group][source] = '0'*64
+                        m.c.save(path, bad)
+                        with self.subTest(owner=owner, source=source), self.assertRaisesRegex(ValueError, 'unqualified'):
+                            m.validate_qualification(path, local_tools=False, observation='startup-container')
+                bad = copy.deepcopy(good)
+                bad['inputs']['observers'] = original['inputs']['dependencies']
+                m.c.save(path, bad)
+                with self.assertRaisesRegex(ValueError, 'membership'):
+                    m.validate_qualification(path, local_tools=False, observation='startup-container')
+
+    def test_main_passes_mode_to_observer_and_both_qualification_checks(self):
+        with scope() as (_, output), patch.object(m, 'validate_qualification') as qualify, \
+                patch.object(m, 'lifecycle', return_value=contextlib.nullcontext()), \
+                patch.object(m, 'capture') as capture:
+            output.mkdir(parents=True)
+            m.main(['--observe', '--output', str(output), '--qualification', '/host',
+                    '--owner-qualification', '/owner', '--sequence', '9', '--observation', 'startup-container'])
+            capture.assert_called_once_with(output, 9, m.tooling()['gdb']['path'], 'startup-container')
+            self.assertEqual(qualify.call_args_list[0].kwargs, dict(observation='startup-container'))
+            self.assertEqual(qualify.call_args_list[1].kwargs,
+                             dict(local_tools=False, observation='startup-container'))
+
+    def test_bounded_empty_unreturned_and_returned_keep_distinct_technical_results(self):
+        for state in ('empty', 'unreturned', 'returned'):
+            with self.subTest(state=state), completion_controller('startup-container') as f:
+                output, clock = f['output'], f['clock']
+                def complete():
+                    startup_files(output, f['readiness'], clock, state)
+                    capture_finished(output, clock, f['readiness'])
+                clock.later(1240, complete)
+                with patch.object(m, 'completed_pair', side_effect=AssertionError('GETGROUPS validator')):
+                    f['invoke']()
+                self.assertEqual(next(t for n, _, t in f['calls'] if n == 'unload-original'), clock.now)
+                self.assertGreaterEqual(clock.now, 1240)
+                self.assertLess(clock.now, 1241)
+                self.assertEqual(json.loads((output / 'post-helper.json').read_text())['seconds'], 0)
+                result = json.loads((output / 'startup-container-result.json').read_text())['result']
+                self.assertFalse((output / 'group-exchange.json').exists())
+                self.assertEqual(result['path_result'], {'empty': 'unobserved',
+                    'unreturned': 'unreturned', 'returned': 'nonnull'}[state])
+                if state == 'empty':
+                    self.assertEqual(result['events'], [])
+                    self.assertEqual(result['transaction_join'], 'unproved')
+                elif state == 'unreturned':
+                    self.assertEqual(result['receives'][0]['status'], 'unreturned')
+                    self.assertNotIn('eax', result['receives'][0])
+
+    def test_mismatched_or_malformed_startup_receipts_refuse_before_unload(self):
+        cases = ('mode', 'sequence', 'config-lifetime', 'config-deadline', 'config-window',
+                 'deadline', 'client-deadline', 'short-window', 'late-arm', 'pin', 'missing-image', 'wrong-site',
+                 'event-lifetime', 'error', 'detach', 'command-error', 'watchdog', 'traced',
+                 'empty-proof', 'invented-return', 'invented-reply', 'schema', 'missing-field', 'malformed', 'receipt')
+        for case in cases:
+            with self.subTest(case=case), completion_controller('startup-container') as f:
+                output, clock = f['output'], f['clock']
+                def complete():
+                    process, config, result, receipt = startup_files(output, f['readiness'], clock, 'unreturned')
+                    command = json.loads((output / 'client/command.json').read_text())
+                    if case == 'mode': receipt['observation'] = 'getgroups'
+                    if case == 'sequence': result['sequence'] += 1
+                    if case == 'config-lifetime': config['start_ticks'] = 'old'
+                    if case == 'config-deadline': config['discovery_deadline'] += 1
+                    if case == 'config-window': config['seconds'] = 61
+                    if case == 'deadline': result['discovery_deadline'] += 1
+                    if case == 'client-deadline': result['client_deadline'] = 1059
+                    if case == 'short-window': result['elapsed_seconds'] = 59
+                    if case == 'late-arm': result['armed_monotonic'] = 1600
+                    if case == 'pin': result['validations'][0]['sha256'] = '0'*64
+                    if case == 'missing-image': result['validations'].pop()
+                    if case == 'wrong-site': result['validations'][-1]['address'] += 1
+                    if case == 'event-lifetime': result['events'][0]['context']['start'] = 'old'
+                    if case == 'error': result['error'] = 'client failure'
+                    if case == 'detach': result['detach'] = 'failed'
+                    if case == 'command-error': command['exit_code'] = 1
+                    if case == 'watchdog': command['watchdog'] = True
+                    if case == 'traced': command['threads_after_detach'][0]['tracer_pid'] = 99
+                    if case == 'empty-proof': result['events'] = []; result['receives'] = []
+                    if case == 'invented-return': result['outcome'] = 'container-return'
+                    if case == 'invented-reply': result['receives'][0]['eax'] = 0
+                    if case == 'schema': result['schema'] = 'GETGROUPS'
+                    if case == 'missing-field': result.pop('before_db_bootstrap')
+                    if case == 'malformed': result['validations'] = [None]
+                    if case == 'receipt': receipt['process']['start'] = 'old'
+                    m.c.save(output / 'client/configuration.json', config)
+                    m.c.save(output / 'client/result.json', result)
+                    m.c.save(output / 'client/command.json', command)
+                    m.c.save(output / 'startup-container-result.json', receipt)
+                    capture_finished(output, clock, f['readiness'])
+                clock.later(1240, complete)
+                with self.assertRaises(ValueError):
+                    f['invoke']()
+                self.assertNotIn('unload-original', [name for name, _, _ in f['calls']])
+                self.assertTrue(json.loads((output / 'group-completion.json').read_text())['errors'])
+
+    def test_independent_closure_rechecks_mode_sequence_and_startup_receipt(self):
+        with scope() as (_, output):
+            output.mkdir(parents=True); clock = AuthoredClock()
+            with patch.object(m.time, 'monotonic', side_effect=clock.monotonic):
+                ready = capture_readiness(output, clock, observation='startup-container')
+                clock.sleep(240)
+                startup_files(output, ready, clock)
+                capture_finished(output, clock, ready)
+                with patch.object(m, 'validate_qualification'), \
+                        patch.object(m, 'lifecycle', return_value=contextlib.nullcontext()), \
+                        patch.object(m.c, 'verify_settled') as settled:
+                    for mode, sequence in (('getgroups', '7'), ('startup-container', '8')):
+                        with self.assertRaises(ValueError):
+                            m.main(['--verify-restored', '--output', str(output), '--qualification', '/host',
+                                    '--observation', mode, '--sequence', sequence])
+                    settled.assert_not_called()
+                    m.main(['--verify-restored', '--output', str(output), '--qualification', '/host',
+                            '--observation', 'startup-container', '--sequence', '7'])
+                    settled.assert_called_once()
+
+    def test_execute_uses_startup_receipt_and_still_runs_shared_cleanup(self):
+        with scope() as (_, output):
+            args = arguments(output, 'startup-container'); clock = AuthoredClock(); calls = []
+            def run(label, command, *a, **kw):
+                calls.append(label)
+                if label == 'group-observation-command':
+                    self.assertIn('startup-container', command)
+                    ready = capture_readiness(output, clock, observation='startup-container')
+                    clock.sleep(240)
+                    startup_files(output, ready, clock)
+                    capture_finished(output, clock, ready)
+                return dict(exit_code=0)
+            with patch.object(m.time, 'monotonic', side_effect=clock.monotonic), \
+                    patch.object(m.c, 'run', side_effect=run), \
+                    patch.object(m.c, 'measure', side_effect=lambda: m.c.save(
+                        output / 'original-run.json', dict(exit_code=0))), \
+                    patch.object(m.r, 'independent', side_effect=lambda: calls.append('independent')):
+                m.execute(args)
+            self.assertEqual(calls[-3:], ['reverse-runtime-command', 'final-settled', 'independent'])
+            self.assertFalse((output / 'group-exchange.json').exists())
+            self.assertFalse(json.loads((output / 'group-controller-closure.json').read_text())['observer_alive'])
+
+    def test_authentication_cannot_restart_expired_discovery_before_debugger(self):
+        with scope() as (_, output):
+            output.mkdir(parents=True); preflight_files(output)
+            clock = AuthoredClock(); process = dict(pid=10, start='20', comm='mldr', state='S')
+            images = m.startup.configuration(process, 7)['images']
+            maps = '\n'.join('1-2 r-xp 0 00:00 0 '+v['suffix'] for v in images.values())
+            read_text = Path.read_text
+            def read(path, *a, **kw):
+                return maps if str(path) == '/proc/10/maps' else read_text(path, *a, **kw)
+            with patch.object(m.time, 'monotonic', side_effect=clock.monotonic), \
+                    patch.object(m.time, 'sleep', side_effect=clock.sleep), \
+                    patch.object(m.c, 'census', return_value=[process]), patch.object(Path, 'read_text', read), \
+                    patch.object(m.c, 'authenticate_original', side_effect=lambda *a: clock.sleep(601) or {}), \
+                    patch.object(m.startup.subprocess, 'Popen') as launch, \
+                    patch.object(m, 'detached', return_value=dict(process=process, validated=True, tracer_pid=0)):
+                with self.assertRaisesRegex(ValueError, 'discovery deadline expired before debugger'):
+                    m.capture(output, 7, '/qualified/gdb', 'startup-container')
+                launch.assert_not_called()
+            terminal = json.loads((output / 'observer-finished.json').read_text())
+            self.assertEqual(terminal['discovery_deadline_monotonic'], 1600)
+            self.assertTrue(terminal['errors'])
+
+    def test_terminal_mode_and_discovery_deadline_cannot_change(self):
+        for field, value in (('observation', 'getgroups'), ('sequence', 8),
+                             ('discovery_deadline_monotonic', 1601)):
+            with self.subTest(field=field), completion_controller('startup-container') as f:
+                def complete():
+                    startup_files(f['output'], f['readiness'], f['clock'])
+                    terminal = capture_finished(f['output'], f['clock'], f['readiness'])
+                    terminal[field] = value
+                    m.c.save(f['output'] / 'observer-finished.json', terminal)
+                f['clock'].later(1240, complete)
+                with self.assertRaisesRegex(ValueError, 'terminal'):
+                    f['invoke']()
+                self.assertNotIn('unload-original', [n for n, _, _ in f['calls']])
+
+    def test_discovery_waits_for_all_images_on_original_clock_and_passes_deadline(self):
+        for missing in (None, 'core', 'dispatch', 'kernel'):
+            with self.subTest(missing=missing), scope() as (_, output):
+                output.mkdir(parents=True); preflight_files(output)
+                clock = AuthoredClock()
+                process = dict(pid=10, start='20', state='S', comm='mldr')
+                images = m.startup.configuration(process, 7)['images']
+                complete_maps = '\n'.join('1-2 r-xp 0 00:00 0 '+image['suffix'] for image in images.values())
+                read_text = Path.read_text
+                def read(path, *a, **kw):
+                    if str(path) == '/proc/10/maps':
+                        return '\n'.join(line for line in complete_maps.splitlines()
+                            if missing is None or clock.now >= 1599 or not line.endswith(images[missing]['suffix']))
+                    return read_text(path, *a, **kw)
+                def observe(config, destination, debugger):
+                    self.assertLess(clock.now, 1600)
+                    self.assertGreaterEqual(clock.now, 1000 if missing is None else 1599)
+                    self.assertEqual(config['discovery_deadline'], 1600)
+                    self.assertEqual(config['seconds'], 60)
+                    readiness = json.loads((output / 'observer-required.json').read_text())
+                    clock.sleep(60)
+                    return startup_files(output, readiness, clock, publish=False)[2]
+                with patch.object(m.time, 'monotonic', side_effect=clock.monotonic), \
+                        patch.object(m.time, 'sleep', side_effect=clock.sleep), \
+                        patch.object(m.c, 'census', return_value=[process]), patch.object(Path, 'read_text', read), \
+                        patch.object(m.c, 'authenticate_original', return_value={'authenticated': True}), \
+                        patch.object(m.startup, 'run_observer', side_effect=observe) as run, \
+                        patch.object(m, 'detached', return_value=dict(validated=True, tracer_pid=0, process=process)):
+                    m.capture(output, 7, '/qualified/gdb', 'startup-container')
+                    run.assert_called_once()
+                self.assertFalse((output / 'group-exchange.json').exists())
+                terminal = json.loads((output / 'observer-finished.json').read_text())
+                self.assertEqual(terminal['discovery_deadline_monotonic'], 1600)
+                self.assertEqual(terminal['errors'], [])
+
+    def test_missing_image_expires_at_600_and_client_error_keeps_detach_separate(self):
+        for failure in ('missing-image', 'client', 'detach'):
+            with self.subTest(failure=failure), scope() as (_, output):
+                output.mkdir(parents=True); preflight_files(output)
+                clock = AuthoredClock(); process = dict(pid=10, start='20', comm='mldr', state='S')
+                images = m.startup.configuration(process, 7)['images']
+                maps = '\n'.join('1-2 r-xp 0 00:00 0 '+v['suffix'] for k, v in images.items()
+                                 if failure != 'missing-image' or k != 'core')
+                read_text = Path.read_text
+                def read(path, *a, **kw):
+                    return maps if str(path) == '/proc/10/maps' else read_text(path, *a, **kw)
+                with patch.object(m.time, 'monotonic', side_effect=clock.monotonic), \
+                        patch.object(m.time, 'sleep', side_effect=clock.sleep), \
+                        patch.object(m.c, 'census', return_value=[process]), patch.object(Path, 'read_text', read), \
+                        patch.object(m.c, 'authenticate_original', return_value={}), \
+                        patch.object(m.startup, 'run_observer', side_effect=RuntimeError('client failure')) as run, \
+                        patch.object(m, 'detached', side_effect=ValueError('detach failure') if failure == 'detach'
+                                     else lambda p: dict(process=p, validated=True, tracer_pid=0)):
+                    with self.assertRaisesRegex((ValueError, RuntimeError),
+                            {'missing-image': 'mapping deadline', 'client': 'client failure', 'detach': 'detach failure'}[failure]):
+                        m.capture(output, 7, '/qualified/gdb', 'startup-container')
+                if failure == 'missing-image':
+                    run.assert_not_called(); self.assertLess(clock.now, 1600.2)
+                elif failure == 'client':
+                    self.assertNotIn('completed', json.loads((output / 'observer-detach-validation.json').read_text()))
+                else:
+                    self.assertFalse((output / 'observer-detach-validation.json').exists())
+                self.assertFalse((output / 'startup-container-result.json').exists())
+                self.assertTrue(json.loads((output / 'observer-finished.json').read_text())['errors'])
+
+    def test_startup_output_collisions_and_traversal_refuse_before_discovery(self):
+        for name in ('client', 'startup-container-result.json', 'group-exchange.json', 'lsd-identity.json'):
+            with self.subTest(name=name), scope() as (_, output):
+                output.mkdir(parents=True)
+                old = output / name; old.write_bytes(b'preserve\x00bytes')
+                with patch.object(m.c, 'census') as census, self.assertRaisesRegex(ValueError, 'occupied'):
+                    m.capture(output, 7, '/qualified/gdb', 'startup-container')
+                census.assert_not_called(); self.assertEqual(old.read_bytes(), b'preserve\x00bytes')
+        with scope() as (_, output), patch.object(m, 'lifecycle') as owner:
+            with self.assertRaises(SystemExit):
+                m.main(['--execute', '--observation', 'startup-container', '--output',
+                        str(output.parent / '..' / output.parent.name / output.name)])
+            owner.assert_not_called()
+
+
 class CandidateMarkerTests(unittest.TestCase):
     zombie = dict(pid=123, start='456', state='Z', comm='darlingserver', argv=[])
+
+    def test_run5_literal_pin_and_exact_candidate_lifetime_guard(self):
+        self.assertIn((m.ROOT / 'artifacts/group-reply-r3/run3/candidate-owner.stdout',
+            '1c3e0e1383e7d51e4d147349d3877adcac064d26232791c328c2b631c1a74fd4'), m.CANDIDATE_MARKER_RECEIPTS)
+        self.assertIn((m.ROOT / 'artifacts/group-reply-r5/run5/candidate-owner.stdout',
+            '270c9bc413f7545f4692b3e6d5d9cb8161e9cdb653b899452d52bd0f547b5e0e'), m.CANDIDATE_MARKER_RECEIPTS)
+        zombie = dict(self.zombie, pid=4002, start='739228')
+        for start in ('739228', '739229'):
+            with self.subTest(start=start), marker_controller(raw=b'4002\n',
+                    censuses=([dict(zombie, start=start)], [dict(zombie, start=start)]),
+                    priors=({'pid': 1674, 'start': '272784'}, {'pid': 4002, 'start': '739228'})) as f:
+                if start == '739228':
+                    f['invoke']()
+                    self.assertEqual(f['clear'].call_args.args[3]['start'], '739228')
+                else:
+                    with self.assertRaisesRegex(ValueError, 'PID exists'):
+                        f['invoke']()
+                    self.preserved(f, b'4002\n')
 
     def preserved(self, fixture, raw=b'123\n'):
         self.assertEqual(fixture['marker'].read_bytes(), raw)
