@@ -1,7 +1,36 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Anchor the destination-chain capture at original lsd's main-entry boundary after dependency loading, then identify the chain's state and terminal holder without implying message delivery.
+Next: Identify the role and handling path of launchd_sim's terminal port before choosing the next receive-right observation.
+
+
+## Main-anchored startup chain ends at launchd_sim, 2026-11-05
+
+One original lsd lifetime reaches authenticated `_LSServerMain` within discovery
+and selects its startup container request under the shared main-plus-60-second
+clock. Copyin returns0. The root receive right is in transit; one followed edge
+ends in an active receive space joined by reciprocal task/process and namespace
+lifetime checks to original launchd_sim. The selected synchronous receive has
+no observed return before the deadline. This measures a terminal receive-right
+holder, not request delivery, service execution or reply.
+
+Fresh host and root-owner qualifications each pass212 tests with no skips.
+Both observers detach; original lifecycle, unload and generated closure exit0.
+Execute exits2 on a transient accepted iokitd membership refusal, and the first
+independent closing also refuses. Both are preserved. Existing strict settling
+and fresh independent owner/Mach/bridge/closing checks then pass, as do final
+root-readability, original/DMG pins and disk floor. All three owner-namespace
+cleanup proofs pass; no replay, guard relaxation, source fix or new prefix.
+
+Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r11/report.md`.
+The main phase and new terminal-holder evidence answer the measurement, but do
+not identify a new failing process/call/symptom; Status, PORTING and metrics stay
+unchanged. Only this dated history changes; no staging or commit.
+
+Next question: What does original launchd_sim do with the terminal receive right
+before the selected container request can obtain a reply?
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Full regression passes after fixture timing repair, 2026-11-05
 
