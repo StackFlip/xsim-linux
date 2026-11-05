@@ -3,6 +3,18 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Existing discovery deadline preserved by the controller, 2026-11-05
+
+The controller now waits for the matching group observer's terminal receipt
+within its original absolute discovery/client deadline. It validates the result
+and detach before cleanup and bypasses the unrelated registration-sentinel
+wait. No discovery timeout is restarted after helper completion. All 102 host
+qualification tests pass, including the late-success and bounded-error paths.
+Evidence and deferred run4 plan:
+`.cache/evidence/bootstrap-group-deadline-prep-20261105-r1/report.json`.
+Full discovery and fresh owner qualification remain pending; no original or
+gate result is claimed by this preparation.
+
 ## Retained launchctl samples expose premature observer cleanup, 2026-11-05
 
 The same run3 child later has launchctl mappings in 114 retained samples.

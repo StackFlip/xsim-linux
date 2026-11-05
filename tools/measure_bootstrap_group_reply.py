@@ -61,6 +61,9 @@ CANDIDATE_MARKER_RECEIPTS = (
     (seeding.ACCESS_AUTH_ROOT / 'artifacts/access-auth-followup-r1/run1/candidate-owner.stdout',
      '678b7a320344df44650a3d4c5bb7e08aff51c3c2c4f5686096386cfb7a6a4875'),
 )
+DISCOVERY_SECONDS, CLIENT_SECONDS, DETACH_SECONDS = 600, 60, 20
+CAPTURE_KEYS = ('output', 'sequence', 'discovery_started_monotonic',
+                'discovery_deadline_monotonic')
 
 
 def tooling():
@@ -289,7 +292,7 @@ def detached(process):
     return dict(validated=True, tracer_pid=0, process=process, tasks=len(tasks))
 
 
-def completed_pair(result, process):
+def completed_pair(result, process, sequence=None):
     if (result.get('outcome') != 'following-operation' or result.get('error') is not None
             or not result.get('detach') or result.get('pid') != process['pid']
             or str(result.get('start_ticks')) != str(process['start'])):
@@ -301,6 +304,10 @@ def completed_pair(result, process):
             raise ValueError('missing or ambiguous ' + kind)
         return selected[0]
     request, reply, helper = (one('group_' + name) for name in ('request', 'reply', 'result'))
+    if sequence is not None and any(type(row['context'].get('sequence')) is not int
+                                   or row['context']['sequence'] != sequence
+                                   for row in (request, reply, helper)):
+        raise ValueError('exchange belongs to another sequence')
     receipt = observer.client_receipt(request, reply, helper)
     if receipt != helper['receipt'] or receipt['agrees_with_pinned_client'] is not True:
         raise ValueError('client/decoder disagreement')
@@ -316,17 +323,95 @@ def completed_pair(result, process):
     return receipt
 
 
+def publish_capture(path, value):
+    """Readers see a whole receipt, never a partially written terminal marker."""
+    temporary = path.with_suffix('.tmp')
+    fresh(temporary)
+    c.save(temporary, value)
+    temporary.replace(path)
+
+
+def capture_readiness(output, sequence):
+    value = json.loads((output / 'observer-required.json').read_text())
+    start = qualifier.finite(value['discovery_started_monotonic'])
+    end = qualifier.finite(value['discovery_deadline_monotonic'])
+    if (value['output'] != str(output) or type(value['sequence']) is not int
+            or value['sequence'] != sequence or end - start != DISCOVERY_SECONDS
+            or start > time.monotonic()):
+        raise ValueError('group observer readiness differs from this capture')
+    return value
+
+
+def capture_terminal(output, readiness):
+    value = json.loads((output / 'observer-finished.json').read_text())
+    finished = qualifier.finite(value['finished_monotonic'])
+    if (any(value.get(key) != readiness[key] for key in CAPTURE_KEYS)
+            or type(value.get('sequence')) is not int
+            or not readiness['discovery_started_monotonic'] <= finished <= time.monotonic()
+            or finished > readiness['discovery_deadline_monotonic'] + CLIENT_SECONDS + DETACH_SECONDS
+            or not isinstance(value.get('errors'), list)
+            or any(not isinstance(error, str) for error in value['errors'])):
+        raise ValueError('group observer terminal receipt differs from this capture')
+    return value
+
+
+def capture_detach(output, completed=False):
+    process = json.loads((output / 'lsd-identity.json').read_text())['process']
+    validation = json.loads((output / 'observer-detach-validation.json').read_text())
+    if (validation.get('validated') is not True or validation.get('tracer_pid') != 0
+            or validation.get('process') != process
+            or (completed and validation.get('completed') is not True)):
+        raise ValueError('original client detach incomplete before unload')
+    return process
+
+
+def wait_for_capture(output, sequence, readiness):
+    # This bound is derived once from discovery, never from helper completion.
+    end = readiness['discovery_deadline_monotonic'] + CLIENT_SECONDS + DETACH_SECONDS
+    errors, terminal = [], None
+    try:
+        while True:
+            if any((output / name).exists() for name in ('observer-stop-request.json', 'wire-stop.json')):
+                raise ValueError('group observer completion cancelled by owner cleanup')
+            if (output / 'observer-finished.json').exists():
+                terminal = capture_terminal(output, readiness)
+                if terminal['errors']:
+                    raise ValueError('group observer failed: ' + repr(terminal['errors']))
+                process = capture_detach(output, completed=True)
+                result = json.loads((output / 'client/result.json').read_text())
+                exchange = json.loads((output / 'group-exchange.json').read_text())
+                if completed_pair(result, process, sequence) != exchange:
+                    raise ValueError('group exchange differs from the completed client result')
+                return
+            if time.monotonic() >= end:
+                raise ValueError('group observer completion deadline incomplete')
+            time.sleep(.1)
+    except BaseException as error:
+        errors.append(repr(error))
+        raise
+    finally:
+        # A later cleanup refusal must not erase the original supervision reason.
+        c.save(output / 'group-completion.json', dict(readiness=readiness,
+            supervision_deadline_monotonic=end, finished_monotonic=time.monotonic(),
+            terminal=terminal, errors=errors))
+
+
 def capture(output, sequence, debugger):
     """Discover only this owner's lsd, then hand an explicit PID/start to observer."""
     output = Path(output)
     fresh(output / 'client')
+    for name in ('observer-required.json', 'observer-finished.json', 'launchd-armed'):
+        fresh(output / name)
     errors, process = [], None
-    c.save(output / 'observer-required.json', dict(unix_time=time.time()))
+    start = time.monotonic()
+    end = start + DISCOVERY_SECONDS
+    readiness = dict(output=str(output), sequence=sequence, unix_time=time.time(),
+                     discovery_started_monotonic=start, discovery_deadline_monotonic=end)
+    publish_capture(output / 'observer-required.json', readiness)
     # The established natural request starts lsd after this readiness handshake.
     # This marker makes no claim that lsd itself is already armed.
     (output / 'launchd-armed').touch(exist_ok=False)
     try:
-        end = time.monotonic() + 600
         while time.monotonic() < end:
             if any((output / name).exists() for name in ('observer-stop-request.json', 'wire-stop.json')):
                 raise ValueError('owner cleanup before original client authentication')
@@ -357,23 +442,24 @@ def capture(output, sequence, debugger):
         process, maps = selected[0]
         proof = c.authenticate_original(process, maps, '/RuntimeRoot/usr/libexec/lsd', observer.LSD_SHA)
         c.save(output / 'lsd-identity.json', dict(process=process, maps=maps, proof=proof))
-        config = observer.configuration(process, sequence, 60)
+        config = observer.configuration(process, sequence, CLIENT_SECONDS)
         config['release_path'] = str(output / 'lsd-armed')
         try:
             result = observer.run_observer(config, output / 'client', debugger)
         finally:
             c.save(output / 'observer-detach-validation.json', detached(process))
-        c.save(output / 'group-exchange.json', completed_pair(result, process))
+        c.save(output / 'group-exchange.json', completed_pair(result, process, sequence))
         validation = json.loads((output / 'observer-detach-validation.json').read_text())
         validation['completed'] = True
         c.save(output / 'observer-detach-validation.json', validation)
-        # The lifecycle watches this exact terminal marker to end its normal wait.
+        # Retain the debugger stream; completion uses our terminal receipt.
         (output / 'registration-observer.stdout').write_bytes((output / 'client/gdb.stdout').read_bytes())
     except BaseException as error:
         errors.append(repr(error))
         raise
     finally:
-        c.save(output / 'observer-finished.json', dict(unix_time=time.time(), errors=errors))
+        publish_capture(output / 'observer-finished.json', dict(readiness,
+            unix_time=time.time(), finished_monotonic=time.monotonic(), errors=errors))
 
 
 @contextlib.contextmanager
@@ -449,6 +535,7 @@ def lifecycle(args):
                     if (args.output / 'observer-finished.json').exists() or time.monotonic() >= end:
                         raise ValueError('observer readiness absent before natural request')
                     time.sleep(.1)
+                readiness = capture_readiness(args.output, args.sequence)
             if label == 'unload-original' and (args.output / 'observer-required.json').exists():
                 # The committed observer owns its 60s deadline and at most 20s
                 # watchdog cleanup. Do not unload a client underneath its detach.
@@ -457,10 +544,9 @@ def lifecycle(args):
                     if time.monotonic() >= end:
                         raise ValueError('observer cleanup incomplete before unload')
                     time.sleep(.1)
+                capture_terminal(args.output, capture_readiness(args.output, args.sequence))
                 if (args.output / 'lsd-identity.json').exists():
-                    validation = json.loads((args.output / 'observer-detach-validation.json').read_text())
-                    if validation.get('validated') is not True or validation.get('tracer_pid') != 0:
-                        raise ValueError('original client detach incomplete before unload')
+                    capture_detach(args.output)
             if label == 'original-run':
                 original_run('group-image-preflight-command', child(args, '--preflight'), 14400)
                 original_run('group-log-cursors-command', child(args, '--logs-before'), 120)
@@ -473,7 +559,13 @@ def lifecycle(args):
                 if label == 'owner-restored':
                     result = original_run(label, command, *positional, **dict(keywords, check=False))
                     return result if result['exit_code'] == 0 else c.verify_settled('owner-restored-settled')
-                return original_run(label, command, *positional, **keywords)
+                result = original_run(label, command, *positional, **keywords)
+                if label == 'genuine-request':
+                    wait_for_capture(args.output, args.sequence, readiness)
+                    # The group path has finished. Skip the unrelated registration
+                    # sentinel/shorter post-helper loop in the shared controller.
+                    c.POST_HELPER_SECONDS = 0
+                return result
             finally:
                 if label == 'original-run':
                     original_run('group-log-deltas-command', child(args, '--logs-after'), 120)

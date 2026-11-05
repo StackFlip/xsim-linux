@@ -115,6 +115,105 @@ def lifecycle(args=None):
             yield
 
 
+class AuthoredClock:
+    def __init__(self):
+        self.now = 1000.0
+        self.events = []
+
+    def monotonic(self):
+        return self.now
+
+    def later(self, when, action):
+        self.events.append((when, action))
+        self.events.sort(key=lambda event: event[0])
+
+    def sleep(self, seconds):
+        end = self.now + seconds
+        while self.events and self.events[0][0] <= end:
+            self.now, action = self.events.pop(0)
+            action()
+        self.now = end
+
+
+def capture_readiness(output, clock, sequence=7):
+    value = dict(output=str(output), sequence=sequence, unix_time=time.time(),
+                 discovery_started_monotonic=clock.now,
+                 discovery_deadline_monotonic=clock.now + 600)
+    m.c.save(output / 'observer-required.json', value)
+    (output / 'launchd-armed').touch()
+    return value
+
+
+def capture_finished(output, clock, readiness, errors=()):
+    value = dict(readiness, unix_time=time.time(), finished_monotonic=clock.now,
+                 errors=list(errors))
+    m.c.save(output / 'observer-finished.json', value)
+    return value
+
+
+def capture_pair(output, sequence=7, detached=True):
+    # Authored wire bytes use the real decoder and completed_pair validator.
+    from test_bootstrap_group_reply import frame
+    from test_credential_reply_receipt import request, reply
+    context = dict(frame(), sequence=sequence)
+    process = dict(pid=context['host_pid'], start=context['host_start'])
+    req = dict(context=context, raw=request().hex(), output={})
+    post = dict(context=context, raw=reply(-45, 0).hex(), transport_status=0, output={})
+    final = dict(context=context, signed_return=-45, validation_branch='accepted')
+    final['receipt'] = m.observer.client_receipt(req, post, final)
+    result = dict(outcome='following-operation', error=None, detach='detached',
+                  pid=process['pid'], start_ticks=process['start'], events=[
+        dict(kind='group_request', capture=req), dict(kind='group_reply', capture=post),
+        dict(kind='group_accepted'), dict(kind='group_result', capture=final)])
+    (output / 'client').mkdir(exist_ok=True)
+    m.c.save(output / 'client/result.json', result)
+    (output / 'client/gdb.stdout').write_text('authored GETGROUPS output\n')
+    m.c.save(output / 'lsd-identity.json', dict(process=process, proof={}))
+    m.c.save(output / 'group-exchange.json', m.completed_pair(result, process))
+    m.c.save(output / 'observer-detach-validation.json', dict(
+        process=process, validated=detached, completed=detached, tracer_pid=0 if detached else 12))
+
+
+@contextlib.contextmanager
+def completion_controller():
+    """Real original body and routing; only external operations/time are authored."""
+    with scope() as (root, old):
+        output = root / 'artifacts/group-reply-r4/run4'
+        output.mkdir(parents=True)
+        prefix = root / 'prefix'; (prefix / 'private/var/log').mkdir(parents=True)
+        (prefix / 'private/var/log/dserver.log').write_text('authored log')
+        config = root / 'configuration'; config.mkdir()
+        (root / 'device/data/Library/Logs').mkdir(parents=True)
+        spec = root / 'spec.json'
+        command = ['env', 'DPREFIX=' + str(prefix), 'timeout', '130', 'darling', 'shell',
+                   '/authored/wrapper', '/authored/helper', '-i', 'UNCHANGED=1']
+        m.c.save(spec, dict(helper='/authored/helper', helper_sha256='fixture-pin',
+            numeric_wrapper='/authored/wrapper', numeric_wrapper_sha256='fixture-pin',
+            manifest_sha256='fixture-pin', job_sha256='fixture-pin', exact_command=command))
+        state = dict(names=dict(prefix=str(prefix)), configuration=str(config),
+                     source_snapshot_sha256=m.observer.PROVIDER_SHA, run_spec=str(spec))
+        (output / 'identity-1-launchd_sim.json').write_text('{}')
+        clock = AuthoredClock()
+        readiness = capture_readiness(output, clock)
+        calls = []
+        helper = dict(exit_code=1, elapsed_seconds=121.212864399, command=command)
+        def run(label, argv, *args, **kwargs):
+            calls.append((label, argv, clock.now))
+            if label == 'genuine-request':
+                clock.sleep(helper['elapsed_seconds'])
+                m.c.save(output / 'genuine-request.json', helper)
+                return helper
+            return dict(exit_code=0)
+        with patch.object(m.c, 'run', side_effect=run), patch.object(m.c, 'owned_state', return_value=state), \
+                patch.object(m.c, 'observe_originals'), patch.object(m.bundle, 'analysis_view'), \
+                patch.object(m.seeding.previous, 'applications_view'), \
+                patch.object(m.time, 'monotonic', side_effect=clock.monotonic), \
+                patch.object(m.time, 'sleep', side_effect=clock.sleep), lifecycle(arguments(output)):
+            m.c.PARENT_START_OBSERVATION = m.c.CONTAINER_RESULT = False
+            yield dict(output=output, clock=clock, readiness=readiness, calls=calls,
+                       helper=helper, invoke=m.c.original_run)
+
+
 @contextlib.contextmanager
 def marker_controller(raw=b'123\n', censuses=((), ()), priors=()):
     """Actual selected lifecycle/action/clear seam; only the owner is authored."""
@@ -438,9 +537,10 @@ class RoutingTests(unittest.TestCase):
             state = dict(names=dict(prefix=str(prefix)), configuration=str(config),
                          source_snapshot_sha256=m.observer.PROVIDER_SHA, run_spec=str(spec))
             (output / 'identity-1-launchd_sim.json').write_text('{}')
-            (output / 'observer-required.json').write_text('{}')
-            (output / 'observer-finished.json').write_text('{}')
-            (output / 'launchd-armed').touch()
+            clock = AuthoredClock()
+            clock.now = time.monotonic()
+            readiness = capture_readiness(output, clock)
+            capture_finished(output, clock, readiness, ['authored pre-request stop'])
             seen = []
             def run(label, command, *args, **kwargs):
                 seen.append((label, command))
@@ -492,6 +592,171 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(receipt.read_text(), 'host-owned command')
             self.assertTrue((output / 'fresh-original-preflight-details.json').exists())
             self.assertTrue((output / 'group-provider-details.json').exists())
+
+
+class CompletionTests(unittest.TestCase):
+    def test_real_route_waits_past_90_after_nonzero_helper_until_client_detaches(self):
+        with completion_controller() as f:
+            output, clock = f['output'], f['clock']
+            discovered = clock.now + f['helper']['elapsed_seconds'] + 92.753728867
+            finished = discovered + 60
+            def complete():
+                self.assertFalse((output / 'observer-stop-request.json').exists())
+                capture_pair(output)
+                capture_finished(output, clock, f['readiness'])
+            clock.later(discovered, lambda: self.assertFalse(
+                (output / 'observer-stop-request.json').exists()))
+            clock.later(finished, complete)
+            f['invoke']()
+            unload = next(t for name, _, t in f['calls'] if name == 'unload-original')
+            self.assertGreaterEqual(unload, finished)
+            self.assertLess(unload, finished + .2)
+            self.assertEqual(m.c.POST_HELPER_SECONDS, 0)
+            self.assertEqual(json.loads((output / 'post-helper.json').read_text())['seconds'], 0)
+            self.assertNotIn('XSIM_REGISTRATION_RESULT', (output / 'client/gdb.stdout').read_text())
+            self.assertEqual(json.loads((output / 'genuine-request.json').read_text()), f['helper'])
+            self.assertEqual(json.loads((output / 'group-completion.json').read_text())['errors'], [])
+            self.assertEqual(next(argv for name, argv, _ in f['calls'] if name == 'genuine-request'),
+                             f['helper']['command'])
+            self.assertTrue((output / 'original-complete.json').exists())
+
+    def test_terminal_error_keeps_its_reason_and_runs_bounded_cleanup(self):
+        for discovered in (False, True):
+            with self.subTest(discovered=discovered), completion_controller() as f:
+                clock, output = f['clock'], f['output']
+                def complete():
+                    if discovered:
+                        capture_pair(output)
+                        validation = json.loads((output / 'observer-detach-validation.json').read_text())
+                        validation.pop('completed')
+                        m.c.save(output / 'observer-detach-validation.json', validation)
+                        (output / 'group-exchange.json').unlink()
+                    capture_finished(output, clock, f['readiness'],
+                                     ["RuntimeError('authored observer error')"])
+                clock.later(clock.now + 240, complete)
+                with self.assertRaisesRegex(ValueError, 'authored observer error'):
+                    f['invoke']()
+                self.assertIn('unload-original', [name for name, _, _ in f['calls']])
+                self.assertTrue((output / 'original-complete.json').exists())
+                self.assertFalse((output / 'group-exchange.json').exists())
+                self.assertLess(clock.now, 1241)
+
+    def test_missing_client_uses_original_deadline_without_post_helper_extension(self):
+        with completion_controller() as f:
+            clock, output = f['clock'], f['output']
+            deadline = f['readiness']['discovery_deadline_monotonic']
+            clock.later(deadline, lambda: capture_finished(output, clock, f['readiness'],
+                ["ValueError('original client mapping deadline incomplete')"]))
+            with self.assertRaisesRegex(ValueError, 'original client mapping deadline incomplete'):
+                f['invoke']()
+            self.assertLess(clock.now, deadline + .2)
+            self.assertEqual(json.loads((output / 'observer-required.json').read_text()), f['readiness'])
+
+    def test_stale_wrong_sequence_or_late_terminal_never_authorizes_cleanup(self):
+        for kind in ('stale', 'sequence', 'output', 'late'):
+            with self.subTest(kind=kind), completion_controller() as f:
+                output, clock = f['output'], f['clock']
+                def complete():
+                    capture_pair(output)
+                    value = capture_finished(output, clock, f['readiness'])
+                    if kind == 'stale': value['discovery_deadline_monotonic'] -= 1
+                    if kind == 'sequence': value['sequence'] += 1
+                    if kind == 'output': value['output'] = '/other/run4'
+                    if kind == 'late': value['finished_monotonic'] = f['readiness']['discovery_deadline_monotonic'] + 81
+                    m.c.save(output / 'observer-finished.json', value)
+                clock.later(clock.now + 220, complete)
+                with self.assertRaisesRegex(ValueError, 'terminal|completion'):
+                    f['invoke']()
+                self.assertNotIn('unload-original', [name for name, _, _ in f['calls']])
+                self.assertLess(clock.now, 1221)
+
+    def test_cancellation_waits_for_terminal_detach_before_cleanup(self):
+        with completion_controller() as f:
+            output, clock = f['output'], f['clock']
+            clock.later(clock.now + 220, lambda: m.c.save(
+                output / 'wire-stop.json', dict(reason='authored cancellation')))
+            def complete():
+                capture_pair(output)
+                capture_finished(output, clock, f['readiness'], ["RuntimeError('cancelled')"])
+            clock.later(clock.now + 225, complete)
+            with self.assertRaisesRegex(ValueError, 'cancel'):
+                f['invoke']()
+            self.assertGreaterEqual(next(t for n, _, t in f['calls'] if n == 'unload-original'), 1225)
+            self.assertLess(clock.now, 1226)
+            self.assertIn('cancelled', json.loads((output / 'group-completion.json').read_text())['errors'][0])
+
+    def test_incomplete_detach_and_mismatched_exchange_refuse_unload(self):
+        for kind in ('detach', 'sequence', 'exchange'):
+            with self.subTest(kind=kind), completion_controller() as f:
+                output, clock = f['output'], f['clock']
+                def complete():
+                    capture_pair(output, sequence=8 if kind == 'sequence' else 7,
+                                 detached=kind != 'detach')
+                    if kind == 'exchange': m.c.save(output / 'group-exchange.json', {})
+                    capture_finished(output, clock, f['readiness'])
+                clock.later(clock.now + 220, complete)
+                with self.assertRaisesRegex(ValueError, 'detach|sequence|exchange'):
+                    f['invoke']()
+                if kind == 'detach':
+                    self.assertNotIn('unload-original', [name for name, _, _ in f['calls']])
+                self.assertLess(clock.now, 1221)
+
+    def test_absent_terminal_times_out_and_cleanup_remains_bounded(self):
+        with completion_controller() as f:
+            deadline = f['readiness']['discovery_deadline_monotonic']
+            with self.assertRaisesRegex(ValueError, 'cleanup incomplete'):
+                f['invoke']()
+            self.assertLess(f['clock'].now, deadline + 201)
+            self.assertNotIn('unload-original', [name for name, _, _ in f['calls']])
+            self.assertFalse((f['output'] / 'observer-finished.json').exists())
+            self.assertTrue((f['output'] / 'observer-stop-request.json').exists())
+            self.assertIn('completion deadline incomplete', json.loads(
+                (f['output'] / 'group-completion.json').read_text())['errors'][0])
+
+    def test_late_terminal_after_supervision_timeout_cannot_restart_or_succeed(self):
+        with completion_controller() as f:
+            output, clock = f['output'], f['clock']
+            late = f['readiness']['discovery_deadline_monotonic'] + 85
+            def complete():
+                capture_pair(output)
+                capture_finished(output, clock, f['readiness'])
+            clock.later(late, complete)
+            with self.assertRaisesRegex(ValueError, 'terminal receipt'):
+                f['invoke']()
+            self.assertIn('completion deadline incomplete', json.loads(
+                (output / 'group-completion.json').read_text())['errors'][0])
+            self.assertNotIn('unload-original', [name for name, _, _ in f['calls']])
+            self.assertLess(clock.now, late + .2)
+            self.assertEqual(json.loads((output / 'observer-required.json').read_text()), f['readiness'])
+
+    def test_capture_publishes_one_deadline_and_expires_it_without_a_client(self):
+        with scope() as (_, output):
+            output.mkdir(parents=True)
+            preflight_files(output)
+            clock = AuthoredClock()
+            with patch.object(m.time, 'monotonic', side_effect=clock.monotonic), \
+                    patch.object(m.time, 'sleep', side_effect=clock.sleep), \
+                    patch.object(m.c, 'census', return_value=[]):
+                with self.assertRaisesRegex(ValueError, 'mapping deadline incomplete'):
+                    m.capture(output, 7, '/qualified/gdb')
+            ready = json.loads((output / 'observer-required.json').read_text())
+            done = json.loads((output / 'observer-finished.json').read_text())
+            self.assertEqual(ready['discovery_deadline_monotonic'], 1600)
+            self.assertEqual(done['discovery_deadline_monotonic'], 1600)
+            self.assertEqual(done['sequence'], 7)
+            self.assertTrue(done['errors'])
+            self.assertLess(clock.now, 1600.2)
+
+    def test_capture_refuses_stale_receipts_without_overwriting_them(self):
+        for name in ('observer-required.json', 'observer-finished.json', 'launchd-armed'):
+            with self.subTest(name=name), scope() as (_, output):
+                output.mkdir(parents=True)
+                stale = output / name
+                stale.write_bytes(b'previous attempt, preserve verbatim')
+                with patch.object(m.c, 'census') as census, self.assertRaisesRegex(ValueError, 'occupied'):
+                    m.capture(output, 7, '/qualified/gdb')
+                census.assert_not_called()
+                self.assertEqual(stale.read_bytes(), b'previous attempt, preserve verbatim')
 
 
 class CaptureTests(unittest.TestCase):
