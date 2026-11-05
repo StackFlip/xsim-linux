@@ -1,0 +1,193 @@
+"""Passive bootstrap manager lifetime capture using the existing owner lifecycle.
+
+No debugger, process-memory reads, signals, or new cleanup operations.
+"""
+import argparse
+import contextlib
+import json
+from pathlib import Path
+import shutil
+import sys
+import threading
+import time
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools import measure_bootstrap_group_reply as group
+
+c = group.c
+OUT = c.LARGE / 'bootstrap-containermanagerd-fate-20261105-r1' / 'run1'
+SELF = '/workspace/tools/measure_containermanager_fate.py'
+IMAGE = 'usr/libexec/containermanagerd_system'
+IMAGE_SHA = '70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4'
+
+
+def snapshot(root):
+    """Keep kernel text verbatim; stat's exit_code remains a raw wait status."""
+    result = {}
+    for name in ('status', 'stat', 'wchan', 'maps'):
+        try:
+            result[name] = (root / name).read_text()
+        except OSError as error:
+            result[name] = {'error': repr(error)}
+    result['tasks'] = {}
+    try:
+        for task in (root / 'task').iterdir():
+            try:
+                result['tasks'][task.name] = (task / 'stat').read_text()
+            except OSError as error:
+                result['tasks'][task.name] = {'error': repr(error)}
+    except OSError as error:
+        result['task_error'] = repr(error)
+    return result
+
+
+def selected(process):
+    return bool(process['argv'] and Path(process['argv'][0]).name == 'containermanagerd_system')
+
+
+class Sampler:
+    def __init__(self, output):
+        self.output = output
+        self.stop = threading.Event()
+        self.first = None
+        self.alive = False
+        self.error = None
+
+    def run(self):
+        try:
+            with (self.output / 'manager-samples.jsonl').open('x') as stream:
+                while not self.stop.is_set():
+                    now = time.monotonic()
+                    rows = []
+                    for process in c.census():
+                        if selected(process):
+                            root = Path('/proc', str(process['pid']))
+                            # Restrict selection to this run's owned candidate.
+                            chain = {p['pid']: p for p in c.census()}
+                            ancestor = process
+                            for _ in range(12):
+                                if ancestor['comm'] == 'darlingserver':
+                                    break
+                                ancestor = chain.get(ancestor['ppid'], {})
+                                if not ancestor:
+                                    break
+                            if ancestor.get('argv', [None, None])[1:2] != [str(group.PREFIX)]:
+                                continue
+                            rows.append(dict(process=process, snapshot=snapshot(root)))
+                    if rows and self.first is None:
+                        self.first = now
+                    self.alive = any(row['process']['state'] != 'Z' for row in rows)
+                    stream.write(json.dumps(dict(monotonic=now, unix_time=time.time(), rows=rows))+'\n')
+                    stream.flush()
+                    self.stop.wait(.2)
+        except BaseException as error:
+            self.error = repr(error)
+
+
+@contextlib.contextmanager
+def binding():
+    args = SimpleNamespace(output=OUT, qualification='', owner_qualification='',
+                           sequence=1, observation='getgroups', recovery_output=None)
+    raw_run = c.run
+    # Exact prior owner receipt, checked by the existing marker validator.
+    receipt = group.ROOT / 'artifacts/group-reply-r12/run12/candidate-owner.stdout'
+    old_receipts = group.CANDIDATE_MARKER_RECEIPTS
+    group.CANDIDATE_MARKER_RECEIPTS += ((receipt, '82249f092125aad3df77ed40415eac8fd8f00c93bfd40f940e74c90bab2a5f16'),)
+    try:
+        with group.lifecycle(args):
+            sampler = Sampler(OUT)
+            worker = None
+            def run(label, command, *positional, **keywords):
+                nonlocal worker
+                command = list(command)
+                scripts = ('/workspace/tools/run_bootstrap_lsd_user_container.py',
+                           str(c.ROOT / 'tools/run_bootstrap_lsd_user_container.py'))
+                command = [SELF if v in scripts and command[0] == 'docker' else
+                           str(c.ROOT / 'tools/measure_containermanager_fate.py') if v in scripts else v
+                           for v in command]
+                if label in ('candidate-start', 'load-original', 'genuine-request') or any(
+                        str(v).endswith('/start_bootstrap_native.py') for v in command):
+                    floor = c.DOCKER + ['python3', '/workspace/tools/disk_floor.py'] if command[0] == 'docker' else [
+                        sys.executable, str(c.ROOT / 'tools/disk_floor.py')]
+                    raw_run('disk-floor-'+label, floor, 60)
+                if label == 'original-run':
+                    raw_run('image-preflight', c.DOCKER+['python3', SELF, '--preflight'], 14400)
+                if label == 'load-original':
+                    worker = threading.Thread(target=sampler.run)
+                    worker.start()
+                if label == 'unload-original' and worker:
+                    # Keep the original process alive for its full passive interval.
+                    while sampler.first is not None and sampler.alive and time.monotonic() < sampler.first+180:
+                        if sampler.error:
+                            raise RuntimeError(sampler.error)
+                        time.sleep(.2)
+                    sampler.stop.set()
+                    worker.join(10)
+                    c.save(OUT/'manager-sampling-result.json', dict(first=sampler.first,
+                        ended=time.monotonic(), alive=sampler.alive, error=sampler.error))
+                    shutil.copyfile(group.PREFIX/'private/var/log/dserver.log', OUT/'dserver-full.log')
+                return raw_run(label, command, *positional, **keywords)
+            c.run = run
+            try:
+                yield
+            finally:
+                sampler.stop.set()
+                if worker:
+                    worker.join(10)
+                c.run = raw_run
+    finally:
+        group.CANDIDATE_MARKER_RECEIPTS = old_receipts
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--execute', action='store_true')
+    parser.add_argument('--preflight', action='store_true')
+    parser.add_argument('--original', action='store_true')
+    parser.add_argument('--verify-restored', action='store_true')
+    parser.add_argument('--container-action')
+    parser.add_argument('--role', default='accepted')
+    parser.add_argument('--output')
+    parser.add_argument('--power-socket')
+    parser.add_argument('--candidate-state')
+    parser.add_argument('--post-helper-seconds')
+    for flag in ('container-result', 'parent-start-observation', 'resource-identifier'):
+        parser.add_argument('--'+flag, action='store_true')
+    args = parser.parse_args()
+    with binding():
+        if args.preflight:
+            group.preflight(OUT)
+            group.verify_preflight(OUT)
+            c.save(OUT/'manager-image.json', dict(path=str(c.RT/IMAGE), sha256=c.sha(c.RT/IMAGE)))
+            assert c.sha(c.RT/IMAGE) == IMAGE_SHA
+        elif args.container_action:
+            c.container_action(args.container_action, args.role)
+        elif args.original:
+            c.original_run()
+        elif args.verify_restored:
+            c.verify_settled('final-settled')
+        elif args.execute:
+            OUT.mkdir(parents=True, exist_ok=False)
+            staged = False
+            try:
+                c.run('entry-owner', c.inner('inspect'))
+                c.run('stage-runtime', c.inner('stage-runtime', 'candidate'))
+                staged = True
+                c.measure()
+            finally:
+                if staged:
+                    c.run('reverse-runtime', c.inner('reverse-runtime', 'candidate'))
+                c.verify_settled('final-settled')
+                old = group.r.OUT
+                try:
+                    group.r.OUT = OUT
+                    group.r.independent()
+                finally:
+                    group.r.OUT = old
+        else:
+            parser.error('an action is required')
+
+
+if __name__ == '__main__':
+    main()

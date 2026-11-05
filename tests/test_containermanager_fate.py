@@ -1,0 +1,52 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tools import measure_containermanager_fate as fate
+
+
+class ManagerFateTests(unittest.TestCase):
+    def test_preserves_raw_exit_status_and_missing_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/'stat').write_text('19 (mldr) Z raw wait status 11\n')
+            (root/'task/19').mkdir(parents=True)
+            (root/'task/19/stat').write_text('thread raw\n')
+            result = fate.snapshot(root)
+            self.assertEqual(result['stat'], '19 (mldr) Z raw wait status 11\n')
+            self.assertEqual(result['tasks'], {'19': 'thread raw\n'})
+            self.assertIn('error', result['maps'])
+
+    def test_filters_other_owner_and_records_owned_process(self):
+        manager = dict(pid=99, ppid=98, comm='mldr', start='1', state='S',
+                       argv=['/overlay/usr/libexec/containermanagerd_system'])
+        with tempfile.TemporaryDirectory() as directory:
+            sampler = fate.Sampler(Path(directory))
+            def one_sample(root):
+                sampler.stop.set()
+                return {'stat': 'raw'}
+            for prefix, expected in ((str(fate.group.PREFIX), 1), ('/other-owner', 0)):
+                sampler.stop.clear()
+                parent = dict(pid=98, ppid=1, comm='darlingserver', argv=['darlingserver', prefix])
+                def census():
+                    if expected == 0:
+                        sampler.stop.set()
+                    return [manager, parent]
+                path = Path(directory)/'manager-samples.jsonl'
+                if path.exists():
+                    path.unlink()
+                with patch.object(fate.c, 'census', census), patch.object(fate, 'snapshot', one_sample):
+                    sampler.run()
+                self.assertIsNone(sampler.error)
+                rows = json.loads(path.read_text())['rows']
+                self.assertEqual(len(rows), expected)
+
+    def test_unrelated_argv_is_not_selected(self):
+        self.assertFalse(fate.selected({'argv': ['/usr/bin/python', 'containermanagerd_system']}))
+        self.assertFalse(fate.selected({'argv': []}))
+
+
+if __name__ == '__main__':
+    unittest.main()

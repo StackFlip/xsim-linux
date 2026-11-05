@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
-Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Decode the owning job's lifecycle fields and choose the smallest observation that distinguishes will-spawn handling from preactivation.
+Blocker: Original lsd's system-container query to original containermanagerd_system now succeeds after 75 seconds, but its next container query (class 10, for its user container) gets no reply in the 46 seconds before cleanup stops the run, and the daemon that should answer it is unidentified.
+Evidence: `.cache/evidence/bootstrap-containermanagerd-fate-20261105-r1/report.md`.
+Next: Rerun with a capture window of at least 300 seconds and identify which daemon receives lsd's class-10 query and whether it replies.
+
+## containermanagerd_system serves lsd's system-container query, 2026-11-05
+
+Launchd's "needs activation" endpoint was waiting for check-in: launchd_sim
+spawned original containermanagerd_system (Darwin pid 142), which served lsd's
+class-12 system-container lookup. lsd logged `_container_query_get_result_at_index:
+success` and `container_system_path_for_identifier: success` at 20:02:16 UTC,
+75 s after its request; the manager issued lsd a token (its
+`sandbox_extension_issue_file` failed, non-fatally) and saw that connection close
+at 20:02:18. lsd's next query (class 10, identifier null) started at 20:02:16.9
+and had no reply when cleanup SIGTERM reached containermanagerd at 20:03:02.
+lsd then logged six XPC retries, XPC_INVALID_REPLY and "Could not get user
+container URL! Must abort." That abort is cleanup-induced. Because the first
+query took 75 s, a 46 s silence does not prove a hang. The manager log shows no
+class-10 request, so its receiver is open.
+
+Passive capture only (no debugger): `tools/measure_containermanager_fate.py`,
+three tests. The /proc census ended before the manager exec, so the exact
+bootstrap_check_in return and right transfer are unmeasured. Original lifecycle
+exit 0 in 412.6 s; outer exit 1 on transient iokitd closure; later owner, Mach,
+bridge and final-owner checks pass. Manager SHA-256
+70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4, provider
+270792d13b1e06c0563ed63b885240b73708369b33d9d65d50ac08a278bf2b3e. Logs:
+`artifacts/lsd-current-stderr.log`, `artifacts/manager-current-stderr.log`
+beside the report. Codex gpt-6.1-sol run, coordinator-verified (Claude Opus 5.5).
 
 ## Endpoint identity and state reporting separated, 2026-11-05
 
