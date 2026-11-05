@@ -1,7 +1,28 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Match the terminal kernel port to launchd_sim's live port table or service endpoint in one coordinated stopped snapshot.
+Next: Qualify cleanup after launchd exits and restore the accepted bootstrap owner, then correct the reader's internal-breakpoint refusal before another capture.
+
+## Launchd table reader refuses; cleanup remains incomplete, 2026-11-05
+
+One qualified run joins original lsd's startup request to successful copyin and
+a fresh terminal receive right held by launchd_sim. The table reader then
+refuses GDB's attempted internal breakpoint write at 0x462e10; no table,
+domain or service role is established. Only registration/release bridge
+requests occur, without BEFORE/AFTER attestations. Delivery and reply remain
+unproved. Evidence:
+`.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r12/report.md`.
+
+Host and actual root-owner qualifications each pass 240 tests without skips.
+Client, server and launchd detach checks pass and both workers exit. After
+unload, the next cleanup check fails because launchd's /proc identity is gone;
+there is no pre-stop receipt, so candidate stop and accepted restoration are
+blocked. Execute and generated closure both exit 2; independent owner checking
+fails its installed-provider hashes. Candidate bvr89p remains live and untraced;
+accepted restoration and Mach closure are unproved. Power bridge, root runtime
+readability and final original/DMG hashes pass. No source repair or replay ran.
+Next preparation must qualify cleanup after target exit, restore the accepted
+owner through that path, and qualify the reader's refusal before another run.
 
 ## Full discovery passes coordinated launchd capture, 2026-11-05
 
