@@ -3,6 +3,32 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Qualify cleanup after launchd exits and restore the accepted bootstrap owner, then correct the reader's internal-breakpoint refusal before another capture.
 
+## Cancellation fixture ordering repaired, 2026-11-05
+
+The host cancellation test treated debugger release as proof that the fixture
+had already handled its signal and trap. Cancellation could win that race.
+The fixture now announces the completed preamble and waits at an explicit
+gate before cancellation; the after-main case waits until main entry returns.
+Exact signal/trap, immediate cancellation, detach and final fault checks remain.
+
+The combined cleanup preparation passes all 247 affected tests. The original
+failure, delayed-preamble reproduction and final timing evidence are retained
+in `.cache/evidence/bootstrap-phase-cancel-fixture-fix-20261105-r1/report.md`.
+Production observers are unchanged. Actual-owner restoration remains pending.
+
+## Exited-launchd cleanup qualified offline, 2026-11-05
+
+The cleanup controller accepts an absent launchd only after authenticating
+the same-run detach and completed unload, then checking absence in the owner
+namespace. Live targets still require fresh all-task detach checks; PID reuse,
+zombies and incomplete evidence refuse. A cleanup-only continuation writes
+separate recovery receipts and preserves the failed capture.
+
+The final affected qualification passes 247 tests without skips; earlier
+signal-test failures are retained. Evidence and the unexecuted restoration
+procedure: `.cache/evidence/bootstrap-exited-launchd-cleanup-prep-20261105-r1/report.md`.
+The accepted owner remains unrestored until that continuation is verified.
+
 ## Reader loader fix retained with debug-register limit, 2026-11-05
 
 An authored loader fixture reproduces the internal software-breakpoint

@@ -1581,7 +1581,7 @@ class DestinationLifecycleTests(unittest.TestCase):
 
 
 @contextlib.contextmanager
-def cleanup_controller(observation='startup-destination'):
+def cleanup_controller(observation='startup-destination', active=True):
     """Execute generated owner argv through real main with two authored /proc views.
 
     Only command execution, qualification and files representing the kernel are
@@ -1603,7 +1603,9 @@ def cleanup_controller(observation='startup-destination'):
         m.c.save(out / 'candidate-owner.stdout', dict(passed=True, role='candidate', server=[row],
             providers={'/usr/bin/darlingserver':m.destination.SERVER_SHA}))
         m.c.save(out / 'candidate-owner.json', dict(command=candidate_command, exit_code=0,
-            stdout=str(out/'candidate-owner.stdout'), stdout_sha256=m.c.sha(out/'candidate-owner.stdout')))
+            stdout=str(out/'candidate-owner.stdout'), stdout_sha256=m.c.sha(out/'candidate-owner.stdout'),
+            stderr=str(out/'candidate-owner.stderr'), stderr_sha256=hashlib.sha256(b'').hexdigest()))
+        (out/'candidate-owner.stderr').write_text('')
         m.c.save(out / 'destination-candidate.json', dict(path=str(out/'candidate-owner.stdout'),
             sha256=m.c.sha(out/'candidate-owner.stdout'), command_sha256=m.c.sha(out/'candidate-owner.json'),
             process=row, identity=server, mapped_image='/usr/bin/darlingserver'))
@@ -1646,13 +1648,18 @@ def cleanup_controller(observation='startup-destination'):
             return real_sha(value)
         def qualify(receipt, **kwargs):
             f['qualification'].append((receipt, kwargs))
-            if receipt != args.owner_qualification:
+            if receipt != args.owner_qualification and not (not active and receipt == args.qualification):
                 raise AssertionError('wrong qualification selected for owner')
         def run(label, command, *positional, **keywords):
             if '--cleanup-label' not in command:
                 f['actions'].append(label);f['events'].append(('action',label))
+                if f.get('fail_action') == label:
+                    raise RuntimeError('authored cleanup failure: ' + label)
                 if label == 'stop-candidate':
                     shutil.rmtree(proc/'10114')
+                if label in ('reverse-live-runtime-command', 'reverse-runtime-command'):
+                    name = 'live-runtime-reversed.json' if label.startswith('reverse-live') else 'runtime-reversed.json'
+                    m.c.save(out/name, dict(reversed=True))
                 return dict(exit_code=0)
             f['commands'].append(command)
             action = command[command.index('--cleanup-label')+1]
@@ -1670,8 +1677,9 @@ def cleanup_controller(observation='startup-destination'):
                 error = repr(exc)
             finally:
                 f['owner'] = False
-            command_path=out/(label+'.json')
-            receipt=dict(command=command,exit_code=int(bool(error)))
+            directory = Path(command[command.index('--recovery-output')+1]) if '--recovery-output' in command else out
+            command_path=directory/(label+'.json')
+            receipt=dict(command=command,exit_code=int(bool(error)), started_unix=10., elapsed_seconds=.1)
             for name, text in (('stdout',stdout.getvalue()),('stderr',error)):
                 stream=command_path.with_suffix('.'+name);stream.write_text(text)
                 receipt[name]=str(stream);receipt[name+'_sha256']=real_sha(stream)
@@ -1684,9 +1692,77 @@ def cleanup_controller(observation='startup-destination'):
         with patch.object(m.c,'run',side_effect=run), patch.object(m.c,'sha',side_effect=sha), \
                 patch.object(m.seeding.previous.prior.receiving,'verify',return_value=manifest), \
                 patch.object(m,'Path',side_effect=path), patch.object(m.startup,'Path',side_effect=path), \
-                patch.object(m,'validate_qualification',side_effect=qualify), patch.object(m.os,'geteuid',return_value=0), \
-                m.lifecycle(args):
-            yield f
+                patch.object(m,'validate_qualification',side_effect=qualify), patch.object(m.os,'geteuid',return_value=0):
+            with m.lifecycle(args) if active else contextlib.nullcontext():
+                yield f
+
+
+def launchd_cleanup_history(f, active=True):
+    """A failed capture, real generated pre-unload proof and completed unload."""
+    out, proc, server = f['out'], f['proc'], f['server']
+    target = dict(server, pid=20214, tid=20214, start='2043000', thread_start='2043000',
+                  pid_namespace='pid:[4026533390]')
+    for tid in (20214, 20215):
+        task = proc/('20214/task/%s' % tid); task.mkdir(parents=True)
+        (task/'stat').write_text('%s (launchd_sim) S %s2043000\n' % (tid, '0 '*18))
+        (task/'status').write_text('TracerPid:\t0\n')
+    (proc/'20214/stat').write_text('20214 (launchd_sim) S ' + '0 '*18 + '2043000\n')
+    (proc/'20214/ns').mkdir()
+    (proc/'20214/ns/pid').symlink_to(target['pid_namespace'])
+    selection = dict(sender=server, sequence=7)
+    m.c.save(out/'destination-selection.json', selection)
+    pin = m.c.sha(out/'destination-selection.json')
+    ack = dict(selection_sha256=pin, server=server, sender=server, sequence=7, deadline=1060)
+    m.c.save(out/'destination-acknowledged.json', ack)
+    option = dict(nonce='a'*64, directory='/fixture/bridge', deadline=1060)
+    witness = dict(selection_sha256=pin, sequence=7, server=server, deadline=1060,
+        nonce=option['nonce'], bridge=dict(directory=option['directory']),
+        hold=dict(selection=selection), launchd=target)
+    (out/'destination').mkdir()
+    m.c.save(out/'destination/configuration.json', dict(kernel_bridge=option, server=server,
+        scope=dict(sequence=7), deadline=1060))
+    (out/'kernel-transport').mkdir()
+    m.c.save(out/'kernel-transport/witness.json',dict(witness=witness,
+        witness_sha256=m.launchd_reader.digest(witness)))
+    m.c.save(out/'kernel-transport.json',dict(directory=option['directory'],
+        files={'witness.json':m.c.sha(out/'kernel-transport/witness.json')}))
+    ready=json.loads((out/'observer-required.json').read_text())
+    capture_finished(out,AuthoredClock(),ready,errors=['original reader refused'])
+    f['owner'] = True
+    try:
+        m.c.save(out/'launchd-detach-validation.json', m.exact_detach(target))
+    finally:
+        f['owner'] = False
+    with m.lifecycle(f['args']) if not active else contextlib.nullcontext():
+        m.c.run('unload-original',['authored-unload'])
+    def command(name, argv, start, elapsed, code=0):
+        value=dict(command=argv,started_unix=start,elapsed_seconds=elapsed,exit_code=code)
+        for stream in ('stdout','stderr'):
+            path=out/(name+'.'+stream);path.write_text('')
+            value[stream]=str(path);value[stream+'_sha256']=m.c.sha(path)
+        m.c.save(out/(name+'.json'), value)
+    command('unload-original', ['env','DPREFIX='+str(m.PREFIX),'timeout','--kill-after=3','60',
+        'darling','shell','/bin/launchctl','unload','/Volumes/SystemRoot'+str(m.PREPARED/'configuration/parent-job.plist')],11,1)
+    command('original-run', [*m.c.DOCKER,'python3','-B',m.SELF,'--original','--output',str(out),
+        '--sequence','7','--observation','startup-launchd-port','--qualification','/owner.json'],1,12,2)
+    # The old qualification is pinned as historical evidence, never re-authorizes code.
+    old = out/'historical-owner-qualification.json'; qualification(old,'startup-launchd-port')
+    for path in (out/'candidate-owner.json', out/'original-run.json',
+                 next(out.glob('destination-before-unload-original-*-command.json'))):
+        value=json.loads(path.read_text());i=value['command'].index('--qualification')+1
+        value['command'][i]=str(old);m.c.save(path,value)
+    candidate=json.loads((out/'destination-candidate.json').read_text())
+    candidate['command_sha256']=m.c.sha(out/'candidate-owner.json')
+    m.c.save(out/'destination-candidate.json',candidate)
+    proof_path=next(out.glob('destination-before-unload-original-*-proof.json'))
+    proof=json.loads(proof_path.read_text());proof['candidate']=candidate
+    proof['candidate_sha256']=m.c.sha(out/'destination-candidate.json');m.c.save(proof_path,proof)
+    cmd=next(out.glob('destination-before-unload-original-*-command.json'))
+    m.c.save(cmd.with_suffix('.stdout'),dict(proof=str(proof_path),sha256=m.c.sha(proof_path)))
+    value=json.loads(cmd.read_text());value['stdout_sha256']=m.c.sha(cmd.with_suffix('.stdout'));m.c.save(cmd,value)
+    f.update(target=target, old_qualification=old)
+    f['actions'].clear();f['events'].clear();f['commands'].clear()
+    return target
 
 
 class PhaseSupervisionTests(unittest.TestCase):
@@ -1990,6 +2066,158 @@ class DestinationCleanupTests(unittest.TestCase):
             finally:f['owner']=False
             with self.assertRaisesRegex(ValueError,'explicit candidate'):
                 m.main(['--container-action','verify-destination-detach'])
+
+
+class ExitedLaunchdCleanupTests(unittest.TestCase):
+    def test_exited_after_verified_unload_reverses_and_stops_without_touching_history(self):
+        with cleanup_controller('startup-launchd-port') as f:
+            target=launchd_cleanup_history(f)
+            original={p:p.read_bytes() for p in f['out'].rglob('*') if p.is_file()}
+            shutil.rmtree(f['proc']/str(target['pid']))
+            for label in ('reverse-live-runtime-command','stop-candidate','restore-accepted-files'):
+                m.c.run(label,['authored-'+label])
+            proof=m.retained_cleanup(f['args'])
+            self.assertEqual(proof['launchd']['status'],'retired')
+            self.assertEqual(len(proof['launchd']['absent_samples']),2)
+            self.assertEqual(f['actions'],['reverse-live-runtime-command','stop-candidate','restore-accepted-files'])
+            self.assertTrue(all(path.read_bytes()==raw for path,raw in original.items()))
+            self.assertIn(str(f['old_qualification']),proof['launchd']['evidence'])
+
+    def test_live_target_still_requires_fresh_all_task_proof(self):
+        for state in ('live','traced','reused','partial','zombie','wrong-namespace'):
+            with self.subTest(state=state),cleanup_controller('startup-launchd-port') as f:
+                target=launchd_cleanup_history(f)
+                proc=f['proc']/str(target['pid'])
+                if state=='traced':(proc/'task/20215/status').write_text('TracerPid:\t99\n')
+                elif state=='reused':
+                    path=proc/'stat';path.write_text(path.read_text().replace('2043000','2043001'))
+                elif state=='partial':(proc/'stat').unlink()
+                elif state=='zombie':
+                    path=proc/'stat';path.write_text(path.read_text().replace(') S ',') Z '))
+                elif state=='wrong-namespace':
+                    path=proc/'ns/pid';path.unlink();path.symlink_to('pid:[wrong]')
+                if state=='live':
+                    m.c.run('stop-candidate',['authored-stop'])
+                    self.assertNotIn('status',m.retained_cleanup(f['args'])['launchd'])
+                else:
+                    with self.assertRaisesRegex(ValueError,'owner command failed'):
+                        m.c.run('stop-candidate',['authored-stop'])
+                    self.assertFalse(f['actions'])
+
+    def test_absence_without_complete_matching_history_refuses(self):
+        cases=('missing-proof','wrong-proof','failed-proof','proof-stream','failed-unload',
+               'unload-command','unload-stream','unload-time','original-sequence',
+               'detach-traced','witness','owner-namespace','candidate-reused','later-failed-proof')
+        for case in cases:
+            with self.subTest(case=case),cleanup_controller('startup-launchd-port') as f:
+                target=launchd_cleanup_history(f)
+                out=f['out'];shutil.rmtree(f['proc']/str(target['pid']))
+                proof=next(out.glob('destination-before-unload-original-*-proof.json'))
+                cmd=next(out.glob('destination-before-unload-original-*-command.json'))
+                if case=='missing-proof':proof.unlink()
+                elif case in ('wrong-proof','failed-proof'):
+                    value=json.loads(proof.read_text())
+                    if case=='wrong-proof':value['launchd']['process']['start']='other'
+                    else:value['validated']=False
+                    m.c.save(proof,value)
+                elif case=='proof-stream':cmd.with_suffix('.stdout').write_text('{}')
+                elif case.startswith('unload') or case=='failed-unload':
+                    path=out/'unload-original.json';value=json.loads(path.read_text())
+                    if case=='failed-unload':value['exit_code']=1
+                    elif case=='unload-command':value['command'][1]='DPREFIX=/other'
+                    elif case=='unload-time':value['started_unix']=0
+                    else:(out/'unload-original.stderr').write_text('changed')
+                    m.c.save(path,value)
+                elif case=='original-sequence':
+                    path=out/'original-run.json';value=json.loads(path.read_text())
+                    value['command'][value['command'].index('--sequence')+1]='8';m.c.save(path,value)
+                elif case=='detach-traced':
+                    path=out/'launchd-detach-validation.json';value=json.loads(path.read_text())
+                    value['task_records'][0]['tracers']=['99'];m.c.save(path,value)
+                elif case=='witness':(out/'kernel-transport/witness.json').write_text('{}')
+                elif case=='owner-namespace':
+                    path=f['proc']/'self/ns/pid';path.unlink();path.symlink_to('pid:[wrong]')
+                elif case=='candidate-reused':
+                    path=f['proc']/'10114/stat';path.write_text(path.read_text().replace('2042794','2042795'))
+                else:
+                    (out/'destination-before-unload-original-99999999999999999999-command.stderr').write_text('failed')
+                with self.assertRaises((ValueError,FileNotFoundError,KeyError)):
+                    m.c.run('stop-candidate',['authored-stop'])
+                self.assertFalse(f['actions'])
+
+    def test_reappearance_and_permission_error_never_become_absence(self):
+        for case in ('reappeared','permission'):
+            with self.subTest(case=case),cleanup_controller('startup-launchd-port') as f:
+                target=launchd_cleanup_history(f);proc=f['proc']/str(target['pid'])
+                shutil.rmtree(proc);original=Path.lstat;calls=[]
+                def lstat(path,*args,**kwargs):
+                    if path==proc:
+                        calls.append(path)
+                        if case=='permission':raise PermissionError('authored permission failure')
+                        if len(calls)==2:proc.mkdir()
+                    return original(path,*args,**kwargs)
+                with patch.object(Path,'lstat',lstat):
+                    with self.assertRaises(ValueError):m.c.run('stop-candidate',['authored-stop'])
+                self.assertFalse(f['actions'])
+
+    def test_absent_before_unload_never_retires(self):
+        with cleanup_controller('startup-launchd-port') as f:
+            target=launchd_cleanup_history(f)
+            shutil.rmtree(f['proc']/str(target['pid']))
+            with self.assertRaises(ValueError):m.c.run('unload-original',['authored-unload'])
+            self.assertFalse(f['actions'])
+
+    def test_cleanup_only_cli_uses_separate_receipts_and_never_replays(self):
+        for failure in (None,'reverse-live-runtime-command','stop-candidate','restore-accepted-files'):
+            with self.subTest(failure=failure),cleanup_controller('startup-launchd-port',active=False) as f:
+                target=launchd_cleanup_history(f,active=False)
+                shutil.rmtree(f['proc']/str(target['pid']))
+                out=f['out'];recovery=out.parent/'cleanup-recovery-1'
+                for name in ('live-runtime-stage.json','runtime-stage.json'):
+                    m.c.save(out/name,dict(authored=True))
+                original={p:p.read_bytes() for p in out.rglob('*') if p.is_file()}
+                f['fail_action']=failure
+                argv=['--cleanup-only','--output',str(out),'--recovery-output',str(recovery),
+                      '--qualification','/host.json','--owner-qualification','/owner.json',
+                      '--sequence','7','--observation','startup-launchd-port']
+                def start(role,label):
+                    self.assertEqual((role,label),('accepted','restored'))
+                    self.assertEqual(m.c.OUT,recovery)
+                    m.c.run('restored-startup',['authored-start-accepted'])
+                with patch.object(m.c,'owned_state',return_value=dict(names=dict(prefix=str(m.PREFIX)))), \
+                        patch.object(m.c,'start',side_effect=start),patch.object(m.c,'verify_settled') as settle, \
+                        patch.object(m.r,'independent') as independent, \
+                        patch.object(m,'execute',side_effect=AssertionError('capture replay')), \
+                        patch.object(m.c,'original_run',side_effect=AssertionError('original launch')):
+                    if failure:
+                        with self.assertRaisesRegex(RuntimeError,'authored cleanup failure'):m.main(argv)
+                        independent.assert_not_called()
+                    else:
+                        self.assertEqual(m.main(argv),0)
+                        settle.assert_called_once();independent.assert_called_once()
+                result=json.loads((recovery/'cleanup-result.json').read_text())
+                self.assertEqual(result['restored'],failure is None)
+                self.assertFalse(result['capture_reclassified'])
+                self.assertTrue(all(p.read_bytes()==raw for p,raw in original.items()))
+                self.assertNotIn('unload-original',f['actions'])
+                if failure is None:
+                    self.assertEqual(f['actions'],['reverse-live-runtime-command','stop-candidate',
+                        'restore-accepted-files','archive-accepted-stopped-marker','restored-startup',
+                        'owner-restored','reverse-runtime-command'])
+                    self.assertTrue((recovery/'runtime-reversed.json').exists())
+                    with self.assertRaisesRegex(ValueError,'occupied'):m.main(argv)
+
+    def test_recovery_scope_refuses_changed_history_and_noncleanup_actions(self):
+        with scope() as (_,out):
+            out.mkdir(parents=True);(out/'witness.json').write_text('original')
+            recovery=out.parent/'cleanup-recovery-1'
+            args=arguments(out,'startup-launchd-port');args.recovery_output=recovery;args.cleanup_only=True
+            m.recovery_scope(args);args.cleanup_only=False
+            (out/'witness.json').write_text('changed')
+            with self.assertRaisesRegex(ValueError,'input changed'):m.recovery_scope(args)
+            for action in ('--execute','--observe','--original','--verify-restored'):
+                with self.assertRaisesRegex(ValueError,'restricted'):
+                    m.main([action,'--recovery-output',str(recovery),'--observation','startup-launchd-port'])
 
 
 class LaunchdLifecycleTests(unittest.TestCase):

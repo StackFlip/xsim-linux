@@ -435,24 +435,28 @@ def cleanup_candidate(output, sequence, observation='startup-destination'):
     return candidate, pin
 
 
-def cleanup_paths(output, label, token):
+def cleanup_paths(output, label, token, recovery=None):
     if label not in LIVE_CLEANUP or not token.isascii() or not token.isdecimal():
         raise ValueError('invalid destination cleanup attempt')
     stem = 'destination-before-' + label + '-' + token
-    return output / (stem + '-command.json'), output / (stem + '-proof.json')
+    directory = recovery if recovery is not None else output
+    return directory / (stem + '-command.json'), directory / (stem + '-proof.json')
 
 
 def cleanup_command(args, label, token):
     command = child(args, '--container-action')
     command.insert(command.index('--container-action') + 1, 'verify-destination-detach')
     command += ['--role', 'candidate', '--cleanup-label', label, '--cleanup-token', token]
+    if getattr(args, 'recovery_output', None) is not None:
+        command += ['--recovery-output', str(args.recovery_output)]
     # unload-original runs inside the root-owner original lifecycle already.
     return command[len(c.DOCKER):] if label == 'unload-original' else command
 
 
 def prove_destination_detach(args):
     """Runs only through the qualified root-owner route, before any teardown."""
-    _, path = cleanup_paths(args.output, args.cleanup_label, args.cleanup_token)
+    _, path = cleanup_paths(args.output, args.cleanup_label, args.cleanup_token,
+                            getattr(args, 'recovery_output', None))
     fresh(path)
     proof = dict(schema='bootstrap-destination-cleanup-v1', output=str(args.output),
                  sequence=args.sequence, observation=args.observation, label=args.cleanup_label,
@@ -499,13 +503,13 @@ def prove_destination_detach(args):
                 raise ValueError('candidate server changed during cleanup verification')
             if args.observation == 'startup-launchd-port':
                 target = launchd_target(args.output)
-                proof['launchd'] = exact_detach(target) if target is not None else None
+                proof['launchd'] = cleanup_launchd(args, target) if target is not None else None
                 if queued_server_stop(args.output):
                     # This is recovery only. Never rewrite the failed capture.
                     proof['resume_detach'] = exact_detach(server)
                     if target is None:
                         raise ValueError('queued server stop lacks launchd lifetime')
-                    proof['resume_launchd_detach'] = exact_detach(target)
+                    proof['resume_launchd_detach'] = cleanup_launchd(args, target)
                     if startup.thread_identity(server['pid'],server['tid']) != server:
                         raise ValueError('server reused before cleanup resume')
                     os.kill(server['pid'],signal.SIGCONT)
@@ -522,7 +526,7 @@ def prove_destination_detach(args):
 
 def validate_cleanup(args, label, token):
     """Read retained owner evidence; never interpret an owner PID in host /proc."""
-    command_path, proof_path = cleanup_paths(args.output, label, token)
+    command_path, proof_path = cleanup_paths(args.output, label, token, getattr(args, 'recovery_output', None))
     command, _ = destination.read_handshake(command_path)
     if command['command'] != cleanup_command(args, label, token) or command['exit_code'] != 0:
         raise ValueError('destination cleanup owner command failed or differs')
@@ -561,10 +565,10 @@ def validate_cleanup(args, label, token):
             if proof.get('launchd', 'missing') is not None:
                 raise ValueError('unexpected launchd cleanup proof')
         else:
-            validate_exact_detach(proof['launchd'], target)
+            validate_cleanup_launchd(args, proof['launchd'], target, label)
         if queued_server_stop(args.output):
             validate_exact_detach(proof['resume_detach'],server)
-            validate_exact_detach(proof['resume_launchd_detach'],target)
+            validate_cleanup_launchd(args, proof['resume_launchd_detach'], target, label)
             if proof['server_resume'] != dict(process=server,signal=int(signal.SIGCONT)):
                 raise ValueError('queued stop owner cleanup resume differs')
     return proof
@@ -572,7 +576,8 @@ def validate_cleanup(args, label, token):
 
 def retained_cleanup(args):
     prefix = 'destination-before-stop-candidate-'
-    tokens = {p.name[len(prefix):].split('-', 1)[0] for p in args.output.glob(prefix + '*')}
+    directory = getattr(args, 'recovery_output', None) or args.output
+    tokens = {p.name[len(prefix):].split('-', 1)[0] for p in directory.glob(prefix + '*')}
     if not tokens:
         raise ValueError('destination cleanup pre-stop owner receipt missing')
     if any(not token.isascii() or not token.isdecimal() for token in tokens):
@@ -580,6 +585,114 @@ def retained_cleanup(args):
     # A later failed attempt cannot be concealed by an earlier passing one.
     # Include streams/proofs: a failed command may never publish its receipt.
     return validate_cleanup(args, 'stop-candidate', max(tokens, key=int))
+
+
+def retained_command(path):
+    command, _ = destination.read_handshake(path)
+    for name in ('stdout', 'stderr'):
+        stream = path.with_suffix('.' + name)
+        if command[name] != str(stream) or command[name + '_sha256'] != c.sha(stream):
+            raise ValueError('retained command stream differs')
+    return command
+
+
+def launchd_retirement_evidence(args, target):
+    """Authenticate the old unload; its qualification is history, not permission."""
+    output = args.output
+    prefix = 'destination-before-unload-original-'
+    tokens = {p.name[len(prefix):].split('-', 1)[0] for p in output.glob(prefix + '*')}
+    if not tokens or any(not t.isascii() or not t.isdecimal() for t in tokens):
+        raise ValueError('prior launchd unload proof missing or ambiguous')
+    token = max(tokens, key=int)
+    candidate_command = retained_command(output / 'candidate-owner.json')
+    argv = candidate_command['command']
+    if argv.count('--qualification') != 1:
+        raise ValueError('prior owner qualification ambiguous')
+    prior = argparse.Namespace(**vars(args))
+    prior.owner_qualification = argv[argv.index('--qualification') + 1]
+    prior.recovery_output = None
+    qualification, _ = destination.read_handshake(Path(prior.owner_qualification))
+    if (qualification.get('contract') != 'suite-v1' or qualification.get('completed') is not True
+            or qualification.get('successful') is not True
+            or qualification.get('observation') != args.observation
+            or any(qualification.get(key) != 0 for key in ('failures', 'errors', 'skips', 'unexpected_successes'))
+            or qualifier.completed(qualification) != qualifier.integer(qualification['tests_run'])):
+        raise ValueError('prior unload qualification is unproved')
+    proof = validate_cleanup(prior, 'unload-original', token)
+    validate_exact_detach(proof['launchd'], target)
+    validate_exact_detach(json.loads((output / 'launchd-detach-validation.json').read_text()), target)
+    command_path, proof_path = cleanup_paths(output, 'unload-original', token)
+    before = retained_command(command_path)
+    unload = retained_command(output / 'unload-original.json')
+    original = retained_command(output / 'original-run.json')
+    original_argv = original['command']
+    expected = ['env', 'DPREFIX=' + str(PREFIX), 'timeout', '--kill-after=3', '60',
+                'darling', 'shell', '/bin/launchctl', 'unload',
+                '/Volumes/SystemRoot' + str(PREPARED / 'configuration/parent-job.plist')]
+    if (unload['command'] != expected or unload['exit_code'] != 0
+            or original_argv[:len(c.DOCKER) + 4] != [*c.DOCKER, 'python3', '-B', SELF, '--original']
+            or any(original_argv.count(flag) != 1 or original_argv[original_argv.index(flag)+1] != value
+                   for flag, value in (('--output', str(output)), ('--sequence', str(args.sequence)),
+                       ('--observation', args.observation), ('--qualification', prior.owner_qualification)))
+            or not original['started_unix'] <= before['started_unix']
+            or before['elapsed_seconds'] < 0 or unload['elapsed_seconds'] < 0
+            or before['started_unix'] + before['elapsed_seconds'] > unload['started_unix']
+            or unload['started_unix'] + unload['elapsed_seconds'] >
+               original['started_unix'] + original['elapsed_seconds']):
+        raise ValueError('completed same-run unload is unproved')
+    names = ['candidate-owner.json', 'candidate-owner.stdout', 'candidate-owner.stderr',
+             'destination-candidate.json', 'launchd-detach-validation.json',
+             'destination/configuration.json', 'destination-selection.json',
+             'destination-acknowledged.json', 'kernel-transport.json']
+    names += ['kernel-transport/' + name for name in retained_transport(output)['files']]
+    names += [str(path.relative_to(output)) for path in (command_path, proof_path)]
+    names += [stem + suffix for stem in (command_path.stem, 'unload-original', 'original-run')
+              for suffix in ('.json', '.stdout', '.stderr')]
+    paths = {output / name for name in names} | {Path(prior.owner_qualification)}
+    return {str(path): c.sha(path) for path in sorted(paths)}
+
+
+def cleanup_launchd(args, target):
+    # Only a wholly absent PID directory can take the retired branch. A reused
+    # PID, zombie, disappearing task, permission error or traced lifetime refuses.
+    proc = Path('/proc') / str(target['pid'])
+    try:
+        proc.lstat()
+    except FileNotFoundError:
+        if args.cleanup_label == 'unload-original':
+            raise ValueError('launchd absent before verified unload') from None
+    else:
+        raw = (proc / 'stat').read_text()
+        if raw[raw.rindex(')') + 2:].split()[0] in ('Z', 'X'):
+            raise ValueError('launchd retirement requires unambiguous PID absence')
+        return exact_detach(target)
+    evidence = launchd_retirement_evidence(args, target)
+    candidate, _ = cleanup_candidate(args.output, args.sequence, args.observation)
+    namespace = str(Path('/proc/self/ns/pid').readlink())
+    boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    if namespace != candidate['identity']['pid_namespace'] or boot != target['boot_id']:
+        raise ValueError('launchd retirement owner namespace/boot differs')
+    samples = []
+    for _ in range(2):
+        try:
+            proc.lstat()
+        except FileNotFoundError:
+            samples.append(dict(path='/proc/' + str(target['pid']), absent=True))
+        else:
+            raise ValueError('launchd PID reappeared during retirement proof')
+    return dict(status='retired', process=target, owner_namespace=namespace,
+                boot_id=boot, absent_samples=samples, evidence=evidence)
+
+
+def validate_cleanup_launchd(args, proof, target, label):
+    if proof.get('status') != 'retired':
+        return validate_exact_detach(proof, target)
+    candidate, _ = cleanup_candidate(args.output, args.sequence, args.observation)
+    if (label == 'unload-original' or proof != dict(status='retired', process=target,
+            owner_namespace=candidate['identity']['pid_namespace'], boot_id=target['boot_id'],
+            absent_samples=[dict(path='/proc/' + str(target['pid']), absent=True)] * 2,
+            evidence=launchd_retirement_evidence(args, target))):
+        raise ValueError('launchd retirement proof differs')
 
 
 def queued_server_stop(output):
@@ -1646,7 +1759,28 @@ def lifecycle(args):
         saved.append((module, name, getattr(module, name)))
         setattr(module, name, value)
     original_run, original_action, original_clear = c.run, c.container_action, c.clear_marker
+    recovery = getattr(args, 'recovery_output', None)
     try:
+        if recovery is not None:
+            # Helpers still read the historical run. Every new write goes to a
+            # separately bound recovery directory, including child receipts.
+            original_save, raw_run = c.save, original_run
+            def destination_path(path):
+                path = Path(path)
+                return recovery / path.relative_to(args.output) if path.is_relative_to(args.output) else path
+            def save(path, value):
+                path = destination_path(path)
+                fresh(path)
+                return original_save(path, value)
+            def recovery_run(*positional, **keywords):
+                old = c.OUT
+                c.OUT = destination_path(old)
+                try:
+                    return raw_run(*positional, **keywords)
+                finally:
+                    c.OUT = old
+            original_run = recovery_run
+            bind(c, 'save', save)
         for name in r.DEPENDENCIES:
             # This lifecycle source is independently qualified above. Keep the
             # received composition's remaining frozen dependency gates intact.
@@ -1661,6 +1795,8 @@ def lifecycle(args):
         bind(c, 'pinned_platform_state', r.guard)
         bind(c, 'candidate_marker_lifetime', marker_lifetime)
         def clear(prefix, destination, processes, expected=None):
+            if recovery is not None:
+                destination = destination_path(destination)
             if Path(prefix) == PREFIX:
                 retained = json.loads((c.OUT / 'candidate-marker-preflight.json').read_text())
                 if marker_snapshot(prefix) != retained['marker']:
@@ -1695,8 +1831,14 @@ def lifecycle(args):
                 script = SELF if inside else str(c.ROOT / 'tools/measure_bootstrap_group_reply.py')
                 command = [script if str(v) in own else v for v in command]
                 receipt = args.owner_qualification if inside else args.qualification
-                options = [('--output', str(c.OUT)), ('--qualification', receipt),
+                if recovery is not None and '--output' in command:
+                    index = command.index('--output') + 1
+                    if Path(command[index]).is_relative_to(recovery):
+                        command[index] = str(args.output)
+                options = [('--output', str(args.output if recovery is not None else c.OUT)), ('--qualification', receipt),
                            ('--sequence', str(args.sequence)), ('--observation', args.observation)]
+                if recovery is not None:
+                    options.append(('--recovery-output', str(recovery)))
                 if not inside:
                     options.append(('--owner-qualification', args.owner_qualification))
                 for flag, value in options:
@@ -1734,12 +1876,12 @@ def lifecycle(args):
                     process = (capture_client_detach(args.output)
                         if args.observation == 'startup-launchd-port' and terminal['errors']
                         else capture_detach(args.output))
-                    if not terminal['errors']:
+                    if not terminal['errors'] and recovery is None:
                         completed_capture(args.output, process, readiness)
                 if args.observation in DESTINATION_MODES and (args.output / 'destination-candidate.json').exists():
                     if label in LIVE_CLEANUP:
                         token = str(time.time_ns())
-                        receipt, proof = cleanup_paths(args.output, label, token)
+                        receipt, proof = cleanup_paths(args.output, label, token, recovery)
                         for path in (receipt, receipt.with_suffix('.stdout'), receipt.with_suffix('.stderr'), proof):
                             fresh(path)
                         original_run(receipt.stem, cleanup_command(args, label, token), 60, check=False)
@@ -1781,6 +1923,91 @@ def child(args, action):
     return [*c.DOCKER, 'python3', '-B', SELF, action, '--output', str(args.output),
             '--qualification', args.owner_qualification, '--sequence', str(args.sequence),
             '--observation', args.observation]
+
+
+def recovery_binding(args):
+    # Bind every receipt/stream and observer input used by cleanup. The unrelated
+    # root-only loader dumps and large server logs are never opened or rewritten.
+    paths = {p for p in args.output.iterdir() if p.suffix in ('.json', '.stdout', '.stderr')}
+    for name in ('client', 'destination', 'launchd', 'kernel-transport'):
+        directory = args.output / name
+        if directory.exists():
+            paths.update(directory.rglob('*'))
+    companions = args.output / 'companions-before.json'
+    if companions.exists():
+        paths.update(Path(row['backup']) for row in json.loads(companions.read_text()) if row['existed'])
+    files = {}
+    for path in sorted(paths):
+        if path.is_symlink():
+            raise ValueError('historical recovery input is symlinked')
+        if path.is_file():
+            files[str(path.relative_to(args.output))] = c.sha(path)
+    return dict(schema='bootstrap-cleanup-recovery-v1', output=str(args.output),
+                sequence=args.sequence, observation=args.observation, files=files)
+
+
+def recovery_scope(args):
+    path = args.recovery_output
+    number = path.name.removeprefix('cleanup-recovery-')
+    if (path.parent != args.output.parent or not path.name.startswith('cleanup-recovery-')
+            or not number.isascii() or not number.isdecimal()
+            or any(p.is_symlink() for p in (path, *path.parents))):
+        raise ValueError('separate numbered cleanup recovery directory required')
+    if args.cleanup_only:
+        fresh(path)
+        binding = recovery_binding(args)
+        path.mkdir()
+        c.save(path / 'recovery-binding.json', binding)
+    elif (not path.is_dir() or json.loads((path / 'recovery-binding.json').read_text()) != recovery_binding(args)):
+        raise ValueError('historical recovery input changed')
+
+
+def cleanup_only(args):
+    """Finish an unloaded attempt; never call execute, measure or original."""
+    result = dict(restored=False, error=None, capture_reclassified=False,
+                  historical_output=str(args.output), recovery_output=str(args.recovery_output))
+    try:
+        ready = capture_readiness(args.output, args.sequence, args.observation)
+        terminal = capture_terminal(args.output, ready)
+        result['capture_errors'] = terminal['errors']
+        target = launchd_target(args.output)
+        if target is None:
+            raise ValueError('cleanup continuation requires retained launchd witness')
+        launchd_retirement_evidence(args, target)
+        if (args.output / 'live-runtime-stage.json').exists() and not (args.output / 'live-runtime-reversed.json').exists():
+            c.run('reverse-live-runtime-command', c.inner('reverse-live-runtime', 'candidate'))
+        state = c.owned_state('candidate')
+        if state['names']['prefix'] != str(PREFIX):
+            raise ValueError('cleanup candidate state prefix differs')
+        c.run('stop-candidate', [*c.DOCKER, 'env', 'DPREFIX=' + str(PREFIX),
+                               'timeout', '--kill-after=3', '40', 'darling', 'shutdown'], 55)
+        c.run('restore-accepted-files', c.inner('install'))
+        c.run('archive-accepted-stopped-marker', c.inner('archive-accepted-stopped'))
+        old = c.OUT
+        try:
+            c.OUT = args.recovery_output
+            c.start('accepted', 'restored')
+        finally:
+            c.OUT = old
+        c.run('owner-restored', c.inner('inspect'))
+        if (args.output / 'runtime-stage.json').exists() and not (args.output / 'runtime-reversed.json').exists():
+            c.run('reverse-runtime-command', c.inner('reverse-runtime', 'candidate'))
+        c.verify_settled('cleanup-owner-settled-')
+        old_out, old_argv, old_c_out = r.OUT, sys.argv, c.OUT
+        try:
+            r.OUT, sys.argv = args.recovery_output, [SELF, '--closing']
+            r.independent()
+        finally:
+            r.OUT, sys.argv, c.OUT = old_out, old_argv, old_c_out
+        if json.loads((args.recovery_output / 'recovery-binding.json').read_text()) != recovery_binding(args):
+            raise ValueError('historical capture changed during restoration')
+        result['restored'] = True
+    except BaseException as error:
+        result['error'] = repr(error)
+        raise
+    finally:
+        c.save(args.recovery_output / 'cleanup-result.json', result)
+    return 0
 
 
 def execute(args):
@@ -1874,12 +2101,13 @@ def main(argv=None):
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--commands', action='store_true')
     action.add_argument('--qualify', type=Path)
-    for name in ('execute', 'observe', 'preflight', 'logs-before', 'logs-after', 'original', 'verify-restored'):
+    for name in ('execute', 'observe', 'preflight', 'logs-before', 'logs-after', 'original', 'verify-restored', 'cleanup-only'):
         action.add_argument('--' + name, action='store_true')
     action.add_argument('--container-action', choices=('inspect', 'install', 'archive-marker', 'verify-destination-detach',
         'archive-accepted-stopped', 'stage-runtime', 'reverse-runtime', 'live-runtime', 'reverse-live-runtime'))
     parser.add_argument('--cleanup-label', choices=LIVE_CLEANUP)
     parser.add_argument('--cleanup-token')
+    parser.add_argument('--recovery-output', type=output_path)
     parser.add_argument('--qualification')
     parser.add_argument('--owner-qualification')
     parser.add_argument('--sequence', type=int, default=0)
@@ -1893,6 +2121,16 @@ def main(argv=None):
     for flag in ('container-result', 'parent-start-observation', 'resource-identifier'):
         parser.add_argument('--' + flag, action='store_true')
     args = parser.parse_args(argv)
+    if args.recovery_output is not None:
+        permitted = {'verify-destination-detach', 'reverse-live-runtime', 'reverse-runtime',
+                     'install', 'archive-accepted-stopped', 'inspect'}
+        if (args.observation != 'startup-launchd-port'
+                or not (args.cleanup_only or args.container_action in permitted)
+                or args.container_action == 'install' and args.role != 'accepted'
+                or args.cleanup_label == 'unload-original'):
+            raise ValueError('recovery output is restricted to cleanup continuation')
+    elif args.cleanup_only:
+        raise ValueError('cleanup continuation requires separate recovery output')
     if args.container_action == 'verify-destination-detach':
         if (args.observation not in DESTINATION_MODES or args.role != 'candidate'
                 or args.cleanup_label is None or args.cleanup_token is None):
@@ -1915,7 +2153,7 @@ def main(argv=None):
         raise ValueError('fresh lifecycle qualification required')
     validate_qualification(args.qualification, observation=args.observation)
     args.owner_qualification = args.owner_qualification or args.qualification
-    if args.execute and args.observation in DESTINATION_MODES and args.owner_qualification == args.qualification:
+    if (args.execute or args.cleanup_only) and args.observation in DESTINATION_MODES and args.owner_qualification == args.qualification:
         raise ValueError('distinct host and owner qualifications required for destination observation')
     if args.owner_qualification != args.qualification:
         validate_qualification(args.owner_qualification, local_tools=False, observation=args.observation)
@@ -1924,7 +2162,11 @@ def main(argv=None):
     else:
         if any(p.is_symlink() for p in (args.output, *args.output.parents)) or not args.output.is_dir():
             raise ValueError('scoped owner attempt is absent or symlinked')
+    if args.recovery_output is not None:
+        recovery_scope(args)
     with lifecycle(args):
+        if args.cleanup_only:
+            return cleanup_only(args)
         if args.execute:
             return execute(args)
         if args.observe:
