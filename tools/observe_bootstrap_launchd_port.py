@@ -8,6 +8,9 @@ The bridge MUST synchronously re-read the retained kernel destination AND the
 launchd space/name entry before and after this read, while the same server stop
 and reference remain held. Returning cached witness data violates the contract.
 This module validates/echoes those external attestations; it cannot produce them.
+Endpoint identity/state is exported only after that join and verified detach.
+scan.read_complete describes structural traversal, not authenticated identity
+or the legacy watched-demand complete/matched gate.
 
 Layouts: bootstrap-launchd-terminal-static-20261105-r1 exact original assembly:
 3a16e/3a445/3a77f/3b0db (table), 28bcc (domains/jobs/endpoints), 3be0b/3c2b2
@@ -182,6 +185,7 @@ class Reader:
         self.memory = Memory(read, maps)
         self.limits, self.deadline = limits, deadline
         self.rows, self.calls, self.bytes = [], 0, 0
+        self.rereads = []
 
     def check(self):
         if time.monotonic() >= self.deadline:
@@ -196,6 +200,8 @@ class Reader:
         row = dict(address=address, size=size, label=label)
         if remember:
             self.rows.append(row)
+        else:
+            self.rereads.append(row)
         try:
             raw = self.memory.exact(address, size)
             row['hex'] = raw.hex()
@@ -218,15 +224,19 @@ class Reader:
 
     def coherent(self):
         errors = []
-        for row in self.rows:
+        for index, row in enumerate(self.rows):
             if 'hex' not in row:
                 continue
+            count = len(self.rereads)
             try:
                 if self.raw(row['address'], row['size'], row['label'], remember=False).hex() != row['hex']:
                     errors.append('changed read: '+row['label'])
             except Exception as error:
                 errors.append('coherence: '+str(error))
                 break
+            finally:
+                if len(self.rereads) > count:
+                    self.rereads[-1]['initial_read_index'] = index
         return errors
 
 
@@ -432,11 +442,21 @@ def scan(reader, addresses, target, limits, out):
     canonical = {r['canonical'] for r in services}
     if len(canonical) > 1:
         reasons.append('conflicting service matches')
-    elif services and not tables:
+    # Semantic demand eligibility must not make a complete traversal unreadable.
+    # Any structural/identity conflict still prevents identity promotion.
+    out['read_complete'] = not reasons
+    if len(canonical) == 1 and not tables:
         endpoint_row = endpoint_cache[next(iter(canonical))]
         if (not endpoint_row['owner'] or not endpoint_row['callback'] or not endpoint_row['demand_source']
                 or endpoint_row['flags'] & 0x402 != 2):
-            reasons.append('endpoint demand state incomplete')
+            if not endpoint_row['owner'] or not endpoint_row['callback']:
+                reasons.append('endpoint owner/callback missing')
+            elif endpoint_row['flags'] & 0x400:
+                reasons.append('endpoint is non-launching')
+            elif not endpoint_row['flags'] & 2:
+                reasons.append('endpoint is not watched')
+            else:
+                reasons.append('watched endpoint has no receive-demand source')
         else:
             reader.memory.mapping(endpoint_row['callback'], 1, 'x')
             role = dict(kind='service-demand', endpoint=endpoint_row['address'])
@@ -477,11 +497,13 @@ def observe(config, session, validate_kernel):
     Implementations must own their attach; GDBSession is the production backend.
     """
     result = dict(schema='launchd-port-observation-v1', outcome='unproved', role=None,
+                  endpoint_identity=None, endpoint_state=None,
                   witness=copy.deepcopy(config.get('witness')),
                   witness_sha256=config.get('witness_sha256'),
                   selection_sha256=config.get('selection_sha256'), stop_reasons=[],
                   kernel_proof_source='external synchronous bridge; not user-memory reads')
     reader = state = None
+    read_verified = False
     paused = False
     started = time.monotonic()
     try:
@@ -501,10 +523,12 @@ def observe(config, session, validate_kernel):
         reader = Reader(session.read, maps, config['limits'], config['deadline'])
         addresses = authenticate(config, config['launchd']['pid'], maps, reader, result)
         result['addresses'] = addresses
-        result['scan'] = dict(table=[], domains=[], endpoints=[], jobs=[], candidates=[], stop_reasons=[])
+        result['scan'] = dict(table=[], domains=[], endpoints=[], jobs=[], candidates=[],
+                              read_complete=False, stop_reasons=[])
         scan(reader, addresses, config['witness']['terminal']['name'], config['limits'], result['scan'])
         result['stop_reasons'].extend(reader.coherent())
         reader.check()
+        read_verified = not result['stop_reasons'] and result['scan']['read_complete']
         if not result['stop_reasons'] and result['scan']['complete']:
             result.update(outcome='matched', role=result['scan']['role'])
     except (Exception, KeyboardInterrupt) as error:
@@ -523,6 +547,7 @@ def observe(config, session, validate_kernel):
                 result['stop_reasons'].append(str(error))
         if reader:
             result['reads'] = reader.rows
+            result['coherence_reads'] = reader.rereads
             result['read_budget'] = dict(calls=reader.calls, bytes=reader.bytes, limits=reader.limits)
         try:
             result['detach'] = session.close(config['launchd'])
@@ -532,6 +557,21 @@ def observe(config, session, validate_kernel):
             result['stop_reasons'].append('detach: '+str(error))
         if result['stop_reasons']:
             result.update(outcome='unproved', role=None)
+        if (read_verified and 'kernel_after' in result
+                and result.get('detach', {}).get('verified') is True):
+            services = [r for r in result['scan']['candidates'] if r['source'] == 'endpoint']
+            if services and not any(r['source'] == 'table' for r in result['scan']['candidates']):
+                # read_complete already excludes conflicting canonical matches.
+                candidate = services[0]
+                endpoint = candidate['alias_chain'][-1]
+                result['endpoint_identity'] = dict(endpoint=endpoint['address'],
+                    wrapper=candidate['wrapper'], wrapper_class=candidate['wrapper_class'],
+                    port_name=candidate['port_name'], name=copy.deepcopy(endpoint['name']))
+                flags = endpoint['flags']
+                result['endpoint_state'] = dict(flags=flags, demand_source=endpoint['demand_source'],
+                    active=bool(flags & 1), watching=bool(flags & 2),
+                    needs_activation=bool(flags & 0x200), non_launching=bool(flags & 0x400),
+                    source_present=bool(endpoint['demand_source']))
         result['elapsed_seconds'] = time.monotonic()-started
     return result
 

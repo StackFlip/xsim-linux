@@ -82,6 +82,12 @@ int main(int argc,char**argv){
  if(!strcmp(m,"unmatched"))w(wrap,0x18,555);
  if(!strcmp(m,"no_demand"))q(e,0x80,0);
  if(!strcmp(m,"wrong_flags"))e[0xa0]=0;
+ if(!strcmp(m,"needs_activation")){w(e,0xa0,0x200);q(e,0x80,0);}
+ if(!strcmp(m,"watched_needs_activation"))w(e,0xa0,0x202);
+ if(!strcmp(m,"active_needs_activation")){w(e,0xa0,0x201);q(e,0x80,0);}
+ if(!strcmp(m,"non_launching")){w(e,0xa0,0x602);q(e,0x80,0);}
+ if(!strcmp(m,"no_wrapper"))q(e,0x68,0);
+ if(!strcmp(m,"no_endpoint"))q(d,0x2b8,0);
  if(!strcmp(m,"duplicate")){record(r,1234,0,0);record(r2,1234,0,0);q(d,0x2b8,0);}
  if(!strcmp(m,"conflict"))record(r,1234,0,0);
  if(!strcmp(m,"service_conflict")){endpoint(e2,wrap2,1234,"com.example.other");q(e,0x20,(uintptr_t)e2);}
@@ -170,6 +176,10 @@ def validate_kernel(phase, witness, witness_hash, selection_hash, state):
             receipt['owner'] = dict(receipt['owner'], process_eternal_id=9)
         elif field == 'retained':
             receipt['retained'] = dict(receipt['retained'], chain_sha256='0'*64)
+        elif field == 'missing':
+            return None
+        elif field == 'stale':
+            receipt['checked_monotonic'] = 0
         elif field == 'deadline':
             time.sleep(max(0, witness['deadline']-time.monotonic())+.05)
         elif field == 'interrupt':
@@ -195,6 +205,40 @@ class DiagnosticSession(observer.GDBSession):
             print('XSIM_GDB_ATTACH '+json.dumps(dict(settings=settings,
                 breakpoints=self.gdb.execute('maintenance info breakpoints', to_string=True),
                 objfiles=[f.filename for f in self.gdb.objfiles()])), flush=True)
+
+
+class ReportingFaultSession(observer.GDBSession):
+    """Faults in reported host-fixture reads/state; never writes target memory."""
+    def __init__(self):
+        super().__init__()
+        self.mode = os.environ['XSIM_LAUNCHD_PORT_SESSION_FAULT']
+        self.flag_reads = self.states = 0
+
+    def read(self, address, size):
+        raw = super().read(address, size)
+        if size == 2:  # This fixture has one endpoint and one 16-bit flags field.
+            self.flag_reads += 1
+            if self.flag_reads == 2:
+                if self.mode == 'coherence':
+                    return (int.from_bytes(raw, 'little') ^ 1).to_bytes(2, 'little')
+                if self.mode == 'unreadable':
+                    raise ValueError('fixture second flags read unavailable')
+        return raw
+
+    def state(self, lifetime):
+        state = super().state(lifetime)
+        self.states += 1
+        if self.mode == 'state' and self.states == 2:
+            state['maps_sha256'] = '0'*64
+        return state
+
+    def close(self, lifetime):
+        result = super().close(lifetime)
+        if self.mode == 'detach':
+            result['verified'] = False
+        if self.mode == 'detach_exception':
+            raise ValueError('fixture detach verification unavailable')
+        return result
 
 
 class ObserverTests(unittest.TestCase):
@@ -262,9 +306,9 @@ class ObserverTests(unittest.TestCase):
             limits=observer.LIMITS.copy())
 
     def capture(self, mode='service', *, bridge='', alter=None, seconds=15,
-                diagnose=False, audit_writes=False):
+                diagnose=False, audit_writes=False, fault=''):
         type(self).counter += 1
-        label = '%03d-%s-%s' % (self.counter, mode, bridge.replace(':', '-'))
+        label = '%03d-%s-%s%s' % (self.counter, mode, bridge.replace(':', '-'), fault)
         target_start = time.monotonic()
         proc = subprocess.Popen([str(self.binary), mode], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -302,12 +346,19 @@ class ObserverTests(unittest.TestCase):
                     'from tools.observe_bootstrap_launchd_port import observe,GDBSession\n',
                     'from tools.observe_bootstrap_launchd_port import observe\n'
                     'from test_bootstrap_launchd_port import DiagnosticSession as GDBSession\n')
+            if fault:
+                self.assertFalse(diagnose)
+                script = script.replace(
+                    'from tools.observe_bootstrap_launchd_port import observe,GDBSession\n',
+                    'from tools.observe_bootstrap_launchd_port import observe\n'
+                    'from test_bootstrap_launchd_port import ReportingFaultSession as GDBSession\n')
             path = self.root/(label+'.gdb')
             path.write_text(script)
             retain(label+'/config.json', config)
             retain(label+'/script.json', dict(sha256=hashlib.sha256(script.encode()).hexdigest()))
             env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(Path(__file__).resolve().parent),
-                       str(Path(__file__).resolve().parents[1])]), XSIM_LAUNCHD_PORT_FIXTURE=bridge)
+                       str(Path(__file__).resolve().parents[1])]), XSIM_LAUNCHD_PORT_FIXTURE=bridge,
+                       XSIM_LAUNCHD_PORT_SESSION_FAULT=fault)
             argv = ['gdb', '-nx', '-q', '-batch', '-x', str(path)]
             if audit_writes:
                 if not shutil.which('strace'):
@@ -364,7 +415,12 @@ class ObserverTests(unittest.TestCase):
                     sysroot='/dev/null'))
                 self.assertEqual(diagnostics[0]['objfiles'], [])
                 self.assertIn('No breakpoints', diagnostics[0]['breakpoints'])
-            self.assertTrue(result['detach']['verified'], result)
+            if fault == 'detach':
+                self.assertFalse(result['detach']['verified'], result)
+            elif fault == 'detach_exception':
+                self.assertNotIn('detach', result)
+            else:
+                self.assertTrue(result['detach']['verified'], result)
             self.assertTrue(observer.same_identity(observer.thread_identity(proc.pid, proc.pid), actual_lifetime))
             tracers = [int(next(line.split()[1] for line in p.read_text().splitlines()
                                if line.startswith('TracerPid:')))
@@ -391,6 +447,74 @@ class ObserverTests(unittest.TestCase):
                 output, error = proc.communicate()
                 retain(label+'/forced-cleanup.json', dict(exit_code=proc.returncode,
                     stdout=output.decode(errors='replace'), stderr=error.decode(errors='replace')))
+
+    def assert_no_endpoint_proof(self, result):
+        self.assertIsNone(result['endpoint_identity'])
+        self.assertIsNone(result['endpoint_state'])
+
+    def assert_coherence_retained(self, result):
+        reads, rereads = result['reads'], result['coherence_reads']
+        self.assertEqual(len(reads), len(rereads))
+        for index, (first, second) in enumerate(zip(reads, rereads)):
+            self.assertEqual(second, dict(first, initial_read_index=index))
+        self.assertEqual(result['read_budget']['calls'], 2*len(reads))
+        self.assertEqual(result['read_budget']['bytes'], 2*sum(row['size'] for row in reads))
+
+    def test_endpoint_state_is_independent_of_watched_demand(self):
+        for mode, flags, source, outcome, reason in (
+                ('needs_activation', 0x200, False, 'unproved', 'endpoint is not watched'),
+                ('watched_needs_activation', 0x202, True, 'matched', None),
+                ('active_needs_activation', 0x201, False, 'unproved', 'endpoint is not watched'),
+                ('non_launching', 0x602, False, 'unproved', 'endpoint is non-launching')):
+            with self.subTest(mode=mode):
+                result = self.capture(mode)
+                self.assertEqual(result['outcome'], outcome, result['stop_reasons'])
+                self.assertEqual(result['scan']['complete'], outcome == 'matched')
+                self.assertTrue(result['scan']['read_complete'])
+                if reason:
+                    self.assertIsNone(result['role'])
+                    self.assertEqual(result['stop_reasons'], [reason])
+                else:
+                    self.assertEqual(result['role']['kind'], 'service-demand')
+                identity = result['endpoint_identity']
+                endpoint = result['scan']['canonical_endpoints'][0]
+                self.assertEqual(identity['endpoint'], endpoint['address'])
+                self.assertEqual(identity['wrapper'], endpoint['wrapper'])
+                self.assertEqual(identity['wrapper_class'], result['addresses']['xpc_class'])
+                self.assertEqual(identity['port_name'], result['kernel_before']['entry']['name'])
+                self.assertEqual(identity['port_name'], result['kernel_after']['entry']['name'])
+                self.assertEqual(identity['name']['text'], 'com.example.service')
+                self.assertEqual(bytes.fromhex(identity['name']['hex']), b'com.example.service')
+                self.assertEqual(result['endpoint_state'], dict(flags=flags,
+                    demand_source=endpoint['demand_source'], active=bool(flags & 1),
+                    watching=bool(flags & 2), needs_activation=True,
+                    non_launching=bool(flags & 0x400), source_present=source))
+                self.assert_coherence_retained(result)
+
+    def test_endpoint_identity_requires_coherence_state_and_detach(self):
+        for mode in ('service', 'needs_activation'):
+            for fault in ('coherence', 'unreadable', 'state', 'detach', 'detach_exception'):
+                with self.subTest(mode=mode, fault=fault):
+                    result = self.capture(mode, fault=fault)
+                    self.assertEqual(result['outcome'], 'unproved')
+                    self.assertIsNone(result['role'])
+                    self.assert_no_endpoint_proof(result)
+                    self.assertTrue(result['scan']['read_complete'])
+                    self.assertTrue(result['scan']['candidates'])
+                    self.assertTrue(result['reads'])
+                    self.assertTrue(result['coherence_reads'])
+                    if fault in ('coherence', 'unreadable'):
+                        second = next(r for r in result['coherence_reads'] if r['label'] == 'endpoint flags')
+                        first = result['reads'][second['initial_read_index']]
+                        self.assertEqual(first['hex'], '0200' if mode == 'service' else '0002')
+                        if fault == 'coherence':
+                            self.assertEqual(second['hex'], '0300' if mode == 'service' else '0102')
+                            self.assertIn('changed read: endpoint flags', result['stop_reasons'])
+                        else:
+                            self.assertEqual(second['error'], 'fixture second flags read unavailable')
+                            self.assertNotIn('hex', second)
+                    else:
+                        self.assert_coherence_retained(result)
 
     def test_loader_rendezvous_scan_and_native_register_write_limitation(self):
         result = self.capture('rendezvous', bridge='queued_signals', diagnose=True, audit_writes=True)
@@ -430,13 +554,21 @@ class ObserverTests(unittest.TestCase):
                 self.assertEqual(result['witness']['terminal'], result['kernel_after']['terminal'])
                 self.assertTrue(result['image_proofs'])
                 self.assertTrue(result['reads'])
+                self.assertTrue(result['scan']['read_complete'])
+                self.assert_coherence_retained(result)
+                if role == 'service-demand':
+                    self.assertEqual(result['endpoint_identity']['name']['text'], 'com.example.service')
+                    self.assertEqual(result['endpoint_state']['flags'], 2)
+                else:
+                    self.assert_no_endpoint_proof(result)
                 if mode == 'alias':
                     self.assertEqual(len(result['scan']['candidates']), 2)
                     self.assertEqual(len(result['scan']['candidates'][1]['alias_chain']), 2)
 
     def test_cycles_conflicts_missing_fields_and_bounds_refuse(self):
         for mode in ('kind', 'context', 'wrong_type', 'invalid_name', 'unmatched',
-                     'no_demand', 'wrong_flags', 'duplicate', 'conflict', 'service_conflict',
+                     'no_demand', 'wrong_flags', 'no_wrapper', 'no_endpoint',
+                     'duplicate', 'conflict', 'service_conflict',
                      'duplicate_endpoint', 'table_cycle', 'hash', 'domain_cycle',
                      'alias_cycle', 'endpoint_cycle', 'job_cycle', 'unreadable',
                      'unreadable_root', 'unreadable_table', 'string', 'binding', 'getter_binding'):
@@ -445,21 +577,30 @@ class ObserverTests(unittest.TestCase):
                 self.assertEqual(result['outcome'], 'unproved', result)
                 self.assertIsNone(result['role'])
                 self.assertTrue(result['stop_reasons'])
+                if mode in ('no_demand', 'wrong_flags'):
+                    self.assertIsNotNone(result['endpoint_identity'])
+                    self.assertTrue(result['scan']['read_complete'])
+                else:
+                    self.assert_no_endpoint_proof(result)
+                if mode in ('no_wrapper', 'no_endpoint', 'unmatched'):
+                    self.assertTrue(result['scan']['read_complete'])
         for field in ('reads', 'bytes', 'depth', 'endpoints', 'records', 'jobs', 'domains', 'string'):
             mode = {'depth': 'depth', 'endpoints': 'alias', 'records': 'duplicate',
                     'jobs': 'job_cycle', 'domains': 'depth'}.get(field, 'service')
             with self.subTest(bound=field):
                 result = self.capture(mode, alter=lambda c: c['limits'].update({field: 1}))
                 self.assertEqual(result['outcome'], 'unproved')
+                self.assert_no_endpoint_proof(result)
 
     def test_kernel_witness_mismatch_before_and_after(self):
         for phase in ('before', 'after'):
             for field in ('name', 'space', 'object', 'witness_sha256', 'selection_sha256',
                           'lifetime', 'server_lifetime', 'terminal', 'owner', 'retained', 'reference_retained',
-                          'server_stopped', 'launchd_state_sha256'):
+                          'server_stopped', 'launchd_state_sha256', 'missing', 'stale'):
                 with self.subTest(phase=phase, field=field):
                     result = self.capture(bridge=phase+':'+field)
                     self.assertEqual(result['outcome'], 'unproved')
+                    self.assert_no_endpoint_proof(result)
                     if phase == 'before':
                         self.assertNotIn('scan', result)
                     else:
@@ -475,6 +616,7 @@ class ObserverTests(unittest.TestCase):
             with self.subTest(bridge=bridge):
                 result = self.capture(bridge=bridge, seconds=4)
                 self.assertEqual(result['outcome'], 'unproved')
+                self.assert_no_endpoint_proof(result)
                 if bridge.startswith('after:'):
                     self.assertTrue(result['scan']['candidates'])
 
@@ -486,8 +628,10 @@ class ObserverTests(unittest.TestCase):
                 c['witness_sha256'] = observer.digest(c['witness'])
             result = self.capture(alter=alter)
             self.assertEqual(result['outcome'], 'unproved')
+            self.assert_no_endpoint_proof(result)
             self.assertNotIn('reads', result)
         result = self.capture(alter=lambda c: c.update(witness_sha256='0'*64))
+        self.assert_no_endpoint_proof(result)
         self.assertNotIn('scan', result)
         self.assertEqual(result['outcome'], 'unproved')
 
@@ -517,6 +661,7 @@ class ObserverTests(unittest.TestCase):
             with self.subTest(alter=alter):
                 result = self.capture(alter=alter)
                 self.assertEqual(result['outcome'], 'unproved')
+                self.assert_no_endpoint_proof(result)
                 self.assertNotIn('scan', result)
 
     def test_post_snapshot_state_change_and_detach_failure(self):
@@ -561,6 +706,10 @@ class PureTests(unittest.TestCase):
         r = observer.Reader(lambda a, n: next(values), maps, limits, time.monotonic()+1)
         r.raw(0x1000, 1, 'changing')
         self.assertEqual(r.coherent(), ['changed read: changing'])
+        self.assertEqual(r.rows, [dict(address=0x1000, size=1, label='changing', hex='61')])
+        self.assertEqual(r.rereads, [dict(address=0x1000, size=1, label='changing', hex='62',
+                                       initial_read_index=0)])
+        self.assertEqual((r.calls, r.bytes), (2, 2))
         for key in ('reads', 'bytes'):
             r = observer.Reader(lambda a, n: bytes(n), maps, dict(limits, **{key: 1}), time.monotonic()+1)
             r.raw(0x1000, 1, 'one')
@@ -568,6 +717,20 @@ class PureTests(unittest.TestCase):
                 r.raw(0x1000, 1, 'two')
         with self.assertRaisesRegex(ValueError, 'unreadable'):
             observer.Reader(lambda a, n: bytes(n), maps, limits, time.monotonic()+1).raw(1, 8, 'bad')
+
+    def test_coherence_preserves_initial_rows_and_existing_bounds(self):
+        maps = '1000-3000 rw-p 00000000 00:00 0\n'
+        for field in ('reads', 'bytes'):
+            with self.subTest(field=field):
+                r = observer.Reader(lambda a, n: b'a'*n, maps,
+                                    dict(observer.LIMITS, **{field: 3}), time.monotonic()+1)
+                r.raw(0x1000, 1, 'first')
+                r.raw(0x1001, 1, 'second')
+                initial = copy.deepcopy(r.rows)
+                self.assertEqual(r.coherent(), ['coherence: read/byte limit'])
+                self.assertEqual(r.rows, initial)
+                self.assertEqual(r.rereads, [dict(initial[0], initial_read_index=0)])
+                self.assertEqual((r.calls, r.bytes), (3, 3))
 
     def test_original_recipe_pins_and_addresses(self):
         self.assertEqual(observer.port_bucket(38415), 26)  # Static arithmetic only, never a selector.

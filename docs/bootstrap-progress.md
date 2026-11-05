@@ -1,7 +1,21 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Separate endpoint identity and state from demand success in the reader, then observe the original endpoint lifecycle.
+Next: Decode the owning job's lifecycle fields and choose the smallest observation that distinguishes will-spawn handling from preactivation.
+
+## Endpoint identity and state reporting separated, 2026-11-05
+
+The reader now reports authenticated endpoint identity and state separately
+from watched-demand success. An unwatched needs-activation endpoint can be
+identified after matching kernel checks, coherent reads and verified detach,
+while its demand outcome remains unproved. Existing success gates and limits
+are unchanged. The existing coherence reads now retain their second buffers.
+
+Seventeen reader tests, 120 consumer tests and an additional coordinated
+integration case pass. Evidence:
+`.cache/evidence/bootstrap-endpoint-reporting-prep-20261105-r1/report.md`.
+No new original process ran. The will-spawn/check-in history, delivery and
+reply remain unproved.
 
 ## Endpoint state decoded from original implementation, 2026-11-05
 
