@@ -3,6 +3,21 @@ Blocker: Original lsd's startup system-container call remains in its joined sync
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r8/report.md`.
 Next: Capture the joined request's destination after kernel copyin to identify its actual receiving task or forwarding state before choosing a backend repair.
 
+## Startup destination observer prepared offline, 2026-11-05
+
+The new observer pairs the exact selected request with the current server's
+copyin result. A successful result permits a tagged port-state snapshot;
+failure records the result without dereferencing a destination. The server's
+frozen image, build-source receipt, DWARF layout and result boundary are pinned.
+Thirteen host qualification tests and 54 related checks pass in preparation.
+
+Evidence and the pending lifecycle integration recipe:
+`.cache/evidence/bootstrap-startup-destination-prep-20261105-r1/report.md`.
+Integration keeps generated debugger code temporary and checks its removal.
+The preparation's interrupted broad test run is not a full-suite pass.
+No original process ran, and the actual destination remains unproved. Status
+and gates are unchanged; lifecycle integration and qualification remain ahead.
+
 ## Startup request decoded; actual receiver unproved, 2026-11-05
 
 The captured request asks for a single path-bearing container result for
