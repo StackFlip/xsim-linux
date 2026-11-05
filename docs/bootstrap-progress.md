@@ -1,7 +1,31 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Match the terminal receive right to a live launchd port-table or endpoint record with the qualified loader-isolated reader.
+Next: Decompile the endpoint state writers and consumers for flags 0x200 and a null demand source, then choose the next bounded observation.
+
+## Container-manager endpoint candidate found; demand role unproved, 2026-11-05
+
+One prepared run12 joins original lsd's successful startup-request copyin to
+launchd's terminal receive right and one live endpoint candidate named
+com.apple.containermanagerd.system. Before/after kernel attestations match the
+same terminal object, port name25111 and launchd34058/start4986011. The reader
+retains endpoint +0x80=0 and flags0x200, so its result remains unproved with
+`endpoint demand state incomplete`; no delivery, handler or reply is proved.
+Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r13/report.md`.
+
+Fresh host and actual root-owner qualifications each pass250 tests without
+failures/errors/skips on unchanged c070d03 inputs. No replay or source repair.
+Normal cleanup unloads, reverses both runtime binds and restores accepted files.
+Execute and generated closure exit2 for the unproved capture; the first
+independent owner check also catches a transient iokitd member. Later strict
+settlement and independent owner/Mach/bridge/final-owner checks pass, with
+10 providers,72 assets,22 inventory rows and no original processes or tracers.
+Mach retains iokitd status-11. Final runtime readability/image hashes pass.
+Only this note changed; Status is left to the coordinator. No staging or commit.
+Next: identify the original endpoint transition leaving +0x80=0/flags0x200
+while the root receive right remains in transit to that endpoint's port.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Combined reader and cleanup changes pass full discovery, 2026-11-05
 
