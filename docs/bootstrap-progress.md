@@ -3,6 +3,21 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Qualify cleanup after launchd exits and restore the accepted bootstrap owner, then correct the reader's internal-breakpoint refusal before another capture.
 
+## Reader loader fix retained with debug-register limit, 2026-11-05
+
+An authored loader fixture reproduces the internal software-breakpoint
+refusal. Disabling GDB's automatic ELF symbol loading avoids it; 49 focused
+tests pass. The syscall audit also records native GDB clearing a task's DR7
+debug register during detach despite its high-level register-write flag.
+This preparation does not establish zero register writes.
+
+Evidence and the isolated two-file patch:
+`.cache/evidence/bootstrap-launchd-internal-breakpoint-prep-20261105-r1/report.md`.
+The coordinator will retain GDB's documented debug-register cleanup and the
+application-memory write restrictions, rather than introduce a custom backend.
+The patch remains isolated while the cleanup qualification uses stable sources.
+No original capture or accepted-owner restoration follows from these tests.
+
 ## Launchd table reader refuses; cleanup remains incomplete, 2026-11-05
 
 One qualified run joins original lsd's startup request to successful copyin and
