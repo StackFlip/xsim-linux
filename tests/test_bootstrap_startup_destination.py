@@ -27,6 +27,7 @@ FIXTURE = r'''
 #include <unistd.h>
 #include <signal.h>
 #include <sys/prctl.h>
+#include <sys/mman.h>
 struct task {char p[36]; bool active,ipc_active; char p2[126];
  struct {uint32_t val[8];} audit_token; char p3[652]; struct ipc_space*itk_space;char tail[760];};
 struct dtape_task {void*context;uint32_t saved_pid;char p[92];
@@ -52,11 +53,15 @@ struct {DarlingServer::Thread*_M_ptr;void*_ref;} thread_local currentThreadVar;
 static message msg;
 static ipc_kmsg kmsg;
 static ipc_port port;
+static ipc_port chain[20];
 static ipc_space space;
 static ipc_space inactive_space;
 static dtape_task dtask;
 static dtape_thread dthread;
 static DarlingServer::Process process;
+static ipc_space holder_space;
+static dtape_task holder_task;
+static DarlingServer::Process holder_process;
 static DarlingServer::Thread thread;
 static const char*mode;
 static const char*root;
@@ -68,6 +73,10 @@ extern "C" int do_copyin(ipc_kmsg*k,ipc_space*s) {
  if(!strcmp(mode,"unreadable_tls_result"))currentThreadVar._M_ptr=(DarlingServer::Thread*)1;
  if(!strcmp(mode,"unreadable_result"))k->ikm_header=(mach_msg_header_t*)1;
  else k->ikm_header->msgh_remote_port=!strcmp(mode,"unreadable_port") ? 1 : (uintptr_t)&port;
+ // Same address, a new incompatible object at the only result stop. The
+ // observer must classify these current bytes, not reuse any prior identity.
+ if(!strcmp(mode,"chain_reused"))chain[2].ip_object.io_bits=0x80010000;
+ if(!strcmp(mode,"chain_inactive_result")){chain[2].ip_object.io_bits=0;chain[2].data.timestamp=93;}
  return 0;
 }
 extern "C" int invoke(ipc_kmsg*,ipc_space*,uintptr_t);
@@ -124,6 +133,47 @@ int main(int argc,char**argv){
  if(!strcmp(mode,"unreadable_receiver"))port.data.receiver=(ipc_space*)1;
  if(!strcmp(mode,"inactive_space")){inactive_space=space;inactive_space.is_bits|=0x40000000;port.data.receiver=&inactive_space;}
  if(!strcmp(mode,"wrong_sender"))thread._process._M_ptr=0;
+ if(!strncmp(mode,"chain_",6)){
+  holder_task=dtask;holder_space=space;holder_process=process;
+  holder_task.context=&holder_process;holder_task.p_ident.eid=223456;
+  holder_task.xnu_task.itk_space=&holder_space;holder_task.xnu_task.audit_token.val[7]=84;
+  holder_space.is_task=&holder_task.xnu_task;
+  holder_process._dtapeTask=&holder_task;holder_process._eid=223456;
+  port.ip_messages.data.port.receiver_name=0;port.data.destination=&chain[0];
+  for(int i=0;i<20;i++){
+   chain[i].ip_object.io_bits=0x80000000;chain[i].ip_object.io_references=i+4;
+   chain[i].ip_messages.data.port.receiver_name=0;
+   chain[i].data.destination=&chain[(i+1)%20];
+  }
+  ipc_port*last=&chain[2];
+  last->ip_messages.data.port.receiver_name=9876;last->data.receiver=&holder_space;
+  if(!strcmp(mode,"chain_limbo")){last->ip_messages.data.port.receiver_name=0;last->data.destination=0;}
+  if(!strcmp(mode,"chain_inactive")){last->ip_object.io_bits=0;last->data.timestamp=92;}
+  if(!strcmp(mode,"chain_kobject")){last->ip_object.io_bits|=0x805;last->kdata.kobject=(void*)0x45678000;}
+  if(!strcmp(mode,"chain_kolabel")){last->ip_object.io_bits|=0xc05;last->kdata.kolabel=(void*)0x45678000;}
+  if(!strcmp(mode,"chain_unreadable")){last->ip_messages.data.port.receiver_name=0;last->data.destination=(ipc_port*)1;}
+  if(!strcmp(mode,"chain_unreadable_link")){
+   long page=sysconf(_SC_PAGESIZE);
+   char*mem=(char*)mmap(0,2*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+   if(mem==MAP_FAILED)return 2;
+   ipc_port*partial=(ipc_port*)(mem+page-144);
+   partial->ip_object.io_bits=0x80000000;partial->ip_object.io_references=7;
+   partial->ip_messages.data.port.receiver_name=0;
+   if(mprotect(mem+page,page,PROT_NONE))return 3;
+   last->ip_messages.data.port.receiver_name=0;last->data.destination=partial;
+  }
+  if(!strcmp(mode,"chain_dead_pointer")){last->ip_messages.data.port.receiver_name=0;last->data.destination=(ipc_port*)~uintptr_t(0);}
+  if(!strcmp(mode,"chain_zero_refs"))last->ip_object.io_references=0;
+  if(!strcmp(mode,"chain_bad_name"))last->ip_messages.data.port.receiver_name=0xffffffff;
+  if(!strcmp(mode,"chain_no_space"))last->data.receiver=0;
+  if(!strcmp(mode,"chain_bad_tags"))last->ip_object.io_bits|=0x400;
+  if(!strcmp(mode,"chain_inactive_space")){inactive_space=holder_space;inactive_space.is_bits|=0x40000000;last->data.receiver=&inactive_space;}
+  if(!strcmp(mode,"chain_unreadable_space"))last->data.receiver=(ipc_space*)1;
+  if(!strcmp(mode,"chain_bad_owner"))holder_process._eid++;
+  if(!strcmp(mode,"chain_cycle")){last->ip_messages.data.port.receiver_name=0;last->data.destination=&chain[0];}
+  if(!strcmp(mode,"chain_self_cycle"))port.data.destination=&port;
+  if(!strcmp(mode,"chain_depth")){last->ip_messages.data.port.receiver_name=0;last->data.destination=&chain[3];}
+ }
  char path[4096];snprintf(path,sizeof(path),"%s/body",root);FILE*f=fopen(path,"rb");fread(msg.body,1,268,f);fclose(f);
  msg.h={0x1513,300,5555,6666,0,0x40000000};kmsg.ikm_header=&msg.h;
  if(!strcmp(mode,"wrong_body"))msg.body[64]^=1;
@@ -207,12 +257,13 @@ class SelectionTests(unittest.TestCase):
             dict(copyin_frame=1, server_tid=2), lambda: self.fail('TLS read on failure'))
         self.assertEqual(result['raw_result'], 0x10000003)
         self.assertIsNone(result['destination'])
+        self.assertNotIn('destination_chain', result)
 
     def test_tagged_union_never_reads_unselected_fields(self):
         layout = {k: v[2] for k, v in observer.FIELDS.items()}
         for mode, bits, allowed, expected in (
-            ('inactive', 0, {0: 0, 4: 1, 144: 55}, 'inactive'),
-            ('kernel-object', 0x80000801, {0: 0x80000801, 4: 1, 152: 1}, 'kernel-object'),
+            ('inactive', 0, {0: 0, 4: 1, 124: 0xffffffff, 144: 55}, 'inactive'),
+            ('kernel-object', 0x80000801, {0: 0x80000801, 4: 1, 124: 0xffffffff, 152: 1}, 'kernel-object'),
             ('transit', 0x80000000, {0: 0x80000000, 4: 1, 124: 0, 144: 1}, 'transit'),
             ('limbo', 0x80000000, {0: 0x80000000, 4: 1, 124: 0, 144: 0}, 'limbo')):
             with self.subTest(mode=mode):
@@ -226,6 +277,91 @@ class SelectionTests(unittest.TestCase):
                 result = observer.port_snapshot(r, 0x1000)
                 self.assertEqual(result['state'], expected)
                 self.assertNotIn('unavailable', result)
+
+    def test_chain_read_byte_and_depth_budgets(self):
+        layout = {k: v[2] for k, v in observer.FIELDS.items()}
+        calls = []
+        def read(address, size):
+            calls.append((address, size))
+            offset = (address-0x1000) % 0x1000
+            base = address-offset
+            values = {0: 0x80000000, 4: 3, 124: 0, 144: base+0x1000}
+            return values[offset].to_bytes(size, 'little')
+        def run(**limits):
+            calls.clear()
+            reader = observer.Reader(read, '1000-20000 r--p 0 00:00 0', layout)
+            with patch.multiple(observer, **limits):
+                root, chain = observer.destination_chain_snapshot(reader, 0x1000)
+            return root, chain, reader
+        for limits, reason in ((dict(CHAIN_MAX_READS=5), 'read-bound'),
+                               (dict(CHAIN_MAX_BYTES=24), 'byte-bound'),
+                               (dict(CHAIN_MAX_PORTS=2), 'depth-bound')):
+            with self.subTest(reason=reason):
+                root, chain, reader = run(**limits)
+                self.assertEqual(root['state'], 'transit')
+                self.assertEqual(root['ownership'], 'unproved')
+                self.assertEqual(chain['stop_reason'], reason)
+                self.assertIsNone(chain['terminal_holder'])
+                self.assertLessEqual(reader.reads, chain['limits']['reads'])
+                self.assertLessEqual(reader.bytes, chain['limits']['bytes'])
+                self.assertEqual(chain['reads'], reader.reads)
+                self.assertEqual(chain['bytes'], reader.bytes)
+                self.assertNotIn((0x3000, 4), calls)
+
+    def test_chain_rejects_dead_and_invalid_objects_without_union_reads(self):
+        layout = {k: v[2] for k, v in observer.FIELDS.items()}
+        for port, bits, refs, reason in (
+                (0, 0, 0, 'invalid-port'), (2**64-1, 0, 0, 'invalid-port'),
+                (0x1000, 0x80010000, 4, 'invalid-object'),
+                (0x1000, 0x80000000, 0, 'zero-references'),
+                (0x1000, 0x80000400, 4, 'contradictory-tags')):
+            with self.subTest(reason=reason, port=port):
+                def read(address, size):
+                    self.assertIn(address-0x1000, (0, 4, 124))
+                    return {0: bits, 4: refs, 124: 0}[address-0x1000].to_bytes(size, 'little')
+                reader = observer.Reader(read, '1000-2000 r--p 0 00:00 0', layout)
+                with patch.object(observer, 'task_identity', side_effect=AssertionError('owner read')):
+                    root, chain = observer.destination_chain_snapshot(reader, port)
+                self.assertEqual(chain['stop_reason'], reason)
+                self.assertIsNone(root['conditional_field'])
+                self.assertIsNone(chain['terminal_holder'])
+                if reason == 'invalid-port':self.assertEqual(reader.reads, 0)
+
+    def test_unreadable_raw_name_preserves_inactive_and_kernel_root_fields(self):
+        layout = {k: v[2] for k, v in observer.FIELDS.items()}
+        for bits, state, offset, field in ((0, 'inactive', 144, 'death_timestamp'),
+                                           (0x80000805, 'kernel-object', 152, 'kobject')):
+            with self.subTest(state=state):
+                def read(address, size):
+                    values = {0: bits, 4: 3, offset: 71}
+                    if address-0x1000 not in values:raise ValueError('unreadable raw name')
+                    return values[address-0x1000].to_bytes(size, 'little')
+                reader = observer.Reader(read, '1000-2000 r--p 0 00:00 0', layout)
+                root, chain = observer.destination_chain_snapshot(reader, 0x1000)
+                self.assertEqual(root['state'], state)
+                self.assertEqual(root[field], 71)
+                self.assertTrue(root['conditional_field']['read'])
+                self.assertIsNone(chain['hops'][0]['receive_name'])
+                self.assertEqual(chain['stop_reason'], 'unreadable')
+                self.assertIsNone(chain['terminal_holder'])
+
+    def test_unreadable_conditional_field_preserves_known_port_state(self):
+        layout = {k: v[2] for k, v in observer.FIELDS.items()}
+        for bits, state, selected in ((0, 'inactive', 'timestamp'),
+                                      (0x80000805, 'kernel-object', 'kobject')):
+            with self.subTest(state=state):
+                def read(address, size):
+                    if address-0x1000 not in (0, 4):
+                        raise ValueError('unreadable conditional field')
+                    return {0: bits, 4: 3}[address-0x1000].to_bytes(size, 'little')
+                reader = observer.Reader(read, '1000-2000 r--p 0 00:00 0', layout)
+                root, chain = observer.destination_chain_snapshot(reader, 0x1000)
+                self.assertEqual(root['state'], state)
+                self.assertEqual(root['conditional_field']['name'], selected)
+                self.assertFalse(root['conditional_field']['read'])
+                self.assertEqual(chain['terminal']['state'], state)
+                self.assertEqual(chain['stop_reason'], 'unreadable')
+                self.assertIsNone(chain['terminal_holder'])
 
     def test_original_selection_requires_authenticated_exact_sites(self):
         s = self.selection()
@@ -293,6 +429,9 @@ class GeneratedObserverTests(unittest.TestCase):
             result=syms['fixture_result'], caller=syms['fixture_caller']))
         cls.auth.update(kind='authored-host-fixture', source_sha256=observer.sha(cls.root/'fixture.cpp'))
         (cls.root/'authentication.json').write_text(json.dumps(cls.auth, indent=2))
+        paths = (*observer.DEPENDENCIES, 'tests/test_bootstrap_startup_destination.py')
+        (cls.root/'source-pins.json').write_text(json.dumps(
+            {path: observer.sha(path) for path in paths}, indent=2))
 
     def wait_path(self, path, timeout=5):
         deadline = time.monotonic()+timeout
@@ -309,7 +448,9 @@ class GeneratedObserverTests(unittest.TestCase):
         if installed_copy:
             image = root/'installed-fixture'
             shutil.copy2(self.image, image)
-        child = subprocess.Popen([str(image), str(root), mode], stdout=stdout, stderr=stderr)
+        argv = [str(image), str(root), mode]
+        started = time.monotonic()
+        child = subprocess.Popen(argv, stdout=stdout, stderr=stderr)
         runner = None
         outcome = {}
         try:
@@ -323,6 +464,7 @@ class GeneratedObserverTests(unittest.TestCase):
             selection['wire'] = (struct.pack('<6I', 0x1513, 292, 5555, 6666, 0, 0x40000000)+observer.BODY).hex()
             if mutate:
                 mutate(config, selection)
+            (root/'generated-observer.gdb').write_text(observer.render(config))
             def run():
                 try:
                     outcome['value'] = observer.run_observer(config, root/'capture')
@@ -353,10 +495,12 @@ class GeneratedObserverTests(unittest.TestCase):
             self.assertNotIn('error', outcome, str(root)+str(outcome))
             result, receipt = outcome['value']
             self.assertFalse((root/'capture/observer.gdb').exists())
-            self.assertFalse(Path(receipt['command'][-1]).exists())
+            script_index = receipt['command'].index('-x')+1
+            self.assertFalse(Path(receipt['command'][script_index]).exists())
             self.assertTrue(receipt['detach_verified'], str(root)+str(receipt))
             self.assertFalse(any(receipt['tracers']))
             self.assertEqual(receipt['exit_code'], 0)
+            self.assertEqual(observer.sha(root/'generated-observer.gdb'), receipt['script_sha256'])
             self.assertIn('detached', result['detach'].lower())
             if mode == 'deadline':
                 child.terminate()
@@ -372,6 +516,11 @@ class GeneratedObserverTests(unittest.TestCase):
             stdout.close();stderr.close()
             if runner is not None and runner.is_alive():
                 (root/'stop').touch();runner.join(25)
+            (root/'fixture-command.json').write_text(json.dumps(dict(
+                argv=argv, exit_code=child.returncode, elapsed_seconds=time.monotonic()-started,
+                image_sha256=observer.sha(image), source_sha256=observer.sha(self.root/'fixture.cpp'),
+                stdout_sha256=observer.sha(root/'fixture.stdout'),
+                stderr_sha256=observer.sha(root/'fixture.stderr')), indent=2))
 
     def test_matched_success_and_all_union_tags(self):
         for mode, expected in (('in_space','in-space'), ('transit','transit'), ('limbo','limbo'),
@@ -406,6 +555,115 @@ class GeneratedObserverTests(unittest.TestCase):
         self.assertEqual(result['snapshot']['raw_result'], 0x10000003)
         self.assertIsNone(result['snapshot']['destination'])
         self.assertNotIn('header', result['snapshot'])
+        self.assertNotIn('destination_chain', result['snapshot'])
+        # Entry needs its own reads; the failed result boundary adds none.
+        entry_reads = result['reads']['total_calls']
+        self.assertEqual(entry_reads, result['reads']['max_calls_per_event'])
+
+    def assert_chain(self, result, receipt):
+        self.assertIsNone(result['error'])
+        self.assertEqual(result['outcome'], 'snapshot')
+        self.assertEqual(result['events'], 2)  # The same entry/result sites only.
+        self.assertEqual(result['deadline'], result['acknowledgement']['deadline'])
+        self.assertEqual(len(result['traps']), 1)
+        self.assertTrue(receipt['detach_verified'])
+        self.assertEqual(result['snapshot']['identity'], 'paired-copyin-success')
+        root = result['snapshot']['destination']
+        chain = result['snapshot']['destination_chain']
+        self.assertEqual(root['state'], 'transit')
+        self.assertEqual(root['ownership'], 'unproved')
+        self.assertNotIn('receiver', root)
+        self.assertEqual(chain['root_address'], root['address'])
+        self.assertEqual(chain['hops'][0]['address'], root['address'])
+        self.assertEqual(chain['hops'][0]['forwarding_destination'], root['forwarding_destination'])
+        self.assertLessEqual(len(chain['hops']), chain['limits']['ports'])
+        self.assertLessEqual(chain['reads'], chain['limits']['reads'])
+        self.assertLessEqual(chain['bytes'], chain['limits']['bytes'])
+        self.assertLessEqual(result['reads']['max_calls_per_event'], 256)
+        self.assertLessEqual(result['reads']['max_bytes_per_event'], 16384)
+        for depth, hop in enumerate(chain['hops']):
+            self.assertEqual(hop['depth'], depth)
+            for key in ('address', 'bits', 'references', 'receive_name', 'conditional_field', 'stop_reason'):
+                self.assertIn(key, hop)
+            if depth:
+                self.assertEqual(chain['hops'][depth-1]['forwarding_destination'], hop['address'])
+        return chain
+
+    def test_multihop_terminal_holder_does_not_become_root_owner(self):
+        result, receipt, _ = self.capture('chain_in_space')
+        chain = self.assert_chain(result, receipt)
+        self.assertEqual(len(chain['hops']), 4)
+        self.assertEqual([h['references'] for h in chain['hops']], [3, 4, 5, 6])
+        self.assertEqual([h['receive_name'] for h in chain['hops']], [0, 0, 0, 9876])
+        self.assertEqual([h['conditional_field']['name'] for h in chain['hops']],
+                         ['destination', 'destination', 'destination', 'receiver'])
+        self.assertEqual(chain['stop_reason'], 'in-space')
+        terminal = chain['terminal_holder']
+        self.assertEqual(terminal['port_address'], chain['hops'][-1]['address'])
+        self.assertEqual(terminal['receiver']['proof'], 'reciprocal-task-process-and-proc-lifetime')
+        self.assertEqual(terminal['receiver']['eternal_id'], 223456)
+        self.assertNotEqual(terminal['receiver']['space'], result['snapshot']['entry']['sender']['space'])
+        for hop in chain['hops'][:-1]:
+            self.assertEqual(hop['stop_reason'], 'followed-in-transit-destination')
+            self.assertNotIn('receiver', hop)
+
+    def test_multihop_terminal_states_never_invent_a_holder(self):
+        cases = (
+            ('limbo', 'limbo', 'limbo', 'destination'),
+            ('inactive', 'inactive', 'inactive', 'timestamp'),
+            ('inactive_result', 'inactive', 'inactive', 'timestamp'),
+            ('kobject', 'kernel-object', 'kernel-object', 'kobject'),
+            ('kolabel', 'kernel-object', 'kernel-object', 'kolabel'),
+            ('unreadable', 'unknown', 'unreadable', None),
+            ('unreadable_link', 'unknown', 'unreadable', 'destination'),
+            ('dead_pointer', 'unknown', 'invalid-port', None),
+            ('reused', 'unknown', 'invalid-object', None),
+            ('zero_refs', 'unknown', 'zero-references', None),
+            ('bad_name', 'unknown', 'contradictory-state', None),
+            ('no_space', 'unknown', 'contradictory-state', 'receiver'),
+            ('bad_tags', 'unknown', 'contradictory-tags', None),
+            ('inactive_space', 'in-space', 'in-space-owner-unproved', 'receiver'),
+            ('unreadable_space', 'in-space', 'unreadable', 'receiver'),
+            ('bad_owner', 'in-space', 'in-space-owner-unproved', 'receiver'),
+        )
+        for mode, state, reason, field in cases:
+            with self.subTest(mode=mode):
+                result, receipt, root = self.capture('chain_'+mode)
+                chain = self.assert_chain(result, receipt)
+                self.assertEqual(chain['stop_reason'], reason, str(root))
+                self.assertIsNone(chain['terminal_holder'])
+                hop = chain['hops'][-1]
+                self.assertEqual(hop['state'], state)
+                self.assertEqual(hop['ownership'], 'unproved')
+                self.assertEqual(chain['terminal']['address'], hop['address'])
+                self.assertEqual(hop['conditional_field']['name'] if field else None, field)
+                if field is None:self.assertIsNone(hop['conditional_field'])
+                if mode in ('inactive', 'inactive_result'):
+                    self.assertEqual(hop['death_timestamp'], 92 if mode == 'inactive' else 93)
+                if mode == 'reused':self.assertEqual(hop['bits'], 0x80010000)
+                if mode == 'unreadable_link':
+                    self.assertFalse(hop['conditional_field']['read'])
+                    self.assertNotIn('value', hop['conditional_field'])
+
+    def test_multihop_cycles_and_depth_bound_retain_unfollowed_pointer(self):
+        for mode, reason, count in (('cycle', 'repeated-pointer', 4),
+                                    ('self_cycle', 'repeated-pointer', 1),
+                                    ('depth', 'depth-bound', observer.CHAIN_MAX_PORTS)):
+            with self.subTest(mode=mode):
+                result, receipt, _ = self.capture('chain_'+mode)
+                chain = self.assert_chain(result, receipt)
+                self.assertEqual(len(chain['hops']), count)
+                self.assertEqual(chain['stop_reason'], reason)
+                self.assertIsNone(chain['terminal'])
+                self.assertIsNone(chain['terminal_holder'])
+                addresses = [h['address'] for h in chain['hops']]
+                self.assertEqual(len(set(addresses)), len(addresses))
+                self.assertEqual(chain['reads'], 4*len(addresses))
+                last = chain['hops'][-1]
+                self.assertEqual(last['next_address'], last['forwarding_destination'])
+                if reason == 'repeated-pointer':
+                    self.assertEqual(last['next_address'], addresses[last['repeated_depth']])
+                else:self.assertNotIn(last['next_address'], addresses)
 
     def test_frozen_symbols_can_authenticate_separately_installed_image(self):
         result, receipt, root = self.capture(installed_copy=True)
@@ -450,6 +708,19 @@ class GeneratedObserverTests(unittest.TestCase):
         self.assertEqual(result['outcome'], 'cancelled')
         result, _, _ = self.capture(max_events=1)
         self.assertEqual(result['outcome'], 'event-bound')
+
+    def test_late_supervisor_interrupt_cannot_abort_detach(self):
+        supervise = observer.controlled_debugger
+        def late_interrupt(argv, *args):
+            # Exercise the emitted observer, then deterministically reproduce
+            # the supervisor's SIGINT racing the already completed detach.
+            return supervise([*argv, '-ex',
+                'python import os,signal;os.kill(os.getpid(),signal.SIGINT)'], *args)
+        with patch.object(observer, 'controlled_debugger', side_effect=late_interrupt):
+            result, receipt, _ = self.capture()
+        self.assertEqual(result['outcome'], 'snapshot')
+        self.assertEqual(receipt['exit_code'], 0)
+        self.assertTrue(receipt['detach_verified'])
 
     def test_preselection_copyins_do_not_spend_selected_event_budget(self):
         result, _, root = self.capture(max_events=2, early_copyins=True)

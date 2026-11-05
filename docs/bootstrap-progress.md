@@ -3,6 +3,21 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Follow the in-transit receive right's destination chain to identify its state and terminal holder, while keeping message delivery unproved.
 
+## Receive-right chain observation prepared, 2026-11-05
+
+The destination observer can follow a bounded chain of in-transit receive
+rights in the same stopped snapshot. It records each tagged state, detects
+cycles and limits, and keeps root ownership separate from a terminal holder.
+This chain describes where a receive right is being carried, not automatic
+forwarding or delivery of requests addressed to the root port.
+
+The isolated preparation passes 21 tests with 48 generated-observer captures.
+Integration also preserves a known inactive or kernel-object state when its
+selected field cannot be read. Evidence, patch and staged integration results:
+`.cache/evidence/bootstrap-startup-transit-chain-prep-20261105-r1/report.md`.
+No original process ran. Fresh combined qualification precedes the next
+measurement; Status and gates are unchanged.
+
 ## Destination cleanup checks moved into the owner namespace, 2026-11-05
 
 Cleanup verifies the candidate's lifetime, image and all-task detach state in

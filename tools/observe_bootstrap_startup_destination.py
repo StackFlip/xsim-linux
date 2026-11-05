@@ -48,6 +48,9 @@ BODY = bytes.fromhex(
     '616e6400004000002700000000000000')
 BODY_SHA = 'bbb7120f152b8a6955c0e091eebf7860c225036aafd80d6eb3404cea5ba75587'
 SITES = dict(entry=0x18cce0, result=0x18ce4a, caller=0x1aae0a)
+CHAIN_MAX_PORTS = 16  # Root included: at most 15 in-transit links.
+CHAIN_MAX_READS = 96
+CHAIN_MAX_BYTES = 1024
 SEND_BYTES = {0x20d84: 'e84dae01004883c4104189c7448b4d8c',
               0x20d89: '4883c4104189c7448b4d8c41f6c10474'}
 
@@ -352,16 +355,25 @@ def configuration(authentication, server, selection_path, armed_path, acknowledg
                 source_pins={name: sha(root/name) for name in DEPENDENCIES}, scope=scope)
 
 
+class ReadLimitError(ValueError):
+    def __init__(self, reason):
+        super().__init__('read budget exhausted ('+reason+')')
+        self.reason = reason
+
+
 class Reader:
     """Per-event aggregate budget as well as per-read map/range bounds."""
-    def __init__(self, read, maps, layout):
+    def __init__(self, read, maps, layout, *, max_reads=256, max_bytes=16384):
         self.memory = Memory(read, maps)
         self.layout = layout
         self.reads = self.bytes = 0
+        self.max_reads, self.max_bytes = max_reads, max_bytes
 
     def raw(self, address, size):
-        if self.reads >= 256 or self.bytes+size > 16384:
-            raise ValueError('read budget exhausted')
+        if self.reads >= self.max_reads:
+            raise ReadLimitError('read-bound')
+        if self.bytes+size > self.max_bytes:
+            raise ReadLimitError('byte-bound')
         self.reads += 1
         self.bytes += size
         return self.memory.exact(address, size)
@@ -415,6 +427,8 @@ def task_identity(reader, task, space):
         out['proof'] = 'reciprocal-task-process-and-proc-lifetime'
     except (ValueError, OSError, RuntimeError) as error:
         out['unavailable'] = str(error)
+        if isinstance(error, ReadLimitError):
+            out['stop_reason'] = error.reason
     return out
 
 
@@ -438,39 +452,108 @@ def sender_identity(reader, space, current_thread):
 
 
 def port_snapshot(reader, port):
-    out = dict(address=port, state='unknown', ownership='unproved')
+    out = dict(address=port, state='unknown', ownership='unproved',
+               conditional_field=None, stop_reason='unreadable')
+
+    def conditional(name, size=8):
+        field = out['conditional_field'] = dict(name=name, address=port+reader.layout[name],
+                                               size=size, read=False)
+        value = reader.field(port, name, size)
+        field.update(read=True, value=value)
+        return value
+
     try:
         if port in (0, 0xffffffffffffffff):
+            out['stop_reason'] = 'invalid-port'
             raise ValueError('invalid translated port')
         bits = out['bits'] = reader.field(port, 'bits', 4)
         refs = out['references'] = reader.field(port, 'refs', 4)
         if bits & 0x7fff0000 or not refs:
+            out['stop_reason'] = 'invalid-object' if bits & 0x7fff0000 else 'zero-references'
             raise ValueError('wrong object type or zero references')
         if not bits & 0x80000000:
-            out.update(state='inactive', death_timestamp=reader.field(port, 'timestamp', 4))
+            out['state'] = 'inactive'
+            out['death_timestamp'] = conditional('timestamp', 4)
         elif bits & 0x800:
             key = 'kolabel' if bits & 0x400 else 'kobject'
-            out.update(state='kernel-object', kobject_type=bits & 0x3ff,
-                       **{key: reader.field(port, key)})
+            out.update(state='kernel-object', kobject_type=bits & 0x3ff)
+            out[key] = conditional(key)
+        elif bits & 0x7ff:
+            out['stop_reason'] = 'contradictory-tags'
+            out['receive_name'] = reader.field(port, 'name', 4)
+            raise ValueError('kernel type/label without kernel-object tag')
         else:
             name = out['receive_name'] = reader.field(port, 'name', 4)
             out['queue_address'] = port+reader.layout['queue']
             if name == 0:
-                dest = reader.field(port, 'destination')
+                dest = conditional('destination')
                 out.update(state='transit' if dest else 'limbo', forwarding_destination=dest)
             elif name != 0xffffffff:
-                space = reader.field(port, 'receiver')
+                space = conditional('receiver')
                 if not space:
+                    out['stop_reason'] = 'contradictory-state'
                     raise ValueError('named receiver has no space')
                 out.update(state='in-space', receiver_space=space)
                 out['space_bits'] = reader.field(space, 'space_bits', 4)
                 out['receiver'] = task_identity(reader, reader.field(space, 'space_task'), space)
                 out['ownership'] = out['receiver']['proof']
             else:
+                out['stop_reason'] = 'contradictory-state'
                 raise ValueError('invalid receive name')
+        # Retain the raw scalar for dead/kernel ports too, but never use it to
+        # choose their union member. Failure cannot erase the known root state.
+        if 'receive_name' not in out:
+            out['receive_name'] = reader.field(port, 'name', 4)
+        receiver = out.get('receiver', {})
+        out['stop_reason'] = receiver.get('stop_reason',
+            'in-space-owner-unproved' if receiver.get('proof') == 'unproved' else out['state'])
     except (ValueError, OSError, RuntimeError) as error:
         out['unavailable'] = str(error)
+        if isinstance(error, ReadLimitError):
+            out['stop_reason'] = error.reason
     return out
+
+
+def destination_chain_snapshot(reader, port):
+    """One all-stop receive-right chain, not a message forwarding trace.
+
+    Frozen ipc_port.h:96-108 and ipc_port.c:1173-1186,1294-1295 describe
+    ip_destination as the referenced destination of the message carrying the
+    receive right. Only active, non-kobject, unnamed ports select that member.
+    No address/identity from an earlier stop or capture is reused.
+    """
+    bounded = Reader(reader.raw, reader.memory.maps_text, reader.layout,
+                     max_reads=CHAIN_MAX_READS, max_bytes=CHAIN_MAX_BYTES)
+    root = port_snapshot(bounded, port)
+    chain = dict(schema='in-transit-receive-right-chain-v1', root_address=port,
+                 limits=dict(ports=CHAIN_MAX_PORTS, depth=CHAIN_MAX_PORTS-1,
+                             reads=CHAIN_MAX_READS, bytes=CHAIN_MAX_BYTES),
+                 hops=[], terminal=None, terminal_holder=None)
+    seen, current = {}, root
+    while True:
+        hop = dict(current, depth=len(chain['hops']))
+        for field in ('bits', 'references', 'receive_name'):
+            hop.setdefault(field, None)  # Unavailable raw fields are never invented.
+        seen[hop['address']] = hop['depth']
+        chain['hops'].append(hop)
+        if hop['state'] != 'transit':
+            chain['terminal'] = dict(depth=hop['depth'], address=hop['address'], state=hop['state'])
+            if hop['state'] == 'in-space' and hop['ownership'] != 'unproved':
+                chain['terminal_holder'] = dict(port_address=hop['address'], depth=hop['depth'],
+                                                receiver=hop['receiver'])
+            break
+        following = hop['forwarding_destination']
+        if following in seen:
+            hop.update(stop_reason='repeated-pointer', next_address=following,
+                       repeated_depth=seen[following])
+            break
+        if len(chain['hops']) == CHAIN_MAX_PORTS:
+            hop.update(stop_reason='depth-bound', next_address=following)
+            break
+        hop['stop_reason'] = 'followed-in-transit-destination'
+        current = port_snapshot(bounded, following)
+    chain.update(stop_reason=hop['stop_reason'], reads=bounded.reads, bytes=bounded.bytes)
+    return root, chain
 
 
 def entry_snapshot(reader, registers, sites, selection, current_thread, *, fixture=False):
@@ -525,7 +608,7 @@ def result_snapshot(reader, registers, entry, current_thread):
         if header != entry['header'] or size != 300 or mid != 0x40000000 or raw[32:].hex() != entry['body']:
             raise ValueError('successful kmsg/header/body identity mismatch')
         out['identity'] = 'paired-copyin-success'
-        out['destination'] = port_snapshot(reader, port)
+        out['destination'], out['destination_chain'] = destination_chain_snapshot(reader, port)
     except (ValueError, OSError, RuntimeError) as error:
         out['unavailable'] = str(error)
     return out
@@ -733,6 +816,11 @@ def observe_gdb(config):
     except Exception as error:
         result.update(outcome='observer-error', error=repr(error))
     finally:
+        # We have stopped observing. The supervisor can race this cooperative
+        # shutdown with SIGINT; a second interrupt must not abort GDB after it
+        # has detached. This affects only our debugger, never the inferior's
+        # signal disposition. The supervisor's forced-kill bound still applies.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         done.set()
         for bp in breaks:
             if bp.is_valid():
