@@ -3,6 +3,19 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Match the terminal kernel port to launchd_sim's live port table or service endpoint in one coordinated stopped snapshot.
 
+## Launchd terminal-port reader qualified offline, 2026-11-05
+
+The new reader authenticates original launchd/libxpc/libobjc mappings and scans
+the bounded port, domain and endpoint tables. It can report a role only when
+live kernel checks before and after the scan join the same terminal object,
+receive name, space and process. Incomplete or conflicting scans stay unproved.
+
+The isolated reader passes 16 tests with 79 generated host captures. Integration
+uses the existing 60-second capture bound. Evidence and the required bridge
+contract: `.cache/evidence/bootstrap-launchd-port-prep-20261105-r1/report.md`.
+The kernel bridge and controller coordination are still preparation work;
+no original endpoint or delivery is established. Status and gates are unchanged.
+
 ## Launchd terminal role requires a table snapshot, 2026-11-05
 
 The retained Command 39 message has no receive-right descriptor, so it is not
