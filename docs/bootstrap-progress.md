@@ -1,7 +1,31 @@
 ## Status
-Blocker: Original lsd's access_extended check returns per-entry unsupported45 because supplementary-group lookup returns typed -45, so both initial and seeded store replacement fail with permission denied13 before rename.
-Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
-Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
+Blocker: Original lsd's startup system-container call remains in its joined synchronous Mach receive at the capture deadline, with no path return observed.
+Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r8/report.md`.
+Next: Identify the request and receiving-service path for that joined startup exchange before choosing a backend repair.
+
+## Startup system-container receive joined, 2026-11-05
+
+Original lsd7643/start1386182's selected `com.apple.lsd` system-container call
+owns the captured synchronous receive. The dispatch caller chain and actual
+receive arguments independently join to the same invocation. The call and
+receive remain unreturned at the deadline; no path, Mach result or reply is
+observed. The 60.065-second client window contains only6.250seconds from receive
+entry to its configured deadline. The matched outer frame at CoreServices
+0x16ffa1 and pinned `_LSServerMain` ordering place this call before database
+bootstrap, but successful path return before bootstrap remains unproved.
+
+Actual stopped maps authenticate all six images and six sites, including the
+kernel's four executable segments. Fresh host and root-owner suite-v1
+qualifications each pass149 tests without skips. The sole execute exits2 after
+its independent closing owner check fails; the raw bounded capture is complete
+and separately revalidated. Generated closure, additional independent
+accepted-owner/Mach/bridge checks, root readability and original pins pass.
+Every failed receipt remains, including the helper's separate exit1 without a
+child wait status. No source changes, replay, new prefix, metrics, staging or
+commit. Evidence:
+`.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r8/report.md`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Startup image selection qualified for multiple segments, 2026-11-05
 
