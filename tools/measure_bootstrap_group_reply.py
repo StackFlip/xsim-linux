@@ -8,9 +8,12 @@ group-reply-rN parent must be absent before execution.
 """
 import argparse
 import contextlib
+import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import stat
 import sys
 import threading
 import time
@@ -50,6 +53,14 @@ DEPENDENCIES = tuple(dict.fromkeys((
     'tools/credential_reply_receipt.py', *r.DEPENDENCIES)))
 TESTS = ('tests/test_bootstrap_group_reply_measurement.py', 'tests/test_bootstrap_group_reply.py',
          'tests/test_credential_reply_receipt.py', 'tests/test_bootstrap_lsd_user_container.py')
+CANDIDATE_MARKER_RECEIPTS = (
+    (seeding.ROOT / 'artifacts/invocation6/run2/candidate-owner.stdout',
+     '160c5f7f50921c1ef60f5a145de4547222f454c3897caa0ebfdfde5097dacb65'),
+    (seeding.ACCESS_AUTH_ROOT / 'artifacts/prelaunch-original-selector-refusal-r3/run1/candidate-owner.stdout',
+     'b4e5e5bef4b2a0bd1ae101eb649e35cf61c9ef9ba837a1cf3dd0678c650e37d8'),
+    (seeding.ACCESS_AUTH_ROOT / 'artifacts/access-auth-followup-r1/run1/candidate-owner.stdout',
+     '678b7a320344df44650a3d4c5bb7e08aff51c3c2c4f5686096386cfb7a6a4875'),
+)
 
 
 def tooling():
@@ -145,19 +156,93 @@ def selected_output(output, closing=False):
     return output
 
 
-def marker_lifetime(output, prepared, prefix):
-    """Retain the v89 lifetime proof without consulting the exhausted followup."""
+def marker_snapshot(prefix):
+    """Read without following links or opening a nonregular marker."""
     marker = Path(prefix) / '.init.pid'
-    receipt = seeding.ROOT / 'artifacts/invocation6/run2/candidate-owner.stdout'
-    if marker.exists() and receipt.exists():
-        if c.sha(receipt) != '160c5f7f50921c1ef60f5a145de4547222f454c3897caa0ebfdfde5097dacb65':
-            raise ValueError('retained v89 candidate receipt changed')
-        value = json.loads(receipt.read_text())
-        rows = [p for p in value['server'] if p['pid'] == int(marker.read_text())
-                and p['argv'][1] == str(prefix)]
-        if value['passed'] is True and value['role'] == 'candidate' and len(rows) == 1:
-            return rows[0]
-    return r.candidate_marker_lifetime(output, prepared, str(prefix))
+    def identity(st):
+        return {name: getattr(st, 'st_' + name) for name in
+                ('dev', 'ino', 'mode', 'uid', 'gid', 'size', 'mtime_ns', 'ctime_ns')}
+    result = dict(path=str(marker), identity=None, raw_hex=None)
+    try:
+        before = marker.lstat()
+    except FileNotFoundError:
+        return result
+    result['identity'] = identity(before)
+    if stat.S_ISREG(before.st_mode):
+        try:
+            fd = os.open(marker, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, 'rb') as stream:
+                if identity(os.fstat(stream.fileno())) != result['identity']:
+                    raise ValueError('candidate marker changed while opening')
+                result['raw_hex'] = stream.read().hex()
+            if identity(marker.lstat()) != result['identity']:
+                raise ValueError('candidate marker changed while reading')
+        except (OSError, ValueError) as error:
+            result['read_error'] = str(error)
+    return result
+
+
+def marker_lifetime(output, prepared, prefix):
+    """An absent PID needs no history; a present PID needs independent proof."""
+    output = Path(output)
+    preflight = output / 'candidate-marker-preflight.json'
+    raw_path = output / 'candidate-marker.raw'
+    proof_path = output / 'candidate-marker-lifetime.json'
+    for path in (preflight, raw_path, proof_path, output / 'candidate-init.pid'):
+        fresh(path)
+    snapshot = marker_snapshot(prefix)
+    processes = c.census()  # Same owner/namespace as the subsequent clear_marker.
+    with preflight.open('x') as stream:
+        json.dump(dict(marker=snapshot, census=processes), stream, indent=2)
+        stream.write('\n')
+    if snapshot['raw_hex'] is not None:
+        with raw_path.open('xb') as stream:
+            stream.write(bytes.fromhex(snapshot['raw_hex']))
+    if 'read_error' in snapshot:
+        raise ValueError(snapshot['read_error'])
+    if snapshot['identity'] is None:
+        return None
+    if not stat.S_ISREG(snapshot['identity']['mode']):
+        raise ValueError('init marker is not regular')
+    raw = bytes.fromhex(snapshot['raw_hex'])
+    if not raw.strip().isdigit():
+        raise ValueError('malformed init marker')
+    pid = int(raw.strip())
+    current = [p for p in processes if p['pid'] == pid]
+    if not current:
+        return None  # container_action takes another census before archival.
+    proof = dict(pid=pid, receipts=[], matches=[])
+    try:
+        for receipt, pin in CANDIDATE_MARKER_RECEIPTS:
+            retained = dict(path=str(receipt), expected_sha256=pin, sha256=None)
+            proof['receipts'].append(retained)
+            try:
+                data = receipt.read_bytes()
+            except FileNotFoundError:
+                continue
+            retained['sha256'] = hashlib.sha256(data).hexdigest()
+            if retained['sha256'] != pin:
+                raise ValueError('retained v89/access-auth candidate receipt changed')
+            value = json.loads(data)
+            if value.get('passed') is True and value.get('role') == 'candidate':
+                for row in value['server']:
+                    if (type(row.get('pid')) is int and row['pid'] == pid
+                            and row.get('comm') == 'darlingserver'
+                            and isinstance(row.get('start'), str) and row['start'].isdecimal()
+                            and int(row['start']) > 0 and isinstance(row.get('argv'), list)
+                            and len(row['argv']) > 1 and row['argv'][1] == str(prefix)):
+                        proof['matches'].append(dict(path=str(receipt), process=row))
+        if len(proof['matches']) != 1:
+            raise ValueError('candidate marker lacks unique pinned lifetime')
+        expected = proof['matches'][0]['process']
+        if (len(current) != 1 or current[0]['start'] != expected['start']
+                or current[0]['state'] != 'Z' or current[0]['comm'] != 'darlingserver'):
+            raise ValueError('retained init marker PID exists; preserve it')
+        return expected
+    finally:
+        with proof_path.open('x') as stream:
+            json.dump(proof, stream, indent=2)
+            stream.write('\n')
 
 
 def preflight(output):
@@ -298,7 +383,7 @@ def lifecycle(args):
     def bind(module, name, value):
         saved.append((module, name, getattr(module, name)))
         setattr(module, name, value)
-    original_run, original_action = c.run, c.container_action
+    original_run, original_action, original_clear = c.run, c.container_action, c.clear_marker
     try:
         for name in r.DEPENDENCIES:
             # This lifecycle source is independently qualified above. Keep the
@@ -313,6 +398,14 @@ def lifecycle(args):
                            ('darlingserver', 'libxsim_kernel.dylib', 'libxsim_kernel_sim.dylib', 'libsystem_sim_kernel.dylib')})
         bind(c, 'pinned_platform_state', r.guard)
         bind(c, 'candidate_marker_lifetime', marker_lifetime)
+        def clear(prefix, destination, processes, expected=None):
+            if Path(prefix) == PREFIX:
+                retained = json.loads((c.OUT / 'candidate-marker-preflight.json').read_text())
+                if marker_snapshot(prefix) != retained['marker']:
+                    raise ValueError('candidate marker changed before archival')
+                fresh(destination)
+            return original_clear(prefix, destination, processes, expected)
+        bind(c, 'clear_marker', clear)
         def action(operation, role):
             if operation == 'install' and role == 'candidate':
                 c.wait_quiet()

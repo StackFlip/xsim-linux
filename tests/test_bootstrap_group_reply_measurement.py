@@ -2,7 +2,9 @@
 import argparse
 import contextlib
 import copy
+import io
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -111,6 +113,57 @@ def lifecycle(args=None):
             patch.object(m.c, 'sha', return_value='fixture-pin'):
         with m.lifecycle(args or arguments()):
             yield
+
+
+@contextlib.contextmanager
+def marker_controller(raw=b'123\n', censuses=((), ()), priors=()):
+    """Actual selected lifecycle/action/clear seam; only the owner is authored."""
+    with scope() as (root, old):
+        output = root / 'artifacts/group-reply-r3/run3'
+        output.mkdir(parents=True)
+        prefix = root / 'bvr89p'; prefix.mkdir()
+        marker = prefix / '.init.pid'
+        if raw is not None:
+            marker.write_bytes(raw)
+        prepared = root / 'prepared'
+        state = dict(names=dict(prefix=str(prefix)))
+        pins = []
+        for index, values in enumerate(priors):
+            receipt = root / ('prior-%d.json' % index)
+            process = dict(pid=123, start='456', state='S', comm='darlingserver',
+                           argv=['darlingserver', str(prefix)])
+            process.update(values)
+            m.c.save(receipt, dict(passed=True, role='candidate', server=[process]))
+            pins.append((receipt, m.c.sha(receipt)))
+        sha = m.c.sha
+        def pinned(path):
+            try:
+                relative = Path(path).relative_to(prepared / 'dependencies')
+            except ValueError:
+                return sha(path)
+            return sha(m.c.ROOT / relative)
+        manifest = dict(files={n: n for n in ('darlingserver', 'libxsim_kernel.dylib',
+                         'libxsim_kernel_sim.dylib', 'libsystem_sim_kernel.dylib')})
+        with contextlib.ExitStack() as stack:
+            for module, name, value in ((m, 'PREPARED', prepared), (m, 'PREFIX', prefix),
+                    (m, 'CANDIDATE_MARKER_RECEIPTS', tuple(pins))):
+                stack.enter_context(patch.object(module, name, value))
+            stack.enter_context(patch.object(m, 'validate_qualification'))
+            stack.enter_context(patch.object(m.seeding.previous.prior.receiving, 'verify', return_value=manifest))
+            stack.enter_context(patch.object(m.c, 'sha', side_effect=pinned))
+            stack.enter_context(patch.object(m.c, 'owned_state', return_value=state))
+            stack.enter_context(patch.object(m.c, 'wait_quiet'))
+            census = stack.enter_context(patch.object(m.c, 'census', side_effect=censuses))
+            clear = stack.enter_context(patch.object(m.c, 'clear_marker', wraps=m.c.clear_marker))
+            run = stack.enter_context(patch.object(m.c, 'run', side_effect=AssertionError('external command')))
+            original = stack.enter_context(patch.object(m.c, 'original_run', side_effect=AssertionError('original launch')))
+            stack.enter_context(patch.object(m.r, 'candidate_marker_lifetime', side_effect=AssertionError('unpinned history')))
+            stdout = stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            def invoke():
+                return m.main(['--container-action', 'archive-marker', '--role', 'candidate',
+                               '--output', str(output), '--qualification', '/authored.json'])
+            yield dict(root=root, output=output, prefix=prefix, marker=marker, pins=pins,
+                       census=census, clear=clear, run=run, original=original, invoke=invoke, stdout=stdout)
 
 
 class QualificationTests(unittest.TestCase):
@@ -265,21 +318,14 @@ class RoutingTests(unittest.TestCase):
         continuation.test_access_auth_selector_is_exclusive_and_cannot_reuse_invocation6()
 
     def test_retained_marker_uses_v89_pin_and_exact_prefix_pid_without_old_followup(self):
-        with scope() as (root, output):
-            prefix = root / 'bvr89p'; prefix.mkdir(); (prefix / '.init.pid').write_text('123')
-            receipt = root / 'artifacts/invocation6/run2/candidate-owner.stdout'
-            receipt.parent.mkdir(parents=True)
-            process = dict(pid=123, start='456', argv=['darlingserver', str(prefix)])
-            m.c.save(receipt, dict(passed=True, role='candidate', server=[process]))
-            with patch.object(m.seeding, 'ROOT', root), patch.object(m.r, 'candidate_marker_lifetime', return_value=None) as fallback:
-                with patch.object(m.c, 'sha', return_value='160c5f7f50921c1ef60f5a145de4547222f454c3897caa0ebfdfde5097dacb65'):
-                    self.assertEqual(m.marker_lifetime(output, m.PREPARED, prefix), process)
-                    fallback.assert_not_called()
-                    (prefix / '.init.pid').write_text('999')
-                    self.assertIsNone(m.marker_lifetime(output, m.PREPARED, prefix))
-                    fallback.assert_called_once()
-                with self.assertRaisesRegex(ValueError, 'receipt changed'):
-                    m.marker_lifetime(output, m.PREPARED, prefix)
+        self.assertEqual(m.CANDIDATE_MARKER_RECEIPTS[0], (
+            m.seeding.ROOT / 'artifacts/invocation6/run2/candidate-owner.stdout',
+            '160c5f7f50921c1ef60f5a145de4547222f454c3897caa0ebfdfde5097dacb65'))
+        zombie = dict(pid=123, start='456', state='Z', comm='darlingserver', argv=[])
+        with marker_controller(censuses=([zombie], [zombie]), priors=({},)) as fixture:
+            fixture['invoke']()
+            self.assertEqual(fixture['clear'].call_args.args[3]['start'], '456')
+            self.assertEqual((fixture['output'] / 'candidate-init.pid').read_bytes(), b'123\n')
 
     def test_real_main_dispatches_every_scoped_helper_without_historical_main(self):
         with scope() as (root, old):
@@ -323,7 +369,8 @@ class RoutingTests(unittest.TestCase):
         with scope() as (root, output):
             output.mkdir(parents=True)
             before = (m.c.run, m.c.original_run, m.c.container_action, m.c.OUT,
-                      m.r.PREPARED, m.seeding.previous.PREFIX)
+                      m.r.PREPARED, m.seeding.previous.PREFIX, m.c.clear_marker,
+                      m.c.candidate_marker_lifetime)
             seen = []
             def run(label, command, *args, **kwargs):
                 seen.append((label, command, args, kwargs))
@@ -366,7 +413,8 @@ class RoutingTests(unittest.TestCase):
                 self.assertFalse(seen[-2][3]['check'])
                 self.assertIs(m.c.original_run, m.seeding.previous.original)
             self.assertEqual((m.c.run, m.c.original_run, m.c.container_action, m.c.OUT,
-                              m.r.PREPARED, m.seeding.previous.PREFIX), before)
+                              m.r.PREPARED, m.seeding.previous.PREFIX, m.c.clear_marker,
+                              m.c.candidate_marker_lifetime), before)
 
     def test_existing_original_body_runs_through_application_views_and_natural_handshake(self):
         with scope() as (root, old):
@@ -531,6 +579,194 @@ class CaptureTests(unittest.TestCase):
             return 'TracerPid:\t99\n' if path.name == 'status' else original(path, *args, **kwargs)
         with patch.object(Path, 'read_text', read), self.assertRaisesRegex(ValueError, 'still traced'):
             m.detached(process)
+
+
+class CandidateMarkerTests(unittest.TestCase):
+    zombie = dict(pid=123, start='456', state='Z', comm='darlingserver', argv=[])
+
+    def preserved(self, fixture, raw=b'123\n'):
+        self.assertEqual(fixture['marker'].read_bytes(), raw)
+        self.assertFalse((fixture['output'] / 'candidate-init.pid').exists())
+        fixture['original'].assert_not_called()
+
+    def test_absent_pid_archives_raw_bytes_without_reading_irrelevant_history(self):
+        raw = b' \t123\n'
+        with marker_controller(raw=raw, priors=({},)) as f:
+            f['pins'][0][0].write_bytes(b'changed irrelevant receipt')
+            before = f['marker'].stat()
+            f['invoke']()
+            self.assertEqual((f['output'] / 'candidate-init.pid').read_bytes(), raw)
+            self.assertEqual((f['output'] / 'candidate-marker.raw').read_bytes(), raw)
+            recorded = json.loads((f['output'] / 'candidate-marker-preflight.json').read_text())
+            self.assertEqual(recorded['marker']['identity']['ino'], before.st_ino)
+            self.assertEqual(recorded['marker']['identity']['dev'], before.st_dev)
+            self.assertEqual(recorded['census'], [])
+            self.assertEqual(f['census'].call_count, 2)
+            self.assertIsNone(f['clear'].call_args.args[3])
+            self.assertFalse((f['output'] / 'candidate-marker-lifetime.json').exists())
+            f['run'].assert_not_called(); f['original'].assert_not_called()
+
+    def test_actual_measure_reaches_candidate_start_after_archival_without_original_launch(self):
+        with marker_controller() as f:
+            calls = []
+            def run(label, command, *args, **kwargs):
+                calls.append(label)
+                if label == 'archive-candidate-marker':
+                    self.assertIn('--container-action', command)
+                    self.assertIn(m.SELF, command)
+                    m.c.container_action('archive-marker', 'candidate')
+                if label == 'candidate-start':
+                    self.assertFalse(f['marker'].exists())
+                    self.assertEqual((f['output'] / 'candidate-init.pid').read_bytes(), b'123\n')
+                    raise RuntimeError('authored candidate startup boundary')
+                self.assertNotEqual(label, 'original-run')
+                return dict(exit_code=0)
+            f['run'].side_effect = run
+            with m.lifecycle(arguments(f['output'])):
+                with self.assertRaisesRegex(RuntimeError, 'authored candidate startup boundary'):
+                    m.c.measure()
+            self.assertIn('candidate-start', calls)
+            self.assertLess(calls.index('archive-candidate-marker'), calls.index('candidate-start'))
+            self.assertIn('disk-floor-candidate-start', calls)
+            f['original'].assert_not_called()
+
+    def test_newer_pinned_candidate_zombie_matches_independent_receipt(self):
+        with marker_controller(censuses=([self.zombie], [self.zombie]),
+                               priors=({'pid': 3514, 'start': '1677376'}, {})) as f:
+            f['invoke']()
+            proof = json.loads((f['output'] / 'candidate-marker-lifetime.json').read_text())
+            self.assertEqual(len(proof['matches']), 1)
+            self.assertEqual(proof['matches'][0]['path'], str(f['pins'][1][0]))
+            self.assertEqual([(p['path'], p['sha256']) for p in proof['receipts']],
+                             [(str(p), pin) for p, pin in f['pins']])
+            self.assertEqual(f['clear'].call_args.args[3]['state'], 'S')
+            self.assertEqual((f['output'] / 'candidate-init.pid').read_bytes(), b'123\n')
+
+    def test_present_reused_live_unrelated_or_ambiguous_census_refuses(self):
+        cases = ([dict(self.zombie, start='457')], [dict(self.zombie, state='S')],
+                 [dict(self.zombie, comm='unrelated')], [self.zombie, self.zombie])
+        for current in cases:
+            with self.subTest(current=current), marker_controller(censuses=(current,), priors=({},)) as f:
+                with self.assertRaisesRegex(ValueError, 'PID exists'):
+                    f['invoke']()
+                self.preserved(f)
+                f['clear'].assert_not_called()
+
+    def test_present_pid_requires_unique_matching_prior_not_current_census(self):
+        for prior in ((), ({'pid': 999},), ({'argv': ['darlingserver', '/unrelated']},),
+                      ({'comm': 'unrelated'},), ({'start': ''},), ({}, {})):
+            with self.subTest(prior=prior), marker_controller(censuses=([self.zombie],), priors=prior) as f:
+                with self.assertRaisesRegex(ValueError, 'unique pinned lifetime'):
+                    f['invoke']()
+                self.preserved(f)
+                f['clear'].assert_not_called()
+
+    def test_missing_changed_and_malformed_pinned_receipts_refuse_and_retain_hashes(self):
+        for kind in ('missing', 'changed', 'malformed', 'not-passed', 'wrong-role'):
+            with self.subTest(kind=kind), marker_controller(censuses=([self.zombie],), priors=({},)) as f:
+                receipt, pin = f['pins'][0]
+                if kind == 'missing':
+                    receipt.unlink()
+                elif kind == 'changed':
+                    receipt.write_bytes(receipt.read_bytes() + b'\n')
+                else:
+                    if kind == 'malformed':
+                        receipt.write_bytes(b'not JSON')
+                    else:
+                        value = json.loads(receipt.read_text())
+                        value['passed' if kind == 'not-passed' else 'role'] = False if kind == 'not-passed' else 'accepted'
+                        m.c.save(receipt, value)
+                    m.CANDIDATE_MARKER_RECEIPTS = ((receipt, m.c.sha(receipt)),)
+                with self.assertRaises(ValueError):
+                    f['invoke']()
+                self.preserved(f)
+                proof = json.loads((f['output'] / 'candidate-marker-lifetime.json').read_text())
+                self.assertEqual(proof['receipts'][0]['sha256'], None if kind == 'missing' else m.c.sha(receipt))
+
+    def test_pid_appearing_or_reused_in_final_census_still_refuses(self):
+        for initial, final, prior in (([], [self.zombie], ()),
+                ([], [dict(self.zombie, state='S')], ({},)),
+                ([self.zombie], [dict(self.zombie, start='457')], ({},)),
+                ([self.zombie], [dict(self.zombie, state='S')], ({},)),
+                ([self.zombie], [dict(self.zombie, comm='unrelated')], ({},))):
+            with self.subTest(initial=initial, final=final), marker_controller(
+                    censuses=(initial, final), priors=prior) as f:
+                with self.assertRaisesRegex(ValueError, 'PID exists'):
+                    f['invoke']()
+                self.preserved(f)
+                self.assertEqual(f['clear'].call_count, 1)
+
+    def test_marker_changes_before_shared_clear_preserve_new_bytes_and_original_evidence(self):
+        for kind in ('contents', 'identity', 'missing', 'symlink', 'appeared'):
+            raw = None if kind == 'appeared' else b'123\n'
+            with self.subTest(kind=kind), marker_controller(raw=raw) as f:
+                count = 0
+                def census():
+                    nonlocal count
+                    count += 1
+                    if count == 2:
+                        if kind == 'identity':
+                            f['marker'].rename(f['root'] / 'old-marker')
+                            f['marker'].write_bytes(b'123\n')
+                        elif kind == 'missing':
+                            f['marker'].unlink()
+                        elif kind == 'symlink':
+                            target = f['root'] / 'target'; target.write_bytes(b'999\n')
+                            f['marker'].unlink(); f['marker'].symlink_to(target)
+                        else:
+                            f['marker'].write_bytes(b'999\n')
+                    return []
+                f['census'].side_effect = census
+                with self.assertRaisesRegex(ValueError, 'marker changed'):
+                    f['invoke']()
+                f['clear'].assert_not_called()
+                self.assertFalse((f['output'] / 'candidate-init.pid').exists())
+                if kind != 'missing':
+                    self.assertEqual(f['marker'].read_bytes(), b'123\n' if kind == 'identity' else b'999\n')
+                if raw is not None:
+                    self.assertEqual((f['output'] / 'candidate-marker.raw').read_bytes(), raw)
+
+    def test_missing_malformed_and_nonregular_markers_retain_truthful_evidence(self):
+        with marker_controller(raw=None) as f:
+            f['invoke']()
+            self.assertTrue(json.loads(f['stdout'].getvalue())['absent'])
+            self.assertIsNone(json.loads((f['output'] / 'candidate-marker-preflight.json').read_text())['marker']['identity'])
+        for raw in (b'', b'abc\n', b'123\xff', b'-123', b'123\x00'):
+            with self.subTest(raw=raw), marker_controller(raw=raw) as f:
+                with self.assertRaisesRegex(ValueError, 'malformed init marker'):
+                    f['invoke']()
+                self.preserved(f, raw)
+                self.assertEqual((f['output'] / 'candidate-marker.raw').read_bytes(), raw)
+        for kind in ('directory', 'symlink', 'dangling', 'fifo'):
+            with self.subTest(kind=kind), marker_controller(raw=None) as f:
+                if kind == 'directory':
+                    f['marker'].mkdir()
+                elif kind == 'fifo':
+                    os.mkfifo(f['marker'])
+                else:
+                    target = f['root'] / 'target'
+                    if kind == 'symlink':
+                        target.write_bytes(b'123\n')
+                    f['marker'].symlink_to(target)
+                before = f['marker'].lstat()
+                with self.assertRaisesRegex(ValueError, 'not regular'):
+                    f['invoke']()
+                self.assertEqual(f['marker'].lstat(), before)
+                f['clear'].assert_not_called()
+                recorded = json.loads((f['output'] / 'candidate-marker-preflight.json').read_text())
+                self.assertEqual(recorded['marker']['identity']['mode'], before.st_mode)
+                self.assertIsNone(recorded['marker']['raw_hex'])
+
+    def test_selected_marker_evidence_and_archive_are_exclusive(self):
+        for name in ('candidate-marker-preflight.json', 'candidate-marker.raw',
+                     'candidate-marker-lifetime.json', 'candidate-init.pid'):
+            with self.subTest(name=name), marker_controller() as f:
+                occupied = f['output'] / name; occupied.write_bytes(b'preserve previous evidence')
+                with self.assertRaisesRegex(ValueError, 'occupied'):
+                    f['invoke']()
+                self.assertEqual(f['marker'].read_bytes(), b'123\n')
+                f['clear'].assert_not_called()
+                self.assertEqual(occupied.read_bytes(), b'preserve previous evidence')
 
 
 class ExecuteTests(unittest.TestCase):

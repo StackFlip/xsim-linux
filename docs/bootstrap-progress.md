@@ -3,6 +3,16 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+## Candidate-marker preflight prepared, 2026-11-05
+
+The selected controller now records the marker bytes, file identity and owner
+census before requiring historical evidence. An absent PID reaches the existing
+archive path; a present PID still requires a uniquely pinned matching zombie
+lifetime. Marker changes and PID reuse refuse. All 92 focused qualification
+tests pass, including the real archive seam with authored inputs. Evidence and
+the fresh run3 plan: `.cache/evidence/bootstrap-group-marker-prep-20261105-r1/report.md`.
+No original or container ran in preparation; the prior Blocker is unchanged.
+
 ## Fresh GETGROUPS output and closing exit prepared, 2026-11-05
 
 The controller now routes a selected numbered attempt through its child
