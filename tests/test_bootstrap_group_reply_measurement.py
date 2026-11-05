@@ -177,6 +177,19 @@ def capture_pair(output, sequence=7, detached=True):
         process=process, validated=detached, completed=detached, tracer_pid=0 if detached else 12))
 
 
+def phase_files(output, config, context, entered, result=None, authentication=None):
+    phase = dict(schema='bootstrap-startup-main-phase-v1',
+        configuration_sha256=m.startup.object_digest(config),
+        authentication_sha256=m.startup.object_digest(authentication or {}),
+        context=context, main_monotonic=entered, client_deadline=entered+config['seconds'],
+        discovery_deadline=config['discovery_deadline'], site=config['sites']['main_entry'])
+    digest = m.destination.publish(config['phase_path'], phase)
+    if result is not None:
+        result.update(phase=phase, phase_sha256=digest, client_deadline=phase['client_deadline'],
+                      observation_deadline=phase['client_deadline'])
+    return phase
+
+
 def startup_files(output, readiness, clock, state='empty', publish=True):
     """Authored receipt envelope around the committed observer's state machine."""
     from test_bootstrap_startup_container import StateTests
@@ -199,9 +212,12 @@ def startup_files(output, readiness, clock, state='empty', publish=True):
                                     discovery_deadline=readiness['discovery_deadline_monotonic'])
     config['release_path'] = str(output / 'lsd-armed')
     if readiness['observation'] == 'startup-destination':
-        config.update(destination={'fixture':True}, client_deadline=clock.now)
-        config['sites']['final_send'] = dict(image='dispatch',vm=0x20d84)
+        config = m.startup.configuration(process, readiness['sequence'], 60,
+            discovery_deadline=readiness['discovery_deadline_monotonic'],
+            destination={'phase_path':str(output/'destination-main-phase.json')})
+        config['release_path'] = str(output/'lsd-armed')
         result['observer_started_monotonic'] = clock.now-60
+        result['armed_monotonic'] = clock.now-60
     slides = {key: 0x1000000*(index+1) for index, key in enumerate(config['images'])}
     maps = ''.join('%x-%x r-xp %08x 00:01 42 /fixture%s\n' % (
         slides[key]+segment['vm'], slides[key]+segment['vm']+segment['size'],
@@ -230,6 +246,18 @@ def startup_files(output, readiness, clock, state='empty', publish=True):
             address=address, file_offset=image['text_file_offset']+address-base,
             inode=42, device='00:01', instruction_bytes='01'*16))
     result['validations'] = validations
+    if readiness['observation'] == 'startup-destination':
+        context = dict(pid=10, start='20', tid=11,
+            thread_start='21', boot_id='boot', pid_namespace='ns')
+        entered = clock.now-60
+        phase_files(output, config, context, entered, result, auth)
+        for index, event in enumerate(result['events']):
+            event['monotonic_ns'] = int((entered+.001*(index+1))*1e9)
+        result['hit_counts']['main_entry']=1
+        result['site_changes']=[dict(active=['main_entry']),dict(active=['container_call','container_return','dispatch_entry'])]
+        result['events'].insert(0, dict(kind='main_entry',context=context,
+            registers=dict(rip=next(v['address'] for v in validations if v['role']=='main_entry')),
+            monotonic_ns=int(entered*1e9)))
     client = output / 'client'; client.mkdir(exist_ok=True)
     m.c.save(client / 'configuration.json', config)
     m.c.save(client / 'result.json', result)
@@ -1319,6 +1347,8 @@ class DestinationLifecycleTests(unittest.TestCase):
                 out = Path(tmp); clock = AuthoredClock(); deadline = 1060
                 server = dict(pid=10, start='20', tid=10, thread_start='20', boot_id='b', pid_namespace='n')
                 paths = m.destination_paths(out, {'kind':'fixture'}, server)
+                config=m.startup.configuration(server,8,60,discovery_deadline=1600,destination=paths)
+                phase_files(out,config,server,1000)
                 request = dict(sender=server, sequence=8, client_deadline=deadline)
                 def request_late():m.destination.publish(paths['request_path'], request)
                 if mode == 'cancelled':clock.later(1002, lambda: Path(paths['cancel_paths'][0]).touch())
@@ -1338,7 +1368,7 @@ class DestinationLifecycleTests(unittest.TestCase):
                         patch.object(m.destination, 'run_observer', side_effect=run) as capture, \
                         patch.object(m.startup, 'thread_identity', return_value=server), \
                         patch.object(m, 'detached', return_value=dict(validated=True, process=server, tasks=2, tracer_pid=0)):
-                    m.supervise_destination(out, paths, deadline, 8, 'gdb')
+                    m.supervise_destination(out, config, 'gdb')
                 receipt = json.loads((out/'destination-supervision.json').read_text())
                 self.assertEqual(receipt['outcome'], 'observer-error' if mode == 'error' else mode)
                 self.assertTrue((out/'destination-detach-validation.json').exists())
@@ -1376,11 +1406,13 @@ class DestinationLifecycleTests(unittest.TestCase):
             mapped_image='/usr/bin/darlingserver'))
         m.c.save(out/'destination-prerequisites.json',auth)
         (out/'client').mkdir()
-        m.c.save(out/'client/configuration.json',dict(destination=paths,client_deadline=deadline))
+        config=m.startup.configuration(sender,8,60,discovery_deadline=1600,destination=paths)
+        m.c.save(out/'client/configuration.json',config)
+        phase=phase_files(out,config,sender,1000)
         digest=m.destination.publish(paths['selection_path'],selected)
         ack=dict(selection_sha256=digest,server=server,sender=sender,sequence=8,deadline=deadline)
         m.destination.publish(paths['acknowledged_path'],ack)
-        m.c.save(out/'client/result.json',dict(destination=dict(selection=selected,selection_sha256=digest,
+        m.c.save(out/'client/result.json',dict(phase=phase,phase_sha256=m.c.sha(out/'destination-main-phase.json'),destination=dict(selection=selected,selection_sha256=digest,
             acknowledgement=ack,released_monotonic=1051),events=[joined,dict(kind='final_send',joined=True,context=sender,registers=dict(r14=selected['dispatch_message'],rbp=1),chain=selected['frame_chain'])]))
         for name,process in (('observer',sender),('destination',server)):
             m.c.save(out/(name+'-detach-validation.json'),dict(validated=True,tracer_pid=0,process=process,tasks=2))
@@ -1401,7 +1433,7 @@ class DestinationLifecycleTests(unittest.TestCase):
         command=dict(exit_code=0,detach_verified=True,lifetime_after=server,tracers=[0,0],
                      source_pins=pins,end_reason='completed')
         m.c.save(out/'destination/result.json',result);m.c.save(out/'destination/command.json',command)
-        m.c.save(out/'destination-supervision.json',dict(deadline=deadline,attached=True,outcome='snapshot',
+        m.c.save(out/'destination-supervision.json',dict(deadline=deadline,phase=phase,attached=True,outcome='snapshot',
                                                        result=result,command=command,error=None))
         return sender,ready
 
@@ -1438,13 +1470,33 @@ class DestinationLifecycleTests(unittest.TestCase):
                 m.c.save(p,v)
                 with self.assertRaises(ValueError):m.destination_receipt(out,sender,ready)
 
+    def test_main_not_reached_and_selected_request_without_chain_are_distinct(self):
+        for reached,selected,expected in ((False,False,'prerequisite-not-reached'),
+                (True,False,'not-selected'),(True,True,'selected-request-without-chain')):
+            with self.subTest(expected=expected),tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp);sender,ready=self.destination_files(out)
+                client=json.loads((out/'client/result.json').read_text())
+                phase=client.get('phase')
+                client.pop('destination');client['events']=([dict(kind='container_call')] if selected else [])
+                if not reached:
+                    (out/'destination-main-phase.json').unlink()
+                    client.pop('phase');client.pop('phase_sha256')
+                    client['outcome']='prerequisite-not-reached';phase=None
+                (out/'destination-selection.json').unlink()
+                m.c.save(out/'client/result.json',client)
+                m.c.save(out/'destination-supervision.json',dict(attached=False,error=None,
+                    deadline=1060 if reached else None,phase=phase,outcome='not-selected'))
+                result=m.destination_receipt(out,sender,ready)
+                self.assertEqual(result['outcome'],expected)
+                self.assertEqual(result['message_delivery'],'unproved')
+
     def test_fast_return_uses_observer_start_without_restarting_client_deadline(self):
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp);clock=AuthoredClock()
             ready=capture_readiness(out,clock,observation='startup-destination')
             clock.now+=60
             process,config,result,_=startup_files(out,ready,clock,'returned',publish=False)
-            result.update(observer_started_monotonic=1001,armed_monotonic=1001.01,elapsed_seconds=.1)
+            result.update(observer_started_monotonic=1000,armed_monotonic=1000,elapsed_seconds=.1)
             clock.now=1001.2
             m.c.save(out/'client/result.json',result)
             with patch.object(m.time,'monotonic',clock.monotonic):
@@ -1474,7 +1526,11 @@ class DestinationLifecycleTests(unittest.TestCase):
                 if outcome=='observer-error':v['error']='authored authentication failure'
                 sup=json.loads((out/'destination-supervision.json').read_text());sup['result']=v;sup['outcome']=v['outcome']
                 m.c.save(p,v);m.c.save(out/'destination-supervision.json',sup)
-                self.assertEqual(m.destination_receipt(out,sender,ready)['outcome'],outcome)
+                receipt=m.destination_receipt(out,sender,ready)
+                expected='selected-request-without-chain' if outcome in ('deadline','event-bound') else outcome
+                self.assertEqual(receipt['outcome'],expected)
+                if expected=='selected-request-without-chain':self.assertEqual(receipt['server_outcome'],outcome)
+                self.assertEqual(receipt['message_delivery'],'unproved')
 
     def test_unproved_server_detach_blocks_shutdown_and_restoration(self):
         with cleanup_controller() as fixture:
@@ -1628,6 +1684,150 @@ def cleanup_controller():
                 patch.object(m,'validate_qualification',side_effect=qualify), patch.object(m.os,'geteuid',return_value=0), \
                 m.lifecycle(args):
             yield f
+
+
+class PhaseSupervisionTests(unittest.TestCase):
+    def test_main_late_in_discovery_reaches_server_with_exact_deadline_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);clock=AuthoredClock();server=dict(pid=30,start='40',tid=30,
+                thread_start='40',boot_id='b',pid_namespace='n')
+            sender=dict(server,pid=10,start='20',tid=10,thread_start='20')
+            paths=m.destination_paths(out,{'fixture':True},server)
+            config=m.startup.configuration(sender,8,60,discovery_deadline=1600,destination=paths)
+            clock.later(1590,lambda:phase_files(out,config,sender,1590))
+            request=dict(sender=sender,sequence=8,client_deadline=1650)
+            clock.later(1649,lambda:m.destination.publish(paths['request_path'],request))
+            with patch.object(m.time,'monotonic',clock.monotonic),patch.object(m.time,'sleep',clock.sleep), \
+                    patch.object(m.destination,'configuration',return_value={}) as configure, \
+                    patch.object(m.destination,'run_observer',return_value=({'outcome':'snapshot'},{})) as run, \
+                    patch.object(m.startup,'thread_identity',return_value=server), \
+                    patch.object(m,'detached',return_value=dict(validated=True,process=server,tracer_pid=0,tasks=2)):
+                m.supervise_destination(out,config,'gdb')
+            self.assertEqual(configure.call_count,1);self.assertEqual(run.call_count,1)
+            self.assertEqual(configure.call_args.args[6],1650)
+            self.assertLess(clock.now,1650)
+
+    def test_no_phase_never_attaches_and_uses_discovery_not_extra_capture_time(self):
+        for cancelled in (False,True):
+            with self.subTest(cancelled=cancelled),tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp);clock=AuthoredClock();server=dict(pid=10,start='20',tid=10,
+                    thread_start='20',boot_id='b',pid_namespace='n')
+                paths=m.destination_paths(out,{},server)
+                config=m.startup.configuration(server,8,60,discovery_deadline=1600,destination=paths)
+                if cancelled:clock.later(1090,lambda:Path(paths['cancel_paths'][0]).touch())
+                with patch.object(m.time,'monotonic',clock.monotonic),patch.object(m.time,'sleep',clock.sleep), \
+                        patch.object(m.destination,'run_observer') as run, \
+                        patch.object(m.startup,'thread_identity',return_value=server), \
+                        patch.object(m,'detached',return_value=dict(validated=True,process=server,tracer_pid=0,tasks=2)):
+                    m.supervise_destination(out,config,'gdb')
+                run.assert_not_called()
+                self.assertLess(clock.now,(1090 if cancelled else 1600)+.02)
+                result=json.loads((out/'destination-supervision.json').read_text())
+                self.assertEqual(result['outcome'],'cancelled' if cancelled else 'prerequisite-not-reached')
+                self.assertIsNone(result['deadline'])
+
+    def test_real_genuine_request_wait_precedes_shared_finally_for_phase_and_no_entry(self):
+        for reached in (True,False):
+            with self.subTest(reached=reached),completion_controller('startup-destination') as f:
+                out,clock,ready=f['output'],f['clock'],f['readiness']
+                process=dict(pid=10,start='20')
+                config=m.startup.configuration(process,7,60,discovery_deadline=1600,
+                    destination=dict(phase_path=str(out/'destination-main-phase.json')))
+                phase=[]
+                def enter():
+                    self.assertFalse((out/'observer-stop-request.json').exists())
+                    (out/'client').mkdir();m.c.save(out/'client/configuration.json',config)
+                    phase.append(phase_files(out,config,dict(pid=10,start='20',tid=10,
+                        thread_start='20',boot_id='b',pid_namespace='n'),1590))
+                if reached:clock.later(1590,enter)
+                finish=1650 if reached else 1600
+                def complete():
+                    self.assertFalse((out/'observer-stop-request.json').exists())
+                    if reached:
+                        m.c.save(out/'client/result.json',dict(phase=phase[0],
+                            phase_sha256=m.c.sha(out/'destination-main-phase.json')))
+                        m.c.save(out/'lsd-identity.json',dict(process=process))
+                        m.c.save(out/'observer-detach-validation.json',dict(process=process,
+                            validated=True,completed=True,tracer_pid=0))
+                        m.c.save(out/'destination-candidate.json',dict(identity=process))
+                        m.c.save(out/'destination-detach-validation.json',dict(process=process,
+                            validated=True,tracer_pid=0,tasks=2))
+                    capture_finished(out,clock,ready,errors=[] if reached else ['prerequisite-not-reached'])
+                clock.later(finish,complete)
+                # This test exercises the real controller body and route; cross-observer
+                # receipt validation is qualified separately with raw fixture receipts.
+                with patch.object(m,'completed_capture'),patch.object(m,'cleanup_command',return_value=[]), \
+                        patch.object(m,'validate_cleanup'),patch.object(m,'retained_cleanup'):
+                    if reached:f['invoke']()
+                    else:
+                        with self.assertRaisesRegex(ValueError,'prerequisite-not-reached'):f['invoke']()
+                unload=next(t for name,_,t in f['calls'] if name=='unload-original')
+                self.assertGreaterEqual(unload,finish);self.assertLess(unload,finish+.2)
+                self.assertTrue((out/'observer-stop-request.json').exists())
+                completion=json.loads((out/'group-completion.json').read_text())
+                self.assertEqual(completion['supervision_deadline_monotonic'],finish+20)
+
+    def test_bounded_phase_receipt_cannot_end_before_published_deadline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);clock=AuthoredClock();ready=capture_readiness(out,clock,observation='startup-destination')
+            clock.now=1060
+            with patch.object(m.time,'monotonic',clock.monotonic):
+                process,_,result,_=startup_files(out,ready,clock,publish=False)
+                result['elapsed_seconds']-=1
+                m.c.save(out/'client/result.json',result)
+                with self.assertRaisesRegex(ValueError,'phase deadline/window'):
+                    m.startup_receipt(out,process,ready)
+
+    def test_main_absent_raw_startup_receipt_cannot_claim_a_capture_interval(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp);clock=AuthoredClock();ready=capture_readiness(out,clock,observation='startup-destination')
+            clock.now=1060
+            with patch.object(m.time,'monotonic',clock.monotonic):
+                process,config,result,_=startup_files(out,ready,clock,publish=False)
+            (out/'destination-main-phase.json').unlink()
+            result.pop('phase');result.pop('phase_sha256')
+            result.update(client_deadline=None,observation_deadline=1600,outcome='prerequisite-not-reached',
+                events=[],site_changes=[dict(active=['main_entry'])],hit_counts={},elapsed_seconds=600)
+            m.c.save(out/'client/result.json',result)
+            clock.now=1600.1
+            with patch.object(m.time,'monotonic',clock.monotonic):
+                receipt=m.startup_receipt(out,process,ready)
+                self.assertIsNone(receipt['result']['client_deadline'])
+                result['client_deadline']=1660;m.c.save(out/'client/result.json',result)
+                with self.assertRaises(ValueError):m.startup_receipt(out,process,ready)
+
+    def test_terminal_is_bounded_by_active_phase_deadline_and_tampering_refuses(self):
+        for reached in (False,True):
+            with self.subTest(reached=reached),tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp);clock=AuthoredClock();ready=capture_readiness(out,clock,observation='startup-destination')
+                if reached:
+                    config=m.startup.configuration(dict(pid=10,start='20'),7,60,discovery_deadline=1600,
+                        destination=dict(phase_path=str(out/'destination-main-phase.json')))
+                    (out/'client').mkdir();m.c.save(out/'client/configuration.json',config)
+                    phase_files(out,config,dict(pid=10,start='20',tid=10,thread_start='20',
+                        boot_id='b',pid_namespace='n'),1200)
+                clock.now=1280 if reached else 1620
+                with patch.object(m.time,'monotonic',clock.monotonic):
+                    capture_finished(out,clock,ready)
+                    m.capture_terminal(out,ready)
+                    clock.now+=.1;capture_finished(out,clock,ready)
+                    with self.assertRaises(ValueError):m.capture_terminal(out,ready)
+                    if reached:
+                        path=out/'destination-main-phase.json';value=json.loads(path.read_text())
+                        value['client_deadline']+=1;m.c.save(path,value)
+                        with self.assertRaises(ValueError):m.observation_deadline(out,ready)
+
+    def test_retained_run9_pin_and_reused_owner_pid(self):
+        self.assertIn((m.ROOT/'artifacts/group-reply-r9/run9/candidate-owner.stdout',
+            'fe23cc81b9fc933cfc823c7a4f460c00e41920999af8de8935b629901f1e971e'),m.CANDIDATE_MARKER_RECEIPTS)
+        for start in ('2297408','2297409'):
+            row=dict(CandidateMarkerTests.zombie,pid=13988,start=start)
+            with marker_controller(raw=b'13988\n',censuses=([row],[row]),
+                    priors=({'pid':13988,'start':'2297408'},)) as f:
+                if start=='2297408':f['invoke']()
+                else:
+                    with self.assertRaises(ValueError):f['invoke']()
+                    self.assertFalse(f['clear'].called)
 
 
 class DestinationCleanupTests(unittest.TestCase):
@@ -1811,7 +2011,7 @@ class CandidateMarkerTests(unittest.TestCase):
                     self.preserved(f, b'4002\n')
 
     def test_run6_literal_pin_preserves_history_and_refuses_pid_reuse(self):
-        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 8)
+        self.assertEqual(len(m.CANDIDATE_MARKER_RECEIPTS), 9)
         self.assertIn((m.ROOT / 'artifacts/group-reply-r6/run6/candidate-owner.stdout',
             '93a238377067b2f30944b5d77568e46055d1788d678f133c01517710b983f3fb'), m.CANDIDATE_MARKER_RECEIPTS)
         for start in ('1228548', '1228549'):

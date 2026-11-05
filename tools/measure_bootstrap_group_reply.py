@@ -75,6 +75,8 @@ CANDIDATE_MARKER_RECEIPTS = (
      '9148791882ffe21b188249c8ace5794c7bc33304af1e62b31c633df63be40f29'),
     (ROOT / 'artifacts/group-reply-r8/run8/candidate-owner.stdout',
      'f6b628b60776010e8fb6a9ed82c1ea4453aed7c66af9b4f5da99e3ba3bcb0b17'),
+    (ROOT / 'artifacts/group-reply-r9/run9/candidate-owner.stdout',
+     'fe23cc81b9fc933cfc823c7a4f460c00e41920999af8de8935b629901f1e971e'),
 )
 OBSERVATIONS = ('getgroups', 'startup-container', 'startup-destination')
 DISCOVERY_SECONDS, CLIENT_SECONDS, DETACH_SECONDS = 600, 60, 20
@@ -366,7 +368,7 @@ def completed_pair(result, process, sequence=None):
 def destination_paths(output, authentication, server):
     return dict(authentication=authentication, server=server,
                 **{key+'_path': str(output / ('destination-'+name+'.json')) for key, name in (
-                    ('request', 'requested'), ('selection', 'selection'), ('armed', 'armed'),
+                    ('phase', 'main-phase'), ('request', 'requested'), ('selection', 'selection'), ('armed', 'armed'),
                     ('acknowledged', 'acknowledged'), ('stop', 'stop'))},
                 cancel_paths=[str(output / name) for name in
                               ('observer-stop-request.json', 'wire-stop.json', 'destination-stop.json')])
@@ -541,20 +543,34 @@ def retained_cleanup(args):
     return validate_cleanup(args, 'stop-candidate', max(tokens, key=int))
 
 
-def supervise_destination(output, paths, deadline, sequence, debugger):
+def supervise_destination(output, config, debugger):
     """Arm late, use the client's absolute deadline, and always prove detach."""
-    record = dict(outcome='not-selected', error=None, deadline=deadline, attached=False)
+    paths = config['destination']
+    deadline, phase = config['discovery_deadline'], None
+    record = dict(outcome='prerequisite-not-reached', error=None, deadline=None, attached=False)
     try:
-        while not Path(paths['request_path']).exists():
+        while True:
+            current = startup.read_phase(config)
+            if phase is not None and current != phase:
+                raise ValueError('main phase changed after publication')
+            phase = current
+            if phase is not None:
+                deadline = startup.validate_phase(config, phase)
+                record.update(deadline=deadline, phase=phase, outcome='not-selected')
             if any(Path(p).exists() for p in paths['cancel_paths']):
                 record['outcome'] = 'cancelled'
                 return
             if time.monotonic() >= deadline:
                 return
+            if Path(paths['request_path']).exists():
+                if phase is None:
+                    raise ValueError('final-send request before main phase')
+                break
             time.sleep(.01)
         request, _ = destination.read_handshake(paths['request_path'])
-        if (request['sequence'] != sequence or request['client_deadline'] != deadline
-                or request['sender']['pid'] <= 0):
+        if (request['sequence'] != config['sequence'] or request['client_deadline'] != deadline
+                or any(request['sender'][k] != phase['context'][k] for k in
+                       ('pid', 'start', 'boot_id', 'pid_namespace'))):
             raise ValueError('final-send request scope differs')
         config = destination.configuration(paths['authentication'], paths['server'],
             paths['selection_path'], paths['armed_path'], paths['acknowledged_path'],
@@ -582,7 +598,9 @@ def destination_receipt(output, process, readiness):
     """Rebuild the cross-observer join from raw files, including measured failures."""
     verify_preflight(output)
     config = json.loads((output / 'client/configuration.json').read_text())
-    paths, deadline = config['destination'], config['client_deadline']
+    paths = config['destination']
+    phase = capture_phase(output, readiness)
+    deadline = phase['client_deadline'] if phase else None
     auth = paths['authentication']
     if (auth['kind'] != 'frozen-v89' or auth['image_sha256'] != destination.SERVER_SHA
             or auth['provider_sha256'] != destination.PROVIDER_SHA
@@ -605,7 +623,7 @@ def destination_receipt(output, process, readiness):
             or candidate['mapped_image'] != '/usr/bin/darlingserver'):
         raise ValueError('destination candidate receipt/source join differs')
     supervision = json.loads((output / 'destination-supervision.json').read_text())
-    if supervision['deadline'] != deadline:
+    if supervision['deadline'] != deadline or supervision.get('phase') != phase:
         raise ValueError('destination deadline restarted')
     client = json.loads((output / 'client/result.json').read_text())
     client_detach = json.loads((output / 'observer-detach-validation.json').read_text())
@@ -620,15 +638,24 @@ def destination_receipt(output, process, readiness):
             raise ValueError('both independent detach records required')
     result = dict(schema='bootstrap-startup-destination-capture-v1',
         **{k: readiness[k] for k in CAPTURE_KEYS}, process=process, candidate=candidate,
-        authentication=paths['authentication'], client_deadline=deadline,
+        authentication=paths['authentication'], client_deadline=deadline, phase=phase,
         preflight_pins={name:c.sha(output/name) for name in
                         ('fresh-original-preflight-details.json','group-provider-details.json')},
         client_detach=client_detach, server_detach=server_detach,
-        supervision=supervision, outcome=supervision['outcome'])
+        supervision=supervision, outcome=supervision['outcome'], message_delivery='unproved')
     if not supervision['attached']:
         if client.get('destination') or Path(paths['selection_path']).exists():
             raise ValueError('selection without server observer')
+        if phase is None:
+            if client['outcome'] == 'prerequisite-not-reached':
+                result['outcome'] = 'prerequisite-not-reached'
+            else:
+                result['outcome'] = client['outcome']
+        elif any(e['kind'] == 'container_call' for e in client['events']):
+            result['outcome'] = 'selected-request-without-chain'
         return result
+    if phase is None:
+        raise ValueError('server attached before main phase')
     if not all((output / ('destination/'+name+'.json')).exists() for name in
                ('configuration', 'result', 'command')):
         result.update(outcome='observer-error', available_artifacts={str(p.relative_to(output)):c.sha(p)
@@ -723,6 +750,8 @@ def destination_receipt(output, process, readiness):
         if snapshot['raw_result'] and (snapshot['identity'] != 'paired-copyin-frame-failure'
                 or snapshot['destination'] is not None or any(k in snapshot for k in ('header','body','translated_remote_port'))):
             raise ValueError('copyin failure must retain no destination/result reads')
+    else:
+        result.update(outcome='selected-request-without-chain', server_outcome=server_result['outcome'])
     return result
 
 
@@ -741,14 +770,15 @@ def _startup_receipt(output, process, readiness):
     expected['release_path'] = str(output / 'lsd-armed')
     is_destination = readiness['observation'] == 'startup-destination'
     if is_destination:
-        expected.update(destination=config['destination'], client_deadline=config['client_deadline'])
-        expected['sites']['final_send'] = dict(image='dispatch', vm=0x20d84)
+        expected = startup.configuration(process, readiness['sequence'], CLIENT_SECONDS,
+            discovery_deadline=readiness['discovery_deadline_monotonic'], destination=config['destination'])
+        expected['release_path'] = str(output / 'lsd-armed')
     if config != expected:
         raise ValueError('startup configuration/lifetime/deadline differs')
     result = json.loads((output / 'client/result.json').read_text())
     command = json.loads((output / 'client/command.json').read_text())
     if (result.get('schema') != 'bootstrap-startup-container-v1'
-            or result.get('outcome') not in ('bounded', 'container-return', 'outer-return')
+            or result.get('outcome') not in ('bounded', 'container-return', 'outer-return', 'prerequisite-not-reached')
             or result['error'] is not None
             or not isinstance(result.get('detach'), str)
             or result['detach'] in ('', 'failed', 'inferior-exited')
@@ -757,19 +787,32 @@ def _startup_receipt(output, process, readiness):
             or result.get('provider_sha256') != expected['provider_sha256']
             or result.get('discovery_deadline') != expected['discovery_deadline']):
         raise ValueError('startup result mode/sequence/deadline or completion differs')
-    scope_begun = qualifier.finite(result['client_deadline']) - CLIENT_SECONDS
-    begun = qualifier.finite(result['observer_started_monotonic']) if is_destination else scope_begun
-    elapsed = qualifier.finite(result['elapsed_seconds'])
     armed = qualifier.finite(result['armed_monotonic'])
-    if (not readiness['discovery_started_monotonic'] <= scope_begun <= begun <= armed < expected['discovery_deadline']
-            or not 0 < elapsed <= CLIENT_SECONDS + DETACH_SECONDS
-            or (result['outcome'] == 'bounded' and elapsed < CLIENT_SECONDS and not is_destination)
-            or (is_destination and result['client_deadline'] != config['client_deadline'])
-            or (is_destination and armed >= result['client_deadline'])
-            or armed > begun + elapsed or begun + elapsed > time.monotonic()):
-        raise ValueError('startup client deadline/window differs')
+    elapsed = qualifier.finite(result['elapsed_seconds'])
+    if is_destination:
+        phase = capture_phase(output, readiness)
+        begun = qualifier.finite(result['observer_started_monotonic'])
+        end = phase['client_deadline'] if phase else expected['discovery_deadline']
+        if (not readiness['discovery_started_monotonic'] <= begun <= armed < expected['discovery_deadline']
+                or not 0 < elapsed or begun + elapsed > end + DETACH_SECONDS
+                or (result['outcome'] == 'bounded' and begun + elapsed < end)
+                or result['observation_deadline'] != end
+                or result['client_deadline'] != (end if phase else None)
+                or (phase and not armed <= phase['main_monotonic'] <= begun + elapsed)
+                or (not phase and result['outcome'] != 'prerequisite-not-reached')
+                or (not phase and begun + elapsed < end)
+                or (phase and result['outcome'] == 'prerequisite-not-reached')):
+            raise ValueError('startup phase deadline/window differs')
+    else:
+        begun = qualifier.finite(result['client_deadline']) - CLIENT_SECONDS
+        if (not readiness['discovery_started_monotonic'] <= begun <= armed < expected['discovery_deadline']
+                or not 0 < elapsed <= CLIENT_SECONDS + DETACH_SECONDS
+                or (result['outcome'] == 'bounded' and elapsed < CLIENT_SECONDS)):
+            raise ValueError('startup client deadline/window differs')
+    if armed > begun + elapsed or begun + elapsed > time.monotonic():
+        raise ValueError('startup client completion window differs')
     if (type(command.get('exit_code')) is not int or command['exit_code'] != 0
-            or command.get('watchdog') is not False or command.get('detach_error')
+            or command.get('watchdog') is not False or command.get('detach_error') or command.get('phase_error')
             or not isinstance(command.get('threads_after_detach'), list)
             or not command['threads_after_detach']
             or any(type(row.get('tid')) is not int or row['tid'] <= 0
@@ -845,6 +888,21 @@ def _startup_receipt(output, process, readiness):
             or result['path_result'] not in ('unobserved', 'unreturned', 'null', 'nonnull')
             or result['before_db_bootstrap'] not in ('unproved', 'path-returned-on-pinned-startup-chain')):
         raise ValueError('malformed startup technical result')
+    if is_destination:
+        mains = [row for row in result['events'] if row['kind'] == 'main_entry']
+        changes = result['site_changes']
+        if (not changes or changes[0]['active'] != ['main_entry']
+                or any(len(row['active']) > 4 or 'main_entry' in row['active'] for row in changes[1:])
+                or result['hit_counts'].get('main_entry', 0) != int(phase is not None)
+                or len(mains) != int(phase is not None)
+                or (phase and (mains[0]['context'] != phase['context']
+                    or mains[0]['registers']['rip'] != next(
+                        v['address'] for v in validations if v['role'] == 'main_entry')))
+                or (not phase and result['events'])
+                or any(not phase['main_monotonic'] <= row['monotonic_ns']/1e9 <= end
+                       for row in result['events'])
+                or (phase and phase['authentication_sha256'] != startup.object_digest(authentication))):
+            raise ValueError('startup main phase authentication/events differ')
     calls = [row for row in result['events'] if row['kind'] == 'container_call']
     returns = [row for row in result['events'] if row['kind'] == 'container_return']
     if (len(calls) > 1 or len(returns) > 1 or (returns and not calls)
@@ -917,6 +975,38 @@ def capture_readiness(output, sequence, observation='getgroups'):
     return value
 
 
+def capture_phase(output, readiness):
+    """Read the single atomic phase, checking its raw client/configuration join."""
+    path = output / 'destination-main-phase.json'
+    if not path.exists():
+        config_path = output / 'client/configuration.json'
+        if config_path.exists():
+            result_path = output / 'client/result.json'
+            if result_path.exists() and json.loads(result_path.read_text()).get('phase') is not None:
+                raise ValueError('main phase receipt disappeared')
+        return None
+    config = json.loads((output / 'client/configuration.json').read_text())
+    phase = startup.read_phase(config)
+    if (config['phase_path'] != str(path) or phase is None
+            or config['seconds'] != CLIENT_SECONDS or config['sequence'] != readiness['sequence']
+            or config['discovery_deadline'] != readiness['discovery_deadline_monotonic']
+            or not readiness['discovery_started_monotonic'] <= phase['main_monotonic'] <= time.monotonic()):
+        raise ValueError('main phase capture scope differs')
+    result_path = output / 'client/result.json'
+    if result_path.exists():
+        result = json.loads(result_path.read_text())
+        if (result.get('phase') != phase or result.get('phase_sha256') != c.sha(path)):
+            raise ValueError('main phase differs from raw client result')
+    return phase
+
+
+def observation_deadline(output, readiness):
+    if readiness['observation'] != 'startup-destination':
+        return readiness['discovery_deadline_monotonic'] + CLIENT_SECONDS
+    phase = capture_phase(output, readiness)
+    return phase['client_deadline'] if phase else readiness['discovery_deadline_monotonic']
+
+
 def capture_terminal(output, readiness):
     value = json.loads((output / 'observer-finished.json').read_text())
     if not isinstance(value, dict):
@@ -926,7 +1016,7 @@ def capture_terminal(output, readiness):
             for key in CAPTURE_KEYS)
             or type(value.get('sequence')) is not int
             or not readiness['discovery_started_monotonic'] <= finished <= time.monotonic()
-            or finished > readiness['discovery_deadline_monotonic'] + CLIENT_SECONDS + DETACH_SECONDS
+            or finished > observation_deadline(output, readiness) + DETACH_SECONDS
             or not isinstance(value.get('errors'), list)
             or any(not isinstance(error, str) for error in value['errors'])):
         raise ValueError('group observer terminal receipt differs from this capture')
@@ -954,9 +1044,16 @@ def capture_detach(output, completed=False):
 def wait_for_capture(output, sequence, readiness):
     # This bound is derived once from discovery, never from helper completion.
     end = readiness['discovery_deadline_monotonic'] + CLIENT_SECONDS + DETACH_SECONDS
+    published = None
     errors, terminal = [], None
     try:
         while True:
+            if readiness['observation'] == 'startup-destination':
+                phase = capture_phase(output, readiness)
+                if published is not None and phase != published:
+                    raise ValueError('main phase changed after publication')
+                published = phase
+                end = observation_deadline(output, readiness) + DETACH_SECONDS
             if any((output / name).exists() for name in ('observer-stop-request.json', 'wire-stop.json')):
                 raise ValueError('group observer completion cancelled by owner cleanup')
             if (output / 'observer-finished.json').exists():
@@ -989,7 +1086,7 @@ def capture(output, sequence, debugger, observation='getgroups'):
                  'destination', 'destination-prerequisites.json', 'destination-candidate.json',
                  'destination-supervision.json', 'destination-detach-validation.json',
                  'destination-requested.json', 'destination-selection.json', 'destination-armed.json',
-                 'destination-acknowledged.json', 'destination-stop.json'):
+                 'destination-acknowledged.json', 'destination-stop.json', 'destination-main-phase.json'):
         fresh(output / name)
     is_destination = observation == 'startup-destination'
     module = startup if observation != 'getgroups' else observer
@@ -1054,23 +1151,32 @@ def capture(output, sequence, debugger, observation='getgroups'):
         config = (startup.configuration(process, sequence, CLIENT_SECONDS, discovery_deadline=end)
                   if observation != 'getgroups' else observer.configuration(process, sequence, CLIENT_SECONDS))
         if is_destination:
-            deadline = time.monotonic() + CLIENT_SECONDS
             config = startup.configuration(process, sequence, CLIENT_SECONDS, discovery_deadline=end,
-                                           destination=paths, client_deadline=deadline)
-            server_worker = threading.Thread(target=supervise_destination,
-                args=(output, paths, deadline, sequence, debugger))
-            server_worker.start()
+                                           destination=paths)
         config['release_path'] = str(output / 'lsd-armed')
+        if is_destination:
+            server_worker = threading.Thread(target=supervise_destination, args=(output, config, debugger))
+            server_worker.start()
         try:
             result = module.run_observer(config, output / 'client', debugger)
         finally:
-            if server_worker is not None:
-                # Never unload while either observer might still trace its target.
-                Path(paths['stop_path']).touch(exist_ok=True)
-                server_worker.join(max(0, deadline-time.monotonic()) + DETACH_SECONDS)
-                if server_worker.is_alive():
-                    raise ValueError('destination observer detach deadline incomplete')
-            c.save(output / 'observer-detach-validation.json', detached(process))
+            try:
+                if server_worker is not None:
+                    # A malformed phase must not bypass cancellation or the join.
+                    Path(paths['stop_path']).touch(exist_ok=True)
+                    join_end = end + CLIENT_SECONDS + DETACH_SECONDS
+                    phase_error = None
+                    try:
+                        join_end = observation_deadline(output, readiness) + DETACH_SECONDS
+                    except (ValueError, KeyError, OSError) as error:
+                        phase_error = error
+                    server_worker.join(max(0, join_end-time.monotonic()))
+                    if server_worker.is_alive():
+                        raise ValueError('destination observer detach deadline incomplete')
+                    if phase_error is not None:
+                        raise phase_error
+            finally:
+                c.save(output / 'observer-detach-validation.json', detached(process))
         if is_destination:
             c.save(output / 'startup-destination-result.json', destination_receipt(output, process, readiness))
             completed_capture(output, process, readiness)
@@ -1180,9 +1286,11 @@ def lifecycle(args):
                 # The committed observer owns its 60s deadline and at most 20s
                 # watchdog cleanup. Do not unload a client underneath its detach.
                 ready = capture_readiness(args.output, args.sequence, args.observation)
-                end = (ready['discovery_deadline_monotonic'] + CLIENT_SECONDS + DETACH_SECONDS
+                end = (observation_deadline(args.output, ready) + DETACH_SECONDS
                        if args.observation == 'startup-destination' else time.monotonic() + 90)
                 while not (args.output / 'observer-finished.json').exists():
+                    if args.observation == 'startup-destination':
+                        end = observation_deadline(args.output, ready) + DETACH_SECONDS
                     if time.monotonic() >= end:
                         raise ValueError('observer cleanup incomplete before unload')
                     time.sleep(.1)
@@ -1247,6 +1355,8 @@ def execute(args):
     errors = []
     def observe():
         try:
+            # This transport timer starts before the child records discovery.
+            # Keep its startup allowance; the child enforces Ddis/Dcap +20s.
             c.run('group-observation-command', child(args, '--observe'), 750)
         except BaseException as error:
             errors.append(repr(error))

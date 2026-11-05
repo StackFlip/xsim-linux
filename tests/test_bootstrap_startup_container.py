@@ -8,6 +8,7 @@ import signal
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from contextlib import nullcontext
@@ -40,6 +41,7 @@ void final_send_impl(void){FILE*f=fopen(destination_go,"w");if(f)fclose(f);
 static void handler(int s){handled++;}
 extern void dispatch_entry(void*,void*,int);
 extern void* outer(void);
+__attribute__((noinline)) void main_entry(void){__asm__ volatile("nop");}
 void* other(void* p){dispatch_entry(channel,message_object,4);return 0;}
 void run_other(void){pthread_t t;pthread_create(&t,0,other,0);pthread_join(t,0);}
 int receive_impl(void *buf,int options,int send,int size,int port,int timeout,int notify){
@@ -101,6 +103,12 @@ int main(int argc,char**argv){
  FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
  while(access(argv[2],F_OK))usleep(1000);
  raise(SIGRTMIN+1);__asm__ volatile("int3");
+ if(scenario==15){unsigned char*p=(void*)0x401000;
+  mprotect(p,4096,PROT_READ|PROT_WRITE|PROT_EXEC);*p^=1;
+  mprotect(p,4096,PROT_READ|PROT_EXEC);}
+ if(scenario==12)usleep(800000);
+ if(scenario==13)usleep(900000);
+ else {main_entry();if(scenario==14)main_entry();}
  outer();printf("handled=%d done\n",handled);fflush(stdout);*(volatile int*)0=1;
 }
 '''
@@ -486,8 +494,109 @@ class DestinationHandshakeTests(unittest.TestCase):
                 self.assertFalse(list(root.glob('*.tmp')))
 
 
+class PhaseTests(unittest.TestCase):
+    def config(self, root):
+        return observer.configuration(dict(pid=10,start='20'),7,60,discovery_deadline=1600,
+            destination=dict(phase_path=str(root/'phase.json'),cancel_paths=[]))
+
+    def test_receipt_rejects_deadline_scope_identity_and_configuration_tampering(self):
+        import copy
+        from tools import observe_bootstrap_startup_destination as dest
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); config=self.config(root)
+            phase=dict(schema='bootstrap-startup-main-phase-v1',
+                configuration_sha256=observer.object_digest(config),authentication_sha256='a'*64,
+                context=identity(),main_monotonic=1550,client_deadline=1610,
+                discovery_deadline=1600,site=config['sites']['main_entry'])
+            self.assertEqual(observer.validate_phase(config,phase),1610)
+            for key,value in (('client_deadline',1611),('main_monotonic',1601),
+                    ('discovery_deadline',1601),('configuration_sha256','0'*64),
+                    ('site',dict(image='core',vm=0xc0f99)),('authentication_sha256','z'*64),
+                    ('context',dict(identity(),start='21'))):
+                with self.subTest(key=key),self.assertRaises(ValueError):
+                    observer.validate_phase(config,dict(phase,**{key:value}))
+            dest.publish(config['phase_path'],phase)
+            self.assertEqual(observer.read_phase(config),phase)
+            with patch.object(observer.time,'monotonic',return_value=1549),self.assertRaisesRegex(ValueError,'future'):
+                observer.read_phase(config)
+            with self.assertRaises(ValueError):dest.publish(config['phase_path'],phase)
+            changed=copy.deepcopy(config);changed['sequence']+=1
+            with self.assertRaises(ValueError):observer.read_phase(changed)
+
+    def test_entry_reauthenticates_exec_images_lifetime_and_live_bytes(self):
+        fixture=MappingTests();fixture.setUp(); facts={}
+        observer.select_image_anchor(fixture.maps(),fixture.image,facts)
+        auth=dict(images=dict(host=facts))
+        config=dict(images=dict(host=fixture.image))
+        rows=[dict(role='main_entry',address=fixture.origin,instruction_bytes='01'*16)]
+        initial=identity(); regs=dict(rip=fixture.origin)
+        mem=observer.Memory(lambda a,n:b'\x01'*n,fixture.maps())
+        observer.authenticate_phase(config,auth,rows,initial,initial,regs,mem)
+        for key in observer.IDENTITY:
+            changed=dict(initial);changed[key]=str(initial[key])+'x'
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                observer.authenticate_phase(config,auth,rows,initial,changed,regs,mem)
+        for maps in (fixture.maps(inode=43),fixture.maps(fixture.origin+0x100000),
+                     fixture.maps().replace('/p/libsystem_kernel.dylib','/p/other-exec')):
+            with self.assertRaises(ValueError):
+                observer.authenticate_phase(config,auth,rows,initial,initial,regs,
+                    observer.Memory(lambda a,n:b'\x01'*n,maps))
+        with self.assertRaises(ValueError):
+            observer.authenticate_phase(config,auth,rows,initial,initial,regs,
+                observer.Memory(lambda a,n:b'\x02'*n,fixture.maps()))
+
+
+    def test_real_outer_watchdog_tracks_phase_and_preserves_fifteen_plus_five(self):
+        from test_bootstrap_group_reply_measurement import AuthoredClock, phase_files
+        for mode in ('late-main','no-main','cancel','tamper'):
+            with self.subTest(mode=mode),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);clock=AuthoredClock()
+                config=observer.configuration(dict(pid=99999999,start='20'),7,60,
+                    discovery_deadline=1600,destination=dict(phase_path=str(root/'phase'),
+                    cancel_paths=[str(root/'cancel')]))
+                finish=1610.2 if mode=='late-main' else float('inf')
+                if mode in ('late-main','tamper'):
+                    clock.later(1550,lambda:phase_files(root,config,
+                        dict(identity(),pid=99999999),1550))
+                if mode=='cancel':clock.later(1050,lambda:(root/'cancel').touch())
+                if mode=='tamper':
+                    def tamper():
+                        path=root/'phase';value=json.loads(path.read_text())
+                        value['client_deadline']+=1;path.write_text(json.dumps(value))
+                    clock.later(1551,tamper)
+                signals=[]
+                class Child:
+                    returncode=0
+                    killed=False
+                    def communicate(self,timeout=None):
+                        if self.killed or clock.now >= finish:
+                            return b'XSIM_STARTUP_CONTAINER_RESULT {"error": null, "detach": "detached"}\n',b''
+                        clock.sleep(min(timeout,finish-clock.now))
+                        if clock.now>=finish:return self.communicate(timeout)
+                        raise subprocess.TimeoutExpired('authored-gdb',timeout)
+                    def send_signal(self,signum):signals.append((signum,clock.now))
+                    def kill(self):self.killed=True
+                with patch.object(observer.time,'monotonic',clock.monotonic), \
+                        patch.object(observer.subprocess,'Popen',return_value=Child()):
+                    if mode=='late-main':observer.run_observer(config,root/'capture')
+                    else:
+                        with self.assertRaises(RuntimeError):observer.run_observer(config,root/'capture')
+                record=json.loads((root/'capture/command.json').read_text())
+                if mode=='late-main':
+                    self.assertFalse(record['watchdog']);self.assertEqual(signals,[])
+                    self.assertGreater(clock.now,1610)
+                elif mode=='no-main':
+                    self.assertAlmostEqual(clock.now,1620)
+                    self.assertAlmostEqual(signals[0][1],1615)
+                elif mode=='cancel':
+                    self.assertLess(signals[0][1],1050.11);self.assertLess(clock.now,1070.11)
+                else:
+                    self.assertIn('phase',record['phase_error'])
+                    self.assertLess(clock.now,1556.2)
+
+
 class HostQualificationTests(unittest.TestCase):
-    def capture(self, scenario=0, *, seconds=2, outer=False, bad=None, destination_setup=None):
+    def capture(self, scenario=0, *, seconds=2, outer=False, bad=None, destination_setup=None, phase=False, discovery=4, cancel=None, tamper=False):
         self.assertIsNotNone(shutil.which('gdb'), 'host GDB is required; zero skips')
         self.assertIsNotNone(shutil.which('cc'), 'host C compiler is required')
         evidence = os.environ.get('XSIM_STARTUP_CONTAINER_QUALIFICATION_OUTPUT')
@@ -556,11 +665,30 @@ class HostQualificationTests(unittest.TestCase):
                 cfg['provider_sha256'] = 'not-applicable-authored-host-fixture'
                 cfg['sites'] = {role: dict(image='host', vm=symbols[role]) for role in observer.SITES}
                 cfg['release_path'] = str(root/'go')
-                if destination_setup is not None:
-                    cfg['destination'] = destination_setup['paths']
-                    cfg['client_deadline'] = time.monotonic()+seconds
+                if phase or destination_setup is not None:
+                    paths = (destination_setup['paths'] if destination_setup else dict(
+                        cancel_paths=[str(root/'cancel')], phase_path=str(root/'phase.json')))
+                    cfg['destination'] = paths
+                    cfg['phase_path'] = paths['phase_path']
+                    cfg['discovery_deadline'] = time.monotonic()+discovery
+                    cfg['sites']['main_entry'] = dict(image='host', vm=symbols['main_entry'])
                     cfg['sites']['final_send'] = dict(image='host', vm=symbols['final_send'])
-                    destination_setup['config'] = cfg
+                    if destination_setup is not None:
+                        destination_setup['config'] = cfg
+                manipulator = None
+                if cancel or tamper:
+                    def manipulate():
+                        gate = Path(cfg['phase_path']) if cancel == 'after' or tamper else root/'go'
+                        until = time.monotonic()+5
+                        while not gate.exists() and time.monotonic() < until:
+                            time.sleep(.001)
+                        if tamper and gate.exists():
+                            value = json.loads(gate.read_text()); value['client_deadline'] += 1
+                            gate.write_text(json.dumps(value))
+                        elif cancel:
+                            (root/'cancel').touch()
+                    manipulator = threading.Thread(target=manipulate)
+                    manipulator.start()
                 if bad == 'hash':
                     cfg['images']['host']['sha256'] = '0'*64
                 elif bad == 'start':
@@ -573,7 +701,21 @@ class HostQualificationTests(unittest.TestCase):
                     cfg['discovery_deadline'] = time.monotonic()-1
                 elif bad == 'capture':
                     cfg['max_events'] = None  # Exercise exception cleanup after arming.
-                if bad:
+                def run_client():
+                    if destination_setup is None:
+                        return observer.run_observer(cfg, root/'capture')
+                    else:
+                        render = observer.render
+                        def fixture_render(config):
+                            text = render(config)
+                            injection = ('from tools import observe_bootstrap_startup_destination as d\n'
+                                'sys.path.insert(0, '+repr(str(Path(__file__).parent))+')\n'
+                                'from test_bootstrap_startup_container import fixture_selection\n'
+                                'd.select_request = fixture_selection\n')
+                            return text.replace('_observe_gdb('+repr(config)+')', injection+'_observe_gdb('+repr(config)+')')
+                        with patch.object(observer, 'render', side_effect=fixture_render):
+                            return observer.run_observer(cfg, root/'capture')
+                if bad or tamper:
                     # Parent pre-launch refusal is tested separately. The new
                     # GDB process sees the real clock and exercises its own
                     # expired-deadline detach, without a timing race.
@@ -581,10 +723,11 @@ class HostQualificationTests(unittest.TestCase):
                              return_value=cfg['discovery_deadline']-1)
                              if bad == 'deadline' else nullcontext())
                     with clock, self.assertRaises(RuntimeError):
-                        observer.run_observer(cfg, root/'capture')
-                    self.assertEqual((root/'go').exists(), bad == 'capture')
+                        run_client()
+                    self.assertEqual((root/'go').exists(), bad in ('capture', 'phase-bytes', 'late-ack') or tamper)
                     result = json.loads((root/'capture/result.json').read_text())
-                    self.assertIsNotNone(result['error'])
+                    if not tamper:
+                        self.assertIsNotNone(result['error'])
                     if bad in ('hash', 'mapping', 'absent-origin', 'two-origins', 'bytes'):
                         auth = result['authentication']
                         self.assertFalse(auth['truncated'])
@@ -608,23 +751,14 @@ class HostQualificationTests(unittest.TestCase):
                         for p in Path('/proc', str(child.pid), 'task').glob('*/status')))
                     (root/'go').touch()
                 else:
-                    if destination_setup is None:
-                        result = observer.run_observer(cfg, root/'capture')
-                    else:
-                        render = observer.render
-                        def fixture_render(config):
-                            text = render(config)
-                            injection = ('from tools import observe_bootstrap_startup_destination as d\n'
-                                'sys.path.insert(0, '+repr(str(Path(__file__).parent))+')\n'
-                                'from test_bootstrap_startup_container import fixture_selection\n'
-                                'd.select_request = fixture_selection\n')
-                            return text.replace('_observe_gdb('+repr(config)+')', injection+'_observe_gdb('+repr(config)+')')
-                        with patch.object(observer, 'render', side_effect=fixture_render):
-                            result = observer.run_observer(cfg, root/'capture')
+                    result = run_client()
                     self.assertIsNone(result['error'])
                     self.assertIn('detached', result['detach'].lower())
                     self.assertEqual(len(result.get('traps', [])), 1)
                     self.assertTrue(all(len(row['active']) <= 4 for row in result['site_changes']))
+                if manipulator:
+                    manipulator.join(5)
+                    self.assertFalse(manipulator.is_alive())
                 stdout, stderr = child.communicate(timeout=5)
                 record('fixture', argv, subprocess.CompletedProcess(argv, child.returncode, stdout, stderr), began)
                 self.assertEqual(child.returncode, -signal.SIGSEGV)
@@ -657,7 +791,7 @@ class HostQualificationTests(unittest.TestCase):
         try:
             self.assertTrue(GeneratedObserverTests().wait_path(server_root/'ready'))
             server=dest.thread_identity(child.pid,child.pid)
-            paths=dict(authentication=GeneratedObserverTests.auth,server=server,
+            paths=dict(authentication=GeneratedObserverTests.auth,server=server,phase_path=str(server_root/'phase.json'),
                 cancel_paths=[str(server_root/'stop')],
                 **{k+'_path':str(server_root/k) for k in ('request','selection','armed','acknowledged','stop')})
             setup=dict(root=server_root,paths=paths)
@@ -681,7 +815,7 @@ class HostQualificationTests(unittest.TestCase):
                 except BaseException as error:outcome['error']=repr(error)
                 finally:(server_root/'done').touch()
             runner=threading.Thread(target=supervise);runner.start()
-            result=self.capture(11,seconds=10,destination_setup=setup)
+            result=self.capture(11,seconds=10,destination_setup=setup,discovery=12)
             runner.join(15)
             self.assertFalse(runner.is_alive())
             self.assertNotIn('error',outcome)
@@ -701,6 +835,74 @@ class HostQualificationTests(unittest.TestCase):
             if child.poll() is None:child.kill()
             child.wait();stdout.close();stderr.close()
 
+
+    def test_generated_phase_late_ack_cannot_release_selected_send(self):
+        from tools import observe_bootstrap_startup_destination as dest
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            paths=dict(authentication={'fixture':True},server=identity(),
+                phase_path=str(root/'phase.json'),cancel_paths=[],
+                **{k+'_path':str(root/k) for k in ('request','selection','armed','acknowledged','stop')})
+            setup=dict(root=root,paths=paths);errors=[]
+            def respond():
+                try:
+                    end=time.monotonic()+5
+                    while not (root/'request').exists() and time.monotonic()<end:time.sleep(.001)
+                    request,_=dest.read_handshake(root/'request')
+                    dest.publish(root/'armed',dict(server=identity(),authentication=paths['authentication'],
+                                                  deadline=request['client_deadline']))
+                    while not (root/'selection').exists() and time.monotonic()<end:time.sleep(.001)
+                    selection,digest=dest.read_handshake(root/'selection')
+                    time.sleep(max(0,request['client_deadline']-time.monotonic())+.05)
+                    dest.publish(root/'acknowledged',dict(selection_sha256=digest,server=identity(),
+                        sender=selection['sender'],sequence=selection['sequence'],deadline=request['client_deadline']))
+                except BaseException as error:errors.append(repr(error))
+                finally:(root/'done').touch()
+            responder=threading.Thread(target=respond);responder.start()
+            try:
+                result=self.capture(11,seconds=1,destination_setup=setup,discovery=5,bad='late-ack')
+                self.assertIn('handshake deadline',result['error'])
+                self.assertNotIn('destination',result)
+                self.assertTrue(any(e['kind']=='final_send' for e in result['events']))
+            finally:responder.join(6)
+            self.assertFalse(responder.is_alive());self.assertEqual(errors,[])
+
+    def test_phase_entry_after_old_interval_and_duplicate_does_not_restart(self):
+        delayed = self.capture(12, seconds=.3, phase=True)
+        phase = delayed['phase']
+        self.assertGreater(phase['main_monotonic']-delayed['armed_monotonic'], .7)
+        self.assertEqual(delayed['client_deadline'], phase['main_monotonic']+.3)
+        self.assertEqual(delayed['site_changes'][0]['active'], ['main_entry'])
+        duplicate = self.capture(14, seconds=1, phase=True)
+        self.assertEqual(sum(e['kind']=='main_entry' for e in duplicate['events']), 1)
+        self.assertEqual(duplicate['phase']['client_deadline'], duplicate['client_deadline'])
+        self.assertTrue(all('main_entry' not in row['active'] for row in duplicate['site_changes'][1:]))
+
+    def test_phase_cancellation_before_and_after_entry_is_immediate(self):
+        for when, scenario in (('before',12), ('after',2)):
+            with self.subTest(when=when):
+                result = self.capture(scenario, seconds=2, phase=True, cancel=when)
+                self.assertEqual(result['outcome'], 'cancelled')
+                self.assertLess(result['elapsed_seconds'], 1)
+                self.assertEqual('phase' in result, when == 'after')
+
+    def test_phase_live_image_change_and_deadline_tampering_refuse(self):
+        self.capture(15, phase=True, bad='phase-bytes')
+        self.capture(2, phase=True, tamper=True)
+
+    def test_phase_fault_retains_signal_and_detaches(self):
+        result = self.capture(3, phase=True)
+        self.assertEqual(result['outcome'], 'fault')
+        self.assertEqual(result['fault'], 'SIGSEGV')
+        self.assertIn('phase',result)
+
+    def test_phase_no_entry_expires_discovery_with_distinct_result(self):
+        result = self.capture(13, seconds=.2, phase=True, discovery=.7)
+        self.assertEqual(result['outcome'], 'prerequisite-not-reached')
+        self.assertIsNone(result['client_deadline'])
+        self.assertNotIn('phase', result)
+        self.assertEqual(result['events'], [])
+        self.assertLess(result['elapsed_seconds'], 1)
 
     def test_generated_observer_normal_return_and_outer(self):
         result = self.capture(outer=True)

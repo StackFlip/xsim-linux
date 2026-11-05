@@ -42,7 +42,7 @@ MAPS_LIMIT = 4 * 1024 * 1024
 
 
 def configuration(process, sequence, seconds=60, *, discovery_deadline=None, outer=False,
-                  destination=None, client_deadline=None):
+                  destination=None):
     """Use an already authenticated candidate; never start/reset discovery here."""
     if (type(process['pid']) is not int or process['pid'] <= 0
             or not str(process['start']).isdigit() or int(process['start']) <= 0
@@ -74,12 +74,75 @@ def configuration(process, sequence, seconds=60, *, discovery_deadline=None, out
                                                 (0xb2000, 0xa0000, 0x1000)))),
                 sites={name: dict(image=key, vm=vm) for name, (key, vm) in SITES.items()})
     if destination is not None:
-        if (outer or client_deadline is None or not math.isfinite(client_deadline)
-                or not 0 < client_deadline-time.monotonic() <= seconds):
-            raise ValueError('destination requires the existing absolute client deadline')
-        result.update(destination=destination, client_deadline=client_deadline)
+        if outer or discovery_deadline is None:
+            raise ValueError('destination requires the original discovery deadline')
+        result.update(destination=destination, phase_path=destination['phase_path'])
+        result['sites']['main_entry'] = dict(image='core', vm=0x16fdd3)
         result['sites']['final_send'] = dict(image='dispatch', vm=0x20d84)
     return result
+
+
+def object_digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def validate_phase(config, phase):
+    """Check the sole clock publication without ever deriving a new deadline."""
+    try:
+        entered = phase['main_monotonic']
+        deadline = phase['client_deadline']
+        context = phase['context']
+        if (set(phase) != {'schema', 'configuration_sha256', 'authentication_sha256',
+                'context', 'main_monotonic', 'client_deadline', 'discovery_deadline', 'site'}
+                or phase['schema'] != 'bootstrap-startup-main-phase-v1'
+                or phase['configuration_sha256'] != object_digest(config)
+                or phase['site'] != config['sites']['main_entry']
+                or phase['discovery_deadline'] != config['discovery_deadline']
+                or type(entered) not in (int, float) or not math.isfinite(entered)
+                or not 0 < entered <= config['discovery_deadline']
+                or type(deadline) not in (int, float) or not math.isfinite(deadline)
+                or deadline != entered + config['seconds']
+                or context['pid'] != config['pid'] or context['start'] != str(config['start_ticks'])
+                or any(context.get(k) is None for k in IDENTITY)
+                or len(phase['authentication_sha256']) != 64
+                or any(ch not in '0123456789abcdef' for ch in phase['authentication_sha256'])
+                or type(context['tid']) is not int or context['tid'] <= 0
+                or any(not isinstance(context[k], str) or not context[k] for k in
+                       ('start', 'thread_start', 'boot_id', 'pid_namespace'))):
+            raise ValueError('main phase identity/configuration/deadline differs')
+    except (KeyError, TypeError, OverflowError) as error:
+        raise ValueError('malformed main phase receipt') from error
+    return deadline
+
+
+def read_phase(config):
+    from tools.observe_bootstrap_startup_destination import read_handshake
+    path = Path(config['phase_path'])
+    if not path.exists():
+        return None
+    phase, _ = read_handshake(path)
+    validate_phase(config, phase)
+    if phase['main_monotonic'] > time.monotonic():
+        raise ValueError('main phase timestamp is in the future')
+    return phase
+
+
+def authenticate_phase(config, authentication, validations, initial, context, registers, mem):
+    """Recheck the same exec, image lifetimes and live sites at the phase stop."""
+    if not same_identity(initial, context):
+        raise ValueError('main entry process/thread lifetime changed')
+    for key, image in config['images'].items():
+        facts = {}
+        select_image_anchor(mem.maps_text, image, facts)
+        previous = authentication['images'][key]
+        if any(facts[name] != previous[name] for name in ('selected', 'executable_mappings')):
+            raise ValueError('main entry exec/image mappings changed')
+    for row in validations:
+        if mem.exact(row['address'], 16).hex() != row['instruction_bytes']:
+            raise ValueError('main entry live image bytes changed')
+    row = next(v for v in validations if v['role'] == 'main_entry')
+    if registers['rip'] != row['address']:
+        raise ValueError('main entry PC differs')
 
 
 def destination_handshake(config, context, registers, memory, event, deadline):
@@ -88,6 +151,10 @@ def destination_handshake(config, context, registers, memory, event, deadline):
     paths = config['destination']
     def wait(path):
         while True:
+            if config.get('phase_path'):
+                phase = read_phase(config)
+                if phase is None or phase['client_deadline'] != deadline:
+                    raise ValueError('destination handshake phase changed')
             if any(Path(p).exists() for p in paths['cancel_paths']):
                 raise ValueError('destination handshake cancelled')
             if time.monotonic() >= deadline:
@@ -287,7 +354,8 @@ class Observation:
     """Pure staged state machine; the GDB adapter owns only stops and sites."""
     def __init__(self, config, addresses):
         self.config, self.addresses = config, addresses
-        self.active = {'container_call', 'container_return', 'dispatch_entry'}
+        self.active = ({'main_entry'} if config.get('phase_path') else
+                       {'container_call', 'container_return', 'dispatch_entry'})
         self.container = self.dispatch = self.pending = None
         self.result = dict(schema='bootstrap-startup-container-v1', events=[], site_changes=[],
                            hit_counts={}, rejections={}, receives=[], error=None,
@@ -471,7 +539,9 @@ def _observe_gdb(config):
     import threading
 
     begun = time.monotonic()
-    deadline = config.get('client_deadline', begun+config['seconds'])
+    phase_mode = bool(config.get('phase_path'))
+    deadline = config['discovery_deadline'] if phase_mode else begun+config['seconds']
+    phase = None
     sites, addresses, validations = {}, {}, []
     stopped = threading.Event()
     pending_role = None
@@ -565,6 +635,7 @@ def _observe_gdb(config):
                                                        image['sha256'], memory), role=role))
         if config['discovery_deadline'] is not None and time.monotonic() >= config['discovery_deadline']:
             raise ValueError('original discovery deadline expired during authentication')
+        initial_context = thread_identity(pid, gdb.selected_thread().ptid[1])
         observation = Observation(config, addresses)
         result = observation.result
         gdb.events.stop.connect(on_stop)
@@ -584,7 +655,7 @@ def _observe_gdb(config):
                 result['outcome'] = 'cancelled'
                 break
             if time.monotonic() >= deadline:
-                result['outcome'] = 'bounded'
+                result['outcome'] = 'prerequisite-not-reached' if phase_mode and phase is None else 'bounded'
                 break
             last_signal, pending_role = None, None
             gdb.execute(resume)
@@ -592,7 +663,29 @@ def _observe_gdb(config):
             if pending_role is not None:
                 context, registers, mem = snapshot()
                 count = len(result['events'])
-                observation.hit(pending_role, context, registers, mem)
+                if pending_role == 'main_entry':
+                    if phase is not None:
+                        raise ValueError('main phase already published')
+                    entered = time.monotonic()
+                    if entered > config['discovery_deadline']:
+                        result['outcome'] = 'prerequisite-not-reached'
+                        break
+                    authenticate_phase(config, authentication, validations,
+                                       initial_context, context, registers, mem)
+                    phase = dict(schema='bootstrap-startup-main-phase-v1',
+                        configuration_sha256=object_digest(config),
+                        authentication_sha256=object_digest(authentication), context=context,
+                        main_monotonic=entered, client_deadline=entered+config['seconds'],
+                        discovery_deadline=config['discovery_deadline'], site=config['sites']['main_entry'])
+                    deadline = validate_phase(config, phase)
+                    from tools.observe_bootstrap_startup_destination import publish
+                    result['phase_sha256'] = publish(config['phase_path'], phase)
+                    result['phase'] = phase
+                    result['hit_counts']['main_entry'] = 1
+                    observation.emit('main_entry', context, registers)
+                    observation.active = {'container_call', 'container_return', 'dispatch_entry'}
+                else:
+                    observation.hit(pending_role, context, registers, mem)
                 if pending_role == 'final_send' and len(result['events']) > count:
                     event = next(row for row in result['events']
                                  if row['kind'] == 'dispatch_entry' and row.get('joined'))
@@ -625,6 +718,14 @@ def _observe_gdb(config):
     except Exception as error:
         result.update(outcome='observer-error', error=repr(error))
     finally:
+        # A cooperative stop and its parent's SIGINT may race. Protect the
+        # debugger's detach/receipt, without changing the inferior's signals.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        if config.get('destination') and any(Path(p).exists() for p in config['destination']['cancel_paths']):
+            if result['outcome'] == 'bounded':
+                result['outcome'] = 'cancelled'
+        if phase_mode and phase is None and result['outcome'] == 'bounded':
+            result['outcome'] = 'prerequisite-not-reached'
         stopped.set()
         if worker:
             worker.join(timeout=1)
@@ -658,10 +759,12 @@ def _observe_gdb(config):
             result['detach'] = 'failed'
         result.update(validations=validations, authentication=authentication,
                       elapsed_seconds=time.monotonic()-begun,
-                      client_deadline=deadline, discovery_deadline=config['discovery_deadline'],
+                      client_deadline=deadline if not phase_mode or phase is not None else None,
+                      discovery_deadline=config['discovery_deadline'],
                       sequence=config['sequence'], provider_sha256=config['provider_sha256'])
         if config.get('destination'):
             result['observer_started_monotonic'] = begun
+            result['observation_deadline'] = deadline
         print('XSIM_STARTUP_CONTAINER_RESULT '+json.dumps(result), flush=True)
 
 
@@ -678,15 +781,45 @@ def run_observer(config, output, debugger='gdb'):
     script = render(config)
     started = time.time()
     watchdog = False
+    phase_error = None
     with tempfile.TemporaryDirectory(prefix='startup-container-observer-') as temporary:
         path = Path(temporary)/'observer.gdb'
         path.write_text(script)
         argv = [executable, '-q', '-nx', '-batch', '-p', str(config['pid']), '-x', str(path)]
         child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
-            remaining = (max(0, config['client_deadline']-time.monotonic())
-                         if 'client_deadline' in config else config['seconds'])
-            stdout, stderr = child.communicate(timeout=remaining+15)
+            if config.get('phase_path'):
+                published = None
+                cancelled_at = None
+                while True:
+                    phase = read_phase(config)
+                    if published is not None and phase != published:
+                        raise ValueError('main phase changed after publication')
+                    published = phase
+                    end = validate_phase(config, phase) if phase else config['discovery_deadline']
+                    if cancelled_at is None and any(Path(p).exists() for p in config['destination']['cancel_paths']):
+                        cancelled_at = time.monotonic()
+                        child.send_signal(signal.SIGINT)
+                    if cancelled_at is not None:
+                        end = min(end, cancelled_at)
+                    remaining = end + 15 - time.monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(argv, 0)
+                    try:
+                        stdout, stderr = child.communicate(timeout=min(.1, remaining))
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+            else:
+                stdout, stderr = child.communicate(timeout=config['seconds']+15)
+        except (ValueError, OSError) as error:
+            phase_error = str(error)
+            child.send_signal(signal.SIGINT)
+            try:
+                stdout, stderr = child.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                stdout, stderr = child.communicate()
         except subprocess.TimeoutExpired:
             watchdog = True
             child.send_signal(signal.SIGINT)
@@ -698,7 +831,7 @@ def run_observer(config, output, debugger='gdb'):
     for name, data in (('stdout', stdout), ('stderr', stderr)):
         (output/('gdb.'+name)).write_bytes(data)
     record = dict(argv=argv, exit_code=child.returncode, started_unix_time=started,
-                  elapsed_seconds=time.time()-started, watchdog=watchdog,
+                  elapsed_seconds=time.time()-started, watchdog=watchdog, phase_error=phase_error,
                   debugger_sha256=hashlib.sha256(Path(executable).read_bytes()).hexdigest(),
                   generated_observer_sha256=hashlib.sha256(script.encode()).hexdigest(),
                   stdout_sha256=hashlib.sha256(stdout).hexdigest(),
@@ -723,7 +856,7 @@ def run_observer(config, output, debugger='gdb'):
     (output/'command.json').write_text(json.dumps(record, indent=2)+'\n')
     if len(rows) == 1:
         (output/'result.json').write_text(json.dumps(rows[0], indent=2)+'\n')
-    if (len(rows) != 1 or child.returncode or watchdog or rows[0]['error']
+    if (len(rows) != 1 or child.returncode or watchdog or phase_error or rows[0]['error']
             or rows[0].get('detach') in (None, 'failed') or record.get('detach_error')
             or any(t['tracer_pid'] for t in detached)):
         raise RuntimeError('observer/detach did not finish cleanly; see '+str(output))

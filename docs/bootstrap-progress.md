@@ -3,6 +3,21 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Anchor the destination-chain capture at original lsd's main-entry boundary after dependency loading, then identify the chain's state and terminal holder without implying message delivery.
 
+## Destination interval anchored at main entry, 2026-11-05
+
+The destination observer waits for authenticated `_LSServerMain` within the
+existing 600-second discovery interval, then starts its 60-second capture once.
+The server handshake and completion checks use that published deadline; absence
+of main remains a separate prerequisite result. The shared lifecycle is unchanged
+because its routed wait already completes before the cancellation in `finally`.
+
+The preparation passes 212 focused tests without skips. Integration retains the
+existing outer command startup allowance; internal observation and detach limits
+remain unchanged. Evidence and the unexecuted run10 plan:
+`.cache/evidence/bootstrap-main-phase-prep-20261105-r1/report.md`.
+No original process ran. Canonical regression and fresh owner qualification
+remain ahead; Status and gates are unchanged.
+
 ## Missing startup window resolved to pre-main loading, 2026-11-05
 
 Retained run9 stack bytes place lsd in launch-time dependency-signature
