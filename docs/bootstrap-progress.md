@@ -1,7 +1,21 @@
 ## Status
 Blocker: Original lsd's startup container request passes kernel copyin into an in-transit destination port, but its eventual receiver and reply remain unproved.
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
-Next: Identify the role and handling path of launchd_sim's terminal port before choosing the next receive-right observation.
+Next: Match the terminal kernel port to launchd_sim's live port table or service endpoint in one coordinated stopped snapshot.
+
+## Launchd terminal role requires a table snapshot, 2026-11-05
+
+The retained Command 39 message has no receive-right descriptor, so it is not
+the separate message carrying the root receive right. Same-run records prove
+the terminal holder but do not identify its launchd endpoint or that carrier.
+Static analysis locates the original port table, domain records, service-demand
+records and receive dispatch paths; none has a measured match to this terminal.
+
+Evidence and the decompile-derived table observation:
+`.cache/evidence/bootstrap-launchd-terminal-static-20261105-r1/report.md`.
+The next capture must join the live kernel object/name to the matching launchd
+record while both states are held. No delivery, handler execution or reply is
+established by this static result; Status and gates are unchanged.
 
 
 ## Main-anchored startup chain ends at launchd_sim, 2026-11-05
