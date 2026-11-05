@@ -597,3 +597,18 @@ corrects the post-copy growth to1,980,419bytes. All36 focused tests pass before
 the run. No source/provider change or original-process gate follows; the original
 display panic remains unexplained. Next inspect this retained interval for a
 matched request/reply before assigning the probe error, without another replay.
+
+## Retained probe error remains unjoined, 2026-11-05
+
+Static inspection finds no authenticated client invocation/reply pair for the
+first printed semaphore-timedwait -111. The retained log has a killer-thread
+timedwait result49 and a signal result15; neither is the printed error without
+a client join. Shared stdout does not identify each printing PID/TID.
+
+Evidence: `.cache/evidence/native-semaphore-wait-result-20261103-r9/historical-control-rpc-join-flash-20261105-r1/report.md`
+and its `coordinator-review.md`. The proposed silent negative reply is a
+hypothesis: no such frame was captured, and missing diagnostics cannot prove
+it while print delivery and log-history coverage remain unproved. No sender,
+backend repair or new original-process result is assigned. Further synthetic
+replays on this unchanged symptom are deferred; run5 remains the original lsd
+capture in progress.
