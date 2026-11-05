@@ -32,7 +32,18 @@ SOURCE = r'''
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <time.h>
 int scenario, count; volatile sig_atomic_t handled;
+static void fixture_event(const char *event){
+ struct timespec now;clock_gettime(CLOCK_MONOTONIC,&now);
+ fprintf(stderr,"XSIM_FIXTURE_EVENT %s %lld %d\n",event,
+  (long long)now.tv_sec*1000000000LL+now.tv_nsec,handled);fflush(stderr);
+}
+static void fixture_gate(const char *ready,const char *go,const char *event){
+ fixture_event(event);FILE*f=fopen(ready,"w");if(f)fclose(f);
+ while(access(go,F_OK))usleep(1000);
+ fixture_event("main-gate-released");
+}
 char identifier[]="com.apple.lsd", path[]="/authored/system/container";
 unsigned char message_object[512], payload[128], channel[160];
 const char *destination_go,*destination_done;
@@ -41,7 +52,7 @@ void final_send_impl(void){FILE*f=fopen(destination_go,"w");if(f)fclose(f);
 static void handler(int s){handled++;}
 extern void dispatch_entry(void*,void*,int);
 extern void* outer(void);
-__attribute__((noinline)) void main_entry(void){__asm__ volatile("nop");}
+__attribute__((noinline)) void main_entry(void){fixture_event("main-entry");__asm__ volatile("nop");}
 void* other(void* p){dispatch_entry(channel,message_object,4);return 0;}
 void run_other(void){pthread_t t;pthread_create(&t,0,other,0);pthread_join(t,0);}
 int receive_impl(void *buf,int options,int send,int size,int port,int timeout,int notify){
@@ -101,15 +112,21 @@ int main(int argc,char**argv){
   memcpy(message_object+0x58,h,24);FILE*b=fopen(argv[5],"rb");fread(message_object+0x58+24,1,268,b);fclose(b);}
  if(scenario==7){*(uint32_t*)(message_object+0x48)=1;void*p=payload;memcpy(message_object+0x58,&p,8);}
  FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
+ fixture_event("ready");
  while(access(argv[2],F_OK))usleep(1000);
- raise(SIGRTMIN+1);__asm__ volatile("int3");
+ fixture_event("go-observed");
+ if(scenario==12 && argc>6)usleep(atoi(argv[6]));
+ fixture_event("before-signal");raise(SIGRTMIN+1);fixture_event("after-signal");
+ fixture_event("before-trap");__asm__ volatile("int3");fixture_event("after-trap");
+ if(scenario==12 && argc>4)fixture_gate(argv[4],argv[5],"before-main-ready");
  if(scenario==15){unsigned char*p=(void*)0x401000;
   mprotect(p,4096,PROT_READ|PROT_WRITE|PROT_EXEC);*p^=1;
   mprotect(p,4096,PROT_READ|PROT_EXEC);}
  if(scenario==12)usleep(800000);
  if(scenario==13)usleep(900000);
  else {main_entry();if(scenario==14)main_entry();}
- outer();printf("handled=%d done\n",handled);fflush(stdout);*(volatile int*)0=1;
+ if(scenario==2 && argc>4)fixture_gate(argv[4],argv[5],"after-main-ready");
+ outer();printf("handled=%d done\n",handled);fflush(stdout);fixture_event("final-fault");*(volatile int*)0=1;
 }
 '''
 
@@ -596,7 +613,7 @@ class PhaseTests(unittest.TestCase):
 
 
 class HostQualificationTests(unittest.TestCase):
-    def capture(self, scenario=0, *, seconds=2, outer=False, bad=None, destination_setup=None, phase=False, discovery=4, cancel=None, tamper=False):
+    def capture(self, scenario=0, *, seconds=2, outer=False, bad=None, destination_setup=None, phase=False, discovery=4, cancel=None, tamper=False, preamble_delay=0):
         self.assertIsNotNone(shutil.which('gdb'), 'host GDB is required; zero skips')
         self.assertIsNotNone(shutil.which('cc'), 'host C compiler is required')
         evidence = os.environ.get('XSIM_STARTUP_CONTAINER_QUALIFICATION_OUTPUT')
@@ -604,6 +621,15 @@ class HostQualificationTests(unittest.TestCase):
         if evidence:
             Path(evidence).mkdir(parents=True, exist_ok=True)
             saved = Path(tempfile.mkdtemp(prefix='host-', dir=evidence))
+        timing = []
+
+        def mark(event):
+            timing.append(dict(event=event, monotonic_ns=time.monotonic_ns()))
+
+        def fixture_events(stderr):
+            return [dict(event=parts[1], monotonic_ns=int(parts[2]), handled=int(parts[3]))
+                    for line in stderr.decode().splitlines()
+                    if (parts := line.split()) and parts[0] == 'XSIM_FIXTURE_EVENT']
 
         def record(label, argv, result, began):
             if saved:
@@ -630,12 +656,22 @@ class HostQualificationTests(unittest.TestCase):
             symbols = {parts[2]: int(parts[0], 16) for line in symbols_result.stdout.decode().splitlines()
                        if len(parts := line.split()) == 3}
             argv = [str(root/'fixture'), str(root/'ready'), str(root/'go'), str(scenario)]
+            if cancel:
+                self.assertEqual(scenario, 12 if cancel == 'before' else 2)
+                argv += [str(root/'main-gate-ready'), str(root/'main-gate-go'),
+                         str(int(preamble_delay*1000000))]
             if scenario == 11:
                 from tools import observe_bootstrap_startup_destination as dest
                 (root/'body').write_bytes(dest.BODY)
                 argv += [str(destination_setup['root']/'go'), str(root/'body'), str(destination_setup['root']/'done')]
             began = time.monotonic()
+            fixture_argv = argv
+            fixture_started = began
+            if saved:
+                (saved/'fixture-pin.json').write_text(json.dumps(dict(
+                    binary_sha256=digest(root/'fixture'), scenario=scenario), indent=2)+'\n')
             child = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            manipulator = None
             try:
                 timeout = time.monotonic()+3
                 while not (root/'ready').exists() and time.monotonic() < timeout:
@@ -675,18 +711,26 @@ class HostQualificationTests(unittest.TestCase):
                     cfg['sites']['final_send'] = dict(image='host', vm=symbols['final_send'])
                     if destination_setup is not None:
                         destination_setup['config'] = cfg
-                manipulator = None
+                manipulation_errors = []
                 if cancel or tamper:
                     def manipulate():
-                        gate = Path(cfg['phase_path']) if cancel == 'after' or tamper else root/'go'
+                        # Arming only releases the inferior. Cancellation must
+                        # wait for its signal/trap preamble and, for "after",
+                        # for main_entry to return into an uninstrumented wait.
+                        gate = Path(cfg['phase_path']) if tamper else root/'main-gate-ready'
                         until = time.monotonic()+5
                         while not gate.exists() and time.monotonic() < until:
                             time.sleep(.001)
+                        if not gate.exists():
+                            manipulation_errors.append('fixture readiness timed out')
+                            return
+                        mark('cancellation-gate-observed')
                         if tamper and gate.exists():
                             value = json.loads(gate.read_text()); value['client_deadline'] += 1
                             gate.write_text(json.dumps(value))
                         elif cancel:
                             (root/'cancel').touch()
+                            mark('cancel-published')
                     manipulator = threading.Thread(target=manipulate)
                     manipulator.start()
                 if bad == 'hash':
@@ -752,6 +796,8 @@ class HostQualificationTests(unittest.TestCase):
                     (root/'go').touch()
                 else:
                     result = run_client()
+                    if cancel:
+                        mark('observer-returned')
                     self.assertIsNone(result['error'])
                     self.assertIn('detached', result['detach'].lower())
                     self.assertEqual(len(result.get('traps', [])), 1)
@@ -759,15 +805,44 @@ class HostQualificationTests(unittest.TestCase):
                 if manipulator:
                     manipulator.join(5)
                     self.assertFalse(manipulator.is_alive())
+                    self.assertEqual(manipulation_errors, [])
+                if cancel:
+                    # The fixture stays alive at its gate until a separate
+                    # all-task check proves it is detached and running.
+                    statuses = {p.parent.name: p.read_text() for p in
+                                Path('/proc', str(child.pid), 'task').glob('*/status')}
+                    if saved:
+                        (saved/'detached-status.json').write_text(json.dumps(statuses, indent=2)+'\n')
+                    self.assertTrue(statuses)
+                    self.assertTrue(all('TracerPid:\t0\n' in s for s in statuses.values()))
+                    self.assertTrue(all(next(line.split()[1] for line in s.splitlines()
+                        if line.startswith('State:')) not in ('T', 't', 'Z') for s in statuses.values()))
+                    mark('detach-checked')
+                    self.assertEqual((root/'phase.json').exists(), cancel == 'after')
+                    times = {row['event']: row['monotonic_ns'] for row in timing}
+                    self.assertLess((times['observer-returned']-times['cancel-published'])/1e9, 1)
+                    (root/'main-gate-go').touch()
+                    mark('main-gate-released')
                 stdout, stderr = child.communicate(timeout=5)
-                record('fixture', argv, subprocess.CompletedProcess(argv, child.returncode, stdout, stderr), began)
                 self.assertEqual(child.returncode, -signal.SIGSEGV)
                 self.assertIn(b'handled=2 ', stdout)
-                if saved:
-                    for file in (root/'capture').iterdir():
-                        shutil.copyfile(file, saved/file.name)
-                    (saved/'fixture-pin.json').write_text(json.dumps(dict(
-                        binary_sha256=digest(root/'fixture'), scenario=scenario), indent=2)+'\n')
+                if cancel:
+                    events = {row['event']: row for row in fixture_events(stderr)}
+                    times.update({event: row['monotonic_ns'] for event, row in events.items()})
+                    ordered = ['go-observed', 'after-signal', 'after-trap']
+                    if cancel == 'after':
+                        ordered.append('main-entry')
+                    ordered += [cancel+'-main-ready', 'cancel-published',
+                                'observer-returned', 'detach-checked', 'main-gate-released']
+                    if cancel == 'before':
+                        ordered.append('main-entry')
+                    ordered.append('final-fault')
+                    self.assertEqual([times[event] for event in ordered],
+                                     sorted(times[event] for event in ordered))
+                    self.assertEqual(events['after-signal']['handled'], 1)
+                    self.assertEqual(events['after-trap']['handled'], 2)
+                    self.assertGreaterEqual(times['before-signal']-times['go-observed'],
+                                            int(preamble_delay*1e9))
                 return result
             finally:
                 if saved and (root/'capture').exists():
@@ -775,7 +850,14 @@ class HostQualificationTests(unittest.TestCase):
                         shutil.copyfile(file, saved/file.name)
                 if child.poll() is None:
                     child.kill()
-                child.communicate()
+                stdout, stderr = child.communicate()
+                if manipulator:
+                    manipulator.join(5)
+                if saved:
+                    record('fixture', fixture_argv, subprocess.CompletedProcess(
+                        fixture_argv, child.returncode, stdout, stderr), fixture_started)
+                    (saved/'timing.json').write_text(json.dumps(timing, indent=2)+'\n')
+                    (saved/'fixture-events.json').write_text(json.dumps(fixture_events(stderr), indent=2)+'\n')
 
     def test_two_generated_observers_share_final_send_ack_deadline_and_detach(self):
         import threading
@@ -879,9 +961,10 @@ class HostQualificationTests(unittest.TestCase):
         self.assertTrue(all('main_entry' not in row['active'] for row in duplicate['site_changes'][1:]))
 
     def test_phase_cancellation_before_and_after_entry_is_immediate(self):
-        for when, scenario in (('before',12), ('after',2)):
-            with self.subTest(when=when):
-                result = self.capture(scenario, seconds=2, phase=True, cancel=when)
+        for when, scenario, preamble_delay in (('before',12,0), ('before',12,.25), ('after',2,0)):
+            with self.subTest(when=when, preamble_delay=preamble_delay):
+                result = self.capture(scenario, seconds=2, phase=True, cancel=when,
+                                      preamble_delay=preamble_delay)
                 self.assertEqual(result['outcome'], 'cancelled')
                 self.assertLess(result['elapsed_seconds'], 1)
                 self.assertEqual('phase' in result, when == 'after')
