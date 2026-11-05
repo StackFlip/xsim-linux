@@ -552,3 +552,17 @@ Next correct the selected controller's marker preflight: preserve its raw value
 and census; an absent PID can use the existing stale-marker archive path, while
 a present PID still requires its exact authenticated zombie lifetime. No
 original Blocker or acceptance gate changes from this prelaunch refusal.
+
+## Historical-control preparation needs log-contract corrections, 2026-11-05
+
+Flash prepared the historical probe choice and streamed log interval with 29
+passing host tests in its isolated worktree. The code remains unmerged: review
+found a path-stat/open identity gap, initial unreadability mislabeled as absence,
+and an unbounded unfinished-line buffer. Snapshot completeness also needs an
+explicit limit on unobserved truncate-and-regrow history.
+
+Evidence and preserved patch:
+`.cache/evidence/native-semaphore-wait-result-20261103-r9/historical-control-prep-flash-20261104-r1/report.md`;
+correction requirements are in `coordinator-review.md` beside it. The same
+GLM-5.3-Flash lane will correct and test this preparation before integration.
+No live kernel replay or original Blocker change follows the passing tests.
