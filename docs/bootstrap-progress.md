@@ -3,6 +3,19 @@ Blocker: Original lsd's startup container request passes kernel copyin into an i
 Evidence: `.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r9/report.md`.
 Next: Integrate and qualify the loader-isolated launchd reader, then match the terminal receive right to a live launchd port-table or endpoint record.
 
+## Loader-isolated reader integrated after owner recovery, 2026-11-05
+
+The retained reader patch disables automatic ELF symbol loading before attach,
+avoiding the reproduced internal software-breakpoint attempt. Its authored
+loader tests cover successful scans, rejected attestations, ordinary signals,
+faults and independent detach. The earlier focused qualification passed 49
+tests; evidence is in the internal-breakpoint preparation report below.
+
+The reader keeps requested writes, calls and breakpoint insertion disabled.
+Native GDB's observed DR7 clearing during detach remains documented; no zero
+register-write guarantee is claimed. The patch is now integrated after accepted
+owner recovery. Combined full discovery and a new original capture are pending.
+
 ## Accepted owner restored after exited launchd, 2026-11-05
 
 The prepared cleanup-only continuation restores the accepted bootstrap owner,

@@ -537,7 +537,12 @@ def observe(config, session, validate_kernel):
 
 
 class GDBSession:
-    """An explicit all-stop attach only. No breakpoints, calls, or writes."""
+    """All-stop reader with automatic ELF symbol loading disabled.
+
+    No requested breakpoints, calls or writes. Native GDB can still clear
+    x86 debug registers during detach despite may-write-registers being off;
+    this backend is not qualified for a strict no-register-write contract.
+    """
     def __init__(self):
         import gdb
         self.gdb, self.owned = gdb, False
@@ -553,6 +558,14 @@ class GDBSession:
         self.gdb.execute('set may-call-functions off', to_string=True)
         self.gdb.execute('set may-write-memory off', to_string=True)
         self.gdb.execute('set may-write-registers off', to_string=True)
+        self.gdb.execute('set may-insert-breakpoints off', to_string=True)
+        # This reader authenticates mapped images itself and needs no symbols.
+        # Prevent attach's SVR4 loader rendezvous from creating an internal
+        # breakpoint (may-insert-breakpoints alone still makes attach fail).
+        self.gdb.execute('set auto-load off', to_string=True)
+        self.gdb.execute('set auto-solib-add off', to_string=True)
+        self.gdb.execute('set sysroot /dev/null', to_string=True)
+        self.gdb.execute('file', to_string=True)
         self.owned = True
         self.gdb.execute('attach %d' % lifetime['pid'], to_string=True)
 
@@ -613,6 +626,7 @@ def render(config, bridge_module, source_root=None):
     root = str(source_root or Path(__file__).resolve().parents[1])
     return ('set pagination off\nset confirm off\nset auto-load off\n'
             'set may-call-functions off\nset may-write-memory off\nset may-write-registers off\n'
+            'set may-insert-breakpoints off\n'
             'handle SIG35 SIGCHLD nostop noprint pass\n'
             'handle SIGTRAP SIGSEGV SIGBUS SIGILL SIGABRT stop print pass\npython\n'
             'import sys,json,signal\nsys.path.insert(0,'+repr(root)+')\n'

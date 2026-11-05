@@ -3,6 +3,8 @@
 Set XSIM_LAUNCHD_PORT_EVIDENCE to retain every command/stream/result/hash. No
 container backend, original launch, or fallback. Fixture kernel attestations
 are synthetic, explicitly marked in the configuration, and prove no Mach join.
+The syscall audit exposes native GDB's DR7 clear at detach; passing these
+characterization tests does not qualify a strict no-register-write backend.
 """
 
 import copy
@@ -10,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import resource
 import shutil
 import signal
@@ -32,6 +35,7 @@ FIXTURE = r'''
 #include <unistd.h>
 #include <sys/prctl.h>
 #include <pthread.h>
+#include <link.h>
 unsigned char arena[65536] = {1};
 uintptr_t table[53] = {1}, root = 1, type_storage = 1, class_slot = 1, get_class_slot = 1;
 uint32_t main_port = 1;
@@ -95,8 +99,19 @@ int main(int argc,char**argv){
  if(!strcmp(m,"string"))memset(e+0xa8,'x',300);
  if(!strcmp(m,"binding"))class_slot=123;
  if(!strcmp(m,"getter_binding"))get_class_slot=123;
+ /* A loader rendezvous in the executable has no glibc probe metadata. */
+ struct r_debug*debug=0;
+ if(!strcmp(m,"rendezvous")){
+  for(ElfW(Dyn)*p=_DYNAMIC;p->d_tag!=DT_NULL;p++)if(p->d_tag==DT_DEBUG){
+   debug=(struct r_debug*)p->d_un.d_ptr;
+   debug->r_brk=(ElfW(Addr))pin_site;
+  }
+  if(!debug)return 2;
+ }
  pthread_t th;pthread_create(&th,0,worker,0);
- puts("ready");fflush(stdout);char c;read(0,&c,1);
+ puts("ready");
+ if(debug)printf("loader %p %p %p\n",(void*)debug,(void*)debug->r_map,(void*)debug->r_brk);
+ fflush(stdout);char c;read(0,&c,1);
  raise(SIGRTMIN+1);asm volatile("int3");write(1,"F",1);*(volatile int*)0=1;
 }
 '''
@@ -168,6 +183,20 @@ def validate_kernel(phase, witness, witness_hash, selection_hash, state):
     return receipt
 
 
+class DiagnosticSession(observer.GDBSession):
+    """Inspect debugger state around the unmodified production attach method."""
+    def pause(self, lifetime, deadline):
+        try:
+            return super().pause(lifetime, deadline)
+        finally:
+            settings = {k: self.gdb.parameter(k) for k in (
+                'may-call-functions', 'may-write-memory', 'may-write-registers',
+                'may-insert-breakpoints', 'auto-solib-add', 'sysroot', 'non-stop')}
+            print('XSIM_GDB_ATTACH '+json.dumps(dict(settings=settings,
+                breakpoints=self.gdb.execute('maintenance info breakpoints', to_string=True),
+                objfiles=[f.filename for f in self.gdb.objfiles()])), flush=True)
+
+
 class ObserverTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -232,7 +261,8 @@ class ObserverTests(unittest.TestCase):
             sites={k: [symbols['pin_site']] for k in ('launchd', 'xpc', 'objc')},
             limits=observer.LIMITS.copy())
 
-    def capture(self, mode='service', *, bridge='', alter=None, seconds=15):
+    def capture(self, mode='service', *, bridge='', alter=None, seconds=15,
+                diagnose=False, audit_writes=False):
         type(self).counter += 1
         label = '%03d-%s-%s' % (self.counter, mode, bridge.replace(':', '-'))
         target_start = time.monotonic()
@@ -243,24 +273,97 @@ class ObserverTests(unittest.TestCase):
         try:
             ready = proc.stdout.readline()
             self.assertEqual(ready, b'ready\n')
+            loader = None
+            if mode == 'rendezvous':
+                line = proc.stdout.readline()
+                fields = line.split()
+                self.assertEqual(fields[0], b'loader')
+                debug, link_map, marker = (int(v, 16) for v in fields[1:])
+                self.assertTrue(debug and link_map and marker)
+                def loader_bytes():
+                    with open('/proc/%d/mem' % proc.pid, 'rb', buffering=0) as mem:
+                        return dict(debug=os.pread(mem.fileno(), 40, debug).hex(),
+                                    marker=os.pread(mem.fileno(), 32, marker).hex())
+                before = loader_bytes()
+                self.assertEqual(before['marker'], '90'*32)
+                self.assertEqual(struct.unpack_from('<QQ', bytes.fromhex(before['debug']), 8),
+                                 (link_map, marker))
+                loader = dict(debug=debug, link_map=link_map, marker=marker, before=before)
+                ready += line
             config = self.config(proc, seconds)
+            target_tids = sorted(int(p.name) for p in
+                                 (Path('/proc')/str(proc.pid)/'task').iterdir())
             actual_lifetime = copy.deepcopy(config['launchd'])
             if alter:
                 alter(config)
             script = observer.render(config, 'test_bootstrap_launchd_port')
+            if diagnose:
+                script = script.replace(
+                    'from tools.observe_bootstrap_launchd_port import observe,GDBSession\n',
+                    'from tools.observe_bootstrap_launchd_port import observe\n'
+                    'from test_bootstrap_launchd_port import DiagnosticSession as GDBSession\n')
             path = self.root/(label+'.gdb')
             path.write_text(script)
             retain(label+'/config.json', config)
             retain(label+'/script.json', dict(sha256=hashlib.sha256(script.encode()).hexdigest()))
             env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(Path(__file__).resolve().parent),
                        str(Path(__file__).resolve().parents[1])]), XSIM_LAUNCHD_PORT_FIXTURE=bridge)
-            r = command(['gdb', '-nx', '-q', '-batch', '-x', str(path)], label+'/gdb', env=env)
+            argv = ['gdb', '-nx', '-q', '-batch', '-x', str(path)]
+            if audit_writes:
+                if not shutil.which('strace'):
+                    raise RuntimeError('host strace required for write audit')
+                trace = self.root/(label+'.strace')
+                # Following forks would trace GDB's own PTRACE_TRACEME probe
+                # child, preventing that probe from running. Trace the GDB
+                # command thread; its global permissions guard all threads.
+                argv = ['strace', '-qq', '-yy', '-o', str(trace), '-e',
+                        'trace=ptrace,process_vm_writev,pwrite64,pwritev,pwritev2,write,writev', *argv]
+            r = command(argv, label+'/gdb', env=env)
+            if audit_writes:
+                raw_trace = trace.read_bytes()
+                retain(label+'/gdb.strace', raw_trace)
+                trace_text = raw_trace.decode()
+                target_writes, probe_writes = [], []
+                for line in trace_text.splitlines():
+                    write = re.search(
+                        r'ptrace\(PTRACE_(?:POKE(?:TEXT|DATA|USER)|SET(?:REGS|REGSET|FPREGS|FPXREGS)), (\d+)'
+                        r'|process_vm_writev\((\d+)'
+                        r'|(?:pwrite64|pwritev2?|writev?)\(\d+</proc/(\d+)/(?:task/\d+/)?mem>', line)
+                    if write:
+                        pid = int(next(v for v in write.groups() if v is not None))
+                        (target_writes if pid in target_tids else probe_writes).append(line)
+                # Do not hide GDB's native DR7 write behind its high-level
+                # permission flags or an unchanged memory-byte comparison.
+                self.write_audit = dict(
+                    scope='GDB command thread; target task identities checked independently',
+                    trace_sha256=hashlib.sha256(raw_trace).hexdigest(), target_writes=target_writes,
+                    other_process_writes=probe_writes, strict_no_write=not target_writes,
+                    pid=proc.pid, target_tids=target_tids,
+                    attach_seen=bool(re.search(r'PTRACE_(?:ATTACH|SEIZE)', trace_text)),
+                    detach_seen='PTRACE_DETACH' in trace_text)
+                retain(label+'/write-audit.json', self.write_audit)
+                self.assertRegex(trace_text, r'PTRACE_(?:ATTACH|SEIZE), '+str(proc.pid)+r'\b')
+                self.assertIn('PTRACE_DETACH, '+str(proc.pid), trace_text)
+                for line in target_writes:
+                    self.assertRegex(line, r'ptrace\(PTRACE_POKEUSER, \d+, '
+                        r'offsetof\(struct user, u_debugreg\)\+56, NULL\)\s+= 0$')
             self.assertEqual(r.returncode, 0, r.stdout.decode()+r.stderr.decode())
             rows = [json.loads(line.split(' ', 1)[1]) for line in r.stdout.decode().splitlines()
                     if line.startswith('XSIM_LAUNCHD_PORT ')]
             self.assertEqual(len(rows), 1, r.stdout.decode()+r.stderr.decode())
             result = rows[0]
             retain(label+'/result.json', result)
+            if diagnose:
+                diagnostics = [json.loads(line.split(' ', 1)[1]) for line in r.stdout.decode().splitlines()
+                               if line.startswith('XSIM_GDB_ATTACH ')]
+                self.assertEqual(len(diagnostics), 1)
+                retain(label+'/attach-diagnostics.json', diagnostics[0])
+                self.assertEqual(diagnostics[0]['settings'], dict(
+                    **{k: False for k in ('may-call-functions', 'may-write-memory',
+                       'may-write-registers', 'may-insert-breakpoints', 'auto-solib-add', 'non-stop')},
+                    sysroot='/dev/null'))
+                self.assertEqual(diagnostics[0]['objfiles'], [])
+                self.assertIn('No breakpoints', diagnostics[0]['breakpoints'])
             self.assertTrue(result['detach']['verified'], result)
             self.assertTrue(observer.same_identity(observer.thread_identity(proc.pid, proc.pid), actual_lifetime))
             tracers = [int(next(line.split()[1] for line in p.read_text().splitlines()
@@ -268,6 +371,10 @@ class ObserverTests(unittest.TestCase):
                        for p in (Path('/proc')/str(proc.pid)/'task').glob('*/status')]
             self.assertTrue(tracers)
             self.assertEqual(set(tracers), {0})
+            if loader:
+                loader['after'] = loader_bytes()
+                retain(label+'/loader.json', loader)
+                self.assertEqual(loader['before'], loader['after'])
             proc.stdin.write(b'g'); proc.stdin.flush()
             output, error = proc.communicate(timeout=5)
             retain(label+'/fixture.stdout', ready+output)
@@ -284,6 +391,32 @@ class ObserverTests(unittest.TestCase):
                 output, error = proc.communicate()
                 retain(label+'/forced-cleanup.json', dict(exit_code=proc.returncode,
                     stdout=output.decode(errors='replace'), stderr=error.decode(errors='replace')))
+
+    def test_loader_rendezvous_scan_and_native_register_write_limitation(self):
+        result = self.capture('rendezvous', bridge='queued_signals', diagnose=True, audit_writes=True)
+        self.assertEqual(result['outcome'], 'matched', result['stop_reasons'])
+        self.assertEqual(result['role']['kind'], 'service-demand')
+        self.assertEqual(len(result['state_before']['threads']), 2)
+        self.assertEqual(result['state_before'], result['state_after'])
+        self.assertEqual(result['kernel_before']['phase'], 'before')
+        self.assertEqual(result['kernel_after']['phase'], 'after')
+        self.assertTrue(result['reads'])
+        self.assertFalse(self.write_audit['strict_no_write'])
+        self.assertEqual(len(self.write_audit['target_writes']), 1)
+
+    def test_loader_rendezvous_failed_attestation_still_detaches(self):
+        result = self.capture('rendezvous', bridge='after:object', diagnose=True, audit_writes=True)
+        self.assertEqual(result['outcome'], 'unproved')
+        self.assertIsNone(result['role'])
+        self.assertTrue(result['reads'])
+        self.assertIn('after kernel witness/entry/lifetime/state attestation mismatch', result['stop_reasons'])
+
+    def test_loader_rendezvous_uses_unmodified_generated_reader(self):
+        result = self.capture('rendezvous', audit_writes=True)
+        self.assertEqual(result['outcome'], 'matched', result['stop_reasons'])
+        self.assertEqual(result['role']['kind'], 'service-demand')
+        self.assertTrue(result['kernel_before']['fixture'])
+        self.assertTrue(result['kernel_after']['fixture'])
 
     def test_supported_roles_and_aliases_use_generated_read_path(self):
         for mode, role in [('main', 'main-server'), ('domain', 'domain-server'),
@@ -445,6 +578,7 @@ class PureTests(unittest.TestCase):
         self.assertIn('set may-call-functions off', script)
         self.assertIn('set may-write-memory off', script)
         self.assertIn('set may-write-registers off', script)
+        self.assertIn('set may-insert-breakpoints off', script)
 
 
 if __name__ == '__main__':
