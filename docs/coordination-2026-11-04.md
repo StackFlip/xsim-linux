@@ -581,3 +581,19 @@ integration checks and commit output are retained beneath that evidence root.
 Complete means the recorded file range was copied, not proof of append-only
 history. Later appends remain outside the explicit snapshot boundary. No live
 kernel control or original-process advance is established by this preparation.
+
+## Historical race runs without the server panic, 2026-11-05
+
+The actual historical workload runs, but the pinned diagnostic server does not
+reproduce the spontaneous ending. The probe exits1 in45.806 seconds after -111
+diagnostics; server PID156/birth419085 survives until the controller's verified
+SIGTERM, with a complete parent wait. The checked58,839,724-byte log interval
+has no selected panic marker. It is a bounded byte-range capture, not proof of
+append-only history or every worker's health. Defunct worker192 remains unjoined.
+
+Evidence: `.cache/evidence/native-semaphore-wait-result-20261103-r9/historical-control-live-flash-20261105-r1/report.md`
+and its `coordinator-review.md`, which preserves the final wait distinction and
+corrects the post-copy growth to1,980,419bytes. All36 focused tests pass before
+the run. No source/provider change or original-process gate follows; the original
+display panic remains unexplained. Next inspect this retained interval for a
+matched request/reply before assigning the probe error, without another replay.
