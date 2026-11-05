@@ -32,7 +32,9 @@ struct task {char p[36]; bool active,ipc_active; char p2[126];
  struct {uint32_t val[8];} audit_token; char p3[652]; struct ipc_space*itk_space;char tail[760];};
 struct dtape_task {void*context;uint32_t saved_pid;char p[92];
  struct {uint64_t eid;} p_ident;char p2[5424];struct task xnu_task;};
-struct ipc_space {char p[32];uint32_t is_bits;char p2[28];struct task*is_task;};
+struct ipc_entry {void*ie_object;uint32_t ie_bits;char p[12];};
+struct ipc_space {char p[32];uint32_t is_bits,is_table_size;char p2[8];
+ struct ipc_entry*is_table;char p3[8];struct task*is_task;};
 struct ipc_object {uint32_t io_bits,io_references;char p[32];};
 struct ipc_mqueue {union {struct {char p[84];uint32_t receiver_name;char p2[8];} port;} data;char tail[8];};
 struct ipc_port {struct ipc_object ip_object;struct ipc_mqueue ip_messages;
@@ -63,6 +65,7 @@ static ipc_space holder_space;
 static dtape_task holder_task;
 static DarlingServer::Process holder_process;
 static DarlingServer::Thread thread;
+static ipc_entry holder_entries[128];
 static const char*mode;
 static const char*root;
 static void mark(const char*name) {char p[4096];snprintf(p,sizeof(p),"%s/%s",root,name);FILE*f=fopen(p,"w");if(f)fclose(f);}
@@ -139,6 +142,13 @@ int main(int argc,char**argv){
   holder_task.xnu_task.itk_space=&holder_space;holder_task.xnu_task.audit_token.val[7]=84;
   holder_space.is_task=&holder_task.xnu_task;
   holder_process._dtapeTask=&holder_task;holder_process._eid=223456;
+  if(!strncmp(mode,"chain_bridge",12)){
+   char p[4096];snprintf(p,sizeof(p),"%s/holder",root);FILE*f=fopen(p,"r");
+   unsigned pid;fscanf(f,"%u",&pid);fclose(f);
+   holder_process._pid=holder_process._nspid=holder_task.saved_pid=pid;
+   holder_task.xnu_task.audit_token.val[5]=pid;
+   holder_space.is_table=holder_entries;holder_space.is_table_size=128;
+  }
   port.ip_messages.data.port.receiver_name=0;port.data.destination=&chain[0];
   for(int i=0;i<20;i++){
    chain[i].ip_object.io_bits=0x80000000;chain[i].ip_object.io_references=i+4;
@@ -147,6 +157,11 @@ int main(int argc,char**argv){
   }
   ipc_port*last=&chain[2];
   last->ip_messages.data.port.receiver_name=9876;last->data.receiver=&holder_space;
+  if(!strncmp(mode,"chain_bridge",12)){
+   last->ip_messages.data.port.receiver_name=1234;
+   holder_entries[1234>>8].ie_object=last;
+   holder_entries[1234>>8].ie_bits=((1234&255)<<24)|0x20000;
+  }
   if(!strcmp(mode,"chain_limbo")){last->ip_messages.data.port.receiver_name=0;last->data.destination=0;}
   if(!strcmp(mode,"chain_inactive")){last->ip_object.io_bits=0;last->data.timestamp=92;}
   if(!strcmp(mode,"chain_kobject")){last->ip_object.io_bits|=0x805;last->kdata.kobject=(void*)0x45678000;}

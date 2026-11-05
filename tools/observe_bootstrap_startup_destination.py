@@ -125,12 +125,21 @@ def validate_ack(ack, selection, digest, server, deadline):
         raise ValueError('selection acknowledgement bytes/lifetime/scope mismatch')
 
 
-def dwarf_layout(gdb):
+def dwarf_layout(gdb, *, kernel_bridge=False):
     result = {}
     for key, (typ, field, _) in FIELDS.items():
         result[key] = int(gdb.parse_and_eval('&((%s*)0)->%s' % (typ, field)))
     result['header_size'] = int(gdb.parse_and_eval('sizeof(mach_msg_header_t)'))
     result['tls_size'] = int(gdb.parse_and_eval('sizeof(currentThreadVar)'))
+    if kernel_bridge:
+        from tools.bootstrap_launchd_kernel_bridge import FIELDS as bridge_fields
+        for key, (typ, field, _) in bridge_fields.items():
+            result[key] = int(gdb.parse_and_eval('&((%s*)0)->%s' % (typ, field)))
+        result['entry_size'] = int(gdb.parse_and_eval('sizeof(struct ipc_entry)'))
+        for key, typ, field in (('entry_bits_size', 'ipc_entry', 'ie_bits'),
+                                ('entry_object_size', 'ipc_entry', 'ie_object'),
+                                ('table_size_width', 'ipc_space', 'is_table_size')):
+            result[key] = int(gdb.parse_and_eval('sizeof(((struct %s*)0)->%s)' % (typ, field)))
     return result
 
 
@@ -147,12 +156,12 @@ def elf_bytes(path, address, size):
     raise ValueError('site outside file-backed executable segment')
 
 
-def inspect_image(image, sites=SITES):
+def inspect_image(image, sites=SITES, *, kernel_bridge=False):
     """Offline DWARF inspection only. Returned fixtures require explicit opt-in."""
     root = str(Path(__file__).resolve().parents[1])
     code = ('import sys,json;sys.path.insert(0,'+repr(root)+');'
             'from tools.observe_bootstrap_startup_destination import dwarf_layout;'
-            'print("XSIM_LAYOUT "+json.dumps(dwarf_layout(gdb)))')
+            'print("XSIM_LAYOUT "+json.dumps(dwarf_layout(gdb,kernel_bridge='+repr(kernel_bridge)+')))')
     argv = ['gdb', '-nx', '-batch', str(image), '-ex', 'python '+code]
     result = subprocess.run(argv, capture_output=True, text=True, timeout=20)
     rows = [json.loads(s[12:]) for s in result.stdout.splitlines() if s.startswith('XSIM_LAYOUT ')]
@@ -164,7 +173,7 @@ def inspect_image(image, sites=SITES):
                 dwarf_exit=result.returncode)
 
 
-def authenticate_provider(provider, sender):
+def authenticate_provider(provider, sender, *, kernel_bridge=False):
     """Rehash retained manifests, frozen leaves, build receipt, source and DWARF."""
     provider, sender = Path(provider), Path(sender)
     receipts = {}
@@ -187,11 +196,15 @@ def authenticate_provider(provider, sender):
         raise ValueError('build provenance names a different server')
     members = {}
     with tarfile.open(sender/'server-source.tar.gz') as archive:
-        for name in ('duct-tape/xnu/osfmk/ipc/ipc_kmsg.c', 'duct-tape/xnu/osfmk/ipc/mach_msg.c',
+        names = ('duct-tape/xnu/osfmk/ipc/ipc_kmsg.c', 'duct-tape/xnu/osfmk/ipc/mach_msg.c',
                      'duct-tape/xnu/osfmk/ipc/ipc_port.h', 'duct-tape/xnu/osfmk/ipc/ipc_object.h',
                      'duct-tape/xnu/osfmk/ipc/ipc_space.h',
                      'duct-tape/src/task.c', 'src/process.cpp', 'src/thread.cpp',
-                     'internal-include/darlingserver/process.hpp', 'internal-include/darlingserver/thread.hpp'):
+                     'internal-include/darlingserver/process.hpp', 'internal-include/darlingserver/thread.hpp')
+        if kernel_bridge:
+            names += ('duct-tape/xnu/osfmk/ipc/ipc_entry.h', 'duct-tape/xnu/osfmk/ipc/ipc_entry.c',
+                      'duct-tape/xnu/osfmk/ipc/ipc_object.c', 'duct-tape/xnu/osfmk/mach/port.h')
+        for name in names:
             key = 'darlingserver/'+name
             member = archive.getmember('source/'+key)
             if not member.isfile() or member.size > 2*1024*1024:
@@ -200,13 +213,19 @@ def authenticate_provider(provider, sender):
             if digest != provenance['posix_shm_v89_source_after'][key]['sha256']:
                 raise ValueError('archive differs from actual build source: '+key)
             members[key] = digest
-    result = inspect_image(provider/'darlingserver')
+    result = inspect_image(provider/'darlingserver', kernel_bridge=kernel_bridge)
     expected = {k: row[2] for k, row in FIELDS.items()}
     expected.update(header_size=32, tls_size=16)
+    if kernel_bridge:
+        from tools.bootstrap_launchd_kernel_bridge import FIELDS as bridge_fields
+        expected.update({k: row[2] for k, row in bridge_fields.items()}, entry_size=24)
+        expected.update(entry_bits_size=4, entry_object_size=8, table_size_width=4)
     if result['layout'] != expected:
         raise ValueError('current image DWARF differs from authenticated layout')
     result.update(kind='frozen-v89', provider_sha256=PROVIDER_SHA, source_archive_sha256=ARCHIVE_SHA,
                   sources=receipts, build_source_members=members)
+    if kernel_bridge:
+        result['kernel_bridge_layout'] = True
     return result
 
 
@@ -319,7 +338,7 @@ def validate_selection(selection, *, fixture=False):
 
 def configuration(authentication, server, selection_path, armed_path, acknowledged_path,
                   stop_path, deadline, *, mapped_image=None, max_events=512, allow_fixture=False,
-                  scope=None):
+                  scope=None, kernel_bridge=None):
     if authentication.get('kind') != 'frozen-v89' and not allow_fixture:
         raise ValueError('authenticated current provider required')
     if authentication.get('kind') != 'frozen-v89' and authentication['image_sha256'] == SERVER_SHA:
@@ -348,11 +367,17 @@ def configuration(authentication, server, selection_path, armed_path, acknowledg
             or not same_identity(scope['sender'], scope['sender'])
             or type(scope['sequence']) is not int):
         raise ValueError('selected client scope differs')
-    return dict(authentication=authentication, server=server, mapped_image=str(mapped_image),
+    result = dict(authentication=authentication, server=server, mapped_image=str(mapped_image),
                 selection_path=str(selection_path),
                 armed_path=str(armed_path), acknowledged_path=str(acknowledged_path),
                 stop_path=str(stop_path), deadline=deadline, max_events=max_events,
                 source_pins={name: sha(root/name) for name in DEPENDENCIES}, scope=scope)
+    if kernel_bridge is not None:
+        from tools.bootstrap_launchd_kernel_bridge import validate_option, DEPENDENCIES as bridge_dependencies
+        validate_option(kernel_bridge, authentication, deadline)
+        result['kernel_bridge'] = kernel_bridge
+        result['source_pins'].update({name: sha(root/name) for name in bridge_dependencies})
+    return result
 
 
 class ReadLimitError(ValueError):
@@ -653,7 +678,7 @@ def observe_gdb(config):
         return Reader(read, maps, auth['layout'])
 
     def registers():
-        r = {key: int(gdb.parse_and_eval('$'+key)) for key in ('rax', 'rbp', 'rsp', 'rdi', 'rsi')}
+        r = {key: int(gdb.parse_and_eval('$'+key)) for key in ('rax', 'rbp', 'rsp', 'rdi', 'rsi', 'pc')}
         r['server_tid'] = gdb.selected_thread().ptid[1]
         return r
 
@@ -706,7 +731,7 @@ def observe_gdb(config):
             raise ValueError('observer source authentication failed')
         if pid != config['server']['pid'] or not same_identity(identity(), config['server']):
             raise ValueError('server lifetime mismatch')
-        if dwarf_layout(gdb) != auth['layout']:
+        if dwarf_layout(gdb, kernel_bridge='kernel_bridge' in config) != auth['layout']:
             raise ValueError('attached image DWARF mismatch')
         r = reader()
         mappings = []
@@ -796,6 +821,9 @@ def observe_gdb(config):
                 elif entry is not None and regs['server_tid'] == entry['server_tid'] and regs['rbp'] == entry['copyin_frame']:
                     result['snapshot'] = result_snapshot(rr, regs, entry, lambda: current(rr))
                     result['outcome'] = 'snapshot'
+                    if 'kernel_bridge' in config:
+                        from tools.bootstrap_launchd_kernel_bridge import hold
+                        hold(config, result, reader, registers, current)
                 budget = result.setdefault('reads', dict(max_calls_per_event=0, max_bytes_per_event=0,
                                                         total_calls=0, total_bytes=0))
                 budget.update(max_calls_per_event=max(budget['max_calls_per_event'], rr.reads),
