@@ -342,12 +342,14 @@ class QualificationTests(unittest.TestCase):
     def test_commands_select_fresh_run2_without_changing_state_or_window(self):
         output = m.ROOT / 'artifacts/group-reply-r2/run2'
         result = subprocess.run([sys.executable, '-B', str(m.c.ROOT / 'tools/measure_bootstrap_group_reply.py'),
-                                 '--commands', '--output', str(output)], capture_output=True, text=True)
+                                 '--commands', '--output', str(output), '--sequence', '7'],
+                                capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         commands = json.loads(result.stdout)
         for action in ('execute', 'closure'):
             command = commands[action]
             self.assertEqual(command[command.index('--output') + 1], str(output))
+            self.assertEqual(command[command.index('--sequence') + 1], '7')
             self.assertNotIn('group-reply-r1/run1', ' '.join(command))
         self.assertNotEqual(commands['qualify_host'][-1], str(m.ROOT / 'host-qualification.json'))
         self.assertNotEqual(commands['qualify_owner'][-1], str(m.ROOT / 'owner-qualification.json'))

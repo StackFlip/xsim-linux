@@ -60,6 +60,8 @@ CANDIDATE_MARKER_RECEIPTS = (
      'b4e5e5bef4b2a0bd1ae101eb649e35cf61c9ef9ba837a1cf3dd0678c650e37d8'),
     (seeding.ACCESS_AUTH_ROOT / 'artifacts/access-auth-followup-r1/run1/candidate-owner.stdout',
      '678b7a320344df44650a3d4c5bb7e08aff51c3c2c4f5686096386cfb7a6a4875'),
+    (ROOT / 'artifacts/group-reply-r3/run3/candidate-owner.stdout',
+     '1c3e0e1383e7d51e4d147349d3877adcac064d26232791c328c2b631c1a74fd4'),
 )
 DISCOVERY_SECONDS, CLIENT_SECONDS, DETACH_SECONDS = 600, 60, 20
 CAPTURE_KEYS = ('output', 'sequence', 'discovery_started_monotonic',
@@ -640,7 +642,7 @@ def execute(args):
         raise ValueError('original lifecycle or client exchange incomplete')
 
 
-def commands(output=None):
+def commands(output=None, sequence=0):
     output = selected_output(OUTPUT if output is None else output)
     prefix = '' if output == OUTPUT else output.parent.name + '-'
     host = str(ROOT / (prefix + 'host-qualification.json'))
@@ -649,9 +651,9 @@ def commands(output=None):
     return dict(qualify_host=[sys.executable, '-B', script, '--qualify', host],
                 qualify_owner=[*c.DOCKER, 'python3', '-B', SELF, '--qualify', owner],
                 execute=[sys.executable, '-B', script, '--execute', '--output', str(output), '--qualification', host,
-                         '--owner-qualification', owner, '--sequence', '0'],
+                         '--owner-qualification', owner, '--sequence', str(sequence)],
                 closure=[sys.executable, '-B', script, '--verify-restored', '--qualification', host,
-                         '--owner-qualification', owner, '--output', str(output), '--sequence', '0'])
+                         '--owner-qualification', owner, '--output', str(output), '--sequence', str(sequence)])
 
 
 def main(argv=None):
@@ -676,7 +678,7 @@ def main(argv=None):
         parser.add_argument('--' + flag, action='store_true')
     args = parser.parse_args(argv)
     if args.commands:
-        print(json.dumps(commands(args.output), indent=2))
+        print(json.dumps(commands(args.output, args.sequence), indent=2))
         return 0
     if args.qualify:
         qualify(args.qualify)

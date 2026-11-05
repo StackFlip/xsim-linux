@@ -3,6 +3,36 @@ Blocker: Original lsd's access_extended check returns per-entry unsupported45 be
 Evidence: `.cache/evidence/bootstrap-v89-receiving-20261104-r1/report.md`.
 Next: Capture original lsd's GETGROUPS request, reply and actual validation branch to distinguish a server operation error from client reply rejection before choosing a group-state repair.
 
+
+## Run3 marker receipt qualified for the next capture, 2026-11-05
+
+The controller now pins the retained run3 candidate receipt for PID1674 and
+start272784. Its exact hash, candidate role and prefix pass independent checks;
+102 host tests and matching/wrong-start/live-state guard cases pass. Evidence:
+`.cache/evidence/bootstrap-run3-marker-pin-qualification-20261105-r1/report.md`.
+The command generator also carries the requested sequence into execute and
+closure commands, covered by its existing CLI regression. Fresh host and owner
+qualification still precede run5; this is setup work with no new original round.
+
+## Natural GETGROUPS run4 refused at retained marker, 2026-11-05
+
+The sole prepared run4 invocation refuses before candidate startup or the natural
+request: bvr89p's marker names zombie darlingserver1674/start272784, which matches
+none of the controller's three pinned historical receipts. No original lsd,
+GETGROUPS exchange, child wait result or client attachment is measured. The
+observer records cleanup cancellation, not discovery expiry; no deadline was
+reset and no replay or source fix was attempted. Host and root-owner qualification
+each pass102 tests without skips, using the supplied2,514-test canonical pass.
+
+Accepted restoration, later strict verification and independent owner/Mach/bridge
+checks pass after retained transient membership refusals. Original-image/provider
+pins and root readability pass; earlier evidence is preserved apart from456 new
+bytes appended by the inherited active bridge, with its original prefix retained.
+Existing Status and gates remain unchanged. Evidence:
+`.cache/evidence/bootstrap-group-reply-followup-20261104-r1/continuation-r5/report.md`.
+No staging or commit. Next authenticate the retained marker against the existing
+run3 candidate-owner receipt without weakening PID/start or reuse checks.
+
 ## Full regression after the discovery correction, 2026-11-05
 
 Canonical discovery passes 2,514 tests total: 2,473 passed, 41 skipped, zero
