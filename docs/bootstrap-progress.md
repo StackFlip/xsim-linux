@@ -3,6 +3,20 @@ Blocker: Original lsd, with its device data owned by user 1000, passes the write
 Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
 Next: From the decompiled `_URLReplaceObject`, list the calls after the write-access check that can return ENOENT (renamex_np swap, replacement-directory creation, and others), then trace which one fails on lsd's `/Volumes/SystemRoot/...` path.
 
+## Missing-file error is synthesized by a file-type check, 2026-11-06
+
+Offline (evidence
+`.cache/evidence/bootstrap-lsd-store-enoent-20261106-r3/report.md`).
+`_URLReplaceObject` builds Cocoa 4 / POSIX 2 itself at 0x24802 or 0x2481f, when
+the original or the temporary URL is neither a directory nor a regular file.
+The call at 0x2302d prepares the temporary file's type, identity and metadata
+properties, and its own fallback error would be Cocoa 256, not 4. The other
+candidate checks cannot produce this error: equal file IDs give EINVAL (22),
+and a volume mismatch gives EXDEV (18). That rules out the
+`fstat`/`fstatat64` device-number mismatch. Our `getattrlist` derives object
+type from Linux `statx` (`native/filesystem.c:390,507`). The type values lsd
+actually caches are not measured yet.
+
 ## No filesystem call fails during lsd's store replacement, 2026-11-06
 
 One original lsd run with `tools/observe_bootstrap_store_replace.py`, extended
