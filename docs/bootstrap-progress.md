@@ -1,7 +1,34 @@
 ## Status
-Blocker: Original lsd finishes seeding its LaunchServices database in 16 minutes, but its atomic replacement of both store files fails with permission denied (13), so its session save fails; its Darwin supplementary-group list is unknown because our launcher sets UID and GID without setting groups.
-Evidence: `.cache/evidence/bootstrap-lsd-seeding-save-20261105-r1/report.md`.
-Next: Rerun lsd with the setgroups helper (snapshot adc5306b) in an isolated run of at least 45 minutes, with no concurrent test suite, and measure its store save.
+Blocker: Original lsd, running as user 1000 with group list [1000], finishes seeding its LaunchServices database, but its atomic replacement of both store files in the root-owned (mode 755) var/db/lsd directory fails with permission denied (13), so its session save fails.
+Evidence: `.cache/evidence/bootstrap-lsd-store-save-isolated-20261106-r1/report.md`.
+Next: Decompile lsd's CSStore atomic move to name the call that denies it, then give the device data tree the Simulator user's ownership (1000), as CoreSimulator does, and rerun the store save.
+
+## Group list set; lsd store replacement still denied, 2026-11-06
+
+One isolated run (no concurrent test suite) of original lsd (SHA-256
+`c80519c2…`) with the setgroups helper (snapshot `adc5306b…`, prefix `bgs5p`).
+Both helpers verify `groups=[1000]`. lsd seeds from 07:33:16 to 07:57:17 UTC
+(1,442 s), then both CSStore atomic moves fail with Cocoa 513 / POSIX 13
+(07:54:31 and 07:57:17) and `_LSSessionSave` fails for session uid 1000. No
+retry succeeds. The next logged error is the missing
+`com.apple.LaunchServices.InstallJournal` (Cocoa 260 / POSIX 2), which follows
+from the failed save. The server log has no named getgroups or access_extended
+result for lsd, so the call that returns the denial is still unmeasured.
+
+Setting the group list did not change the outcome, so the earlier "groups
+unknown" explanation is dropped from the Blocker line; process, call and
+symptom are unchanged, so this is not a new blocker. On disk, the store
+directory
+`/mnt/DATA/xsim-linux-cache/bootstrap-lsd-groups-store-save-20261105-r1/prepared/device/data/var/db/lsd`
+is `root:root` mode 755. The temporary stores lsd wrote there are also
+root-owned, because the container's Linux process is root, while lsd's Darwin
+credential is user 1000. A Darwin-side permission check for user 1000 on that
+directory would deny the move. In CoreSimulator the device data tree belongs to
+the user running the Simulator.
+
+The morning's first full suite (on a host up for 579 s) failed 59 group-reply
+fixture tests that assumed uptime above 1000 s; `23419fb` pins their clock.
+This run's full suite then passed: 2,687 tests, 41 skipped.
 
 ## Darwin group list set at launch; store save not reached in 30 minutes, 2026-11-05
 
