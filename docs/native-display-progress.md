@@ -1,7 +1,24 @@
 ## Status
 Blocker: Original SpringBoard aborts before its migration reply when darlingserver panics converting a semaphore wait result, so no SpringBoard render context is observed in backboardd.
 Evidence: .cache/evidence/display-render-present-20261103-r7/report.md
-Next: Kernel owner must capture the bad result at semaphore_convert_wait_result (darlingserver offset 0x17c9c0, panic call 0x17ca29), then hand off a frozen server for the SpringBoard render/present replay.
+Next: Rerun the R7 workload with the frozen diagnostic server (snapshot 54fe76fb) uninterrupted, until the semaphore panic is logged or SpringBoard sends its migration reply.
+
+## R7 rerun with the diagnostic server interrupted before the panic, 2026-11-05
+
+The display owner replayed the R7 workload with the kernel's frozen diagnostic
+darlingserver (snapshot.json SHA-256 `54fe76fb…`; only the darlingserver bytes
+differ from R7). Attempt 1 failed before launch because the frozen paired
+executables were mode 0444; attempt 2 used a private receiving copy with R7's
+modes and reached original SpringBoard (Linux PID 513, Darwin PID 102).
+SpringBoard waited for its migration reply for 5,114 seconds while backboardd
+presented 2,927 frames, until the host shutdown at 22:50 UTC stopped the
+container. A scan of the full 22 GB server log finds no
+`XSIM_SEMAPHORE_WAIT_RESULT_V90`, `duct-tape panic` or `semaphore_block` line,
+so the panic did not recur in that window and its raw value is still unknown.
+This is an interrupted observation, not a new symptom; the Blocker line stays.
+`tools/measure_display_render_present.py` now takes its output and prefix from
+`XSIM_RENDER_OUTPUT` and `XSIM_RENDER_PREFIX`. Evidence:
+`.cache/evidence/display-r7-diagnostic-server-20261105-r1/report.md`.
 
 ## Offline passive presentation comparison prepared, 2026-11-04
 

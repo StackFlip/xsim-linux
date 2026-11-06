@@ -21,9 +21,9 @@ from tools import measure_bootstrap_springboard_mapdb as observer
 
 render = observer.render
 
-ROOT = lifecycle.BASE / 'display-render-present-20261103-r7'
+ROOT = Path(os.environ.get('XSIM_RENDER_OUTPUT', lifecycle.BASE / 'display-render-present-20261103-r7'))
 PRIOR = lifecycle.BASE / 'display-migration-complete-20261103-r6'
-PREFIX = lifecycle.BASE / 'display-datamigration-v87-prefix'
+PREFIX = Path(os.environ.get('XSIM_RENDER_PREFIX', lifecycle.BASE / 'display-datamigration-v87-prefix'))
 CA = dict(image='/System/Library/Frameworks/QuartzCore.framework/QuartzCore',
     sha256='548b9d4ae89c727c43d76d24d3c902fa502545d449984ba66d6534f7eab9561b',
     text_vm=0, fat_offset=16384)
@@ -50,7 +50,8 @@ def prepare(root=ROOT, prior=PRIOR):
     root.mkdir(parents=True, exist_ok=True)
     assert not (root / 'configuration').exists(), 'composition already prepared'
     pins = {}
-    replacements = [(prior, root)]
+    replacements = [(prior, root),
+        (lifecycle.BASE / 'display-datamigration-v87-prefix', PREFIX)]
     for name in ('device', 'ui-device', 'overlay'):
         source = prior / name
         assert source.exists(), source
@@ -96,6 +97,8 @@ def select_lifecycle():
         'com.apple.containermanagerd', 'com.apple.lsd', 'com.apple.diagnosticd',
         'com.apple.mobile.installd')
     lifecycle.D = ['docker', 'exec', '--user', 'root', 'xsim-display']
+    lifecycle.D += ['env', 'XSIM_RENDER_OUTPUT=' + str(ROOT),
+        'XSIM_RENDER_PREFIX=' + str(PREFIX)]
 
 
 def configuration(process, role):

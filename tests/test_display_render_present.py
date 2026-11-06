@@ -12,6 +12,19 @@ from tools import measure_display_render_present as measurement
 
 
 class DisplayRenderPresentTests(unittest.TestCase):
+    def test_selected_paths_reach_container_observer_and_cleanup(self):
+        with patch.object(measurement, 'ROOT', Path('/owned/output')), \
+                patch.object(measurement, 'PREFIX', Path('/owned/prefix')), \
+                patch.multiple(measurement.lifecycle, ROOT=None, PREFIX=None, D=None,
+                    V85_MODE=False, V86_MODE=False, ENUMERATION_MODE=False,
+                    DATAMIGRATION_MODE=False, MIGRATION_COMPLETE_MODE=False,
+                    SERVICE_LABELS=()):
+            measurement.select_lifecycle()
+            self.assertEqual(measurement.lifecycle.ROOT, Path('/owned/output'))
+            self.assertEqual(measurement.lifecycle.PREFIX, Path('/owned/prefix'))
+            self.assertEqual(measurement.lifecycle.D[-3:], ['env',
+                'XSIM_RENDER_OUTPUT=/owned/output', 'XSIM_RENDER_PREFIX=/owned/prefix'])
+
     def test_every_render_channel_interleaving_fits_four_hardware_slots(self):
         for role in ('springboard', 'backboardd'):
             cfg = measurement.configuration(dict(pid=1, start='2'), role)
