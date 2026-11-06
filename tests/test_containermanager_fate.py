@@ -27,6 +27,50 @@ class ManagerFateTests(unittest.TestCase):
                 fate.c.run('probe', ['docker', '/workspace/tools/run_bootstrap_lsd_user_container.py'])
         self.assertEqual(calls[-1][-1], '--groups-store-save')
 
+    def test_ownership_clone_preserves_source_and_never_follows_symlinks(self):
+        import subprocess
+        import shutil
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'old/prepared'
+            config = source / 'configuration'
+            (config / 'jobs').mkdir(parents=True)
+            (config / 'jobs/com.apple.lsd.plist').write_bytes(fate.plistlib.dumps({'Program': '/original'}))
+            (config / 'manifest.json').write_text(json.dumps({'generated_files': {
+                'jobs/com.apple.lsd.plist': 'old'}}))
+            (source / 'device/data/var/db/lsd').mkdir(parents=True)
+            (source / 'device/data/apple-link').symlink_to('/ios-mount/original')
+            (source / 'overlay').mkdir()
+            (source / 'overlay/data').symlink_to(source / 'device/data')
+            for name in ('run-spec.json', 'candidate-state.json'):
+                (source / name).write_text(json.dumps({'path': str(source / 'device/data')}))
+            original = (config / 'manifest.json').read_bytes()
+            calls = []
+            def record(output, name, command, timeout=180):
+                calls.append((name, command))
+                if name == 'cold-clone':
+                    shutil.copytree(source, root / 'new/prepared', symlinks=True)
+                return subprocess.CompletedProcess(command, 0)
+            with patch.object(fate, 'GROUP_ROOT', root / 'old'), \
+                 patch('tools.observe_native_getcwd.record', record):
+                fate.prepare_ownership(root / 'new')
+            self.assertEqual((config / 'manifest.json').read_bytes(), original)
+            self.assertEqual((root / 'new/prepared/overlay/data').resolve(), root / 'new/prepared/device/data')
+            self.assertEqual((root / 'new/prepared/device/data/apple-link').readlink(), Path('/ios-mount/original'))
+            chown = next(command for name, command in calls if name == 'ownership-change')
+            self.assertEqual(chown[-5:], ['chown', '-R', '-h', '1000:1000', str(root / 'new/prepared/device/data')])
+
+    def test_ownership_root_reaches_child(self):
+        calls = []
+        def run(label, command, *args, **kwargs):
+            calls.append(command)
+        with patch.object(fate.group, 'lifecycle', return_value=contextlib.nullcontext()), \
+             patch.object(fate.c, 'run', run), patch.object(fate, 'GROUP_MODE', True), \
+             patch.object(fate, 'OWNERSHIP_ROOT', Path('/new')):
+            with fate.binding():
+                fate.c.run('probe', ['docker', '/workspace/tools/run_bootstrap_lsd_user_container.py'])
+        self.assertEqual(calls[-1][-3:], ['--groups-store-save', '--ownership-root', '/new'])
+
     def test_lsd_window_counts_from_first_observation(self):
         self.assertEqual(fate.remaining_window(100, 1800, 220.25), 1680)
         self.assertEqual(fate.remaining_window(100, 1800, 1901), 0)

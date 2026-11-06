@@ -26,6 +26,7 @@ GROUP_ROOT = c.LARGE / 'bootstrap-lsd-groups-store-save-20261105-r1'
 GROUP_HELPER = c.LARGE / 'bootstrap-host-rendezvous-groups-20261105-r1'
 GROUP_PREFIX = c.LARGE / 'bgs5p'
 GROUP_MODE = False
+OWNERSHIP_ROOT = None
 IMAGE_SHA = '70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4'
 
 
@@ -45,6 +46,57 @@ def select_groups():
     group.seeding.PREPARED = group.PREPARED
     group.seeding.PREFIX = GROUP_PREFIX
     group.seeding.previous.PREPARED = group.PREPARED
+
+
+def prepare_ownership(destination):
+    """Cold-copy owned state, retaining the provider set and existing prefix."""
+    from tools.observe_native_getcwd import record
+    global GROUP_ROOT
+    source = GROUP_ROOT / 'prepared'
+    destination = Path(destination)
+    if destination.exists() or destination.resolve().is_relative_to(source.resolve()):
+        raise ValueError('ownership destination must be new and outside source')
+    destination.mkdir(parents=True)
+    command = group.r.cold_prefix_clone_command(source, destination / 'prepared')
+    record(destination, 'cold-clone', command, 600).check_returncode()
+    GROUP_ROOT = destination
+    prepared = destination / 'prepared'
+    record(destination, 'clone-authoring-owner', c.DOCKER + ['chown', '-R', '-h',
+        f'{os.getuid()}:{os.getgid()}', *[str(prepared / name) for name in
+        ('configuration', 'overlay', 'run-spec.json', 'candidate-state.json')]]).check_returncode()
+    for link in (prepared / 'overlay').rglob('*'):
+        if link.is_symlink():
+            target = Path(os.path.normpath(str(link.parent / os.readlink(link))))
+            # Relative links already follow the clone; only absolute old paths move.
+            if target.is_relative_to(source):
+                link.unlink()
+                link.symlink_to(os.path.relpath(prepared / target.relative_to(source), link.parent))
+    config = prepared / 'configuration'
+    for path in config.rglob('*'):
+        if not path.is_file() or path.is_symlink():
+            continue
+        path.chmod(0o644)
+        if path.suffix == '.plist':
+            path.write_bytes(plistlib.dumps(relocate_groups(plistlib.loads(path.read_bytes()), source, GROUP_PREFIX), sort_keys=False))
+        elif path.suffix == '.json':
+            c.save(path, relocate_groups(json.loads(path.read_text()), source, GROUP_PREFIX))
+        else:
+            path.write_text(relocate_groups(path.read_text(), source, GROUP_PREFIX))
+    manifest = json.loads((config / 'manifest.json').read_text())
+    manifest['generated_files'] = {name: c.sha(config / name) for name in manifest['generated_files']}
+    c.save(config / 'manifest.json', manifest)
+    for name in ('run-spec.json', 'candidate-state.json'):
+        value = relocate_groups(json.loads((prepared / name).read_text()), source, GROUP_PREFIX)
+        if name == 'run-spec.json':
+            value.update(manifest_sha256=c.sha(config / 'manifest.json'),
+                         job_sha256=c.sha(config / 'jobs/com.apple.lsd.plist'))
+        c.save(prepared / name, value)
+    data = prepared / 'device/data'
+    paths = [data, data / 'var/db', data / 'var/db/lsd']
+    stat_command = c.DOCKER + ['stat', '-c', '%n uid=%u gid=%g mode=%a', *map(str, paths)]
+    record(destination, 'ownership-before', stat_command).check_returncode()
+    record(destination, 'ownership-change', c.DOCKER + ['chown', '-R', '-h', '1000:1000', str(data)], 600).check_returncode()
+    record(destination, 'ownership-after', stat_command).check_returncode()
 
 
 def prepare_groups():
@@ -199,6 +251,8 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
          '455ae5b2857e58d25ab743a959693cfc8be59824d7e4f86d6b8f783bd9932815'),
         (c.LARGE / 'bootstrap-lsd-class10-receiver-20261105-r1/run1/candidate-owner.stdout',
          '2443e3ba049dce193679d2a393e2517fa1c2fa7f6622ac281d91be3b8128b1e0'),
+        (c.LARGE / 'bootstrap-lsd-store-save-isolated-20261106-r1/run2/candidate-owner.stdout',
+         'aa5feff9caace2a40c2ed769c3ecab17845b58fe8983610aed08f89ee81b0df0'),
     )
     try:
         with group.lifecycle(args):
@@ -215,6 +269,8 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                            for v in command]
                 if GROUP_MODE and SELF in command:
                     command += ['--groups-store-save']
+                    if OWNERSHIP_ROOT is not None:
+                        command += ['--ownership-root', str(OWNERSHIP_ROOT)]
                 if label in ('candidate-start', 'load-original', 'genuine-request') or any(
                         str(v).endswith('/start_bootstrap_native.py') for v in command):
                     floor = c.DOCKER + ['python3', '/workspace/tools/disk_floor.py'] if command[0] == 'docker' else [
@@ -270,10 +326,12 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
 
 
 def main():
-    global OUT, GROUP_MODE
+    global OUT, GROUP_MODE, GROUP_ROOT, OWNERSHIP_ROOT
     parser = argparse.ArgumentParser()
     parser.add_argument('--groups-store-save', action='store_true')
     parser.add_argument('--prepare-groups', action='store_true')
+    parser.add_argument('--prepare-ownership', type=Path)
+    parser.add_argument('--ownership-root', type=Path)
     parser.add_argument('--execute', action='store_true')
     parser.add_argument('--preflight', action='store_true')
     parser.add_argument('--original', action='store_true')
@@ -293,6 +351,12 @@ def main():
     if args.post_helper_seconds < 0 or args.lsd_seconds < 0:
         parser.error('window durations must be nonnegative')
     GROUP_MODE = args.groups_store_save
+    if args.prepare_ownership:
+        return prepare_ownership(args.prepare_ownership)
+    if args.ownership_root:
+        if not GROUP_MODE:
+            parser.error('--ownership-root requires --groups-store-save')
+        OWNERSHIP_ROOT = GROUP_ROOT = args.ownership_root
     if args.prepare_groups:
         return prepare_groups()
     if GROUP_MODE:

@@ -1,7 +1,27 @@
 ## Status
 Blocker: Original lsd, running as user 1000 with group list [1000], finishes seeding its LaunchServices database, but its atomic replacement of both store files in the root-owned (mode 755) var/db/lsd directory fails with permission denied (13), so its session save fails.
 Evidence: `.cache/evidence/bootstrap-lsd-store-save-isolated-20261106-r1/report.md`.
-Next: Decompile lsd's CSStore atomic move to name the call that denies it, then give the device data tree the Simulator user's ownership (1000), as CoreSimulator does, and rerun the store save.
+Next: With the device data copy owned by user 1000 (prepared 2026-11-06), rerun lsd on an otherwise idle host with a longer startup deadline and measure its store save.
+
+## Store move checks write access first; ownership run did not reach lsd, 2026-11-06
+
+Decompiled before the live run (evidence
+`.cache/evidence/bootstrap-lsd-store-ownership-20261106-r1/static-findings.md`):
+CoreServicesStore `_CSStoreWriteToURL` (0x1836a, image SHA-256 `688fb8d8…`)
+calls `-[NSFileManager replaceItemAtURL:…]`, which reaches CoreServicesInternal
+`_URLReplaceObject` (0x22b42). For an existing store, that function calls
+`accessx_np` (0x23195) with `_WRITE_OK` for the effective user, and any refusal
+there sets POSIX 13 before any rename (XNU `bsd/sys/unistd.h:100`,
+`bsd/vfs/vfs_syscalls.c:6924`). The old stores are `root:root` mode 660 in a
+`root:root` mode 755 directory, so this check would fail for user 1000. The
+static path does not prove that this branch was the one taken.
+
+`tools/measure_containermanager_fate.py --ownership-root` cold-copies the
+prepared state and changes the copy's `device/data` to `1000:1000`, keeping the
+modes; the original tree is untouched. The one live run did not measure the
+save: the host load average was about 18 from the display capture, the launch
+request exited 1 after 121 s, and lsd appeared only during cleanup. That is a
+measurement limit, not a new symptom; the Blocker line stays.
 
 ## Group list set; lsd store replacement still denied, 2026-11-06
 
