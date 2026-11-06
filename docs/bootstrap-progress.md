@@ -1,7 +1,20 @@
 ## Status
 Blocker: Original lsd, with its device data owned by user 1000, passes the write-access check, but replacing each LaunchServices store file with its new copy fails with "file doesn't exist" (Cocoa 4, POSIX 2) although both files exist, so its session save fails.
 Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
-Next: Read lsd's own file-type decision at `_URLReplaceObject` 0x24802/0x2481f (which URL fails, the value it holds and which CoreFoundation property supplied it), since stat and getattrlist report the types correctly.
+Next: In one lsd run, record the return of every call in `_URLReplaceObject` after the type checks (including `_URLIsLocked`, renamex_np and the fallbacks) to find the first one that produces Cocoa 4.
+
+## lsd's file-type checks pass; the error comes later, 2026-11-06
+
+One original lsd run, two qualified captures (evidence
+`.cache/evidence/bootstrap-lsd-store-branch-20261106-r1/report.md`). For both
+stores (main and SystemDataOnly), the original and temporary URLs both report
+NSURLIsDirectoryKey false and NSURLIsRegularFileKey true, from a cached mode of
+`0100660`. The cache fills at 0x22f38 and 0x2302d succeed, and neither error
+branch (0x24802, 0x2481f) executes. CoreServicesInternal derives the booleans
+from the mode `getattrlist` returns (`native/filesystem.c:390-393,507,516`).
+So the type-check explanation is wrong, and the replacement fails with Cocoa 4
+at a later operation that has not been measured. Full suite: 2,714 tests, 41
+skipped.
 
 ## System calls report the store's file type correctly, 2026-11-06
 

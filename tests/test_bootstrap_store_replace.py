@@ -73,6 +73,126 @@ class StoreReplaceTests(unittest.TestCase):
         expr=cfg['stages']['setter_return']['capture']['errno']
         self.assertEqual(eval(expr, {'__builtins__':{}}, dict(tsd_errno=lambda:2)),2)
 
+    def test_type_branch_banks_and_real_property_values(self):
+        cfg=observer.type_configuration(dict(images={'kernel':dict(sha256='host')}))
+        for tail in [
+            ('original_directory','directory_property','directory_producer','directory_property_return','original_directory_return',
+             'original_file','file_property','file_producer','file_property_return','original_file_return','original_type_error'),
+            ('original_directory','directory_property','directory_producer','directory_property_return','original_directory_return',
+             'original_file','file_property','file_producer','file_property_return','original_file_return',
+             'temporary_directory','directory_property','directory_producer','directory_property_return','temporary_directory_return',
+             'temporary_file','file_property','file_producer','file_property_return','temporary_file_return','temporary_type_error')]:
+            active=set(cfg['initial'])
+            sequence=('store_replace','original_cache','attributes','attributes_return','original_cache_return',
+                      'temporary_cache','attributes','attributes_return','temporary_cache_return')+tail+('store_return',)
+            for name in sequence:
+                self.assertIn(name,active,(name,active))
+                active.remove(name);spec=cfg['stages'][name]
+                active.difference_update(spec.get('remove',[]))
+                active.update(spec.get('add',[]));active.update(spec.get('static_add',[]))
+                if 'next_stage' in spec:
+                    active.add(eval(spec['next_stage'],{'__builtins__':{}},
+                                    dict(word=lambda p:0,saved={name.removesuffix('_return'):{'value_out':123}})))
+                self.assertLessEqual(len(active),4,(name,active))
+            self.assertEqual(active,set())
+        for kind in ('directory','file'):
+            spec=cfg['stages'][kind+'_property_return']
+            expr=spec['capture']['value']
+            for pointer in (0,4096):
+                value=eval(expr,{'__builtins__':{}},dict(saved={kind+'_property':{'value_out':123}},
+                    word=lambda p:pointer,opaque=lambda p,n:{'address':p}))
+                self.assertEqual(value,{'address':pointer})
+        self.assertEqual(cfg['stages']['original_type_error']['vm'],0x24802)
+        self.assertEqual(cfg['stages']['temporary_type_error']['vm'],0x2481f)
+
+    def test_repeated_stores_rearm_and_downstream_stays_within_four_slots(self):
+        cfg=observer.type_configuration(dict(images={'kernel':dict(sha256='host')}),repeat=True)
+        self.assertFalse(cfg['stages']['store_return']['finish'])
+        self.assertEqual(cfg['stages']['store_return']['static_add'],['store_replace'])
+        active={'store_return','type_passed','temporary_type_error'}
+        for name in ('type_passed','linux_entry','linux_return','metadata','filtered',
+                     'linux_entry','linux_return','filtered_return','setter','setter_return',
+                     'metadata_return','store_return'):
+            self.assertIn(name,active);active.remove(name);spec=cfg['stages'][name]
+            active.difference_update(spec.get('remove',[]))
+            active.update(spec.get('add',[]));active.update(spec.get('static_add',[]))
+            self.assertLessEqual(len(active),4,(name,active))
+        self.assertEqual(active,{'store_replace'})
+
+    def test_type_stages_under_gdb_with_signal_trap_and_fault(self):
+        import hashlib, json, os, shutil, signal, subprocess, tempfile, time
+        from pathlib import Path
+        source = r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+struct object {long a,b; const char *text; const char *urltext;};
+static struct object url={0,0,"key","file:///original.csstore"},key={0,0,"type",0};
+static long info[32],attrs[32],false_value[8],true_value[8];
+static int handled; static void handler(int s){handled++;}
+#define N __attribute__((noinline))
+N int attributes(const char*p,const void*a,void*b,long n,long opt){return 0;}
+N int original_cache(void*u,void*k,void*i,void**e){attributes("/original.csstore",attrs,info,256,0);return 1;}
+N int temporary_cache(void*u,void*k,void*i,void**e){attributes("/temporary.csstore",attrs,info,256,0);return 1;}
+N int directory_producer(void*u,long*a,void**v){*v=false_value;return 1;}
+N int file_producer(void*u,long*a,void**v){*v=false_value;return 1;}
+N int directory_property(void*u,void*k,void**v,void**e){return directory_producer(u,attrs,v);}
+N int file_property(void*u,void*k,void**v,void**e){return file_producer(u,attrs,v);}
+N int original_directory(void*u,unsigned char*v,void**e){void*x=0;directory_property(u,&key,&x,e);*v=x==true_value;return 1;}
+N int original_file(void*u,unsigned char*v,void**e){void*x=0;file_property(u,&key,&x,e);*v=x==true_value;return 1;}
+N void original_type_error(void){}
+N void store_return(void){}
+N void store_replace(void){void*e=0;unsigned char v=0;
+original_cache(&url,&key,info,&e);temporary_cache(&url,&key,info,&e);
+original_directory(&url,&v,&e);original_file(&url,&v,&e);
+if(!v)original_type_error();store_return();}
+int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
+raise(SIGRTMIN+1);__asm__ volatile("int3");attrs[2]=0660;store_replace();
+printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
+'''
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+            d=Path(tmp);(d/'fixture.c').write_text(source)
+            subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True)
+            symbols={line.split()[2]:int(line.split()[0],16) for line in subprocess.check_output(
+                ['nm',str(d/'fixture')],text=True).splitlines() if len(line.split())==3}
+            cfg=observer.type_configuration(dict(images={'kernel':dict(sha256='host')}))
+            image=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
+            cfg.update(image,images={'fixture':image},release_path=str(d/'go'),profile_seconds=10)
+            for name,spec in cfg['stages'].items():
+                if name in symbols:
+                    spec.update(image='fixture',vm=symbols[name])
+                    if 'next_address' in spec:spec['next_address']='word(rsp)'
+                elif not name.endswith('_return'):
+                    # Unreached alternate branch sites still require valid mapped addresses.
+                    spec.update(image='fixture',vm=symbols['main'])
+            for name in ('store_replace','store_return','original_type_error'):
+                cfg['stages'][name]['capture']={}
+            for kind in ('directory','file'):
+                cfg['stages'][kind+'_property_return']['capture']['true_value']=str(symbols['true_value'])
+            (d/'capture.gdb').write_text(observer.render(cfg))
+            child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE)
+            try:
+                deadline=time.monotonic()+5
+                while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+                result=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'capture.gdb')],capture_output=True,text=True,timeout=15)
+                self.assertEqual(result.returncode,0,result.stderr)
+                rows=[json.loads(x.split(' ',1)[1]) for x in result.stdout.splitlines() if x.startswith('XSIM_REGISTRATION_EVENT ')]
+                by_kind={row['kind']:row for row in rows}
+                self.assertIn('original_type_error',by_kind,result.stdout)
+                self.assertEqual(by_kind['file_producer']['mode'],0o660)
+                self.assertEqual(by_kind['file_property_return']['value']['address'],symbols['false_value'])
+                summary=json.loads(next(x.split(' ',1)[1] for x in result.stdout.splitlines() if x.startswith('XSIM_REGISTRATION_RESULT ')))
+                self.assertIsNone(summary['error'],result.stdout)
+                self.assertTrue(summary['detach'])
+                output,_=child.communicate(timeout=3)
+                self.assertEqual(child.returncode,-signal.SIGSEGV)
+                self.assertEqual(output,b'handled=2\n')
+            finally:
+                if child.poll() is None:child.kill();child.wait()
+
     def test_actual_signal_trap_fault_periodic_and_detach(self):
         with patch.object(signals,'controller',observer),patch.object(signals,'render',observer.render):
             for method in ('test_engine_passes_rt_trap_fault_and_detaches',

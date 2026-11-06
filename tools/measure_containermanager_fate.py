@@ -242,7 +242,7 @@ def wait_for_idle(output, sample=None, sleep=time.sleep):
     started = time.time()
     if sample is None:
         def sample():
-            command = ['pgrep', '-af', 'measure_display_render_present']
+            command = ['pgrep', '-af', 'unittest|measure_display_render_present|run_display_passive_capture']
             result = subprocess.run(command, capture_output=True, text=True)
             if result.returncode not in (0, 1):
                 raise RuntimeError(result.stderr)
@@ -287,6 +287,8 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
          'e3a9fc374cb8c596f38d473043d0b6ba67a70fb17d3243a0cf433c0e1158fa8f'),
         (c.LARGE / 'bootstrap-lsd-store-ownership-20261106-r2/run1/candidate-owner.stdout',
          '6e13a44f73ba08bd051ede53d1c5340b86eb0901ec8ac75ba9b5e671ef0552cf'),
+        (c.LARGE / 'bootstrap-lsd-store-filetype-20261106-r2/run4/candidate-owner.stdout',
+         '78b157063729b11c1b920a20166f63328e1707de87eb6238e677719a570aa328'),
     )
     try:
         with group.lifecycle(args):

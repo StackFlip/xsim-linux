@@ -16,7 +16,7 @@ SIGNED = '(rax & 0xffffffffffffffff)-0x10000000000000000 if rax & 0x800000000000
 def configuration(process, role='lsd'):
     if role != 'lsd': raise ValueError('only original lsd is observed')
     maps = Path('/proc', str(process['pid']), 'maps').read_text()
-    return configure(mapped_configuration(process, maps))
+    return type_configuration(mapped_configuration(process, maps), repeat=True)
 
 
 def configure(cfg):
@@ -113,6 +113,77 @@ def configure(cfg):
             if key in spec:
                 spec[key] = [dict(bsd_entry='linux_entry',bsd_return='linux_return').get(name,name) for name in spec[key]]
     stages['store_return']['remove'] = [name for name in stages if name != 'store_return']
+    return cfg
+
+
+def type_configuration(cfg, repeat=False):
+    """Follow cache fills and the four type getters using at most four slots."""
+    cfg = configure(cfg)
+    csi = next(k for k,v in cfg['images'].items() if v.get('sha256') ==
+        '291d08eefd4157b20fc158d860876a90fd31c0e3a1f365be9cdb81e18fe3c9c2')
+    old = cfg['stages']
+    stages = cfg['stages'] = {k:old[k] for k in ('store_replace','store_return')}
+    stages['store_replace']['static_add'] = ['store_return','original_cache']
+    for name, vm, following in [('original_cache',0x22f38,'temporary_cache'),
+                                ('temporary_cache',0x2302d,'original_directory')]:
+        stages[name] = dict(image=csi,vm=vm,selected_only=True,remember=True,
+            capture=dict(url='opaque(rdi,64)', url_string='opaque(word(rdi+24),256)',
+                keys='opaque(rsi,128)',resource_info='rdx',error_out='rcx'),
+            next_address='rip+5',add=[name+'_return'],static_add=['attributes'])
+        stages[name+'_return'] = dict(vm=0,selected_only=True,
+            capture=dict(success='rax & 255',request="saved['"+name+"']",
+                cache="opaque(saved['"+name+"']['resource_info'],256)",
+                error="opaque(word(saved['"+name+"']['error_out']),128)"),
+            remove=['attributes','attributes_return'],static_add=[following])
+    stages['attributes'] = dict(image=csi,vm=0x26179,selected_only=True,remember=True,
+        capture=dict(request="attr_request('getattrlist',r)"),
+        next_address='word(rsp)',add=['attributes_return'])
+    stages['attributes_return'] = dict(vm=0,selected_only=True,
+        capture=dict(response="attr_result(saved['attributes']['request'],rax)"),
+        static_add=['attributes'])
+    for name,vm,kind,following in [
+        ('original_directory',0x23057,'directory','original_file'),
+        ('original_file',0x23081,'file','temporary_directory'),
+        ('temporary_directory',0x230ac,'directory','temporary_file'),
+        ('temporary_file',0x230d6,'file','type_passed')]:
+        stages[name]=dict(image=csi,vm=vm,selected_only=True,remember=True,
+            capture=dict(url='opaque(rdi,64)',url_string='opaque(word(rdi+24),256)',
+                value_out='rsi',error_out='rdx'),next_address='rip+5',
+            add=[name+'_return'],static_add=[kind+'_property'])
+        spec=stages[name+'_return']=dict(vm=0,selected_only=True,
+            capture=dict(success='rax & 255',value="opaque(saved['"+name+"']['value_out'],1)",
+                request="saved['"+name+"']"),remove=[kind+'_property',kind+'_property_return',kind+'_producer'],
+            static_add=[following])
+        if kind=='directory':
+            spec.pop('static_add')
+            skip='temporary_directory' if name.startswith('original') else 'type_passed'
+            spec['next_stage']="'"+skip+"' if word(saved['"+name+"']['value_out']) & 255 else '"+following+"'"
+    for kind,vm in [('directory',0x24dde),('file',0x24e38)]:
+        stages[kind+'_property']=dict(image=csi,vm=vm,selected_only=True,remember=True,
+            capture=dict(key='opaque(rsi,64)',key_string='opaque(word(rsi+16),128)',
+                value_out='rdx',url='rdi'),next_address='rip+5',add=[kind+'_property_return'],
+            static_add=[kind+'_producer'])
+        stages[kind+'_property_return']=dict(vm=0,selected_only=True,
+            capture=dict(success='rax & 255', true_value='word(word(rip-'+str(vm+5)+'+0x337b0))', value="opaque(word(saved['"+kind+"_property']['value_out']),64)",
+                request="saved['"+kind+"_property']"))
+    for kind,vm in [('directory',0x18260),('file',0x184c0)]:
+        stages[kind+'_producer']=dict(image=csi,vm=vm,selected_only=True,
+            capture=dict(url='rdi',attributes='opaque(rsi,256)',mode='word(rsi+16) & 0xffffffff',value_out='rdx'))
+    stages.update({name: spec for name,spec in old.items() if name not in stages})
+    stages['type_passed']=dict(image=csi,vm=0x230f0,selected_only=True,capture={},
+        static_add=['linux_entry','amkrtemp','metadata'])
+    for name,vm in [('original_type_error',0x24802),('temporary_type_error',0x2481f)]:
+        stages[name]=dict(image=csi,vm=vm,selected_only=True,
+            capture=dict(original='opaque(r13,64)',temporary='opaque(rbx,64)',
+                frame='opaque(rbp-0x87a,64)'))
+    # Arm each error branch only after its corresponding file getter returns.
+    for name in ('original_file','temporary_file'):
+        stages[name+'_return']['static_add'].append(name.replace('_file','_type_error'))
+    stages['temporary_directory']['remove']=['original_type_error']
+    stages['type_passed']['remove']=['temporary_type_error']
+    stages['store_return']['remove']= [n for n in stages if n!='store_return']
+    if repeat:
+        stages['store_return'].update(finish=False,static_add=['store_replace'])
     return cfg
 
 

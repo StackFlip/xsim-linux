@@ -18,6 +18,15 @@ class ManagerFateTests(unittest.TestCase):
             self.assertEqual(len((Path(directory)/'idle-observations.jsonl').read_text().splitlines()),3)
             self.assertEqual(json.loads((Path(directory)/'idle-complete.json').read_text())['final']['load1'],5.9)
 
+    def test_idle_default_checks_tests_and_both_display_wrappers(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(fate.subprocess,'run',return_value=SimpleNamespace(returncode=1,stdout='',stderr='')) as run, \
+             patch.object(fate.os,'getloadavg',return_value=(1,1,1)):
+            fate.wait_for_idle(Path(directory))
+        self.assertEqual(run.call_args.args[0],
+                         ['pgrep','-af','unittest|measure_display_render_present|run_display_passive_capture'])
+
     def test_store_observer_reaches_only_explicit_child(self):
         calls=[]
         def run(label,command,*args,**kwargs): calls.append((label,command,args))
