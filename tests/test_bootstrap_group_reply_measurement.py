@@ -642,7 +642,6 @@ class RoutingTests(unittest.TestCase):
                          source_snapshot_sha256=m.observer.PROVIDER_SHA, run_spec=str(spec))
             (output / 'identity-1-launchd_sim.json').write_text('{}')
             clock = AuthoredClock()
-            clock.now = time.monotonic()
             readiness = capture_readiness(output, clock)
             capture_finished(output, clock, readiness, ['authored pre-request stop'])
             seen = []
@@ -652,7 +651,8 @@ class RoutingTests(unittest.TestCase):
                     self.assertEqual(command[1], 'DPREFIX=' + str(prefix))
                     raise RuntimeError('authored natural-operation boundary')
                 return dict(exit_code=0)
-            with patch.object(m.c, 'run', side_effect=run), patch.object(m.c, 'owned_state', return_value=state), \
+            with patch.object(m.time, 'monotonic', side_effect=clock.monotonic), \
+                    patch.object(m.c, 'run', side_effect=run), patch.object(m.c, 'owned_state', return_value=state), \
                     patch.object(m.c, 'observe_originals'), patch.object(m.bundle, 'analysis_view') as analysis, \
                     patch.object(m.seeding.previous, 'applications_view') as applications, lifecycle(arguments(output)):
                 # Suppress unrelated passive sampling only for this authored
@@ -1284,6 +1284,12 @@ class StartupLifecycleTests(unittest.TestCase):
 
 
 class DestinationLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        # These receipts describe a completed authored capture at 1000..1060.
+        # Validate them on that clock, including on hosts booted less than
+        # 1000 seconds ago. Individual advancing-clock tests override this.
+        self.enterContext(patch.object(m.time, 'monotonic', return_value=1060.0))
+
     def test_explicit_mode_pins_both_observers_and_tests_and_next_commands(self):
         plan = m.commands(m.ROOT / 'artifacts/group-reply-r8/run8', 8, 'startup-destination')
         self.assertNotEqual(plan['qualify_host'][4], plan['qualify_owner'][-3])
@@ -1689,7 +1695,8 @@ def cleanup_controller(observation='startup-destination', active=True):
             return receipt
         manifest=dict(files={n:n for n in ('darlingserver','libxsim_kernel.dylib',
                                           'libxsim_kernel_sim.dylib','libsystem_sim_kernel.dylib')})
-        with patch.object(m.c,'run',side_effect=run), patch.object(m.c,'sha',side_effect=sha), \
+        with patch.object(m.time, 'monotonic', side_effect=clock.monotonic), \
+                patch.object(m.c,'run',side_effect=run), patch.object(m.c,'sha',side_effect=sha), \
                 patch.object(m.seeding.previous.prior.receiving,'verify',return_value=manifest), \
                 patch.object(m,'Path',side_effect=path), patch.object(m.startup,'Path',side_effect=path), \
                 patch.object(m,'validate_qualification',side_effect=qualify), patch.object(m.os,'geteuid',return_value=0):
@@ -2820,6 +2827,35 @@ class CandidateMarkerTests(unittest.TestCase):
                 self.assertEqual(f['marker'].read_bytes(), b'123\n')
                 f['clear'].assert_not_called()
                 self.assertEqual(occupied.read_bytes(), b'preserve previous evidence')
+
+
+class ClockIsolationTests(unittest.TestCase):
+    def test_authored_captures_ignore_host_uptime_in_both_orders(self):
+        cases = (
+            (RoutingTests, 'test_existing_original_body_runs_through_application_views_and_natural_handshake'),
+            (ExitedLaunchdCleanupTests, 'test_absence_without_complete_matching_history_refuses'),
+            (DestinationCleanupTests, 'test_owner_reuse_tracing_namespace_image_and_prefix_fail_closed'),
+            (DestinationLifecycleTests, 'test_controller_completion_flag_does_not_change_joined_detach_evidence'),
+        )
+        # A fractional host time also exposes rounding in (start + 600) - start.
+        for uptime in (500.1, 5000.1):
+            for order in (cases, cases[::-1]):
+                with self.subTest(uptime=uptime, order=order), \
+                        patch.object(m.time, 'monotonic', return_value=uptime):
+                    result = unittest.TestResult()
+                    unittest.TestSuite(cls(name) for cls, name in order).run(result)
+                    self.assertEqual(result.errors, [])
+                    self.assertEqual(result.failures, [])
+                    self.assertEqual(m.time.monotonic(), uptime)
+
+    def test_future_authored_readiness_still_refuses(self):
+        with scope() as (_, output):
+            output.mkdir(parents=True)
+            clock = AuthoredClock()
+            capture_readiness(output, clock)
+            with patch.object(m.time, 'monotonic', return_value=clock.now - 1):
+                with self.assertRaisesRegex(ValueError, 'readiness differs'):
+                    m.capture_readiness(output, 7)
 
 
 class ExecuteTests(unittest.TestCase):
