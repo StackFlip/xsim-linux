@@ -3,6 +3,25 @@ Blocker: Original lsd, with its device data owned by user 1000, passes the write
 Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
 Next: From the decompiled `_URLReplaceObject`, list the calls after the write-access check that can return ENOENT (renamex_np swap, replacement-directory creation, and others), then trace which one fails on lsd's `/Volumes/SystemRoot/...` path.
 
+## No filesystem call fails during lsd's store replacement, 2026-11-06
+
+One original lsd run with `tools/observe_bootstrap_store_replace.py`, extended
+to the candidate addresses (three capture attempts recorded; evidence
+`.cache/evidence/bootstrap-lsd-store-enoent-20261106-r2/report.md`). lsd's
+replacement returns false. All 15 Linux filesystem calls captured during it
+succeed, on
+`…/copy2/prepared/device/data/var/db/lsd/com.apple.LaunchServices-20971544-v2.csstore`
+and its `(298884c3~)` temporary file. The paths are expanded through vchroot
+(`native/filesystem.c:350`), so the Linux paths do not contain
+`/Volumes/SystemRoot`. No rename is attempted. The last CoreServicesInternal
+call before the failure is a cached-property lookup at 0x2302d (return
+0x23032). So POSIX 2 comes from a user-space check, a cached resource property,
+a file-type test or a URL conversion, not from a failing syscall. A suspect to
+check: the kernel note records that our shim returns device 3 from `fstat` but
+device 85 from `fstatat64` for the same filesystem, and a same-volume or
+file-identity comparison would see that as two different volumes. Full suite:
+2,704 tests, 41 skipped.
+
 ## Calls that can return the missing-file error, listed from the decompile, 2026-11-06
 
 Offline only (evidence

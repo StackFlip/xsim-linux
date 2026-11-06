@@ -9,6 +9,26 @@ from tools import measure_containermanager_fate as fate
 
 
 class ManagerFateTests(unittest.TestCase):
+    def test_idle_gate_requires_both_no_display_and_low_load(self):
+        rows=iter([dict(exit_code=0,load1=2),dict(exit_code=1,load1=8),dict(exit_code=1,load1=5.9)])
+        sleeps=[]
+        with tempfile.TemporaryDirectory() as directory:
+            fate.wait_for_idle(Path(directory),sample=lambda:next(rows),sleep=sleeps.append)
+            self.assertEqual(sleeps,[30,30])
+            self.assertEqual(len((Path(directory)/'idle-observations.jsonl').read_text().splitlines()),3)
+            self.assertEqual(json.loads((Path(directory)/'idle-complete.json').read_text())['final']['load1'],5.9)
+
+    def test_store_observer_reaches_only_explicit_child(self):
+        calls=[]
+        def run(label,command,*args,**kwargs): calls.append((label,command,args))
+        with patch.object(fate.group,'lifecycle',return_value=contextlib.nullcontext()), \
+             patch.object(fate.c,'run',run), patch.object(fate,'STORE_OBSERVER',True):
+            with fate.binding(90,3600):
+                fate.c.run('probe',['docker', '/workspace/tools/run_bootstrap_lsd_user_container.py'])
+        self.assertIn('--store-observer',calls[0][1])
+        self.assertEqual(fate.store_observer_command(Path('/run')),
+                         fate.c.DOCKER + ['python3','-m','tools.observe_bootstrap_store_replace','/run'])
+
     def test_group_composition_relocates_only_owned_paths(self):
         old = Path('/old/prepared')
         prefix = Path('/old/prefix')

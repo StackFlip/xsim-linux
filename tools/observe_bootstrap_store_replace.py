@@ -1,7 +1,12 @@
 """Trace replacement preflight in original lsd; only read registers and memory."""
 from pathlib import Path
 from tools.observe_bootstrap_bundle_node import configuration as mapped_configuration
-from tools.measure_bootstrap_log_stream import render
+from tools.measure_bootstrap_log_stream import render as base_render
+
+
+def render(config, source_root=None):
+    return base_render(config, source_root).replace(
+        "profile_deadline=time.monotonic()+1200", "profile_deadline=time.monotonic()+3700")
 
 STORE = dict(image='/System/Library/PrivateFrameworks/CoreServicesStore.framework/CoreServicesStore',
     sha256='688fb8d8cbb2fe6cf49d233294d3cfba6dbf238cc345a5a2161298704e9cf400', text_vm=0, fat_offset=16384)
@@ -16,10 +21,10 @@ def configuration(process, role='lsd'):
 
 def configure(cfg):
     cfg['images']['store'] = STORE
-    adapter = next(k for k,v in cfg['images'].items() if v['sha256'] ==
-        '09ec68890e8a05bbbe2dd23b3eb3b8696ba85279083824a81afabe60466f790b')
-    cfg.update(initial=['store_replace'], max_events=2048, profile_seconds=2100,
-               observer_seconds=2100, sample_interval=10)
+    # The receiving snapshot changes the host kernel's bindings, not these code offsets.
+    cfg['images']['kernel']['sha256'] = '9a1c51161cf92a0ff1a6aa5639c49862d3c4f8b81a3ce897a359ac6169595c5a'
+    cfg.update(initial=['store_replace'], max_events=2048, profile_seconds=3700,
+               observer_seconds=3700, sample_interval=10)
     stages = cfg['stages'] = dict(
         store_replace=dict(image='store', vm=0x18b8c, select_thread=True,
             capture=dict(selector='string(rsi)', original_url='rdx', temporary_url='rcx',
@@ -31,32 +36,119 @@ def configure(cfg):
             finish=True),
         bsd_entry=dict(image='kernel', vm=0x5002c, selected_only=True, remember=True,
             capture=dict(number='rax', arguments='[rdi,rsi,rdx,rcx,r8,r9]',
-                path='string(rdi) if rax in (5,10,12,33,128,188,190,220,234,236,240) else None',
+                path='string(rdi) if rax in (5,9,10,12,33,128,188,190,220,234,236,240) else None',
                 second_path='string(rsi) if rax==128 else None',
                 chain='return_chain(rbp)'), next_address='word(rsp)', add=['bsd_return']),
         bsd_return=dict(vm=0, selected_only=True,
             capture=dict(raw_result=SIGNED, request="saved['bsd_entry']"), static_add=['bsd_entry']))
-    for prefix, kind, vm in [('attr', 'getattrlist', 0x9f60), ('attrat', 'getattrlistat', 0x9f90)]:
-        entry, returned = prefix+'_entry', prefix+'_return'
-        stages[entry] = dict(image=adapter, vm=vm, selected_only=True, remember=True,
-            capture=dict(request="attr_request('"+kind+"',r)", chain='return_chain(rbp)'),
-            # Both public adapters call their native backend at entry+6;
-            # entry+11 is the first instruction after that call, before errno.
-            next_address='rip+11', add=[returned])
-        stages[returned] = dict(vm=0, selected_only=True,
-            capture=dict(response="attr_result(saved['"+entry+"']['request'],rax)",
-                scope="'native backend return before public errno conversion'"),
-            static_add=[entry])
+    # Rotate candidate banks at control-flow boundaries; Apple text is never patched.
+    csi = next((k for k, v in cfg['images'].items()
+                if v.get('sha256') == '291d08eefd4157b20fc158d860876a90fd31c0e3a1f365be9cdb81e18fe3c9c2'), None)
+    if csi is None:
+        cfg['images']['csi'] = dict(image='/System/Library/PrivateFrameworks/CoreServicesInternal.framework/CoreServicesInternal',
+            sha256='291d08eefd4157b20fc158d860876a90fd31c0e3a1f365be9cdb81e18fe3c9c2', text_vm=0, fat_offset=16384)
+        csi = 'csi'
+    stages['store_replace']['static_add'] = ['store_return', 'bsd_entry', 'amkrtemp', 'metadata']
+    stages['bsd_entry']['capture'].update(
+        path='string(rsi) if rax==488 else string(rdi) if rax in (5,9,10,12,33,128,188,190,220,234,236,240) else None',
+        second_path='string(rcx) if rax==488 else string(rsi) if rax in (9,128) else None')
+    def call(name, vm, capture, removed=(), restored=()):
+        stages[name] = dict(image=csi, vm=vm, selected_only=True, remember=True,
+            capture=dict(arguments='[rdi,rsi,rdx,rcx,r8,r9]', **capture),
+            remove=list(removed), next_address='rip+5', add=[name+'_return'])
+        stages[name+'_return'] = dict(vm=0, selected_only=True,
+            capture=dict(result=SIGNED, errno='tsd_errno()', request="saved['"+name+"']"),
+            static_add=list(restored))
+    call('amkrtemp', 0x2384a, dict(path='string(rdi)'))
+    stages['metadata'] = dict(image=csi, vm=0x2424f, selected_only=True, remember=True,
+        capture=dict(url='rdi', dictionary='rsi', error_out='rdx'),
+        remove=['amkrtemp','amkrtemp_return','bsd_entry','bsd_return'],
+        static_add=['metadata_return','filtered','setter'])
+    stages['metadata_return'] = dict(image=csi, vm=0x24254, selected_only=True,
+        capture=dict(success='rax & 255', error="opaque(word(saved['metadata']['error_out']),128)"),
+        remove=['filtered','setter','filtered_return','setter_return','bsd_entry','bsd_return'],
+        static_add=['bsd_entry','move_selector','removefile'])
+    for name, vm, other in [('filtered',0x1b170,'setter'), ('setter',0x1be30,'filtered')]:
+        call(name, vm, dict(path='string(rdi)', attributes='opaque(rsi,24)', buffer='rdx', size='rcx', options='r8'),
+             removed=[other], restored=[name,other])
+        stages[name]['static_add']=['bsd_entry']
+        stages[name+'_return']['remove']=['bsd_entry','bsd_return']
+    # This original branch selects the swap or fallback algorithm. Before it,
+    # the backup-removal helper remains observable. Afterwards there are at
+    # most two candidate calls plus the raw BSD boundary and final return.
+    stages['move_selector'] = dict(image=csi, vm=0x242f8, selected_only=True,
+        capture=dict(fallback='word(rbp-0x8e8) & 255'), remove=['removefile'],
+        next_stage="'fallback_ready' if word(rbp-0x8e8) & 255 else 'swap_ready'")
+    stages['fallback_ready'] = dict(image=csi, vm=0x24305, selected_only=True,
+        capture={}, static_add=['link','rename'])
+    stages['swap_ready'] = dict(image=csi, vm=0x24437, selected_only=True,
+        capture={}, static_add=['swap','removefile'])
+    call('swap',0x2449b,dict(path='string(rdi)',second_path='string(rsi)',flags='rdx'),
+         removed=['removefile'], restored=['swap','removefile'])
+    call('link',0x25062,dict(path='string(rdi)',second_path='string(rsi)'),
+         removed=['rename'], restored=['rename','removefile'])
+    call('rename',0x24c45,dict(path='string(rdi)',second_path='string(rsi)'),
+         removed=['link','removefile'], restored=['rename','removefile'])
+    call('removefile',0x24f76,dict(path='string(rdi)',flags='rdx'),
+         removed=['swap','rename','move_selector'], restored=())
+    stages['removefile_return']['next_stage'] = "'remove_preflight_done' if 'metadata' in saved and 'move_selector' not in saved else 'remove_late_done'"
+    stages['move_selector']['remember'] = True
+    stages['remove_preflight_done'] = dict(image=csi, vm=0x24f7e, selected_only=True,
+        capture={}, static_add=['move_selector','removefile'])
+    stages['remove_late_done'] = dict(image=csi, vm=0x24f7e, selected_only=True,
+        capture={}, static_add=['removefile'])
+    # The Linux boundary preserves the expanded path operand as well as the
+    # actual host errno; this joins CSI's input to what our stack used.
+    stages['linux_entry'] = dict(image='kernel', vm=0x46590, selected_only=True,
+        accept='rdi in (2,4,6,21,76,82,83,84,86,87,88,89,90,92,94,133,137,191,192,194,195,257,258,261,262,263,264,265,266,267,268,269,280,316,332)',
+        remember=True, next_address='word(rsp)', add=['linux_return'],
+        capture=dict(number='rdi', arguments='[rsi,rdx,rcx,r8,r9,word(rsp+8)]',
+            path='string(rdx) if rdi in (257,258,261,262,263,264,265,267,268,269,280,316,332) else string(rsi)',
+            second_path='string(r8) if rdi in (264,265,316) else string(rcx) if rdi==266 else string(rdx) if rdi in (82,86,88) else None',
+            chain='return_chain(rbp)'))
+    stages['linux_return'] = dict(vm=0, selected_only=True,
+        capture=dict(raw_result=SIGNED, request="saved['linux_entry']"), static_add=['linux_entry'])
+    for spec in stages.values():
+        for key in ('add','static_add','remove'):
+            if key in spec:
+                spec[key] = [dict(bsd_entry='linux_entry',bsd_return='linux_return').get(name,name) for name in spec[key]]
+    stages['store_return']['remove'] = [name for name in stages if name != 'store_return']
     return cfg
+
+
+def owned_processes(rows, prefix):
+    by_pid = {row['pid']: row for row in rows}
+    result = []
+    for row in rows:
+        ancestor = row
+        for _ in range(32):
+            if ancestor.get('comm') == 'darlingserver':
+                if ancestor.get('argv', [])[1:2] == [str(prefix)]: result.append(row)
+                break
+            ancestor = by_pid.get(ancestor.get('ppid'))
+            if ancestor is None: break
+    return result
 
 
 def main():
     import sys
     from tools import measure_bootstrap_log_stream as controller
-    output=Path(sys.argv[1]);output.mkdir(exist_ok=False)
+    output=Path(sys.argv[1]);output.mkdir(exist_ok=True)
     controller.configuration=configuration
     controller.render=render
-    return controller.capture(output)
+    from tools import observe_bootstrap_container_result as lifetime
+    from tools.measure_containermanager_fate import GROUP_PREFIX
+    census = controller.c.census
+    controller.c.census = lambda: owned_processes(census(), GROUP_PREFIX)
+    controlled = lifetime.controlled_debugger
+    def bounded(command, stop, seconds, stdout, stderr):
+        return controlled(command, stop, 3800, stdout, stderr)
+    lifetime.controlled_debugger = bounded
+    try:
+        return controller.capture(output)
+    finally:
+        lifetime.controlled_debugger = controlled
+        controller.c.census = census
 
 
 if __name__=='__main__': main()

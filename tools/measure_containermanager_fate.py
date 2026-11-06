@@ -10,6 +10,7 @@ import os
 import plistlib
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -27,6 +28,7 @@ GROUP_HELPER = c.LARGE / 'bootstrap-host-rendezvous-groups-20261105-r1'
 GROUP_PREFIX = c.LARGE / 'bgs5p'
 GROUP_MODE = False
 OWNERSHIP_ROOT = None
+STORE_OBSERVER = False
 LSD_STARTUP_SECONDS = 600
 IMAGE_SHA = '70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4'
 
@@ -234,6 +236,33 @@ class Sampler:
             self.error = repr(error)
 
 
+def wait_for_idle(output, sample=None, sleep=time.sleep):
+    """Record the brief's host gate without operating on another owner."""
+    output = Path(output)
+    started = time.time()
+    if sample is None:
+        def sample():
+            command = ['pgrep', '-af', 'measure_display_render_present']
+            result = subprocess.run(command, capture_output=True, text=True)
+            if result.returncode not in (0, 1):
+                raise RuntimeError(result.stderr)
+            return dict(command=command, exit_code=result.returncode,
+                        stdout=result.stdout, stderr=result.stderr, load1=os.getloadavg()[0])
+    with (output / 'idle-observations.jsonl').open('x') as stream:
+        while True:
+            row = dict(sample(), unix_time=time.time())
+            stream.write(json.dumps(row)+'\n'); stream.flush()
+            if row['exit_code'] == 1 and row['load1'] < 6:
+                c.save(output / 'idle-complete.json', dict(started_unix_time=started,
+                    ended_unix_time=row['unix_time'], elapsed_seconds=row['unix_time']-started, final=row))
+                return
+            sleep(30)
+
+
+def store_observer_command(output):
+    return c.DOCKER + ['python3', '-m', 'tools.observe_bootstrap_store_replace', str(output)]
+
+
 def remaining_window(start, duration, now):
     return max(0, math.ceil(start + duration - now))
 
@@ -256,20 +285,26 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
          'aa5feff9caace2a40c2ed769c3ecab17845b58fe8983610aed08f89ee81b0df0'),
         (c.LARGE / 'bootstrap-lsd-store-ownership-20261106-r1-copy2/run2/candidate-owner.stdout',
          'e3a9fc374cb8c596f38d473043d0b6ba67a70fb17d3243a0cf433c0e1158fa8f'),
+        (c.LARGE / 'bootstrap-lsd-store-ownership-20261106-r2/run1/candidate-owner.stdout',
+         '6e13a44f73ba08bd051ede53d1c5340b86eb0901ec8ac75ba9b5e671ef0552cf'),
     )
     try:
         with group.lifecycle(args):
             c.POST_HELPER_SECONDS = post_helper_seconds
             sampler = Sampler(OUT)
             worker = None
+            observer_worker = None
+            observer_errors = []
             def run(label, command, *positional, **keywords):
-                nonlocal worker
+                nonlocal worker, observer_worker
                 command = list(command)
                 scripts = ('/workspace/tools/run_bootstrap_lsd_user_container.py',
                            str(c.ROOT / 'tools/run_bootstrap_lsd_user_container.py'))
                 command = [SELF if v in scripts and command[0] == 'docker' else
                            str(c.ROOT / 'tools/measure_containermanager_fate.py') if v in scripts else v
                            for v in command]
+                if STORE_OBSERVER and SELF in command:
+                    command += ['--store-observer']
                 if GROUP_MODE and SELF in command:
                     command += ['--groups-store-save']
                     if OWNERSHIP_ROOT is not None:
@@ -285,6 +320,15 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                     command += ['--lsd-seconds', str(lsd_seconds)]
                 if label == 'original-run':
                     raw_run('image-preflight', c.DOCKER+['python3', SELF, '--preflight'], 14400)
+                    if STORE_OBSERVER:
+                        def observe():
+                            try:
+                                raw_run('store-observation', store_observer_command(OUT / 'store-observer'),
+                                        max(4000, lsd_seconds + 2 * LSD_STARTUP_SECONDS + 120))
+                            except BaseException as error:
+                                observer_errors.append(repr(error))
+                        observer_worker = threading.Thread(target=observe)
+                        observer_worker.start()
                     positional = (max(positional[0], lsd_seconds + 2 * LSD_STARTUP_SECONDS), *positional[1:])
                 if label == 'genuine-request' and lsd_seconds:
                     # Give the request launcher and our passive discovery loop
@@ -298,6 +342,10 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                 if label == 'load-original':
                     worker = threading.Thread(target=sampler.run)
                     worker.start()
+                if label == 'unload-original' and STORE_OBSERVER:
+                    path = OUT / 'store-observer' / 'observer-stop-request.json'
+                    if path.parent.exists():
+                        c.save(path, dict(reason='owner lifecycle cleanup'))
                 if label == 'unload-original' and worker:
                     # Keep the original process alive for its full passive interval.
                     while sampler.first is not None and sampler.alive and time.monotonic() < sampler.first+180:
@@ -333,18 +381,27 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                 if worker:
                     worker.join(10)
                 c.run = raw_run
+                if observer_worker:
+                    observer_worker.join(40)
+                    c.save(OUT / 'store-observer-result.json', dict(
+                        alive=observer_worker.is_alive(), errors=observer_errors))
+                    if observer_worker.is_alive() or observer_errors:
+                        raise RuntimeError('store observer did not finish: '+repr(observer_errors))
+                c.run = raw_run
     finally:
         group.CANDIDATE_MARKER_RECEIPTS = old_receipts
 
 
 def main():
-    global OUT, GROUP_MODE, GROUP_ROOT, OWNERSHIP_ROOT
+    global OUT, GROUP_MODE, GROUP_ROOT, OWNERSHIP_ROOT, STORE_OBSERVER
     parser = argparse.ArgumentParser()
     parser.add_argument('--groups-store-save', action='store_true')
     parser.add_argument('--prepare-groups', action='store_true')
     parser.add_argument('--prepare-ownership', type=Path)
     parser.add_argument('--ownership-root', type=Path)
     parser.add_argument('--execute', action='store_true')
+    parser.add_argument('--store-observer', action='store_true')
+    parser.add_argument('--wait-idle', action='store_true')
     parser.add_argument('--preflight', action='store_true')
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--verify-restored', action='store_true')
@@ -362,6 +419,9 @@ def main():
         OUT = Path(args.output)
     if args.post_helper_seconds < 0 or args.lsd_seconds < 0:
         parser.error('window durations must be nonnegative')
+    if args.wait_idle:
+        return wait_for_idle(OUT)
+    STORE_OBSERVER = args.store_observer
     GROUP_MODE = args.groups_store_save
     if args.prepare_ownership:
         return prepare_ownership(args.prepare_ownership)
