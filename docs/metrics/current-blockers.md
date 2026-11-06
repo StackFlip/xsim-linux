@@ -1,15 +1,15 @@
 # Current blocker index
 
-## Current Blocker lines, 2026-11-06 (coordinator review, through `150cb62`)
+## Current Blocker lines, 2026-11-06 (coordinator review, through the display round-2 result after `8296a94`)
 
-Ledger balance 93 new / 82 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass. Original lsd's store replacement now fails with Cocoa 4 / POSIX 2. Original SpringBoard's post-migration application-library wait is provisional and uncounted pending the longer follow-up. The kernel getcwd line is stale (cleared 2026-11-02); native catalog traversal remains unmeasured in its own namespace.
+Ledger balance 94 new / 82 cleared / 12 remaining; 0 of 4 GUI acceptance checks pass. Original lsd's store replacement fails with Cocoa 4 / POSIX 2. Original SpringBoard's application-library wait was a slow wait on lsd; it then crashes on an empty application library (nil passed to NSMutableSet removal), downstream of the lsd store save. The kernel getcwd line is stale (cleared 2026-11-02); native catalog traversal remains unmeasured in its own namespace.
 
 ### `docs/native-display-progress.md`
 
 ```text
-Blocker: After its migration completes, original SpringBoard logs "Loading application library..." just after LaunchServices reports its database not available yet (EINPROGRESS), and its main thread shows no further progress during the 15-minute follow-up.
-Evidence: .cache/evidence/display-r7-wait-gate-v91-20261106-r1/report.md
-Next: Rerun with the v91 provider (snapshot 517c41c0) and at least 60 minutes after migration, recording lsd's seeding-complete and store-save lines in this composition, to tell a slow wait on lsd from a hang before adding any observer.
+Blocker: After lsd finishes seeding but fails to save its store, original SpringBoard's LaunchServices enumerator returns zero apps and even SpringBoard's own application proxy is invalid; it initializes an empty application library and then crashes, passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
+Evidence: .cache/evidence/display-springboard-applibrary-20261106-r2/report.md
+Next: The bootstrap lsd store save (docs/bootstrap-progress.md) is the prerequisite; meanwhile decompile SpringBoard's _loadApplications:remove: offline to confirm the nil comes from the empty LaunchServices answer.
 ```
 
 ### `docs/bootstrap-progress.md`
@@ -17,7 +17,7 @@ Next: Rerun with the v91 provider (snapshot 517c41c0) and at least 60 minutes af
 ```text
 Blocker: Original lsd, with its device data owned by user 1000, passes the write-access check, but replacing each LaunchServices store file with its new copy fails with "file doesn't exist" (Cocoa 4, POSIX 2) although both files exist, so its session save fails.
 Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
-Next: From the decompiled `_URLReplaceObject`, list the calls after the write-access check that can return ENOENT (renamex_np swap, replacement-directory creation, and others), then trace which one fails on lsd's `/Volumes/SystemRoot/...` path.
+Next: Read lsd's own file-type decision at `_URLReplaceObject` 0x24802/0x2481f (which URL fails, the value it holds and which CoreFoundation property supplied it), since stat and getattrlist report the types correctly.
 ```
 
 ### `docs/native-kernel-progress.md`

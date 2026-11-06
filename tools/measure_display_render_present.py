@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import signal
 import struct
 import sys
 import threading
@@ -436,6 +437,10 @@ def execute_passive():
 
     lifecycle.command = command
     started, failure = time.time(), None
+    def interrupted(signum, frame):
+        raise SystemExit(128 + signum)
+    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(signum, interrupted)
     try:
         lifecycle.execute(observer_command=['python3', '-B', str(Path(__file__).resolve()), 'passive-observe'])
     except BaseException as error:

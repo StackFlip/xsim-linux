@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd, with its device data owned by user 1000, passes the write-access check, but replacing each LaunchServices store file with its new copy fails with "file doesn't exist" (Cocoa 4, POSIX 2) although both files exist, so its session save fails.
 Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
-Next: From the decompiled `_URLReplaceObject`, list the calls after the write-access check that can return ENOENT (renamex_np swap, replacement-directory creation, and others), then trace which one fails on lsd's `/Volumes/SystemRoot/...` path.
+Next: Read lsd's own file-type decision at `_URLReplaceObject` 0x24802/0x2481f (which URL fails, the value it holds and which CoreFoundation property supplied it), since stat and getattrlist report the types correctly.
 
 ## System calls report the store's file type correctly, 2026-11-06
 

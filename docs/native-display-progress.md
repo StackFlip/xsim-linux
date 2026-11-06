@@ -1,7 +1,36 @@
 ## Status
-Blocker: After its migration completes, original SpringBoard logs "Loading application library..." just after LaunchServices reports its database not available yet (EINPROGRESS), and its main thread shows no further progress during the 15-minute follow-up.
-Evidence: .cache/evidence/display-r7-wait-gate-v91-20261106-r1/report.md
-Next: Rerun with the v91 provider (snapshot 517c41c0) and at least 60 minutes after migration, recording lsd's seeding-complete and store-save lines in this composition, to tell a slow wait on lsd from a hang before adding any observer.
+Blocker: After lsd finishes seeding but fails to save its store, original SpringBoard's LaunchServices enumerator returns zero apps and even SpringBoard's own application proxy is invalid; it initializes an empty application library and then crashes, passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
+Evidence: .cache/evidence/display-springboard-applibrary-20261106-r2/report.md
+Next: The bootstrap lsd store save (docs/bootstrap-progress.md) is the prerequisite; meanwhile decompile SpringBoard's _loadApplications:remove: offline to confirm the nil comes from the empty LaunchServices answer.
+
+## SpringBoard waits for lsd, then crashes on an empty application library, 2026-11-06
+
+Round 2 of the 60-minute follow-up (v91 provider `517c41c0…`, prefix
+`display-r7-wait-gate-v91-prefix`). The run waited 44 minutes for an idle host
+and recorded contention every minute; no wrapper signal was received. UTC
+timeline:
+- **First lsd:** starts 15:01:17 and seeds from 15:04:06. Its store save fails
+  (Cocoa 512) and it posts seeding-complete at 15:26:09.
+- **SpringBoard, first enumerations:** "LSEnumerator returned zero apps" from
+  15:26:11, repeated every 10 s.
+- **Second lsd:** starts 15:42:07 and seeds from 15:42:47.
+- **SpringBoard migration:** completes 15:53:41; "Loading application
+  library..." at 15:54:38.
+- **Second lsd's save:** fails again at 16:06:15.967; seeding-complete at
+  16:06:16.050.
+- **SpringBoard after that:** zero apps again at 16:06:16.35. "Application
+  proxy by bundleID is invalid" for `com.apple.springboard` at 16:06:17.59 and
+  by bundleURL at 16:06:17.76. "ApplicationLibrary initialized" at 16:06:17.77.
+- **Crash:** at 16:06:19.259, `NSInvalidArgumentException: -[__NSSetM
+  removeObject:]: object cannot be nil` in `_loadApplications:remove:`.
+- **Cleanup:** the framebuffer service's SIGTERM came afterwards, from
+  darlingserver and then host launchd during teardown.
+
+So the 11-06 "Loading application library..." stop was a slow wait on lsd's
+seeding, not a hang, and it is not counted. SpringBoard's crash is new.
+SpringBoard reads the on-disk LaunchServices store, and lsd never manages to
+replace it (bootstrap Blocker), so the display path now depends on the
+bootstrap store save.
 
 ## Long follow-up run ended early by an outside SIGTERM, 2026-11-06
 

@@ -1,6 +1,6 @@
 # Blocker ledger
 
-## 2026-11-06: 2 cleared, 1 new (93 new / 82 cleared / 11 remaining)
+## 2026-11-06: 2 cleared, 2 new (94 new / 82 cleared / 12 remaining)
 
 Coordinator-decided review through `150cb62`, recorded by OpenAI gpt-6.1-sol. All four GUI acceptance checks remain false.
 
@@ -14,7 +14,7 @@ Coordinator-decided review through `150cb62`, recorded by OpenAI gpt-6.1-sol. Al
 
 **Not counted: the supplementary-groups explanation (`bb7ded9`).** The refuted explanation was dropped from the Blocker line, but the process, call and permission-denied symptom were unchanged.
 
-**Not counted (provisional): original SpringBoard logs "Loading application library..." after migration while LaunchServices reports its database not ready (`applib`, `affa133`).** This may be a slow wait for lsd's approximately 26-minute seeding; count it only if a longer window shows it is not slow. Display round 2 with a 60-minute follow-up is running. Evidence: `.cache/evidence/display-r7-wait-gate-v91-20261106-r1/report.md`.
+**New (open): original SpringBoard crashes on an empty application library (`applib`, recorded after `8296a94`).** Display round 2 (60-minute follow-up) shows the "Loading application library..." stop of `affa133` was a slow wait on lsd's seeding (not counted). After lsd's second seeding and failed store save, SpringBoard's LSEnumerator returns zero apps, its own application proxy is invalid, it initializes ApplicationLibrary and throws `-[__NSSetM removeObject:]: object cannot be nil` in `_loadApplications:remove:` at 16:06:19 UTC. Likely downstream of `storeenoent`, but a distinct original process and symptom. Evidence: `.cache/evidence/display-springboard-applibrary-20261106-r2/report.md`. Row corrected from 2/1 to 2/2.
 
 **Not counted: measurement failures.** `47187b1` ended at host shutdown; the live part of `f2b5f70` timed out starting lsd under load; `4e7507a` ended at an outside SIGTERM during a concurrent suite. These failed measurements establish no new blocker or clear.
 
