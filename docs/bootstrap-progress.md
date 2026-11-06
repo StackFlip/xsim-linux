@@ -3,6 +3,24 @@ Blocker: Original lsd, with its device data owned by user 1000, passes the write
 Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
 Next: From the decompiled `_URLReplaceObject`, list the calls after the write-access check that can return ENOENT (renamex_np swap, replacement-directory creation, and others), then trace which one fails on lsd's `/Volumes/SystemRoot/...` path.
 
+## Calls that can return the missing-file error, listed from the decompile, 2026-11-06
+
+Offline only (evidence
+`.cache/evidence/bootstrap-lsd-store-enoent-20261106-r1/static-findings.md`).
+After the write-access check, `_URLReplaceObject` can return POSIX 2 from:
+- the metadata copy `_filtered_getattrlist(…, 0x21)` at 0x1b170 and
+  `setattrlist(…, 1)` at 0x1be30;
+- the resource getters and `_amkrtemp` at 0x2384a;
+- `renamex_np(new, old, RENAME_SWAP)` at 0x2449b;
+- the fallback rename, link or removefile;
+- URL-to-path conversion, which can produce POSIX 2 itself.
+
+The swap has a real backend (`native/filesystem.c:630-649` → Linux
+`renameat2`; XNU `bsd/vfs/vfs_syscalls.c:9533-9535` requires both names to
+exist). No fix is justified until a live capture names the failing call and
+its operand. No live run happened, because the display capture held the load
+average near 20.
+
 ## Store write-access check passes with user-1000 device data; replacement now reports a missing file, 2026-11-06
 
 Round 2 of the ownership run, on an idle host (load average 4.92 at launch),
