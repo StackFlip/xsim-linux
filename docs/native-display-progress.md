@@ -1,7 +1,23 @@
 ## Status
 Blocker: After lsd finishes seeding but fails to save its store, original SpringBoard's LaunchServices enumerator returns zero apps and even SpringBoard's own application proxy is invalid; it initializes an empty application library and then crashes, passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
 Evidence: .cache/evidence/display-springboard-applibrary-20261106-r2/report.md
-Next: The bootstrap lsd store save (docs/bootstrap-progress.md) is the prerequisite; meanwhile decompile SpringBoard's _loadApplications:remove: offline to confirm the nil comes from the empty LaunchServices answer.
+Next: After bootstrap's lsd saves its seeded store, rerun and check that SpringBoard's com.apple.springboard lookup (0x2ea3ca, stored in _systemAppInfo) returns a record; until then display has no independent step on this chain.
+
+## The nil is SpringBoard's own application record, 2026-11-06
+
+Offline (evidence
+`.cache/evidence/display-springboard-nil-remove-20261106-r1/report.md`;
+SpringBoard launcher `e16fd052…`, implementing framework `388caface…`, both
+functions decompiled). In `_loadApplications:remove:`, the object removed at
+0x2ed624 is `_systemAppInfo` (`self+0x40`); the crash backtrace's return
+address 0x2ed627 matches. `_systemAppInfo` is set from the
+`com.apple.springboard` lookup at 0x2ea3ca, which comes back nil when
+LaunchServices has no installed SpringBoard record; the log matches ("Application
+proxy by bundleID is invalid" for com.apple.springboard). A non-zero app count
+alone would not avoid the crash; an accepted SpringBoard record in a saved store
+would. The signal-sender wrapper's live qualification now uses a disposable
+`--rm --network=none` container when host tracefs is not writable, and it passes
+the pre-commit hook.
 
 ## SpringBoard waits for lsd, then crashes on an empty application library, 2026-11-06
 
