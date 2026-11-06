@@ -1,5 +1,41 @@
 # Current blocker index
 
+## Current Blocker lines, 2026-11-06 (coordinator review, through `150cb62`)
+
+Ledger balance 93 new / 82 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass. Original lsd's store replacement now fails with Cocoa 4 / POSIX 2. Original SpringBoard's post-migration application-library wait is provisional and uncounted pending the longer follow-up. The kernel getcwd line is stale (cleared 2026-11-02); native catalog traversal remains unmeasured in its own namespace.
+
+### `docs/native-display-progress.md`
+
+```text
+Blocker: After its migration completes, original SpringBoard logs "Loading application library..." just after LaunchServices reports its database not available yet (EINPROGRESS), and its main thread shows no further progress during the 15-minute follow-up.
+Evidence: .cache/evidence/display-r7-wait-gate-v91-20261106-r1/report.md
+Next: Rerun with the v91 provider (snapshot 517c41c0) and at least 60 minutes after migration, recording lsd's seeding-complete and store-save lines in this composition, to tell a slow wait on lsd from a hang before adding any observer.
+```
+
+### `docs/bootstrap-progress.md`
+
+```text
+Blocker: Original lsd, with its device data owned by user 1000, passes the write-access check, but replacing each LaunchServices store file with its new copy fails with "file doesn't exist" (Cocoa 4, POSIX 2) although both files exist, so its session save fails.
+Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
+Next: From the decompiled `_URLReplaceObject`, list the calls after the write-access check that can return ENOENT (renamex_np swap, replacement-directory creation, and others), then trace which one fails on lsd's `/Volumes/SystemRoot/...` path.
+```
+
+### `docs/native-kernel-progress.md`
+
+```text
+Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
+Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
+Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
+```
+
+### `docs/filesystem-identity-progress.md`
+
+```text
+Blocker: Original native lsd's application/catalog traversal in its ordinary namespace remains unmeasured after successful consumption of genuine runtime bundle entries in a diagnostic view.
+Evidence: .cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md
+Next: Bootstrap should receive frozen native-store-replace-v87 and measure original lsd's preflight record, replacement return and session-save result.
+```
+
 ## Current Blocker lines, 2026-11-05 (coordinator review, through `3be49f2`)
 
 Ledger balance 92 new / 80 cleared / 12 remaining; 0 of 4 GUI acceptance checks pass. Two live chains: original lsd's store save (bootstrap; Darwin group list unknown at launch, fix in flight) and original SpringBoard's migration reply (display; darlingserver semaphore wait-result panic, display-owned diagnostic rerun in flight).

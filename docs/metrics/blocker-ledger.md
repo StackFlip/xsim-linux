@@ -1,5 +1,25 @@
 # Blocker ledger
 
+## 2026-11-06: 2 cleared, 1 new (93 new / 82 cleared / 11 remaining)
+
+Coordinator-decided review through `150cb62`, recorded by OpenAI gpt-6.1-sol. All four GUI acceptance checks remain false.
+
+**Cleared: original lsd's store replacement denied with permission denied (13) (`groups45`).** Giving the device data tree the Simulator user's ownership (1000:1000, as CoreSimulator does) clears the write-access check (`c6f72f3`). The earlier `fd5efb5` setgroups([1000]) change did not change the failure (`bb7ded9`); `f2b5f70` decompilation showed `_URLReplaceObject` calls accessx_np(_WRITE_OK) before rename. Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
+
+**Cleared: darlingserver's semaphore wait-result panic that aborted original SpringBoard before its migration reply (`iosurf`).** `8ac4f0b` narrowed the panic to raw -1 THREAD_WAITING at the blocking handoff, with original launchd_sim waiter 423/441. The kernel's v91 wait-gate server (`94a2cac`) fixes it; display `affa133` measures no panic in 28.3 GB of server log and original SpringBoard reaching DataMigrationCompleted after 81.6 minutes. Evidence: `.cache/evidence/display-r7-wait-gate-v91-20261106-r1/report.md`.
+
+**New (open): original lsd's store replacement reports "file doesn't exist" (Cocoa 4 / POSIX 2) although both files exist (`storeenoent`, `c6f72f3`).** Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`. Same-day narrowings are not additional blockers: `200c1e8` and `c55deea` find no failing filesystem call; `8f68326` locates the synthesized error at a file-type check at 0x24802/0x2481f; `150cb62` shows the syscalls report types correctly.
+
+**Not counted: original launchd_sim's THREAD_WAITING (`8ac4f0b`).** This narrows the already-counted 2026-11-03 semaphore panic; it is not a new obstacle.
+
+**Not counted: the supplementary-groups explanation (`bb7ded9`).** The refuted explanation was dropped from the Blocker line, but the process, call and permission-denied symptom were unchanged.
+
+**Not counted (provisional): original SpringBoard logs "Loading application library..." after migration while LaunchServices reports its database not ready (`applib`, `affa133`).** This may be a slow wait for lsd's approximately 26-minute seeding; count it only if a longer window shows it is not slow. Display round 2 with a 60-minute follow-up is running. Evidence: `.cache/evidence/display-r7-wait-gate-v91-20261106-r1/report.md`.
+
+**Not counted: measurement failures.** `47187b1` ended at host shutdown; the live part of `f2b5f70` timed out starting lsd under load; `4e7507a` ended at an outside SIGTERM during a concurrent suite. These failed measurements establish no new blocker or clear.
+
+**Not counted: test fixture clock fix (`23419fb`).** The 59 suite failures after a reboot with uptime below 1000 seconds were a test-fixture problem, not a runtime blocker.
+
 ## 2026-11-05: 0 cleared, 0 new (92 new / 80 cleared / 12 remaining)
 
 Review by Claude Opus 5.5 (coordinator, at the user's request) over commits `a4dff0a`..`3be49f2`, local date 2026-11-05. Owner work by OpenAI gpt-6.1-sol and Z.ai glm-5.3-flash. All four GUI acceptance checks remain false.
