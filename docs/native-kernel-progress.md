@@ -3,6 +3,34 @@ Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories becau
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
 
+## Semaphore wait gate: a resumed microthread reparks until woken, 2026-11-06
+
+Display caught the semaphore panic (8ac4f0b): original launchd_sim thread
+441's semaphore wait came back from the blocking handoff with THREAD_WAITING
+(-1). In the v90 server, `duct-tape/src/thread.c:535-568` suspends the
+microthread once and then returns whatever wait result is stored, so any
+resume that is not a wake (here a signal delivered to thread 441 through
+server-to-client `interrupt_enter` → `s2c_perform`, after a `semaphore_timedwait`
+returned 49 and a `pthread_canceled` returned -38) reaches
+`semaphore_convert_wait_result` with -1. XNU's scheduler returns from
+`thread_block_reason` only for a runnable, woken thread
+(osfmk/kern/sched_prim.c:2932, 3752-3825). The exact scheduling event that
+resumed the thread is not proved.
+
+`native/patches/darlingserver-semaphore-wait-gate-v91.patch` reparks the
+microthread while `TH_WAIT` remains, on both the stack and continuation paths,
+keeping the deadline and the v90 diagnostic. `thread_release` ends a wait that
+a suspension interrupted with THREAD_INTERRUPTED, as a signal does in XNU, and
+semaphore results now distinguish terminated and timed-out waits. Frozen
+server-only provider:
+`/mnt/DATA/xsim-linux-cache/kernel-semaphore-thread-waiting-20261106-r1/provider`
+(snapshot.json SHA-256 `d33b55f0…`, darlingserver `c42bf169…`). 39 focused
+tests pass, and the synthetic harness reproduces -1 on v90 and passes on v91. A
+start/stop smoke on xsim-native passes. A clean rebuild did not match byte for
+byte (recorded in the evidence's analysis.md). The original workload is
+untested. Evidence:
+`.cache/evidence/kernel-semaphore-thread-waiting-20261106-r1/report.md`.
+
 ## Sandbox POSIX shared-memory component, 2026-11-03
 
 FrontBoard's state-store preflight now has bounded NONE self-PID support for
