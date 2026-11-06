@@ -3,6 +3,22 @@ Blocker: Original lsd, with its device data owned by user 1000, passes the write
 Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
 Next: From the decompiled `_URLReplaceObject`, list the calls after the write-access check that can return ENOENT (renamex_np swap, replacement-directory creation, and others), then trace which one fails on lsd's `/Volumes/SystemRoot/...` path.
 
+## System calls report the store's file type correctly, 2026-11-06
+
+Synthetic probe as user 1000 in prefix `bgs5p`, on a scratch copy of the lsd
+directory (`tools/bootstrap_filetype_probe.c`, `tools/measure_bootstrap_filetype.py`;
+evidence `.cache/evidence/bootstrap-lsd-store-filetype-20261106-r2/report.md`):
+- stat and lstat give the files mode `0100660` and the directory `040775`.
+- getattrlist, with both a minimal attribute set and CoreServicesInternal's own
+  attribute set, gives files `VREG` (1) and the directory `VDIR` (2), matching
+  XNU `bsd/sys/vnode.h:91-98` and `bsd/vfs/vfs_attrlist.c:1770-1780`.
+- getattrlistbulk with Foundation's attribute set gives 1 and 2. With the
+  minimal set it returns ENOTSUP (`native/filesystem.c:802-804`).
+
+So the "neither directory nor regular file" result does not come from these
+calls. The CoreFoundation URL properties are still unmeasured, because the
+probe exits while loading CoreFoundation (three attempts across two rounds).
+
 ## Missing-file error is synthesized by a file-type check, 2026-11-06
 
 Offline (evidence
