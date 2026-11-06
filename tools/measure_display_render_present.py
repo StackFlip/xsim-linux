@@ -318,13 +318,15 @@ def passive_reason(source, line):
         return 'server-semaphore-diagnostic'
     if source == 'springboard' and b'[SystemShell] checkIn(first): complete' in line:
         return 'springboard-checkin-complete'
+    if source == 'springboard' and b'Milestone reached: FBSServiceMilestoneDataMigrationCompleted' in line:
+        return 'springboard-migration-complete'
     return None
 
 
 def passive_identities(root, seen, proc=Path('/proc')):
     """Authenticate new original image mappings without stopping their threads."""
     suffixes = ('/System/Library/CoreServices/SpringBoard.app/SpringBoard',
-                '/usr/libexec/backboardd')
+                '/usr/libexec/backboardd', '/usr/libexec/lsd')
     for process in proc.iterdir():
         if not process.name.isdigit():
             continue
@@ -371,17 +373,17 @@ def passive_observe(root=ROOT, prefix=PREFIX, seconds=10800):
                     with (root / 'passive-matches.jsonl').open('a') as stream:
                         stream.write(json.dumps(dict(source=source, reason=found,
                             line=line.decode(errors='replace'), unix_time=time.time())) + '\n')
-                    if found == 'springboard-checkin-complete':
+                    if found == 'springboard-migration-complete':
                         if migration_at is None:
                             migration_at = time.monotonic()
-                    else:
+                    elif found != 'springboard-checkin-complete':
                         reason = found
         elapsed = time.monotonic() - start
         if elapsed - last_census >= 10:
             passive_identities(root, seen)
             last_census = elapsed
             reason = reason or passive_exit_reason(root)
-        if migration_at is not None and time.monotonic() - migration_at >= 900:
+        if migration_at is not None and time.monotonic() - migration_at >= 3600:
             reason = reason or 'migration-followup-complete'
         if free < 60 * 1024 ** 3:
             reason = reason or 'disk-floor-reserve'

@@ -12,7 +12,7 @@ from tools import measure_display_render_present as measurement
 
 
 class DisplayRenderPresentTests(unittest.TestCase):
-    def test_passive_followup_waits_fifteen_minutes_after_migration(self):
+    def test_passive_followup_waits_one_hour_after_migration_milestone(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'ui-logs').mkdir()
@@ -22,13 +22,16 @@ class DisplayRenderPresentTests(unittest.TestCase):
             def advance(_):
                 self.assertFalse((root / 'finish').exists())
                 clock[0] += 300
+                if clock[0] == 600:
+                    with (root / 'ui-logs/com.apple.SpringBoard.stderr.log').open('a') as log:
+                        log.write('Milestone reached: FBSServiceMilestoneDataMigrationCompleted\n')
             with patch.object(measurement.time, 'monotonic', side_effect=lambda: clock[0]), \
                     patch.object(measurement.time, 'sleep', side_effect=advance), \
                     patch.object(measurement, 'passive_identities'), \
                     patch.object(measurement.shutil, 'disk_usage') as usage:
                 usage.return_value.free = 100 * 1024 ** 3
                 measurement.passive_observe(root, root / 'prefix')
-            self.assertEqual(clock[0], 900)
+            self.assertEqual(clock[0], 4200)
             self.assertEqual(json.loads((root / 'passive-progress.json').read_text())['reason'],
                              'migration-followup-complete')
 
@@ -60,17 +63,18 @@ class DisplayRenderPresentTests(unittest.TestCase):
             fields = ['0'] * 20
             fields[19] = '456'
             (task / 'stat').write_text('123 (original) ' + ' '.join(fields))
-            path = '/usr/libexec/backboardd'
-            (task / 'maps').write_text('1000-2000 r-xp 0000 0:0 1 ' + path + '\n')
             (task / 'cmdline').write_bytes(b'original\x00')
-            image = task / 'root' / path.lstrip('/')
-            image.parent.mkdir(parents=True)
-            image.write_bytes(b'original-image')
-            seen = set()
-            measurement.passive_identities(base, seen, proc)
-            receipt = json.loads((base / 'original-123-456.json').read_text())
-            self.assertEqual(receipt['images'][path], hashlib.sha256(b'original-image').hexdigest())
-            self.assertEqual(seen, {('123', '456')})
+            for path in ('/usr/libexec/backboardd', '/usr/libexec/lsd'):
+                with self.subTest(path=path):
+                    (task / 'maps').write_text('1000-2000 r-xp 0000 0:0 1 ' + path + '\n')
+                    image = task / 'root' / path.lstrip('/')
+                    image.parent.mkdir(parents=True, exist_ok=True)
+                    image.write_bytes(b'original-image')
+                    seen = set()
+                    measurement.passive_identities(base, seen, proc)
+                    receipt = json.loads((base / 'original-123-456.json').read_text())
+                    self.assertEqual(receipt['images'][path], hashlib.sha256(b'original-image').hexdigest())
+                    self.assertEqual(seen, {('123', '456')})
 
     def test_passive_scan_preserves_split_diagnostic_and_ignores_similar_logs(self):
         with tempfile.TemporaryDirectory() as directory:

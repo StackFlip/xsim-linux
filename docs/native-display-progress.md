@@ -3,6 +3,23 @@ Blocker: After its migration completes, original SpringBoard logs "Loading appli
 Evidence: .cache/evidence/display-r7-wait-gate-v91-20261106-r1/report.md
 Next: Rerun with the v91 provider (snapshot 517c41c0) and at least 60 minutes after migration, recording lsd's seeding-complete and store-save lines in this composition, to tell a slow wait on lsd from a hang before adding any observer.
 
+## Long follow-up run ended early by an outside SIGTERM, 2026-11-06
+
+The first attempt at the 60-minute follow-up (evidence
+`.cache/evidence/display-springboard-applibrary-20261106-r1/report.md`) used
+the same v91 provider and prefix. It ended after 19.5 minutes, before
+migration. The host capture wrapper exited 143 (SIGTERM) from an unrecorded
+sender, backboardd asserted "Framebuffer Server Died", and SpringBoard left its
+migration check-in on an XPC error at 14:03:15 UTC. The bootstrap owner's full
+test suite started at 13:44 UTC, the same minute as this run; the display brief
+waited only for the bootstrap live run, not for a suite. This is a measurement
+failure, not a new symptom. The run adds one fact: at 13:53:22, two seconds
+after lsd began seeding, SpringBoard logged "Database was seeding; client will
+retry and block. This is not an error." So SpringBoard does block on lsd's
+seeding. The render tool now starts the follow-up at
+`FBSServiceMilestoneDataMigrationCompleted`, extends it to 3,600 s, and records
+lsd's identity.
+
 ## v91 server: no semaphore panic; SpringBoard completes migration, 2026-11-06
 
 R7 replay with the kernel's v91 wait-gate darlingserver (94a2cac) in place of
