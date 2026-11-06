@@ -295,6 +295,124 @@ class EventReader:
         return [json.loads(line[len(prefix):]) for line in lines if line.startswith(prefix)]
 
 
+class PassiveLines:
+    """Scan bounded chunks without losing split lines or rereading old bytes."""
+    def __init__(self, path):
+        self.path, self.position, self.pending = Path(path), 0, b''
+
+    def read(self):
+        if not self.path.exists():
+            return []
+        with self.path.open('rb') as stream:
+            stream.seek(self.position)
+            raw = stream.read(8 * 1024 * 1024)
+            self.position = stream.tell()
+        lines = (self.pending + raw).split(b'\n')
+        self.pending = lines.pop()
+        return lines
+
+
+def passive_reason(source, line):
+    if source == 'server' and any(token in line for token in (
+            b'XSIM_SEMAPHORE_WAIT_RESULT_V90', b'duct-tape panic', b'semaphore_block')):
+        return 'server-semaphore-diagnostic'
+    if source == 'springboard' and b'[SystemShell] checkIn(first): complete' in line:
+        return 'springboard-checkin-complete'
+    return None
+
+
+def passive_identities(root, seen, proc=Path('/proc')):
+    """Authenticate new original image mappings without stopping their threads."""
+    suffixes = ('/System/Library/CoreServices/SpringBoard.app/SpringBoard',
+                '/usr/libexec/backboardd')
+    for process in proc.iterdir():
+        if not process.name.isdigit():
+            continue
+        try:
+            stat = (process / 'stat').read_text().rsplit(')', 1)[1].split()
+            key = (process.name, stat[19])
+            if key in seen:
+                continue
+            maps = (process / 'maps').read_text()
+            paths = {line.split(maxsplit=5)[5] for line in maps.splitlines()
+                     if len(line.split(maxsplit=5)) == 6 and
+                     'x' in line.split()[1] and
+                     line.split(maxsplit=5)[5].endswith(suffixes)}
+            if not paths:
+                continue
+            images = {path: digest(process / 'root' / path.lstrip('/')) for path in paths}
+            # Retain the exact lifetime and mapping before accepting the hashes.
+            assert (process / 'stat').read_text().rsplit(')', 1)[1].split()[19] == key[1]
+            save(Path(root) / ('original-' + '-'.join(key) + '.json'),
+                 dict(pid=int(key[0]), start_ticks=key[1], maps=maps,
+                      argv_hex=(process / 'cmdline').read_bytes().hex(),
+                      images=images, unix_time=time.time()))
+            seen.add(key)
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+
+
+def passive_observe(root=ROOT, prefix=PREFIX, seconds=10800):
+    """Read existing logs only; never attach, signal, or inject into originals."""
+    root, prefix = Path(root), Path(prefix)
+    readers = dict(server=PassiveLines(prefix / 'private/var/log/dserver.log'),
+        springboard=PassiveLines(root / 'ui-logs/com.apple.SpringBoard.stderr.log'))
+    start = time.monotonic()
+    seen, last_census = set(), -10
+    (root / 'observer-ready').touch()
+    reason = None
+    while not (root / 'observer-stop').exists():
+        free = shutil.disk_usage(root).free
+        for source, reader in readers.items():
+            for line in reader.read():
+                found = passive_reason(source, line)
+                if found:
+                    with (root / 'passive-matches.jsonl').open('a') as stream:
+                        stream.write(json.dumps(dict(source=source, reason=found,
+                            line=line.decode(errors='replace'), unix_time=time.time())) + '\n')
+                    reason = found
+        elapsed = time.monotonic() - start
+        if elapsed - last_census >= 10:
+            passive_identities(root, seen)
+            last_census = elapsed
+        if free < 60 * 1024 ** 3:
+            reason = reason or 'disk-floor-reserve'
+        if elapsed >= seconds:
+            reason = reason or 'observation-deadline'
+        # The qualified lifecycle owns shutdown, including all host services.
+        save(root / 'passive-progress.json', dict(elapsed_seconds=elapsed,
+            unix_time=time.time(), free_bytes=free, reason=reason,
+            positions={key: r.position for key, r in readers.items()}))
+        if reason:
+            (root / 'finish').touch()
+            break
+        time.sleep(1)
+
+
+def execute_passive():
+    select_lifecycle()
+    recorded = lifecycle.command
+
+    def command(label, argv, timeout=120, check=True):
+        if 'darling' in argv:
+            recorded(label + '-disk-floor', ['python3', lifecycle.REPO / 'tools/disk_floor.py'])
+        return recorded(label, argv, timeout, check)
+
+    lifecycle.command = command
+    started, failure = time.time(), None
+    try:
+        lifecycle.execute(observer_command=['python3', '-B', str(Path(__file__).resolve()), 'passive-observe'])
+    except BaseException as error:
+        failure = repr(error)
+        raise
+    finally:
+        save(ROOT / 'passive-lifecycle.json', dict(command=[sys.executable, *sys.argv],
+            environment=dict(XSIM_RENDER_OUTPUT=str(ROOT), XSIM_RENDER_PREFIX=str(PREFIX)),
+            exit_code=0 if failure is None else 1, error=failure,
+            started_unix=started, finished_unix=time.time(),
+            elapsed_seconds=time.time() - started))
+
+
 def monitor(stop, root=ROOT, seconds=310):
     """Retain the actual commit window without treating a quiet stream as success."""
     root = Path(root)
@@ -421,5 +539,9 @@ if __name__ == '__main__':
         observe()
     elif sys.argv[1] == 'execute':
         execute()
+    elif sys.argv[1] == 'execute-passive':
+        execute_passive()
+    elif sys.argv[1] == 'passive-observe':
+        passive_observe()
     else:
         raise SystemExit('capture configuration is not yet qualified')

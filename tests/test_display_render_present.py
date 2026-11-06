@@ -12,6 +12,58 @@ from tools import measure_display_render_present as measurement
 
 
 class DisplayRenderPresentTests(unittest.TestCase):
+    def test_passive_identity_hashes_exact_executable_mapping_and_lifetime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            proc = base / 'proc'
+            task = proc / '123'
+            task.mkdir(parents=True)
+            fields = ['0'] * 20
+            fields[19] = '456'
+            (task / 'stat').write_text('123 (original) ' + ' '.join(fields))
+            path = '/usr/libexec/backboardd'
+            (task / 'maps').write_text('1000-2000 r-xp 0000 0:0 1 ' + path + '\n')
+            (task / 'cmdline').write_bytes(b'original\x00')
+            image = task / 'root' / path.lstrip('/')
+            image.parent.mkdir(parents=True)
+            image.write_bytes(b'original-image')
+            seen = set()
+            measurement.passive_identities(base, seen, proc)
+            receipt = json.loads((base / 'original-123-456.json').read_text())
+            self.assertEqual(receipt['images'][path], hashlib.sha256(b'original-image').hexdigest())
+            self.assertEqual(seen, {('123', '456')})
+
+    def test_passive_scan_preserves_split_diagnostic_and_ignores_similar_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'server.log'
+            reader = measurement.PassiveLines(path)
+            self.assertEqual(reader.read(), [])
+            path.write_bytes(b'normal\nXSIM_SEMAPHORE_WAIT_')
+            self.assertEqual(reader.read(), [b'normal'])
+            with path.open('ab') as stream:
+                stream.write(b'RESULT_V90 raw=5 tid=22\n')
+            lines = reader.read()
+            self.assertEqual(measurement.passive_reason('server', lines[0]),
+                'server-semaphore-diagnostic')
+            self.assertEqual(reader.read(), [])
+            self.assertIsNone(measurement.passive_reason('springboard',
+                b'[SystemShell] checkIn(first): (waits for migration:YES)'))
+            self.assertEqual(measurement.passive_reason('springboard',
+                b'[SystemShell] checkIn(first): complete'), 'springboard-checkin-complete')
+
+    def test_passive_deadline_and_disk_reserve_request_owned_cleanup(self):
+        for free, seconds, reason in ((100 * 1024 ** 3, 0, 'observation-deadline'),
+                                     (59 * 1024 ** 3, 10800, 'disk-floor-reserve')):
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                with patch.object(measurement.shutil, 'disk_usage') as usage, \
+                        patch.object(measurement, 'passive_identities'):
+                    usage.return_value.free = free
+                    measurement.passive_observe(root, root / 'prefix', seconds)
+                self.assertTrue((root / 'finish').exists())
+                self.assertTrue((root / 'observer-ready').exists())
+                self.assertEqual(json.loads((root / 'passive-progress.json').read_text())['reason'], reason)
+
     def test_selected_paths_reach_container_observer_and_cleanup(self):
         with patch.object(measurement, 'ROOT', Path('/owned/output')), \
                 patch.object(measurement, 'PREFIX', Path('/owned/prefix')), \

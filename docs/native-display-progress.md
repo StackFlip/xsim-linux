@@ -1,7 +1,31 @@
 ## Status
-Blocker: Original SpringBoard aborts before its migration reply when darlingserver panics converting a semaphore wait result, so no SpringBoard render context is observed in backboardd.
-Evidence: .cache/evidence/display-render-present-20261103-r7/report.md
-Next: Rerun the R7 workload with the frozen diagnostic server (snapshot 54fe76fb) uninterrupted, until the semaphore panic is logged or SpringBoard sends its migration reply.
+Blocker: A semaphore wait by original launchd_sim (thread 441) comes back from darlingserver's blocking handoff with THREAD_WAITING (-1), a result XNU never returns there, so darlingserver panics and aborts before SpringBoard gets its migration reply.
+Evidence: .cache/evidence/display-r7-uninterrupted-20261106-r1/report.md
+Next: Kernel owner finds why darlingserver's thread_handoff_deallocate/thread_block returns while the thread is still THREAD_WAITING, and hands off a frozen server that blocks until woken.
+
+## Semaphore panic caught: launchd_sim's blocking handoff returns THREAD_WAITING, 2026-11-06
+
+Uninterrupted R7 replay with the kernel's frozen diagnostic darlingserver
+(snapshot.json SHA-256 `54fe76fb…`), prefix `display-diagnostic-v90-prefix`.
+After 72.7 minutes the server logged (dserver.log line 151,434,274):
+
+    XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=-1 site=blocking-handoff semaphore=0x6096ab85af60 waiter=0x6096ab861ff8
+
+for original launchd_sim (SHA-256 `8ec3fd55…`), Linux PID/TID 423/441,
+Darwin 36/48. That thread issues `semaphore_wait` and `semaphore_timedwait`
+calls throughout the run. The server aborted 0.2 s later (SIGABRT); SpringBoard
+had not logged its migration completion. In XNU, `semaphore_wait_internal`
+blocks through `thread_handoff_deallocate` and converts its result
+(osfmk/kern/sync_sema.c:774-778); a thread that has actually blocked and been
+woken never comes back with THREAD_WAITING (-1), and the conversion accepts
+only 0..3 (:604-624). So darlingserver's handoff returned without the thread
+having been woken. The waiter is launchd_sim, not SpringBoard; this narrows
+the 2026-11-03 panic to a process and value, so the Blocker line changes but
+the metrics do not count it. The display render tool now writes passive
+per-process identity receipts and scans the server log for the diagnostic
+line incrementally. Evidence:
+`.cache/evidence/display-r7-uninterrupted-20261106-r1/report.md`; the 20 GB
+server log is at `large/run1/dserver.log`.
 
 ## R7 rerun with the diagnostic server interrupted before the panic, 2026-11-05
 
