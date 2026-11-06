@@ -27,6 +27,7 @@ GROUP_HELPER = c.LARGE / 'bootstrap-host-rendezvous-groups-20261105-r1'
 GROUP_PREFIX = c.LARGE / 'bgs5p'
 GROUP_MODE = False
 OWNERSHIP_ROOT = None
+LSD_STARTUP_SECONDS = 600
 IMAGE_SHA = '70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4'
 
 
@@ -253,6 +254,8 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
          '2443e3ba049dce193679d2a393e2517fa1c2fa7f6622ac281d91be3b8128b1e0'),
         (c.LARGE / 'bootstrap-lsd-store-save-isolated-20261106-r1/run2/candidate-owner.stdout',
          'aa5feff9caace2a40c2ed769c3ecab17845b58fe8983610aed08f89ee81b0df0'),
+        (c.LARGE / 'bootstrap-lsd-store-ownership-20261106-r1-copy2/run2/candidate-owner.stdout',
+         'e3a9fc374cb8c596f38d473043d0b6ba67a70fb17d3243a0cf433c0e1158fa8f'),
     )
     try:
         with group.lifecycle(args):
@@ -282,7 +285,16 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                     command += ['--lsd-seconds', str(lsd_seconds)]
                 if label == 'original-run':
                     raw_run('image-preflight', c.DOCKER+['python3', SELF, '--preflight'], 14400)
-                    positional = (max(positional[0], lsd_seconds + 600), *positional[1:])
+                    positional = (max(positional[0], lsd_seconds + 2 * LSD_STARTUP_SECONDS), *positional[1:])
+                if label == 'genuine-request' and lsd_seconds:
+                    # Give the request launcher and our passive discovery loop
+                    # the same startup allowance. Preserve its kill grace.
+                    timeout_index = command.index('timeout')
+                    seconds_index = timeout_index + 1
+                    while command[seconds_index].startswith('-'):
+                        seconds_index += 1
+                    command[seconds_index] = str(LSD_STARTUP_SECONDS)
+                    positional = (max(positional[0], LSD_STARTUP_SECONDS + 30), *positional[1:])
                 if label == 'load-original':
                     worker = threading.Thread(target=sampler.run)
                     worker.start()
@@ -300,7 +312,7 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                     # Do not extend the window by copying the multi-GB server log.
                 result = raw_run(label, command, *positional, **keywords)
                 if label == 'genuine-request' and lsd_seconds:
-                    deadline = time.monotonic() + 180
+                    deadline = time.monotonic() + LSD_STARTUP_SECONDS
                     while sampler.lsd_first is None and time.monotonic() < deadline:
                         if sampler.error:
                             raise RuntimeError(sampler.error)

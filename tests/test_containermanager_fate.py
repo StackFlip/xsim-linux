@@ -85,7 +85,28 @@ class ManagerFateTests(unittest.TestCase):
             with fate.binding(90, 1800):
                 fate.c.run('original-run', ['docker', '/workspace/tools/run_bootstrap_lsd_user_container.py'], 1000, False)
         self.assertEqual(calls[-1][1][-2:], ['--lsd-seconds', '1800'])
-        self.assertEqual(calls[-1][2], (2400, False))
+        self.assertEqual(calls[-1][2], (3000, False))
+
+    def test_long_startup_preserves_request_grace_and_waits_for_late_lsd(self):
+        calls = []
+        import threading
+        sampler = type('LateSampler', (), {'lsd_first': None, 'error': None,
+                                          'stop': threading.Event()})()
+        def run(label, command, *args, **kwargs):
+            calls.append((label, command, args))
+        def sleep(seconds):
+            sampler.lsd_first = 400
+        with patch.object(fate.group, 'lifecycle', return_value=contextlib.nullcontext()), \
+             patch.object(fate.c, 'run', run), patch.object(fate, 'Sampler', return_value=sampler), \
+             patch.object(fate.c, 'save'), patch.object(fate.c, 'POST_HELPER_SECONDS', 90), \
+             patch.object(fate.time, 'monotonic', side_effect=[0, 400, 401]), \
+             patch.object(fate.time, 'sleep', side_effect=sleep):
+            with fate.binding(90, 3600):
+                fate.c.run('genuine-request', ['env', 'DPREFIX=/owned', 'timeout',
+                    '--kill-after=3', '130', 'darling', 'shell'], 150, False)
+                self.assertEqual(fate.c.POST_HELPER_SECONDS, 3599)
+        self.assertEqual(calls[-1][1][2:5], ['timeout', '--kill-after=3', '600'])
+        self.assertEqual(calls[-1][2], (630, False))
 
     def test_preserves_raw_exit_status_and_missing_fields(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,7 +1,24 @@
 ## Status
-Blocker: Original lsd, running as user 1000 with group list [1000], finishes seeding its LaunchServices database, but its atomic replacement of both store files in the root-owned (mode 755) var/db/lsd directory fails with permission denied (13), so its session save fails.
-Evidence: `.cache/evidence/bootstrap-lsd-store-save-isolated-20261106-r1/report.md`.
-Next: With the device data copy owned by user 1000 (prepared 2026-11-06), rerun lsd on an otherwise idle host with a longer startup deadline and measure its store save.
+Blocker: Original lsd, with its device data owned by user 1000, passes the write-access check, but replacing each LaunchServices store file with its new copy fails with "file doesn't exist" (Cocoa 4, POSIX 2) although both files exist, so its session save fails.
+Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
+Next: From the decompiled `_URLReplaceObject`, list the calls after the write-access check that can return ENOENT (renamex_np swap, replacement-directory creation, and others), then trace which one fails on lsd's `/Volumes/SystemRoot/...` path.
+
+## Store write-access check passes with user-1000 device data; replacement now reports a missing file, 2026-11-06
+
+Round 2 of the ownership run, on an idle host (load average 4.92 at launch),
+with startup and launch-request deadlines raised to 600 s. The run used the
+verified cold copy
+`/mnt/DATA/xsim-linux-cache/bootstrap-lsd-store-ownership-20261106-r1-copy2`,
+whose `device/data` is `1000:1000`, and prefix `bgs5p`. Original lsd seeds from
+09:49:58 to 10:16:12 UTC (1,574 s). Both store moves now fail with Cocoa 4
+("The file … doesn't exist", POSIX 2) at 10:13:01 and 10:16:12, and
+`_LSSessionSave` fails the same way. The permission-denied (13) result does not
+appear. Both original target `.csstore` files are still present afterwards. The
+next distinct error is the missing `com.apple.LaunchServices.InstallJournal`
+directory (Cocoa 260). lsd addresses the files as
+`/Volumes/SystemRoot/mnt/DATA/...`. Giving the device data the Simulator user's
+ownership, as CoreSimulator does, clears the permission denial. This is a new
+symptom at the same call. Full suite: 2,695 tests, 41 skipped.
 
 ## Store move checks write access first; ownership run did not reach lsd, 2026-11-06
 
