@@ -287,6 +287,10 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
          'e3a9fc374cb8c596f38d473043d0b6ba67a70fb17d3243a0cf433c0e1158fa8f'),
         (c.LARGE / 'bootstrap-lsd-store-ownership-20261106-r2/run1/candidate-owner.stdout',
          '6e13a44f73ba08bd051ede53d1c5340b86eb0901ec8ac75ba9b5e671ef0552cf'),
+        (c.LARGE / 'bootstrap-lsd-store-calltrace-20261106-r1/run1/candidate-owner.stdout',
+         '6bd4315443b51f8a40f22a943d8760421893ee1bef533ed6e045d821bee6db94'),
+        (c.LARGE / 'bootstrap-lsd-store-branch-20261106-r1/run2/candidate-owner.stdout',
+         '5537e508e06382b144e81f4b5b53031bc88de7c690ed12d419bf339c6a8d72ff'),
         (c.LARGE / 'bootstrap-lsd-store-filetype-20261106-r2/run4/candidate-owner.stdout',
          '78b157063729b11c1b920a20166f63328e1707de87eb6238e677719a570aa328'),
     )

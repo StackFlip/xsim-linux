@@ -1,7 +1,21 @@
 ## Status
-Blocker: Original lsd, with its device data owned by user 1000, passes the write-access check, but replacing each LaunchServices store file with its new copy fails with "file doesn't exist" (Cocoa 4, POSIX 2) although both files exist, so its session save fails.
-Evidence: `.cache/evidence/bootstrap-lsd-store-ownership-20261106-r2/report.md`.
-Next: In one lsd run, record the return of every call in `_URLReplaceObject` after the type checks (including `_URLIsLocked`, renamex_np and the fallbacks) to find the first one that produces Cocoa 4.
+Blocker: Original lsd, with its device data owned by user 1000, passes the write-access and file-type checks, but copying extended attributes from each old LaunchServices store to its new copy (CoreServicesInternal TransferExtendedAttributes) fails with "file doesn't exist" (Cocoa 4) before any rename, so its session save fails.
+Evidence: `.cache/evidence/bootstrap-lsd-store-calltrace-20261106-r1/report.md`.
+Next: Decompile TransferExtendedAttributes (0x2d0df) offline and reproduce its calls (URL-to-path conversion, listxattr/getxattr/setxattr or copyfile) on scratch copies of the store with the synthetic probe in `bgs5p`, before any further lsd run.
+
+## The failing step is the extended-attribute copy, 2026-11-06
+
+One lsd run, two captures (evidence
+`.cache/evidence/bootstrap-lsd-store-calltrace-20261106-r1/report.md`). All 203
+call sites in `_URLReplaceObject` were listed from the decompile, and 69 call
+returns were recorded per replacement. The first call that sets the error is
+`TransferExtendedAttributes` (call 0x24077, return 0x2407c, callee 0x2d0df),
+called as `(NULL, originalURL, temporaryURL, &error)`. For both stores it
+returns 0, its error slot goes from null to a CFError with code 4, and the
+replacement returns false without renaming. errno is already 2 before the call,
+so errno does not identify the inner failure. On the Linux side the old store
+file carries no extended attributes. This names the failing call for the same
+symptom: a narrowing, not counted. Full suite: 2,715 tests, 41 skipped.
 
 ## lsd's file-type checks pass; the error comes later, 2026-11-06
 

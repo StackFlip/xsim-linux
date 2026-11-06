@@ -193,6 +193,82 @@ printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
             finally:
                 if child.poll() is None:child.kill();child.wait()
 
+    def test_all_call_returns_follow_real_branches_and_deliver_signals(self):
+        import hashlib, json, re, shutil, signal, subprocess, tempfile, time
+        from pathlib import Path
+        source = r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int handled;
+static void handler(int s){handled++;}
+__attribute__((noinline)) int first(const char*p,void**e){return 1;}
+__attribute__((noinline)) int failing(const char*p,void**e){static long err[32]={4};*e=err;return 0;}
+__attribute__((noinline)) int forbidden(const char*p,void**e){return 99;}
+__attribute__((noinline)) int body(const char*p,void**e){if(first(p,e)){first((const char*)-1,0);return failing(p,e);}return forbidden(p,e);}
+__attribute__((noinline)) void done(void){}
+__attribute__((noinline)) void wrapper(void){void*e=0;body("/synthetic.csstore",&e);done();}
+int main(int argc,char**argv){alarm(30);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
+raise(SIGRTMIN+1);__asm__ volatile("int3");wrapper();
+printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
+'''
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+            d=Path(tmp);(d/'fixture.c').write_text(source)
+            subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True)
+            symbols={line.split()[2]:int(line.split()[0],16) for line in subprocess.check_output(
+                ['nm',str(d/'fixture')],text=True).splitlines() if len(line.split())==3}
+            dis=subprocess.check_output(['objdump','-d',str(d/'fixture')],text=True)
+            instructions={}
+            for line in dis.splitlines():
+                m=re.match(r'\s*([0-9a-f]+):\s*((?:[0-9a-f]{2} )*[0-9a-f]{2})\s+([^\s]+)\s*(.*)',line)
+                if m and symbols['body']<=int(m[1],16)<symbols['done']:
+                    instructions[int(m[1],16)]=(len(m[2].split()),m[3],m[4])
+            def next_control(a):
+                while True:
+                    size,op,arg=instructions[a]
+                    if op=='jmp':a=int(arg.split()[0],16)
+                    elif op.startswith(('j','call','ret')):return a
+                    else:a+=size
+            controls=[]
+            for a,(size,op,arg) in instructions.items():
+                if op=='jmp' or not op.startswith(('j','call','ret')):continue
+                controls.append((a,op,a+size,None if op.startswith('ret') else next_control(a+size),
+                    next_control(int(arg.split()[0],16)) if op.startswith('j') else None,arg,
+                    'rsi' if op.startswith('call') else None))
+            cfg=observer.calltrace_configuration(dict(images={'kernel':dict(sha256='host')}),
+                controls,start=next_control(symbols['body']),repeat=False)
+            image=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
+            cfg.update(image,images={'fixture':image},release_path=str(d/'go'),profile_seconds=15)
+            for spec in cfg['stages'].values():spec['image']='fixture'
+            cfg['stages']['store_replace'].update(vm=symbols['wrapper'],capture={})
+            cfg['stages']['store_return'].update(vm=symbols['done'],capture={},finish=True)
+            (d/'capture.gdb').write_text(observer.render(cfg))
+            child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE)
+            try:
+                deadline=time.monotonic()+5
+                while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+                result=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'capture.gdb')],capture_output=True,text=True,timeout=25)
+                self.assertEqual(result.returncode,0,result.stderr)
+                rows=[json.loads(x.split(' ',1)[1]) for x in result.stdout.splitlines() if x.startswith('XSIM_REGISTRATION_EVENT ')]
+                summary=json.loads(next(x.split(' ',1)[1] for x in result.stdout.splitlines() if x.startswith('XSIM_REGISTRATION_RESULT ')))
+                self.assertIsNone(summary['error'],result.stdout)
+                calls=[x for x in rows if 'callee' in x]
+                self.assertEqual(len(calls),3,result.stdout)
+                self.assertIn('<first>',calls[0]['callee']);self.assertIn('<failing>',calls[2]['callee'])
+                returns=[x for x in rows if x['kind'].startswith('trace_') and x['kind'].endswith('_return')]
+                self.assertEqual([x['result'] for x in returns],[1,1,0])
+                self.assertTrue(returns[2]['error']['address'])
+                self.assertIsNone(calls[1]['first_path']);self.assertIn('unavailable',calls[1]['first_object'])
+                self.assertEqual(calls[2]['first_path'],'/synthetic.csstore')
+                self.assertTrue(summary.get('detach'),result.stdout);self.assertEqual(summary['outcome'],'following-operation')
+                output,_=child.communicate(timeout=3)
+                self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(output,b'handled=2\n')
+            finally:
+                if child.poll() is None:child.kill();child.wait()
+
     def test_actual_signal_trap_fault_periodic_and_detach(self):
         with patch.object(signals,'controller',observer),patch.object(signals,'render',observer.render):
             for method in ('test_engine_passes_rt_trap_fault_and_detaches',
