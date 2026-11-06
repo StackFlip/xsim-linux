@@ -12,6 +12,45 @@ from tools import measure_display_render_present as measurement
 
 
 class DisplayRenderPresentTests(unittest.TestCase):
+    def test_passive_followup_waits_fifteen_minutes_after_migration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'ui-logs').mkdir()
+            (root / 'ui-logs/com.apple.SpringBoard.stderr.log').write_text(
+                '[SystemShell] checkIn(first): complete\n')
+            clock = [0]
+            def advance(_):
+                self.assertFalse((root / 'finish').exists())
+                clock[0] += 300
+            with patch.object(measurement.time, 'monotonic', side_effect=lambda: clock[0]), \
+                    patch.object(measurement.time, 'sleep', side_effect=advance), \
+                    patch.object(measurement, 'passive_identities'), \
+                    patch.object(measurement.shutil, 'disk_usage') as usage:
+                usage.return_value.free = 100 * 1024 ** 3
+                measurement.passive_observe(root, root / 'prefix')
+            self.assertEqual(clock[0], 900)
+            self.assertEqual(json.loads((root / 'passive-progress.json').read_text())['reason'],
+                             'migration-followup-complete')
+
+    def test_passive_exit_uses_authenticated_lifetime_and_zombie_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            proc = root / 'proc'
+            task = proc / '123'
+            task.mkdir(parents=True)
+            measurement.save(root / 'candidate-installed.stdout',
+                             dict(server=[dict(pid=123, starttime='456')]))
+            for state, birth, expected in (('S', '456', None),
+                    ('Z', '456', 'server-exited'), ('S', '457', 'server-exited')):
+                fields = [state] + ['0'] * 19
+                fields[19] = birth
+                (task / 'stat').write_text('123 (server) ' + ' '.join(fields))
+                self.assertEqual(measurement.passive_exit_reason(root, proc), expected)
+            (root / 'candidate-installed.stdout').unlink()
+            measurement.save(root / 'original-123-456.json', dict(pid=123,
+                start_ticks='456', images={'/System/Library/CoreServices/SpringBoard.app/SpringBoard': 'hash'}))
+            self.assertEqual(measurement.passive_exit_reason(root, proc), 'springboard-exited')
+
     def test_passive_identity_hashes_exact_executable_mapping_and_lifetime(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

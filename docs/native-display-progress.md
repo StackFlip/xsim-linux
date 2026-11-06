@@ -1,7 +1,32 @@
 ## Status
-Blocker: A semaphore wait by original launchd_sim (thread 441) comes back from darlingserver's blocking handoff with THREAD_WAITING (-1), a result XNU never returns there, so darlingserver panics and aborts before SpringBoard gets its migration reply.
-Evidence: .cache/evidence/display-r7-uninterrupted-20261106-r1/report.md
-Next: Kernel owner finds why darlingserver's thread_handoff_deallocate/thread_block returns while the thread is still THREAD_WAITING, and hands off a frozen server that blocks until woken.
+Blocker: After its migration completes, original SpringBoard logs "Loading application library..." just after LaunchServices reports its database not available yet (EINPROGRESS), and its main thread shows no further progress during the 15-minute follow-up.
+Evidence: .cache/evidence/display-r7-wait-gate-v91-20261106-r1/report.md
+Next: Rerun with the v91 provider (snapshot 517c41c0) and at least 60 minutes after migration, recording lsd's seeding-complete and store-save lines in this composition, to tell a slow wait on lsd from a hang before adding any observer.
+
+## v91 server: no semaphore panic; SpringBoard completes migration, 2026-11-06
+
+R7 replay with the kernel's v91 wait-gate darlingserver (94a2cac) in place of
+v90. Provider snapshot SHA-256 `517c41c0…`; only `darlingserver` differs from
+v90. The prefix is `display-r7-wait-gate-v91-prefix`. The run started at a load
+average of 2.3. The full 28.3 GB server log has no V90 diagnostic or panic, and
+the server stayed alive until cleanup's SIGTERM, so the launchd_sim
+THREAD_WAITING panic is cleared. Original SpringBoard (SHA-256 `e16fd052…`)
+logged:
+- `checkIn(first): complete` at 12:11:15.742 UTC (81.6 minutes in);
+- `FBSServiceMilestoneDataMigrationCompleted` at 12:11:16.096;
+- its first CAContext (`0x60000343c5c0`, Backlight inactive environment) at
+  12:11:30.773;
+- `Loading application library...` at 12:12:14.591.
+
+Four seconds before that last line,
+`_LSContextInitClient` failed with "Database not availabile yet" (POSIX 36,
+EINPROGRESS). No later main-thread line appears before cleanup at about
+12:26. The first post-migration error, the FrontBoard shared-memory
+`sandbox_check` returning 78, did not stop SpringBoard. lsd takes about 26
+minutes to seed (bootstrap, 2026-11-06), so the 15-minute follow-up may have
+ended during a slow wait on lsd. Per the 2026-11-05 lesson, this is not counted
+as a new blocker until a longer window rules that out. A render commit to
+backboardd is not measured, and no GUI is claimed.
 
 ## Semaphore panic caught: launchd_sim's blocking handoff returns THREAD_WAITING, 2026-11-06
 

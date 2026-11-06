@@ -361,6 +361,7 @@ def passive_observe(root=ROOT, prefix=PREFIX, seconds=10800):
     seen, last_census = set(), -10
     (root / 'observer-ready').touch()
     reason = None
+    migration_at = None
     while not (root / 'observer-stop').exists():
         free = shutil.disk_usage(root).free
         for source, reader in readers.items():
@@ -370,11 +371,18 @@ def passive_observe(root=ROOT, prefix=PREFIX, seconds=10800):
                     with (root / 'passive-matches.jsonl').open('a') as stream:
                         stream.write(json.dumps(dict(source=source, reason=found,
                             line=line.decode(errors='replace'), unix_time=time.time())) + '\n')
-                    reason = found
+                    if found == 'springboard-checkin-complete':
+                        if migration_at is None:
+                            migration_at = time.monotonic()
+                    else:
+                        reason = found
         elapsed = time.monotonic() - start
         if elapsed - last_census >= 10:
             passive_identities(root, seen)
             last_census = elapsed
+            reason = reason or passive_exit_reason(root)
+        if migration_at is not None and time.monotonic() - migration_at >= 900:
+            reason = reason or 'migration-followup-complete'
         if free < 60 * 1024 ** 3:
             reason = reason or 'disk-floor-reserve'
         if elapsed >= seconds:
@@ -382,11 +390,37 @@ def passive_observe(root=ROOT, prefix=PREFIX, seconds=10800):
         # The qualified lifecycle owns shutdown, including all host services.
         save(root / 'passive-progress.json', dict(elapsed_seconds=elapsed,
             unix_time=time.time(), free_bytes=free, reason=reason,
+            migration_seen=migration_at is not None,
             positions={key: r.position for key, r in readers.items()}))
         if reason:
             (root / 'finish').touch()
             break
         time.sleep(1)
+
+
+def passive_exit_reason(root, proc=Path('/proc')):
+    """Detect an authenticated server or SpringBoard lifetime ending."""
+    root = Path(root)
+    audit = root / 'candidate-installed.stdout'
+    if audit.exists():
+        for row in json.loads(audit.read_text()).get('server', []):
+            try:
+                stat = (proc / str(row['pid']) / 'stat').read_text().rsplit(')', 1)[1].split()
+                if stat[0] == 'Z' or stat[19] != str(row['starttime']):
+                    return 'server-exited'
+            except FileNotFoundError:
+                return 'server-exited'
+    for receipt in root.glob('original-*.json'):
+        row = json.loads(receipt.read_text())
+        if not any(p.endswith('/SpringBoard.app/SpringBoard') for p in row['images']):
+            continue
+        try:
+            stat = (proc / str(row['pid']) / 'stat').read_text().rsplit(')', 1)[1].split()
+            if stat[0] == 'Z' or stat[19] != str(row['start_ticks']):
+                return 'springboard-exited'
+        except FileNotFoundError:
+            return 'springboard-exited'
+    return None
 
 
 def execute_passive():
