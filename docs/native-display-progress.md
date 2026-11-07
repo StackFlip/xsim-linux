@@ -1,7 +1,29 @@
 ## Status
 Blocker: After lsd finishes seeding but fails to save its store, original SpringBoard's LaunchServices enumerator returns zero apps and even SpringBoard's own application proxy is invalid; it initializes an empty application library and then crashes, passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
-Evidence: .cache/evidence/display-springboard-saved-store-20261107-r2/report.md
-Next: Kernel builds one converged display provider (bootstrap's libxsim_kernel components, including access_extended v88, plus the v91 semaphore wait gate and the fixed client) so display's lsd can save its stores, then rerun.
+Evidence: .cache/evidence/display-springboard-saved-store-20261107-r3/report.md
+Next: Rerun on the converged provider (cd3816b6) with bootstrap's setgroups launcher (helper snapshot adc5306b) in place of the v53-v2 launcher, with the capture detached from the worker's command timeout.
+
+## Converged provider: display's lsd store save now denied; display still uses the old launcher, 2026-11-07
+
+R7 on the kernel's converged provider (`cd3816b6…`), prefix
+`display-saved-store-r3-prefix`, cold copy with `device/data` 1000:1000. The
+first lsd seeds from 15:06:50 to 15:30:16 UTC. Its system and main store moves
+fail at 15:26:37 and 15:30:14, and `_LSSessionSave` fails at 15:30:16, now with
+Cocoa 513 / POSIX 13 (permission denied); a further save fails at 16:05:25.
+SpringBoard enumerates zero apps from 15:30:20 to 16:08:41. Migration did not
+complete within the run, and no semaphore diagnostic appeared.
+
+The ENOSYS (78) result is gone, so `access_extended` is now served. Display's
+`parent-job.plist` still launches through
+`bootstrap-host-rendezvous-numeric-v53-v2`, which sets UID/GID 1000 without a
+group list. Bootstrap's run that saved the stores used the setgroups launcher
+(`fd5efb5`, helper snapshot `adc5306b…`), and an unknown group list made
+`access_extended` deny lsd on 2026-11-04/05. The likely cause is that launcher.
+
+The worker's own Codex app-server ended the run with SIGTERM at 16:21:32
+(command timeout; wrapper exit 143), so the window is incomplete. The render
+tool's cleanup provenance was fixed with regression tests. The SpringBoard
+symptom is unchanged (zero apps), so this is not counted.
 
 ## With the fixed client, display's lsd still cannot save: its provider set lacks bootstrap's components, 2026-11-07
 

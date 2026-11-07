@@ -12,6 +12,23 @@ from tools import measure_display_render_present as measurement
 
 
 class DisplayRenderPresentTests(unittest.TestCase):
+    def test_restore_reaches_mldr_when_candidate_omits_provenance(self):
+        accepted = {'files': {
+            'host-launchd-provenance.json': {'snapshot': '/accepted/provenance'},
+            'mldr': {'snapshot': '/accepted/mldr'},
+            'mldr-provenance.json': {'snapshot': '/accepted/mldr-provenance'},
+        }}
+        report = {'files': {'mldr': {'installed_path': '/runtime/mldr'}}}
+        with patch.object(measurement.lifecycle, 'command') as command:
+            measurement.lifecycle.restore_accepted_providers(report, accepted)
+        command.assert_called_once_with('restore-mldr',
+            ['docker', 'cp', '/accepted/mldr', 'xsim-display:/runtime/mldr'])
+
+    def test_restore_rejects_missing_runtime_payload(self):
+        with self.assertRaises(KeyError):
+            measurement.lifecycle.restore_accepted_providers({'files': {}},
+                {'files': {'mldr': {'snapshot': '/accepted/mldr'}}})
+
     def test_passive_followup_waits_one_hour_after_migration_milestone(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

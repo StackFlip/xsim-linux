@@ -509,6 +509,18 @@ def server_alive_for_cleanup():
     return any(row.split()[1:3] == ['darlingserver', str(PREFIX)] for row in rows)
 
 
+def restore_accepted_providers(report, accepted):
+    """Restore runtime payloads even when the candidate omits provenance files."""
+    for name, row in accepted['files'].items():
+        if name.endswith('.json'):
+            continue
+        installed = report['files'][name]
+        if 'installed_path' not in installed or name in ('libxsim_kernel_sim.dylib', 'libsystem_sim_kernel.dylib'):
+            continue
+        command('restore-' + name, ['docker', 'cp', row['snapshot'],
+                'xsim-display:' + installed['installed_path']])
+
+
 def execute(observer_command=None):
     from tools.run_display_host_services import Services
     ROOT.mkdir(exist_ok=True)
@@ -605,9 +617,7 @@ def execute(observer_command=None):
             while not(ROOT/'candidate/final.json').exists():
                 if time.monotonic()>deadline:raise RuntimeError('candidate not reaped')
                 time.sleep(.1)
-        for n,row in json.loads((BASE/'display-ofd-r7-provider/snapshot.json').read_text())['files'].items():
-            if 'installed_path' not in report['files'][n] or n in ('libxsim_kernel_sim.dylib','libsystem_sim_kernel.dylib'):continue
-            command('restore-'+n,['docker','cp',row['snapshot'],'xsim-display:'+report['files'][n]['installed_path']])
+        restore_accepted_providers(report, json.loads((BASE/'display-ofd-r7-provider/snapshot.json').read_text()))
         command('closing-audit',D+['python3',REPO/'tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json'])
         bridge=json.loads((ROOT/'bridge-identity.json').read_text());assert owner.identity(bridge['pid'])['birth']==bridge['birth'];os.kill(bridge['pid'],15)
 
