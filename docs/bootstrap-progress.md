@@ -3,6 +3,22 @@ Blocker: Original lsd now saves and reuses both LaunchServices stores; its next 
 Evidence: `.cache/evidence/bootstrap-lsd-store-save-setattrlist-20261107-r1/report.md`.
 Next: Hand the display owner the provider set b02c3621 → 06ff37a1 (listxattr and setattrlist fixes) with user-1000 device data, and measure whether original SpringBoard finds its own record in the saved store.
 
+## installd's container query is rejected because its code-signing identity is null, 2026-11-07
+
+Offline, from display's round-4 run and bootstrap's own last run (evidence
+`.cache/evidence/bootstrap-installd-notcodesigned-20261107-r1/report.md`).
+Original installd requests container class 1, identifier null, command 39.
+containermanagerd's `_container_client_create_from_audit_token` (0x4d12) reads
+the caller's identity with `csops_audittoken` op 11 (`CS_OPS_IDENTITY`, 1,032
+bytes) and returns NOT_CODESIGNED (98) at 0x4ec8 when the identity is null. Its
+status, cdhash and entitlement checks come after that. Bootstrap's own run on
+bsa7p shows the same rejection at 10:59:23 and 10:59:25 UTC. darlingserver
+answers through `Process::codeSigningStatus` and `native/csops_status.c`. The
+2026-10-26 fix `3b3a6ed7` supplied a validated identity, status and cdhash for
+lsd only, and it is still present in both `cd3816b6` and `06ff37a1`; it never
+covered installd. The fix belongs to the kernel owner: supply installd's real
+identity, status and cdhash through the same validated backend.
+
 ## lsd saves both LaunchServices stores, 2026-11-07
 
 Kernel provider `06ff37a1…` (0dabdafb: listxattr and setattrlist fixes, only
