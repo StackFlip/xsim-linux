@@ -24,6 +24,12 @@ def function(text, signature):
 
 class WaitGateTests(unittest.TestCase):
     def test_unrelated_resume_requires_real_wait_completion(self):
+        self.check_wait_gate(False)
+
+    def test_scheduler_entry_preserves_registered_wait(self):
+        self.check_wait_gate(True)
+
+    def check_wait_gate(self, scheduler_entry):
         work, sources = patched_sources(['duct-tape/src/thread.c'])
         self.addCleanup(shutil.rmtree, work)
         old = sources['duct-tape/src/thread.c']
@@ -35,7 +41,19 @@ class WaitGateTests(unittest.TestCase):
                         '-i', str(ROOT / 'native/patches/darlingserver-semaphore-wait-gate-v91.patch')],
                        check=True, capture_output=True)
         new = (work / 'src/duct-tape/src/thread.c').read_text()
-        if source_path := os.environ.get('XSIM_V91_THREAD_SOURCE'):
+        labels = ('v90', 'v91')
+        if scheduler_entry:
+            old = new
+            subprocess.run(['patch', '-R', '--batch', '--fuzz=0', '-p1', '-d', str(work / 'src'),
+                            '-i', str(ROOT / 'native/patches/darlingserver-semaphore-wait-gate-v91.patch')],
+                           check=True, capture_output=True)
+            subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-d', str(work / 'src'),
+                            '-i', str(ROOT / 'native/patches/darlingserver-semaphore-entry-wait-v92.patch')],
+                           check=True, capture_output=True)
+            new = (work / 'src/duct-tape/src/thread.c').read_text()
+            labels = ('v91', 'v92')
+        env_key = 'XSIM_V92_THREAD_SOURCE' if scheduler_entry else 'XSIM_V91_THREAD_SOURCE'
+        if source_path := os.environ.get(env_key):
             actual = Path(source_path).read_text()
             self.assertEqual(new, actual, 'built server differs from qualified v91 source')
             new = actual
@@ -46,6 +64,7 @@ class WaitGateTests(unittest.TestCase):
 #include <setjmp.h>
 typedef int wait_result_t;
 typedef void (*thread_continue_t)(void*, wait_result_t);
+#define kThreadWaitNone 0
 #define TH_WAIT 1
 #define TH_RUN 2
 #define TH_UNINT 4
@@ -54,7 +73,7 @@ typedef void (*thread_continue_t)(void*, wait_result_t);
 #define TRUE true
 #define FALSE false
 typedef struct { int held; } lock_t;
-struct xthread { int state, wait_result, wait_timer_is_set, wait_timer_active, wait_timer;
+struct xthread { int block_hint, state, wait_result, wait_timer_is_set, wait_timer_active, wait_timer;
  thread_continue_t continuation; void* parameter; };
 typedef struct xthread* thread_t;
 typedef struct { struct xthread xnu_thread; lock_t wait_publication_lock; void* context; } dtape_thread_t;
@@ -114,11 +133,15 @@ int main(int argc, char** argv) {
  return 0;
 }
 '''
-        for label, source in [('v90', old), ('v91', new)]:
+        if scheduler_entry:
+            trailer = trailer.replace(' resumes++;', ' dtape_thread_entering(&self); resumes++;')
+        for label, source in zip(labels, (old, new)):
             parts = [function(source, s) for s in (
                 'static void thread_continuation_callback(',
                 'wait_result_t thread_block_parameter(',
                 'boolean_t thread_unblock(')]
+            if scheduler_entry:
+                parts.insert(0, function(source, 'void dtape_thread_entering('))
             # Match the upstream boolean_t alias in the harness.
             code = harness + '\ntypedef bool boolean_t;\n' + '\n'.join(parts) + trailer
             path = work / (label + '.c')
@@ -131,7 +154,7 @@ int main(int argc, char** argv) {
                 with self.subTest(version=label, continuation=mode):
                     result = subprocess.run([str(exe), mode], timeout=5)
                     self.assertEqual(result.returncode,
-                                     (1 if mode == '0' else 2) if label == 'v90' else 0)
+                                     (1 if mode == '0' else 2) if label == labels[0] else 0)
 
     def test_smoke_refuses_other_owner_before_any_io(self):
         from tools.build_semaphore_wait_gate_v91_server import smoke

@@ -3,6 +3,37 @@ Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories becau
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
 
+
+## Scheduler entry preserves the semaphore wait gate, 2026-11-07
+
+The converged server retained the complete v91 gate, but every scheduler
+resume called `dtape_thread_entering`, which cleared `TH_WAIT` without
+publishing a completed wait result. That lets an unrelated resume return
+`THREAD_WAITING` (-1) through the gate. The extended synthetic harness
+includes that entry hook: the converged source fails and the fixed source
+passes for stack and continuation waits. The cumulative v92 patch preserves
+waiting bits on entry and keeps the v90 diagnostic; it changes no Apple file.
+
+Display's retained last waiter events have the same sequence as the earlier
+catch: timedwait49, pthread_canceled-38, S2C signal, interrupt_enter,
+push_reply, s2c_perform, then blocking-handoff-1. The log does not identify
+the exact scheduler enqueue; the source path is reproduced, not dynamically
+traced. All four compared source files match the earlier v91 build.
+
+Frozen provider:
+`/mnt/DATA/xsim-linux-cache/kernel-semaphore-recurrence-20261107-r1/provider`,
+snapshot SHA-256 `179b58138fd62d7dc000f2e77a798dd246d8ffd2041ca61b93f8dc303a1ed9b0`.
+It preserves cd3816b6's runtime set except darlingserver; the server is
+`ff61ae20c635f34d30dc3100682f7fa6b879511658d4503dfce1b0d4a5e8392d`.
+All generated RPC files remain equal. Forty focused checks and the four
+exact-source checks pass. A server startup/shutdown smoke on xsim-native
+passes on attempt3 after two pre-exec permission failures; no original
+Simulator workload is run. Full discovery timed out after180 seconds without reported failures; no
+full-suite pass is claimed. Cleanup receipts and the full result are in
+`.cache/evidence/kernel-semaphore-recurrence-20261107-r1/analysis.md`.
+The Blocker and acceptance checks remain unchanged. Next is independent
+display receiving and the original S2C workload on this frozen provider.
+
 ## Converged provider: bootstrap's components plus the v91 wait gate, 2026-11-07
 
 Display's lsd could not save its stores (POSIX 78) because the two owners'
