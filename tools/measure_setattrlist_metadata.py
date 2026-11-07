@@ -17,6 +17,7 @@ OVERLAY = CACHE / 'ios26-access-extended-v88-overlay'
 PROVIDER = WORK / 'provider-r2'
 EVIDENCE = ROOT / '.cache/evidence/kernel-setattrlist-einval-20261107-r1'
 DOCKER = ['docker', 'exec', '--user', 'root', 'xsim-native']
+SOURCE = CACHE / 'bootstrap-lsd-listxattr-20261107-r1/prepared/device/data/var/db/lsd/com.apple.LaunchServices-20971544-v2.csstore'
 CLIENT = '/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib'
 
 
@@ -70,7 +71,7 @@ def main(attempt=1):
     scratch = WORK / 'scratch'
     scratch.mkdir(exist_ok=True)
     scratch.chmod(0o777)
-    source = CACHE / 'bootstrap-lsd-listxattr-20261107-r1/prepared/device/data/var/db/lsd/com.apple.LaunchServices-20971544-v2.csstore'
+    source = SOURCE
     run('copy-store', [*DOCKER, 'cp', '--reflink=auto', str(source), str(scratch / 'store')])
     run('own-scratch', [*DOCKER, 'chown', '1000:1000', str(scratch / 'store')])
     run('scratch-mode', [*DOCKER, 'chmod', '600', str(scratch / 'store')])

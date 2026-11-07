@@ -3,6 +3,28 @@ Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories becau
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
 
+## Display client gets the same listxattr and setattrlist fixes, 2026-11-07
+
+Display's v91 provider set (`517c41c0…`) carries a different client build:
+`libsystem_kernel.dylib` `46f61604…`. Disassembly shows the relevant functions
+match bootstrap's build byte for byte, with the same defects:
+- listxattr at 0x68137/0x6816e;
+- setattrlist validation at 0x6851f/0x673a7.
+
+`tools/build_listxattr_path.py` and `tools/build_setattrlist_metadata.py` now
+pin this base separately, by full-image SHA-256, entry address and exact old
+bytes. The patched client is `7fbd3c0e…`. The probes as user 1000 give:
+- listxattr on a file with no attributes: 0;
+- birth-time setattrlist: 0;
+- unsupported security: 45;
+- malformed request: 22.
+
+Frozen display provider:
+`/mnt/DATA/xsim-linux-cache/kernel-display-client-deltas-20261107-r1/provider`
+(snapshot.json SHA-256 `2bede67f…`, the 517c41c0 set with only the client
+replaced). Full suite: 2,735 tests, 41 skipped. Evidence:
+`.cache/evidence/kernel-display-client-deltas-20261107-r1/report.md`.
+
 ## setattrlist answers unsupported metadata the way XNU does, 2026-11-07
 
 Bootstrap's store replacement failed with EINVAL after the listxattr fix

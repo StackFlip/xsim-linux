@@ -56,3 +56,27 @@ class ListxattrPathTests(unittest.TestCase):
             subprocess.run(['cc','-c',str(root/'p.s'),'-o',str(root/'p.o')],check=True,capture_output=True)
             subprocess.run(['objcopy','-O','binary','-j','.text',str(root/'p.o'),str(root/'p.bin')],check=True,capture_output=True)
             self.assertEqual((root/'p.bin').read_bytes(), build.NEW)
+
+
+class DisplayListxattrTests(unittest.TestCase):
+    def test_display_base_and_only_pinned_sites(self):
+        source = Path('/mnt/DATA/xsim-linux-cache/display-r7-wait-gate-v91-20261106-r1/provider/libsystem_kernel.dylib')
+        if not source.exists(): self.skipTest('display client unavailable')
+        old = source.read_bytes()
+        self.assertEqual(hashlib.sha256(old).hexdigest(), build.DISPLAY_CLIENT_SHA)
+        new = build.client_delta(old)
+        image = MachO(old)
+        expected = {image.file_offset(a) + n for a in build.SITES for n in (1, 3)}
+        self.assertEqual({i for i, (a,b) in enumerate(zip(old,new)) if a != b}, expected)
+        self.assertEqual(len(old), len(new))
+        with self.assertRaises(ValueError): build.client_delta(new)
+
+    def test_display_runner_uses_kernel_prefix(self):
+        from tools.measure_display_client_deltas import configure, WORK
+        for kind in ('listxattr', 'setattrlist'):
+            module = configure(kind)
+            command = module.command(WORK / 'probe')
+            self.assertIn('xsim-native', command)
+            self.assertIn('DPREFIX=' + str(WORK / 'prefix'), command)
+            self.assertEqual(module.PROVIDER, WORK / 'provider')
+            if kind == 'setattrlist': self.assertEqual(module.SOURCE, WORK / 'authored-store')

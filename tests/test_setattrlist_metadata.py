@@ -16,6 +16,8 @@ class MetadataTests(unittest.TestCase):
         # frames. A 99 sentinel marks arrival at the unchanged backend.
         for start,end,attr,result,size,epilogue in REGIONS:
             code=region(start,end,attr,result,size,epilogue)
+            from tools.build_setattrlist_metadata import NEW_REGIONS
+            self.assertEqual(code, NEW_REGIONS[REGIONS.index((start,end,attr,result,size,epilogue))])
             with tempfile.TemporaryDirectory() as d:
                 p=Path(d)
                 (p/'entry.s').write_text(f'''.text
@@ -77,3 +79,43 @@ ret
         self.assertIn('xsim-native',cmd)
         self.assertNotIn('xsim-bootstrap',cmd)
         self.assertTrue(cmd[-1].endswith('/scratch/store'))
+
+
+class DisplayMetadataTests(unittest.TestCase):
+    def test_display_delta_preserves_every_other_byte(self):
+        from tools import build_listxattr_path as listing
+        from tools import build_setattrlist_metadata as setter
+        from xsim.macho import MachO
+        import hashlib
+        source = Path('/mnt/DATA/xsim-linux-cache/display-r7-wait-gate-v91-20261106-r1/provider/libsystem_kernel.dylib')
+        if not source.exists(): self.skipTest('display client unavailable')
+        direct = setter.client_delta(source.read_bytes())
+        direct_image = MachO(direct)
+        combined = bytearray(direct)
+        for site in listing.SITES:
+            offset = direct_image.file_offset(site)
+            combined[offset:offset+len(listing.NEW)] = listing.NEW
+        old = listing.client_delta(source.read_bytes())
+        self.assertEqual(hashlib.sha256(old).hexdigest(), setter.DISPLAY_CLIENT_SHA)
+        new = setter.client_delta(old)
+        self.assertEqual(bytes(combined), new)
+        image = MachO(old)
+        ranges = [(image.file_offset(a), image.file_offset(b)) for a,b,*_ in setter.REGIONS]
+        self.assertEqual(len(old), len(new))
+        self.assertTrue(any(a != b for a,b in zip(old,new)))
+        self.assertTrue(all(any(start <= i < end for start,end in ranges)
+                            for i,(a,b) in enumerate(zip(old,new)) if a != b))
+        with self.assertRaises(ValueError): setter.client_delta(new)
+
+    def test_preimages_checked_even_if_hash_table_corrupted(self):
+        from tools import build_setattrlist_metadata as setter
+        from unittest.mock import patch
+        import hashlib
+        source = Path('/mnt/DATA/xsim-linux-cache/kernel-listxattr-path-20261107-r1/provider/libsystem_kernel.dylib')
+        if not source.exists(): self.skipTest('bootstrap client unavailable')
+        old = bytearray(source.read_bytes())
+        from xsim.macho import MachO
+        old[MachO(old).file_offset(setter.REGIONS[0][0])] ^= 1
+        pin = hashlib.sha256(old).hexdigest()
+        with patch.dict(setter.BASES, {pin: (setter.REGIONS, setter.OLD_REGIONS, setter.NEW_REGIONS)}):
+            with self.assertRaises(ValueError): setter.client_delta(old)

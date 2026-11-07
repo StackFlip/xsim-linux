@@ -13,9 +13,17 @@ import shutil
 from xsim.macho import MachO
 
 CLIENT_SHA = '9a1c51161cf92a0ff1a6aa5639c49862d3c4f8b81a3ce897a359ac6169595c5a'
+DISPLAY_CLIENT_SHA = '46f6160404cf871e976b520e00ff854059785526e8aba507e7b5f32dcc0a0b83'
 SITES = (0x68137, 0x6816e)
 OLD = bytes.fromhex('48 8b bd e0 ef ff ff')  # mov -0x1020(%rbp), %rdi
 NEW = bytes.fromhex('48 8d bd f0 ef ff ff')  # lea -0x1010(%rbp), %rdi
+
+# Separate full-image pins; disassembly confirms identical function layouts.
+BASES = {
+    CLIENT_SHA: (0x68080, SITES, OLD, NEW),
+    DISPLAY_CLIENT_SHA: (0x68080, (0x68137, 0x6816e),
+                         bytes.fromhex('488bbde0efffff'), bytes.fromhex('488dbdf0efffff')),
+}
 
 
 def sha(path):
@@ -23,17 +31,19 @@ def sha(path):
 
 
 def client_delta(data):
-    if hashlib.sha256(data).hexdigest() != CLIENT_SHA:
+    pin = BASES.get(hashlib.sha256(data).hexdigest())
+    if pin is None:
         raise ValueError('expected the frozen non-Apple Darling client')
+    entry, sites, old, new = pin
     image = MachO(data)
-    if image.symbols['_sys_listxattr'] != 0x68080:
+    if image.symbols['_sys_listxattr'] != entry:
         raise ValueError('unexpected listxattr entry')
     result = bytearray(data)
-    for address in SITES:
+    for address in sites:
         offset = image.file_offset(address)
-        if data[offset:offset + len(OLD)] != OLD:
+        if data[offset:offset + len(old)] != old:
             raise ValueError('unexpected path reload')
-        result[offset:offset + len(NEW)] = NEW
+        result[offset:offset + len(new)] = new
     return bytes(result)
 
 
@@ -55,7 +65,7 @@ def build(source, output):
     client.write_bytes(data)
     client.chmod(0o444)
     provenance = dict(source=str(source), source_snapshot_sha256=sha(source / 'snapshot.json'),
-                      old_client_sha256=CLIENT_SHA, new_client_sha256=sha(client),
+                      old_client_sha256=sha(source / 'libsystem_kernel.dylib'), new_client_sha256=sha(client),
                       instructions=[dict(address=hex(a), old=OLD.hex(), new=NEW.hex()) for a in SITES],
                       scope='Only two loads in our Darling compatibility client; no Apple files changed',
                       attribution='Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>')

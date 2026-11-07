@@ -16,6 +16,47 @@ CLIENT_SHA = '85882aba9e592206de012c9466299e508d00411cae118e9954556bca11427d50'
 REGIONS = ((0x68500,0x685e3,-0x1070,-0x1058,-0x1080,0x6887a),
            (0x6738e,0x67444,-0x68,-0x58,-0x78,0x67699))
 
+DISPLAY_BASE_SHA = '46f6160404cf871e976b520e00ff854059785526e8aba507e7b5f32dcc0a0b83'
+DISPLAY_CLIENT_SHA = 'c09149d27772682f7e96f8e8d4e439acdc5010bdb1dec305b9137eb1dd9bb793'
+# Exact preimages, shared by the independently pinned bootstrap/display bases.
+OLD_REGIONS = tuple(bytes.fromhex(x) for x in (
+    (
+        '488b8590efffff8b40042500140200488b8d90efffff3b41040f841000000048c785a8efffffeaff'
+        'ffffe94b030000488b8590efffff8b400883e000488b8d90efffff3b41080f841000000048c785a8'
+        'efffffeaffffffe91e030000488b8590efffff8b400c83e000488b8d90efffff3b410c0f84100000'
+        '0048c785a8efffffeaffffffe9f1020000488b8590efffff8b401083e000488b8d90efffff3b4110'
+        '0f841000000048c785a8efffffeaffffffe9c4020000488b8590efffff8b401483e000488b8d90ef'
+        'ffff3b41140f841000000048c785a8efffffeaffffffe997020000'
+    ),
+    (
+        '488b45988b40042500140200488b4d983b41040f840d00000048c745a8eaffffffe9e5020000488b'
+        '45988b400883e000488b4d983b41080f840d00000048c745a8eaffffffe9c1020000488b45988b40'
+        '0c83e000488b4d983b410c0f840d00000048c745a8eaffffffe99d020000488b45988b401083e000'
+        '488b4d983b41100f840d00000048c745a8eaffffffe979020000488b45988b401483e000488b4d98'
+        '3b41140f840d00000048c745a8eaffffffe955020000'
+    ),
+))
+NEW_REGIONS = tuple(bytes.fromhex(x) for x in (
+    (
+        '488b8d90efffff8b4104a9ff0038ae755d8b51080b510c0b51100b5114754fa9ffe9fdff753831d2'
+        'a900020000740383c210a900040000740383c210a900100000740383c210a900000200740383c204'
+        '48399580efffff7215e98500000048c785a8efffffd3ffffffe90c03000048c785a8efffffeaffff'
+        'ffe9fc02000090909090909090909090909090909090909090909090909090909090909090909090'
+        '90909090909090909090909090909090909090909090909090909090909090909090909090909090'
+        '909090909090909090909090909090909090909090909090909090'
+    ),
+    (
+        '488b4d988b4104a9ff0038ae75548b51080b510c0b51100b51147546a9ffe9fdff753231d2a90002'
+        '0000740383c210a900040000740383c210a900100000740383c210a900000200740383c204483955'
+        '88720feb6148c745a8d3ffffffe9a902000048c745a8eaffffffe99c020000909090909090909090'
+        '90909090909090909090909090909090909090909090909090909090909090909090909090909090'
+        '90909090909090909090909090909090909090909090'
+    ),
+))
+BASES = {CLIENT_SHA: (REGIONS, OLD_REGIONS, NEW_REGIONS),
+         DISPLAY_BASE_SHA: (tuple(REGIONS), tuple(OLD_REGIONS), tuple(NEW_REGIONS)),
+         DISPLAY_CLIENT_SHA: (tuple(REGIONS), tuple(OLD_REGIONS), tuple(NEW_REGIONS))}
+
 def sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
@@ -68,12 +109,15 @@ finish:
         return (p/'p.bin').read_bytes()[start:end]
 
 def client_delta(data):
-    if hashlib.sha256(data).hexdigest()!=CLIENT_SHA:
-        raise ValueError('expected frozen b02c3621 Darling client')
+    pin = BASES.get(hashlib.sha256(data).hexdigest())
+    if pin is None:
+        raise ValueError('expected a pinned Darling client')
     image=MachO(data); out=bytearray(data)
-    for args in REGIONS:
+    for args, old, new in zip(*pin):
         start,end,*_=args; off=image.file_offset(start)
-        out[off:off+end-start]=region(*args)
+        if data[off:off+end-start] != old:
+            raise ValueError('unexpected setattrlist validation bytes')
+        out[off:off+end-start]=new
     return bytes(out)
 
 def build(source,output):
