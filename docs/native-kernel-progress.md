@@ -3,6 +3,29 @@ Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories becau
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
 
+## listxattr passes the translated path to Linux, 2026-11-07
+
+Bootstrap found that lsd's store save fails because the frozen Darling client
+`libsystem_kernel.dylib` (SHA-256 `9a1c5116…`) expands the path in
+`_sys_listxattr` through vchroot and then passes the original Darwin path to
+Linux (bootstrap note, 2026-11-06; evidence
+`.cache/evidence/bootstrap-lsd-xattr-transfer-20261106-r1/analysis.md`).
+`tools/build_listxattr_path.py` applies a fail-closed delta to that client.
+It checks the client SHA-256, the `_sys_listxattr` entry at 0x68080 and the
+exact old bytes. At 0x68137 (llistxattr) and 0x6816e (listxattr) it changes
+`mov -0x1020(%rbp),%rdi` to `lea -0x1010(%rbp),%rdi`, so both forms hand
+Linux the expanded `vc.path`. Four bytes change. A full source rebuild was
+avoided because today's Darling source also changes xattr name translation
+and other calls. This is our compatibility client, not an Apple image. The
+synthetic probe as user 1000 now gets 0 for a file with no attributes and 20
+bytes for a file with one, in both forms. `removexattr` and `setxattr` still
+have path defects, and the descriptor forms are unaffected; none of these is
+on lsd's no-attribute path. Frozen provider:
+`/mnt/DATA/xsim-linux-cache/kernel-listxattr-path-20261107-r1/provider`
+(snapshot.json SHA-256 `b02c3621…`; client `85882aba…`). 11 focused tests
+pass; the full suite was interrupted. Evidence:
+`.cache/evidence/kernel-listxattr-path-20261107-r1/report.md`.
+
 ## Semaphore wait gate: a resumed microthread reparks until woken, 2026-11-06
 
 Display caught the semaphore panic (8ac4f0b): original launchd_sim thread

@@ -27,6 +27,9 @@ static int xattrs(char **argv){
    memset(b,0,sizeof(b));*__error()=2;
    long n=listxattr(argv[p],b,sizeof(b),opt);int e=*__error();
    printf("XATTR list path=%s size=512 options=%d rc=%ld errno=%d\n",argv[p],opt,n,e);
+   if(n>0 && n<=(long)sizeof(b)){
+    printf("XATTR names hex=");for(long i=0;i<n;i++)printf("%02x",(unsigned char)b[i]);printf("\n");
+   }
    *__error()=2;n=listxattr(argv[p],0,0,opt);e=*__error();
    printf("XATTR list path=%s size=0 options=%d rc=%ld errno=%d\n",argv[p],opt,n,e);
   }
