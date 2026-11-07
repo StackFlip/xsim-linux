@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original installd's bundle-container queries are now accepted and lsd saves both LaunchServices stores, but SpringBoard's application enumeration still returns zero apps, its own com.apple.springboard record is invalid, and it crashes passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
 Evidence: .cache/evidence/display-springboard-installd-identity-20261107-r1/report.md
-Next: Find why lsd's 23-minute seeding registers no system apps (com.apple.springboard included) before rerunning SpringBoard.
+Next: Point the Applications bind at the overlay lsd actually scans, then find why lsd's SpringBoard registration fails (TransactionLog 5:4:2:0) alongside 374 `createVolumeURL: no mountpoint for path: (null)` lines that bootstrap's successful runs never log.
 
 ## installd identity accepted; SpringBoard still sees zero apps, 2026-11-07
 

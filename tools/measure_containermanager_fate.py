@@ -381,6 +381,10 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
          'a73b47318a5f14961c8a748458422709daf24941341fc34c3320c8b1eb114ff3'),
         (c.LARGE / 'bootstrap-lsd-setattrlist-20261107-r1/restart/candidate-owner.stdout',
          'd44cddc3ff9338b0853f2adb57d4206efa6a67fb9600467b6a7bc939d5b95b1f'),
+        (c.LARGE / 'bootstrap-lsd-setattrlist-20261107-r1/restart2/candidate-owner.stdout',
+         '54049ba318da7294472d13cce0efaa375abd8043184b059f13e715fb14731b3e'),
+        (c.LARGE / 'bootstrap-lsd-system-apps-20261107-r1/run2/candidate-owner.stdout',
+         '2ecb18196c9b010c78c0dea018df56e7179dbb6d64b6d80a7fd54c7660603123'),
     )
     try:
         with group.lifecycle(args):

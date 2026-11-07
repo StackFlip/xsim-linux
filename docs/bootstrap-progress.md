@@ -1,7 +1,30 @@
 ## Status
 Blocker: Original lsd now saves and reuses both LaunchServices stores; its next logged error, enumerating the missing InstallJournal directory (Cocoa 260, POSIX 2), is not yet shown to stop anything, so the next measured stop is SpringBoard reading the saved store (display).
 Evidence: `.cache/evidence/bootstrap-lsd-store-save-setattrlist-20261107-r1/report.md`.
-Next: Hand the display owner the provider set b02c3621 → 06ff37a1 (listxattr and setattrlist fixes) with user-1000 device data, and measure whether original SpringBoard finds its own record in the saved store.
+Next: Display owns the next step: its Applications bind still targets an older overlay and its lsd fails to register SpringBoard; bootstrap's working seeding (129 + 16 successful app registrations, SpringBoard included) is the comparison.
+
+## lsd's system apps: display registration fails, bootstrap's succeeds, 2026-11-08
+
+Evidence `.cache/evidence/bootstrap-lsd-system-apps-20261107-r1/report.md`
+(OpenAI gpt-6-astra). Offline: lsd's builder scans
+`$IPHONE_SIMULATOR_ROOT/Applications` and `System/Library/CoreServices` through
+InstalledContentLibrary's `MIFilesystemScanner` (getattrlistbulk via
+`TraverseDirectory`), not installd's containers. Each app goes through
+`_registerApplicationWithDictionary` (CoreServices 0x42518), which fails on the
+first of `_FSNodeCreateWithURL`, `_LSContextInit` or
+`_LSFindOrRegisterBundleNode`; the TransactionLog's last field is that success
+flag, and "registered app bundle" prints either way. Display's saved stores
+hold zero Bundle records (structural unit count). Display's log shows
+SpringBoard `5:4:2:0` (failed) and 374 `createVolumeURL: no mountpoint for
+path: (null)` lines; bootstrap's logs show `5:4:2:1` and none. Display's
+Applications bind targets the 11-03 overlay, so its Applications scan finds 0
+apps (staging defect in `tools/measure_display_mapdb.py`). Live on bsa7p
+(provider 06ff37a1): with a working layout lsd records 129 successful app
+registrations; a matched control with the same stale bind reproduces
+"Scanned 0 apps" yet registers all 16 CoreServices apps, SpringBoard
+included. The stale bind alone does not explain display's failed SpringBoard
+registration. The lifecycle allowlist in `tools/measure_containermanager_fate.py`
+gains two genuine prior-receipt pins.
 
 ## installd's container query is rejected because its code-signing identity is null, 2026-11-07
 
