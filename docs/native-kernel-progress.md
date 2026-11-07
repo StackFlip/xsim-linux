@@ -3,6 +3,38 @@ Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories becau
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
 
+## setattrlist answers unsupported metadata the way XNU does, 2026-11-07
+
+Bootstrap's store replacement failed with EINVAL after the listxattr fix
+(054832d6). CoreServicesInternal 0x2424f calls
+`CFURLSetResourcePropertiesForKeys`, which reaches `setattrlist(…, options=1)`
+at 0x1be30. In the frozen Darling client, the path form (0x6851f) and the
+descriptor form (0x673a7) reject birth-time and security masks with EINVAL,
+following Darling's `setattrlist_generic.c:74-75`. XNU's `vnode_setattr`
+returns ENOTSUP when extended security is requested on a volume without it
+(`bsd/vfs/kpi_vfs.c:3116-3121`). For attributes the filesystem does not
+support, such as birth time, it succeeds after `VNOP_SETATTR` and
+`vnode_setattr_fallback` (`:3136-3140`, `:3210-3339`).
+`tools/build_setattrlist_metadata.py` replaces only the two client validation
+regions:
+- birth time is accepted and not stored (Linux cannot set it);
+- unsupported security returns ENOTSUP;
+- a malformed request still returns EINVAL.
+
+The synthetic probe (`tools/setattrlist_metadata_probe.c`), as user 1000 on a
+store copy, gives:
+- birth time 22 → 0, in both forms;
+- security 45;
+- mode-only 0;
+- malformed 22.
+
+The exact mask and buffer original lsd passes are not measured yet. Frozen
+provider:
+`/mnt/DATA/xsim-linux-cache/kernel-setattrlist-einval-20261107-r1/provider-r2`
+(snapshot.json SHA-256 `06ff37a1…`), b02c3621's set with only the client
+changed. 17 focused tests pass. Evidence:
+`.cache/evidence/kernel-setattrlist-einval-20261107-r1/report.md`.
+
 ## listxattr passes the translated path to Linux, 2026-11-07
 
 Bootstrap found that lsd's store save fails because the frozen Darling client
