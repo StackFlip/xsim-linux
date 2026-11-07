@@ -1,5 +1,6 @@
 """Compile the real blocker and callback; replay unrelated scheduler resumes."""
 from pathlib import Path
+import os
 import shutil
 import subprocess
 import tempfile
@@ -34,6 +35,10 @@ class WaitGateTests(unittest.TestCase):
                         '-i', str(ROOT / 'native/patches/darlingserver-semaphore-wait-gate-v91.patch')],
                        check=True, capture_output=True)
         new = (work / 'src/duct-tape/src/thread.c').read_text()
+        if source_path := os.environ.get('XSIM_V91_THREAD_SOURCE'):
+            actual = Path(source_path).read_text()
+            self.assertEqual(new, actual, 'built server differs from qualified v91 source')
+            new = actual
         harness = r'''
 #include <stdbool.h>
 #include <stddef.h>

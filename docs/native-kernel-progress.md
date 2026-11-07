@@ -3,6 +3,33 @@ Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories becau
 Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
 
+## Converged provider: bootstrap's components plus the v91 wait gate, 2026-11-07
+
+Display's lsd could not save its stores (POSIX 78) because the two owners'
+provider sets had diverged (display e0fa31bd):
+- bootstrap carries the v88 `access_extended` adapters and binding and a v89
+  server;
+- display carries v87 adapters without `access_extended` and the v91 server.
+
+No other adapter component is missing. The converged set keeps bootstrap's
+adapters (`libxsim_kernel` `5118199f…`, `libxsim_kernel_sim` `c7d2c1d5…`) and
+bootstrap's client (`libsystem_kernel` `822e78a5…`, which has access_extended,
+listxattr and setattrlist). It rebuilds the sealed v89 server with the
+cumulative v90 diagnostic and v91 wait gate (`darlingserver` `f4b61528…`). The
+three generated RPC files equal both v89 and the earlier v91 build.
+Results:
+- 54 focused tests, the 2 runner tests and the semaphore harness against the
+  exact rebuilt source pass;
+- a start/stop smoke on xsim-native passes on its third attempt;
+- the user-1000 probes give listxattr 0/20, birth time 0, unsupported security
+  45 and malformed 22.
+
+Frozen provider:
+`/mnt/DATA/xsim-linux-cache/kernel-converged-provider-20261107-r1/provider`
+(snapshot.json SHA-256 `cd3816b6…`; 21 payload files with sources in
+`file-origins.json`). Evidence:
+`.cache/evidence/kernel-converged-provider-20261107-r1/report.md`.
+
 ## Display client gets the same listxattr and setattrlist fixes, 2026-11-07
 
 Display's v91 provider set (`517c41c0…`) carries a different client build:
