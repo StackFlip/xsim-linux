@@ -1,7 +1,24 @@
 ## Status
-Blocker: Original lsd's store replacement fails copying extended attributes because our libsystem_kernel `listxattr` translates the store's `/Volumes/SystemRoot/...` path but then hands Linux the untranslated path, which returns "no such file" (ENOENT), so lsd's session save fails.
-Evidence: `.cache/evidence/bootstrap-lsd-xattr-transfer-20261106-r1/report.md`.
-Next: Kernel rebuilds the client libsystem_kernel so `sys_listxattr` passes the expanded path to Linux, freezes it, and bootstrap reruns lsd's store save with that provider.
+Blocker: With extended-attribute listing fixed, original lsd's replacement of both LaunchServices store files now fails with invalid argument (Cocoa 512, POSIX 22, EINVAL), reporting the new file's security and creation-date properties as unset, so its session save fails and the old stores stay unchanged.
+Evidence: `.cache/evidence/bootstrap-lsd-store-save-listxattr-20261107-r1/report.md`.
+Next: Find which metadata setter in `_URLReplaceObject` (setattrlist at 0x1be30 with creation date and security attributes, or a related call) returns EINVAL under our stack, reproduce it with the synthetic probe, and compare with XNU's setattrlist.
+
+## listxattr fix clears the missing-file error; replacement now fails with EINVAL, 2026-11-07
+
+Kernel provider `b02c3621…` (a448b2d9, only `libsystem_kernel.dylib` changed)
+installed in new prefix `/mnt/DATA/xsim-linux-cache/blx7p`, on a fresh copy
+`/mnt/DATA/xsim-linux-cache/bootstrap-lsd-listxattr-20261107-r1` with
+`device/data` owned by 1000:1000. Original lsd seeds from 08:16:37 to 08:45:40
+UTC. The system and main store moves fail at 08:42:21 and 08:45:40, and
+`_LSSessionSave` fails, now with Cocoa 512 / POSIX 22 (EINVAL). The errors
+list the security and creation-date properties as unset. The Cocoa 4
+missing-file error is gone, so the extended-attribute step passes. Both old
+stores are unchanged in size, mtime and SHA-256 (main 888,832 B, system
+381,876 B); the temporary stores are 7,249,920 and 6,985,916 B. A restarted lsd
+reseeds at 09:29:37 instead of reusing a saved store. The next logged error is
+the missing InstallJournal (Cocoa 260). Full suite: 2,724 tests, 41 skipped.
+This clears the missing-file blocker and opens the EINVAL one. Evidence:
+`.cache/evidence/bootstrap-lsd-store-save-listxattr-20261107-r1/report.md`.
 
 ## Extended-attribute listing passes the untranslated path to Linux, 2026-11-06
 

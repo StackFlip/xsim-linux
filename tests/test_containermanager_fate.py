@@ -9,6 +9,59 @@ from tools import measure_containermanager_fate as fate
 
 
 class ManagerFateTests(unittest.TestCase):
+    def test_store_run_omits_unrelated_join_and_restores_function(self):
+        from tools import observe_bootstrap_container_result as results
+        original = results.join_samples
+        calls = []
+        with patch.object(fate.group, 'lifecycle', return_value=contextlib.nullcontext()), \
+             patch.object(fate, 'SKIP_IPC_COMPARISON', True), \
+             patch.object(fate.c, 'run', lambda *a, **k: calls.append(a)):
+            with fate.binding():
+                self.assertFalse(results.join_samples(Path('/output'))['performed'])
+                fate.c.run('probe', ['docker', '/workspace/tools/run_bootstrap_lsd_user_container.py'])
+            self.assertIs(results.join_samples, original)
+        self.assertIn('--skip-ipc-comparison', calls[-1][1])
+
+    def test_store_inventory_hashes_and_metadata(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            stores = root / 'device/data/var/db/lsd'
+            stores.mkdir(parents=True)
+            (stores/'store.csstore').write_bytes(b'saved')
+            (stores/'link').symlink_to(stores/'store.csstore')
+            with patch.object(fate.group, 'PREPARED', root):
+                fate.store_inventory(root/'inventory.json')
+            rows = json.loads((root/'inventory.json').read_text())['files']
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]['size'], 5)
+            self.assertEqual(rows[0]['sha256'], hashlib.sha256(b'saved').hexdigest())
+
+    def test_provider_receiving_refuses_bad_snapshot_before_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            provider = root/'provider'
+            provider.mkdir()
+            (provider/'snapshot.json').write_text('{"files": {"missing": "bad"}}')
+            with self.assertRaises(AssertionError):
+                fate.prepare_receiving(root/'source', root/'new', root/'prefix', provider)
+            self.assertFalse((root/'new').exists())
+
+    def test_inventory_hashes_root_owned_files_in_owner_container(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            stores = root / 'device/data/var/db/lsd'
+            stores.mkdir(parents=True)
+            (stores/'store').write_bytes(b'new')
+            result = subprocess.CompletedProcess([], 0, 'a'*64+'  store\n', '')
+            with patch.object(fate.group, 'PREPARED', root), \
+                 patch.object(fate.c, 'sha', side_effect=PermissionError), \
+                 patch.object(fate.subprocess, 'run', return_value=result) as run:
+                fate.store_inventory(root/'inventory.json')
+            self.assertEqual(run.call_args.args[0], fate.c.DOCKER+['sha256sum', str(stores/'store')])
+            self.assertEqual(json.loads((root/'inventory.json').read_text())['files'][0]['sha256'], 'a'*64)
+
     def test_idle_gate_requires_both_no_display_and_low_load(self):
         rows=iter([dict(exit_code=0,load1=2),dict(exit_code=1,load1=8),dict(exit_code=1,load1=5.9)])
         sleeps=[]

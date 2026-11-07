@@ -29,6 +29,7 @@ GROUP_PREFIX = c.LARGE / 'bgs5p'
 GROUP_MODE = False
 OWNERSHIP_ROOT = None
 STORE_OBSERVER = False
+SKIP_IPC_COMPARISON = False
 LSD_STARTUP_SECONDS = 600
 IMAGE_SHA = '70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4'
 
@@ -49,6 +50,61 @@ def select_groups():
     group.seeding.PREPARED = group.PREPARED
     group.seeding.PREFIX = GROUP_PREFIX
     group.seeding.previous.PREPARED = group.PREPARED
+    group.observer.PROVIDER_SHA = c.sha(group.PREPARED / 'provider/snapshot.json')
+
+
+def prepare_receiving(source, destination, prefix, provider):
+    """Receive a verified frozen provider into a fresh owned cold composition."""
+    from tools.observe_native_getcwd import record
+    from tools.receive_bootstrap_stat_family import verify
+    global GROUP_ROOT
+    source, destination, prefix, provider = map(Path, (source, destination, prefix, provider))
+    manifest = verify(provider, c.sha(provider / 'snapshot.json'))
+    if prefix.exists() or destination.exists():
+        raise ValueError('receiving paths must be fresh')
+    old = json.loads((source / 'prepared/candidate-state.json').read_text())
+    old_prefix = Path(old['names']['prefix'])
+    if any(p['state'] != 'Z' and str(old_prefix) in p['argv'] for p in c.census()):
+        raise ValueError('source prefix is live')
+    GROUP_ROOT = source
+    prepare_ownership(destination)
+    for src, dst in ((old_prefix, prefix), (Path(str(old_prefix)+'-bridge'), Path(str(prefix)+'-bridge'))):
+        record(destination, 'clone-'+dst.name, group.r.cold_prefix_clone_command(src, dst), 600).check_returncode()
+    for name in ('.init.pid', '.darlingserver.sock'):
+        (prefix / name).unlink(missing_ok=True)
+    finish_receiving(destination, prefix, provider, old_prefix, manifest, source)
+
+
+def finish_receiving(destination, prefix, provider, old_prefix, manifest, source):
+    from tools.observe_native_getcwd import record
+    prepared = destination / 'prepared'
+    record(destination, 'receiving-authoring-owner', c.DOCKER + ['chown',
+        f'{os.getuid()}:{os.getgid()}', str(prepared)]).check_returncode()
+    (prepared / 'provider').rename(prepared / 'source-provider')
+    shutil.copytree(provider, prepared / 'provider', symlinks=True)
+    def relocate(value):
+        if isinstance(value, str): return value.replace(str(old_prefix), str(prefix))
+        if isinstance(value, list): return [relocate(v) for v in value]
+        if isinstance(value, dict): return {k:relocate(v) for k,v in value.items()}
+        return value
+    config = prepared / 'configuration'
+    for path in config.rglob('*'):
+        if not path.is_file() or path.is_symlink(): continue
+        if path.suffix == '.plist': path.write_bytes(plistlib.dumps(relocate(plistlib.loads(path.read_bytes())), sort_keys=False))
+        elif path.suffix == '.json': c.save(path, relocate(json.loads(path.read_text())))
+        else: path.write_text(relocate(path.read_text()))
+    contents = json.loads((config/'manifest.json').read_text())
+    contents['generated_files'] = {n:c.sha(config/n) for n in contents['generated_files']}
+    c.save(config/'manifest.json', contents)
+    state = relocate(json.loads((prepared/'candidate-state.json').read_text()))
+    state.update(source_snapshot_sha256=c.sha(provider/'snapshot.json'),
+                 providers={n:manifest['files'][n] for n in state['providers']})
+    c.save(prepared/'candidate-state.json', state)
+    spec = relocate(json.loads((prepared/'run-spec.json').read_text()))
+    spec.update(manifest_sha256=c.sha(config/'manifest.json'), job_sha256=c.sha(config/'jobs/com.apple.lsd.plist'))
+    c.save(prepared/'run-spec.json', spec)
+    c.save(destination/'receiving.json', dict(source=str(source), prefix=str(prefix),
+        provider=str(provider), snapshot_sha256=c.sha(provider/'snapshot.json'), verified_files=manifest['files']))
 
 
 def prepare_ownership(destination):
@@ -263,6 +319,27 @@ def store_observer_command(output):
     return c.DOCKER + ['python3', '-m', 'tools.observe_bootstrap_store_replace', str(output)]
 
 
+def store_inventory(output):
+    directory = group.PREPARED / 'device/data/var/db/lsd'
+    rows = []
+    for path in sorted(directory.glob('*')):
+        if not path.is_file() or path.is_symlink(): continue
+        stat = path.stat()
+        receipt = {}
+        try:
+            digest = c.sha(path)
+        except PermissionError:
+            command = c.DOCKER + ['sha256sum', str(path)]
+            started = time.monotonic()
+            result = subprocess.run(command, capture_output=True, text=True, check=True)
+            digest = result.stdout.split()[0]
+            receipt = dict(command=command, exit_code=result.returncode,
+                elapsed_seconds=time.monotonic()-started, stdout=result.stdout, stderr=result.stderr)
+        rows.append(dict(path=str(path), size=stat.st_size, mtime_ns=stat.st_mtime_ns,
+                         uid=stat.st_uid, gid=stat.st_gid, sha256=digest, hash_receipt=receipt))
+    c.save(output, dict(unix_time=time.time(), directory=str(directory), files=rows))
+
+
 def remaining_window(start, duration, now):
     return max(0, math.ceil(start + duration - now))
 
@@ -275,6 +352,8 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
     # Exact prior owner receipt, checked by the existing marker validator.
     receipt = group.ROOT / 'artifacts/group-reply-r12/run12/candidate-owner.stdout'
     old_receipts = group.CANDIDATE_MARKER_RECEIPTS
+    from tools import observe_bootstrap_container_result as results
+    original_join = results.join_samples
     group.CANDIDATE_MARKER_RECEIPTS += (
         (receipt, '82249f092125aad3df77ed40415eac8fd8f00c93bfd40f940e74c90bab2a5f16'),
         (c.LARGE / 'bootstrap-containermanagerd-fate-20261105-r1/run1/candidate-owner.stdout',
@@ -293,9 +372,15 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
          '5537e508e06382b144e81f4b5b53031bc88de7c690ed12d419bf339c6a8d72ff'),
         (c.LARGE / 'bootstrap-lsd-store-filetype-20261106-r2/run4/candidate-owner.stdout',
          '78b157063729b11c1b920a20166f63328e1707de87eb6238e677719a570aa328'),
+        (c.LARGE / 'bootstrap-lsd-listxattr-20261107-r1/run1/candidate-owner.stdout',
+         '3e184636ff0879f6d4082b1c36a082e10adf36339c4f6f5415971052934a63d1'),
     )
     try:
         with group.lifecycle(args):
+            if SKIP_IPC_COMPARISON:
+                results.join_samples = lambda output: dict(performed=False,
+                    reason='store persistence run; container byte comparison omitted',
+                    raw_samples=str(output / 'ipc-samples.jsonl'))
             c.POST_HELPER_SECONDS = post_helper_seconds
             sampler = Sampler(OUT)
             worker = None
@@ -312,9 +397,12 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                 if STORE_OBSERVER and SELF in command:
                     command += ['--store-observer']
                 if GROUP_MODE and SELF in command:
+                    command += ['--group-prefix', str(GROUP_PREFIX)]
                     command += ['--groups-store-save']
                     if OWNERSHIP_ROOT is not None:
                         command += ['--ownership-root', str(OWNERSHIP_ROOT)]
+                if SKIP_IPC_COMPARISON and SELF in command:
+                    command += ['--skip-ipc-comparison']
                 if label in ('candidate-start', 'load-original', 'genuine-request') or any(
                         str(v).endswith('/start_bootstrap_native.py') for v in command):
                     floor = c.DOCKER + ['python3', '/workspace/tools/disk_floor.py'] if command[0] == 'docker' else [
@@ -325,7 +413,12 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                 if lsd_seconds and SELF in command:
                     command += ['--lsd-seconds', str(lsd_seconds)]
                 if label == 'original-run':
-                    raw_run('image-preflight', c.DOCKER+['python3', SELF, '--preflight'], 14400)
+                    preflight = c.DOCKER+['python3', SELF, '--preflight']
+                    if GROUP_MODE:
+                        preflight += ['--groups-store-save', '--group-prefix', str(GROUP_PREFIX)]
+                        if OWNERSHIP_ROOT is not None:
+                            preflight += ['--ownership-root', str(OWNERSHIP_ROOT)]
+                    raw_run('image-preflight', preflight, 14400)
                     if STORE_OBSERVER:
                         def observe():
                             try:
@@ -396,21 +489,27 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
                 c.run = raw_run
     finally:
         group.CANDIDATE_MARKER_RECEIPTS = old_receipts
+        results.join_samples = original_join
 
 
 def main():
-    global OUT, GROUP_MODE, GROUP_ROOT, OWNERSHIP_ROOT, STORE_OBSERVER
+    global OUT, GROUP_MODE, GROUP_ROOT, GROUP_PREFIX, OWNERSHIP_ROOT, STORE_OBSERVER, SKIP_IPC_COMPARISON
     parser = argparse.ArgumentParser()
     parser.add_argument('--groups-store-save', action='store_true')
     parser.add_argument('--prepare-groups', action='store_true')
     parser.add_argument('--prepare-ownership', type=Path)
+    parser.add_argument('--receive-provider', type=Path)
+    parser.add_argument('--source-root', type=Path)
+    parser.add_argument('--group-prefix', type=Path)
     parser.add_argument('--ownership-root', type=Path)
     parser.add_argument('--execute', action='store_true')
     parser.add_argument('--store-observer', action='store_true')
+    parser.add_argument('--skip-ipc-comparison', action='store_true')
     parser.add_argument('--wait-idle', action='store_true')
     parser.add_argument('--preflight', action='store_true')
     parser.add_argument('--original', action='store_true')
     parser.add_argument('--verify-restored', action='store_true')
+    parser.add_argument('--restore-owner', action='store_true')
     parser.add_argument('--container-action')
     parser.add_argument('--role', default='accepted')
     parser.add_argument('--output')
@@ -428,7 +527,14 @@ def main():
     if args.wait_idle:
         return wait_for_idle(OUT)
     STORE_OBSERVER = args.store_observer
+    SKIP_IPC_COMPARISON = args.skip_ipc_comparison
     GROUP_MODE = args.groups_store_save
+    if args.receive_provider:
+        if not (args.source_root and args.prepare_ownership and args.group_prefix):
+            parser.error('receiving requires source root, ownership destination and group prefix')
+        return prepare_receiving(args.source_root, args.prepare_ownership, args.group_prefix, args.receive_provider)
+    if args.group_prefix:
+        GROUP_PREFIX = args.group_prefix
     if args.prepare_ownership:
         return prepare_ownership(args.prepare_ownership)
     if args.ownership_root:
@@ -451,8 +557,20 @@ def main():
             c.original_run()
         elif args.verify_restored:
             c.verify_settled('final-settled')
+        elif args.restore_owner:
+            OUT.mkdir(parents=True, exist_ok=False)
+            c.run('archive-accepted-marker', c.inner('archive-marker'))
+            if not any(str(c.POWER) in row['argv'] for row in c.census()):
+                c.run('bridge-launch', ['systemd-run', '--user',
+                    '--unit=xsim-bootstrap-listxattr-power', '--property=KillMode=process',
+                    str(c.LARGE/'native-iokit-power-v68-provider-r1/production/iokit_power_bridge'),
+                    '--socket', str(c.POWER), '--log', str(OUT/'power.jsonl'), '--owner', 'bootstrap'])
+                time.sleep(1)
+            c.start('accepted', 'recovered')
+            c.verify_settled('owner-recovered')
         elif args.execute:
             OUT.mkdir(parents=True, exist_ok=False)
+            store_inventory(OUT / 'stores-before.json')
             staged = False
             try:
                 c.run('entry-owner', c.inner('inspect'))
@@ -469,6 +587,7 @@ def main():
                     group.r.independent()
                 finally:
                     group.r.OUT = old
+                store_inventory(OUT / 'stores-after.json')
         else:
             parser.error('an action is required')
 
