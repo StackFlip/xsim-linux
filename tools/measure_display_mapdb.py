@@ -534,6 +534,23 @@ def launch_helpers(config):
                  ('bootstrap-host-rendezvous', 'bootstrap-numeric-exec'))
 
 
+def applications_binding(config):
+    """Bind the original apps at the root InstalledContentLibrary actually scans."""
+    config = Path(config)
+    manifest = json.loads((config / 'manifest.json').read_text())
+    env = json.loads((config / 'environment.json').read_text())
+    root = env['IPHONE_SIMULATOR_ROOT']
+    host_prefix = '/Volumes/SystemRoot/'
+    if not root.startswith(host_prefix) or '..' in Path(root).parts:
+        raise ValueError('scanner root must be an absolute SystemRoot path')
+    configured = Path('/') / root[len(host_prefix):] / 'Applications'
+    bind = dict(manifest['runtime_applications'])
+    if bind['kind'] != 'read-only-directory-bind' or bind['options'] != ['bind', 'ro']:
+        raise ValueError('Applications requires a read-only directory bind')
+    bind['target'] = str(configured)
+    return bind, configured
+
+
 def execute(observer_command=None):
     from tools.run_display_host_services import Services
     ROOT.mkdir(exist_ok=True)
@@ -572,11 +589,11 @@ def execute(observer_command=None):
             for i,args in enumerate([['mount','--no-canonicalize','--make-private',mount],['mount','--no-canonicalize','--bind','/ios-mount-root',mount],['mount','--no-canonicalize','-o','remount,bind,ro',mount]]):command('private-view-'+alias+'-'+str(i),ns+args)
         if ENUMERATION_MODE:
             from tools.measure_bootstrap_applications_regular import bind_commands
-            bind=json.loads((ROOT/'configuration/manifest.json').read_text())['runtime_applications']
+            bind, configured_apps = applications_binding(ROOT/'configuration')
             for i,args in enumerate(bind_commands(pid,bind)):
                 command('applications-bind-'+str(i),D+args)
             command('applications-prefix-stat',D+['python3','-c',
-                "import os,json,stat;from pathlib import Path;p=Path('/proc')/str("+str(pid)+")/'root'/"+repr(bind['target'].lstrip('/'))+"/'BarcodeScanner.app/Info.plist';s=p.lstat();assert stat.S_ISREG(s.st_mode);print(json.dumps(dict(path=str(p),mode=oct(s.st_mode),size=s.st_size,unix=__import__('time').time())))"])
+                "import os,json,stat;from pathlib import Path;p=Path('/proc')/str("+str(pid)+")/'root'/"+repr(str(configured_apps).lstrip('/'))+"/'BarcodeScanner.app/Info.plist';s=p.lstat();assert stat.S_ISREG(s.st_mode);print(json.dumps(dict(path=str(p),mode=oct(s.st_mode),size=s.st_size,unix=__import__('time').time())))"])
         services=Services(ROOT,prefix=PREFIX);services.start()
         assert not services.readiness_errors
         obs=subprocess.Popen(D+(observer_command or ['python3',str(REPO/'tools/measure_display_mapdb.py'),'observe','--wire-client']),stdout=(ROOT/'observer-launch.stdout').open('wb'),stderr=(ROOT/'observer-launch.stderr').open('wb'))

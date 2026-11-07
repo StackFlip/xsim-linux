@@ -10,6 +10,23 @@ from tests.test_bootstrap_springboard_mapdb import SpringBoardMapdbTests
 
 
 class DisplayMapdbTests(unittest.TestCase):
+    def test_applications_bind_follows_scanner_root_after_clone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp)
+            old = dict(kind='read-only-directory-bind', options=['bind', 'ro'],
+                       source='/original/Applications', target='/old/overlay/Applications')
+            (config/'manifest.json').write_text(json.dumps(dict(runtime_applications=old)))
+            (config/'environment.json').write_text(json.dumps(dict(
+                IPHONE_SIMULATOR_ROOT='/Volumes/SystemRoot/new/overlay')))
+            bind, configured = m.applications_binding(config)
+            self.assertEqual(bind['target'], '/new/overlay/Applications')
+            self.assertEqual(configured, Path('/new/overlay/Applications'))
+            self.assertEqual(bind['source'], '/original/Applications')
+            self.assertEqual(json.loads((config/'manifest.json').read_text())['runtime_applications'], old)
+            (config/'environment.json').write_text(json.dumps(dict(IPHONE_SIMULATOR_ROOT='/tmp/unknown')))
+            with self.assertRaises(ValueError):
+                m.applications_binding(config)
+
     def test_migration_complete_reuses_v87_and_stages_installd(self):
         import os
         result=m.subprocess.run([m.sys.executable,'-c',
