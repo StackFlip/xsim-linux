@@ -1,7 +1,33 @@
 ## Status
-Blocker: On the v92 server SpringBoard completes migration with no semaphore panic, but original installd's bundle-container queries are still rejected NOT_CODESIGNED, so SpringBoard enumerates zero apps, finds no record for itself and crashes passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
-Evidence: .cache/evidence/display-springboard-v92-20261107-r1/report.md
-Next: Rerun on provider 02168691 (v92 plus installd's validated code-signing identity, 97889f49) with the setgroups launcher and see whether containermanagerd accepts installd and SpringBoard gets its apps.
+Blocker: Original installd's bundle-container queries are now accepted and lsd saves both LaunchServices stores, but SpringBoard's application enumeration still returns zero apps, its own com.apple.springboard record is invalid, and it crashes passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
+Evidence: .cache/evidence/display-springboard-installd-identity-20261107-r1/report.md
+Next: Find why lsd's 23-minute seeding registers no system apps (com.apple.springboard included) before rerunning SpringBoard.
+
+## installd identity accepted; SpringBoard still sees zero apps, 2026-11-07
+
+Kernel provider `02168691…` (v92 plus installd's validated code-signing
+identity, 97889f49), setgroups launcher (helper `verified=1`, `groups=[1000]`),
+prefix `display-installd-identity-r1-prefix`, fresh `device/data` 1000:1000,
+detached capture: one run, exit 0, 4,675.7 s. UTC timeline:
+- lsd seeding starts 20:28:04; system and main stores moved into place at
+  20:51:09 and 20:53:41; `_LSSessionSave` succeeds and seeding-complete is
+  posted at 20:53:41. A later save at 21:13:09 fails with Cocoa 513 / POSIX 13
+  and lsd exits on a language-preference notification (relaunched).
+- installd's class-1 and class-14 queries succeed; containermanagerd reconciles
+  com.apple.installd and returns count 0, error null. No NOT_CODESIGNED in
+  installd or either container manager log. installd's staging
+  sandbox-extension request still fails with POSIX 78 (ENOSYS); not shown to
+  stop anything.
+- SpringBoard: 235 enumerations, all zero apps; DataMigrationCompleted
+  21:33:38; invalid self proxies 21:34:28; NSInvalidArgumentException from
+  `removeObject:nil` at 21:34:30.
+- Full 15.6 GB server log (SHA-256 `25db1422…`): no semaphore diagnostic or
+  panic.
+- 10,143 SFB presentation exports to backboardd; no SpringBoard render commit
+  established. No GUI claim.
+
+The NOT_CODESIGNED obstacle is cleared; the zero-app crash remains open,
+now with installd excluded as the cause.
 
 ## v92 server: no semaphore panic; SpringBoard migrates, then crashes on zero apps, 2026-11-07
 
