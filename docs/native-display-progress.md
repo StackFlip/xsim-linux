@@ -1,7 +1,37 @@
 ## Status
 Blocker: After lsd finishes seeding but fails to save its store, original SpringBoard's LaunchServices enumerator returns zero apps and even SpringBoard's own application proxy is invalid; it initializes an empty application library and then crashes, passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
-Evidence: .cache/evidence/display-springboard-applibrary-20261106-r2/report.md
-Next: After bootstrap's lsd saves its seeded store, rerun and check that SpringBoard's com.apple.springboard lookup (0x2ea3ca, stored in _systemAppInfo) returns a record; until then display has no independent step on this chain.
+Evidence: .cache/evidence/display-springboard-saved-store-20261107-r2/report.md
+Next: Kernel builds one converged display provider (bootstrap's libxsim_kernel components, including access_extended v88, plus the v91 semaphore wait gate and the fixed client) so display's lsd can save its stores, then rerun.
+
+## With the fixed client, display's lsd still cannot save: its provider set lacks bootstrap's components, 2026-11-07
+
+Display ran the R7 workload with the kernel's display provider `2bede67f…`
+(v91 set, client `7fbd3c0e…` with the listxattr and setattrlist fixes). It
+used new prefix `display-saved-store-r2-prefix` and a cold copy with
+`device/data` 1000:1000. One run, 3,508 s, exit 0, no wrapper signal.
+
+Both lsd generations still fail both store moves and `_LSSessionSave`, now
+with Cocoa 512 / POSIX 78 (ENOSYS):
+- first lsd: moves at 14:07:24 and 14:09:49 UTC;
+- second lsd: moves at 14:44:06 and 14:44:08 UTC.
+
+SpringBoard then repeats the empty-library crash:
+- migration complete at 14:39:19;
+- invalid self proxies at 14:44:09 and 14:44:10;
+- `removeObject:nil` at 14:44:11.87.
+
+Bootstrap saves the same stores with provider `06ff37a1…`. A file-by-file
+comparison shows display's set differs beyond the client:
+- `libxsim_kernel.dylib` and `libxsim_kernel_sim.dylib` are different builds
+  (display `8f8da2fb`/`adec2cdf`, bootstrap `5118199f`/`c7d2c1d5`). Bootstrap's
+  carry the kernel's later components, including `access_extended` (v88),
+  which fixed lsd's ENOSYS (78) store failure on 2026-11-04.
+- `darlingserver` differs (display v91 `c42bf169`, bootstrap `99d0e2e4`).
+
+The operation returning 78 is not measured here; the missing `access_extended`
+is the likely one. The two owners' provider sets have diverged, and SpringBoard
+needs both the v91 wait gate and bootstrap's filesystem components. The
+SpringBoard symptom is unchanged, so this is not counted.
 
 ## The nil is SpringBoard's own application record, 2026-11-06
 
