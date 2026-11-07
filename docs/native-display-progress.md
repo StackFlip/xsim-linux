@@ -1,7 +1,29 @@
 ## Status
-Blocker: With lsd now saving its stores, original SpringBoard still enumerates zero apps (original installd's bundle-container queries are rejected with NOT_CODESIGNED), and before migration completes darlingserver again aborts on launchd_sim's semaphore handoff returning THREAD_WAITING (-1) on the converged server.
-Evidence: .cache/evidence/display-springboard-saved-store-20261107-r4/report.md
-Next: Kernel finds why the converged server (f4b61528) still returns -1 at the blocking handoff; bootstrap finds why containermanagerd rejects installd's bundle-container enumeration with NOT_CODESIGNED.
+Blocker: On the v92 server SpringBoard completes migration with no semaphore panic, but original installd's bundle-container queries are still rejected NOT_CODESIGNED, so SpringBoard enumerates zero apps, finds no record for itself and crashes passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
+Evidence: .cache/evidence/display-springboard-v92-20261107-r1/report.md
+Next: Rerun on provider 02168691 (v92 plus installd's validated code-signing identity, 97889f49) with the setgroups launcher and see whether containermanagerd accepts installd and SpringBoard gets its apps.
+
+## v92 server: no semaphore panic; SpringBoard migrates, then crashes on zero apps, 2026-11-07
+
+Kernel provider `179b5813…` (v92 darlingserver `ff61ae20`, otherwise the
+converged set), with the setgroups launcher (helper logs `groups=[1000]`).
+Prefix `display-v92-r1-prefix`, cold copy with `device/data` 1000:1000, detached
+capture: one run, exit 0, 6,233 s. UTC timeline:
+- lsd saves both stores at 19:15:54 and 19:20:38; a later save fails with POSIX
+  13 and lsd restarts.
+- installd's NOT_CODESIGNED rejection recurs; this provider does not have the
+  installd identity fix.
+- SpringBoard passes the point where round 4 aborted (about 88 minutes) and
+  reaches `FBSServiceMilestoneDataMigrationCompleted` at 20:06:17.995.
+- SpringBoard logs zero apps 268 times, then invalid self proxies and
+  ApplicationLibrary initialization.
+- At 20:07:31.932, `_loadApplications:remove:` throws on `removeObject:nil`, and
+  SpringBoard exits about 74 s after migration.
+
+backboardd exported 7,547 SFB frames; no SpringBoard render commit is
+established. The complete 17.95 GB server log has zero
+`XSIM_SEMAPHORE_WAIT_RESULT_V90` lines. The launchd_sim THREAD_WAITING panic
+is cleared again (reopened earlier on 11-07). No GUI claim.
 
 ## Setgroups launcher: lsd saves its stores; installd rejected; semaphore panic recurs, 2026-11-07
 

@@ -1,6 +1,11 @@
 # Blocker ledger
 
-## 2026-11-07: 2 cleared, 3 new (97 new / 84 cleared / 13 remaining)
+## 2026-11-07: 3 cleared, 3 new (97 new / 85 cleared / 12 remaining)
+
+**Addendum (after `c97015e8`): cleared again, `iosurf`.** Display's R7 run on the v92 server (`025969c6`, provider
+`179b5813`) passes the earlier ~88-minute abort, reaches DataMigrationCompleted at 20:06:18 UTC, and the complete
+17.95 GB server log has zero V90 diagnostics. The reopening counted new today is cleared the same day. Evidence:
+`.cache/evidence/display-springboard-v92-20261107-r1/report.md`. Row corrected from 2/3 to 3/3.
 
 Coordinator-decided review through `97889f49`, recorded by OpenAI gpt-6.1-sol. All four GUI acceptance checks remain false.
 

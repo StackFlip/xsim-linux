@@ -2,14 +2,14 @@
 
 ## Current Blocker lines, 2026-11-07 (coordinator review, through `97889f49`)
 
-Ledger balance 97 new / 84 cleared / 13 remaining; 0 of 4 GUI acceptance checks pass. Original lsd saves and reuses both stores. Original installd's bundle-container queries are rejected with NOT_CODESIGNED while SpringBoard enumerates zero apps, and darlingserver's launchd_sim semaphore panic has recurred. The kernel fixes are untested on the original workload. The kernel getcwd line is stale (cleared 2026-11-02); native catalog traversal remains unmeasured in its own namespace.
+Ledger balance 97 new / 85 cleared / 12 remaining; 0 of 4 GUI acceptance checks pass. Original lsd saves and reuses both stores. Original installd's bundle-container queries are rejected with NOT_CODESIGNED while SpringBoard enumerates zero apps, and darlingserver's launchd_sim semaphore panic has recurred. The kernel fixes are untested on the original workload. The kernel getcwd line is stale (cleared 2026-11-02); native catalog traversal remains unmeasured in its own namespace.
 
 ### `docs/native-display-progress.md`
 
 ```text
-Blocker: With lsd now saving its stores, original SpringBoard still enumerates zero apps (original installd's bundle-container queries are rejected with NOT_CODESIGNED), and before migration completes darlingserver again aborts on launchd_sim's semaphore handoff returning THREAD_WAITING (-1) on the converged server.
-Evidence: .cache/evidence/display-springboard-saved-store-20261107-r4/report.md
-Next: Kernel finds why the converged server (f4b61528) still returns -1 at the blocking handoff; bootstrap finds why containermanagerd rejects installd's bundle-container enumeration with NOT_CODESIGNED.
+Blocker: On the v92 server SpringBoard completes migration with no semaphore panic, but original installd's bundle-container queries are still rejected NOT_CODESIGNED, so SpringBoard enumerates zero apps, finds no record for itself and crashes passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
+Evidence: .cache/evidence/display-springboard-v92-20261107-r1/report.md
+Next: Rerun on provider 02168691 (v92 plus installd's validated code-signing identity, 97889f49) with the setgroups launcher and see whether containermanagerd accepts installd and SpringBoard gets its apps.
 ```
 
 ### `docs/bootstrap-progress.md`
