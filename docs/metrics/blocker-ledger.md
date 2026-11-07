@@ -1,6 +1,15 @@
 # Blocker ledger
 
-## 2026-11-07: 3 cleared, 3 new (97 new / 85 cleared / 12 remaining)
+## 2026-11-07: 4 cleared, 3 new (97 new / 86 cleared / 11 remaining)
+
+**Addendum: cleared, `installcs`.** Original containermanagerd accepts installd's class-1/class-14
+bundle-container queries, returning count 0 and error null; there are zero NOT_CODESIGNED lines.
+Evidence: `.cache/evidence/display-springboard-installd-identity-20261107-r1/report.md`. SpringBoard still enumerates zero apps and
+crashes passing nil to `-[NSMutableSet removeObject:]` in `_loadApplications:remove:`. This is the
+existing open `sbnilcrash` obstacle, with installd's identity rejection excluded as its cause; no new
+obstacle is counted. Installd's staging sandbox-extension ENOSYS 78 and lsd's later POSIX 13 save
+are not shown to stop anything and are not counted. The day becomes 4 cleared / 3 new, net -1;
+totals are 97 new / 86 cleared / 11 remaining. All four GUI acceptance checks remain false.
 
 **Addendum (after `c97015e8`): cleared again, `iosurf`.** Display's R7 run on the v92 server (`025969c6`, provider
 `179b5813`) passes the earlier ~88-minute abort, reaches DataMigrationCompleted at 20:06:18 UTC, and the complete
