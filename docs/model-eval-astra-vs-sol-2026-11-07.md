@@ -37,7 +37,7 @@ display wrapper test that only passed outside the pre-commit export.
 | # | Dispatched (EET) | Title | Wall | Answered | Verified | Rules | Rework | Advance | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 23:50 | Bootstrap: why lsd registers no system apps (brief 4b2c3161…) | | | | | | | first 3 dispatch attempts 23:40–23:46 failed: Codex app-server status check timed out (provider, not model) |
-| 2 | 23:50 | Metrics: 11-07 installd cleared, 97/86/11 (brief eb7e095b…); comparable to Sol metrics rounds d15161e3, 1403feba | ~6 min (commit 23:52) | Y | Y (CSV row, installcs cleared, goal reparented, 125 ids, parents resolve, embedded row matches) | none | none | n/a | Caught the coordinator's wrong net_change (brief said 0; new minus cleared gives -1) and fixed it with a stated reason; validated every embedded CSV row and checked for parent cycles; kept its first failed validation attempt. Commit 0974cb0b |
+| 2 | 23:50 | Metrics: 11-07 installd cleared, 97/86/11 (brief eb7e095b…); comparable to Sol metrics rounds d15161e3, 1403feba | ~3 min (commit 23:52, done by 23:53) | Y | Y (CSV row, installcs cleared, goal reparented, 125 ids, parents resolve, embedded row matches) | none | none | n/a | Caught the coordinator's wrong net_change (brief said 0; new minus cleared gives -1) and fixed it with a stated reason; validated every embedded CSV row and checked for parent cycles; kept its first failed validation attempt. Commit 0974cb0b |
 
 ## Verdict
 
