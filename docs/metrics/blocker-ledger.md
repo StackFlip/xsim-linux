@@ -1,5 +1,25 @@
 # Blocker ledger
 
+## 2026-11-07: 2 cleared, 3 new (97 new / 84 cleared / 13 remaining)
+
+Coordinator-decided review through `97889f49`, recorded by OpenAI gpt-6.1-sol. All four GUI acceptance checks remain false.
+
+**Cleared: original lsd's store replacement reports "file doesn't exist" (Cocoa 4 / POSIX 2) (`storeenoent`).** Narrowed on 11-06 to TransferExtendedAttributes (`40366da`) and our libsystem_kernel listxattr passing the untranslated path (`332a9da4`); kernel `a448b2d9` fixes it, and bootstrap `054832d6` measures the missing-file error gone. Evidence: `.cache/evidence/bootstrap-lsd-store-save-listxattr-20261107-r1/report.md`.
+
+**New and cleared the same day: original lsd's store replacement fails with EINVAL (Cocoa 512 / POSIX 22), with security and creation-date properties unset (`storeeinval`).** Opened by bootstrap `054832d6`. Kernel `0dabdafb` implements setattrlist per XNU vnode_setattr: unsupported security returns ENOTSUP; birth time is accepted unstored. Bootstrap `ff58cdd9` measures both stores and _LSSessionSave succeeding, and a restarted lsd reuses them. Evidence: `.cache/evidence/bootstrap-lsd-store-save-setattrlist-20261107-r1/report.md`.
+
+**New (open): original installd's bundle-container queries are rejected with NOT_CODESIGNED while SpringBoard enumerates zero apps (`installcs`, display `27063e2a`).** Bootstrap `9bc261b5` identifies a null CS_OPS_IDENTITY: the 10-26 identity fix covered lsd only. Kernel fix `97889f49` is committed but untested on the original workload, so no clear is counted. This is a distinct original process from the 10-25 lsd NOT_CODESIGNED count. Evidence: `.cache/evidence/display-springboard-saved-store-20261107-r4/report.md`, `.cache/evidence/bootstrap-installd-notcodesigned-20261107-r1/report.md`.
+
+**Reopened, counted new (open): darlingserver's semaphore THREAD_WAITING (-1) panic in original launchd_sim (`iosurf`).** Display `27063e2a` measures the panic recurring on the converged server after the 11-06 clear rested on one v91 run. Kernel `025969c6` finds that scheduler entry cleared TH_WAIT and supplies v92, untested on the original workload. The 11-06 row and historical clear are retained; the HTML reopens the existing `iosurf` node and keeps its history text. Evidence: `.cache/evidence/display-springboard-saved-store-20261107-r4/report.md`.
+
+**Not counted: lsd's later log errors.** InstallJournal Cocoa 260, FileCoordination 3 and staging 1000000 are not shown to block progress.
+
+**Not counted: display's lsd ENOSYS (`e0fa31bd`) and permission denied (`0499984f`).** These are provider/launcher composition gaps for obstacles already cleared in bootstrap.
+
+**Not counted: provider divergence and the converged provider (`2421ae7d`), or display client deltas (`f8f2244e`).** These are engineering work, not new measured obstacles or clears.
+
+**Not counted: display round-3 worker timeout/SIGTERM.** This is a measurement limit.
+
 ## 2026-11-06: 2 cleared, 2 new (94 new / 82 cleared / 12 remaining)
 
 Coordinator-decided review through `150cb62`, recorded by OpenAI gpt-6.1-sol. All four GUI acceptance checks remain false.

@@ -1,5 +1,41 @@
 # Current blocker index
 
+## Current Blocker lines, 2026-11-07 (coordinator review, through `97889f49`)
+
+Ledger balance 97 new / 84 cleared / 13 remaining; 0 of 4 GUI acceptance checks pass. Original lsd saves and reuses both stores. Original installd's bundle-container queries are rejected with NOT_CODESIGNED while SpringBoard enumerates zero apps, and darlingserver's launchd_sim semaphore panic has recurred. The kernel fixes are untested on the original workload. The kernel getcwd line is stale (cleared 2026-11-02); native catalog traversal remains unmeasured in its own namespace.
+
+### `docs/native-display-progress.md`
+
+```text
+Blocker: With lsd now saving its stores, original SpringBoard still enumerates zero apps (original installd's bundle-container queries are rejected with NOT_CODESIGNED), and before migration completes darlingserver again aborts on launchd_sim's semaphore handoff returning THREAD_WAITING (-1) on the converged server.
+Evidence: .cache/evidence/display-springboard-saved-store-20261107-r4/report.md
+Next: Kernel finds why the converged server (f4b61528) still returns -1 at the blocking handoff; bootstrap finds why containermanagerd rejects installd's bundle-container enumeration with NOT_CODESIGNED.
+```
+
+### `docs/bootstrap-progress.md`
+
+```text
+Blocker: Original lsd now saves and reuses both LaunchServices stores; its next logged error, enumerating the missing InstallJournal directory (Cocoa 260, POSIX 2), is not yet shown to stop anything, so the next measured stop is SpringBoard reading the saved store (display).
+Evidence: `.cache/evidence/bootstrap-lsd-store-save-setattrlist-20261107-r1/report.md`.
+Next: Hand the display owner the provider set b02c3621 → 06ff37a1 (listxattr and setattrlist fixes) with user-1000 device data, and measure whether original SpringBoard finds its own record in the saved store.
+```
+
+### `docs/native-kernel-progress.md`
+
+```text
+Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
+Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
+Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
+```
+
+### `docs/filesystem-identity-progress.md`
+
+```text
+Blocker: Original native lsd's application/catalog traversal in its ordinary namespace remains unmeasured after successful consumption of genuine runtime bundle entries in a diagnostic view.
+Evidence: .cache/evidence/kernel-migration-catalog-request-20261101-r60/report.md
+Next: Bootstrap should receive frozen native-store-replace-v87 and measure original lsd's preflight record, replacement return and session-save result.
+```
+
 ## Current Blocker lines, 2026-11-06 (coordinator review, through the display round-2 result after `8296a94`)
 
 Ledger balance 94 new / 82 cleared / 12 remaining; 0 of 4 GUI acceptance checks pass. Original lsd's store replacement fails with Cocoa 4 / POSIX 2. Original SpringBoard's application-library wait was a slow wait on lsd; it then crashes on an empty application library (nil passed to NSMutableSet removal), downstream of the lsd store save. The kernel getcwd line is stale (cleared 2026-11-02); native catalog traversal remains unmeasured in its own namespace.
