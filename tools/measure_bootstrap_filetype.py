@@ -1,5 +1,6 @@
 """Short synthetic file-type run using the established bootstrap restore lifecycle."""
 import json
+import shutil
 import os
 import signal
 import time
@@ -13,7 +14,8 @@ from tools.memory_entry_store_reply import build
 ROOT=Path(__file__).resolve().parents[1]
 CACHE=Path('/mnt/DATA/xsim-linux-cache')
 PRIOR_WORK=CACHE/'bootstrap-lsd-store-filetype-20261106-r1'
-WORK=CACHE/'bootstrap-lsd-store-filetype-20261106-r2'
+FILETYPE_WORK=CACHE/'bootstrap-lsd-store-filetype-20261106-r2'
+WORK=FILETYPE_WORK
 EVIDENCE=ROOT/'.cache/evidence/bootstrap-lsd-store-filetype-20261106-r2'
 COPY=CACHE/'bootstrap-lsd-store-ownership-20261106-r1-copy2'
 
@@ -46,11 +48,17 @@ def command(program):
         guest+str(program),scratch+'/com.apple.LaunchServices-20971544-v2.csstore',scratch+'/(12345678~).csstore',scratch]
 
 def main():
+    global WORK, EVIDENCE
+    xattr = '--xattr' in sys.argv
+    if xattr:
+        WORK=CACHE/'bootstrap-lsd-xattr-transfer-20261106-r1'
+        EVIDENCE=ROOT/'.cache/evidence/bootstrap-lsd-xattr-transfer-20261106-r1'
     from tools import measure_containermanager_fate as fate
     fate.SELF='/workspace/tools/measure_bootstrap_filetype.py'
     fate.group.CANDIDATE_MARKER_RECEIPTS += ((CACHE/'bootstrap-lsd-store-enoent-20261106-r2/run2/candidate-owner.stdout', 'a1e75730eb8b706b06ffc1e4bfe251ae1666c03d9ca124385a32e6b3738812cd'), (PRIOR_WORK/'run6/candidate-owner.stdout', '30ce7275be9f8dd02dd7f348590b82d434a7a95e337f93ef7e4b47d00cbcb3a8'), (PRIOR_WORK/'run5/candidate-owner.stdout', '4c75868fc40a3f9bfd680f7d89b07ad17330441a72801098b303fa0224793a79'))
-    fate.group.CANDIDATE_MARKER_RECEIPTS += ((WORK/'run2/candidate-owner.stdout', '68339fee97d5a10abcf4e98a7c00ab3d4da3ee4c825b5b6ffb31e1634c6aa092'),)
-    fate.group.CANDIDATE_MARKER_RECEIPTS += ((WORK/'run3/candidate-owner.stdout', '9639f170201351278cf10655d347ed51957f5b6fbdefbbc5b7d3a4a67921f11f'),)
+    fate.group.CANDIDATE_MARKER_RECEIPTS += ((FILETYPE_WORK/'run2/candidate-owner.stdout', '68339fee97d5a10abcf4e98a7c00ab3d4da3ee4c825b5b6ffb31e1634c6aa092'),)
+    fate.group.CANDIDATE_MARKER_RECEIPTS += ((FILETYPE_WORK/'run3/candidate-owner.stdout', '9639f170201351278cf10655d347ed51957f5b6fbdefbbc5b7d3a4a67921f11f'),)
+    fate.group.CANDIDATE_MARKER_RECEIPTS += ((CACHE/'bootstrap-lsd-store-calltrace-20261106-r1/run2/candidate-owner.stdout', '4593f2e8e5b037775e2cdc34f36217730e807dc9f534b24e52a188fc00a24ac0'),)
     if '--container-action' in sys.argv or '--verify-restored' in sys.argv:
         return fate.main()
     if '--archive-user-marker' in sys.argv:
@@ -67,7 +75,7 @@ def main():
         marker.rename(WORK/'orphan-user-init.pid')
         return 0
     if '--stop-server' in sys.argv:
-        saved=json.loads((WORK/'run3/candidate-owner.stdout').read_text())['server'][0]
+        saved=json.loads((FILETYPE_WORK/'run3/candidate-owner.stdout').read_text())['server'][0]
         proc=Path('/proc')/str(saved['pid'])
         validate_server(saved,(proc/'stat').read_text(),(proc/'cmdline').read_bytes().rstrip(b'\0').decode().split('\0'))
         os.kill(saved['pid'],signal.SIGTERM)
@@ -90,7 +98,11 @@ def main():
     scratch=WORK/'scratch/var/db/lsd';scratch.mkdir(parents=True,exist_ok=True)
     (scratch/'directory-control').mkdir(exist_ok=True)
     for name in ('com.apple.LaunchServices-20971544-v2.csstore','(12345678~).csstore'):
-        (scratch/name).write_bytes(b'synthetic type fixture\n');(scratch/name).chmod(0o660)
+        if xattr and name.startswith('com.apple.'):
+            shutil.copyfile(COPY/'prepared/device/data/var/db/lsd'/name,scratch/name)
+        else:
+            (scratch/name).write_bytes(b'synthetic type fixture\n')
+        (scratch/name).chmod(0o660)
     build_dir=WORK/f'build{attempt}'
     program=build_dir/'memory_entry_store_reply_probe_sim'
     if not program.exists():program=build(build_dir,ROOT/'tools/bootstrap_filetype_probe.c')
@@ -102,7 +114,7 @@ def main():
         def run(label,args,*pos,**kw):
             if label=='original-run':
                 record(EVIDENCE,'disk-floor-live',['python3','tools/disk_floor.py']).check_returncode()
-                result=record(EVIDENCE,f'live{attempt}',command(program),110)
+                result=record(EVIDENCE,f'live{attempt}',command(program)+(['--xattr'] if xattr else []),110)
                 # Defer a failed probe until the lifecycle has restored the accepted owner.
                 return dict(exit_code=result.returncode)
             return prior(label,args,*pos,**kw)

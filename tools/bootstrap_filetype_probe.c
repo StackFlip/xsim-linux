@@ -17,11 +17,39 @@ static void dump(const char *tag,const char *path,struct attrs a,unsigned option
  printf("ATTR tag=%s path=%s rc=%d errno=%d mask=%08x options=%x hex=",tag,path,r,e,a.common,options);
  size_t n=r?0:u32(b);if(n>sizeof(b))n=sizeof(b);for(size_t i=0;i<n;i++)printf("%02x",b[i]);printf("\n");
 }
+extern long listxattr(const char *,char *,size_t,int),flistxattr(int,char *,size_t,int);
+extern long getxattr(const char *,const char *,void *,size_t,unsigned,int);
+extern int setxattr(const char *,const char *,const void *,size_t,unsigned,int);
+static int xattrs(char **argv){
+ char b[512];
+ for(int p=1;p<3;p++){
+  for(int opt=0;opt<2;opt++){
+   memset(b,0,sizeof(b));*__error()=2;
+   long n=listxattr(argv[p],b,sizeof(b),opt);int e=*__error();
+   printf("XATTR list path=%s size=512 options=%d rc=%ld errno=%d\n",argv[p],opt,n,e);
+   *__error()=2;n=listxattr(argv[p],0,0,opt);e=*__error();
+   printf("XATTR list path=%s size=0 options=%d rc=%ld errno=%d\n",argv[p],opt,n,e);
+  }
+  *__error()=2;int fd=open(argv[p],0);int e=*__error();
+  printf("XATTR open path=%s rc=%d errno=%d\n",argv[p],fd,e);
+  if(fd>=0){*__error()=2;long n=flistxattr(fd,b,sizeof(b),0);e=*__error();printf("XATTR flist fd=%d rc=%ld errno=%d\n",fd,n,e);close(fd);}
+ }
+ const char *name="com.xsim.transfer-probe";
+ *__error()=2;long n=getxattr(argv[1],name,b,sizeof(b),0,1);int e=*__error();printf("XATTR missing-get rc=%ld errno=%d\n",n,e);
+ *__error()=2;int rc=setxattr(argv[1],name,"probe",5,0,1);e=*__error();printf("XATTR set-source rc=%d errno=%d\n",rc,e);
+ if(rc==0){
+  *__error()=2;n=getxattr(argv[2],name,0,0,0,1);e=*__error();printf("XATTR get-destination rc=%ld errno=%d\n",n,e);
+  *__error()=2;n=getxattr(argv[1],name,b,sizeof(b),0,1);e=*__error();printf("XATTR get-source rc=%ld errno=%d\n",n,e);
+  if(n>=0){*__error()=2;rc=setxattr(argv[2],name,b,(size_t)n,0,1);e=*__error();printf("XATTR set-destination rc=%d errno=%d\n",rc,e);}
+ }
+ return 0;
+}
 int main(int argc,char **argv){
  write(2,"FILETYPE_MAIN\n",14);
- if(argc!=4)return 2;unsigned groups[]={1000};
+ if(argc!=4 && argc!=5)return 2;unsigned groups[]={1000};
  if(setgroups(1,groups)||setgid(1000)||setuid(1000)){printf("credential error=%d\n",*__error());return 9;}
  printf("UID %d\n",getuid());fflush(0);
+ if(argc==5)return xattrs(argv);
  for(int p=1;p<4;p++){
   unsigned char s[144];memset(s,0,sizeof(s));int rc=stat(argv[p],s);uint16_t mode;memcpy(&mode,s+4,2);printf("STAT path=%s rc=%d errno=%d mode=%o\n",argv[p],rc,rc?*__error():0,mode);
   memset(s,0,sizeof(s));rc=lstat(argv[p],s);memcpy(&mode,s+4,2);printf("LSTAT path=%s rc=%d errno=%d mode=%o\n",argv[p],rc,rc?*__error():0,mode);

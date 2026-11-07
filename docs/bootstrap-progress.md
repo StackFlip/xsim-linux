@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original lsd, with its device data owned by user 1000, passes the write-access and file-type checks, but copying extended attributes from each old LaunchServices store to its new copy (CoreServicesInternal TransferExtendedAttributes) fails with "file doesn't exist" (Cocoa 4) before any rename, so its session save fails.
-Evidence: `.cache/evidence/bootstrap-lsd-store-calltrace-20261106-r1/report.md`.
-Next: Decompile TransferExtendedAttributes (0x2d0df) offline and reproduce its calls (URL-to-path conversion, listxattr/getxattr/setxattr or copyfile) on scratch copies of the store with the synthetic probe in `bgs5p`, before any further lsd run.
+Blocker: Original lsd's store replacement fails copying extended attributes because our libsystem_kernel `listxattr` translates the store's `/Volumes/SystemRoot/...` path but then hands Linux the untranslated path, which returns "no such file" (ENOENT), so lsd's session save fails.
+Evidence: `.cache/evidence/bootstrap-lsd-xattr-transfer-20261106-r1/report.md`.
+Next: Kernel rebuilds the client libsystem_kernel so `sys_listxattr` passes the expanded path to Linux, freezes it, and bootstrap reruns lsd's store save with that provider.
+
+## Extended-attribute listing passes the untranslated path to Linux, 2026-11-06
+
+Offline decompile plus the synthetic probe (evidence
+`.cache/evidence/bootstrap-lsd-xattr-transfer-20261106-r1/report.md` and
+`analysis.md`). CoreServicesInternal (x86_64 slice SHA-256 `d093a6eb…`)
+`TransferExtendedAttributes` (0x2d0df) converts both URLs to paths, then calls
+`listxattr(originalPath, buf, 512, XATTR_NOFOLLOW)` at 0x2d181. A return of 0
+means success; any error other than ERANGE becomes the code-4 error. As user
+1000 in `bgs5p`, on scratch copies of the store, path-form `listxattr` returns
+-1 with ENOENT for every size and option tried, while `open` succeeds and
+`flistxattr` on the descriptor returns 0.
+
+The frozen client `libsystem_kernel.dylib` in the provider (SHA-256
+`9a1c5116…`) calls `vchroot_expand` at 0x680f4, but at 0x68137 it loads the
+original Darwin path argument (`rbp-0x1020`) instead of the expanded path
+(`rbp-0x1010`) for the Linux `llistxattr` (195) call. The follow-links form has
+the same defect. The current Darling source
+(`vibedarling/.../xattr/listxattr.c:20-30`) already passes the expanded path,
+so the installed client is an older build. XNU resolves the path and returns 0
+for a file with no attributes (`bsd/vfs/vfs_syscalls.c:14056-14103`,
+`bsd/vfs/vfs_xattr.c:1764-1768`). The same client also has `getxattr` and
+`setxattr` defects (raw Darwin names, getxattr returning 0 instead of the
+length). A store with no attributes never reaches them, so they are outside the
+narrow fix. This names the cause of the same symptom: a narrowing, not counted.
 
 ## The failing step is the extended-attribute copy, 2026-11-06
 

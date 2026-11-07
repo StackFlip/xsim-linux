@@ -43,6 +43,10 @@ class FiletypeTests(unittest.TestCase):
         mock = r'''#include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+long listxattr(const char *p,char *b,size_t n,int o){(void)p;(void)b;(void)n;(void)o;return 0;}
+long flistxattr(int f,char *b,size_t n,int o){(void)f;(void)b;(void)n;(void)o;return 0;}
+long getxattr(const char *p,const char *k,void *b,size_t n,unsigned pos,int o){(void)p;(void)k;(void)b;(void)n;(void)pos;(void)o;return -1;}
+int setxattr(const char *p,const char *k,const void *b,size_t n,unsigned pos,int o){(void)p;(void)k;(void)b;(void)n;(void)pos;(void)o;return -1;}
 static int error;
 int *__error(void){return &error;}
 int setgroups(int n,const unsigned *g){(void)n;(void)g;return 0;}
@@ -69,3 +73,8 @@ void *dlsym(void *h,const char *s){(void)h;(void)s;return NULL;}
             self.assertIn('mode=100660',r.stdout)
             self.assertIn('mode=40755',r.stdout)
             self.assertLess(r.stdout.index('BULK tuple=0 rc=1'),r.stdout.index('CF load failed: synthetic missing dependency'))
+            r=subprocess.run([str(root/'probe'),'file','temporary','directory','--xattr'],capture_output=True,text=True)
+            self.assertEqual(r.returncode,0)
+            self.assertIn('XATTR list path=file size=512 options=1 rc=0 errno=2',r.stdout)
+            self.assertIn('XATTR flist fd=99 rc=0 errno=2',r.stdout)
+            self.assertNotIn('CF_LOAD',r.stderr)
