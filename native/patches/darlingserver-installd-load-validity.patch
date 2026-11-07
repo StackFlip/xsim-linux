@@ -1,0 +1,151 @@
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -23,7 +23,7 @@
+ #include <sys/types.h>
+ #include <exec_witness.hpp>
+ #include <startup_binding.hpp>
+-#include <lsd_load_validity.hpp>
++#include <installd_load_validity.hpp>
+ #include <xsim-credentials.h>
+ #include <memory>
+ #include <atomic>
+@@ -105,6 +105,7 @@
+         uint64_t _startupEpoch = 0;
+         bool _productionAppleMain = false;
+         mutable Xsim::SignedMainValidity _signedLsdMain;
++        mutable Xsim::SignedMainValidity _signedInstalldMain;
+         Xsim::StartupIdentity _startupIdentityLocked() const;
+         void _openStartupLocked(bool witnessedExec);
+         Xsim::ExecWitness _execWitness;
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -239,6 +239,7 @@
+ 	remote.iov_base = (void*)remoteAddress;
+ 	remote.iov_len = length;
+ 
++	if (isWrite) _signedInstalldMain.invalidate(remoteAddress,length);
+ 	if (isWrite && _signedLsdMain.invalidate(remoteAddress,length))
+         processLog.info() << "XSIM_LSD_INVALIDATE pid=" << id() << " reason=server-process-vm-writev address="
+             << remoteAddress << " length=" << length << processLog.endLog;
+@@ -345,7 +346,7 @@
+         }
+     }
+     if (!witnessedExec && !witnessedRoot) return;
+-    _signedLsdMain.reset(); _startupBinding.reset();
++    _signedLsdMain.reset(); _signedInstalldMain.reset(); _startupBinding.reset();
+     int error = EOVERFLOW;
+     if (_startupEpoch != UINT64_MAX) {
+         ++_startupEpoch;
+@@ -363,7 +364,7 @@
+     std::unique_lock lock(_rwlock);
+     // A late mandatory commit after untracked same-loader exec cannot retain
+     // historical classification. Dropping one's own policy is always safe.
+-    if (!_startupBinding.pending()) { _productionAppleMain = false; _signedLsdMain.reset(); _startupBinding.reset(); }
++    if (!_startupBinding.pending()) { _productionAppleMain = false; _signedLsdMain.reset(); _signedInstalldMain.reset(); _startupBinding.reset(); }
+     int error = 0;
+     struct stat inputStat{};
+     int inputStatError = fd < 0 ? EBADF : fstat(fd, &inputStat) ? errno : 0;
+@@ -382,6 +383,21 @@
+             [&](int actualFD, pid_t actualPID, uint64_t actualOffset, uint64_t actualSize, uintptr_t actualHeader) {
+                 joined = Xsim::inspectMainImage(actualFD, actualPID, actualOffset, actualSize, actualHeader,
+                     Xsim::approvedStartupMain);
++                auto installd = Xsim::inspectMainImage(actualFD,actualPID,actualOffset,actualSize,actualHeader,Xsim::approvedInstalldLoadMain);
++                if (!installd.error && installd.verdictMatched && installd.mountReadonly) {
++                    char path[4096]{};
++                    std::string fdPath="/proc/self/fd/"+std::to_string(actualFD);
++                    ssize_t n=readlink(fdPath.c_str(),path,sizeof(path)-1);
++                    const char* runtimeRoot=std::getenv("XSIM_LSD_RUNTIME_ROOT");
++                    const std::string canonical=runtimeRoot ? std::string(runtimeRoot)+"/usr/libexec/installd" : "";
++                    int crypto=ENOTSUP; std::string output;
++                    if (runtimeRoot && runtimeRoot[0]=='/' && n>0 && std::string(path,n)==canonical)
++                        crypto=Xsim::verifyLsdLoad(actualFD,actualPID,_startupEpoch,output);
++                    if (!crypto) _signedInstalldMain.commit({{actualHeader,actualHeader+692480}});
++                    processLog.info() << "XSIM_INSTALLD_LOAD_VALID pid=" << actualPID << " nspid=" << _nspid
++                        << " epoch=" << _startupEpoch << " crypto_error=" << crypto << " valid=" << _signedInstalldMain.valid()
++                        << " proof=" << Xsim::approvedInstalldLoadMain.verdictHash << " output=" << output << processLog.endLog;
++                }
+                 auto lsd = Xsim::inspectMainImage(actualFD,actualPID,actualOffset,actualSize,actualHeader,Xsim::approvedLsdLoadMain);
+                 if (!lsd.error && lsd.verdictMatched && lsd.mountReadonly) {
+                     char path[4096]{};
+@@ -404,7 +420,7 @@
+                 }
+             });
+     }
+-    if (error) _signedLsdMain.reset();
++    if (error) { _signedLsdMain.reset(); _signedInstalldMain.reset(); }
+     uint32_t proposed = 0;
+     _productionAppleMain = !error && joined.verdictMatched &&
+         Xsim::productionApplePlatformStatus(Xsim::approvedStartupPlatformProof, true, proposed);
+@@ -444,6 +460,7 @@
+     if (!caller) return -3;
+     if (operation == Xsim::signingPrepareWritable) {
+         if (pid || withAudit) return -22;
++        caller->_signedInstalldMain.prepareWritable(caller->id(),output,usersize);
+         if (caller->_signedLsdMain.prepareWritable(caller->id(),output,usersize))
+             processLog.info() << "XSIM_LSD_INVALIDATE pid=" << caller->id() << " reason=prepare-writable address="
+                 << output << " length=" << usersize << processLog.endLog;
+@@ -484,9 +501,11 @@
+         if (!(targetIdentity == target->_startupIdentityLocked())) return -45;
+         if (operation == 1) {
+             if (target != caller) return -45;
+-            target->_signedLsdMain.invalidate(); return 0;
++            target->_signedLsdMain.invalidate(); target->_signedInstalldMain.invalidate(); return 0;
+         }
++        const bool installdValid=target->_signedInstalldMain.valid();
+         const bool lsdValid=target->_signedLsdMain.valid();
++        const bool signedValid=lsdValid || installdValid;
+         if (operation == 11 || operation == 14) {
+             // XNU kern_proc.c:3936-3984: IDENTITY and TEAMID share one case.
+             // ERANGE under the 8-byte fake header first, then the CS_VALID or
+@@ -495,8 +514,9 @@
+             // VALID state supplies the gate. The verified CodeDirectory has
+             // identifier com.apple.lsd and teamOffset 0, so TEAMID answers
+             // ENOENT instead of inventing a team id.
+-            operationError=Xsim::identityBytes(lsdValid,
+-                lsdValid ? (operation == 11 ? Xsim::lsdIdentifier : Xsim::lsdTeamId) : nullptr,
++            operationError=Xsim::identityBytes(signedValid,
++                installdValid ? (operation == 11 ? Xsim::installdIdentifier : nullptr) :
++                (lsdValid ? (operation == 11 ? Xsim::lsdIdentifier : Xsim::lsdTeamId) : nullptr),
+                 usersize,identityOutput);
+             if (operationError && identityOutput.empty()) return -operationError;
+         } else if (operation == 5) {
+@@ -504,9 +524,10 @@
+             // CS_CDHASH_LEN (20) byte buffer, else EINVAL. Only the scoped
+             // verified mapping backs real cdhash bytes; any other target keeps
+             // the truthful unsupported answer instead of a fabricated hash.
+-            operationError=Xsim::cdhashBytes(lsdValid,usersize,identityOutput);
++            operationError=installdValid ? Xsim::installdCdhashBytes(true,usersize,identityOutput) :
++                Xsim::cdhashBytes(lsdValid,usersize,identityOutput);
+             if (operationError) return -operationError;
+-        } else if (lsdValid) flags=0x20000001U; // Actual signed and load-valid, no new PLATFORM claim.
++        } else if (signedValid) flags=0x20000001U; // Actual signed and load-valid, no new PLATFORM claim.
+         else if (!target->_productionAppleMain ||
+                 !Xsim::productionApplePlatformStatus(Xsim::approvedStartupPlatformProof,true,flags)) return -45;
+     }
+@@ -563,7 +584,7 @@
+     // historical policy before duplicate dedup, including raw same-loader exec.
+     if (mainThread && _mainCheckinSeen) {
+         _productionAppleMain = false;
+-        _signedLsdMain.reset(); _startupBinding.reset();
++        _signedLsdMain.reset(); _signedInstalldMain.reset(); _startupBinding.reset();
+     }
+     // This resolver runs before either replacement or fork notification. An EOF
+     // is only a listener event, and an active old mm never proves target equality.
+@@ -741,7 +762,7 @@
+     }
+     if (observed.state == Xsim::ExecWitness::State::Replaced) {
+         _productionAppleMain = false;
+-        _signedLsdMain.reset(); _startupBinding.reset();
++        _signedLsdMain.reset(); _signedInstalldMain.reset(); _startupBinding.reset();
+         if (_execDarling) _markExecReplacement();
+     } else if (_execFailureSeen && observed.state == Xsim::ExecWitness::State::OldMmActive && !observed.error) {
+         // OldMmActive includes a genuine exec with a separate CLONE_VM retainer.
+@@ -1139,7 +1160,7 @@
+ 		processLog.info() << *this << ": process dying" << processLog.endLog;
+ 		_dead = true;
+         _productionAppleMain = false;
+-        _signedLsdMain.reset(); _startupBinding.reset();
++        _signedLsdMain.reset(); _signedInstalldMain.reset(); _startupBinding.reset();
+         _execWitness.reset();
+         _execTransaction = 0;
+         _execListener.reset();

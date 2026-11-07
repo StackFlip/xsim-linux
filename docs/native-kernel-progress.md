@@ -4,6 +4,36 @@ Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
 
 
+## installd gets its real code-signing identity, 2026-11-07
+
+Bootstrap found containermanagerd rejecting original installd with
+NOT_CODESIGNED because CS_OPS_IDENTITY returned null (9bc261b5). The
+2026-10-26 backend answers identity, status and cdhash only after bounded
+at-load validation: pinned image bytes, matching mappings, the canonical
+read-only path, and signature validation. Its branch admitted only lsd.
+`native/installd_load_validity.hpp` and
+`native/patches/darlingserver-installd-load-validity.patch` admit original
+installd through the same validation, and keep the lifecycle invalidation.
+The answers come from installd's CMS-authenticated CodeDirectory:
+- identity `com.apple.installd`, with no team ID;
+- status `0x20000001` (`CS_SIGNED|CS_VALID`);
+- cdhash `8a1432f4317633d7062af0b4c1a49f041cbf36f1`.
+
+No platform, entitlement or ongoing-integrity claim is added. Display's round-4
+log shows other processes also querying CS identity (self/peer):
+- datamigrator 2/1, migrationpluginwrapper 2/0, SpringBoard 1/0;
+- backboardd 3/1, lsd 0/1, runningboardd 6/7;
+- containermanagerd 1/10, containermanagerd_system 1/16.
+
+Whether those are answered is not measured; a general rule may be needed if they
+stop someone. 46 focused tests, 4 exact-source tests, the mapping harness,
+protocol equality and a native smoke pass. The server is rebuilt on v92.
+Frozen provider:
+`/mnt/DATA/xsim-linux-cache/kernel-installd-csidentity-20261107-r1/provider`
+(snapshot.json SHA-256 `02168691…`; the 179b5813 set with the server
+replaced). Evidence:
+`.cache/evidence/kernel-installd-csidentity-20261107-r1/report.md`.
+
 ## Scheduler entry preserves the semaphore wait gate, 2026-11-07
 
 The converged server retained the complete v91 gate, but every scheduler
