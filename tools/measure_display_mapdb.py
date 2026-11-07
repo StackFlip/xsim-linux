@@ -521,6 +521,19 @@ def restore_accepted_providers(report, accepted):
                 'xsim-display:' + installed['installed_path']])
 
 
+def launch_helpers(config):
+    """Use the verified helper snapshot selected by the prepared composition."""
+    manifest = json.loads((Path(config) / 'manifest.json').read_text())
+    selected = manifest.get('launch_helper_snapshot')
+    if selected is None:
+        root = BASE / 'bootstrap-host-rendezvous-numeric-v53-v2'
+    else:
+        root = Path(selected['path'])
+        verify(root, selected['sha256'])
+    return tuple('/Volumes/SystemRoot' + str(root / name) for name in
+                 ('bootstrap-host-rendezvous', 'bootstrap-numeric-exec'))
+
+
 def execute(observer_command=None):
     from tools.run_display_host_services import Services
     ROOT.mkdir(exist_ok=True)
@@ -574,10 +587,9 @@ def execute(observer_command=None):
         command('load-parent',shell+['/bin/launchctl','load',parent],60);loaded=True
         env=json.loads((ROOT/'configuration/environment.json').read_text())
         env['XSIM_RUNTIME_HOST_INIT']='0'
-        helper='/Volumes/SystemRoot'+str(BASE/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-host-rendezvous')
+        helper, numeric = launch_helpers(ROOT / 'configuration')
         library='/Volumes/SystemRoot'+str(ROOT/'overlay/usr/lib/system/host/liblaunch_sim.dylib')
         command('register-host',shell+['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',helper,'register-parent',library,env['XPC_SIMULATOR_LAUNCHD_NAME']],160)
-        numeric='/Volumes/SystemRoot'+str(BASE/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-numeric-exec')
         runtime_helper=BASE/'bootstrap-gate-publication-owner-20261027-r1/helper-frozen/bootstrap-runtime-launch'
         verify(runtime_helper.parent,sha(runtime_helper.parent/'snapshot.json'))
         request=shell+['env','-i','XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1',numeric,'/Volumes/SystemRoot'+str(runtime_helper),library,env['XPC_SIMULATOR_LAUNCHD_NAME'],env['HOME'],'/Volumes/SystemRoot'+str(ROOT/'import.stdout'),'/Volumes/SystemRoot'+str(ROOT/'import.stderr'),env['SIMULATOR_ROOT']+'/bin/launchctl','bootstrap','system','/Volumes/SystemRoot'+str(ROOT/'ui-configuration/jobs'),'--']+[k+'='+v for k,v in sorted(env.items())]

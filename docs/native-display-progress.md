@@ -1,7 +1,32 @@
 ## Status
-Blocker: After lsd finishes seeding but fails to save its store, original SpringBoard's LaunchServices enumerator returns zero apps and even SpringBoard's own application proxy is invalid; it initializes an empty application library and then crashes, passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
-Evidence: .cache/evidence/display-springboard-saved-store-20261107-r3/report.md
-Next: Rerun on the converged provider (cd3816b6) with bootstrap's setgroups launcher (helper snapshot adc5306b) in place of the v53-v2 launcher, with the capture detached from the worker's command timeout.
+Blocker: With lsd now saving its stores, original SpringBoard still enumerates zero apps (original installd's bundle-container queries are rejected with NOT_CODESIGNED), and before migration completes darlingserver again aborts on launchd_sim's semaphore handoff returning THREAD_WAITING (-1) on the converged server.
+Evidence: .cache/evidence/display-springboard-saved-store-20261107-r4/report.md
+Next: Kernel finds why the converged server (f4b61528) still returns -1 at the blocking handoff; bootstrap finds why containermanagerd rejects installd's bundle-container enumeration with NOT_CODESIGNED.
+
+## Setgroups launcher: lsd saves its stores; installd rejected; semaphore panic recurs, 2026-11-07
+
+Converged provider `cd3816b6…` with bootstrap's setgroups launcher (helper
+`adc5306b…`; the helper logs `groups_count=1 groups=[1000]`, `verified=1`),
+prefix `display-saved-store-r4-prefix`, cold copy with `device/data`
+1000:1000. The capture ran detached: one run, exit 0, 5,904 s, no outside
+signal. UTC timeline:
+- lsd seeds from 16:42:30; the system store move succeeds at 17:22:19; the
+  main store move and `_LSSessionSave` succeed at 17:25:10. This is the first
+  store save in display's composition.
+- At 17:25:05 and 17:25:08, original installd's bundle-container queries return
+  NOT_CODESIGNED, and its content scan fails.
+- SpringBoard logs "LSEnumerator returned zero apps" 258 times, from 17:25:15
+  to 18:10:12.
+- At 17:51:25 lsd fails another main-store save with POSIX 13, exits for
+  languagePrefChanged, and restarts at 17:52:56.
+- At 18:10:21 darlingserver logs `XSIM_SEMAPHORE_WAIT_RESULT_V90 raw=-1
+  site=blocking-handoff` for launchd_sim and aborts, before DataMigrationCompleted.
+
+So the converged server (`f4b61528`: v89 rebuilt with the v90 diagnostic and
+v91 wait gate) does not prevent the THREAD_WAITING panic. The clear recorded on
+2026-11-06 rested on one 97-minute v91 run, so whether it reopens is a ledger
+decision. Zero apps now traces to installd's rejected container query, not to
+the store save. No render commit, no GUI claim.
 
 ## Converged provider: display's lsd store save now denied; display still uses the old launcher, 2026-11-07
 

@@ -12,6 +12,29 @@ from tools import measure_display_render_present as measurement
 
 
 class DisplayRenderPresentTests(unittest.TestCase):
+    def test_launch_helpers_verify_selected_snapshot_and_reject_tampering(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            helper = root / 'helper'
+            helper.mkdir()
+            for name in ('bootstrap-host-rendezvous', 'bootstrap-numeric-exec'):
+                (helper / name).write_bytes(name.encode())
+            snapshot = {'files': {p.name: measurement.digest(p) for p in helper.iterdir()}}
+            measurement.save(helper / 'snapshot.json', snapshot)
+            measurement.save(root / 'manifest.json', {'launch_helper_snapshot': {
+                'path': str(helper), 'sha256': measurement.digest(helper / 'snapshot.json')}})
+            for path in helper.iterdir():
+                path.chmod(0o444)
+            helper.chmod(0o555)
+            selected = measurement.lifecycle.launch_helpers(root)
+            self.assertEqual(selected, tuple('/Volumes/SystemRoot' + str(helper / n)
+                for n in ('bootstrap-host-rendezvous', 'bootstrap-numeric-exec')))
+            (helper / 'bootstrap-numeric-exec').chmod(0o644)
+            (helper / 'bootstrap-numeric-exec').write_bytes(b'changed')
+            with self.assertRaises((ValueError, AssertionError, SystemExit)):
+                measurement.lifecycle.launch_helpers(root)
+            helper.chmod(0o755)
+
     def test_restore_reaches_mldr_when_candidate_omits_provenance(self):
         accepted = {'files': {
             'host-launchd-provenance.json': {'snapshot': '/accepted/provenance'},

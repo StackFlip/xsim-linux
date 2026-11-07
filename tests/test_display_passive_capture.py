@@ -63,10 +63,10 @@ class DisplayPassiveCaptureTests(unittest.TestCase):
                         self.fail('trace readiness failed: ' + (trace.stderr.read() if trace.poll() is not None else 'timeout'))
                     time.sleep(.05)
                 fixture = subprocess.Popen([sys.executable, '-c',
-                    'import ctypes,resource,signal,time; resource.setrlimit(resource.RLIMIT_CORE,(0,0)); '
-                    'signal.signal(signal.SIGRTMIN+1,lambda *a:print("rt",flush=True)); '
+                    'import ctypes,os,resource,signal,time; resource.setrlimit(resource.RLIMIT_CORE,(0,0)); '
+                    'signal.signal(signal.SIGRTMIN+1,lambda *a:os.write(1,b"rt\\n")); '
                     'signal.signal(signal.SIGTRAP,lambda *a:ctypes.string_at(0)); '
-                    'print("ready",flush=True); time.sleep(20)'], stdout=subprocess.PIPE, text=True)
+                    'os.write(1,b"ready\\n"); time.sleep(20)'], stdout=subprocess.PIPE, text=True)
                 self.assertEqual(fixture.stdout.readline().strip(), 'ready')
                 os.kill(fixture.pid, signal.SIGRTMIN+1)
                 self.assertEqual(fixture.stdout.readline().strip(), 'rt')
