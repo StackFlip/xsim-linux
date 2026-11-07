@@ -9,7 +9,7 @@ from tools.observe_lsd_registration import render
 CS = dict(image='/System/Library/Frameworks/CoreServices.framework/CoreServices',
           sha256='f5c71c6e76b7564fac5342fb7be146862975ee07694aac8bd2c32f0f3e5207be', text_vm=0, fat_offset=16384)
 CSI = dict(image='/System/Library/PrivateFrameworks/CoreServicesInternal.framework/CoreServicesInternal',
-           sha256='f5c71c6e76b7564fac5342fb7be146862975ee07694aac8bd2c32f0f3e5207beI', text_vm=0, fat_offset=16384)
+           sha256='291d08eefd4157b20fc158d860876a90fd31c0e3a1f365be9cdb81e18fe3c9c2', text_vm=0, fat_offset=16384)
 SIGNED = '(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
 
 def configuration(process, role='lsd'):

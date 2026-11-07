@@ -3,6 +3,11 @@ from tools.measure_display_registration import configuration
 from tools.observe_lsd_registration import render
 
 class DisplayRegistrationMeasurementTests(unittest.TestCase):
+    def test_image_pins_are_full_sha256_digests(self):
+        cfg=configuration(dict(pid=12,start="34"))
+        for image in (cfg, *cfg["images"].values()):
+            self.assertEqual(len(bytes.fromhex(image["sha256"])),32)
+
     def test_success_and_failure_paths_fit_hardware_slots(self):
         cfg=configuration(dict(pid=12,start='34'))
         for result in (0, -43):
