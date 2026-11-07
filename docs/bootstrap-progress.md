@@ -1,7 +1,34 @@
 ## Status
-Blocker: With extended-attribute listing fixed, original lsd's replacement of both LaunchServices store files now fails with invalid argument (Cocoa 512, POSIX 22, EINVAL), reporting the new file's security and creation-date properties as unset, so its session save fails and the old stores stay unchanged.
-Evidence: `.cache/evidence/bootstrap-lsd-store-save-listxattr-20261107-r1/report.md`.
-Next: Find which metadata setter in `_URLReplaceObject` (setattrlist at 0x1be30 with creation date and security attributes, or a related call) returns EINVAL under our stack, reproduce it with the synthetic probe, and compare with XNU's setattrlist.
+Blocker: Original lsd now saves and reuses both LaunchServices stores; its next logged error, enumerating the missing InstallJournal directory (Cocoa 260, POSIX 2), is not yet shown to stop anything, so the next measured stop is SpringBoard reading the saved store (display).
+Evidence: `.cache/evidence/bootstrap-lsd-store-save-setattrlist-20261107-r1/report.md`.
+Next: Hand the display owner the provider set b02c3621 → 06ff37a1 (listxattr and setattrlist fixes) with user-1000 device data, and measure whether original SpringBoard finds its own record in the saved store.
+
+## lsd saves both LaunchServices stores, 2026-11-07
+
+Kernel provider `06ff37a1…` (0dabdafb: listxattr and setattrlist fixes, only
+`libsystem_kernel.dylib` changed from the bootstrap set) installed in new
+prefix `/mnt/DATA/xsim-linux-cache/bsa7p`, on a fresh copy
+`/mnt/DATA/xsim-linux-cache/bootstrap-lsd-setattrlist-20261107-r1`
+(`device/data` 1000:1000). Original lsd seeds from 10:36:53 to 10:59:26 UTC.
+The system store move succeeds at 10:56:47, the main store move at 10:59:26,
+and `_LSSessionSave` succeeds.
+
+The observer at CoreServicesInternal 0x1be30 shows `setattrlist` with mask
+`0x20200`, length 328, options 1, returning 0. On disk:
+- main store 888,832 → 7,258,112 B;
+- system store 381,876 → 6,987,996 B.
+
+The new hashes and mtimes hold across restarts. A restart after 900 s reaches
+lsd's services without reseeding; an earlier 300-second restart ended during
+container lookup and is inconclusive. Errors logged afterwards:
+- the missing `com.apple.LaunchServices.InstallJournal` directory (Cocoa 260),
+  also logged in earlier runs;
+- a FileCoordination lookup returning 3;
+- OpenOperationStaging creation returning POSIX 1000000.
+
+None of these is shown to stop lsd or its clients, so none is counted.
+Full suite: 2,731 tests, 41 skipped. This clears the EINVAL blocker. Evidence:
+`.cache/evidence/bootstrap-lsd-store-save-setattrlist-20261107-r1/report.md`.
 
 ## listxattr fix clears the missing-file error; replacement now fails with EINVAL, 2026-11-07
 

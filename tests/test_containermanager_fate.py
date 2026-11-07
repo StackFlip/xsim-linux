@@ -88,8 +88,10 @@ class ManagerFateTests(unittest.TestCase):
             with fate.binding(90,3600):
                 fate.c.run('probe',['docker', '/workspace/tools/run_bootstrap_lsd_user_container.py'])
         self.assertIn('--store-observer',calls[0][1])
-        self.assertEqual(fate.store_observer_command(Path('/run')),
-                         fate.c.DOCKER + ['python3','-m','tools.observe_bootstrap_store_replace','/run'])
+        with patch.object(fate.c, 'sha', return_value='old-provider'):
+            command = fate.store_observer_command(Path('/run'))
+        self.assertEqual(command,
+                         fate.c.DOCKER + ['python3','-m','tools.observe_bootstrap_store_replace','/run',str(fate.GROUP_PREFIX)])
 
     def test_group_composition_relocates_only_owned_paths(self):
         old = Path('/old/prepared')

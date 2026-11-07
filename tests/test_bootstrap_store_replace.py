@@ -269,6 +269,66 @@ printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
             finally:
                 if child.poll() is None:child.kill();child.wait()
 
+    def test_setter_buffer_with_real_signals_and_fault(self):
+        import hashlib, json, shutil, signal, subprocess, tempfile, time
+        from pathlib import Path
+        source = r"""#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static int handled; static void handler(int s){handled++;}
+static unsigned attrs[6]={5,0x1c38200,0,0,0,0};
+static unsigned char packed[32]={0x12,0x34,0x56,0x78};
+#define N __attribute__((noinline))
+N int setter(const char*p,void*a,void*b,long n,long o){return -1;}
+N void metadata(void){setter("/temporary.csstore",attrs,packed,32,1);}
+N void metadata_return(void){}
+N void store_return(void){}
+N void store_replace(void){metadata();metadata_return();store_return();}
+int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
+raise(SIGRTMIN+1);__asm__ volatile("int3");store_replace();
+printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
+"""
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+            d=Path(tmp);(d/'fixture.c').write_text(source)
+            subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True)
+            symbols={line.split()[2]:int(line.split()[0],16) for line in subprocess.check_output(
+                ['nm',str(d/'fixture')],text=True).splitlines() if len(line.split())==3}
+            cfg=observer.setter_configuration(dict(images={'kernel':dict(sha256='host')}))
+            image=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0)
+            cfg.update(image,images={'fixture':image},release_path=str(d/'go'),profile_seconds=10)
+            for name,spec in cfg['stages'].items():
+                if name in symbols: spec.update(image='fixture',vm=symbols[name])
+                if name in ('metadata','setter'):spec['next_address']='word(rsp)'
+            for name in ('store_replace','store_return','metadata','metadata_return'):
+                cfg['stages'][name]['capture']={}
+            cfg['stages']['store_return'].update(finish=True,static_add=[])
+            (d/'capture.gdb').write_text(observer.render(cfg))
+            child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE)
+            try:
+                deadline=time.monotonic()+5
+                while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+                result=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'capture.gdb')],capture_output=True,text=True,timeout=15)
+                self.assertEqual(result.returncode,0,result.stderr)
+                rows=[json.loads(x.split(' ',1)[1]) for x in result.stdout.splitlines() if x.startswith('XSIM_REGISTRATION_EVENT ')]
+                by_kind={row['kind']:row for row in rows}
+                self.assertIn('setter',by_kind,result.stdout)
+                self.assertEqual(by_kind['setter']['bitmap'],[0x1c38200,0,0,0,0],result.stdout)
+                self.assertEqual(by_kind['setter']['size'],32)
+                self.assertEqual(by_kind['setter']['options'],1)
+                self.assertIn('12345678',str(by_kind['setter']['packed_buffer']))
+                self.assertEqual(by_kind['setter_return']['result'],-1)
+                self.assertIn('errno',by_kind['setter_return'])
+                summary=json.loads(next(x.split(' ',1)[1] for x in result.stdout.splitlines() if x.startswith('XSIM_REGISTRATION_RESULT ')))
+                self.assertIsNone(summary['error'],result.stdout);self.assertTrue(summary['detach'])
+                output,_=child.communicate(timeout=3)
+                self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(output,b'handled=2\n')
+            finally:
+                if child.poll() is None:child.kill();child.wait()
+
     def test_actual_signal_trap_fault_periodic_and_detach(self):
         with patch.object(signals,'controller',observer),patch.object(signals,'render',observer.render):
             for method in ('test_engine_passes_rt_trap_fault_and_detaches',

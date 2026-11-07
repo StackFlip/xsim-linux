@@ -135,6 +135,28 @@ def configure(cfg):
     return cfg
 
 
+def setter_configuration(cfg):
+    """Observe only metadata and setattrlist, keeping three hardware slots."""
+    cfg = configure(cfg)
+    names = ('store_replace', 'store_return', 'metadata', 'metadata_return', 'setter', 'setter_return')
+    cfg['stages'] = stages = {name: cfg['stages'][name] for name in names}
+    stages['store_replace']['static_add'] = ['store_return', 'metadata']
+    stages['metadata']['remove'] = []
+    stages['metadata']['static_add'] = ['metadata_return', 'setter']
+    stages['setter']['remove'] = []
+    stages['setter']['static_add'] = []
+    stages['setter']['capture'].update(
+        bitmap='[word(rsi+4) & 0xffffffff, word(rsi+8) & 0xffffffff, word(rsi+12) & 0xffffffff, word(rsi+16) & 0xffffffff, word(rsi+20) & 0xffffffff]',
+        packed_buffer='safe_opaque(rdx, rcx if 0 <= rcx < 256 else 256)')
+    stages['setter_return']['capture']['result'] = '(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+    stages['setter_return']['remove'] = []
+    stages['setter_return']['static_add'] = ['setter']
+    stages['metadata_return']['remove'] = ['setter', 'setter_return']
+    stages['metadata_return']['static_add'] = []
+    stages['store_return'].update(remove=list(names[2:]), finish=False, static_add=['store_replace'])
+    return cfg
+
+
 def type_configuration(cfg, repeat=False):
     """Follow cache fills and the four type getters using at most four slots."""
     cfg = configure(cfg)
@@ -644,12 +666,21 @@ def main():
     import sys
     from tools import measure_bootstrap_log_stream as controller
     output=Path(sys.argv[1]);output.mkdir(exist_ok=True)
-    controller.configuration=configuration
+    prefix = Path(sys.argv[2]) if len(sys.argv)>2 else None
+    if len(sys.argv)>3 and sys.argv[3] == 'setattrlist':
+        def selected_configuration(process, role='lsd'):
+            maps = Path('/proc', str(process['pid']), 'maps').read_text()
+            cfg = setter_configuration(mapped_configuration(process, maps))
+            cfg['images']['kernel']['sha256'] = '822e78a5a9a359fdc9f9651b2cd268d36ddf24cb4de8c631faed47cd21eb1813'
+            return cfg
+        controller.configuration=selected_configuration
+    else:
+        controller.configuration=configuration
     controller.render=render
     from tools import observe_bootstrap_container_result as lifetime
     from tools.measure_containermanager_fate import GROUP_PREFIX
     census = controller.c.census
-    controller.c.census = lambda: owned_processes(census(), GROUP_PREFIX)
+    controller.c.census = lambda: owned_processes(census(), prefix or GROUP_PREFIX)
     controlled = lifetime.controlled_debugger
     def bounded(command, stop, seconds, stdout, stderr):
         return controlled(command, stop, 3800, stdout, stderr)

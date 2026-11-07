@@ -316,7 +316,10 @@ def wait_for_idle(output, sample=None, sleep=time.sleep):
 
 
 def store_observer_command(output):
-    return c.DOCKER + ['python3', '-m', 'tools.observe_bootstrap_store_replace', str(output)]
+    command = c.DOCKER + ['python3', '-m', 'tools.observe_bootstrap_store_replace', str(output), str(GROUP_PREFIX)]
+    if c.sha(group.PREPARED / 'provider/snapshot.json') == '06ff37a1dff125379fa33da18b07186e30cf089c9f58cd48f53badaed90f5357':
+        command.append('setattrlist')
+    return command
 
 
 def store_inventory(output):
@@ -374,6 +377,10 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
          '78b157063729b11c1b920a20166f63328e1707de87eb6238e677719a570aa328'),
         (c.LARGE / 'bootstrap-lsd-listxattr-20261107-r1/run1/candidate-owner.stdout',
          '3e184636ff0879f6d4082b1c36a082e10adf36339c4f6f5415971052934a63d1'),
+        (c.LARGE / 'bootstrap-lsd-setattrlist-20261107-r1/run1/candidate-owner.stdout',
+         'a73b47318a5f14961c8a748458422709daf24941341fc34c3320c8b1eb114ff3'),
+        (c.LARGE / 'bootstrap-lsd-setattrlist-20261107-r1/restart/candidate-owner.stdout',
+         'd44cddc3ff9338b0853f2adb57d4206efa6a67fb9600467b6a7bc939d5b95b1f'),
     )
     try:
         with group.lifecycle(args):
