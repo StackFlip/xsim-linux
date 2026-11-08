@@ -10,6 +10,27 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+
+## thread_info no longer aborts the server; provider 1f87be2e, 2026-11-08
+
+Evidence `.cache/evidence/kernel-thread-info-flavor-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol; commit `a7f2587f`, patch
+`native/patches/darlingserver-thread-info-errors.patch`). The server's duct-tape
+`thread.c` thread_info implemented only flavors 3 (basic) and 4 (identifier),
+and every other flavor fell into `dtape_stub_unsafe`, which aborts. Now flavors
+6 and 12 return XNU's own answers: 46 for debug on a release build, and 28
+(KERN_INVALID_POLICY) for FIFO. Flavors 5, 10 and 11 (extended, timeshare,
+round-robin) return KERN_NOT_SUPPORTED (46), because our Linux scheduling
+backend has no real accounting or priority values for them. Unknown flavors
+return KERN_INVALID_ARGUMENT, as XNU does, and the server logs the flavor
+number. Short buffers return 4 and null arguments are refused. Live probe on
+xsim-native: every case returns its expected code and the server answers a
+query made after an unknown flavor. Frozen
+`/mnt/DATA/xsim-linux-cache/kernel-thread-info-flavor-20261108-r1/provider`
+(snapshot.json `1f87be2e…`, display lineage `69a39b5b` with only the server
+rebuilt). SpringBoard's actual flavor is not identified: the cold log tail has
+no request body, and the host libpthread's call uses flavor 4.
+
 ## Named-workloop registry has no fixed count; provider 69a39b5b, 2026-11-08
 
 Evidence `.cache/evidence/kernel-workloop-registry-20261108-r1/report.md`
