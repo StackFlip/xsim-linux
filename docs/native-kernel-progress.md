@@ -6,6 +6,25 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+
+## Watched App spawns carry Darwin UI role 2; provider e7eadcbb frozen and probed, 2026-11-08
+
+Evidence `.cache/evidence/kernel-systemstatusd-role2-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol; commit `821532d0`). Bootstrap captured launchd_sim's
+systemstatusd request: App 0x100, Darwin role 2, three watch ports. The
+watched branch of `native/spawn_ports.c` now admits role 2 and applies it
+through the existing raw backend (metadata RPC 6 before exec, consumed by the
+server's exec task construction; XNU `resource_private.h:148`,
+`task_policy.c:1987-1989`). Every other field check is kept. The rejection
+diagnostic that wrote to the caller's Linux fd 2 is removed. Frozen
+provider `/mnt/DATA/xsim-linux-cache/kernel-systemstatusd-role2-20261108-r1/provider`
+(snapshot.json `e7eadcbb…`): `1ecc5f77` with only the two base adapter dylibs
+changed. Live component probe on xsim-native (controller exit 0, 9.1 s): an App
+with role 2 and three watch ports spawns. The child asserts role 7, App type
+5 and importance bits 11, and keeps three watches across exec and on transfer to
+a replacement child. All nine providers were restored by hash. Original launchd
+was not run.
+
 ## App watch-port spawns admitted; provider 1ecc5f77 frozen for bootstrap, 2026-11-08
 
 Evidence `.cache/evidence/kernel-systemstatusd-spawn45-20261108-r3/report.md`
