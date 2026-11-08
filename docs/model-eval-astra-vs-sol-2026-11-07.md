@@ -89,3 +89,40 @@ not reverse it for investigation rounds.
 
 Per the user's instruction, new children return to Sol ultrafast after 08:00
 unless the user chooses to keep Astra.
+
+## Head-to-head A/B, 2026-11-08 08:42 EET
+
+The user's authorisation: if this A/B confirms the conclusion (Astra better
+at diagnosis), Astra may be used alongside Sol from then on. Both models got
+the same offline brief, `.cache/evidence/ab-lsd-store-persistence-20261108/brief.md`
+(SHA-256 aed1e0e7…), in separate worktrees. The question is why lsd's store
+does not survive a restart (the WrongSimulatorHash input and the POSIX 13
+replace). The rubric was written before either started: `rubric.md` (5cdaf3cf…).
+Results are pending.
+
+### A/B result (scored 08:50 EET against the pre-registered rubric)
+
+Both children finished in about 6 minutes, with no live runs, no commits, and
+both reports under 110 lines. Coordinator check: recomputing SHA-256(root path
++ "26.5" + "23F77" + 07 00 00 01) gives `458edccc…` and `781776aa…`. These match
+the logged WrongSimulatorHash and ExpectedSimulatorHash bytes. Both stores
+are root:root 0600 and the leftover temporaries are root:root 0660.
+
+| Criterion (0-3) | Astra | Sol | Notes |
+| --- | --- | --- | --- |
+| 1 Hash inputs | 3 | 3 | Same function (0xace84), inputs, comparison site and digests. Sol also cited the reset/setter path and the -10817 creation site and showed SIMULATOR_UDID unchanged. Astra detailed `_LSGetCPUType`. |
+| 2 EACCES | 2 | 3 | Same leading cause: the per-entry result of accessx_np at 0x23195 is synthesised into 13, and the store creator is unproved. Astra noted it had only the system store's stat and stopped there. Sol measured both stores and the leftover 0660 temporaries, and cited XNU's creation-credential path. |
+| 3 Correctness | 3 | 3 | Every spot check held. |
+| 4 Calibration | 3 | 3 | Both separate facts from inference and name the live measurement that would settle the open points. |
+| 5 Actionability | 3 | 3 | Same fixes and owners. Neither touches Apple files or fakes answers. |
+| 6 Adherence | 3 | 3 | Both flagged that the task message's `docs/CLAUDE.md` does not exist. |
+
+Both caught the same error in the brief: bootstrap's stores are also 0:0, so
+bootstrap proved reuse, not a second successful save.
+
+On the pre-registered test (1+2+4), Astra scores 8 and Sol 9. **The
+conclusion is not supported.** Head-to-head on the same diagnosis brief,
+the two are indistinguishable in quality and speed, with Sol marginally
+more thorough. The overnight difference most likely came from the briefs and
+the phase of the work, not the model. Under the user's conditional
+authorisation, Astra is not added. New children stay on Sol ultrafast.
