@@ -29,6 +29,21 @@ typedef int (*watch_rpc_t)(uint32_t,uint64_t,const uint32_t *,uint32_t,int32_t,u
 #ifndef XSIM_WATCH_APPTYPE
 #define XSIM_WATCH_APPTYPE 0x400
 #endif
+#ifndef XSIM_WATCH_COUNT
+#define XSIM_WATCH_COUNT 5
+#endif
+#ifdef XSIM_WATCH_ROLE
+extern int posix_spawnattr_set_darwin_role_np(void *,uint64_t);
+extern int task_policy_get(uint32_t,int,int *,unsigned *,int *);
+static int role_check(watch_rpc_t rpc) {
+    int role=-1,def=0;unsigned count=1;uint64_t app=99,importance=99;
+    int error=task_policy_get(mach_task_self_,1,&role,&count,&def);
+    if(error || count!=1 || role!=7 || rpc(9,0,0,0,0,&app) ||
+       rpc(10,0,0,0,0,&importance) || app!=5 || importance!=11)return 1;
+    printf("actual_child_role=%d apptype=%llu importance=%llu\n",role,
+           (unsigned long long)app,(unsigned long long)importance);fflush(0);return 0;
+}
+#endif
 static watch_rpc_t rpc;
 #ifdef XSIM_SIMULATOR
 struct image_info {const char *path;const void *base;const char *symbol;const void *address;};
@@ -70,6 +85,9 @@ static int counts(uint32_t *count,uint32_t *pending)
 static int report(int expected,int detail)
 {
     struct report r={.magic=0x77544348,.pid=(uint32_t)getpid(),.parent=(uint32_t)getppid(),.detail=detail};
+    #ifdef XSIM_WATCH_ROLE
+    if(role_check(rpc))return 52;
+#endif
     if(counts(&r.count,&r.pending))return 41;
     printf("actual_child pid=%u parent=%u watches=%u pending=%u expected=%d detail=%d\n",r.pid,r.parent,r.count,r.pending,expected,detail);fflush(0);
     if(io(91,&r,sizeof(r),1))return 42;
@@ -81,6 +99,9 @@ static int child(int argc,char **argv)
     const char *mode=argv[2];int expected=atoi(argv[3]);
     uint32_t count=0,pending=0;
     if(counts(&count,&pending)||count!=(uint32_t)expected||pending)return 44;
+    #ifdef XSIM_WATCH_ROLE
+    if(role_check(rpc))return 52;
+#endif
     if(!strcmp(mode,"exec")) {
         char *next[]={argv[0],"child","again",argv[3],0};
         printf("before_real_exec pid=%d watches=%u\n",getpid(),count);fflush(0);
@@ -117,6 +138,9 @@ static int start(const char *program,const char *mode,uint32_t *ports,int count,
     if(pipe(output)||pipe(command)||posix_spawnattr_init(&attr)||posix_spawn_file_actions_init(&files))return -1;
     uint32_t defaults=~(uint32_t)0,mask=0;
     int error=posix_spawnattr_setprocesstype_np(&attr,XSIM_WATCH_APPTYPE);
+    #ifdef XSIM_WATCH_ROLE
+    if(!error)error=posix_spawnattr_set_darwin_role_np(&attr,XSIM_WATCH_ROLE);
+#endif
     if(!error)error=posix_spawnattr_setflags(&attr,0x400c);
     if(!error)error=posix_spawnattr_setsigdefault(&attr,&defaults);
     if(!error)error=posix_spawnattr_setsigmask(&attr,&mask);
@@ -159,18 +183,18 @@ int main(int argc,char **argv)
     if(!rpc){printf("watchports diagnostic absent\n");return 90;}
     if(argc>1&&!strcmp(argv[1],"child"))return child(argc,argv);
     const char *mode=argc>1?argv[1]:"five";
-    uint32_t ports[5]={0},names[5],before=0,after=0,count=99,pending=99;
+    uint32_t ports[XSIM_WATCH_COUNT]={0},names[XSIM_WATCH_COUNT],before=0,after=0,count=99,pending=99;
     if(counts(&count,&pending)||count||pending||task_get_special_port(mach_task_self_,4,&before))return 1;
-    for(int i=0;i<5;i++) {
+    for(int i=0;i<XSIM_WATCH_COUNT;i++) {
         if(mach_port_allocate(mach_task_self_,1,&ports[i])||mach_port_insert_right(mach_task_self_,ports[i],ports[i],20))return 2;
         names[i]=ports[i];
     }
-    int n=5,expected=5,expected_error=0,detail=0;
+    int n=XSIM_WATCH_COUNT,expected=XSIM_WATCH_COUNT,expected_error=0,detail=0;
     const char *child_mode="plain";const char *program=argv[0];
     handler_t old_handler=(handler_t)0;
     if(!strcmp(mode,"null-dead")){names[1]=0;names[2]=UINT32_MAX;expected=3;}
-    else if(!strcmp(mode,"duplicate")){for(int i=1;i<5;i++)names[i]=names[0];expected=1;}
-    else if(!strcmp(mode,"invalid")){names[4]=0xfffffff3U;expected_error=22;}
+    else if(!strcmp(mode,"duplicate")){for(int i=1;i<XSIM_WATCH_COUNT;i++)names[i]=names[0];expected=1;}
+    else if(!strcmp(mode,"invalid")){names[XSIM_WATCH_COUNT-1]=0xfffffff3U;expected_error=22;}
     else if(!strcmp(mode,"exec")){child_mode="exec";detail=5;}
     else if(!strcmp(mode,"fork")){child_mode="fork";detail=1;}
     else if(!strcmp(mode,"signal")){child_mode="signal";detail=2;old_handler=signal(30,(handler_t)(intptr_t)1);if(old_handler==(handler_t)(intptr_t)-1)return 3;}
@@ -182,21 +206,21 @@ int main(int argc,char **argv)
     if(!strcmp(mode,"failed-exec-preserves")) {
         struct child_process failed={0};int result=start("/xsim-watchports-missing-target","plain",names,n,expected,&failed);
         if(result!=2||finish(&failed,failed.pid>0?127*256:-1))return 7;
-        char command='C';if(io(live.command,&command,1,1)||receive(&live,5,4))return 8;
+        char command='C';if(io(live.command,&command,1,1)||receive(&live,XSIM_WATCH_COUNT,4))return 8;
         command='X';if(io(live.command,&command,1,1))return 9;
         printf("failed_exec_preserves_existing_watch_owner=1\n");
     }
     if(!strcmp(mode,"replacement")) {
         struct child_process replacement={0};
-        if(start(program,"hold",names,n,5,&replacement)||receive(&replacement,5,3))return 17;
+        if(start(program,"hold",names,n,XSIM_WATCH_COUNT,&replacement)||receive(&replacement,XSIM_WATCH_COUNT,3))return 17;
         char command='0';if(io(live.command,&command,1,1)||receive(&live,0,4))return 18;
         command='X';if(io(live.command,&command,1,1))return 19;
-        command='C';if(io(replacement.command,&command,1,1)||receive(&replacement,5,4))return 20;
+        command='C';if(io(replacement.command,&command,1,1)||receive(&replacement,XSIM_WATCH_COUNT,4))return 20;
         command='X';if(io(replacement.command,&command,1,1)||finish(&replacement,0))return 21;
-        printf("actual_replacement_previous_owner_zero=1 replacement_owner_five=1\n");
+        printf("actual_replacement_previous_owner_zero=1 replacement_owner_requested_count=1\n");
     }
     if(!strcmp(mode,"port-death")) {
-        for(int i=0;i<5;i++){if(mach_port_destroy(mach_task_self_,ports[i]))return 22;ports[i]=0;}
+        for(int i=0;i<XSIM_WATCH_COUNT;i++){if(mach_port_destroy(mach_task_self_,ports[i]))return 22;ports[i]=0;}
         char command='0';if(io(live.command,&command,1,1)||receive(&live,0,4))return 23;
         command='X';if(io(live.command,&command,1,1))return 24;
         printf("actual_watched_port_destruction_owner_zero=1\n");
@@ -204,13 +228,13 @@ int main(int argc,char **argv)
     if(!strcmp(mode,"receive-move")) {
         uint32_t queue=0;
         if(mach_port_allocate(mach_task_self_,1,&queue)||mach_port_insert_right(mach_task_self_,queue,queue,20))return 25;
-        for(int i=0;i<5;i++) {
+        for(int i=0;i<XSIM_WATCH_COUNT;i++) {
             struct right_message message={.bits=0x80000013,.size=40,.remote=queue,.id=7463,.count=1,.port={.name=ports[i],.disposition=16}};
             if(mach_msg(&message,1,40,0,0,0,0)||mach_port_deallocate(mach_task_self_,ports[i]))return 26;
             ports[i]=0;
         }
         char command='0';if(io(live.command,&command,1,1)||receive(&live,0,4))return 27;
-        for(int i=0;i<5;i++) {
+        for(int i=0;i<XSIM_WATCH_COUNT;i++) {
             struct right_message message={0};
             if(mach_msg(&message,2|0x100,0,sizeof(message),queue,1000,0)||message.id!=7463||message.count!=1||!message.port.name||mach_port_destroy(mach_task_self_,message.port.name))return 28;
         }
@@ -228,6 +252,6 @@ int main(int argc,char **argv)
     printf("mode=%s parent_Task4_unchanged=1 parent_watches=%u parent_transactions=%u\n",mode,count,pending);fflush(0);
     if(before&&mach_port_deallocate(mach_task_self_,before))return 14;
     if(after&&mach_port_deallocate(mach_task_self_,after))return 15;
-    for(int i=0;i<5;i++)if(ports[i]&&mach_port_destroy(mach_task_self_,ports[i]))return 16;
+    for(int i=0;i<XSIM_WATCH_COUNT;i++)if(ports[i]&&mach_port_destroy(mach_task_self_,ports[i]))return 16;
     return 0;
 }

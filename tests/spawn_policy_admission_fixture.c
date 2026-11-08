@@ -35,12 +35,12 @@ int main(void) {
   attr.flags=mode?0x40:0x400c;
   struct xsim_spawnattr_legacy before=attr;int pid=717;
   assert(xsim_spawn_ports_invoke(backend,&pid,"must-not-run",&desc,NULL,NULL)==-45);
-  assert(pid==717&&!effects&&forbidden_reads==2*(mode+1)&&!backend_calls);
+  assert(pid==717&&!effects&&forbidden_reads==0&&!backend_calls);
   assert(!memcmp(&attr,&before,sizeof(attr)));
  }
  attr.apptype=0;attr.flags=0;desc.file_size=0;desc.files=NULL;desc.port_size=0;desc.ports=NULL;
  assert(xsim_spawn_ports_invoke(backend,NULL,"ordinary",&desc,NULL,NULL)==-2&&backend_calls==1);
- assert(!effects&&forbidden_reads==4);
+ assert(!effects&&forbidden_reads==0);
  puts("daemon_policy_rejected_before_actions_and_rights=1 ordinary_default_delegates=1");
  return 0;
 }

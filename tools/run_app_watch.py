@@ -31,6 +31,17 @@ def command(program, *args):
 
 
 def main():
+    global WORK, PROVIDER, PREFIX, EVIDENCE
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--role2', action='store_true')
+    args = parser.parse_args()
+    if args.role2:
+        WORK = DATA / 'kernel-systemstatusd-role2-20261108-r1'
+        PROVIDER = WORK / 'provider'
+        PREFIX = WORK / 'prefix'
+        EVIDENCE = Path(__file__).resolve().parents[1] / '.cache/evidence/kernel-systemstatusd-role2-20261108-r1'
+
     EVIDENCE.mkdir(exist_ok=True)
     verify_snapshot(PROVIDER)
     census = subprocess.check_output(DOCKER + ['ps', '-eo', 'stat,comm'], text=True)
@@ -55,10 +66,11 @@ def main():
             run('mode-' + name, DOCKER + ['chmod', '755', target]).check_returncode()
         (EVIDENCE / 'run-pins.json').write_text(json.dumps(dict(provider=sha(PROVIDER/'snapshot.json'),
             images={n:sha(PROVIDER/n) for n in mapping},
-            probes={str(p):sha(p) for p in [WORK/'probe/app_watch',WORK/'missing-probe/systemstatus_spawn_probe']}),indent=2))
-        run('disk-floor-missing', ['python3', 'tools/disk_floor.py']).check_returncode()
-        gate(os.getloadavg()[0], subprocess.check_output(['ps','-eo','pid,stat,args'],text=True))
-        run('missing', command(WORK/'missing-probe/systemstatus_spawn_probe')).check_returncode()
+            probes={str(p):sha(p) for p in ([WORK/'probe/app_watch'] if args.role2 else [WORK/'probe/app_watch',WORK/'missing-probe/systemstatus_spawn_probe'])}),indent=2))
+        if not args.role2:
+            run('disk-floor-missing', ['python3', 'tools/disk_floor.py']).check_returncode()
+            gate(os.getloadavg()[0], subprocess.check_output(['ps','-eo','pid,stat,args'],text=True))
+            run('missing', command(WORK/'missing-probe/systemstatus_spawn_probe')).check_returncode()
         for mode in ('five', 'exec', 'replacement'):
             run('disk-floor-' + mode, ['python3', 'tools/disk_floor.py']).check_returncode()
             gate(os.getloadavg()[0], subprocess.check_output(['ps','-eo','pid,stat,args'],text=True))

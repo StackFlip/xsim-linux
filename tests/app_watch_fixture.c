@@ -12,6 +12,7 @@
 uint32_t mach_task_self_=259;
 static int effects;
 long __linux_syscall(long n,long a,long b,long c,long d,long e,long f) {
+ assert(!(n==SYS_write && a==2)); /* Caller fd 2 must never receive diagnostics. */
  long r=syscall(n,a,b,c,d,e,f);return r<0?-errno:r;
 }
 int mach_port_mod_refs(uint32_t a,uint32_t b,int c,int d){(void)a;(void)b;(void)c;(void)d;assert(0);return 0;}
@@ -26,7 +27,10 @@ int xsim_watchports_rpc(uint32_t op,uint64_t token,const uint32_t *names,uint32_
  assert(op==4&&token==42);return 0;
 }
 long xsim_watchports_raw_spawn(int *pid,const char *path,const void *desc,char **argv,char **env,uint64_t token){
- (void)pid;(void)path;(void)desc;(void)argv;(void)env;assert(token==42);effects++;return -2;
+ (void)pid;(void)path;(void)desc;(void)argv;(void)env;assert(token==42);
+ const struct {size_t as;const struct xsim_spawnattr_legacy*a;size_t fs;void*f;size_t ps;void*p;} *d=desc;
+ assert(d->a->apptype==0x100 && (d->a->darwin_role==0 || d->a->darwin_role==2));
+ assert(!d->ps && !d->p);effects++;return -2;
 }
 static long backend(int*a,const char*b,const void*c,char**d,char**e){(void)a;(void)b;(void)c;(void)d;(void)e;assert(0);return 0;}
 int main(int argc,char**argv){
@@ -38,9 +42,11 @@ int main(int argc,char**argv){
  struct {size_t as;void*a;size_t fs;void*f;size_t ps;void*p;} desc={sizeof(base),&base,0,0,sizeof(ports),&ports};
  if(argc>1){int fds[2];assert(!pipe(fds));close(fds[0]);assert(dup2(fds[1],2)==2);close(fds[1]);signal(SIGPIPE,SIG_DFL);}
  assert(xsim_spawn_ports_invoke(backend,0,"missing",&desc,0,0)==-2&&effects==3);
+ base.darwin_role=2; effects=0;
+ assert(xsim_spawn_ports_invoke(backend,0,"missing",&desc,0,0)==-2&&effects==3);
  for(int i=0;i<7;i++){
   struct xsim_spawnattr_legacy attr=base;desc.a=&attr;effects=0;
-  switch(i){case 0:attr.darwin_role=2;break;case 1:attr.qos_clamp=1;break;
+  switch(i){case 0:attr.darwin_role=3;break;case 1:attr.qos_clamp=1;break;
    case 2:attr.jetsam_flags=1;break;case 3:attr.mac_extensions=(void*)1;break;
    case 4:attr.subcpuprefs[0]=0;break;case 5:attr.flags|=0x80;break;case 6:ports.type=0;break;}
   assert(xsim_spawn_ports_invoke(backend,0,"missing",&desc,0,0)==-45&&effects==0);

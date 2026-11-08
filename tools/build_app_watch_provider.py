@@ -23,8 +23,17 @@ def without_uuid(path):
 
 
 def main():
+    global BASE, OBJECTS, OUT
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--role2", action="store_true")
+    args = parser.parse_args()
+    if args.role2:
+        BASE = DATA / "kernel-systemstatusd-spawn45-20261108-r3-final/provider"
+        OBJECTS = BASE.parent / "build"
+        OUT = DATA / "kernel-systemstatusd-role2-20261108-r1"
     pin = sha(BASE / 'snapshot.json')
-    if not pin.startswith('06ff37a1'):
+    if pin != ('1ecc5f772b6440f7b17a4d92cf81c96aeabc83036209a2a84e8886a3be98708d' if args.role2 else '06ff37a1dff125379fa33da18b07186e30cf089c9f58cd48f53badaed90f5357'):
         raise ValueError('bootstrap composition changed')
     verify_snapshot(BASE)
     OUT.mkdir(exist_ok=False)
@@ -67,7 +76,7 @@ def main():
         source_sha256=sha(ROOT / 'native/spawn_ports.c'),
         attribution='Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>')
     handoff = json.loads((provider / 'handoff.json').read_text())
-    handoff.update(kind='App watch-port admission and rejection diagnostics',
+    handoff.update(kind='Watched App Darwin UI role 2',
         attribution=receipt['attribution'], source=str(BASE), predecessor_snapshot_sha256=pin,
         changed_roles=receipt['changed_roles'], qualified_for_receiving=False,
         limits=['Component probes only; original systemstatusd execution and check-in remain unmeasured.'])
@@ -75,7 +84,7 @@ def main():
         handoff['host_install_mapping'].keys() | handoff['overlay_install_mapping'].keys()}
     (provider / 'handoff.json').write_text(json.dumps(handoff, indent=2)+'\n')
     (provider / 'app-watch-provenance.json').write_text(json.dumps(receipt, indent=2)+'\n')
-    manifest = dict(kind='App watch-port admission and rejection diagnostics',
+    manifest = dict(kind='Watched App Darwin UI role 2',
         source_snapshot_sha256=pin, runtime_apple_files_modified=False,
         files={str(p.relative_to(provider)):sha(p) for p in sorted(provider.rglob('*'))
                if p.is_file() and p.name != 'snapshot.json'})
