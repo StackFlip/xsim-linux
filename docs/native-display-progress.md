@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original SpringBoard gets past CoreAudio's dispatch retry and reaches bulletin-board startup, then a thread_info request from its main thread hits darlingserver's "Unimplemented flavor" stub and the server aborts (SIGABRT), ending the run.
-Evidence: .cache/evidence/display-springboard-workloop-20261108-r1/report.md
-Next: Kernel captures the thread_info flavor and caller, implements that flavor as XNU does (or returns XNU's error for it) without aborting the server, and freezes a display-lineage provider for the rerun.
+Blocker: Original SpringBoard gets past its thread_info request (flavor 5, now answered "not supported" without stopping the server) and on through Control Center and icon setup, then crashes with SIGILL in SQLite's fts3TokenizerFunc, where a mincore check fails while AppPredictionClient registers its ICU text tokenizer.
+Evidence: .cache/evidence/display-springboard-threadinfo-20261108-r1/report.md
+Next: Kernel measures how our mincore answers the pointers SQLite checks (8 bytes at an unaligned heap address) against XNU's mincore, and fixes the backend if it differs.
+
+## thread_info no longer stops the server; SpringBoard reaches icon setup, then SIGILL in SQLite, 2026-11-08
+
+Evidence `.cache/evidence/display-springboard-threadinfo-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol). Provider `1f87be2e…` (display lineage plus a thread_info
+that returns errors instead of aborting), new prefix
+`display-threadinfo-prefix`, same composition. Attempt 1 was a staging error
+(device data prepared without `prepare_device_data`), stopped and not counted.
+Attempt 2 ran 5,202 s (lifecycle exit 0, cleanup only). At 14:01:44.419 UTC
+the server logs `thread_info flavor=5 has no extended accounting backend` for
+SpringBoard's main thread (P:39737, Darwin 100), which is the
+KERN_NOT_SUPPORTED (46) branch. The client-side return value was not
+captured. The server stays up until the lifecycle's own SIGTERM. SpringBoard
+continues: Control Center window at 14:02:41, icon creation from 14:03:26,
+icon-controller listeners at 14:03:48. At 14:03:48.021 a background dispatch
+worker takes SIGILL at the ud2 at libsqlite3 `fts3TokenizerFunc+0x55f` (VM
+0x13094f) via `sqlite3_step` → `sqlite3VdbeExec`, called from
+`ITSRegisterSQLiteICUTokenizer` (InternationalTextSearch, reached from
+ProactiveSupport and AppPredictionClient). The decompile shows the
+two-argument registration path calling `mincore` (8 bytes) on the module
+pointer and its callbacks, then trapping on a nonzero result. The saved
+module pointer 0x600002777640 is nonnull. The failing call's arguments and
+errno were not captured. backboardd again receives two SpringBoard context
+commits (13:56:18-19); no pixels are claimed. The closing audit shows zero
+servers, original processes, or zombies.
 
 ## SpringBoard passes the CoreAudio dispatch retry; a thread_info flavor aborts the server, 2026-11-08
 
