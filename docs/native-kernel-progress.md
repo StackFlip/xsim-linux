@@ -9,6 +9,23 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+
+## Named-workloop registry has no fixed count; provider 69a39b5b, 2026-11-08
+
+Evidence `.cache/evidence/kernel-workloop-registry-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol; commit `1bb7b411`). `native/workloop.c` replaces the
+64-slot named-workloop array with a linked registry under the same lock. The
+only ENOMEM left there is a real calloc, semaphore or manager failure,
+matching XNU `kern_event.c:3554-3624`. The audit found the old code already
+freed slots on retirement, destroy and fork, so the limit was on workloops
+alive at once, not a leak. The per-loop 64-note array is unchanged. Frozen
+`/mnt/DATA/xsim-linux-cache/kernel-workloop-registry-20261108-r1/provider`
+(snapshot.json `69a39b5b…`, display lineage d6144f0a plus this change). Live
+probe: 1,000 distinct workloop IDs in batches of 128 held at once, each
+reused with MUST_EXIST, no ENOMEM, exit 0. Attempt 1 hit its 90 s inner
+timeout at 594 IDs; workloop creation is slow. All nine providers were
+restored.
+
 ## SpringBoard's dispatch ENOMEM is a kevent_id workloop poke; our registry caps at 64, 2026-11-08
 
 Evidence `.cache/evidence/kernel-dispatch-kevent-enomem-20261108-r1/report.md`
