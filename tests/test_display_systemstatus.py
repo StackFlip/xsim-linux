@@ -42,3 +42,10 @@ class SystemStatusSelectionTests(unittest.TestCase):
                 link.write_bytes(source.read_bytes())
                 with self.assertRaises(AssertionError):
                     lifecycle.validate_composition()
+
+    def test_backboard_renewal_does_not_attach_to_live_springboard(self):
+        with patch.object(display, 'select_lifecycle'), patch.object(display, 'monitor'), \
+                patch.object(display, 'finish_observation'), patch.object(display.lifecycle, 'observe') as observed:
+            display.observe(backboard_only=True)
+        self.assertEqual(observed.call_args.kwargs['role_pairs'], [('backboardd', 'usr/libexec/backboardd')])
+        self.assertFalse(observed.call_args.kwargs['add_mapped_images'])

@@ -562,15 +562,17 @@ def finish_observation(root=ROOT):
     return ended
 
 
-def observe():
+def observe(backboard_only=False):
     select_lifecycle()
     stopped = threading.Event()
     watcher = threading.Thread(target=monitor, args=(stopped,), daemon=True)
     watcher.start()
     try:
-        lifecycle.observe(configuration_factory=configuration, role_pairs=[
+        roles = [
             ('springboard', 'System/Library/CoreServices/SpringBoard.app/SpringBoard'),
-            ('backboardd', 'usr/libexec/backboardd')], add_mapped_images=False)
+            ('backboardd', 'usr/libexec/backboardd')]
+        lifecycle.observe(configuration_factory=configuration,
+            role_pairs=roles[1:] if backboard_only else roles, add_mapped_images=False)
     finally:
         stopped.set()
         watcher.join(timeout=30)
@@ -593,6 +595,9 @@ def execute():
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] == 'observe-backboardd':
+        observe(backboard_only=True)
+        sys.exit(0)
     if sys.argv[1] == 'prepare':
         prepare()
     elif sys.argv[1] == 'surfaces':
