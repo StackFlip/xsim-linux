@@ -65,6 +65,7 @@ if MIGRATION_COMPLETE_MODE:
     SERVICE_LABELS += ('com.apple.mobile.installd',)
 
 UI_LABELS=('com.apple.runningboardd','com.apple.backboardd','com.apple.SpringBoard')
+ORIGINAL_SERVICE_LABELS = ()
 
 
 def validate_composition():
@@ -75,6 +76,13 @@ def validate_composition():
         for p in config.rglob('*'):
             if p.is_file():assert b'OS_ACTIVITY_DT_MODE' not in p.read_bytes(),str(p)
         for label in labels:
+            if label in ORIGINAL_SERVICE_LABELS:
+                path = config/'jobs'/(label+'.plist')
+                original = Path(manifest['runtime_root'])/'System/Library/LaunchDaemons'/path.name
+                assert path.is_symlink() and not path.readlink().is_absolute()
+                assert path.resolve() == original.resolve()
+                assert sha(path) == sha(original)
+                continue
             env=plistlib.loads((config/'jobs'/(label+'.plist')).read_bytes())['EnvironmentVariables']
             assert env['ACTIVITY_LOG_STDERR']=='1'
             assert env['DYLD_INSERT_LIBRARIES']

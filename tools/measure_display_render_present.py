@@ -114,6 +114,10 @@ def select_lifecycle():
         'com.apple.cfprefsd.xpc.daemon.system', 'com.apple.containermanagerd.system',
         'com.apple.containermanagerd', 'com.apple.lsd', 'com.apple.diagnosticd',
         'com.apple.mobile.installd')
+    lifecycle.ORIGINAL_SERVICE_LABELS = ()
+    if os.environ.get('XSIM_DISPLAY_SYSTEMSTATUS') == '1':
+        lifecycle.ORIGINAL_SERVICE_LABELS = ('com.apple.systemstatusd',)
+        lifecycle.SERVICE_LABELS += lifecycle.ORIGINAL_SERVICE_LABELS
     lifecycle.D = ['docker', 'exec', '--user', 'root', 'xsim-display']
     lifecycle.D += ['env', 'XSIM_RENDER_OUTPUT=' + str(ROOT),
         'XSIM_RENDER_PREFIX=' + str(PREFIX)]
