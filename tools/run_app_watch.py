@@ -30,17 +30,34 @@ def command(program, *args):
                      '90', 'darling', 'shell', '/Volumes/SystemRoot' + str(program), *args]
 
 
+def verify_restored(output, mapping, backup):
+    actual = {row.split(None, 1)[1].strip(): row.split()[0]
+              for row in output.decode().splitlines()}
+    if any(actual[target] != sha(backup / name) for name, target in mapping.items()):
+        raise RuntimeError('restored provider hash mismatch')
+
+
 def main():
     global WORK, PROVIDER, PREFIX, EVIDENCE
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--role2', action='store_true')
+    parser.add_argument('--display', action='store_true', help='Use the pinned display role-2 composition')
     args = parser.parse_args()
+    if args.display and not args.role2:
+        parser.error('--display requires --role2')
     if args.role2:
         WORK = DATA / 'kernel-systemstatusd-role2-20261108-r1'
         PROVIDER = WORK / 'provider'
         PREFIX = WORK / 'prefix'
         EVIDENCE = Path(__file__).resolve().parents[1] / '.cache/evidence/kernel-systemstatusd-role2-20261108-r1'
+    if args.display:
+        WORK = DATA / 'kernel-display-role2-provider-20261108-r1'
+        PROVIDER = WORK / 'provider'
+        PREFIX = WORK / 'prefix'
+        EVIDENCE = Path(__file__).resolve().parents[1] / '.cache/evidence/kernel-display-role2-provider-20261108-r1'
+        if sha(PROVIDER / 'snapshot.json') != json.loads((WORK / 'qualified-build.json').read_text())['snapshot_sha256']:
+            raise RuntimeError('display snapshot differs from qualified build')
 
     EVIDENCE.mkdir(exist_ok=True)
     verify_snapshot(PROVIDER)
@@ -79,6 +96,9 @@ def main():
         run('shutdown', DOCKER + ['env', 'DPREFIX='+str(PREFIX), 'timeout', '--kill-after=5', '40', 'darling', 'shutdown'], 50)
         for name,target in restored:
             run('restore-' + name, ['docker','cp',str(backup/name),'xsim-native:'+target]).check_returncode()
+        hashes = run('restored-hashes', DOCKER + ['sha256sum', *mapping.values()])
+        hashes.check_returncode()
+        verify_restored(hashes.stdout, dict(restored), backup)
         run('final-census', DOCKER + ['ps','-eo','pid,stat,comm,args'])
 
 

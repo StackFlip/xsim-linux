@@ -27,13 +27,23 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--role2", action="store_true")
+    parser.add_argument("--display", action="store_true", help="Use the pinned display lineage (requires --role2)")
     args = parser.parse_args()
+    if args.display and not args.role2:
+        parser.error('--display requires --role2')
     if args.role2:
         BASE = DATA / "kernel-systemstatusd-spawn45-20261108-r3-final/provider"
         OBJECTS = BASE.parent / "build"
         OUT = DATA / "kernel-systemstatusd-role2-20261108-r1"
+    if args.display:
+        BASE = DATA / 'kernel-installd-csidentity-20261107-r1/provider'
+        OBJECTS = DATA / 'native-sandbox-posix-shm-v89/snapshot/adapter-build'
+        OUT = DATA / 'kernel-display-role2-provider-20261108-r1'
     pin = sha(BASE / 'snapshot.json')
-    if pin != ('1ecc5f772b6440f7b17a4d92cf81c96aeabc83036209a2a84e8886a3be98708d' if args.role2 else '06ff37a1dff125379fa33da18b07186e30cf089c9f58cd48f53badaed90f5357'):
+    expected_pin = ('021686911b0cf3639445429b39055bf27cddb5f794b45a63b708b9cf2ee23c1c' if args.display else
+                    '1ecc5f772b6440f7b17a4d92cf81c96aeabc83036209a2a84e8886a3be98708d' if args.role2 else
+                    '06ff37a1dff125379fa33da18b07186e30cf089c9f58cd48f53badaed90f5357')
+    if pin != expected_pin:
         raise ValueError('bootstrap composition changed')
     verify_snapshot(BASE)
     OUT.mkdir(exist_ok=False)
@@ -54,6 +64,8 @@ def main():
         raise ValueError('baseline differs beyond UUID')
     shutil.copyfile(ROOT / 'native/spawn_ports.c', work / 'source/spawn_ports.c')
     for name in ('spawn_ports.h', 'spawnattr.h', 'watchports.h'):
+        if args.display and (ROOT / 'native' / name).read_bytes() != (work / 'source' / name).read_bytes():
+            raise ValueError('display header changed: ' + name)
         shutil.copyfile(ROOT / 'native' / name, work / 'source' / name)
     record(work, 'spawn-compile', ['clang-19', '--target=x86_64-apple-macos11.0',
         '-std=c11', '-O2', '-ffreestanding', '-fPIC', '-Wall', '-Wextra', '-Werror',
@@ -70,10 +82,15 @@ def main():
     shutil.copyfile(work / 'linked.dylib', provider / 'libxsim_kernel_base.dylib')
     shutil.copyfile(work / 'linked.dylib', provider / 'libxsim_kernel_base_sim.dylib')
     set_platform(provider / 'libxsim_kernel_base_sim.dylib', 7)
+    unchanged_payloads = {name: sha(provider / name) for name in verify_snapshot(BASE)['files']
+                          if name not in ('libxsim_kernel_base.dylib', 'libxsim_kernel_base_sim.dylib')}
+    if any(digest != sha(BASE / name) for name, digest in unchanged_payloads.items()):
+        raise ValueError('unrelated payload changed')
     receipt = dict(base_path=str(BASE), base_sha256=pin, changed_objects=changed,
         baseline_equal_except_uuid=True, unchanged_objects={n:h for n,h in expected.items() if n not in changed},
         changed_roles=['libxsim_kernel_base.dylib', 'libxsim_kernel_base_sim.dylib'],
         source_sha256=sha(ROOT / 'native/spawn_ports.c'),
+        unchanged_payloads_before_metadata=unchanged_payloads,
         attribution='Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>')
     handoff = json.loads((provider / 'handoff.json').read_text())
     handoff.update(kind='Watched App Darwin UI role 2',
