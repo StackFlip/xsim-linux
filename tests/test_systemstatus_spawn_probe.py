@@ -1,0 +1,27 @@
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+class SystemStatusSpawnProbeTests(unittest.TestCase):
+    def test_app_watch_rejected_before_backend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = directory + '/fixture'
+            subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror',
+                            '-DXSIM_WATCHPORTS_ENABLED', '-I', str(ROOT / 'native'),
+                            str(ROOT / 'tests/systemstatus_spawn_gate_fixture.c'),
+                            str(ROOT / 'native/spawnattr.c'), str(ROOT / 'native/spawn_ports.c'),
+                            '-o', binary], check=True)
+            result = subprocess.run([binary], check=True, capture_output=True, text=True)
+            self.assertIn('app_watch_rejected_before_rpc=1', result.stdout)
+
+    def test_probe_compiles_for_both_darwin_platforms(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for target in ('x86_64-apple-macos11.0', 'x86_64-apple-ios26.5-simulator'):
+                subprocess.run(['clang-19', '--target=' + target, '-ffreestanding',
+                                '-Wall', '-Wextra', '-Werror', '-c',
+                                str(ROOT / 'tools/systemstatus_spawn_probe.c'),
+                                '-o', directory + '/probe.o'], check=True)

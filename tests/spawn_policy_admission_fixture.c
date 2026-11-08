@@ -39,4 +39,5 @@ int main(void) {
  assert(xsim_spawn_ports_invoke(backend,NULL,"ordinary",&desc,NULL,NULL)==-2&&backend_calls==1);
  assert(!effects&&!forbidden_reads);
  puts("daemon_policy_rejected_before_actions_and_rights=1 ordinary_default_delegates=1");
+ return 0;
 }
