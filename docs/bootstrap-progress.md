@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original lsd now saves and reuses both LaunchServices stores; its next logged error, enumerating the missing InstallJournal directory (Cocoa 260, POSIX 2), is not yet shown to stop anything, so the next measured stop is SpringBoard reading the saved store (display).
-Evidence: `.cache/evidence/bootstrap-lsd-store-save-setattrlist-20261107-r1/report.md`.
-Next: Display owns the next step: its Applications bind still targets an older overlay and its lsd fails to register SpringBoard; bootstrap's working seeding (129 + 16 successful app registrations, SpringBoard included) is the comparison.
+Blocker: Original launchd_sim now registers com.apple.systemstatus.publisher from the unchanged original job (lookup succeeds), but cannot start systemstatusd: spawning its xpcproxy_sim trampoline returns error 45 (operation not supported), repeating on launchd's throttle.
+Evidence: `.cache/evidence/bootstrap-systemstatusd-20261108-r1/report.md`.
+Next: Kernel decompiles launchd_sim's trampoline spawn for this App-type job and measures which spawn attribute or backend operation returns 45, compared with a job that spawns; then display reruns SpringBoard's publisher send with the daemon started.
+
+
+## SystemStatus publisher registered; systemstatusd spawn fails with 45, 2026-11-08
+
+Evidence `.cache/evidence/bootstrap-systemstatusd-20261108-r1/report.md`
+(OpenAI gpt-6-astra; commit `c05fe947`). Offline: the Simulator's
+`_os_variant_has_factory_content` (libsystem_darwin 0x125a) always returns 0,
+and `SystemStatus/EmbeddedDaemon` is FeatureComplete in the runtime's
+FeatureFlags with no override, so the normal `com.apple.systemstatusd.plist` is
+the one the original conditions select. SystemStatus's error block (0x48c60)
+calls resend straight back into the synchronous proxy with no retry limit.
+`regenerate_runtime_service(..., original_symlink=True)` stages the original
+plist byte-for-byte through a relative symlink (an absolute link gives ENOENT
+inside the Darwin namespace). Live on bsa7p (provider 06ff37a1), three
+original-parent runs: the publisher lookup succeeds (`lookup=0 port=3075`);
+an explicit start makes launchd log `trampoline spawn failed: 45: Operation not
+supported` for user/1000/com.apple.systemstatusd at 04:38:14 UTC and retry
+every ten seconds; no systemstatusd is mapped. Launchd's
+`SimulatorRuntimeRoot` still names the 10-30 overlay while the manifest and
+`Child.SIMULATOR_ROOT` name the 11-07 one; that xpcproxy_sim exists with the
+original hash, so the stale root is not shown to cause 45. A probe given
+stdout/stderr fileports also failed at xpcproxy_sim's posix_spawn with 45
+(separate). Display handoff: stage the same original plist with
+`regenerate_runtime_service`, link relative to the final jobs directory, keep
+`Bootstrap.SimulatorRuntimeRoot` aligned with the composition's overlay.
 
 ## lsd's system apps: display registration fails, bootstrap's succeeds, 2026-11-08
 
