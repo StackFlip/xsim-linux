@@ -2,27 +2,29 @@
 
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
 
-Ledger balance 99 new / 88 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
-The day records 2 cleared / 2 new, net 0. Original systemstatusd now runs in display's
-graph, clearing SpringBoard's SystemStatus wait (`sysstatus`). SpringBoard completes
-application loading, then loops on libdispatch's ENOMEM retry under CoreAudio
-(`kqenomem`), now the goal's parent. Kernel owns the investigation; display measures.
-The systemstatusd spawn error 45 (App watch ports, then Darwin role 2), fixed by
-`6533c7d5` and `821532d0`, narrowed `sysstatus` without adding a count.
-Lsd store replacement POSIX 13 (stores root:root) is a delay not shown to stop progress;
-the stable-root fix `2689f79c` removed the WrongSimulatorHash reseed. Both are uncounted.
+Ledger balance 100 new / 89 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
+The day records 3 cleared / 3 new, net 0. Kernel `1bb7b411` removes the adapter's
+fixed 64 named-workloop limit (provider `69a39b5b`), and original SpringBoard passes
+CoreAudio's sustained libdispatch errno-12 retry (`kqenomem`, cleared) to reach
+bulletin-board startup. Its main-thread `thread_info` request then hits darlingserver's
+"Unimplemented flavor" stub and the server aborts (SIGABRT). The new `threadinfo`
+blocker belongs to kernel and becomes the goal's parent; its numeric flavor, target
+and exact Apple caller remain unmeasured.
+CoreAudio's missing `com.apple.audio.audiohald` system object is logged and retried
+in the background, without a demonstrated stop. Lsd store replacement POSIX 13 is
+unchanged. Both remain uncounted.
 The status blocks below are copied verbatim; bootstrap's handoff predates display's
 result, and the kernel getcwd line remains stale (cleared 2026-11-02).
-Evidence: `.cache/evidence/display-springboard-systemstatus-20261108-r1/report.md`
-and `docs/native-display-progress.md` Status at `f4eb82e0`.
+Evidence: `.cache/evidence/display-springboard-workloop-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `9b2b3232`.
 
 ### `docs/native-display-progress.md`
 
 ```text
 ## Status
-Blocker: Original SpringBoard, with original systemstatusd now running, gets past its SystemStatus wait and finishes application loading, but its main thread then loops in libdispatch's out-of-memory retry (_dispatch_kq_poll takes errno 12 and sleeps) while CoreAudio's HALC_ShellPlugIn::ConnectToServer schedules an audio-server reconnect after finding no audio system object.
-Evidence: .cache/evidence/display-springboard-systemstatus-20261108-r1/report.md
-Next: Kernel finds which kevent call (kevent_qos or kevent_id) and request return ENOMEM to SpringBoard's dispatch_after poke, and why; separately, identify the audio server CoreAudio's shell plug-in expects.
+Blocker: Original SpringBoard gets past CoreAudio's dispatch retry and reaches bulletin-board startup, then a thread_info request from its main thread hits darlingserver's "Unimplemented flavor" stub and the server aborts (SIGABRT), ending the run.
+Evidence: .cache/evidence/display-springboard-workloop-20261108-r1/report.md
+Next: Kernel captures the thread_info flavor and caller, implements that flavor as XNU does (or returns XNU's error for it) without aborting the server, and freezes a display-lineage provider for the rerun.
 ```
 
 ### `docs/bootstrap-progress.md`

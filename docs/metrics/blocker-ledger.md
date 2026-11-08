@@ -1,6 +1,29 @@
 # Blocker ledger
 
-## 2026-11-08: 2 cleared, 2 new (99 new / 88 cleared / 11 remaining)
+## 2026-11-08: 3 cleared, 3 new (100 new / 89 cleared / 11 remaining)
+
+**Addendum: cleared, `kqenomem`.** Kernel `1bb7b411` removes the adapter's fixed
+64 named-workloop limit (provider `69a39b5b`). Original SpringBoard continues past
+CoreAudio's sustained libdispatch errno-12 retry and reaches bulletin-board startup.
+Named-workloop occupancy was not measured; the clear rests on original-process
+continuation, not a measured count above 64 or proof that every kevent succeeded.
+
+**New (open): `threadinfo`.** A `thread_info` request from SpringBoard's main thread
+hits darlingserver's "Unimplemented flavor" stub and the server aborts (SIGABRT).
+The numeric flavor, target and exact Apple caller at the abort are not captured.
+Kernel owns this blocker; the goal now follows `threadinfo`.
+
+**Not counted:** CoreAudio's missing `com.apple.audio.audiohald` system object is
+logged and retried in the background, without a demonstrated stop. Lsd store
+replacement POSIX 13 remains unchanged and uncounted.
+
+Evidence: `.cache/evidence/display-springboard-workloop-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `9b2b3232`.
+Day: 3 cleared / 3 new, net 0 (new minus cleared). Totals: 100 new / 89 cleared /
+11 remaining. All four GUI acceptance checks remain false.
+
+The earlier same-day decisions below are retained as history.
+
 
 **Addendum: cleared, `sysstatus`.** Original systemstatusd now runs in display's graph.
 SystemStatus logs "Server launched, resending data if necessary", and SpringBoard
