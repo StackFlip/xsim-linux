@@ -8,6 +8,26 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+
+## SpringBoard's dispatch ENOMEM is a kevent_id workloop poke; our registry caps at 64, 2026-11-08
+
+Evidence `.cache/evidence/kernel-dispatch-kevent-enomem-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol; commits `74426f36`, `510f17d5`). Offline: SpringBoard's
+`_dispatch_kq_poll` returns to libdispatch 0x23e40 from **kevent_id** (call at
+0x23e3b) with flags 0x403 and one EVFILT_WORKLOOP (-17) change carrying
+THREAD_REQUEST. Its state and QoS fields are not captured. In
+`native/workloop.c`, `xsim_sys_kevent_id` allocates a missing loop
+(1157-1160). `allocate_loop_locked` returns ENOMEM when its 64-slot registry
+is full (`workloop.o` compares with 0x40 at 0xe93), and also on calloc or
+semaphore failure. XNU `kern_event.c:3554-3624` creates named workloops from a
+zone and a hash and has no fixed count limit. Live probe on xsim-native,
+provider `d6144f0a…`: the same request shape on 66 distinct workloops gives 64
+successes, then errno 12 on the 65th. The cold display log windows show no
+server -12, consistent with a client-side adapter limit. SpringBoard's actual
+occupancy is not yet sampled. Audio, offline: CoreAudio's `HALC_ProxySystem`
+looks up `com.apple.audio.audiohald` (bootstrap_look_up2 at 0x28d6c2); without
+it ConnectToServer retries through dispatch_after.
+
 ## Display-lineage provider with the role-2 spawn adapters (d6144f0a), 2026-11-08
 
 Evidence `.cache/evidence/kernel-display-role2-provider-20261108-r1/report.md`
