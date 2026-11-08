@@ -2,20 +2,22 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from tools import measure_display_render_present as display
 
 
 class SystemStatusSelectionTests(unittest.TestCase):
     def test_opt_in_preserves_default_services_and_resets(self):
-        with patch.dict(os.environ, {'XSIM_DISPLAY_SYSTEMSTATUS': '1'}):
-            display.select_lifecycle()
-            self.assertIn('com.apple.systemstatusd', display.lifecycle.SERVICE_LABELS)
-            self.assertEqual(display.lifecycle.ORIGINAL_SERVICE_LABELS, ('com.apple.systemstatusd',))
-        with patch.dict(os.environ, {'XSIM_DISPLAY_SYSTEMSTATUS': '0'}):
-            display.select_lifecycle()
-            self.assertNotIn('com.apple.systemstatusd', display.lifecycle.SERVICE_LABELS)
-            self.assertEqual(display.lifecycle.ORIGINAL_SERVICE_LABELS, ())
+        with patch.object(display, "lifecycle", SimpleNamespace()):
+            with patch.dict(os.environ, {'XSIM_DISPLAY_SYSTEMSTATUS': '1'}):
+                display.select_lifecycle()
+                self.assertIn('com.apple.systemstatusd', display.lifecycle.SERVICE_LABELS)
+                self.assertEqual(display.lifecycle.ORIGINAL_SERVICE_LABELS, ('com.apple.systemstatusd',))
+            with patch.dict(os.environ, {'XSIM_DISPLAY_SYSTEMSTATUS': '0'}):
+                display.select_lifecycle()
+                self.assertNotIn('com.apple.systemstatusd', display.lifecycle.SERVICE_LABELS)
+                self.assertEqual(display.lifecycle.ORIGINAL_SERVICE_LABELS, ())
 
     def test_original_job_requires_relative_link_to_runtime_source(self):
         import json
