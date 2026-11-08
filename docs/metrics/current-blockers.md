@@ -2,30 +2,34 @@
 
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
 
-Ledger balance 102 new / 91 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
-The day records 5 cleared / 5 new, net 0. Original SpringBoard passes all seven
-SQLite tokenizer `mincore` checks (return 0, length 8) and executes past the last
-pointer validation (`sqlitemincore`, cleared). It continues through icon-label
-caching, keyboard prewarming and Dashboard initialization. Its main-thread
-`thread_policy_get` request then reaches darlingserver's unsafe stub and the
-server aborts with SIGABRT, without a cleanup signal. This new `threadpolicy`
-blocker belongs to kernel and becomes the goal's parent; the policy flavor,
-target thread and exact Apple caller remain uncaptured. Display measures the
-continuation after a frozen provider handoff. No post-icon frame or input response
-is established. CoreAudio's missing system object and lsd store replacement
-POSIX 13 remain uncounted.
+Ledger balance 103 new / 91 cleared / 12 remaining; 0 of 4 GUI acceptance checks pass.
+The day records 5 cleared / 6 new, net +1. On provider `325aded3`, an original
+user cfprefsd worker's semaphore wait is interrupted (result 14). Its next reply
+push hits darlingserver's "Client-pushed reply overwriting existing saved reply"
+guard and the server aborts with SIGABRT before SpringBoard finishes migration.
+This new `savedreply` blocker belongs to kernel and sits ahead of `threadpolicy`
+on the goal path as a measurement prerequisite. The earlier saved reply's
+contents and why it was occupied remain unknown; worker attribution is from
+process argv and RPC logs, without a captured live main-image mapping or Apple stack.
+
+This run clears nothing. SpringBoard never reaches `thread_policy_get`, so
+`threadpolicy` remains open; its flavor, get_default, return value, caller and
+continuation remain unmeasured. Previously cleared gates retain their measured
+historical status. Display measures again after a frozen provider handoff.
+No SpringBoard-owned commit, post-icon frame or input response is established.
+CoreAudio's missing system object and lsd store replacement POSIX 13 remain uncounted.
 The status blocks below are copied verbatim; bootstrap's handoff predates display's
 result, and the kernel getcwd line remains stale (cleared 2026-11-02).
-Evidence: `.cache/evidence/display-springboard-mincore-20261108-r1/report.md`
-and `docs/native-display-progress.md` Status at `3711ecfd`.
+Evidence: `.cache/evidence/display-springboard-threadpolicy-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `7bdf30f1`.
 
 ### `docs/native-display-progress.md`
 
 ```text
 ## Status
-Blocker: Original SpringBoard passes SQLite's tokenizer pointer checks and goes on to keyboard prewarming and Dashboard setup, then a thread_policy_get request from its main thread hits darlingserver's unimplemented "thread_policy_get" stub and the server aborts (SIGABRT), ending the run.
-Evidence: .cache/evidence/display-springboard-mincore-20261108-r1/report.md
-Next: Kernel captures the thread_policy_get flavor and caller, answers it as XNU does (or with XNU's error) without aborting the server, and freezes a display-lineage provider for the rerun.
+Blocker: On the thread_policy_get provider, the run ends before SpringBoard finishes migration: an original cfprefsd worker's semaphore wait is interrupted (result 14), its following reply push hits darlingserver's "Client-pushed reply overwriting existing saved reply" guard, and the server aborts (SIGABRT).
+Evidence: .cache/evidence/display-springboard-threadpolicy-20261108-r1/report.md
+Next: Kernel finds why that worker's interrupt already holds a saved reply, fixes it, and freezes a display-lineage provider; display then replays to measure SpringBoard's still-unobserved thread_policy_get.
 ```
 
 ### `docs/bootstrap-progress.md`

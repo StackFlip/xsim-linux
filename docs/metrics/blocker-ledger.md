@@ -1,6 +1,37 @@
 # Blocker ledger
 
-## 2026-11-08: 5 cleared, 5 new (102 new / 91 cleared / 11 remaining)
+## 2026-11-08: 5 cleared, 6 new (103 new / 91 cleared / 12 remaining)
+
+**New (open): `savedreply`.** On frozen provider `325aded3`, an original user
+cfprefsd worker's semaphore wait is interrupted (result 14), then its reply push
+hits darlingserver's "Client-pushed reply overwriting existing saved reply"
+guard. The server aborts with SIGABRT (raw wait status 134 / decoded -6), without
+a cleanup signal, before SpringBoard finishes migration. The earlier saved
+reply's contents and the reason it was already occupied remain unknown.
+Worker attribution comes from process argv and RPC logs; no live mapped-image
+authentication or Apple stack was captured for that worker.
+
+**No clear:** SpringBoard never reaches `thread_policy_get` on this provider;
+`threadpolicy` stays open, with its flavor, get_default, return value, caller and
+continuation unmeasured. Result 14 is an allowed interrupted-wait answer, not a
+new semaphore-result error. Kernel owns the saved-reply state investigation;
+display measures the continuation after a frozen provider handoff.
+
+Tree placement: insert `savedreply` immediately ahead of `threadpolicy` on the
+goal path, retaining both as open. As with the tree's inferred dependency links,
+this marks the prerequisite for the next measurement, not a claim that the
+cleared SQLite stage ran before the collision on this attempt. The run ended
+before migration completed; no earlier cleared gate is reopened by this record.
+
+Evidence: `.cache/evidence/display-springboard-threadpolicy-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `7bdf30f1`.
+Day: 5 cleared / 6 new, net +1 (new minus cleared). Totals: 103 new / 91 cleared /
+12 remaining. This run clears nothing. All four GUI acceptance checks remain
+false; no SpringBoard-owned commit, post-icon frame or input response is established.
+
+The earlier same-day decisions below are retained as history.
+
+
 
 **Addendum: cleared, `sqlitemincore`.** Original SpringBoard passes all seven
 SQLite tokenizer `mincore` checks, each returning 0 for length 8, and executes
