@@ -1,7 +1,31 @@
 ## Status
-Blocker: Original SpringBoard gets past its thread_info request (flavor 5, now answered "not supported" without stopping the server) and on through Control Center and icon setup, then crashes with SIGILL in SQLite's fts3TokenizerFunc, where a mincore check fails while AppPredictionClient registers its ICU text tokenizer.
-Evidence: .cache/evidence/display-springboard-threadinfo-20261108-r1/report.md
-Next: Kernel measures how our mincore answers the pointers SQLite checks (8 bytes at an unaligned heap address) against XNU's mincore, and fixes the backend if it differs.
+Blocker: Original SpringBoard passes SQLite's tokenizer pointer checks and goes on to keyboard prewarming and Dashboard setup, then a thread_policy_get request from its main thread hits darlingserver's unimplemented "thread_policy_get" stub and the server aborts (SIGABRT), ending the run.
+Evidence: .cache/evidence/display-springboard-mincore-20261108-r1/report.md
+Next: Kernel captures the thread_policy_get flavor and caller, answers it as XNU does (or with XNU's error) without aborting the server, and freezes a display-lineage provider for the rerun.
+
+## SpringBoard passes SQLite's mincore checks; thread_policy_get aborts the server, 2026-11-08
+
+Evidence `.cache/evidence/display-springboard-mincore-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol, observer commit 66e99e43). Provider `9b5836ea…`
+(unaligned mincore rounds to pages), new prefix `display-mincore-prefix`, same
+composition, device data from `prepare_device_data` +
+`prepare_installd_directories`. Attempt 1 (26 s) was a staging error: the
+adapter payloads were installed as absolute symlinks, launchd_sim got signal 6
+and registration returned 1102. Not counted. Attempt 2 ran 5,516 s (lifecycle
+exit 0, cleanup only). Between 16:35:13 and 16:35:25 UTC, all seven of
+SQLite's `mincore` checks in `fts3TokenizerFunc` (length 8, module
+0x600003dc4180 and six callback pointers) return 0. At 16:35:26.850,
+execution reaches VM 0x13080d, past the last check. SpringBoard goes on to
+icon-label precaching (16:37:00), keyboard framework loading and Dashboard
+setup. At 16:38:55.174 the server logs `stub (unsafe): thread_policy_get` for
+SpringBoard's main thread (P:44432, Darwin 103), then exits with SIGABRT (wait
+status 134, no cleanup signal), and SpringBoard and backboardd exit with it.
+The flavor, target thread and Apple caller are not captured. XNU's
+implementation starts at `osfmk/kern/thread_policy.c:1283`. backboardd
+receives two SpringBoard context commits (16:27:45). The backboard observer
+lost its thread objects before icon setup, so later commits are unobserved,
+not disproved. No pixels are claimed. The settled audit shows zero servers,
+original processes, or zombies.
 
 ## thread_info no longer stops the server; SpringBoard reaches icon setup, then SIGILL in SQLite, 2026-11-08
 
