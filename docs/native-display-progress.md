@@ -1,7 +1,30 @@
 ## Status
-Blocker: Original SpringBoard passes SQLite's tokenizer pointer checks and goes on to keyboard prewarming and Dashboard setup, then a thread_policy_get request from its main thread hits darlingserver's unimplemented "thread_policy_get" stub and the server aborts (SIGABRT), ending the run.
-Evidence: .cache/evidence/display-springboard-mincore-20261108-r1/report.md
-Next: Kernel captures the thread_policy_get flavor and caller, answers it as XNU does (or with XNU's error) without aborting the server, and freezes a display-lineage provider for the rerun.
+Blocker: On the thread_policy_get provider, the run ends before SpringBoard finishes migration: an original cfprefsd worker's semaphore wait is interrupted (result 14), its following reply push hits darlingserver's "Client-pushed reply overwriting existing saved reply" guard, and the server aborts (SIGABRT).
+Evidence: .cache/evidence/display-springboard-threadpolicy-20261108-r1/report.md
+Next: Kernel finds why that worker's interrupt already holds a saved reply, fixes it, and freezes a display-lineage provider; display then replays to measure SpringBoard's still-unobserved thread_policy_get.
+
+## cfprefsd reply collision aborts the server before SpringBoard's policy request, 2026-11-08
+
+Evidence `.cache/evidence/display-springboard-threadpolicy-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol, observer commit 74f99a13). Provider `325aded3…`
+(thread_policy_get answers instead of aborting), new prefix
+`display-threadpolicy-prefix`, same composition as the mincore run's attempt 2.
+One attempt, 3,521 s (lifecycle exit 0, cleanup only). SpringBoard starts shell
+check-in at 17:40:23 UTC and waits for migration. LaunchServices rebuilds its
+database (SpringBoard gets `databaseWasRebuilt` at 18:22:03, which is much later
+than in earlier runs). At 18:31:58.737 the server logs `interrupt_enter` for
+user cfprefsd (Linux 49006, Darwin 143) worker TID 50808. That worker's
+`semaphore_wait` reply carries 14 (KERN_ABORTED, a legitimate interrupted-wait
+result per XNU `osfmk/kern/sync_sema.c:615`). At 18:31:58.740 the worker
+pushes a reply, and the server throws `Client-pushed reply overwriting existing
+saved reply` (`src/call.cpp:219-220`) and exits with SIGABRT (status 134, no
+cleanup signal). The cfprefsd identity comes from argv and the RPC log; its
+image and Apple stack were not captured. The same guard fired in October for
+the ELF loader's stale RPC descriptor (docs/mldr-lifecycle-progress.md). No
+`thread_policy_get` appears anywhere in the log, so this run measures nothing
+about the policy fix. The new backboard observer stayed attached to exit and
+recorded 10,788 commit receives, but none were from SpringBoard (owners 100 and
+433). The settled audit shows zero servers, original processes, or zombies.
 
 ## SpringBoard passes SQLite's mincore checks; thread_policy_get aborts the server, 2026-11-08
 
