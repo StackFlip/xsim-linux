@@ -1,9 +1,28 @@
 ## Status
-Blocker: Original launchd_sim cannot start systemstatusd: its xpcproxy_sim trampoline spawn asks for an App process with Darwin UI role 2 and three importance watch ports, and our spawn adapter's watched-policy check rejects the nonzero role with error 45.
-Evidence: `.cache/evidence/bootstrap-systemstatusd-spawn-20261108-r2/report.md`.
-Next: Kernel carries Darwin UI role 2 through the watched App spawn backend with its real semantics and freezes a provider; bootstrap then verifies original systemstatusd starts, checks in and serves the publisher.
+Blocker: Original systemstatusd now starts and runs (spawn error 45 cleared on the role-2 provider) and its publisher lookup succeeds; in bootstrap's graph, which has no display host services, original SpringBoard's CARenderServer lookup returns 0x44e and FBDisplayManager finds no main CADisplay, so the next measurement belongs to display.
+Evidence: `.cache/evidence/bootstrap-systemstatusd-role2-20261108-r3/report.md`.
+Next: Kernel composes display's provider lineage (02168691) with the role-2 spawn adapters; display stages the original systemstatusd job and measures SpringBoard's SystemStatus exchange and next stop.
 
 
+
+
+## Original systemstatusd runs on the role-2 provider, 2026-11-08
+
+Evidence `.cache/evidence/bootstrap-systemstatusd-role2-20261108-r3/report.md`
+(OpenAI gpt-6.1-sol; commit `7ba0922d`). New prefix `bsr8p` on kernel provider
+`e7eadcbb…`, with the original systemstatusd plist staged as before. At
+07:45:20 UTC launchd_sim logs `xpcproxy_sim spawned with pid 101` (SPAWNED
+code 0); at 07:46:08 it logs `Successfully spawned systemstatusd[101]`. A stack
+sample shows original systemstatusd in its NSRunLoop after main initialisation.
+Main is at 0x10000127b; `STLocalStatusServer init` resumes the publisher
+NSXPCListener. A child of launchd looks up `com.apple.systemstatus.publisher`
+while the daemon runs: `lookup=0 port=2307`. No SystemStatus protocol reply
+is captured. Regression: fresh seeding at 07:50:32 and SpringBoard registration
+`5:4:2:1` at 08:01:55. In this bootstrap graph SpringBoard then logs
+CARenderServer lookup 0x44e and FBDisplayManager "failed to find the main
+CADisplay". Bootstrap has no backboardd/CARenderServer host services, so this
+is a composition gap rather than a new obstacle. One replay was unnecessary
+because a case-sensitive search missed the bundle ID.
 
 ## systemstatusd's spawn request captured: App, role 2, three watch ports, 2026-11-08
 
