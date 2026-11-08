@@ -1,8 +1,34 @@
 ## Status
-Blocker: Original SpringBoard now loads 161 application records, including its own, and returns from _loadApplications:remove:, but then waits on a synchronous SystemStatus reply (_internalQueue_resendDataIfNecessary) because its lookup of com.apple.systemstatus.publisher fails with error 3: no systemstatusd job is staged.
-Evidence: .cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md
-Next: Bootstrap stages the original systemstatusd job after resolving its variant and feature conditions; display then measures the publisher reply and SpringBoard's next step, keeping tracefs out of the server namespace.
+Blocker: Original SpringBoard, with original systemstatusd now running, gets past its SystemStatus wait and finishes application loading, but its main thread then loops in libdispatch's out-of-memory retry (_dispatch_kq_poll takes errno 12 and sleeps) while CoreAudio's HALC_ShellPlugIn::ConnectToServer schedules an audio-server reconnect after finding no audio system object.
+Evidence: .cache/evidence/display-springboard-systemstatus-20261108-r1/report.md
+Next: Kernel finds which kevent call (kevent_qos or kevent_id) and request return ENOMEM to SpringBoard's dispatch_after poke, and why; separately, identify the audio server CoreAudio's shell plug-in expects.
 
+## systemstatusd runs in display; SpringBoard passes its SystemStatus wait and reaches CoreAudio, 2026-11-08
+
+Evidence `.cache/evidence/display-springboard-systemstatus-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol; commits `9766e26c`, `3730499f`, `95c7f973`, `906b4736`).
+Kernel provider `d6144f0a…` (display lineage with the role-2 spawn adapters),
+new prefix `display-systemstatus-role2-prefix`, and the original systemstatusd
+plist staged unchanged. SIMULATOR_ROOT is stable and the server namespace has
+no tracefs. One original run (exit 0, 5,146.8 s). Original systemstatusd
+(Darwin 2479) reaches its run loop. SpringBoard completes migration check-in
+(09:51:27 UTC) and starts application loading at 09:52:53. SystemStatus logs
+`Server launched, resending data if necessary` at 09:53:36, and SpringBoard
+activates the publisher. `_loadApplications:remove:` returns at 09:57:51. The
+earlier error 3 and the resend wait (0x4918b) do not recur; a matched
+SystemStatus reply is not captured. SpringBoard then sets up Siri audio-route
+monitoring. CoreAudio logs `HALC_ProxyObjectMap::_CreateSystemObject: there is
+no system object` (09:59:02, 09:59:11). The main thread sits in
+`HALC_ShellPlugIn::ConnectToServer` → `dispatch_after` →
+`_dispatch_event_loop_poke` → `_dispatch_kq_poll` (0x24772): the errno-12
+compare at 0x2485d, then `_dispatch_temporary_resource_shortage`. 54 matching
+samples over 524 s. The kevent variant and request are not captured. backboardd
+receives two QuartzCore transactions (message 40002) from SpringBoard (Darwin
+102) at 09:52:29; no pixels are claimed. LaunchServices: the system and main
+saves succeed (09:21:01, 09:23:57). The later replacement fails with POSIX 13
+(stores root:root 0660). The relaunched lsd (Darwin 1914) shows no
+WrongSimulatorHash and does not reseed, so the stable root works; the store
+ownership is still to fix.
 
 ## Stable simulator root for reused devices; store ownership still unmeasured, 2026-11-08
 
