@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original SpringBoard, with original systemstatusd now running, gets past its SystemStatus wait and finishes application loading, but its main thread then loops in libdispatch's out-of-memory retry (_dispatch_kq_poll takes errno 12 and sleeps) while CoreAudio's HALC_ShellPlugIn::ConnectToServer schedules an audio-server reconnect after finding no audio system object.
-Evidence: .cache/evidence/display-springboard-systemstatus-20261108-r1/report.md
-Next: Kernel finds which kevent call (kevent_qos or kevent_id) and request return ENOMEM to SpringBoard's dispatch_after poke, and why; separately, identify the audio server CoreAudio's shell plug-in expects.
+Blocker: Original SpringBoard gets past CoreAudio's dispatch retry and reaches bulletin-board startup, then a thread_info request from its main thread hits darlingserver's "Unimplemented flavor" stub and the server aborts (SIGABRT), ending the run.
+Evidence: .cache/evidence/display-springboard-workloop-20261108-r1/report.md
+Next: Kernel captures the thread_info flavor and caller, implements that flavor as XNU does (or returns XNU's error for it) without aborting the server, and freezes a display-lineage provider for the rerun.
+
+## SpringBoard passes the CoreAudio dispatch retry; a thread_info flavor aborts the server, 2026-11-08
+
+Evidence `.cache/evidence/display-springboard-workloop-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol). Provider `69a39b5b…` (display lineage, role-2 spawn,
+no fixed workloop count), new prefix `display-workloop-registry-prefix`, same
+composition as before. One original run (lifecycle exit 0, 5,449 s, cleanup
+only). SpringBoard does migration check-in at 12:00:16 UTC and starts application
+loading at 12:01:24. SystemStatus relaunches at 12:02:26, and
+`_loadApplications:remove:` returns at 12:06:34. CoreAudio still logs no system
+object (12:07:26), but none of 514 main-thread samples sit at the old errno-12
+sleep (libdispatch 0x2486b), and the main thread goes on to configure
+notification destinations. The last main sample, at 12:07:29, is
+`-[SpringBoard _startBulletinBoardServer]` →
+`-[SBBulletinSpokenObserverGateway init]` → `AFSiriAnnouncementRequestCapabilityManager
+addObserver:` → `dispatch_channel_async` → `kevent_id`. At 12:07:36.739 the
+server logs `stub (unsafe): thread_info:Unimplemented flavor` for P:34832(104)
+T:34832(104), SpringBoard's main thread, and darlingserver exits with status 134
+(SIGABRT). The flavor, target and exact caller are not captured. The stub is
+in the default case of darlingserver's `duct-tape/src/thread.c` thread_info
+(about line 1296). XNU `osfmk/kern/thread.c:2068-2254` implements the
+supported flavors and returns KERN_INVALID_ARGUMENT otherwise. Live named
+workloops were not counted, because the old observer only reads the 64-slot
+array. backboardd receives two SpringBoard context commits (message 40002,
+owner 104) at 12:01:01-02; no pixels are claimed.
 
 ## systemstatusd runs in display; SpringBoard passes its SystemStatus wait and reaches CoreAudio, 2026-11-08
 
