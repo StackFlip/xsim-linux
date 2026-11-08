@@ -3,6 +3,25 @@ Blocker: Original SpringBoard now loads 161 application records, including its o
 Evidence: .cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md
 Next: Bootstrap stages the original systemstatusd job after resolving its variant and feature conditions; display then measures the publisher reply and SpringBoard's next step, keeping tracefs out of the server namespace.
 
+
+## Stable simulator root for reused devices; store ownership still unmeasured, 2026-11-08
+
+Evidence `.cache/evidence/display-lsd-store-persistence-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol; commit `2689f79c`). The A/B diagnosis
+(`.cache/evidence/ab-lsd-store-persistence-20261108/`, Astra and Sol agree) found
+two causes. First, restarted lsd rejects its store (-10817) because CoreServices
+`GetCurrentSimulatorRootHash` (0xace84) hashes SIMULATOR_ROOT, version, build
+and CPU, and display generated a new root path per run; the recomputed digests
+match the log. Second, replacements fail with POSIX 13 because the stores are
+root:root 0600 and CSI's `accessx_np` write check (0x23195) runs as Darwin 1000.
+`tools/measure_display_render_present.py` now keeps `SIMULATOR_ROOT` unchanged
+across replays of a reused device. The prepared environment hashes to the
+writer's `458edccc…`, which is an offline check only. The live trace of which
+operation creates the stores as root was not run: load stayed above 6 during
+the round's own full suite, and no qualified observer yet records Linux
+fsuid/fsgid together with Darwin credentials. Full suite: 2,766 tests, two
+failures outside the change, both passing on isolated retry.
+
 ## Without tracefs, lsd registers every app and SpringBoard loads them, 2026-11-08
 
 Evidence `.cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md`
