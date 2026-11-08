@@ -1,0 +1,42 @@
+--- a/duct-tape/src/thread.c
++++ b/duct-tape/src/thread.c
+@@ -1251,6 +1251,7 @@
+ };
+ 
+ kern_return_t thread_info(thread_t xthread, thread_flavor_t flavor, thread_info_t thread_info_out, mach_msg_type_number_t* thread_info_count) {
++	if (!xthread || !thread_info_out || !thread_info_count) return KERN_INVALID_ARGUMENT;
+ 	dtape_thread_t* thread = dtape_thread_for_xnu_thread(xthread);
+ 
+ 	switch (flavor) {
+@@ -1334,8 +1335,29 @@
+ 			return KERN_SUCCESS;
+ 		};
+ 
+-		default:
+-			dtape_stub_unsafe("Unimplemented flavor");
++        case THREAD_SCHED_FIFO_INFO:
++            /* XNU rejects FIFO even when the buffer is large enough. */
++            if (*thread_info_count < POLICY_FIFO_INFO_COUNT) return KERN_INVALID_ARGUMENT;
++            return KERN_INVALID_POLICY;
++        case THREAD_SCHED_TIMESHARE_INFO:
++            if (*thread_info_count < POLICY_TIMESHARE_INFO_COUNT) return KERN_INVALID_ARGUMENT;
++            /* No Darwin priority/scheduler accounting backend is installed. */
++            dtape_log_warning("thread_info flavor=%d has no scheduling backend", flavor);
++            return KERN_NOT_SUPPORTED;
++        case THREAD_SCHED_RR_INFO:
++            if (*thread_info_count < POLICY_RR_INFO_COUNT) return KERN_INVALID_ARGUMENT;
++            dtape_log_warning("thread_info flavor=%d has no scheduling backend", flavor);
++            return KERN_NOT_SUPPORTED;
++        case THREAD_EXTENDED_INFO:
++            if (*thread_info_count < THREAD_EXTENDED_INFO_COUNT) return KERN_INVALID_ARGUMENT;
++            /* Do not expand BASIC_INFO's legacy zero accounting into more invented fields. */
++            dtape_log_warning("thread_info flavor=%d has no extended accounting backend", flavor);
++            return KERN_NOT_SUPPORTED;
++        case 6: /* THREAD_DEBUG_INFO_INTERNAL, unsupported by release XNU. */
++            return KERN_NOT_SUPPORTED;
++        default:
++            dtape_log_warning("thread_info unknown flavor=%d", flavor);
++            return KERN_INVALID_ARGUMENT;
+ 	}
+ };
+ 

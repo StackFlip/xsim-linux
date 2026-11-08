@@ -18,6 +18,7 @@ def main():
     import argparse
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--registry', action='store_true')
+    parser.add_argument('--thread-info', action='store_true')
     args=parser.parse_args()
     expected='d6144f0a40f402c7478e299e758290110501ec943487d4a67a1d336a9c755177'
     if args.registry:
@@ -26,6 +27,13 @@ def main():
         PREFIX=WORK/'prefix'
         EVIDENCE=Path(__file__).resolve().parents[1]/'.cache/evidence/kernel-workloop-registry-20261108-r1'
         expected=json.loads((WORK/'qualified-build.json').read_text())['sha256']
+    if args.thread_info:
+        WORK=DATA/'kernel-thread-info-flavor-20261108-r1'
+        PROVIDER=WORK/'provider'
+        PREFIX=WORK/'prefix'
+        EVIDENCE=Path(__file__).resolve().parents[1]/'.cache/evidence/kernel-thread-info-flavor-20261108-r1'
+        expected='1f87be2eaecbadf58ca7d66718fd43327582026241502390398e1519d4f92d11'
+    probe=WORK/('probe/thread_info' if args.thread_info else 'probe-v2/poke')
     verify_snapshot(PROVIDER)
     if sha(PROVIDER/'snapshot.json')!=expected:
         raise RuntimeError('provider pin differs')
@@ -55,11 +63,11 @@ def main():
             restored.append((name,target))
             run('install-'+name,['docker','cp',str(PROVIDER/name),'xsim-native:'+target]).check_returncode()
             run('mode-'+name,DOCKER+['chmod','755',target]).check_returncode()
-        (EVIDENCE/'live-pins.json').write_text(json.dumps(dict(provider=sha(PROVIDER/'snapshot.json'),probe=sha(WORK/'probe-v2/poke')),indent=2))
+        (EVIDENCE/'live-pins.json').write_text(json.dumps(dict(provider=sha(PROVIDER/'snapshot.json'),probe=sha(probe)),indent=2))
         run('launch-disk-floor',['python3','tools/disk_floor.py']).check_returncode()
         gate(os.getloadavg()[0],subprocess.check_output(['ps','-eo','pid,stat,args'],text=True))
         duration=600 if args.registry else 90
-        run('raw-poke',DOCKER+['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=5',str(duration),'darling','shell','/Volumes/SystemRoot'+str(WORK/'probe-v2/poke'), *(['1000'] if args.registry else [])],duration+20).check_returncode()
+        run('raw-poke',DOCKER+['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=5',str(duration),'darling','shell','/Volumes/SystemRoot'+str(probe), *(['1000'] if args.registry else [])],duration+20).check_returncode()
     finally:
         run('shutdown',DOCKER+['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=5','40','darling','shutdown'],50)
         for name,target in restored:
