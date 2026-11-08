@@ -11,6 +11,26 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Saved-reply capture provider 816d6820, 2026-11-08
+
+Evidence `.cache/evidence/kernel-saved-reply-capture-20261108-r2/report.md`
+(OpenAI gpt-6.1-sol, commit 76f02e8f). This adds diagnostics only on top of
+`325aded3…`. Each server thread keeps a fixed 64-entry ring, plus one global
+ring for replies sent with no thread object. The rings record saved-slot
+assignments, client pushes, pending transfers, interrupt frame push/pop and
+reply enqueues: reply number and code, length, descriptor count and
+destination address, under the thread lock. The guard at `src/call.cpp:219`
+is unchanged. Before it throws, it logs the existing and incoming reply
+headers, resolves the sender socket through `/proc/<pid>/net/unix` and fds,
+and dumps the rings at Warning level. A fixture runs the production
+record/dump/guard code and shows the dump and the original exception. A
+synthetic Darwin program (200 semaphore waits interrupted by a signal whose
+handler makes RPCs, fresh prefix) returns 200 KERN_ABORTED and finishes all 200
+handlers without a collision. The collision is not reproduced. Frozen
+`/mnt/DATA/xsim-linux-cache/kernel-saved-reply-capture-20261108-r2/provider-final`
+(snapshot.json SHA-256 `816d6820…`; only darlingserver changes; coordinator
+re-verified 29 files). Full suite 2,800 passed, 41 skipped.
+
 ## cfprefsd saved-reply collision: offline reconstruction, pushed reply unidentified, 2026-11-08
 
 Evidence `.cache/evidence/kernel-saved-reply-cfprefsd-20261108-r1/report.md`
