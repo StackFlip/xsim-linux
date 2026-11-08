@@ -43,7 +43,7 @@ display wrapper test that only passed outside the pre-commit export.
 | 5 | 06:13 | Bootstrap: stage original systemstatusd (brief 7d5f7b38…) | ~55 min (5 launcher attempts: 2 stopped before any original ran, 3 original-parent runs of 366–418 s; 1,368-test pre-commit) | Y (all 3) | Y (lookup=0 port=3075; 'trampoline spawn failed: 45' at 04:38:14; stale SimulatorRuntimeRoot vs manifest; xpcproxy_sim hash present) | none (unchanged Apple plist via symlink; no forced feature flag) | none | yes: publisher registered; next stop systemstatusd trampoline spawn 45 (narrowing of sysstatus, not counted) | Settled which plist applies from the original code (variant function always returns 0; feature FeatureComplete) instead of guessing; found and fixed absolute vs relative symlink ENOENT; kept the stale-root observation from being treated as the cause because the file exists with the right hash |
 | 6 | 06:13 | Metrics: 11-08 SpringBoard loads apps, 98/87/11 (brief 7cad638e…) | ~2 min (done by 06:15) | Y | Y (row 1,1,2026-11-08,0,98,87,11; 126 unique nodes in N, all parents resolve; sbnilcrash cleared; new sysstatus node is the goal's parent; embedded row matches) | none | none | n/a | Commit 41249b18 |
 | 7 | 07:10 | Kernel: systemstatusd trampoline spawn 45 (brief 32c1610d…) | ~6 min | partial (Q1-2 answered; Q3 component reproduction only; said so plainly) | Y (spawn_ports.c:158 rejects watched App 0x100 with -45; host probe App+0 watches -> 2, App+1 -> 45; commit dbf5ed83) | none; refused to drop watch ports as a fake no-op, citing XNU task_policy.c:2151-2153 | none, but incomplete: 3 of 4 launches failed before running (prefix owner, then root can't read the FUSE runtime) | component: found the rejecting guard; no frozen fix | Fast and honest about stopping short; called its own result 'not rule-9' instead of upgrading it. Follow-up row 8 |
-| 8 | 07:18 | Kernel: admit App spawn with watch ports (brief 9af98aa3…) | | | | | | | started inside the window; finishes after 08:00 |
+| 8 | 07:18 | Kernel: admit App spawn with watch ports (brief 9af98aa3…) | ~55 min (3 launches of 6–27 s; full suite 3,042 s) | N (Q1–3 unanswered; it said so up front) | Y (report, 4476c195, full suite 2,759 pass) | none; stopped at the 3-attempt limit instead of a fourth launch | rerun needed: all 3 attempts failed in observer setup (mount namespace EACCES, export in the wrong library, host vs Simulator adapter hash) | none | Scored after the window. Honest failure report and a green full suite, but on the kernel container two rounds in a row (7, 8) never got the original request because of launch-environment setup |
 
 ## Verdict
 
@@ -79,6 +79,13 @@ difference.**
 Limits: the sample is small (7 rounds), the tasks differ from Sol's, and the
 baseline is coordinator-recorded rework, not a matched A/B on the same
 brief. Usage cost of the priority tier was not measured.
+
+Addendum 08:15, row 8 (dispatched inside the window, finished after it): the
+kernel round failed to capture launchd's request. All three attempts were
+lost to observer setup on the kernel container, and Astra reported this plainly.
+Together with row 7, this shows Astra stalls on launch-environment setup in an
+unfamiliar composition. That tempers the verdict for kernel work, but does
+not reverse it for investigation rounds.
 
 Per the user's instruction, new children return to Sol ultrafast after 08:00
 unless the user chooses to keep Astra.
