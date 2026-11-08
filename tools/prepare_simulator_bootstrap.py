@@ -5,6 +5,7 @@ import argparse
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import plistlib
 import shlex
@@ -87,7 +88,7 @@ def prepare_installd_directories(data):
         target.mkdir(mode=0o755, parents=True, exist_ok=True)
 
 
-def regenerate_runtime_service(configuration, output, label):
+def regenerate_runtime_service(configuration, output, label, *, original_symlink=False):
     """Append an original job, preserving all existing generated file bytes."""
     import shutil
     configuration, output = Path(configuration), Path(output)
@@ -107,6 +108,25 @@ def regenerate_runtime_service(configuration, output, label):
     job = plistlib.loads(original)
     if job.get("Label") != label:
         raise ValueError("unexpected original job label: " + label)
+    if original_symlink:
+        # launchd_sim applies SimulatorRuntimeRoot and Child itself. Preserve
+        # the original feature/variant expressions and every other job byte.
+        shutil.copytree(configuration, output, symlinks=True)
+        # A relative target retains Darling's /Volumes/SystemRoot escape when
+        # the same configuration is opened from inside the Darwin namespace.
+        link_target = os.path.relpath(source.absolute(), output / name.rsplit('/', 1)[0])
+        (output / name).symlink_to(link_target)
+        digest = hashlib.sha256(original).hexdigest()
+        manifest["generated_files"][name] = digest
+        manifest["source_files"].append(dict(
+            runtime_path=str(source.relative_to(manifest["runtime_root"])),
+            sha256=digest, label=label, changed_fields=[], symlink=link_target))
+        if "receiving_selection" in manifest:
+            manifest["receiving_selection"]["labels"].append(label)
+        target = output / "manifest.json"
+        target.chmod(0o644)
+        target.write_text(json.dumps(manifest, indent=2) + "\n")
+        return manifest
     job["RootedSimulatorPath"] = True
     if "Program" in job:
         job["Program"] = manifest["darwin_runtime_root"] + absolute(job["Program"])

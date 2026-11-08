@@ -44,6 +44,32 @@ class SimulatorBootstrapTests(unittest.TestCase):
         self.assertFalse(result["bootstrap_execution_verified"])
         self.assertEqual(list((configuration / "jobs").iterdir()), [])
 
+    def test_original_job_symlink_preserves_conditions_and_bytes(self):
+        from tools.prepare_simulator_bootstrap import regenerate_runtime_service
+        result = self.prepare()
+        configuration = Path(result["configuration"])
+        source = self.runtime / "System/Library/LaunchDaemons/com.apple.systemstatusd.plist"
+        source.parent.mkdir(parents=True)
+        data = plistlib.dumps({"Label": "com.apple.systemstatusd",
+            "_LimitLoadFromVariant": "HasFactoryContent",
+            "ProgramArguments": ["/System/Library/PrivateFrameworks/SystemStatusServer.framework/Support/systemstatusd"],
+            "MachServices": {"com.apple.systemstatus.publisher": {
+                "#IfFeatureFlagEnabled": "SystemStatus/EmbeddedDaemon", "#Then": True}}})
+        source.write_bytes(data)
+        source.chmod(0o444)
+        output = self.root / "with-systemstatus"
+        manifest = regenerate_runtime_service(configuration, output,
+            "com.apple.systemstatusd", original_symlink=True)
+        link = output / "jobs/com.apple.systemstatusd.plist"
+        self.assertTrue(link.is_symlink())
+        self.assertFalse(link.readlink().is_absolute())
+        self.assertEqual(link.resolve(), source)
+        self.assertEqual(link.read_bytes(), data)
+        self.assertEqual(source.read_bytes(), data)
+        self.assertEqual(manifest["source_files"][-1]["changed_fields"], [])
+        for relative in result["generated_files"]:
+            self.assertEqual((output / relative).read_bytes(), (configuration / relative).read_bytes())
+
     def test_ui_preserves_service_policy_and_roots_only_executable_and_environment(self):
         jobs = self.runtime / "System/Library/LaunchDaemons"
         jobs.mkdir(parents=True)
