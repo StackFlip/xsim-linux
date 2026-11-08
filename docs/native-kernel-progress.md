@@ -7,6 +7,21 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+
+## Display-lineage provider with the role-2 spawn adapters (d6144f0a), 2026-11-08
+
+Evidence `.cache/evidence/kernel-display-role2-provider-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol; commit `8d659b83`). Display's lineage `02168691…` gets the
+same `native/spawn_ports.c` change, App watch-port admission plus watched
+Darwin role 2. The base adapters are rebuilt from display's recorded objects
+and link command. The server is byte-identical (`7abceb55…`), and only the
+host and simulator base-adapter payloads change. Frozen
+`/mnt/DATA/xsim-linux-cache/kernel-display-role2-provider-20261108-r1/provider`
+(snapshot.json `d6144f0a…`). Live probe on xsim-native: App with role 2 and
+three watch ports spawns, keeps them across exec and transfers them to a
+replacement. All nine providers were restored by hash. In bootstrap's graph,
+original systemstatusd runs on the equivalent bootstrap-lineage provider.
+
 ## Watched App spawns carry Darwin UI role 2; provider e7eadcbb frozen and probed, 2026-11-08
 
 Evidence `.cache/evidence/kernel-systemstatusd-role2-20261108-r1/report.md`
