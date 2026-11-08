@@ -11,6 +11,28 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Unaligned mincore now succeeds; provider 9b5836ea, 2026-11-08
+
+Evidence `.cache/evidence/kernel-mincore-sqlite-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol, commit 07fc67c0). Display's SpringBoard run traps in
+SQLite's `fts3TokenizerFunc` after a nonzero mincore result. Darling's
+`_sys_mincore` (libsystem_kernel 0x5ce20; source
+`emulation/src/xnu_syscall/bsd/impl/mman/mman.c:82-91`) forwards addr/len
+unchanged to Linux mincore, and Linux rejects a start that isn't page aligned.
+XNU rounds the range out to whole pages (`osfmk/vm/vm_sanitize.c:505-566`).
+Darwin probe on xsim-native, length 8, before → after: malloc+1, dylib text
+and stack+1 change from -1/EINVAL to 0 with vec 01; an aligned pointer stays 0;
+a range crossing a page boundary gives 01,00; overflow stays EINVAL. An unmapped
+hole still returns ENOMEM, where XNU returns 0 with 0x80, and only Linux's
+INCORE bit is reported. Both of these are left unfaked. The replacement
+function rounds the start down and extends the length, then makes the same
+real syscall. Frozen
+`/mnt/DATA/xsim-linux-cache/kernel-mincore-sqlite-20261108-r1/provider-final`
+(snapshot.json SHA-256 `9b5836ea…`, parent `1f87be2e…`, only
+libsystem_kernel.dylib differs; coordinator re-verified all 28 files). No
+original Apple process ran. Which mincore call SpringBoard failed is still
+unmeasured. Full suite 2,784 passed, 41 skipped.
+
 ## thread_info no longer aborts the server; provider 1f87be2e, 2026-11-08
 
 Evidence `.cache/evidence/kernel-thread-info-flavor-20261108-r1/report.md`
