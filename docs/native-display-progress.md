@@ -1,7 +1,36 @@
 ## Status
-Blocker: Original lsd's SpringBoard registration call (_LSFindOrRegisterBundleNode) returns -43 because its volume lookup finds no mount entry (GetStatfsByFSID -1 after getmntinfo_r_np), so LaunchServices gets no SpringBoard record even though the corrected Applications scan now finds 158 apps.
-Evidence: .cache/evidence/display-springboard-registration-20261108-r1/report.md
-Next: Rerun registration with tracefs kept out of the server's mount namespace (our getfsstat rejects the whole table on an unlisted filesystem type, and display's capture mounts tracefs) and see whether SpringBoard registers.
+Blocker: Original SpringBoard now loads 161 application records, including its own, and returns from _loadApplications:remove:, but then waits on a synchronous SystemStatus reply (_internalQueue_resendDataIfNecessary) because its lookup of com.apple.systemstatus.publisher fails with error 3: no systemstatusd job is staged.
+Evidence: .cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md
+Next: Bootstrap stages the original systemstatusd job after resolving its variant and feature conditions; display then measures the publisher reply and SpringBoard's next step, keeping tracefs out of the server namespace.
+
+## Without tracefs, lsd registers every app and SpringBoard loads them, 2026-11-08
+
+Evidence `.cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md`
+(OpenAI gpt-6-astra; commits `9924ebfa` offline probe, `62e6d2d0` follow-up
+observer). Offline, the production getfsstat walker and identity registry
+return 44 rows without tracefs and -45 (Linux 95 on that row) with tracefs at
+`/sys/kernel/tracing`: one unsupported row rejects the whole table. Live, same
+provider `02168691…` and prefix, no tracefs in the server namespace: all 174
+bundle and 456 extension registrations succeed; SpringBoard `5:4:2:1`. Attempt
+2 (exit 0, 5,881.6 s): SpringBoard completes data-migration check-in at
+03:39:27 UTC, logs `Loading application library...` at 03:40:17, accepts 161
+SBApplicationInfo records including com.apple.springboard (non-null at
+0x7f983df12240), and `_loadApplications:remove:` returns at 03:56:12. The
+nil-removal crash is cleared. backboardd receives two QuartzCore transactions
+(message 40002) whose contexts belong to SpringBoard (Darwin PID 101) at
+03:40:04; no SpringBoard pixels or sustained frames are claimed. At 03:56:52
+SpringBoard's lookup of `com.apple.systemstatus.publisher` fails (error 3,
+"Couldn't communicate with a helper application") and its main thread sits in
+`-[STStatusDomainPublisherXPCServerHandle _internalQueue_resendDataIfNecessary]`
+(SystemStatus 0x4918b) in a synchronous XPC send for 310 s of samples. The
+runtime ships `com.apple.systemstatusd.plist` (conditioned on the
+`SystemStatus/EmbeddedDaemon` feature, excluded on `HasFactoryContent`) and
+`com.apple.systemstatusd-nonui.plist` (`HasFactoryContent` only); neither is
+staged. Separately, lsd's store replacements fail with Cocoa 513 / POSIX 13
+(existing store 0:0 mode 0600) and a restarted lsd rejects the old store
+(`WrongSimulatorHash`, -10817) and reseeds; this delays but did not stop
+application loading. Kernel follow-up: a truthful policy for unsupported
+mount rows (tracefs) in getfsstat.
 
 ## SpringBoard registration fails in the volume lookup, 2026-11-08
 
