@@ -11,6 +11,31 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## thread_policy_get no longer aborts the server; provider 325aded3, 2026-11-08
+
+Evidence `.cache/evidence/kernel-thread-policy-get-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol, commit df4f84d7). Display's SpringBoard run ended when its
+main thread's thread_policy_get hit the unconditional unsafe stub in
+darlingserver `duct-tape/src/thread.c:1369-1371`. The retained log tail and
+profile do not show the flavor. The replacement follows XNU
+`osfmk/kern/thread_policy.c:1283-1582`: a null thread returns 4 and an
+inactive one returns 37. With get_default, flavors 1, 3, 7, 8 and 9 return
+XNU's documented defaults (timeshare=1; importance 0; packaged zero QoS;
+unspecified tier). The scheduler-dependent flavors (2, 10), flavor 4 (affinity),
+flavors 6 and 11 (policy state), and every current-state read return 46. The
+server's thread_policy_set stores nothing, so there is no state to report.
+Unknown flavors (including 5) return 4, and short counts return XNU's error.
+The server logs flavor, result, count and get_default at Warning level. A live
+Mach probe on xsim-native (48 queries) passed, and the server answered after an
+unknown flavor. Remaining unsafe stubs nearby are an inventory, not predictions:
+thread_set_policy, thread_wire, thread_getstatus_to_user and
+thread_setstatus_from_user (thread.c:1450-1466), act_get/set_state, thread_abort,
+thread_create_from_user (1214-1244), and task.c's task_info default (1121).
+Frozen `/mnt/DATA/xsim-linux-cache/kernel-thread-policy-get-20261108-r1/provider`
+(snapshot.json SHA-256 `325aded3…`, parent `9b5836ea…`, only darlingserver
+changes; coordinator re-verified all 29 files). No original Apple process
+ran. Full suite 2,791 passed, 41 skipped.
+
 ## Unaligned mincore now succeeds; provider 9b5836ea, 2026-11-08
 
 Evidence `.cache/evidence/kernel-mincore-sqlite-20261108-r1/report.md`
