@@ -395,6 +395,8 @@ def binding(post_helper_seconds=90, lsd_seconds=0):
          'd6b496ddda30f2f31be9027687eda79b368bcc39a408b6ad87b5ae0901ff6363'),
         (c.LARGE / 'bootstrap-systemstatusd-20261108-r1/run4/candidate-owner.stdout',
          '2ee71bffadd96130069f97793e9d2ca42ac5389f7fd2f68061d5599d29cc3984'),
+        (c.LARGE / 'bootstrap-systemstatusd-role2-20261108-r3/run1/candidate-owner.stdout',
+         '73b5c60eafef20247526bc6eef6567227e44ab1a9fe4e1a0620a7724ccf1be48'),
     )
     try:
         with group.lifecycle(args):
