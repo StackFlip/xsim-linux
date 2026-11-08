@@ -11,6 +11,34 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## cfprefsd saved-reply collision: offline reconstruction, pushed reply unidentified, 2026-11-08
+
+Evidence `.cache/evidence/kernel-saved-reply-cfprefsd-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol, analyzer commit 0efe2bd5). This is preparation, not a
+measured run. From display's frozen log and the server source, the occupied
+slot in cfprefsd worker 50808's interrupt frame is the interrupted
+`semaphore_wait` reply (call 60, result 14). Display routes that reply into the
+interrupt frame (`src/thread.cpp:1437-1454`) and sends it only after
+interrupt_exit (`src/call.cpp:844-860`). Before any exit, the client pushed an
+8-byte reply, and its header and socket are not logged. The loader's push path
+(`rpc.c:1785-1787`; mldr 0x40b48d) pushes back any reply received after
+interrupt_enter that isn't interrupt_enter's own. The October repair
+(signals blocked before checkout, TLS descriptor cleared, filled sigsuspend
+mask) is present in mldr `c14abf16…`.
+
+Controls: the failing log also has worker 49023 with the same interrupted wait
+and no push. The thread_info run has eight interrupted waits, all KERN_ABORTED,
+with no pushes, and three reach interrupt_exit and "Going to send saved reply".
+So KERN_ABORTED alone does not cause the collision. There are three candidate
+causes:
+- a reply for another thread on a shared or reused socket;
+- the same wait reply both saved and sent;
+- a nested or stale interrupt frame.
+
+Next is a server-side capture of both headers at the guard. The full suite had
+two errors, in a HID observer deadline and a filesystem-identity
+`/proc/<pid>/exe` race; both pass on focused rerun.
+
 ## thread_policy_get no longer aborts the server; provider 325aded3, 2026-11-08
 
 Evidence `.cache/evidence/kernel-thread-policy-get-20261108-r1/report.md`
