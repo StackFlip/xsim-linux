@@ -282,7 +282,13 @@ class DisplayRenderPresentTests(unittest.TestCase):
                 (config / 'jobs').mkdir(parents=True)
                 job = config / 'jobs/job.plist'
                 job.write_bytes(plistlib.dumps(dict(StandardErrorPath=str(prior / 'logs/error'),
-                    EnvironmentVariables=dict(HOME=str(prior / 'device/home')))))
+                    EnvironmentVariables=dict(HOME=str(prior / 'device/home'),
+                        SIMULATOR_ROOT=str(prior / 'overlay')),
+                    ProgramArguments=['env', 'SIMULATOR_ROOT=' + str(prior / 'overlay')])))
+                measurement.save(config / 'environment.json', dict(
+                    SIMULATOR_ROOT=str(prior / 'overlay'),
+                    DYLD_ROOT_PATH=str(prior / 'overlay'),
+                    SIMULATOR_RUNTIME_VERSION='26.5', SIMULATOR_RUNTIME_BUILD_VERSION='23F77'))
                 measurement.save(config / 'manifest.json', dict(generated_files={
                     'jobs/job.plist': measurement.digest(job)}))
             before = {str(p.relative_to(prior)): p.read_bytes() for p in prior.rglob('*') if p.is_file()}
@@ -291,8 +297,20 @@ class DisplayRenderPresentTests(unittest.TestCase):
             self.assertEqual((output / 'device').resolve(), prior / 'device')
             changed = plistlib.loads((output / 'configuration/jobs/job.plist').read_bytes())
             self.assertEqual(changed['StandardErrorPath'], str(output / 'logs/error'))
+            self.assertEqual(changed['EnvironmentVariables']['SIMULATOR_ROOT'], str(prior / 'overlay'))
+            self.assertEqual(changed['ProgramArguments'][1], 'SIMULATOR_ROOT=' + str(prior / 'overlay'))
+            environment = json.loads((output / 'configuration/environment.json').read_text())
+            self.assertEqual(environment['SIMULATOR_ROOT'], str(prior / 'overlay'))
+            self.assertEqual(environment['DYLD_ROOT_PATH'], str(output / 'overlay'))
+            self.assertEqual(environment['SIMULATOR_RUNTIME_VERSION'], '26.5')
+            self.assertEqual(environment['SIMULATOR_RUNTIME_BUILD_VERSION'], '23F77')
             manifest = json.loads((output / 'configuration/manifest.json').read_text())
             self.assertEqual(manifest['generated_files']['jobs/job.plist'], measurement.digest(output / 'configuration/jobs/job.plist'))
+            replay = base / 'replay'
+            measurement.prepare(replay, output)
+            replay_environment = json.loads((replay / 'configuration/environment.json').read_text())
+            self.assertEqual(replay_environment['SIMULATOR_ROOT'], str(prior / 'overlay'))
+            self.assertEqual(replay_environment['DYLD_ROOT_PATH'], str(replay / 'overlay'))
 
 
 if __name__ == '__main__':

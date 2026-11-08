@@ -42,6 +42,23 @@ def save(path, value):
     Path(path).write_text(json.dumps(value, indent=2) + '\n')
 
 
+def relocate_replay(value, replacements):
+    """Move run outputs while retaining the reused overlay's LS store identity.
+
+    SIMULATOR_ROOT is hashed by original CoreServices. Keep its spelling in
+    both environment dictionaries and launch arguments, across every replay.
+    The other runtime paths still relocate to the new run's overlay alias.
+    """
+    if isinstance(value, dict):
+        return {key: item if key == 'SIMULATOR_ROOT' else
+                relocate_replay(item, replacements) for key, item in value.items()}
+    if isinstance(value, list):
+        return [relocate_replay(item, replacements) for item in value]
+    if isinstance(value, str) and value.startswith('SIMULATOR_ROOT='):
+        return value
+    return lifecycle.relocate(value, replacements)
+
+
 def prepare(root=ROOT, prior=PRIOR):
     """Retain prior evidence and reuse the exact provider/device payloads."""
     root, prior = Path(root), Path(prior)
@@ -71,10 +88,10 @@ def prepare(root=ROOT, prior=PRIOR):
             path.chmod(0o644)
             if path.suffix == '.plist':
                 value = plistlib.loads(path.read_bytes())
-                value = lifecycle.relocate(value, replacements)
+                value = relocate_replay(value, replacements)
                 path.write_bytes(plistlib.dumps(value, sort_keys=False))
             elif path.suffix == '.json':
-                save(path, lifecycle.relocate(json.loads(path.read_text()), replacements))
+                save(path, relocate_replay(json.loads(path.read_text()), replacements))
         manifest = json.loads((target / 'manifest.json').read_text())
         manifest['generated_files'] = {name: digest(target / name)
             for name in manifest['generated_files']}
