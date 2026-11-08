@@ -47,4 +47,38 @@ display wrapper test that only passed outside the pre-commit export.
 
 ## Verdict
 
-Pending (written at or after 08:00 EET 2026-11-08).
+Written 08:00 EET 2026-11-08 by the coordinator (Claude Opus 5.5), over rows
+1-7; row 8 was still running and is not scored.
+
+**Astra is better for investigation rounds. For mechanical rounds there is no
+difference.**
+
+- Accuracy: every one of the 7 reports held up under coordinator spot checks.
+  No claim had to be retracted, and none of the rounds needed rework.
+- Catching coordinator errors: in 3 of 7 rounds Astra corrected a wrong premise
+  in the brief before acting on it. Those were the net-change value (row 2),
+  "lsd registers no apps" (row 1: it does find them, and registration fails),
+  and the createVolumeURL "(null)" lead (row 3). The Sol baseline had three
+  rounds spent on hypotheses that were later refuted, plus one early "cleared"
+  verdict.
+- Discipline: it decompiled before tracing, and it built an offline probe from
+  production code before the live run (row 4). It refused a fake no-op (row
+  7), reported a full suite that was not green instead of hiding it (row 3),
+  and disclosed its own mistakes: a bad observer pin, a reniced test run, and
+  launches that never started.
+- Progress: overnight the SpringBoard nil-removal crash cleared (open since
+  11-06). The next stop was then narrowed through two layers, from the
+  SystemStatus publisher to the systemstatusd trampoline spawn and then to the
+  App-with-watch-ports guard. It took 5 investigation rounds.
+- Speed: same as Sol. Mechanical metrics rounds took 2-3 min, as Sol's did.
+  Live rounds took 55-215 min, mostly in captures, and Astra spent extra time
+  on controls and replays that paid off.
+- Weak spots: row 7 stopped at a component result after launch-environment
+  failures (prefix owner, root vs FUSE). Its reports are long.
+
+Limits: the sample is small (7 rounds), the tasks differ from Sol's, and the
+baseline is coordinator-recorded rework, not a matched A/B on the same
+brief. Usage cost of the priority tier was not measured.
+
+Per the user's instruction, new children return to Sol ultrafast after 08:00
+unless the user chooses to keep Astra.
