@@ -29,6 +29,63 @@ static int copyin(void *out,const void *in,size_t size)
     long pid=__linux_syscall(39,0,0,0,0,0,0);
     return __linux_syscall(310,pid,(long)&local,1,(long)&remote,1,0)==(long)size?0:14;
 }
+/* A rejection must remain -45 even when inherited stderr is a closed pipe.
+ * Block SIGPIPE on this thread, consume only a newly generated pending signal,
+ * then restore the exact mask. Raw Linux calls do not change Darwin errno. */
+static void diagnostic_write(const char *line,size_t size)
+{
+    uint64_t mask=UINT64_C(1)<<12,old=0,pending=0;
+    if(__linux_syscall(14,0,(long)&mask,(long)&old,8,0,0))return;
+    if(__linux_syscall(127,(long)&pending,8,0,0,0,0)) {
+        __linux_syscall(14,2,(long)&old,0,8,0,0);return;
+    }
+    long result=__linux_syscall(1,2,(long)line,size,0,0,0);
+    if(result==-32&&!(pending&mask)) {
+        struct {long seconds,nanoseconds;} timeout={0,0};
+        __linux_syscall(128,(long)&mask,0,(long)&timeout,8,0,0);
+    }
+    __linux_syscall(14,2,(long)&old,0,8,0,0);
+}
+static char *text(char *out,const char *value)
+{while(*value)*out++=*value++;return out;}
+static char *number(char *out,uint64_t value,unsigned radix)
+{
+    char digits[32];unsigned count=0;
+    do {digits[count++]="0123456789abcdef"[value%radix];value/=radix;}while(value);
+    while(count)*out++=digits[--count];
+    return out;
+}
+static long rejected(const struct description *desc,
+                     const struct xsim_spawnattr_legacy *attr,const char *check)
+{
+    int32_t port_count=desc->port_size?-1:0,file_count=desc->file_size?-1:0;unsigned watches=0;
+    struct action_header header;
+    if(desc->files&&desc->file_size>=sizeof(header)&&!copyin(&header,desc->files,sizeof(header)))
+        file_count=header.count;
+    if(desc->ports&&desc->port_size>=sizeof(header)&&!copyin(&header,desc->ports,sizeof(header))) {
+        port_count=header.count;
+        if(port_count>=0&&port_count<=128&&header.allocated>=port_count&&
+           desc->port_size==sizeof(header)+(size_t)port_count*sizeof(struct action)) {
+            for(int i=0;i<port_count;i++) {
+                struct action action;
+                if(copyin(&action,(const char *)desc->ports+sizeof(header)+i*sizeof(action),sizeof(action)))break;
+                if(action.type==3)watches++;
+            }
+        }
+    }
+    char line[384],*out=text(line,"xsim_spawn_reject apptype=0x");
+    out=number(out,(uint32_t)attr->apptype,16);out=text(out," flags=0x");
+    out=number(out,(uint16_t)attr->flags,16);out=text(out," darwin_role=");
+    if(attr->darwin_role<0)*out++='-';
+    out=number(out,attr->darwin_role<0?-(int64_t)attr->darwin_role:attr->darwin_role,10);
+    out=text(out," watch_ports=");out=number(out,watches,10);
+    out=text(out," file_actions=");if(file_count<0)*out++='-';
+    out=number(out,file_count<0?-(int64_t)file_count:file_count,10);
+    out=text(out," port_actions=");if(port_count<0)*out++='-';
+    out=number(out,port_count<0?-(int64_t)port_count:port_count,10);
+    out=text(out," check=");out=text(out,check);*out++='\n';
+    diagnostic_write(line,(size_t)(out-line));return -45;
+}
 static int posix_error(int code)
 {
     switch(code) {case 0:return 0;case 2:return 13;case 3:return 12;
@@ -130,7 +187,7 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
     if(!input)return ordinary(original,pid,path,input,arguments,environment);
     struct description desc;
     if(copyin(&desc,input,sizeof(desc)))return -14;
-    struct xsim_spawnattr_legacy attr;
+    struct xsim_spawnattr_legacy attr={0};
     if(desc.attr_size) {
         if(!desc.attr)return -14;
         if(desc.attr_size!=sizeof(attr))return -45;
@@ -138,7 +195,7 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
         desc.attr=&attr;
     } else if(desc.attr)return -22;
     int error=xsim_spawnattr_check_description(&desc);
-    if(error)return -error;
+    if(error)return error==45?rejected(&desc,&attr,"spawnattr"): -error;
     if(!desc.port_size&&!desc.ports)return ordinary(original,pid,path,&desc,arguments,environment);
     if(!desc.ports)return -14;
     if(desc.port_size<sizeof(struct action_header))return -22;
@@ -155,8 +212,8 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
     /* Never alter a spawning parent's Task4 to emulate child inheritance. */
     if(!desc.attr_size||!((uint16_t)attr.flags&0x40)) {
 #ifdef XSIM_WATCHPORTS_ENABLED
-        if(!desc.attr_size||(attr.apptype!=0x400&&attr.apptype!=0x600))return -45;
-        /* Only the measured stored daemon policy is supported; reject
+        if(!desc.attr_size||(attr.apptype!=0x100&&attr.apptype!=0x400&&attr.apptype!=0x600))return rejected(&desc,&attr,"watched_apptype");
+        /* App and the measured stored daemon policies are supported; reject
          * policy/extension fields not handled by the raw backend. */
         if(((uint16_t)attr.flags&~0x400cu)||attr.pcontrol||attr.cpumonitor_percent||
            attr.cpumonitor_interval||attr.reserved>1||attr.jetsam_flags||
@@ -164,11 +221,11 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
            attr.qos_clamp||attr.darwin_role||attr.thread_limit||attr.max_addr||
            attr.no_smt||attr.tecs||attr.platform||attr.options||
            attr.mac_extensions||attr.coalition_info||attr.persona_info||
-           attr.posix_cred_info||attr.subsystem_root_path)return -45;
-        for(int i=0;i<4;i++)if(attr.subcpuprefs[i]!=-1)return -45;
+           attr.posix_cred_info||attr.subsystem_root_path)return rejected(&desc,&attr,"watched_policy");
+        for(int i=0;i<4;i++)if(attr.subcpuprefs[i]!=-1)return rejected(&desc,&attr,"watched_subcpuprefs");
         uint32_t names[MAX_ACTIONS];
         for(int i=0;i<header.count;i++) {
-            if(actions[i].type!=3)return -45;
+            if(actions[i].type!=3)return rejected(&desc,&attr,"watched_action_type");
             names[i]=actions[i].port;
         }
         error=enter(0);if(error)return -error;

@@ -1,0 +1,90 @@
+"""Rebuild only spawn_ports.o on bootstrap's pinned receiving composition."""
+import json
+from pathlib import Path
+import shutil
+from tools.build_filesystem_identity import sha, verify_snapshot
+from tools.observe_native_getcwd import record
+from tools.patch_darling_kernel import set_platform
+from xsim.macho import MachO
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = Path('/mnt/DATA/xsim-linux-cache')
+BASE = DATA / 'kernel-setattrlist-einval-20261107-r1/provider-r2'
+OBJECTS = DATA / 'native-sandbox-posix-shm-v89/snapshot/adapter-build'
+OUT = DATA / 'kernel-systemstatusd-spawn45-20261108-r3-final'
+
+
+def without_uuid(path):
+    data = bytearray(path.read_bytes())
+    for cmd, offset, size in MachO(data).commands:
+        if cmd == 0x1b:
+            data[offset + 8:offset + size] = bytes(size - 8)
+    return data
+
+
+def main():
+    pin = sha(BASE / 'snapshot.json')
+    if not pin.startswith('06ff37a1'):
+        raise ValueError('bootstrap composition changed')
+    verify_snapshot(BASE)
+    OUT.mkdir(exist_ok=False)
+    work = OUT / 'build'
+    shutil.copytree(OBJECTS, work)
+    for p in [work, *work.rglob('*')]:
+        p.chmod(0o755 if p.is_dir() else 0o644)
+    expected = {str(p.relative_to(work)): sha(p) for p in work.rglob('*.o')}
+    previous = json.loads((work / 'adapter-build.json').read_text())
+    old = str(Path(previous['command'][previous['command'].index('-o') + 1]).parent)
+    command = [x.replace(old, str(work)) for x in previous['command']]
+    def link(label):
+        record(work, label + '-link', command).check_returncode()
+        record(work, label + '-id', ['llvm-install-name-tool-19', '-id',
+            '/usr/lib/system/libxsim_kernel_base.dylib', work / 'linked.dylib']).check_returncode()
+    link('baseline-r3')
+    if without_uuid(work / 'linked.dylib') != without_uuid(BASE / 'libxsim_kernel_base.dylib'):
+        raise ValueError('baseline differs beyond UUID')
+    shutil.copyfile(ROOT / 'native/spawn_ports.c', work / 'source/spawn_ports.c')
+    for name in ('spawn_ports.h', 'spawnattr.h', 'watchports.h'):
+        shutil.copyfile(ROOT / 'native' / name, work / 'source' / name)
+    record(work, 'spawn-compile', ['clang-19', '--target=x86_64-apple-macos11.0',
+        '-std=c11', '-O2', '-ffreestanding', '-fPIC', '-Wall', '-Wextra', '-Werror',
+        '-fno-stack-protector', '-DXSIM_WATCHPORTS_ENABLED', '-c',
+        work / 'source/spawn_ports.c', '-o', work / 'objects/spawn_ports.o']).check_returncode()
+    link('candidate-r3')
+    changed = [name for name, digest in expected.items() if sha(work / name) != digest]
+    if changed != ['objects/spawn_ports.o']:
+        raise ValueError(changed)
+    provider = OUT / 'provider'
+    shutil.copytree(BASE, provider)
+    for p in [provider, *provider.rglob('*')]:
+        p.chmod(0o755 if p.is_dir() else 0o644)
+    shutil.copyfile(work / 'linked.dylib', provider / 'libxsim_kernel_base.dylib')
+    shutil.copyfile(work / 'linked.dylib', provider / 'libxsim_kernel_base_sim.dylib')
+    set_platform(provider / 'libxsim_kernel_base_sim.dylib', 7)
+    receipt = dict(base_path=str(BASE), base_sha256=pin, changed_objects=changed,
+        baseline_equal_except_uuid=True, unchanged_objects={n:h for n,h in expected.items() if n not in changed},
+        changed_roles=['libxsim_kernel_base.dylib', 'libxsim_kernel_base_sim.dylib'],
+        source_sha256=sha(ROOT / 'native/spawn_ports.c'),
+        attribution='Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>')
+    handoff = json.loads((provider / 'handoff.json').read_text())
+    handoff.update(kind='App watch-port admission and rejection diagnostics',
+        attribution=receipt['attribution'], source=str(BASE), predecessor_snapshot_sha256=pin,
+        changed_roles=receipt['changed_roles'], qualified_for_receiving=False,
+        limits=['Component probes only; original systemstatusd execution and check-in remain unmeasured.'])
+    handoff['provider_sha256'] = {name:sha(provider/name) for name in
+        handoff['host_install_mapping'].keys() | handoff['overlay_install_mapping'].keys()}
+    (provider / 'handoff.json').write_text(json.dumps(handoff, indent=2)+'\n')
+    (provider / 'app-watch-provenance.json').write_text(json.dumps(receipt, indent=2)+'\n')
+    manifest = dict(kind='App watch-port admission and rejection diagnostics',
+        source_snapshot_sha256=pin, runtime_apple_files_modified=False,
+        files={str(p.relative_to(provider)):sha(p) for p in sorted(provider.rglob('*'))
+               if p.is_file() and p.name != 'snapshot.json'})
+    (provider / 'snapshot.json').write_text(json.dumps(manifest, indent=2)+'\n')
+    for p in [*provider.rglob('*'), provider]:
+        p.chmod(0o555 if p.is_dir() else 0o444)
+    verify_snapshot(provider)
+    print(json.dumps(dict(path=str(provider), sha256=sha(provider / 'snapshot.json'))))
+
+
+if __name__ == '__main__':
+    main()

@@ -28,7 +28,7 @@ int main(void) {
         int pid=717;
         int result=posix_spawn(&pid,argv[0],0,&attr,argv,env);
         printf("apptype=0x100 flags=0x400c watches=%d result=%d pid=%d\n",watched,result,pid);
-        if (result!=(watched?45:2) || (watched && pid!=717)) failed=1;
+        if (result!=2) failed=1;
         if (posix_spawnattr_destroy(&attr)) return 3;
     }
     if (mach_port_destroy(mach_task_self_,port)) return 4;

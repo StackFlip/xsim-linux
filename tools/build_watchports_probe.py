@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from tools.build_posix_spawn_probe import identity
 
 
-def build(runtime, destination, source, name):
+def build(runtime, destination, source, name, app=False):
     destination.mkdir(parents=True, exist_ok=False)
     source_copy = destination / source.name
     source_copy.write_bytes(source.read_bytes())
@@ -44,6 +44,7 @@ def build(runtime, destination, source, name):
         run(['clang-19', '--target=' + triple, '-ffreestanding', '-std=c11', '-O2',
              '-Wall', '-Wextra', '-Werror', '-fno-stack-protector',
              '-I' + str(headers),
+             *(['-DXSIM_WATCH_APPTYPE=0x100'] if app else []),
              '-DXSIM_APPLE_LIBC_UUID=' + ','.join(hex(x) for x in libc_uuid),
              *(['-DXSIM_SIMULATOR'] if suffix else []),
              '-c', str(source_copy), '-o', str(obj)])
@@ -74,7 +75,8 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--source', type=Path, default=ROOT / 'native/watchports_probe.c')
     parser.add_argument('--name', default='watchports_probe')
+    parser.add_argument('--app', action='store_true')
     args = parser.parse_args()
     if not args.name.replace('_', '').replace('-', '').isalnum():
         parser.error('name must be a filename stem')
-    build(args.runtime_root.resolve(), args.output.resolve(), args.source.resolve(), args.name)
+    build(args.runtime_root.resolve(), args.output.resolve(), args.source.resolve(), args.name, args.app)

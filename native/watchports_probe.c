@@ -26,6 +26,9 @@ extern char **environ;
 typedef void (*handler_t)(int);
 extern handler_t signal(int,handler_t);
 typedef int (*watch_rpc_t)(uint32_t,uint64_t,const uint32_t *,uint32_t,int32_t,uint64_t *);
+#ifndef XSIM_WATCH_APPTYPE
+#define XSIM_WATCH_APPTYPE 0x400
+#endif
 static watch_rpc_t rpc;
 #ifdef XSIM_SIMULATOR
 struct image_info {const char *path;const void *base;const char *symbol;const void *address;};
@@ -113,7 +116,7 @@ static int start(const char *program,const char *mode,uint32_t *ports,int count,
     int output[2],command[2];void *attr=0,*files=0;
     if(pipe(output)||pipe(command)||posix_spawnattr_init(&attr)||posix_spawn_file_actions_init(&files))return -1;
     uint32_t defaults=~(uint32_t)0,mask=0;
-    int error=posix_spawnattr_setprocesstype_np(&attr,0x400);
+    int error=posix_spawnattr_setprocesstype_np(&attr,XSIM_WATCH_APPTYPE);
     if(!error)error=posix_spawnattr_setflags(&attr,0x400c);
     if(!error)error=posix_spawnattr_setsigdefault(&attr,&defaults);
     if(!error)error=posix_spawnattr_setsigmask(&attr,&mask);

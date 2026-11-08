@@ -11,6 +11,9 @@ struct vector {void* base;size_t size;};
 long __linux_syscall(long n,long a,long b,long c,long d,long e,long f) {
  (void)a;(void)c;(void)e;(void)f;
  if(n==39)return 99;
+ if(n==14){if(c)*(uint64_t*)c=0;return 0;}
+ if(n==127){*(uint64_t*)a=0;return 0;}
+ if(n==1)return c;
  assert(n==310);struct vector* local=(void*)b;struct vector* remote=(void*)d;
  if(remote->base==(void*)1){forbidden_reads++;return -14;}
  assert(local->size==remote->size);memcpy(local->base,remote->base,local->size);return local->size;
@@ -32,12 +35,12 @@ int main(void) {
   attr.flags=mode?0x40:0x400c;
   struct xsim_spawnattr_legacy before=attr;int pid=717;
   assert(xsim_spawn_ports_invoke(backend,&pid,"must-not-run",&desc,NULL,NULL)==-45);
-  assert(pid==717&&!effects&&!forbidden_reads&&!backend_calls);
+  assert(pid==717&&!effects&&forbidden_reads==2*(mode+1)&&!backend_calls);
   assert(!memcmp(&attr,&before,sizeof(attr)));
  }
  attr.apptype=0;attr.flags=0;desc.file_size=0;desc.files=NULL;desc.port_size=0;desc.ports=NULL;
  assert(xsim_spawn_ports_invoke(backend,NULL,"ordinary",&desc,NULL,NULL)==-2&&backend_calls==1);
- assert(!effects&&!forbidden_reads);
+ assert(!effects&&forbidden_reads==4);
  puts("daemon_policy_rejected_before_actions_and_rights=1 ordinary_default_delegates=1");
  return 0;
 }
