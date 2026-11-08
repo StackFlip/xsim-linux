@@ -3,6 +3,28 @@ Blocker: On the saved-reply diagnostic provider, our host SFB listener exits aft
 Evidence: .cache/evidence/display-springboard-savedreply-20261108-r1/report.md
 Next: Display measures why the listener's surface lookup fails after 5,128 successful presentations (rights, surfaces and fds held per presentation, and the state of port 3371), fixes our listener, and replays on the same diagnostic provider.
 
+## SFB lookup: no 5,129-frame limit; 6,500-frame component harness passes, 2026-11-08
+
+Evidence `.cache/evidence/display-sfb-lookup-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol, harness commit 473e6b07). This is preparation, not a
+measured original run. Retained logs show 3,190 / 3,193 / 10,791 / 5,129
+presentations in today's threadinfo / mincore / threadpolicy / saved-reply runs,
+and the threadpolicy run had passed 5,129 with no lookup failure. Per
+presentation, the listener destroys every received descriptor
+(`sfb_listener.c:535-550`). Lookup in our CPU-backed IOSurface
+(`native/display/iosurface_cpu.m:195-228`) makes an RPC to the surface's
+worker with a 1,000 ms reply deadline, then opens, maps and closes the shm. The
+listener's CFRelease drops the extra send right and the mapping. A harness on
+xsim-display ran the real listener source and the original SFB serializer with
+one real 16x16 surface: 6,500 exports, zero failures, a steady 13 port names,
+9 fds and 280-281 maps, at host load 2.4-2.8. The failure did not reproduce.
+Open hypotheses: the 1 s lookup deadline expiring under the saved-reply run's
+host load (mean 18.8), and the surface worker ignoring its reply-send result
+(`iosurface_cpu.m:282`). A separate unmeasured lifetime concern is that each
+created surface's worker holds its storage until its receive loop ends
+(`:266-312`), with no no-senders retirement. The full suite had one HID
+observer timeout, which passed alone.
+
 ## Our SFB listener's surface lookup fails; backboardd loses its framebuffer server, 2026-11-08
 
 Evidence `.cache/evidence/display-springboard-savedreply-20261108-r1/report.md`
