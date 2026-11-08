@@ -1,7 +1,31 @@
 ## Status
-Blocker: Original installd's bundle-container queries are now accepted and lsd saves both LaunchServices stores, but SpringBoard's application enumeration still returns zero apps, its own com.apple.springboard record is invalid, and it crashes passing nil to -[NSMutableSet removeObject:] in _loadApplications:remove:.
-Evidence: .cache/evidence/display-springboard-installd-identity-20261107-r1/report.md
-Next: Point the Applications bind at the overlay lsd actually scans, then find why lsd's SpringBoard registration fails (TransactionLog 5:4:2:0) alongside 374 `createVolumeURL: no mountpoint for path: (null)` lines that bootstrap's successful runs never log.
+Blocker: Original lsd's SpringBoard registration call (_LSFindOrRegisterBundleNode) returns -43 because its volume lookup finds no mount entry (GetStatfsByFSID -1 after getmntinfo_r_np), so LaunchServices gets no SpringBoard record even though the corrected Applications scan now finds 158 apps.
+Evidence: .cache/evidence/display-springboard-registration-20261108-r1/report.md
+Next: Rerun registration with tracefs kept out of the server's mount namespace (our getfsstat rejects the whole table on an unlisted filesystem type, and display's capture mounts tracefs) and see whether SpringBoard registers.
+
+## SpringBoard registration fails in the volume lookup, 2026-11-08
+
+Evidence `.cache/evidence/display-springboard-registration-20261108-r1/report.md`
+(OpenAI gpt-6-astra). Staging fix `c090a65c`: the Applications bind target and
+its check now come from `IPHONE_SIMULATOR_ROOT`; lsd scans 158 Applications
+and 16 CoreServices apps. Registration observer `tools/measure_display_registration.py`
+(pin fix `d05f4e19`). Same provider `02168691…` and prefix
+`display-installd-identity-r1-prefix`; attempt 1 lost to a malformed observer
+pin (zero events), attempt 2 complete (exit 0, 1,549.8 s). In SpringBoard's
+transaction (00:29:19.93–00:29:20.71 UTC), `_FSNodeCreateWithURL` 0,
+`_LSContextInit` 0, then inside CoreServicesInternal `createVolumeURL`
+(0x1eb3f) `MountInfoPrepare` false and `GetStatfsByFSID` (0x1eef5, via
+`getmntinfo_r_np`) -1, and `_LSFindOrRegisterBundleNode` -43; transaction
+`5:4:2:0`. All 174 registrations fail the same way. The `(null)` in the
+createVolumeURL log line is a cached CF field, not a syscall result. Bootstrap
+and display providers differ only in darlingserver. Display's lsd namespace
+has tracefs at `/sys/kernel/tracing` (mounted for its signal capture);
+bootstrap's has none. `native/darlingserver/filesystem-identity.hpp:36-40`
+rejects unlisted filesystem types (tracefs 0x74726163 is not listed) and
+`native/filesystem_private_dispatch.c:254-283` fails the whole getfsstat
+query on one rejected row. That is a strong candidate, not yet a measured
+getfsstat return. Full suite: 2,745 tests, 1 error (bootstrap shutdown-tail
+ready-file race; passes alone), 41 skipped.
 
 ## installd identity accepted; SpringBoard still sees zero apps, 2026-11-07
 
