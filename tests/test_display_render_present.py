@@ -44,8 +44,10 @@ class DisplayRenderPresentTests(unittest.TestCase):
         report = {'files': {'mldr': {'installed_path': '/runtime/mldr'}}}
         with patch.object(measurement.lifecycle, 'command') as command:
             measurement.lifecycle.restore_accepted_providers(report, accepted)
-        command.assert_called_once_with('restore-mldr',
-            ['docker', 'cp', '/accepted/mldr', 'xsim-display:/runtime/mldr'])
+        self.assertEqual(command.call_args_list[0].args, ('restore-mldr',
+            ['docker', 'cp', '/accepted/mldr', 'xsim-display:/runtime/mldr']))
+        self.assertEqual(command.call_args_list[1].args, ('restore-mode-mldr',
+            measurement.lifecycle.D + ['chmod', '555', '/runtime/mldr']))
 
     def test_restore_rejects_missing_runtime_payload(self):
         with self.assertRaises(KeyError):

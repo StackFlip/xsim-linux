@@ -527,6 +527,8 @@ def restore_accepted_providers(report, accepted):
             continue
         command('restore-' + name, ['docker', 'cp', row['snapshot'],
                 'xsim-display:' + installed['installed_path']])
+        if name in ('darlingserver', 'mldr', 'host-launchd', 'dyld'):
+            command('restore-mode-' + name, D + ['chmod', '555', installed['installed_path']])
 
 
 def launch_helpers(config):
@@ -580,6 +582,8 @@ def execute(observer_command=None):
         for n,row in report['files'].items():
             if 'installed_path' not in row or n in ('libxsim_kernel_sim.dylib','libsystem_sim_kernel.dylib','libxsim_kernel_base_sim.dylib'):continue
             command('install-'+n,['docker','cp',row['snapshot'],'xsim-display:'+row['installed_path']])
+            if n in ('darlingserver', 'mldr', 'host-launchd', 'dyld'):
+                command('install-mode-'+n, D + ['chmod', '555', row['installed_path']])
         command('disk-floor-server',['python3',REPO/'tools/disk_floor.py'])
         command('start-server',['docker','exec','--privileged','--user','root','-d','xsim-display','python3',REPO/'tools/run_display_owned_server.py','serve',ROOT,'candidate',PREFIX])
         deadline=time.monotonic()+60
