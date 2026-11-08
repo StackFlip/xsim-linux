@@ -14,8 +14,20 @@ PREFIX=PROVIDER.parent/'prefix'
 EVIDENCE=Path(__file__).resolve().parents[1]/'.cache/evidence/kernel-dispatch-kevent-enomem-20261108-r1'
 
 def main():
+    global WORK, PROVIDER, PREFIX, EVIDENCE
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--registry', action='store_true')
+    args=parser.parse_args()
+    expected='d6144f0a40f402c7478e299e758290110501ec943487d4a67a1d336a9c755177'
+    if args.registry:
+        WORK=DATA/'kernel-workloop-registry-20261108-r1'
+        PROVIDER=WORK/'provider'
+        PREFIX=WORK/'prefix'
+        EVIDENCE=Path(__file__).resolve().parents[1]/'.cache/evidence/kernel-workloop-registry-20261108-r1'
+        expected=json.loads((WORK/'qualified-build.json').read_text())['sha256']
     verify_snapshot(PROVIDER)
-    if sha(PROVIDER/'snapshot.json')!='d6144f0a40f402c7478e299e758290110501ec943487d4a67a1d336a9c755177':
+    if sha(PROVIDER/'snapshot.json')!=expected:
         raise RuntimeError('provider pin differs')
     census=subprocess.check_output(DOCKER+['ps','-eo','pid,stat,comm'],text=True)
     if any('darlingserver' in row and not row.split()[1].startswith('Z') for row in census.splitlines()[1:]):
@@ -46,7 +58,8 @@ def main():
         (EVIDENCE/'live-pins.json').write_text(json.dumps(dict(provider=sha(PROVIDER/'snapshot.json'),probe=sha(WORK/'probe-v2/poke')),indent=2))
         run('launch-disk-floor',['python3','tools/disk_floor.py']).check_returncode()
         gate(os.getloadavg()[0],subprocess.check_output(['ps','-eo','pid,stat,args'],text=True))
-        run('raw-poke',DOCKER+['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=5','90','darling','shell','/Volumes/SystemRoot'+str(WORK/'probe-v2/poke')],110)
+        duration=600 if args.registry else 90
+        run('raw-poke',DOCKER+['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=5',str(duration),'darling','shell','/Volumes/SystemRoot'+str(WORK/'probe-v2/poke'), *(['1000'] if args.registry else [])],duration+20).check_returncode()
     finally:
         run('shutdown',DOCKER+['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=5','40','darling','shutdown'],50)
         for name,target in restored:

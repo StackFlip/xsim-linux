@@ -59,6 +59,7 @@ struct loop {
     int sync_ipc_registered;
     int servicer_tid; /* diagnostic only: Linux TID of the bound servicer */
 #endif
+    struct loop *next; /* registry link; state_lock */
 };
 struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice,target_nice,nice_result,start_nice;uint32_t started;int reused,fresh_nice,declined;unsigned char data[32768];};
 /* XNU parks a workqueue thread when its callback returns and binds the next
@@ -83,7 +84,9 @@ struct servicer {
 /* Only the measured RR contract is supported by the candidate. */
 struct ctl_params {int version,flags;uint64_t id;int priority,policy,percent,refill;uint32_t work_interval;} __attribute__((packed));
 _Static_assert(sizeof(struct ctl_params)==36,"XNU ctl layout");
-static struct loop *loops[CAPACITY];
+/* Intrusive registry: allocation, lookup and removal hold state_lock.
+ * Entries never move while managers, callbacks or syscall users retain them. */
+static struct loop *loops;
 static atomic_flag state_lock=ATOMIC_FLAG_INIT;
 static xsim_workloop_callback callback;
 static int base_nice;
@@ -122,7 +125,7 @@ void xsim_workloop_fork_prepare(void){lock();}
 void xsim_workloop_fork_parent(void){unlock();}
 void xsim_workloop_fork_child(void)
 {
-    for(int i=0;i<CAPACITY;i++){free(loops[i]);loops[i]=0;}
+    while(loops){struct loop *next=loops->next;free(loops);loops=next;}
     atomic_store_explicit(&data_thread,0,memory_order_relaxed);
     /* Only the forking thread survives; the manager creator did not, nor did
      * any parked manager or worker. Their semaphores belong to the parent. */
@@ -180,7 +183,10 @@ static int priority_nice(unsigned long priority)
         case 9:return base_nice>=18?base_nice:base_nice<15?base_nice+4:18;
         case 5:return 19;default:return -1;}
 }
-static struct loop *find(uint64_t id){for(int i=0;i<CAPACITY;i++)if(loops[i]&&loops[i]->id==id)return loops[i];return 0;}
+static struct loop *find(uint64_t id)
+{for(struct loop *loop=loops;loop;loop=loop->next)if(loop->id==id)return loop;return 0;}
+static void unlink_loop_locked(struct loop *loop)
+{for(struct loop **p=&loops;*p;p=&(*p)->next)if(*p==loop){*p=loop->next;return;}}
 static struct note *find_note(struct loop *loop,uint64_t ident,int filter)
 {for(int i=0;i<CAPACITY;i++)if(loop->notes[i].used&&loop->notes[i].event.ident==ident&&loop->notes[i].event.filter==filter)return &loop->notes[i];return 0;}
 /* Udata-specific registrations retain their identity after fd detachment.
@@ -203,8 +209,8 @@ void xsim_workloop_closed_fd(int fd)
 {
     lock();
     xsim_kqueue_closed_fd(fd);
-    for(int i=0;i<CAPACITY;i++)if(loops[i]) {
-        struct loop *loop=loops[i];int changed=0;
+    for(struct loop *loop=loops;loop;loop=loop->next) {
+        int changed=0;
         for(int j=0;j<CAPACITY;j++) {
             struct note *note=&loop->notes[j];
             if(!note->used || note->detached || note->event.ident!=(uint64_t)fd ||
@@ -794,7 +800,7 @@ static void free_loop(struct loop *loop)
 static void retire_terminal_locked(struct loop *loop)
 {
     if(!loop->error || loop->stopping || loop->references || loop->ctl_retained)return;
-    for(int i=0;i<CAPACITY;i++)if(loops[i]==loop)loops[i]=0;
+    unlink_loop_locked(loop);
     free_loop(loop);
 }
 static void release_user_locked(struct loop *loop)
@@ -922,7 +928,7 @@ static void *manager(void *context)
         lock();
         if(loop->stopping){unlock();break;}
         if(!note_count(loop) && !loop->count && !loop->owner && loop->references==1) {
-            for(int i=0;i<CAPACITY;i++)if(loops[i]==loop)loops[i]=0;
+            unlink_loop_locked(loop);
             release_locked(loop);free_loop(loop);unlock();
             loop=park(self);
             if(!loop){free_servicer(self);return 0;}
@@ -1054,17 +1060,15 @@ static int create_manager_locked(struct loop *loop)
 }
 static struct loop *allocate_loop_locked(uint64_t id,int retained,int priority,int *error)
 {
-    int slot=-1;for(int i=0;i<CAPACITY;i++)if(!loops[i]){slot=i;break;}
-    if(slot<0){*error=12;return 0;}
     struct loop *loop=calloc(1,sizeof(*loop));if(!loop){*error=12;return 0;}
     loop->id=id;loop->descriptor=kqueue();
     if(loop->descriptor<0){int allocation_error=*__error();free(loop);*error=allocation_error;return 0;}
     if(semaphore_create(mach_task_self_,&loop->wake,0,0)){close(loop->descriptor);free(loop);*error=12;return 0;}
-    loops[slot]=loop;loop->references=1+(retained?1:0);loop->ctl_retained=retained;loop->sched_priority=priority;
+    loop->next=loops;loops=loop;loop->references=1+(retained?1:0);loop->ctl_retained=retained;loop->sched_priority=priority;
     loop->lineage.id=id;loop->lineage.requester_tid=__linux_syscall(186,0,0,0,0,0,0);
     loop->lineage.requester_nice=20-__linux_syscall(140,0,0,0,0,0,0);
     int result=create_manager_locked(loop);
-    if(result){loops[slot]=0;close(loop->descriptor);semaphore_destroy(mach_task_self_,loop->wake);free(loop);*error=result;return 0;}
+    if(result){unlink_loop_locked(loop);close(loop->descriptor);semaphore_destroy(mach_task_self_,loop->wake);free(loop);*error=result;return 0;}
     *error=0;return loop;
 }
 int xsim_workloop_setup(xsim_workloop_callback function,int inherited_nice)
@@ -1115,7 +1119,7 @@ long xsim_sys_kqueue_workloop_ctl(unsigned long command,unsigned long options,
          * can reuse the released ID, without waiting for manager polling. */
         if(!note_count(loop) && !loop->count && !loop->owner && !loop->active && loop->references==1) {
             loop->stopping=1;
-            for(int i=0;i<CAPACITY;i++)if(loops[i]==loop)loops[i]=0;
+            unlink_loop_locked(loop);
             semaphore_signal(loop->wake);unlock();
             for(;;){lock();if(!loop->references)break;unlock();
                 struct timespec delay={0,1000000};extern int nanosleep(const struct timespec *,void *);nanosleep(&delay,0);}
@@ -1212,6 +1216,6 @@ int xsim_workloop_destroy(uint64_t id)
      * own. Explicit teardown waits without holding the shared state lock. */
     for(;;){lock();if(!loop->references)break;unlock();
         struct timespec delay={0,1000000};extern int nanosleep(const struct timespec *,void *);nanosleep(&delay,0);}
-    for(int i=0;i<CAPACITY;i++)if(loops[i]==loop)loops[i]=0;
+    unlink_loop_locked(loop);
     unlock();free_loop(loop);return 0;
 }
