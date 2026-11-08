@@ -1,6 +1,27 @@
 # Blocker ledger
 
-## 2026-11-08: 3 cleared, 3 new (100 new / 89 cleared / 11 remaining)
+## 2026-11-08: 4 cleared, 4 new (101 new / 90 cleared / 11 remaining)
+
+**Addendum: cleared, `threadinfo`.** Original SpringBoard requests `thread_info`
+flavor 5 (THREAD_EXTENDED_INFO). The live diagnostic selects the frozen server's
+KERN_NOT_SUPPORTED (46) branch; the client return register and MIG result body were
+not captured. Darlingserver stays alive, and SpringBoard continues through
+bulletin-board startup, Control Center and icon setup. This clears the server-abort
+blocker; extended thread accounting remains unsupported.
+
+**New (open): `sqlitemincore`.** SpringBoard takes SIGILL at the original libsqlite3
+`fts3TokenizerFunc+0x55f` ud2 while InternationalTextSearch registers its ICU tokenizer
+for AppPredictionClient. The retained decompile identifies mincore validation of the
+nonnull module pointer and callbacks, length 8. The exact failing call, arguments
+and errno were not captured; no alignment, mapping or backend cause is assigned.
+Kernel investigates mincore; display measures. The goal now follows `sqlitemincore`.
+
+Evidence: `.cache/evidence/display-springboard-threadinfo-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `f55d5bc5`.
+Day: 4 cleared / 4 new, net 0 (new minus cleared). Totals: 101 new / 90 cleared /
+11 remaining. All four GUI acceptance checks remain false.
+
+The earlier same-day decisions below are retained as history.
 
 **Addendum: cleared, `kqenomem`.** Kernel `1bb7b411` removes the adapter's fixed
 64 named-workloop limit (provider `69a39b5b`). Original SpringBoard continues past

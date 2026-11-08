@@ -2,29 +2,28 @@
 
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
 
-Ledger balance 100 new / 89 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
-The day records 3 cleared / 3 new, net 0. Kernel `1bb7b411` removes the adapter's
-fixed 64 named-workloop limit (provider `69a39b5b`), and original SpringBoard passes
-CoreAudio's sustained libdispatch errno-12 retry (`kqenomem`, cleared) to reach
-bulletin-board startup. Its main-thread `thread_info` request then hits darlingserver's
-"Unimplemented flavor" stub and the server aborts (SIGABRT). The new `threadinfo`
-blocker belongs to kernel and becomes the goal's parent; its numeric flavor, target
-and exact Apple caller remain unmeasured.
-CoreAudio's missing `com.apple.audio.audiohald` system object is logged and retried
-in the background, without a demonstrated stop. Lsd store replacement POSIX 13 is
-unchanged. Both remain uncounted.
+Ledger balance 101 new / 90 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
+The day records 4 cleared / 4 new, net 0. Original SpringBoard's `thread_info`
+flavor 5 selects the server's KERN_NOT_SUPPORTED branch without aborting darlingserver
+(`threadinfo`, cleared). The client result was not directly captured. SpringBoard
+continues through Control Center and icon setup, then takes SIGILL at libsqlite3
+`fts3TokenizerFunc+0x55f` during InternationalTextSearch ICU-tokenizer registration
+for AppPredictionClient. This new `sqlitemincore` blocker becomes the goal's parent.
+Kernel investigates mincore; display measures. The exact failing mincore call,
+arguments and errno remain unmeasured; no specific backend cause is assigned.
+CoreAudio's missing system object and lsd store replacement POSIX 13 remain uncounted.
 The status blocks below are copied verbatim; bootstrap's handoff predates display's
 result, and the kernel getcwd line remains stale (cleared 2026-11-02).
-Evidence: `.cache/evidence/display-springboard-workloop-20261108-r1/report.md`
-and `docs/native-display-progress.md` Status at `9b2b3232`.
+Evidence: `.cache/evidence/display-springboard-threadinfo-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `f55d5bc5`.
 
 ### `docs/native-display-progress.md`
 
 ```text
 ## Status
-Blocker: Original SpringBoard gets past CoreAudio's dispatch retry and reaches bulletin-board startup, then a thread_info request from its main thread hits darlingserver's "Unimplemented flavor" stub and the server aborts (SIGABRT), ending the run.
-Evidence: .cache/evidence/display-springboard-workloop-20261108-r1/report.md
-Next: Kernel captures the thread_info flavor and caller, implements that flavor as XNU does (or returns XNU's error for it) without aborting the server, and freezes a display-lineage provider for the rerun.
+Blocker: Original SpringBoard gets past its thread_info request (flavor 5, now answered "not supported" without stopping the server) and on through Control Center and icon setup, then crashes with SIGILL in SQLite's fts3TokenizerFunc, where a mincore check fails while AppPredictionClient registers its ICU text tokenizer.
+Evidence: .cache/evidence/display-springboard-threadinfo-20261108-r1/report.md
+Next: Kernel measures how our mincore answers the pointers SQLite checks (8 bytes at an unaligned heap address) against XNU's mincore, and fixes the backend if it differs.
 ```
 
 ### `docs/bootstrap-progress.md`
