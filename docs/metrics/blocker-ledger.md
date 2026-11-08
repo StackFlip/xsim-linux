@@ -1,6 +1,31 @@
 # Blocker ledger
 
-## 2026-11-08: 1 cleared, 1 new (98 new / 87 cleared / 11 remaining)
+## 2026-11-08: 2 cleared, 2 new (99 new / 88 cleared / 11 remaining)
+
+**Addendum: cleared, `sysstatus`.** Original systemstatusd now runs in display's graph.
+SystemStatus logs "Server launched, resending data if necessary", and SpringBoard
+completes application loading. The old sampled resend wait no longer occurs; an exact
+matched SystemStatus protocol reply was not captured. The systemstatusd spawn error 45
+(App watch ports, then Darwin role 2) was a narrowing inside this node, fixed by kernel
+`6533c7d5` and `821532d0`, not a separate obstacle.
+
+**New (open): `kqenomem`.** SpringBoard's main thread loops on libdispatch's ENOMEM
+retry (`_dispatch_kq_poll`, errno 12) under CoreAudio's
+`HALC_ShellPlugIn::ConnectToServer`, after "there is no system object". Display measured
+54 matching samples over 524 seconds. Kernel owns the next investigation; display
+measures. The kevent variant and request are not captured, and the missing audio system
+object is context rather than an established cause. The goal now follows `kqenomem`.
+
+**Not counted:** lsd's later store replacement fails with POSIX 13 (stores root:root),
+a delay not shown to stop progress. The stable-root fix `2689f79c` removed the
+WrongSimulatorHash reseed; it does not repair store ownership.
+
+Evidence: `.cache/evidence/display-springboard-systemstatus-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `f4eb82e0`.
+Day: 2 cleared / 2 new, net 0 (new minus cleared). Totals: 99 new / 88 cleared /
+11 remaining. All four GUI acceptance checks remain false.
+
+The initial same-day decision below is retained as history.
 
 Coordinator-decided reconciliation from the tracefs-isolation report and display Status at `57a26b1f`.
 

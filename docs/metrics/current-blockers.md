@@ -2,32 +2,36 @@
 
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
 
-Ledger balance 98 new / 87 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
-SpringBoard accepts 161 application records including its own and returns from
-_loadApplications:remove:, clearing `sbnilcrash`; its synchronous SystemStatus reply
-wait is new (`sysstatus`). Net change is 0. Bootstrap owns service staging and display
-owns measurement. Tracefs registration -43, the stale Applications bind fixed by
-`c090a65c`, store replacement EACCES and WrongSimulatorHash reseeding are uncounted.
-The status blocks below are copied verbatim; bootstrap's Applications-bind Next line
-predates that fix, and the kernel getcwd line remains stale (cleared 2026-11-02).
-Evidence: `.cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md`.
+Ledger balance 99 new / 88 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
+The day records 2 cleared / 2 new, net 0. Original systemstatusd now runs in display's
+graph, clearing SpringBoard's SystemStatus wait (`sysstatus`). SpringBoard completes
+application loading, then loops on libdispatch's ENOMEM retry under CoreAudio
+(`kqenomem`), now the goal's parent. Kernel owns the investigation; display measures.
+The systemstatusd spawn error 45 (App watch ports, then Darwin role 2), fixed by
+`6533c7d5` and `821532d0`, narrowed `sysstatus` without adding a count.
+Lsd store replacement POSIX 13 (stores root:root) is a delay not shown to stop progress;
+the stable-root fix `2689f79c` removed the WrongSimulatorHash reseed. Both are uncounted.
+The status blocks below are copied verbatim; bootstrap's handoff predates display's
+result, and the kernel getcwd line remains stale (cleared 2026-11-02).
+Evidence: `.cache/evidence/display-springboard-systemstatus-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `f4eb82e0`.
 
 ### `docs/native-display-progress.md`
 
 ```text
 ## Status
-Blocker: Original SpringBoard now loads 161 application records, including its own, and returns from _loadApplications:remove:, but then waits on a synchronous SystemStatus reply (_internalQueue_resendDataIfNecessary) because its lookup of com.apple.systemstatus.publisher fails with error 3: no systemstatusd job is staged.
-Evidence: .cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md
-Next: Bootstrap stages the original systemstatusd job after resolving its variant and feature conditions; display then measures the publisher reply and SpringBoard's next step, keeping tracefs out of the server namespace.
+Blocker: Original SpringBoard, with original systemstatusd now running, gets past its SystemStatus wait and finishes application loading, but its main thread then loops in libdispatch's out-of-memory retry (_dispatch_kq_poll takes errno 12 and sleeps) while CoreAudio's HALC_ShellPlugIn::ConnectToServer schedules an audio-server reconnect after finding no audio system object.
+Evidence: .cache/evidence/display-springboard-systemstatus-20261108-r1/report.md
+Next: Kernel finds which kevent call (kevent_qos or kevent_id) and request return ENOMEM to SpringBoard's dispatch_after poke, and why; separately, identify the audio server CoreAudio's shell plug-in expects.
 ```
 
 ### `docs/bootstrap-progress.md`
 
 ```text
 ## Status
-Blocker: Original lsd now saves and reuses both LaunchServices stores; its next logged error, enumerating the missing InstallJournal directory (Cocoa 260, POSIX 2), is not yet shown to stop anything, so the next measured stop is SpringBoard reading the saved store (display).
-Evidence: `.cache/evidence/bootstrap-lsd-store-save-setattrlist-20261107-r1/report.md`.
-Next: Display owns the next step: its Applications bind still targets an older overlay and its lsd fails to register SpringBoard; bootstrap's working seeding (129 + 16 successful app registrations, SpringBoard included) is the comparison.
+Blocker: Original systemstatusd now starts and runs (spawn error 45 cleared on the role-2 provider) and its publisher lookup succeeds; in bootstrap's graph, which has no display host services, original SpringBoard's CARenderServer lookup returns 0x44e and FBDisplayManager finds no main CADisplay, so the next measurement belongs to display.
+Evidence: `.cache/evidence/bootstrap-systemstatusd-role2-20261108-r3/report.md`.
+Next: Kernel composes display's provider lineage (02168691) with the role-2 spawn adapters; display stages the original systemstatusd job and measures SpringBoard's SystemStatus exchange and next stop.
 ```
 
 ### `docs/native-kernel-progress.md`
