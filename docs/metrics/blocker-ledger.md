@@ -1,6 +1,38 @@
 # Blocker ledger
 
-## 2026-11-08: 5 cleared, 6 new (103 new / 91 cleared / 12 remaining)
+## 2026-11-08: 5 cleared, 7 new (104 new / 91 cleared / 13 remaining)
+
+**New (open): `sfblookup`.** On the saved-reply diagnostic provider, our host
+SFB listener's `IOSurfaceLookupFromMachPort` returns null for presentation 5129
+(surface port 3371), after 5,128 successful presentations. The listener exits;
+original backboardd then asserts "Framebuffer Server Died" and takes SIGILL.
+SpringBoard's pending migration check-in receives an XPC error and SpringBoard
+exits normally (code 0). The lookup's cause remains unmeasured. Source explains
+an exit-7 path, but the first listener's exact wait status was not captured.
+Darlingserver stays alive until the lifecycle's cleanup SIGTERM.
+
+**No clear:** Neither the cfprefsd saved-reply collision (`savedreply`) nor
+SpringBoard's `thread_policy_get` (`threadpolicy`) occurs in this run. Both stay
+open and unmeasured; absence in one attempt does not demonstrate a fix. Display
+owns the SFB/IOSurface lookup investigation and the next replay.
+
+Tree placement: `sfblookup` and `savedreply` are sibling prerequisites ahead of
+`threadpolicy`, using the tree's branching and dashed inferred-link convention.
+The shared downstream policy gate also has an inferred link from `sfblookup`;
+both prerequisites belong to the goal path. Either can end a run before the
+policy query, with the first observed stop depending on timing. This expresses
+measurement dependencies, not an execution order or a claim that the cleared
+SQLite stage ran in this attempt.
+
+Evidence: `.cache/evidence/display-springboard-savedreply-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `69b34174`.
+Day: 5 cleared / 7 new, net +2 (new minus cleared). Totals: 104 new / 91 cleared /
+13 remaining. This run clears nothing. All four GUI acceptance checks remain
+false; no SpringBoard-owned commit, post-icon frame or input response is established.
+
+The earlier same-day decisions below are retained as history.
+
+
 
 **New (open): `savedreply`.** On frozen provider `325aded3`, an original user
 cfprefsd worker's semaphore wait is interrupted (result 14), then its reply push

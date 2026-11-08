@@ -2,34 +2,37 @@
 
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
 
-Ledger balance 103 new / 91 cleared / 12 remaining; 0 of 4 GUI acceptance checks pass.
-The day records 5 cleared / 6 new, net +1. On provider `325aded3`, an original
-user cfprefsd worker's semaphore wait is interrupted (result 14). Its next reply
-push hits darlingserver's "Client-pushed reply overwriting existing saved reply"
-guard and the server aborts with SIGABRT before SpringBoard finishes migration.
-This new `savedreply` blocker belongs to kernel and sits ahead of `threadpolicy`
-on the goal path as a measurement prerequisite. The earlier saved reply's
-contents and why it was occupied remain unknown; worker attribution is from
-process argv and RPC logs, without a captured live main-image mapping or Apple stack.
+Ledger balance 104 new / 91 cleared / 13 remaining; 0 of 4 GUI acceptance checks pass.
+The day records 5 cleared / 7 new, net +2. On the saved-reply diagnostic provider,
+our host SFB listener's `IOSurfaceLookupFromMachPort` returns null for presentation
+5129 (surface port 3371), after 5,128 successful presentations. The listener exits;
+original backboardd asserts "Framebuffer Server Died" and takes SIGILL. SpringBoard's
+pending migration check-in receives an XPC error and SpringBoard exits normally.
+The lookup's cause and the first listener's exact wait status remain unmeasured.
+Darlingserver stays alive until cleanup SIGTERM. Display owns this new `sfblookup`
+blocker and the next replay.
 
-This run clears nothing. SpringBoard never reaches `thread_policy_get`, so
-`threadpolicy` remains open; its flavor, get_default, return value, caller and
-continuation remain unmeasured. Previously cleared gates retain their measured
-historical status. Display measures again after a frozen provider handoff.
+This run clears nothing. Neither `savedreply` nor `threadpolicy` occurs; both stay
+open and unmeasured. Non-recurrence in this attempt does not establish a fix.
+`sfblookup` and `savedreply` are parallel prerequisites ahead of `threadpolicy`
+on the goal path: either can end a run before the policy query, depending on timing.
+The tree uses sibling branches and dashed inferred dependency links, including
+a shared downstream link, to avoid asserting an order between the two stops.
+Previously cleared gates retain their measured historical status.
 No SpringBoard-owned commit, post-icon frame or input response is established.
 CoreAudio's missing system object and lsd store replacement POSIX 13 remain uncounted.
 The status blocks below are copied verbatim; bootstrap's handoff predates display's
 result, and the kernel getcwd line remains stale (cleared 2026-11-02).
-Evidence: `.cache/evidence/display-springboard-threadpolicy-20261108-r1/report.md`
-and `docs/native-display-progress.md` Status at `7bdf30f1`.
+Evidence: `.cache/evidence/display-springboard-savedreply-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `69b34174`.
 
 ### `docs/native-display-progress.md`
 
 ```text
 ## Status
-Blocker: On the thread_policy_get provider, the run ends before SpringBoard finishes migration: an original cfprefsd worker's semaphore wait is interrupted (result 14), its following reply push hits darlingserver's "Client-pushed reply overwriting existing saved reply" guard, and the server aborts (SIGABRT).
-Evidence: .cache/evidence/display-springboard-threadpolicy-20261108-r1/report.md
-Next: Kernel finds why that worker's interrupt already holds a saved reply, fixes it, and freezes a display-lineage provider; display then replays to measure SpringBoard's still-unobserved thread_policy_get.
+Blocker: On the saved-reply diagnostic provider, our host SFB listener exits after IOSurfaceLookupFromMachPort returns null for presentation 5129 (surface port 3371); original backboardd then asserts "Framebuffer Server Died" and takes SIGILL, and SpringBoard's pending migration check-in gets an XPC error and SpringBoard exits.
+Evidence: .cache/evidence/display-springboard-savedreply-20261108-r1/report.md
+Next: Display measures why the listener's surface lookup fails after 5,128 successful presentations (rights, surfaces and fds held per presentation, and the state of port 3371), fixes our listener, and replays on the same diagnostic provider.
 ```
 
 ### `docs/bootstrap-progress.md`
