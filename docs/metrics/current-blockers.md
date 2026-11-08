@@ -1,5 +1,44 @@
 # Current blocker index
 
+## Current Blocker lines, 2026-11-08 (coordinator decision)
+
+Ledger balance 98 new / 87 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
+SpringBoard accepts 161 application records including its own and returns from
+_loadApplications:remove:, clearing `sbnilcrash`; its synchronous SystemStatus reply
+wait is new (`sysstatus`). Net change is 0. Bootstrap owns service staging and display
+owns measurement. Tracefs registration -43, the stale Applications bind fixed by
+`c090a65c`, store replacement EACCES and WrongSimulatorHash reseeding are uncounted.
+The status blocks below are copied verbatim; bootstrap's Applications-bind Next line
+predates that fix, and the kernel getcwd line remains stale (cleared 2026-11-02).
+Evidence: `.cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md`.
+
+### `docs/native-display-progress.md`
+
+```text
+## Status
+Blocker: Original SpringBoard now loads 161 application records, including its own, and returns from _loadApplications:remove:, but then waits on a synchronous SystemStatus reply (_internalQueue_resendDataIfNecessary) because its lookup of com.apple.systemstatus.publisher fails with error 3: no systemstatusd job is staged.
+Evidence: .cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md
+Next: Bootstrap stages the original systemstatusd job after resolving its variant and feature conditions; display then measures the publisher reply and SpringBoard's next step, keeping tracefs out of the server namespace.
+```
+
+### `docs/bootstrap-progress.md`
+
+```text
+## Status
+Blocker: Original lsd now saves and reuses both LaunchServices stores; its next logged error, enumerating the missing InstallJournal directory (Cocoa 260, POSIX 2), is not yet shown to stop anything, so the next measured stop is SpringBoard reading the saved store (display).
+Evidence: `.cache/evidence/bootstrap-lsd-store-save-setattrlist-20261107-r1/report.md`.
+Next: Display owns the next step: its Applications bind still targets an older overlay and its lsd fails to register SpringBoard; bootstrap's working seeding (129 + 16 successful app registrations, SpringBoard included) is the comparison.
+```
+
+### `docs/native-kernel-progress.md`
+
+```text
+## Status
+Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
+Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
+Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
+```
+
 ## Current Blocker lines, 2026-11-07 (coordinator review, updated after the installd identity run)
 
 Ledger balance 97 new / 86 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass. Original lsd saves both stores and containermanagerd accepts installd's bundle-container queries, but SpringBoard still enumerates zero apps and crashes in _loadApplications:remove:. The semaphore panic remains cleared on v92. Installd's staging ENOSYS 78 and lsd's later POSIX 13 save are not shown to stop anything and are not counted. The kernel getcwd line is stale (cleared 2026-11-02); native catalog traversal remains unmeasured in its own namespace.

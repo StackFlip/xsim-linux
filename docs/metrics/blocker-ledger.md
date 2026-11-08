@@ -1,5 +1,36 @@
 # Blocker ledger
 
+## 2026-11-08: 1 cleared, 1 new (98 new / 87 cleared / 11 remaining)
+
+Coordinator-decided reconciliation from the tracefs-isolation report and display Status at `57a26b1f`.
+
+**Cleared: `sbnilcrash`, SpringBoard's nil removal in `_loadApplications:remove:`.**
+SpringBoard accepts 161 application records, including its own; the non-null self record
+is joined to method entry and the caller return. This clears the nil-removal stop.
+The 161 count is accepted application records, not a sampled raw enumerator batch size.
+
+**New (open): `sysstatus`, SpringBoard waits for a synchronous SystemStatus reply.**
+After lookup of `com.apple.systemstatus.publisher` fails with error 3, SpringBoard waits
+in `_internalQueue_resendDataIfNecessary`, with no observed return in 32 matching samples
+over 310.004 seconds. No systemstatusd job is staged. Bootstrap owns staging after resolving
+the original job's variant and feature conditions; display owns measurement. This is a
+pending reply, not a proved permanent deadlock. The goal node now follows `sysstatus`.
+
+**Not counted:** lsd registration failure (-43) caused by display's own tracefs mount is
+a composition artifact; kernel follow-up concerns unsupported mount rows. Display's stale
+Applications bind is a staging defect fixed by `c090a65c`. Lsd store replacement EACCES
+and WrongSimulatorHash reseeding cause delays but are not shown to stop this progress.
+These remain notes on the relevant tree nodes, with no new obstacles or clears.
+
+Evidence: `.cache/evidence/display-springboard-tracefs-isolation-20261108-r1/report.md`,
+with `attempt2-application-records.json`, `attempt2-springboard-events.json`,
+`attempt2-after-applications-stack.json`, `attempt2-publisher-wait-samples.json`,
+`systemstatus-original-jobs.json` and `systemstatus-staged-search.json` in that directory.
+The applied display status is in `docs/native-display-progress.md` at `57a26b1f`.
+
+Day: 1 cleared / 1 new, net 0 (new minus cleared). Totals: 98 new / 87 cleared /
+11 remaining. All four GUI acceptance checks remain false.
+
 ## 2026-11-07: 4 cleared, 3 new (97 new / 86 cleared / 11 remaining)
 
 **Addendum: cleared, `installcs`.** Original containermanagerd accepts installd's class-1/class-14
