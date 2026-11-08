@@ -1,6 +1,28 @@
 # Blocker ledger
 
-## 2026-11-08: 4 cleared, 4 new (101 new / 90 cleared / 11 remaining)
+## 2026-11-08: 5 cleared, 5 new (102 new / 91 cleared / 11 remaining)
+
+**Addendum: cleared, `sqlitemincore`.** Original SpringBoard passes all seven
+SQLite tokenizer `mincore` checks, each returning 0 for length 8, and executes
+VM 0x13080d past the last pointer validation. It continues through icon-label
+caching, keyboard prewarming and Dashboard initialization. Sampled errno 2 is
+stale after successful returns, not a failed check.
+
+**New (open): `threadpolicy`.** SpringBoard's main-thread `thread_policy_get`
+request reaches darlingserver's unsafe stub, and the server aborts with SIGABRT
+(raw wait status 134 / decoded -6) without a cleanup signal. The policy flavor,
+target thread and exact Apple caller were not captured. This is distinct from
+the cleared `thread_info` flavor-5 abort. Kernel owns truthful policy handling;
+display measures the continuation. The goal now follows `threadpolicy`.
+
+Evidence: `.cache/evidence/display-springboard-mincore-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `3711ecfd`.
+Day: 5 cleared / 5 new, net 0 (new minus cleared). Totals: 102 new / 91 cleared /
+11 remaining. All four GUI acceptance checks remain false; no post-icon frame
+or input response is established by this run.
+
+The earlier same-day decisions below are retained as history.
+
 
 **Addendum: cleared, `threadinfo`.** Original SpringBoard requests `thread_info`
 flavor 5 (THREAD_EXTENDED_INFO). The live diagnostic selects the frozen server's

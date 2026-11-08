@@ -2,28 +2,30 @@
 
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
 
-Ledger balance 101 new / 90 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
-The day records 4 cleared / 4 new, net 0. Original SpringBoard's `thread_info`
-flavor 5 selects the server's KERN_NOT_SUPPORTED branch without aborting darlingserver
-(`threadinfo`, cleared). The client result was not directly captured. SpringBoard
-continues through Control Center and icon setup, then takes SIGILL at libsqlite3
-`fts3TokenizerFunc+0x55f` during InternationalTextSearch ICU-tokenizer registration
-for AppPredictionClient. This new `sqlitemincore` blocker becomes the goal's parent.
-Kernel investigates mincore; display measures. The exact failing mincore call,
-arguments and errno remain unmeasured; no specific backend cause is assigned.
-CoreAudio's missing system object and lsd store replacement POSIX 13 remain uncounted.
+Ledger balance 102 new / 91 cleared / 11 remaining; 0 of 4 GUI acceptance checks pass.
+The day records 5 cleared / 5 new, net 0. Original SpringBoard passes all seven
+SQLite tokenizer `mincore` checks (return 0, length 8) and executes past the last
+pointer validation (`sqlitemincore`, cleared). It continues through icon-label
+caching, keyboard prewarming and Dashboard initialization. Its main-thread
+`thread_policy_get` request then reaches darlingserver's unsafe stub and the
+server aborts with SIGABRT, without a cleanup signal. This new `threadpolicy`
+blocker belongs to kernel and becomes the goal's parent; the policy flavor,
+target thread and exact Apple caller remain uncaptured. Display measures the
+continuation after a frozen provider handoff. No post-icon frame or input response
+is established. CoreAudio's missing system object and lsd store replacement
+POSIX 13 remain uncounted.
 The status blocks below are copied verbatim; bootstrap's handoff predates display's
 result, and the kernel getcwd line remains stale (cleared 2026-11-02).
-Evidence: `.cache/evidence/display-springboard-threadinfo-20261108-r1/report.md`
-and `docs/native-display-progress.md` Status at `f55d5bc5`.
+Evidence: `.cache/evidence/display-springboard-mincore-20261108-r1/report.md`
+and `docs/native-display-progress.md` Status at `3711ecfd`.
 
 ### `docs/native-display-progress.md`
 
 ```text
 ## Status
-Blocker: Original SpringBoard gets past its thread_info request (flavor 5, now answered "not supported" without stopping the server) and on through Control Center and icon setup, then crashes with SIGILL in SQLite's fts3TokenizerFunc, where a mincore check fails while AppPredictionClient registers its ICU text tokenizer.
-Evidence: .cache/evidence/display-springboard-threadinfo-20261108-r1/report.md
-Next: Kernel measures how our mincore answers the pointers SQLite checks (8 bytes at an unaligned heap address) against XNU's mincore, and fixes the backend if it differs.
+Blocker: Original SpringBoard passes SQLite's tokenizer pointer checks and goes on to keyboard prewarming and Dashboard setup, then a thread_policy_get request from its main thread hits darlingserver's unimplemented "thread_policy_get" stub and the server aborts (SIGABRT), ending the run.
+Evidence: .cache/evidence/display-springboard-mincore-20261108-r1/report.md
+Next: Kernel captures the thread_policy_get flavor and caller, answers it as XNU does (or with XNU's error) without aborting the server, and freezes a display-lineage provider for the rerun.
 ```
 
 ### `docs/bootstrap-progress.md`
