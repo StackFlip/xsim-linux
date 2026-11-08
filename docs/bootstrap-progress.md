@@ -1,8 +1,28 @@
 ## Status
-Blocker: Original launchd_sim now registers com.apple.systemstatus.publisher from the unchanged original job (lookup succeeds), but cannot start systemstatusd: spawning its xpcproxy_sim trampoline returns error 45 (operation not supported), repeating on launchd's throttle.
-Evidence: `.cache/evidence/bootstrap-systemstatusd-20261108-r1/report.md`.
-Next: Kernel decompiles launchd_sim's trampoline spawn for this App-type job and measures which spawn attribute or backend operation returns 45, compared with a job that spawns; then display reruns SpringBoard's publisher send with the daemon started.
+Blocker: Original launchd_sim cannot start systemstatusd: its xpcproxy_sim trampoline spawn asks for an App process with Darwin UI role 2 and three importance watch ports, and our spawn adapter's watched-policy check rejects the nonzero role with error 45.
+Evidence: `.cache/evidence/bootstrap-systemstatusd-spawn-20261108-r2/report.md`.
+Next: Kernel carries Darwin UI role 2 through the watched App spawn backend with its real semantics and freezes a provider; bootstrap then verifies original systemstatusd starts, checks in and serves the publisher.
 
+
+
+## systemstatusd's spawn request captured: App, role 2, three watch ports, 2026-11-08
+
+Evidence `.cache/evidence/bootstrap-systemstatusd-spawn-20261108-r2/report.md`
+(OpenAI gpt-6.1-sol; commit `cbe1f581`). New prefix `bss8p` on kernel provider
+`1ecc5f77…` (App watch-port admission), composition
+`bootstrap-systemstatusd-spawn-20261108-r2/prepared` with
+`Bootstrap.SimulatorRuntimeRoot` aligned to its own overlay. At 06:35:40 UTC
+original launchd_sim still logs `trampoline spawn failed: 45` and retries
+every ten seconds. The qualified spawn observer captured two retries, each
+returning -45 on the same thread. Each requests flags 0x400c, App 0x100,
+`darwin_role` 2 (PRIO_DARWIN_ROLE_UI, XNU
+`bsd/sys/resource_private.h:148`), QoS clamp 0, three file actions and three
+watch-port actions. `native/spawn_ports.c:218-224` rejects any nonzero
+`darwin_role` in the watched branch. That attribution is inferred from source
+and matches both measured returns. The adapter's diagnostic line was not
+seen: it writes to the caller's Linux fd 2, which in launchd is an eventpoll
+descriptor. No systemstatusd mapped; lsd and SpringBoard progress were not
+re-measured in this run.
 
 ## SystemStatus publisher registered; systemstatusd spawn fails with 45, 2026-11-08
 
