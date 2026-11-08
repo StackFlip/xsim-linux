@@ -5,6 +5,28 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+
+## App watch-port spawns admitted; provider 1ecc5f77 frozen for bootstrap, 2026-11-08
+
+Evidence `.cache/evidence/kernel-systemstatusd-spawn45-20261108-r3/report.md`
+(OpenAI gpt-6.1-sol; commit `6533c7d5`). `native/spawn_ports.c` now admits App
+(0x100) in the watched-spawn branch next to 0x400/0x600, and keeps every other
+field check. A rejected watched spawn writes one stderr line with apptype,
+flags, role, watch count, action counts and the rejecting check, and still
+returns 45. Two earlier Astra rounds tried to capture launchd's request with a
+debugger on xsim-native. r1 reproduced the 45 with a host probe; r2 lost all
+three attempts to observer setup. Frozen provider
+`/mnt/DATA/xsim-linux-cache/kernel-systemstatusd-spawn45-20261108-r3-final/provider`
+(snapshot.json `1ecc5f77…`): bootstrap's 06ff37a1 with only the two base adapter
+dylibs changed. Host component runs on a new kernel prefix:
+- App with one watch port now gives the missing-target result (2), not 45.
+- A real App child receives 5 watch ports and keeps them across exec.
+- The ports transfer to a replacement child.
+
+Original launchd_sim/systemstatusd were not run. A full test discovery run was
+interrupted, so no full-suite pass is claimed. The Status line is unchanged
+until bootstrap measures the original daemon.
+
 ## systemstatusd trampoline spawn 45: App-with-watch-ports rejection reproduced, 2026-11-08
 
 Evidence `.cache/evidence/kernel-systemstatusd-spawn45-20261108-r1/report.md`
