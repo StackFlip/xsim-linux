@@ -1,7 +1,33 @@
 ## Status
-Blocker: On the thread_policy_get provider, the run ends before SpringBoard finishes migration: an original cfprefsd worker's semaphore wait is interrupted (result 14), its following reply push hits darlingserver's "Client-pushed reply overwriting existing saved reply" guard, and the server aborts (SIGABRT).
-Evidence: .cache/evidence/display-springboard-threadpolicy-20261108-r1/report.md
-Next: Kernel finds why that worker's interrupt already holds a saved reply, fixes it, and freezes a display-lineage provider; display then replays to measure SpringBoard's still-unobserved thread_policy_get.
+Blocker: On the saved-reply diagnostic provider, our host SFB listener exits after IOSurfaceLookupFromMachPort returns null for presentation 5129 (surface port 3371); original backboardd then asserts "Framebuffer Server Died" and takes SIGILL, and SpringBoard's pending migration check-in gets an XPC error and SpringBoard exits.
+Evidence: .cache/evidence/display-springboard-savedreply-20261108-r1/report.md
+Next: Display measures why the listener's surface lookup fails after 5,128 successful presentations (rights, surfaces and fds held per presentation, and the state of port 3371), fixes our listener, and replays on the same diagnostic provider.
+
+## Our SFB listener's surface lookup fails; backboardd loses its framebuffer server, 2026-11-08
+
+Evidence `.cache/evidence/display-springboard-savedreply-20261108-r1/report.md`
+(OpenAI gpt-6.1-sol, launcher commit 9b485902). Provider `816d6820…`
+(saved-reply diagnostics on `325aded3…`), new prefix `display-savedreply-prefix`,
+same composition. One attempt, 3,105 s (lifecycle exit 0, cleanup only).
+SpringBoard starts shell check-in at 20:46:01 UTC, and LaunchServices registers
+174 apps and 152 extensions. Our SFB listener (Darwin 27) presents through
+sequence 5128. At 5129 it receives surface port 3371, prints `Presented
+IOSurface lookup failed` and takes the exit path at
+`native/display/sfb_listener.c:495-496` (return 7; the exit status itself
+was not captured). A replacement listener starts. backboardd logs `Framebuffer
+Server Died` and takes SIGILL at 21:29:33 in a libdispatch-called frame; its
+module is unmapped in the snapshot. At 21:29:36-38, SpringBoard's migration
+callback receives BSServiceConnectionErrorDomain 3, and SpringBoard exits 0.
+The server stays up until the cleanup SIGTERM. Neither the saved-reply
+collision nor a `thread_policy_get` appears in the 9.0 GB log, so neither is
+measured. backboardd receives 5,120 commits (4 from itself, 5,116 from Darwin
+466), none from SpringBoard.
+
+Correction: the previous entry said migration was "much later than in earlier
+runs". That is not supported. Earlier runs also spent about 40-80 minutes before
+migration completed. This run's sampling shows the host one-minute load during
+the wait was 7.5-31.8 (mean 18.8), up from 2.0 at admission. The live gate
+checks load only at launch.
 
 ## cfprefsd reply collision aborts the server before SpringBoard's policy request, 2026-11-08
 
@@ -11,8 +37,7 @@ Evidence `.cache/evidence/display-springboard-threadpolicy-20261108-r1/report.md
 `display-threadpolicy-prefix`, same composition as the mincore run's attempt 2.
 One attempt, 3,521 s (lifecycle exit 0, cleanup only). SpringBoard starts shell
 check-in at 17:40:23 UTC and waits for migration. LaunchServices rebuilds its
-database (SpringBoard gets `databaseWasRebuilt` at 18:22:03, which is much later
-than in earlier runs). At 18:31:58.737 the server logs `interrupt_enter` for
+database (SpringBoard gets `databaseWasRebuilt` at 18:22:03). At 18:31:58.737 the server logs `interrupt_enter` for
 user cfprefsd (Linux 49006, Darwin 143) worker TID 50808. That worker's
 `semaphore_wait` reply carries 14 (KERN_ABORTED, a legitimate interrupted-wait
 result per XNU `osfmk/kern/sync_sema.c:615`). At 18:31:58.740 the worker
