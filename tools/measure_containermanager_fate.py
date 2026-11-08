@@ -51,6 +51,10 @@ def select_groups():
     group.seeding.PREFIX = GROUP_PREFIX
     group.seeding.previous.PREPARED = group.PREPARED
     group.observer.PROVIDER_SHA = c.sha(group.PREPARED / 'provider/snapshot.json')
+    files = json.loads((group.PREPARED / 'provider/snapshot.json').read_text())['files']
+    group.observer.BASE_SHA = files['libxsim_kernel_base_sim.dylib']
+    group.observer.TOP_SHA = files['libxsim_kernel_sim.dylib']
+    group.observer.SERVER_SHA = files['darlingserver']
 
 
 def prepare_receiving(source, destination, prefix, provider):

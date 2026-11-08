@@ -9,6 +9,25 @@ from tools import measure_containermanager_fate as fate
 
 
 class ManagerFateTests(unittest.TestCase):
+    def test_receiving_selects_paired_provider_pins(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            provider = root / 'prepared/provider'
+            provider.mkdir(parents=True)
+            files = {'libxsim_kernel_base_sim.dylib': 'base',
+                     'libxsim_kernel_sim.dylib': 'top', 'darlingserver': 'server'}
+            (provider / 'snapshot.json').write_text(json.dumps({'files': files}))
+            with patch.object(fate, 'GROUP_ROOT', root), \
+                 patch.multiple(fate.group, PREPARED=None, PREFIX=None), \
+                 patch.object(fate.group.seeding, 'PREPARED', None), \
+                 patch.object(fate.group.seeding, 'PREFIX', None), \
+                 patch.object(fate.group.seeding.previous, 'PREPARED', None), \
+                 patch.multiple(fate.group.observer, PROVIDER_SHA='', BASE_SHA='', TOP_SHA='', SERVER_SHA=''):
+                fate.select_groups()
+                self.assertEqual(fate.group.observer.BASE_SHA, 'base')
+                self.assertEqual(fate.group.observer.TOP_SHA, 'top')
+                self.assertEqual(fate.group.observer.SERVER_SHA, 'server')
+
     def test_store_run_omits_unrelated_join_and_restores_function(self):
         from tools import observe_bootstrap_container_result as results
         original = results.join_samples
