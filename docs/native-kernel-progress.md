@@ -4,6 +4,22 @@ Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
 Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
 
 
+
+## systemstatusd trampoline spawn 45: App-with-watch-ports rejection reproduced, 2026-11-08
+
+Evidence `.cache/evidence/kernel-systemstatusd-spawn45-20261108-r1/report.md`
+(OpenAI gpt-6-astra; probe and fixture `dbf5ed83`). Original launchd_sim's
+trampoline (0x100016748, posix_spawnp of xpcproxy_sim at 0x100017184) sets
+process type App (0x100) through setprocesstype_np and attaches importance watch
+ports (set_importancewatch_port_np at 0x100016e3c). `native/spawn_ports.c:158`
+admits watched spawns only for apptype 0x400/0x600 and returns -45 for App
+before any RPC. A host probe on xsim-native with the public spawn API:
+App with no watch ports gives 2 (missing target, as intended); App with one watch
+port gives 45. XNU attaches watch ports for any apptype
+(`osfmk/kern/task_policy.c:2151-2153`), so dropping them is not a valid no-op.
+Component result only: launchd's full systemstatusd request is not captured,
+and the Status line is unchanged.
+
 ## installd gets its real code-signing identity, 2026-11-07
 
 Bootstrap found containermanagerd rejecting original installd with
