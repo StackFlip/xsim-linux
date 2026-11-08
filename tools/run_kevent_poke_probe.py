@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 from tools.run_app_watch import DOCKER, gate, verify_restored, record
 from tools.build_filesystem_identity import sha, verify_snapshot
 
@@ -22,10 +23,19 @@ def main():
     def run(name,cmd,timeout=120):return record(EVIDENCE,name,cmd,timeout)
     run('disk-floor',['python3','tools/disk_floor.py']).check_returncode()
     processes=subprocess.check_output(['ps','-eo','pid,stat,args'],text=True)
-    gate(os.getloadavg()[0],processes)
-    (EVIDENCE/'live-preflight.json').write_text(json.dumps(dict(load=os.getloadavg()[0],processes=processes,census=census)))
+    load=os.getloadavg()[0]
+    (EVIDENCE/'live-preflight.json').write_text(json.dumps(dict(load=load,processes=processes,census=census)))
+    gate(load,processes)
     mapping=json.loads((PROVIDER/'handoff.json').read_text())['host_install_mapping']
-    backup=WORK/'host-backup';backup.mkdir(exist_ok=False)
+    backup=Path(tempfile.mkdtemp(prefix='host-backup-',dir=WORK))
+    marker=PREFIX/'.init.pid'
+    if marker.exists():
+        pid=int(marker.read_text())
+        rows=[row.split() for row in census.splitlines()[1:]]
+        if any(row[0]==str(pid) and not row[1].startswith('Z') for row in rows):
+            raise RuntimeError('prefix marker points to a live process')
+        (EVIDENCE/'stale-prefix-marker.txt').write_text(str(pid))
+        run('clear-stale-marker',DOCKER+['rm','--',str(marker)]).check_returncode()
     restored=[]
     try:
         for name,target in mapping.items():
