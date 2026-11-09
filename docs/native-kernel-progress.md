@@ -11,6 +11,29 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: SpringBoard's SIGILL was our semaphore RPC failing with ECOMM in the close hook, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-sigill-20261109-r1/report.md`
+(display, commit 00546d89) and `.cache/evidence/kernel-rpc-ecomm-20261109-r1/report.md`
+(kernel, commit 1e69856b); both OpenAI gpt-6.1-sol.
+
+In display r10, original SpringBoard's SIGILL is the `ud2` in our provider's
+`__simple_abort` (libsystem_kernel 0x48a8a). It was reached from
+`semaphore_wait_trap_impl` when `dserver_rpc_semaphore_wait` returned -70
+(ECOMM) for semaphore 0x1007. That call came from our
+`xsim_workqueue_closed_fd` (`native/workqueue.c:77`) during
+`close_nocancel`, inside CFBundle resource enumeration.
+
+ECOMM can come from a reply whose number or length is wrong, which is the
+same family as the saved-reply and pending-call cases. The exact cause in r10
+is unproved, and two threads failing at once is not established.
+
+Replacing the per-close semaphore RPC with a process-local lock was
+rejected for now. The hook has no signal masking and no fork reset, so a
+drop-in atomic/futex lock would deadlock or corrupt across signals and fork.
+A future change needs that semantics first. This happened once and is not
+counted; it is parked behind check 4.
+
 ## Offline: named-create memory entries for backboardd's HID event queue; provider 705d45a9 frozen, 2026-11-09
 
 Evidence `.cache/evidence/kernel-memory-entry-named-create-20261109-r1/report.md`
