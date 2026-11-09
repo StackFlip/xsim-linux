@@ -1,0 +1,49 @@
+{
+  "contract": "suite-v1",
+  "completed": true,
+  "successful": true,
+  "inputs": {
+    "observers": {
+      "/home/sal/dev/xsim-linux/tools/run_display_home_input.py": "226ab6c1b0cff5ba850bad20064ef4cbf654ac7e03a38e0d3c6d01820c97edab"
+    },
+    "dependencies": {
+      "/home/sal/dev/xsim-linux/tools/display_hid_queue.py": "fd6aecec817343082452824b307b67e207ab67163a99647ad7fbcad03677b3eb",
+      "/home/sal/dev/xsim-linux/tools/run_display_minutetimer.py": "27345da5b0d4b6d0c9218c09e979592501ed27f4dc3045ae6137ce07ab0a1694"
+    },
+    "tests": {
+      "/home/sal/dev/xsim-linux/tests/test_display_hid_queue.py": "914e9443be94e38a977d868d5263d6ef4958866912cdd4f8e521e54348208a87",
+      "/home/sal/dev/xsim-linux/tests/test_display_home_input.py": "8bd168c0faea1d3d83e59578817462aae878fb765c153d75a763d80b4bff29e7",
+      "/home/sal/dev/xsim-linux/tests/test_display_minutetimer.py": "80a2b79a8fd3a28d48c33f6e661aaab79029c61a7c745bdf77f4593135257da7"
+    }
+  },
+  "used_inputs": [
+    "/home/sal/dev/xsim-linux/tests/test_display_hid_queue.py",
+    "/home/sal/dev/xsim-linux/tests/test_display_home_input.py",
+    "/home/sal/dev/xsim-linux/tests/test_display_minutetimer.py",
+    "/home/sal/dev/xsim-linux/tools/display_hid_queue.py",
+    "/home/sal/dev/xsim-linux/tools/run_display_home_input.py",
+    "/home/sal/dev/xsim-linux/tools/run_display_minutetimer.py"
+  ],
+  "tests_run": 12,
+  "failures": 0,
+  "errors": 0,
+  "skips": 0,
+  "unexpected_successes": 0,
+  "command": [
+    "/usr/bin/python3",
+    "-m",
+    "unittest",
+    "test_display_hid_queue",
+    "test_display_home_input",
+    "test_display_minutetimer"
+  ],
+  "execution_mode": "synchronous-unittest",
+  "exit_code": 0,
+  "started_unix_time": 1794242088.3188634,
+  "finished_unix_time": 1794242092.795559,
+  "elapsed_seconds": 4.476695537567139,
+  "stdout": "/home/sal/dev/xsim-linux/.cache/evidence/display-springboard-input-20261109-r11/qualified-launch4.stdout",
+  "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "stderr": "/home/sal/dev/xsim-linux/.cache/evidence/display-springboard-input-20261109-r11/qualified-launch4.stderr",
+  "stderr_sha256": "426164c970f3ea895dd76eeea8c710a35d92552c618cde86d420113403437eff"
+}

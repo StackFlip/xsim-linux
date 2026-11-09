@@ -1,0 +1,171 @@
+{
+  "connections": [
+    140528132907968
+  ],
+  "event_counts": {
+    "dispatch": 10,
+    "queue": 10,
+    "enqueue": 10,
+    "caller": 10
+  },
+  "queues": [
+    140529743461056
+  ],
+  "caller_results": [
+    0
+  ],
+  "enqueue_results": [
+    0
+  ],
+  "frame_count": 27,
+  "sequences": [
+    1,
+    3,
+    4,
+    5,
+    10,
+    13,
+    18,
+    24,
+    29,
+    31,
+    33,
+    35,
+    38
+  ],
+  "taps": [
+    {
+      "label": "Settings",
+      "display": ":2",
+      "window": "4194310",
+      "geometry": {
+        "label": "Settings",
+        "frame": "/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r11-attempt2/frames/000014-10-periodic.png",
+        "frame_sha256": "c48f5fd4237c2eee79f5ad76f247c98c91448439ea483db770e677aa25a73183",
+        "source_size": [
+          1170,
+          2532
+        ],
+        "source_point": [
+          989,
+          1178.5
+        ],
+        "icon_vertical_extent": [
+          1083,
+          1274
+        ],
+        "label_box": {
+          "level": "5",
+          "page_num": "1",
+          "block_num": "2",
+          "par_num": "1",
+          "line_num": "2",
+          "word_num": "4",
+          "left": "919",
+          "top": "1297",
+          "width": "141",
+          "height": "34",
+          "conf": "96.414330",
+          "text": "Settings"
+        },
+        "window_size": [
+          480,
+          800
+        ],
+        "fitted_size": [
+          369,
+          800
+        ],
+        "offset": [
+          55,
+          0
+        ],
+        "point": [
+          367,
+          372
+        ],
+        "normalized": [
+          0.8455284552845529,
+          0.465
+        ],
+        "ocr_command": [
+          "tesseract",
+          "/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r11-attempt2/frames/000014-10-periodic.png",
+          "stdout",
+          "tsv"
+        ]
+      },
+      "down_unix": 1794243213.9850416,
+      "up_unix": 1794243214.0953114
+    },
+    {
+      "label": "Calendar",
+      "display": ":2",
+      "window": "4194310",
+      "geometry": {
+        "label": "Calendar",
+        "frame": "/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r11-attempt2/frames/000016-13-periodic.png",
+        "frame_sha256": "833f6c133d72d3818b5c57731c92e7a8e25724a39acb94a14ecc1d8d93db3711",
+        "source_size": [
+          1170,
+          2532
+        ],
+        "source_point": [
+          179,
+          884.5
+        ],
+        "icon_vertical_extent": [
+          789,
+          980
+        ],
+        "label_box": {
+          "level": "5",
+          "page_num": "1",
+          "block_num": "3",
+          "par_num": "1",
+          "line_num": "1",
+          "word_num": "1",
+          "left": "103",
+          "top": "1003",
+          "width": "153",
+          "height": "28",
+          "conf": "96.141838",
+          "text": "Calendar"
+        },
+        "window_size": [
+          480,
+          800
+        ],
+        "fitted_size": [
+          369,
+          800
+        ],
+        "offset": [
+          55,
+          0
+        ],
+        "point": [
+          111,
+          279
+        ],
+        "normalized": [
+          0.15176151761517614,
+          0.34875
+        ],
+        "ocr_command": [
+          "tesseract",
+          "/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r11-attempt2/frames/000016-13-periodic.png",
+          "stdout",
+          "tsv"
+        ]
+      },
+      "down_unix": 1794243348.8687162,
+      "up_unix": 1794243349.0032134
+    }
+  ],
+  "stop": {
+    "home_unix": 1794243210.8028574,
+    "stop_unix": 1794243950.9466414,
+    "reason": "ten-minutes-after-last-tap"
+  }
+}

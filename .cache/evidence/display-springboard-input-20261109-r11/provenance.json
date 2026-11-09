@@ -1,0 +1,15 @@
+{
+  "model": "gpt-6.1-sol",
+  "brief_sha256": "075980d4774e5d547b769524fb1e478a48a5e5feaaea538fbfa1a9ba875eabc1",
+  "preparation_commit": "59f43ba0",
+  "inherited_dmg_sha256": "e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29",
+  "dmg_rehashed": false,
+  "static_source": ".cache/evidence/display-hid-dispatch-error-20261109-r1/report.md",
+  "static_files": {
+    ".cache/evidence/display-hid-dispatch-error-20261109-r1/iokit-queue-pseudocode.txt": "a60eafd669a4290210641a0966860a8af3eccd47ce8c1bb409bf90714a345a6d",
+    ".cache/evidence/display-hid-dispatch-error-20261109-r1/baseboard-pseudocode.txt": "0c2fbfbad2938bfaa6468f45bd4dafa3a4892155830f795c23dbdffe38e04b26",
+    ".cache/evidence/display-hid-dispatch-error-20261109-r1/bk-pseudocode.txt": "225f7864f7e4027ab518ccc216d449e3c4b7004bd3458fac204204126c5bf957",
+    ".cache/evidence/display-hid-dispatch-error-20261109-r1/iokit-pseudocode.txt": "9a8c22277fc6d60de483d9312642da3515bf82774cd59180595ee2423fe23c53"
+  },
+  "unix": 1794240966.818839
+}

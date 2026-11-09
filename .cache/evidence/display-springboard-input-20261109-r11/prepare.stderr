@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/sal/dev/xsim-linux/tools/prepare_display_named_queue.py", line 56, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/sal/dev/xsim-linux/tools/prepare_display_named_queue.py", line 27, in main
+    run('cold-census',['python3','-c',"from tools.run_display_host_services import receiver_inventory;import json;r=receiver_inventory();print(json.dumps(r));assert not r['server'] and not r['originals']"])
+  File "/home/sal/dev/xsim-linux/tools/prepare_display_named_queue.py", line 26, in run
+    def run(name,args):return command(root,name,['docker','exec','--user','root','xsim-display',*map(str,args)])
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sal/dev/xsim-linux/tools/display_data_snapshots.py", line 15, in command
+    result.check_returncode()
+  File "/usr/lib/python3.12/subprocess.py", line 502, in check_returncode
+    raise CalledProcessError(self.returncode, self.args, self.stdout,
+subprocess.CalledProcessError: Command '['docker', 'exec', '--user', 'root', 'xsim-display', 'python3', '-c', "from tools.run_display_host_services import receiver_inventory;import json;r=receiver_inventory();print(json.dumps(r));assert not r['server'] and not r['originals']"]' returned non-zero exit status 1.

@@ -1,0 +1,25 @@
+{
+  "command": [
+    "pgrep",
+    "-af",
+    "[u]nittest|[m]easure_|[o]bserve_"
+  ],
+  "exit_code": 0,
+  "stdout": "1828457 python3 -m tools.launch_qualified_observer --contract suite-v1 --qualify --receipt .cache/evidence/display-springboard-input-20261109-r11/qualified-launch.json --observer tools/run_display_home_input.py --dependency tools/observe_display_hid_queue.py --dependency tools/run_display_minutetimer.py --test tests/test_display_hid_queue.py --test tests/test_display_home_input.py --test tests/test_display_minutetimer.py -- python3 tools/run_display_home_input.py\n",
+  "stderr": "",
+  "load": [
+    1.880859375,
+    5.5126953125,
+    21.86962890625
+  ],
+  "floor": {
+    "command": [
+      "python3",
+      "tools/disk_floor.py"
+    ],
+    "exit_code": 0,
+    "stdout": "disk floor: 280.7 GiB free on /mnt/DATA/xsim-linux-cache, floor 50 GiB, ok\n",
+    "stderr": ""
+  },
+  "unix": 1794240672.3809283
+}

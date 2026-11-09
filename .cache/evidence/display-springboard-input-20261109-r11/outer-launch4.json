@@ -1,0 +1,39 @@
+{
+  "preflight": 4,
+  "original_lifetime": 2,
+  "command": [
+    "setsid",
+    "nohup",
+    "python3",
+    "-m",
+    "tools.launch_qualified_observer",
+    "--contract",
+    "suite-v1",
+    "--qualify",
+    "--receipt",
+    ".cache/evidence/display-springboard-input-20261109-r11/qualified-launch4.json",
+    "--observer",
+    "tools/run_display_home_input.py",
+    "--dependency",
+    "tools/display_hid_queue.py",
+    "--dependency",
+    "tools/run_display_minutetimer.py",
+    "--test",
+    "tests/test_display_hid_queue.py",
+    "--test",
+    "tests/test_display_home_input.py",
+    "--test",
+    "tests/test_display_minutetimer.py",
+    "--",
+    "python3",
+    "tools/run_display_home_input.py"
+  ],
+  "pid": 1893653,
+  "unix": 1794242088.260743,
+  "environment": {
+    "PYTHONPATH": "/home/sal/dev/xsim-linux",
+    "XSIM_RENDER_OUTPUT": "/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r11-attempt2",
+    "XSIM_RENDER_PREFIX": "/mnt/DATA/xsim-linux-cache/display-recorder-r11-prefix",
+    "XSIM_HID_QUEUE": "1"
+  }
+}
