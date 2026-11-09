@@ -11,6 +11,33 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: process dataless-materialization iopolicy backend; provider cb54fdc0, 2026-11-09
+
+Evidence `.cache/evidence/kernel-dataless-iopolicy-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit cd350313). RunningBoard app jobs (Settings,
+WidgetRenderer) carry `MaterializeDatalessFiles=true`, which launchd_sim and
+xpcproxy_sim apply as spawn dataless iopolicy 2. `native/spawnattr.c`
+rejected any explicit value with 45, because `xsim_sys_iopolicysys` had no
+backend.
+
+The server now keeps a per-process and per-thread
+IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES value, following XNU:
+- the spawn attribute is applied at exec;
+- inheritance follows XNU;
+- process DEFAULT normalizes to OFF, and thread DEFAULT defers to the
+  process;
+- `iopolicysys` type 3 get and set answer exactly;
+- every other iopolicy type stays unsupported.
+
+Enforcement is vacuous on our Linux backings: they offer no dataless
+materialization service, so no access can request it. No cloud-placeholder
+support is claimed. 11 focused tests pass.
+
+Frozen provider
+`/mnt/DATA/xsim-linux-cache/kernel-dataless-iopolicy-20261109-r1/provider`,
+SHA `cb54fdc0e9a4888a0155c55a7eca398c846b4efa9b4578377fbdbf61a6089d75`, parent
+7a0725a1. It changes darlingserver and both `libxsim_kernel_base` copies.
+
 ## Offline: spawn admission for Darwin roles 1, 3 and 4 with exact observable answers; provider 7a0725a1, 2026-11-09
 
 Evidence `.cache/evidence/kernel-spawn-darwin-roles-20261109-r1/report.md`
