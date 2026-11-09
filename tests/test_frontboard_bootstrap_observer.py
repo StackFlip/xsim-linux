@@ -21,7 +21,7 @@ SOURCE = r'''
 #include <unistd.h>
 #include <sys/prctl.h>
 static unsigned char manager[256], process[512], block_data[64], request_data[64];
-static volatile sig_atomic_t handled;
+static volatile sig_atomic_t handled, early, block_started, resume_worker;
 static char *release;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static unsigned char decoy[64];
@@ -45,6 +45,7 @@ STAGE(rbs_connection,"mov %rdi,%rdx")
 static void *worker(void *arg) {
   block_fn(decoy,0,0);
   block_fn(block_data,0,0);
+  if(early){block_started=1;while(!resume_worker)usleep(1000);}
   pthread_mutex_lock(&lock);pthread_mutex_unlock(&lock);
   manager_return_fn(block_data,0,0);bootstrap_fn(process,0,0);
   recursive_return_fn(process,0,0);body_fn(process,0,0);
@@ -62,11 +63,14 @@ int main(int argc,char **argv) {
   raise(SIGRTMIN+1);__asm__("int3");
   printf("handled=%d\n",handled);fflush(stdout);
   if(argv[4][0]=='f')*(volatile int*)0=1;
-  constructor_fn(manager,process,0);enqueue_fn(manager,process,block_data);enqueue_return_fn(manager,process,block_data);
+  constructor_fn(manager,process,0);enqueue_fn(manager,process,block_data);
+  if(argv[4][0]=='e'){early=1;pthread_t t;pthread_create(&t,0,worker,0);while(!block_started)usleep(1000);enqueue_return_fn(manager,process,block_data);resume_worker=1;pthread_join(t,0);goto finished;}
+  enqueue_return_fn(manager,process,block_data);
   wq_entry_fn((void*)1,(void*)0x80000015,0);wq_return_fn((void*)1,(void*)0x80000015,0);
   int held=argv[4][0]=='h';if(held)pthread_mutex_lock(&lock);
   if(argv[4][0]=='s')while(access(release,F_OK))usleep(10000);
   else { pthread_t thread;pthread_create(&thread,0,worker,&held);if(held){while(access(release,F_OK))usleep(10000);pthread_mutex_unlock(&lock);}pthread_join(thread,0); }
+finished:
   puts("continued");fflush(stdout);*(volatile int*)0=1;
 }
 '''
@@ -104,6 +108,7 @@ class FrontboardBootstrapTests(unittest.TestCase):
             with self.assertRaises(ValueError):launcher.validate_portable(receipt)
 
     def test_full_chain_new_thread_and_signals(self): self.qualify('chain')
+    def test_block_before_enqueue_return(self): self.qualify('early')
     def test_workqueue_capture(self): self.qualify('queue')
     def test_held_lock_bound(self): self.qualify('held')
     def test_skipped_callback_bound(self): self.qualify('skipped')
@@ -172,9 +177,11 @@ class FrontboardBootstrapTests(unittest.TestCase):
             self.assertEqual(enqueue['block_manager'],enqueue['fields']['manager'])
             self.assertEqual(enqueue['fields']['recursive_lock_raw'],'00'*8)
             self.assertTrue(all(r['success'] for r in row['coverage']))
-            if mode in ('chain','queue'):
+            if mode in ('chain','queue','early'):
                 self.assertEqual(row['outcome'],'rbs-connection-reached',row)
-                self.assertEqual([r['name'] for r in stages],list(observer.SITES))
+                expected=list(observer.SITES)
+                if mode=='early': expected[2:4]=['block','enqueue_return']
+                self.assertEqual([r['name'] for r in stages],expected)
                 self.assertGreater(len({r['tid'] for r in row['coverage']}),1)
             else:
                 self.assertEqual(row['outcome'],'bounded-interrupt',row)

@@ -257,7 +257,7 @@ def run(config):
                     if joined: inner=block; spend(name, ['enqueue_return'])
                 elif name == 'enqueue_return':
                     joined = current == next(e['thread'] for e in events if e.get('name')=='enqueue' and e.get('joined'))
-                    if joined: spend(name, ['wq_return'] if 'wq_return' in config['sites'] else [])
+                    if joined: spend(name, ['wq_return'] if worker is None and 'wq_return' in config['sites'] else [])
                 elif name in ('wq_entry','wq_return'):
                     row.update(count=r['rdi'] & 0xffffffff if name=='wq_entry' else r['rbx'] & 0xffffffff,
                                priority=r['rsi'] if name=='wq_entry' else r['r14'],
