@@ -94,6 +94,13 @@ def capture_stop(events, now_ns, home_at, now, boundaries=5):
     return None
 
 
+def request_observer_stop(root):
+    """A container handoff may already own this marker; do not retouch it."""
+    marker = Path(root)/'application-followup/observer-stop'
+    if not marker.exists():
+        marker.touch()
+
+
 def launch():
     from tools.run_display_savedreply import process_cpu, qemu_cpu
     from tools.measure_display_clockstop import ClockStop
@@ -147,7 +154,7 @@ def launch():
         time.sleep(10)
     if input_controller is not None:
         input_controller.close()
-    (root/'application-followup/observer-stop').touch()
+    request_observer_stop(root)
     watcher.wait(timeout=60)
     from tools.display_data_snapshots import snapshot
     snapshot(root, 'shutdown')

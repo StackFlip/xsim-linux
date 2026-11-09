@@ -28,6 +28,17 @@ int main(int argc,char**argv){
 '''
 
 class MinuteTimerTests(unittest.TestCase):
+    def test_existing_container_stop_marker_is_not_retouched(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);(root/'application-followup').mkdir()
+            marker=root/'application-followup/observer-stop';marker.touch()
+            with patch.object(Path,'touch',side_effect=PermissionError('container-owned')) as touch:
+                clock.request_observer_stop(root)
+                touch.assert_not_called()
+            marker.unlink()
+            clock.request_observer_stop(root)
+            self.assertTrue(marker.exists())
+
     def test_exact_renderer_clock_stages_and_pending_fault(self):
         root = Path(os.environ.get('XSIM_CONTAINER_REPLY_FIXTURE_ROOT','/mnt/DATA/xsim-linux-cache/minutetimer-fixtures'))
         root.mkdir(exist_ok=True,parents=True)
