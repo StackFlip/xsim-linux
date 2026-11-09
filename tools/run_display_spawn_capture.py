@@ -24,7 +24,7 @@ def selected(argv):
 def invoke_stages(address):
     result = stages(address)
     result['request']['capture'] = dict(
-        path='string(rdx)', argv0='string(word(r8))',
+        path='string(rdx)', return_address='word(rsp)', argv0='string(word(r8))',
         label='string(word(r8+8))', description='opaque(rcx,48)',
         attributes='opaque(word(rcx+8),word(rcx))',
         files='opaque(word(rcx+24),word(rcx+16))',
@@ -32,19 +32,23 @@ def invoke_stages(address):
     return result
 
 
-def configuration(pid, start, maps, address):
+def configuration(pid, start, maps, address, frozen_aliases=None):
+    frozen_aliases = frozen_aliases or {}
     images = {}
     for line in maps.splitlines():
         parts = line.split(maxsplit=5)
         if len(parts) != 6 or 'r-x' not in parts[1]:
             continue
         path = parts[5]
-        if not path.startswith('/') or not Path(path).is_file():
+        if not path.startswith('/'):
+            continue
+        if not Path(path).is_file() and path not in frozen_aliases:
             continue
         if path in images:
             continue
-        data = Path(path).read_bytes()[:4]
-        images[path] = dict(image=path, sha256=sha(Path(path)),
+        data = Path(path).read_bytes()[:4] if Path(path).is_file() else b''
+        digest = frozen_aliases[path] if path in frozen_aliases else sha(Path(path))
+        images[path] = dict(image=path, sha256=digest,
                             text_vm=0, fat_offset=16384 if data == b'\xca\xfe\xba\xbe' else 0)
     base = next(v for p,v in images.items() if p.endswith('/libxsim_kernel_base.dylib'))
     proxy = next(v for p,v in images.items() if p.endswith('/xpcproxy_sim'))
@@ -62,6 +66,11 @@ def configuration(pid, start, maps, address):
 def capture(root, address):
     root = Path(root)
     started = time.time()
+    report = json.loads((root/'installed-report.json').read_text())
+    prefix = Path(json.loads((root/'receiving.json').read_text())['prefix'])
+    frozen_aliases = {str(prefix/'usr/lib/system'/name): report['files'][name]['sha256']
+                      for name in ('libsystem_kernel.dylib','libsystem_pthread.dylib','libsystem_platform.dylib')}
+    frozen_aliases[str(prefix/'usr/lib/dyld')] = report['files']['dyld']['sha256']
     (root/'spawn-monitor-ready.json').write_text(json.dumps(dict(unix=started,pid=os.getpid())))
     while time.time()-started < 12600 and not (root/'finish').exists():
         for proc in Path('/proc').glob('[0-9]*'):
@@ -73,7 +82,7 @@ def capture(root, address):
                 if '/xpcproxy_sim' not in maps or '/libxsim_kernel_base.dylib' not in maps:
                     continue
                 start = (proc/'stat').read_text().rsplit(')',1)[1].split()[19]
-                cfg = configuration(int(proc.name),start,maps,address)
+                cfg = configuration(int(proc.name),start,maps,address,frozen_aliases)
             except (OSError, StopIteration):
                 continue
             (root/'spawn-target.json').write_text(json.dumps(dict(pid=int(proc.name),start_ticks=start,argv_hex=argv.hex(),maps=maps,unix=time.time()),indent=2))
