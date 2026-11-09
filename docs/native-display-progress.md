@@ -1,7 +1,35 @@
 ## Status
-Blocker: Original SpringBoard handles a Settings tap within 1.3 s and FrontBoard reaches its dispatch_async of the process-bootstrap block onto the concurrent `com.apple.frontboard.process-manager.bootstrap` queue, but that block never runs (none of 162 threads enters it in 180 s), so no launch reaches runningboardd.
-Evidence: .cache/evidence/display-springboard-launch-20261109-r12/report.md
-Next: Kernel checks offline whether our pthread workqueue backend withholds new worker threads for that concurrent queue while existing workers are blocked; display observes dispatch_async return and the workqueue thread request at the next tap.
+Blocker: Original runningboardd receives SpringBoard's Settings launch request, builds the `UIKitApplication:com.apple.Preferences` job with InitialTaskRole 1 and MaterializeDatalessFiles, and reports `spawn failed, error=45` because our spawn admission rejects focal role 1 (kernel 7374b1bc).
+Evidence: .cache/evidence/display-springboard-launch-20261109-r13/report.md
+Next: Display repeats the Settings tap on kernel 7a0725a1 (roles 1, 3 and 4 admitted); kernel prepares a truthful dataless-iopolicy backend for the next predicted rejection at xpcproxy exec.
+
+## Live: workqueue kernel; Settings launch reaches runningboardd and fails with role-1 error 45, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-launch-20261109-r13/report.md`
+(OpenAI gpt-6.1-sol; commits 6a0347fe, c02f3f81 and 3e945e4b; brief SHA
+5fc15dc0…). Kernel 7374b1bc (workqueue worker growth), display 6a2b15f7, a
+second boot from a copy of r8's pristine data, one Settings tap. Home was
+received 820 s (13.7 min) after launch.
+
+From the tap:
+- +22.2 s: `Touches began`;
+- +22.8 s: `Launching application com.apple.Preferences`;
+- +26.8 s: `Asked to bootstrap`, then `Bootstrapping app<com.apple.Preferences>`;
+- +26.9 s: RBS `Sending launch request`;
+- +36.3 s: runningboardd builds the job (20 keys, including
+  ProcessType=SystemApp, InitialTaskRole=1, UserName=mobile,
+  MaterializeDatalessFiles=true, `_LaunchType`=3, RootedSimulatorPath and a
+  Program in the overlay's `Applications/Preferences`);
+- +36.7 s: `submitAndStart ... spawn failed, error=45`.
+
+The workqueue samples are consistent with idle-worker reuse: the bucket had
+15 workers and 10 busy, and the pool was at 42. Some observer coverage was
+lost: the FrontBoard observer joined a widget's process instead of Settings',
+and it stopped at its coverage-record limit. The frames show black with the
+home indicator. The runtime exited 0 and the providers were restored.
+
+The "bootstrap block never runs" blocker is cleared; its root cause was our
+workqueue backend never growing for busy buckets.
 
 ## Live: futex kernel; tap handled in 1.3 s, FrontBoard's bootstrap block is enqueued but never runs, 2026-11-09
 
