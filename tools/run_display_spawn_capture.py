@@ -28,6 +28,8 @@ def configuration(pid, start, maps, address):
         if len(parts) != 6 or 'r-x' not in parts[1]:
             continue
         path = parts[5]
+        if not path.startswith('/') or not Path(path).is_file():
+            continue
         if path in images:
             continue
         data = Path(path).read_bytes()[:4]

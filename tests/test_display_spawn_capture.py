@@ -17,3 +17,14 @@ class DisplaySpawnCaptureTests(unittest.TestCase):
         self.assertFalse(s.due(29,False))
         self.assertTrue(s.due(30,False))
         with self.assertRaises(ValueError): Schedule(0)
+
+    def test_configuration_ignores_kernel_pseudo_mappings(self):
+        from unittest.mock import patch
+        from tools.run_display_spawn_capture import configuration, PROXY_SHA
+        maps = "1000-2000 r-xp 00000000 00:00 0 /owned/libxsim_kernel_base.dylib\n2000-3000 r-xp 00004000 00:00 0 /original/xpcproxy_sim\n3000-4000 r-xp 00000000 00:00 0 [vdso]\n4000-5000 r-xp 00000000 00:00 0 /missing/native/library\n"
+        with patch('pathlib.Path.is_file',lambda p: not str(p).startswith('/missing')), patch('pathlib.Path.read_bytes',return_value=b'\xca\xfe\xba\xbe'), patch('tools.run_display_spawn_capture.sha',return_value=PROXY_SHA):
+            cfg = configuration(42,'123',maps,0x7e10)
+        self.assertEqual(len(cfg['images']),2)
+        self.assertEqual(cfg['stages']['request']['vm'],0x7e10)
+        self.assertTrue(cfg['stages']['result']['finish'])
+        self.assertNotIn('static_add',cfg['stages']['result'])
