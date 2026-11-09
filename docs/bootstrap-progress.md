@@ -6,6 +6,30 @@ Next: Kernel composes display's provider lineage (02168691) with the role-2 spaw
 
 
 
+## Offline: SpringBoard's missing services in display r4, 2026-11-09
+
+Evidence `.cache/evidence/bootstrap-iconservices-absent-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol). This is offline preparation, with no container or prefix
+touched. Display r4 stages only nine base jobs, plus runningboardd, backboardd
+and SpringBoard. SpringBoard's log has 44 failed lookup names. 34 of them map
+to original RuntimeRoot plists, all absent from both job sets; 10 have no stock
+plist owner.
+
+The gray placeholder icons follow two failures:
+- The `com.apple.iconservices` lookup returns error 3, because the original
+  iconservicesagent job (SHA e4dc8a60…) is not staged.
+- A separate container query for `systemgroup.com.apple.lsd.iconscache`
+  returns NOT_CODESIGNED (98).
+
+The "Waiting..." widgets follow a different failure: runningboardd's generated
+WidgetRenderer job (SystemApp, InitialTaskRole 1) fails to spawn with error 45.
+Locationd and sleepd are also unstaged, but their effect on the screen is
+unproved.
+
+Next: bootstrap prepares the iconservicesagent staging and the account and
+NOT_CODESIGNED analysis offline (r2). Kernel finds the WidgetRenderer branch
+that returns 45 offline.
+
 ## Original systemstatusd runs on the role-2 provider, 2026-11-08
 
 Evidence `.cache/evidence/bootstrap-systemstatusd-role2-20261108-r3/report.md`
