@@ -37,6 +37,23 @@ class HomeInputTests(unittest.TestCase):
         with patch.object(fixture,'render',task.clock.engine.render):
             fixture.RegistrationObserverTests().capture('fault')
 
+    def test_calendar_waits_five_minutes_and_skips_requested_bootstrap(self):
+        for elapsed, requested, expected in [(299,False,None),(301,False,'Calendar'),(301,True,None)]:
+            with tempfile.TemporaryDirectory() as d:
+                root=Path(d);(root/'ui-logs').mkdir()
+                if requested:
+                    (root/'ui-logs/com.apple.SpringBoard.stderr.log').write_text('Asked to bootstrap app<com.apple.Preferences>')
+                controller=task.InputController(root,':93')
+                controller.taps=[dict(label='Settings')];controller.last=1000
+                with patch.object(task.time,'time',return_value=1000+elapsed):
+                    controller.check(True,[dict(kind='cf_delivery')])
+                self.assertEqual(controller.pending,expected)
+
+    def test_launcher_has_no_mirror(self):
+        import inspect
+        self.assertNotIn('ffplay',inspect.getsource(task.launch))
+        self.assertNotIn(":1",inspect.getsource(task.launch))
+
     def test_three_persistent_hid_sites(self):
         cfg=task.hid_configuration(dict(pid=4,start_ticks='5'),'/SimulatorHID')
         self.assertEqual(len(cfg['initial']),3)

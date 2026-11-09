@@ -105,16 +105,14 @@ class InputController:
             self.pending='Settings'
         if self.pending:
             self.tap(self.pending);self.pending=None;self.last=time.time();self.save()
-        elif len(self.taps)==1 and now-self.last>=120:
-            # Clock pixels are excluded from the unchanged-home comparison.
-            from PIL import Image, ImageChops
-            before=Image.open(self.taps[0]['geometry']['frame']).convert('RGB')
-            frame=self.latest_frame()
-            after=Image.open(frame).convert('RGB')
-            unchanged=not content_changed(before,after)
-            (self.root/'settings-after120.json').write_text(json.dumps(dict(unchanged=unchanged,frame=str(frame),unix=now)))
-            if unchanged:self.pending='Calendar'
-            else:self.taps[0]['screen_changed']=True
+        elif len(self.taps)==1 and now-self.last>=300 and not self.taps[0].get('fallback_checked'):
+            # A second tap must never interrupt a bootstrap already requested.
+            requested = any('Asked to bootstrap' in line and 'com.apple.Preferences' in line
+                            for p in (self.root/'ui-logs').glob('*SpringBoard*.stderr.log')
+                            for line in p.read_text(errors='replace').splitlines())
+            self.taps[0]['fallback_checked'] = True
+            self.taps[0]['settings_bootstrap_requested'] = requested
+            if not requested:self.pending='Calendar'
             self.save()
         if self.last and now-self.last>=600:return 'ten-minutes-after-last-tap'
         return None
@@ -202,15 +200,13 @@ def launch():
     server=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','480x800x24','-nolisten','tcp'],stdout=subprocess.PIPE,stderr=(root/'private-xvfb.stderr').open('w'),text=True)
     display=private_display(':'+server.stdout.readline().strip())
     os.environ.update(XSIM_DISPLAY_DESKTOP=display,XSIM_HOME_INPUT='1')
-    args=['ffplay','-loglevel','warning','-f','x11grab','-framerate','2','-video_size','480x800','-i',display+'+0,0','-window_title','xsim display view-only mirror']
-    mirror=subprocess.Popen(args,env=dict(os.environ,DISPLAY=':1'),stdout=(root/'mirror.stdout').open('w'),stderr=(root/'mirror.stderr').open('w'))
-    (root/'private-display.json').write_text(json.dumps(dict(display=display,xvfb_pid=server.pid,mirror_command=args,mirror_pid=mirror.pid)))
+    (root/'private-display.json').write_text(json.dumps(dict(display=display,xvfb_pid=server.pid)))
     try:return clock.launch()
     finally:
-        for p in (mirror,server):
+        for p in (server,):
             if p.poll() is None:p.terminate()
             p.wait(timeout=10)
-        (root/'private-display-cleanup.json').write_text(json.dumps(dict(xvfb_exit=server.returncode,mirror_exit=mirror.returncode,unix=time.time())))
+        (root/'private-display-cleanup.json').write_text(json.dumps(dict(xvfb_exit=server.returncode,unix=time.time())))
 
 if __name__=='__main__':
     raise SystemExit(launch())
