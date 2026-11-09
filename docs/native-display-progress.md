@@ -1,7 +1,39 @@
 ## Status
-Blocker: Original SpringBoard now receives real taps and logs `Launching application com.apple.Preferences` (and com.apple.mobilecal), animates the home screen away to black, but no spawn request for either app reaches original runningboardd, so no app appears.
-Evidence: .cache/evidence/display-springboard-input-20261109-r11/report.md
-Next: Trace SpringBoard's application-launch transaction, from its own logs and a decompile of the FrontBoard/SpringBoard launch path, to the step before the missing runningboardd request.
+Blocker: Original SpringBoard handles a Settings tap within 1.3 s and FrontBoard reaches its dispatch_async of the process-bootstrap block onto the concurrent `com.apple.frontboard.process-manager.bootstrap` queue, but that block never runs (none of 162 threads enters it in 180 s), so no launch reaches runningboardd.
+Evidence: .cache/evidence/display-springboard-launch-20261109-r12/report.md
+Next: Kernel checks offline whether our pthread workqueue backend withholds new worker threads for that concurrent queue while existing workers are blocked; display observes dispatch_async return and the workqueue thread request at the next tap.
+
+## Live: futex kernel; tap handled in 1.3 s, FrontBoard's bootstrap block is enqueued but never runs, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-launch-20261109-r12/report.md`
+(OpenAI gpt-6.1-sol; commits 4593c3e3 and ad45855b; brief SHA 52e23c4c…).
+Kernel 1e85f2cd (futex workloop lock plus warning rate limit), display
+6a2b15f7, a second boot from a copy of r8's pristine data, prefix
+`display-perf-after-prefix`. Private Xvfb, no mirror, one Settings tap, one
+lifetime. Home was recognized at 24m28s; that is slower than the perf run's
+12m47s, with observers and conditions differing.
+
+The Settings tap went down at 18:51:24.05 UTC. SpringBoard logged `Touches
+began` 1.3 s later (r11: about 50 s), `Launching application` at +1.7 s, and
+`Asked to bootstrap` and `Creating process` at about +12.2 s.
+
+The qualified FrontBoard observer (dc2664df, requalified 7/7) saw the
+constructor return, then the enqueue call at FrontBoard 0x565ec 0.36 s
+later, for manager 0x6000036b4210 and process 0x71d125d74b70. Block entry
+(0x56639) never fired in the 180 s bracket, and neither did any later site:
+manager lock, bootstrap, recursive lock, `_bootstrapAndExec` or RBS. At
+enqueue and at the end, the manager lock word was 1287 and then 0, and the
+process bootstrap and recursive locks were 0, so no FrontBoard lock is held.
+
+The all-thread snapshot covers 162 threads, of which 161 have their top PC
+at the same address (0x71d1bfe19f4b). It is not yet symbolized; per the perf
+run it is plausibly the shim's syscall-return path. Frames after the tap are
+black. No Settings bootstrap, RBS request or runningboardd job appeared. The
+runtime exited 0 and the providers were restored. The outer wrapper hit a
+PermissionError on an existing marker (fixed in ad45855b), and the HID
+debugger had a cleanup error.
+
+The touch lag is cleared by the futex lock: 1.3 s against about 50 s.
 
 ## Offline: both app launches stop after FrontBoard creates the process, before "Bootstrapping", 2026-11-09
 
