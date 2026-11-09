@@ -465,7 +465,7 @@ def observe(configuration_factory=None, role_pairs=None, add_mapped_images=True)
                 if cmd==27:uuid=raw[at+8:at+24].hex()
                 at+=size
             spec=MainSpec(str(RT/relative),sha(RT/relative),uuid,(),sha('/usr/libexec/darling/usr/libexec/darling/mldr'))
-            deadline=time.monotonic()+(10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 700)
+            deadline=time.monotonic()+(12660 if os.environ.get("XSIM_DISPLAY_KEEP_SERVING") == "1" else 10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 700)
             while time.monotonic()<deadline:
                 if stop.exists():return
                 selected=None
@@ -492,10 +492,10 @@ def observe(configuration_factory=None, role_pairs=None, add_mapped_images=True)
                 from tools.measure_display_datamigration import resume_configuration
                 cfg=resume_configuration(cfg,role)
             if '--no-registration' in sys.argv and role=='lsd':cfg['initial'].remove('registration')
-            cfg.update(stop_path=str(stop),profile_seconds=10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 60 if ca else 650)
+            cfg.update(stop_path=str(stop),profile_seconds=12660 if os.environ.get("XSIM_DISPLAY_KEEP_SERVING") == "1" else 10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 60 if ca else 650)
             save(out/'config.json',cfg)
             script=out/'observer.gdb';script.write_text(observer.render(cfg,REPO))
-            result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(ident['pid']),'-x',str(script)],stop,10900 if DATAMIGRATION_MODE else 1900 if V86_MODE else 750,out/'stdout',out/'stderr')
+            result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(ident['pid']),'-x',str(script)],stop,12760 if os.environ.get('XSIM_DISPLAY_KEEP_SERVING') == '1' else 10900 if DATAMIGRATION_MODE else 1900 if V86_MODE else 750,out/'stdout',out/'stderr')
             save(out/'result.json',result)
         except BaseException as error:failures.append(dict(role=role,error=repr(error)))
     pairs=[('lsd','usr/libexec/lsd'),('springboard','System/Library/CoreServices/SpringBoard.app/SpringBoard')]
@@ -624,7 +624,7 @@ def execute(observer_command=None):
         request=shell+['env','-i','XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1',numeric,'/Volumes/SystemRoot'+str(runtime_helper),library,env['XPC_SIMULATOR_LAUNCHD_NAME'],env['HOME'],'/Volumes/SystemRoot'+str(ROOT/'import.stdout'),'/Volumes/SystemRoot'+str(ROOT/'import.stderr'),env['SIMULATOR_ROOT']+'/bin/launchctl','bootstrap','system','/Volumes/SystemRoot'+str(ROOT/'ui-configuration/jobs'),'--']+[k+'='+v for k,v in sorted(env.items())]
         command('import-ui',request,180,check=False)
         # Bounded observation with progress communicated by the parent agent.
-        until=time.monotonic()+(10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 650)
+        until=time.monotonic()+(12660 if os.environ.get("XSIM_DISPLAY_KEEP_SERVING") == "1" else 10800 if DATAMIGRATION_MODE else 1800 if V86_MODE else 650)
         enumeration_seen=None
         while time.monotonic()<until and not(ROOT/'finish').exists():
             if observer_command is not None and obs.poll() is not None:
@@ -640,7 +640,7 @@ def execute(observer_command=None):
                     if 'LSEnumerator' in log.read_text(errors='replace'):
                         enumeration_seen=time.monotonic()
                         save(ROOT/'enumeration-window.json',dict(seen_unix=time.time(),minimum_seconds=600))
-            if enumeration_seen is not None and time.monotonic()-enumeration_seen>=610:break
+            if enumeration_seen is not None and time.monotonic()-enumeration_seen>=610 and os.environ.get("XSIM_DISPLAY_KEEP_SERVING") != "1":break
             time.sleep(.5)
     finally:
         command('stop-observers',D+['touch',ROOT/'observer-stop'])

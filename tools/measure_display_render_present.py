@@ -119,7 +119,7 @@ def select_lifecycle():
         lifecycle.ORIGINAL_SERVICE_LABELS = ('com.apple.systemstatusd',)
         lifecycle.SERVICE_LABELS += lifecycle.ORIGINAL_SERVICE_LABELS
     lifecycle.D = ['docker', 'exec', '--user', 'root', 'xsim-display']
-    lifecycle.D += ['env', 'XSIM_RENDER_OUTPUT=' + str(ROOT),
+    lifecycle.D += ['env', *(['XSIM_DISPLAY_KEEP_SERVING=1'] if os.environ.get('XSIM_DISPLAY_KEEP_SERVING') == '1' else []), 'XSIM_RENDER_OUTPUT=' + str(ROOT),
         'XSIM_RENDER_PREFIX=' + str(PREFIX)]
 
 
@@ -378,6 +378,9 @@ def passive_identities(root, seen, proc=Path('/proc')):
 
 def passive_observe(root=ROOT, prefix=PREFIX, seconds=10800):
     """Read existing logs only; never attach, signal, or inject into originals."""
+    if os.environ.get('XSIM_DISPLAY_KEEP_SERVING') == '1':
+        from tools.run_display_keepserving import observe
+        return observe(root, prefix)
     root, prefix = Path(root), Path(prefix)
     readers = dict(server=PassiveLines(prefix / 'private/var/log/dserver.log'),
         springboard=PassiveLines(root / 'ui-logs/com.apple.SpringBoard.stderr.log'))

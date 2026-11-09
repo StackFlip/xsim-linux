@@ -57,6 +57,7 @@ def main(root, prefix):
     child = subprocess.Popen(cmd, env=env, stdout=(root / 'lifecycle.stdout').open('wb'), stderr=(root / 'lifecycle.stderr').open('wb'))
     save(root / 'launch.json', dict(command=cmd, environment={k: env[k] for k in env if k.startswith('XSIM_')}, pid=child.pid, unix=time.time()))
     cmd = ['setsid', 'nohup', 'docker', 'exec', '--user', 'root', 'xsim-display', 'env',
+           *(['XSIM_DISPLAY_KEEP_SERVING=1'] if os.environ.get('XSIM_DISPLAY_KEEP_SERVING') == '1' else []),
            'XSIM_RENDER_OUTPUT=' + str(root / 'application-followup'), 'XSIM_RENDER_PREFIX=' + str(prefix),
            'XSIM_DISPLAY_SYSTEMSTATUS=1', 'python3', '/home/sal/dev/xsim-linux/tools/measure_display_threadpolicy.py']
     observer = subprocess.Popen(cmd, stdout=(root / 'followup.stdout').open('wb'), stderr=(root / 'followup.stderr').open('wb'))
