@@ -11,6 +11,41 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Live: SpringBoard's CPU burn was our workloop spin lock; futex lock plus warning rate limit gives home in 12m47s instead of 34m50s, 2026-11-09
+
+Evidence `.cache/evidence/perf-springboard-cpu-20261109-r1/report.md` (OpenAI
+gpt-6.1-sol; commits 46875751, db8cb743 and 5d232927). Two paired display
+second-boot runs sampled all SpringBoard threads with a qualified sampler.
+
+In the baseline, 188 of 1,420 stopped-thread PCs were in
+`libxsim_kernel_base` 0xd850/0xd858 (6331a706…). That is the named-workloop
+manager's atomic exchange-and-test loop on `state_lock`
+(`native/workloop.c:119`): our code, not Apple's.
+
+The change:
+- `state_lock` becomes `native/local_mutex.h`, which takes the lock with an
+  atomic when it is free and sleeps with FUTEX_WAIT_PRIVATE/FUTEX_WAKE_PRIVATE
+  under contention. The fork barrier and the non-recursive semantics are
+  kept. Unexpected syscall failures trap.
+- The server rate-limits three repeated warnings (effective-thread-policy
+  flavor, mutex without active thread, PthreadCanceled TODO).
+- No answer to Apple code changes.
+- The other spin locks (ulock registry, workqueue event semaphore, bootstrap
+  action, XPC shared memory) are unchanged; they were not attributed.
+
+Measured, baseline against changed:
+- SpringBoard CPU: 643.8 % against 79.7 %;
+- home recognized at 2,090 s against 767 s;
+- mean host load in the first 5 min after home: 60.2 against 10.0;
+- total lifecycle: 2,716 s against 1,305 s.
+Both shut down with exit 0. The baseline host also ran Ghidra jobs and the
+user's VM, so the two changes are not attributed separately.
+
+Frozen provider
+`/mnt/DATA/xsim-linux-cache/perf-springboard-cpu-20261109-r1/provider-lock`,
+SHA `1e85f2cdc4ec6044c85f7d90484c1e5b04a5de2a21e78d3ad7a3fb652d76de21`, parent
+705d45a9. Display r12 adopts it.
+
 ## Offline: SpringBoard's SIGILL was our semaphore RPC failing with ECOMM in the close hook, 2026-11-09
 
 Evidence `.cache/evidence/display-springboard-sigill-20261109-r1/report.md`
