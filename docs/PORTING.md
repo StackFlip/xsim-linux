@@ -7,21 +7,35 @@ VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
 The [current blocker index](metrics/current-blockers.md) is the authoritative
 short navigation for current dependencies, passed scopes and frozen receiving.
-The current balance is 106 new / 93 cleared / 13 remaining. Acceptance check 3
+The current balance is 110 new / 96 cleared / 14 remaining. Acceptance check 3
 passes by coordinator decision recorded in commit `2c5cf03c`: original
 SpringBoard's home screen appears in the Qt window, with the window, original
 processes and graphics transfer path captured in
 `.cache/evidence/display-springboard-frames-20261109-r4/report.md`.
 That capture used the display container's headless Xvfb; the app icons remain
-SpringBoard's placeholders. The scope limit "presentations stop" is resolved:
-r9's clock ticks every minute and the screen keeps updating after kernel
-provider `0faf6d92` fixes missing Mach trap 95 (`mk_timer_arm_leeway`). The
-second boot on migrated data reaches home in 18.5 min, with the viewer on the
-user's desktop; see
-`.cache/evidence/display-springboard-secondboot-20261109-r9/report.md`.
-Acceptance check 4 is now the goal-path node, with real pointer input being
-measured in display r10. Checks 1, 2 and 4 remain open; no new acceptance is
-decided and the goal is not complete.
+SpringBoard's placeholders. R9 displayed the viewer on the user's desktop and
+kept the minute clock and presentations updating after kernel `0faf6d92`.
+
+Real Qt pointer taps now reach original SpringBoard and start app launches.
+The named-create HID queue (`hiddrop`), FrontBoard workqueue delivery
+(`bootstrapstall`) and Settings focal-role trampoline spawn (`role1spawn`)
+blockers were measured and cleared in r11, r13 and r14 respectively. The
+current goal path is acceptance check 4 → `xpcproxyexec`: runningboardd's
+Settings request reaches original xpcproxy_sim, whose `posix_spawn` of
+Preferences fails with 45; the proxy exits 78. No Settings UI appears. Dataless
+iopolicy 2 is the predicted refused attribute; kernel `cb54fdc0` is being
+measured in r15, with no result included here. See
+`.cache/evidence/display-springboard-launch-20261109-r14/report.md`.
+Checks 1, 2 and 4 remain open; no new acceptance is decided.
+
+The futex workloop lock and warning rate-limiting reduce SpringBoard CPU from
+about 644 % to 80 % and home time from 34m50s to 12m47s in the paired run;
+R13/r14 second boots reach home in about 13–14 min. This is performance
+progress, not a blocker clear; the baseline host conditions differed. See
+`.cache/evidence/perf-springboard-cpu-20261109-r1/report.md`.
+The startup minute timer delivered 497.8 s late, iconservicesagent SIGSEGV,
+the one SpringBoard SIGILL from semaphore RPC ECOMM in the close hook, and
+Spotlight's unadmitted Darwin role 6 remain uncounted side items.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their

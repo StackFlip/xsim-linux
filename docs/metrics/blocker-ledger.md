@@ -1,6 +1,6 @@
 # Blocker ledger
 
-## 2026-11-09: 2 cleared, 2 new (106 new / 93 cleared / 13 remaining)
+## 2026-11-09: 5 cleared, 6 new (110 new / 96 cleared / 14 remaining)
 
 **Cleared: `threadpolicy`.** In r3, original SpringBoard's
 `thread_policy_get` flavor 3 (THREAD_PRECEDENCE_POLICY) receives the server's
@@ -43,39 +43,77 @@ cfprefsd collision remains open. The listener's failed-lookup refusal
 Absence of these intermittent failures is not a clear. Evidence:
 `.cache/evidence/kernel-saved-reply-repro-20261109-r3/report.md`.
 
+**New and cleared: `hiddrop`.** R10 real taps reach backboardd but are dropped
+with 0xE00002BC because the named-create memory entry for the HID queue is
+refused. On kernel `705d45a9`, r11 measures successful queue returns, the same
+20 KiB shared mapping and advancing queue head/tail in backboardd and
+SpringBoard. SpringBoard handles Settings and Calendar taps and logs both
+launches. Evidence:
+`.cache/evidence/display-springboard-input-20261109-r10/report.md` and
+`.cache/evidence/display-springboard-input-20261109-r11/report.md`.
+
+**New and cleared: `bootstrapstall`.** R11's launches never reach
+`Bootstrapping` or runningboardd. R12 observes FrontBoard enqueue the bootstrap
+block but no entry in 180 s; its manager/process locks are not held. Kernel
+`7374b1bc` fixes workqueue worker growth. R13 reaches `Bootstrapping
+app<com.apple.Preferences>` and the RBS launch request reaches runningboardd.
+Evidence: r11 above, `.cache/evidence/display-springboard-launch-20261109-r12/report.md`
+and `.cache/evidence/display-springboard-launch-20261109-r13/report.md`.
+
+**New and cleared: `role1spawn`.** R13 runningboardd constructs the Settings
+job with InitialTaskRole=1 and reports spawn error 45. Kernel `7a0725a1`
+admits the Darwin roles with their stored policy answers. R14's Settings
+trampoline spawn succeeds (SPAWNED code 0), starting original xpcproxy_sim.
+This clears the role-1 trampoline rejection, not the app launch. Evidence:
+r13 above and `.cache/evidence/display-springboard-launch-20261109-r14/report.md`.
+
+**New, open: `xpcproxyexec`.** In r14 original xpcproxy_sim's `posix_spawn` of
+`Applications/Preferences` fails with 45 and the proxy exits 78. No Settings UI
+appears. The job's MaterializeDatalessFiles / dataless iopolicy 2 is the
+predicted refused attribute; the exact refused attribute was not traced.
+Kernel `cb54fdc0` is being measured in r15; its offline backend is not a clear.
+Evidence: r14 above and `.cache/evidence/kernel-dataless-iopolicy-20261109-r1/report.md`.
+
 **Acceptance: check 3 stays passed; checks 1, 2 and 4 stay open.** Coordinator
 `2c5cf03c` accepted the r4 captured Qt window and original-process graphics path,
-within the headless-Xvfb and placeholder-icon scope. R9 resolves the scope
-limit "presentations stop" and displays on the user's desktop; this ledger
-makes no new acceptance decision. Display r10 is measuring real pointer input
-to the home screen for check 4. No input result or app launch is accepted.
+within the headless-Xvfb and placeholder-icon scope. R9 displays on the user's
+desktop and keeps updating. Real taps now reach SpringBoard and start app
+launches, progressing through runningboardd to xpcproxy. No app content or new
+acceptance decision follows.
 
 **Uncounted side items:**
 
-- R9's startup minute timer is delivered 497.8 s late while sampled main-thread
-  stacks wait in recvmsg. Expiration and queue occupancy are unmeasured; kernel
-  analysis is running. Subsequent minute callbacks and presentations succeed.
-- `iconservicesagent` takes SIGSEGV in r6/r7 and icons remain placeholders.
-- WidgetRenderer spawn error 45 is associated with unsupported focal role 1
-  by offline kernel analysis; a foreground-role backend is a future
-  prerequisite for app launch. No app launch is measured. See
-  `.cache/evidence/kernel-widgetrenderer-spawn-20261109-r1/report.md`.
+- R9's startup minute timer was delivered 497.8 s late. The split between
+  expiration, queueing and busy startup is unmeasured; later callbacks succeed.
+- `iconservicesagent` SIGSEGV leaves placeholder icons (r6/r7).
+- R10's one SpringBoard SIGILL was semaphore RPC ECOMM in the close hook;
+  the exact cause and relation to other RPC failures remain unproved. Evidence:
+  `.cache/evidence/kernel-rpc-ecomm-20261109-r1/report.md`.
+- Spotlight Darwin role 6 (DARWIN_BG) is not admitted in r14.
 
-R2's lsd EACCES is a known repeat that preceded earlier migration completion;
-r5's recorder failure and r8's premature controller stop are instrument
-failures. None adds a count.
+**Performance, not a blocker count:** the futex workloop lock and warning
+rate-limiting take SpringBoard from about 644 % to 80 % CPU, and home from
+34m50s to 12m47s in the paired run. The baseline host also ran Ghidra and a VM;
+the individual contributions are not separated. R13/r14 second boots reach
+home in about 13–14 min. Evidence:
+`.cache/evidence/perf-springboard-cpu-20261109-r1/report.md`.
 
-Tree placement: `threadpolicy` and its child `sfbpresentstop` are cleared.
-Acceptance check 4 is now the goal-path node. `savedreply`, `sfblookup` and
-`pendingcall` are open sibling side prerequisites, with dashed inferred links
-into check 4. Those links express measurement dependencies, not execution
-order or an established cause of stopped presentations. The three uncounted
-side items add no blocker count; the focal-role item is a future app-launch
-prerequisite.
+R2's repeated lsd EACCES, recorder/controller failures and offline preparation
+add no counts. Migration completion and acceptance decisions are not clears.
 
-Day: 2 cleared / 2 new, net 0 (new minus cleared). Totals: 106 new / 93 cleared /
-13 remaining. CSV: `2,2,2026-11-09,0,106,93,13`. Migration completion and the
-acceptance decision are not additional clears.
+Tree placement: the cleared branch `hiddrop` → `bootstrapstall` → `role1spawn`
+records the preceding measured progression under check 4. The current goal
+path is check 4 → `xpcproxyexec` (open). `savedreply`, `sfblookup` and
+`pendingcall` remain open sibling side prerequisites with dashed inferred
+links into check 4, expressing measurement dependencies rather than execution
+order or causality. The four side items and performance change add no counts.
+
+Day: 5 cleared (`threadpolicy`, `sfbpresentstop`, `hiddrop`, `bootstrapstall`,
+`role1spawn`) / 6 new (`sfbpresentstop`, `pendingcall`, `hiddrop`,
+`bootstrapstall`, `role1spawn`, `xpcproxyexec`), net +1 (new minus cleared).
+November 8 ended at 104 new / 91 cleared / 13 remaining: 104 + 6 = 110,
+91 + 5 = 96, 110 − 96 = 14 (also 13 + 1). The proposed arithmetic is correct.
+CSV: `5,6,2026-11-09,1,110,96,14`.
 
 ## 2026-11-08: 5 cleared, 7 new (104 new / 91 cleared / 13 remaining)
 

@@ -2,7 +2,7 @@
 
 ## Current Blocker lines, 2026-11-09 (coordinator decision)
 
-Ledger balance 106 new / 93 cleared / 13 remaining; 1 of 4 GUI acceptance checks
+Ledger balance 110 new / 96 cleared / 14 remaining; 1 of 4 GUI acceptance checks
 passes. Check 3 passed by coordinator decision `2c5cf03c`, supported by
 `.cache/evidence/display-springboard-frames-20261109-r4/report.md`: the captured
 Qt window shows original SpringBoard's home screen, presented by original
@@ -10,58 +10,72 @@ backboardd through CA commit, QuartzCore software rendering, IOSurface and SFB.
 R4 used headless Xvfb; r9 displayed the viewer on the user's desktop. The icons
 remain placeholders. Checks 1, 2 and 4 stay open; no new acceptance is decided.
 
-**Cleared: `sfbpresentstop`.** In r9, SpringBoard's clock ticks every minute
-from 3:02 through 3:06, with a new presentation at each boundary. The root
-cause of the stopped presentations was missing Mach trap 95
-(`mk_timer_arm_leeway`) in our client library, fixed by kernel provider
-`0faf6d92`. On migrated data, the second boot reaches home in 1,111 s
-(18.5 min). Evidence:
-`.cache/evidence/display-springboard-secondboot-20261109-r9/report.md`.
+**Goal path: acceptance check 4 → `xpcproxyexec`.** Real Qt pointer taps now
+reach original SpringBoard and start app launches. R13 reaches runningboardd;
+r14 passes the Settings trampoline spawn and starts original xpcproxy_sim,
+whose `posix_spawn` of `Applications/Preferences` fails with 45. The proxy
+exits 78 and no Settings UI appears. Dataless iopolicy 2 is the predicted
+refused attribute, not a traced cause. Kernel `cb54fdc0` is being measured in
+r15; no r15 outcome is included. Evidence:
+`.cache/evidence/display-springboard-launch-20261109-r14/report.md`.
 
-**Goal path: acceptance check 4.** Display r10 is measuring real pointer input
-through the Qt viewer into original backboardd and SpringBoard on the home
-screen. No input result or app launch is accepted yet.
+**New and cleared today:**
 
-**New, intermittent side prerequisite: `pendingcall`.** In display r6,
-darlingserver aborts with "Thread's pending call overwritten while active"
-during SpringBoard migration. The thread and calls were not captured. Kernel
-provider `f6b20f0e` adds diagnostics; it is not a fix. The abort has not recurred
-in r7–r9. Like `savedreply`, non-recurrence does not clear it. Evidence:
-`.cache/evidence/display-springboard-minutetimer-20261109-r6/report.md` and
-`.cache/evidence/kernel-pending-call-overwrite-20261109-r1/report.md`.
+- `hiddrop`: r10 taps were dropped with 0xE00002BC because named-create memory
+  entries were refused. On kernel `705d45a9`, r11 measures shared HID queue
+  consumption and SpringBoard handles both taps and logs both app launches.
+- `bootstrapstall`: r11/r12 app launches stopped before FrontBoard's bootstrap
+  block ran. Kernel `7374b1bc` fixes workqueue worker growth; r13 reaches
+  `Bootstrapping` and sends the Settings request to runningboardd.
+- `role1spawn`: r13's Settings job fails with 45 on focal role 1. With kernel
+  `7a0725a1`, r14 passes the trampoline spawn and reaches xpcproxy's exec stage.
 
-`savedreply` and `sfblookup` also remain open intermittent side prerequisites.
-The kernel's synthetic saved-reply probe completed 9,136 interrupt rounds
-without reproducing the collision; this does not clear the original failure.
-Our listener refuses failed lookups instead of exiting (`89543a7b`), but
-backboardd's response remains untested. Dashed links into check 4 express
+Evidence: `.cache/evidence/display-springboard-input-20261109-r10/report.md`,
+`.cache/evidence/display-springboard-input-20261109-r11/report.md`,
+`.cache/evidence/display-springboard-launch-20261109-r12/report.md`,
+`.cache/evidence/display-springboard-launch-20261109-r13/report.md` and r14 above.
+
+**Previously cleared today:** `threadpolicy` (r3's truthful unsupported reply
+keeps the server alive) and `sfbpresentstop` (r9's minute callbacks and new
+presentations after kernel `0faf6d92` supplies Mach trap 95).
+
+**Open intermittent side prerequisites:** `savedreply`, `sfblookup` and
+`pendingcall`. The 9,136-round synthetic probe does not clear the original
+saved-reply collision. The listener's failed-lookup refusal (`89543a7b`)
+still lacks a measured backboardd response to an actual failed lookup. R6's
+pending-call overwrite abort has diagnostics (`f6b20f0e`), not a measured fix.
+Non-recurrence clears none of these. Dashed links into check 4 express
 measurement dependencies, not execution order or causality.
 
 **Uncounted side items:**
 
-- SpringBoard's startup minute timer is delivered 497.8 s late in r9; kernel
-  analysis is running. Subsequent minute callbacks and presentations succeed.
-- `iconservicesagent` takes SIGSEGV and SpringBoard's icons remain placeholders
-  (display r6/r7). This is not a prerequisite of the current pointer measurement.
-- WidgetRenderer spawn error 45 is associated with unsupported focal role 1
-  in the offline kernel analysis. A truthful foreground-role backend is a
-  future app-launch prerequisite; no app launch has been measured or counted.
+- R9's startup minute timer was delivered 497.8 s late. The split between late
+  expiration, queued delivery and busy startup remains unknown; subsequent
+  minute callbacks and presentations succeed.
+- `iconservicesagent` takes SIGSEGV; the home screen has placeholder icons.
+- R10's one SpringBoard SIGILL came from semaphore RPC ECOMM in our close
+  hook. Its cause and relation to other RPC failures remain unproved.
+- R14 Spotlight jobs with Darwin role 6 (DARWIN_BG) are not admitted.
 
-The UTC day records 2 cleared (`threadpolicy`, `sfbpresentstop`) and 2 new
-(`sfbpresentstop`, `pendingcall`), net 0. The CSV row is
-`2,2,2026-11-09,0,106,93,13`. R3 cleared the `threadpolicy` server abort with
-truthful KERN_NOT_SUPPORTED (46); migration completion and check 3's acceptance
-are not additional blocker clears. R2's lsd EACCES repeat and r5/r8 controller
-or recorder failures add no counts. Earlier dated sections remain historical;
-the kernel getcwd status below was cleared November 2.
+**Performance, not a blocker count:** the futex workloop lock and warning
+rate-limiting took SpringBoard from about 644 % to 80 % CPU and home from
+34m50s to 12m47s in the paired run. Host conditions differed; the individual
+contributions are not separated. R13/r14 second boots reach home in about
+13–14 min. Evidence: `.cache/evidence/perf-springboard-cpu-20261109-r1/report.md`.
+
+The UTC day records 5 cleared (`threadpolicy`, `sfbpresentstop`, `hiddrop`,
+`bootstrapstall`, `role1spawn`) and 6 new (`sfbpresentstop`, `pendingcall`,
+`hiddrop`, `bootstrapstall`, `role1spawn`, `xpcproxyexec`), net +1. From November
+8's 104 new / 91 cleared / 13 remaining: 104 + 6 = 110, 91 + 5 = 96,
+and 110 − 96 = 14. CSV: `5,6,2026-11-09,1,110,96,14`.
 
 ### `docs/native-display-progress.md`
 
 ```text
 ## Status
-Blocker: Original SpringBoard's first minute timer after startup is delivered 497.8 s late while its main thread waits in recvmsg (afterwards the clock ticks every minute and the screen keeps updating); pointer input to the home screen (acceptance check 4) is not yet measured.
-Evidence: .cache/evidence/display-springboard-secondboot-20261109-r9/report.md
-Next: Display sends real pointer input through the Qt viewer to the home screen on the migrated-data second boot and traces it into original backboardd and SpringBoard; kernel analyses the startup timer delay offline.
+Blocker: Original launchd_sim now starts original xpcproxy_sim for the Settings job (role 1 admitted), but xpcproxy's posix_spawn of `Applications/Preferences` fails with 45 and the proxy exits 78, so Preferences never runs; the job's MaterializeDatalessFiles (dataless iopolicy 2) is the predicted refused attribute.
+Evidence: .cache/evidence/display-springboard-launch-20261109-r14/report.md
+Next: Repeat the Settings tap on kernel cb54fdc0 (dataless iopolicy backend), tracing xpcproxy's spawn attributes and the adapter's return with the qualified spawn observer.
 ```
 
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
