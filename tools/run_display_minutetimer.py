@@ -49,13 +49,28 @@ def observe():
         role_pairs=[('springboard','System/Library/CoreServices/SpringBoard.app/SpringBoard')], add_mapped_images=False)
 
 
-def execute():
+def select_composition():
     original = display.select_lifecycle
     def select():
         original()
         display.lifecycle.SERVICE_LABELS += ('com.apple.iconservices.iconservicesagent',)
         display.lifecycle.ORIGINAL_SERVICE_LABELS += ('com.apple.iconservices.iconservicesagent',)
     display.select_lifecycle = select
+
+
+def validate():
+    select_composition()
+    display.select_lifecycle()
+    display.lifecycle.validate_composition()
+
+
+def execute():
+    select_composition()
+    def validate_in_container():
+        subprocess.run(['docker','exec','--user','root','xsim-display','env',
+            'XSIM_DISPLAY_SYSTEMSTATUS=1','XSIM_RENDER_OUTPUT='+str(ROOT),
+            'XSIM_RENDER_PREFIX='+str(PREFIX),'python3',str(Path(__file__).resolve()),'validate'],check=True)
+    display.lifecycle.validate_composition = validate_in_container
     display.execute_passive()
 
 
@@ -63,6 +78,7 @@ def launch():
     from tools.run_display_savedreply import process_cpu, qemu_cpu
     from tools.measure_display_clockstop import ClockStop
     root = ROOT
+    (root/'application-followup').mkdir(exist_ok=True)
     gate = subprocess.run(['pgrep','-af','[u]nittest|[m]easure_|[o]bserve_'], capture_output=True, text=True)
     floor = subprocess.run(['python3','tools/disk_floor.py'], capture_output=True, text=True)
     load = os.getloadavg()
@@ -89,9 +105,11 @@ def launch():
         with (root/'host-load.jsonl').open('a') as stream:
             stream.write(json.dumps(dict(unix=time.time(),load=os.getloadavg(),process_cpu=process_cpu(),qemu_cpu=qemu_cpu()))+'\n')
         time.sleep(10)
+    (root/'application-followup/observer-stop').touch()
+    watcher.wait(timeout=60)
     display.save(root/'launcher-result.json',dict(exit_code=child.returncode,elapsed_seconds=time.time()-started,observer_exit_code=watcher.poll(),unix=time.time()))
     return child.returncode
 
 
 if __name__ == '__main__':
-    raise SystemExit({'launch':launch,'execute':execute,'observe':observe}[sys.argv[1]]())
+    raise SystemExit({'launch':launch,'execute':execute,'observe':observe,'validate':validate}[sys.argv[1]]())
