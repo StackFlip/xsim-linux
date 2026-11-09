@@ -11,6 +11,36 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: pending-call overwrite abort; diagnostic provider f6b20f0e frozen, 2026-11-09
+
+Evidence `.cache/evidence/kernel-pending-call-overwrite-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit 27aa69fc). In display r6 the server (kernel
+0858ed08) aborted with `Thread's pending call overwritten while active`
+(`src/thread.cpp:278`, `Thread::setPendingCall`). That happens when a second
+ordinary call reaches a Thread whose pending slot has not yet been made
+active.
+
+The retained log cannot identify the thread or the calls:
+- warning level suppresses "Received call" records;
+- the guard throws without a diagnostic;
+- there is no saved-reply dump after r6's offset.
+
+The source audit lists the routes to the guard:
+- two ordinary requests in one inbox batch or before dispatch
+  (`server.cpp:544-552`);
+- a send retry after an uncertain delivery;
+- client reentrancy (signal, cancellation or S2C) issuing an ordinary RPC
+  while a request is pending, including after a queued InterruptEnter is
+  promoted (`thread.cpp:567-577`);
+- an early or misrouted reply releasing a client early.
+None is established.
+
+Diagnostic provider `/mnt/DATA/xsim-linux-cache/kernel-pending-call-overwrite-20261109-r1/provider-final`,
+snapshot SHA `f6b20f0e0c21a7bb08a6dd22a3b27e768cd9d1e003a4115a740736d8d06a83fa`,
+parent 0858ed08. Before the unchanged throw, it logs both calls, the
+thread's identities, call ages, interrupt state and the saved-reply rings.
+Display r7 runs it.
+
 ## Offline: SpringBoard gets its real code-signing identity; provider 0858ed08 frozen, 2026-11-09
 
 Evidence `.cache/evidence/kernel-springboard-csidentity-20261109-r1/report.md`
