@@ -6,6 +6,11 @@ python3 -B -c '
 import subprocess, sys
 names = subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"]).split(b"\0")
 failed = False
+# .cache/ is gitignored by design: evidence stays on disk, never in git.
+cached = [n.decode(errors="replace") for n in names if n.startswith(b".cache/")]
+if cached:
+    print(f"pre-commit: refusing {len(cached)} staged path(s) under .cache/ (gitignored evidence, e.g. {cached[0]}); unstage with: git rm -r --cached .cache", file=sys.stderr)
+    failed = True
 for name in names:
     if name.endswith(b".py"):
         try:

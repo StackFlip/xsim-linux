@@ -116,3 +116,6 @@ for this checkout. The hook compiles every staged Python file, then runs the
 observer tests selected from the staged tree. Documentation-only commits skip
 the test run. Code that runs against an original process lives in `tools/`
 with a test, so the hook sees it; evidence directories hold outputs only.
+The hook also refuses any staged path under `.cache/`: that tree is
+gitignored by design, so never `git add -f` evidence. Reports and receipts stay
+on disk under `.cache/evidence/`.
