@@ -106,6 +106,7 @@ class DisplayRenderPresentTests(unittest.TestCase):
             fields[19] = '456'
             (task / 'stat').write_text('123 (original) ' + ' '.join(fields))
             (task / 'cmdline').write_bytes(b'original\x00')
+            seen = set()
             for path in ('/usr/libexec/backboardd', '/usr/libexec/lsd',
                          '/usr/libexec/runningboardd', '/usr/libexec/xpcproxy_sim',
                          '/Applications/Preferences.app/Preferences',
@@ -115,11 +116,11 @@ class DisplayRenderPresentTests(unittest.TestCase):
                     image = task / 'root' / path.lstrip('/')
                     image.parent.mkdir(parents=True, exist_ok=True)
                     image.write_bytes(b'original-image')
-                    seen = set()
                     measurement.passive_identities(base, seen, proc)
                     receipt = json.loads((base / 'original-123-456.json').read_text())
                     self.assertEqual(receipt['images'][path], hashlib.sha256(b'original-image').hexdigest())
                     self.assertEqual(seen, {('123', '456')})
+            self.assertEqual(len(list((base / 'identity-history').glob('*.json'))), 5)
 
     def test_passive_scan_preserves_split_diagnostic_and_ignores_similar_logs(self):
         with tempfile.TemporaryDirectory() as directory:

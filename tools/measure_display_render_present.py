@@ -358,8 +358,6 @@ def passive_identities(root, seen, proc=Path('/proc')):
         try:
             stat = (process / 'stat').read_text().rsplit(')', 1)[1].split()
             key = (process.name, stat[19])
-            if key in seen:
-                continue
             maps = (process / 'maps').read_text()
             paths = {line.split(maxsplit=5)[5] for line in maps.splitlines()
                      if len(line.split(maxsplit=5)) == 6 and
@@ -367,10 +365,19 @@ def passive_identities(root, seen, proc=Path('/proc')):
                      line.split(maxsplit=5)[5].endswith(suffixes)}
             if not paths:
                 continue
+            receipt = Path(root) / ('original-' + '-'.join(key) + '.json')
+            if key in seen and receipt.exists():
+                previous = json.loads(receipt.read_text())
+                if set(previous['images']) == paths:
+                    continue
+                # exec preserves PID and birth time while replacing its image.
+                history = Path(root) / 'identity-history'
+                history.mkdir(exist_ok=True)
+                (history / (receipt.stem + '-' + str(previous['unix_time']) + '.json')).write_bytes(receipt.read_bytes())
             images = {path: digest(process / 'root' / path.lstrip('/')) for path in paths}
             # Retain the exact lifetime and mapping before accepting the hashes.
             assert (process / 'stat').read_text().rsplit(')', 1)[1].split()[19] == key[1]
-            save(Path(root) / ('original-' + '-'.join(key) + '.json'),
+            save(receipt,
                  dict(pid=int(key[0]), start_ticks=key[1], maps=maps,
                       argv_hex=(process / 'cmdline').read_bytes().hex(),
                       images=images, unix_time=time.time()))
