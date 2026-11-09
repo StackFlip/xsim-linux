@@ -86,3 +86,17 @@ class MinuteTimerTests(unittest.TestCase):
             clock.select_composition()
             clock.display.select_lifecycle()
             self.assertIn('XSIM_DISPLAY_DATA_SNAPSHOTS=1',clock.display.lifecycle.D)
+
+
+class CaptureStopTests(unittest.TestCase):
+    def test_failed_arm_and_missing_delivery(self):
+        arm = dict(kind='arm_return', raw_return=5, arm=dict(deadline=100))
+        self.assertEqual(clock.capture_stop([arm], 101, None, 0), 'timer-arm-failed')
+        arm['raw_return'] = 0
+        self.assertIsNone(clock.capture_stop([arm], 101, None, 0))
+        self.assertEqual(clock.capture_stop([arm], 11_000_000_101, None, 0), 'timer-deadline-passed-without-cf-delivery')
+        self.assertIsNone(clock.capture_stop([arm, dict(kind='cf_delivery')], 11_000_000_101, None, 0))
+
+    def test_five_boundaries(self):
+        self.assertIsNone(clock.capture_stop([], 0, 61, 300, 5))
+        self.assertEqual(clock.capture_stop([], 0, 61, 360, 5), 'minute-boundaries-after-home')

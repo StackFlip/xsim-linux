@@ -82,6 +82,24 @@ def execute():
     display.execute_passive()
 
 
+def capture_stop(events, now_ns, home_at, now, boundaries=3):
+    """Stop on failed arm or a missing delivery after a measured deadline."""
+    pending = None
+    for row in events:
+        if row['kind'] == 'arm_return':
+            if row['raw_return']:
+                return 'timer-arm-failed'
+            pending = row['arm']['deadline']
+        elif row['kind'] == 'cf_delivery':
+            pending = None
+    # Allow observer/IPC latency without waiting a further minute.
+    if pending is not None and now_ns > pending + 10_000_000_000:
+        return 'timer-deadline-passed-without-cf-delivery'
+    if home_at is not None and int(now//60)-int(home_at//60) >= boundaries:
+        return 'minute-boundaries-after-home'
+    return None
+
+
 def launch():
     from tools.run_display_savedreply import process_cpu, qemu_cpu
     from tools.measure_display_clockstop import ClockStop
@@ -107,8 +125,17 @@ def launch():
         clock.check(time.time())
         if clock.home and home_at is None:
             home_at = time.time()
-        if home_at is not None and int(time.time()//60)-int(home_at//60) >= 3:
-            display.save(root/'minute-boundaries.json',dict(home_unix=home_at,stop_unix=time.time(),reason='three-minute-boundaries-after-home'))
+        events = []
+        trace = root/'application-followup/observe-springboard/stdout'
+        if trace.exists():
+            for line in trace.read_text(errors='replace').splitlines():
+                if line.startswith('XSIM_REGISTRATION_EVENT '):
+                    try: events.append(json.loads(line.split(' ', 1)[1]))
+                    except ValueError: pass
+        reason = capture_stop(events, time.monotonic_ns(), home_at, time.time(),
+                              int(os.environ.get('XSIM_MINUTE_BOUNDARIES', '3')))
+        if reason:
+            display.save(root/'minute-boundaries.json',dict(home_unix=home_at,stop_unix=time.time(),reason=reason))
             (root/'finish').touch()
         with (root/'host-load.jsonl').open('a') as stream:
             stream.write(json.dumps(dict(unix=time.time(),load=os.getloadavg(),process_cpu=process_cpu(),qemu_cpu=qemu_cpu()))+'\n')
