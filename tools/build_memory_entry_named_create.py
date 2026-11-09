@@ -67,7 +67,7 @@ def freeze():
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(replacements.get(name, PARENT/name), dest)
     for src in (PATCH, HEADER, Path(__file__), ROOT/'tests/test_memory_entry_named_create.py', ROOT/'tests/fixtures/named_create_host.c', WORK/'protocol-check.json'):
-        shutil.copy2(src, out/src.name)
+        shutil.copy2(src, out/('named-create-protocol-check.json' if src.name == 'protocol-check.json' else src.name))
     metadata = {k:v for k,v in original.items() if k != 'files'}
     metadata.update(parent_snapshot_sha256=PIN,
         source_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
