@@ -1,7 +1,35 @@
 ## Status
-Blocker: Original runningboardd receives SpringBoard's Settings launch request, builds the `UIKitApplication:com.apple.Preferences` job with InitialTaskRole 1 and MaterializeDatalessFiles, and reports `spawn failed, error=45` because our spawn admission rejects focal role 1 (kernel 7374b1bc).
-Evidence: .cache/evidence/display-springboard-launch-20261109-r13/report.md
-Next: Display repeats the Settings tap on kernel 7a0725a1 (roles 1, 3 and 4 admitted); kernel prepares a truthful dataless-iopolicy backend for the next predicted rejection at xpcproxy exec.
+Blocker: Original launchd_sim now starts original xpcproxy_sim for the Settings job (role 1 admitted), but xpcproxy's posix_spawn of `Applications/Preferences` fails with 45 and the proxy exits 78, so Preferences never runs; the job's MaterializeDatalessFiles (dataless iopolicy 2) is the predicted refused attribute.
+Evidence: .cache/evidence/display-springboard-launch-20261109-r14/report.md
+Next: Repeat the Settings tap on kernel cb54fdc0 (dataless iopolicy backend), tracing xpcproxy's spawn attributes and the adapter's return with the qualified spawn observer.
+
+## Live: Darwin-roles kernel; Settings passes the trampoline spawn, xpcproxy's exec of Preferences fails with 45, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-launch-20261109-r14/report.md`
+(OpenAI gpt-6.1-sol; commits f41b67c6, 4757e5ad and 526e18e5; brief SHA
+e3b02093…). Kernel 7a0725a1, on the new prefix `display-roles-r14-prefix`.
+Three outer attempts:
+- attempt 1 failed before the runtime started;
+- attempt 2's private Xvfb `:2` could not be opened; it was fixed with
+  `-noreset`;
+- attempt 3 is the measured lifetime.
+Home came at 811 s. One Settings tap.
+
+At +61.9 s, launchd_sim logged `xpcproxy_sim spawned with pid 2272`, with
+SPAWNED code 0. The focal-role trampoline rejection from r13 is gone. At
++106.9 s, the original xpcproxy_sim (196575f6…, Linux 34373) logged
+`Service could not initialize: posix_spawn(.../Applications/Preferences)`
+and `xpcproxy_sim + 12007 ... 0x2d`, then exited 78. Runningboardd reported
+`spawn failed, error=45`. The job dictionary is as in r13; the exact refused
+attribute was not traced. No Settings UI appeared; the frames show black,
+then home again with the clock at 8:27.
+
+Spotlight:
+- role-3 jobs also pass the trampoline and fail at the same xpcproxy stage;
+- other Spotlight jobs carry Darwin role 6 (DARWIN_BG), which is not
+  admitted, and fail with `trampoline spawn failed: 45`;
+- no role-4 job was emitted.
+Cleanup restored the providers.
 
 ## Live: workqueue kernel; Settings launch reaches runningboardd and fails with role-1 error 45, 2026-11-09
 
