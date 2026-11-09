@@ -11,6 +11,32 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: SpringBoard's late startup timer is unattributed; timer-IPC diagnostic f673f19b frozen, 2026-11-09
+
+Evidence `.cache/evidence/kernel-startup-timer-delay-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit 072afd05). r9's three samples after the startup
+deadline show SpringBoard's main thread doing startup work in RPCs: a Mach
+message during backlight `_undimFromSource:` (0xb03668), then pthread-canceled
+checks in `SBPrototypeController init` (0xb1679e). It was not asleep on the
+run-loop timer port set. But the profiler has a 494.6 s hole covering almost
+all of the 497.8 s delay. The split between late expiration, queued delivery
+and busy startup is therefore unknown. SpringBoard's own log shows its main
+thread busy from 15:01:08 (keyboard and setup) until the callback at
+15:01:17.7.
+
+r9's warning-level server log span holds 6.8 M lines in about 30 min:
+3.8 M "unsupported effective-thread-policy" warnings, 1.4 M mutex
+lock/unlock warnings and 158 K PthreadCanceled stubs. This is a possible
+performance cost, not yet measured.
+
+Diagnostic provider
+`/mnt/DATA/xsim-linux-cache/kernel-startup-timer-delay-20261109-r1/provider-final`,
+SHA `f673f19ba2e42b71fe008455188c06995c48de6af32acc5a19d9616fbe5f5920`, parent
+0faf6d92. For mk_timer ports only, it logs at Warning the expiration time
+against the deadline, the enqueue path or direct handoff, and the selected
+receiver thread. The startup delay is off the check-4 path, so this is held
+for a later display round.
+
 ## Offline: Mach trap 95 (mk_timer_arm_leeway) routed to the server; provider 0faf6d92 frozen, 2026-11-09
 
 Evidence `.cache/evidence/kernel-mk-timer-arm-leeway-20261109-r1/report.md`
