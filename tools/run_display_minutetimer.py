@@ -21,7 +21,7 @@ SPRINGBOARD = dict(image='/System/Library/PrivateFrameworks/SpringBoard.framewor
 def configuration(process, role='springboard'):
     if role != 'springboard':
         return engine.configuration(process, role)
-    cfg = dict(FOUNDATION, pid=process['pid'], start_ticks=process['start'], images={'sb': SPRINGBOARD}, profile_threads=True, sample_interval=30, max_events=100000)
+    cfg = dict(FOUNDATION, pid=process['pid'], start_ticks=process['start'], images={'sb': SPRINGBOARD}, profile_threads=True, sample_interval=2, max_events=100000)
     s = cfg['stages'] = {}
     s['deadline'] = dict(vm=0xce06e, capture=dict(timespec='opaque(rbp-0xb0,16)', continuous='word(rbp-0x88)', deadline='word(r14) if r14 else None', wall_out='opaque(r12,8)', timebase='opaque(slide+0x13a8c8,8)', clocks='host_clocks()', continuous_base='opaque(0x7fffffe000c0,8)'))
     s['arm'] = dict(vm=0x1f666, selected_only=True, remember=True, capture=dict(timer='rdi', port='word(rdi) & 0xffffffff', flags='rsi', deadline='rdx', leeway='rcx', timer_bytes='opaque(rdi,40)', clocks='host_clocks()'), next_address='word(rsp)', add=['arm_return'])
@@ -82,21 +82,15 @@ def execute():
     display.execute_passive()
 
 
-def capture_stop(events, now_ns, home_at, now, boundaries=3):
-    """Stop on failed arm or a missing delivery after a measured deadline."""
-    pending = None
-    for row in events:
-        if row['kind'] == 'arm_return':
-            if row['raw_return']:
-                return 'timer-arm-failed'
-            pending = row['arm']['deadline']
-        elif row['kind'] == 'cf_delivery':
-            pending = None
-    # Allow observer/IPC latency without waiting a further minute.
-    if pending is not None and now_ns > pending + 10_000_000_000:
-        return 'timer-deadline-passed-without-cf-delivery'
+def capture_stop(events, now_ns, home_at, now, boundaries=5):
+    """Wait for home boundaries or thirty minutes after the first arm."""
+    arms = [row for row in events if row['kind'] == 'arm']
     if home_at is not None and int(now//60)-int(home_at//60) >= boundaries:
         return 'minute-boundaries-after-home'
+    if home_at is None and arms:
+        first = arms[0].get('clocks', {}).get('monotonic_ns')
+        if first is not None and now_ns - first >= 1800_000_000_000:
+            return '30-minutes-after-first-arm-without-home'
     return None
 
 
@@ -134,7 +128,7 @@ def launch():
                     except ValueError: pass
         reason = capture_stop(events, time.monotonic_ns(), home_at, time.time(),
                               int(os.environ.get('XSIM_MINUTE_BOUNDARIES', '3')))
-        if reason:
+        if reason and not (root/'minute-boundaries.json').exists():
             display.save(root/'minute-boundaries.json',dict(home_unix=home_at,stop_unix=time.time(),reason=reason))
             (root/'finish').touch()
         with (root/'host-load.jsonl').open('a') as stream:

@@ -89,13 +89,13 @@ class MinuteTimerTests(unittest.TestCase):
 
 
 class CaptureStopTests(unittest.TestCase):
-    def test_failed_arm_and_missing_delivery(self):
-        arm = dict(kind='arm_return', raw_return=5, arm=dict(deadline=100))
-        self.assertEqual(clock.capture_stop([arm], 101, None, 0), 'timer-arm-failed')
-        arm['raw_return'] = 0
-        self.assertIsNone(clock.capture_stop([arm], 101, None, 0))
-        self.assertEqual(clock.capture_stop([arm], 11_000_000_101, None, 0), 'timer-deadline-passed-without-cf-delivery')
-        self.assertIsNone(clock.capture_stop([arm, dict(kind='cf_delivery')], 11_000_000_101, None, 0))
+    def test_missing_delivery_does_not_stop_before_thirty_minutes(self):
+        events = [dict(kind='arm', clocks=dict(monotonic_ns=100)),
+                  dict(kind='arm_return', raw_return=0, arm=dict(deadline=1000))]
+        self.assertIsNone(clock.capture_stop(events, 20_000_000_000, None, 0))
+        self.assertEqual(clock.capture_stop(events, 1800_000_000_100, None, 0),
+                         '30-minutes-after-first-arm-without-home')
+        self.assertIsNone(clock.capture_stop(events, 1800_000_000_100, 61, 62))
 
     def test_five_boundaries(self):
         self.assertIsNone(clock.capture_stop([], 0, 61, 300, 5))
