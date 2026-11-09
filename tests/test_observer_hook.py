@@ -14,6 +14,40 @@ import check_observers as checker
 
 
 class ObserverHookTests(unittest.TestCase):
+    def test_canonical_large_evidence_link_is_added_after_source_extraction(self):
+        import io
+        import tarfile
+        with tempfile.TemporaryDirectory(dir=checker.BASE) as tmp:
+            root = Path(tmp)
+            archive = io.BytesIO()
+            with tarfile.open(fileobj=archive, mode='w') as tar:
+                link = tarfile.TarInfo('.cache/evidence/sample/large')
+                link.type = tarfile.SYMTYPE
+                link.linkname = str(checker.BASE / 'evidence-payload')
+                tar.addfile(link)
+                file = tarfile.TarInfo('tools/sample.py')
+                file.size = 4
+                tar.addfile(file, io.BytesIO(b'pass'))
+            archive.seek(0)
+            with tarfile.open(fileobj=archive) as tar:
+                checker.extract_staged_archive(tar, root)
+            self.assertEqual((root/'tools/sample.py').read_text(), 'pass')
+            self.assertEqual((root/'.cache/evidence/sample/large').readlink(), checker.BASE/'evidence-payload')
+
+    def test_source_absolute_link_still_refused(self):
+        import io
+        import tarfile
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode='w') as tar:
+            link = tarfile.TarInfo('tools/unsafe')
+            link.type = tarfile.SYMTYPE
+            link.linkname = '/etc'
+            tar.addfile(link)
+        archive.seek(0)
+        with tarfile.open(fileobj=archive) as tar:
+            with self.assertRaises(tarfile.AbsoluteLinkError):
+                checker.extract_staged_archive(tar, self.repo)
+
     def test_export_retains_failure_and_exception_but_removes_success(self):
         with tempfile.TemporaryDirectory() as base:
             with checker.export_directory(Path(base)) as (failed, outcome):

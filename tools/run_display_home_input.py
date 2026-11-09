@@ -94,6 +94,9 @@ class InputController:
     def check(self, home, events):
         now=time.time()
         if now-self.started>=12600:return '3.5-hours-total'
+        for log in (self.root/'ui-logs').glob('*SpringBoard*.stderr.log'):
+            if 'semaphore_wait failed (internally): -70' in log.read_text(errors='replace'):
+                return 'springboard-semaphore-wait-minus70'
         callbacks=[e for e in events if e['kind']=='cf_delivery']
         if not home or not callbacks:return None
         if self.first_callback is None:self.first_callback=callbacks[0]
@@ -126,13 +129,23 @@ class InputController:
             if any(p.endswith('/usr/libexec/backboardd') for p in row['images']):candidates.append(row)
         if len(candidates)!=1:raise ValueError('original backboardd identity ambiguous')
         row=candidates[0]
+        # Refresh passive mappings after home: startup identity may predate HID loading.
+        from tools.measure_display_render_present import passive_identities
+        subprocess.run(['docker','exec','--user','root','xsim-display','python3','-c',
+            'from tools.measure_display_render_present import passive_identities;from pathlib import Path;import sys;passive_identities(Path(sys.argv[1]),set())',str(self.root)],check=True)
+        row=json.loads(next(p for p in self.root.glob('original-*.json') if json.loads(p.read_text())['pid']==row['pid']).read_text())
         maps=row['maps']
         paths={line.split(maxsplit=5)[5] for line in maps.splitlines() if line.endswith('/SimulatorHID')}
         if len(paths)!=1:raise ValueError('original SimulatorHID mapping absent')
         row['image']=paths.pop()
         (self.root/'hid-target.json').write_text(json.dumps(row))
         # Output must stream so input is gated on actual authenticated arming.
-        cfg=hid_configuration(row,row['image']);cfg['stop_path']=str(self.root/'hid-stop')
+        if os.environ.get('XSIM_HID_QUEUE') == '1':
+            from tools.display_hid_queue import configuration
+            cfg=configuration(row)
+        else:
+            cfg=hid_configuration(row,row['image'])
+        cfg['stop_path']=str(self.root/'hid-stop')
         script=self.root/'hid.gdb';script.write_text(clock.engine.render(cfg))
         args=['docker','exec','--user','root','xsim-display','gdb','-q','-nx','-batch','-p',str(row['pid']),'-x',str(script)]
         self.watcher=subprocess.Popen(args,stdout=(self.root/'hid.stdout').open('w'),stderr=(self.root/'hid.stderr').open('w'))

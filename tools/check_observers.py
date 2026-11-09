@@ -31,6 +31,29 @@ def git(root, *args):
     return subprocess.check_output(['git', '-C', str(root), *args])
 
 
+def extract_staged_archive(tar, export):
+    """Keep canonical cache evidence links without weakening source extraction."""
+    external = []
+    members = []
+    cache = Path('/mnt/DATA/xsim-linux-cache')
+    for member in tar.getmembers():
+        target = Path(member.linkname)
+        if (member.issym() and member.name.startswith('.cache/evidence/')
+                and Path(member.name).name == 'large' and target.is_absolute()
+                and target.resolve().is_relative_to(cache)):
+            external.append(member)
+        else:
+            members.append(member)
+    tar.extractall(export, members=members, filter='data')
+    # Add external links last, so archive writes can never traverse them.
+    for member in external:
+        path = export / member.name
+        if not path.parent.resolve().is_relative_to(export.resolve()):
+            raise ValueError('evidence link parent escaped export')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(member.linkname)
+
+
 def changed_paths(data):
     """Parse --name-status -z, including both sides of copies and renames."""
     fields = data.split(b'\0')
@@ -184,7 +207,7 @@ def staged(root, base=BASE):
         export = work/'tree'
         export.mkdir()
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-            tar.extractall(export, filter='data')
+            extract_staged_archive(tar, export)
         (export/'.cache').mkdir(exist_ok=True)
         (export/'.cache/large').symlink_to('/mnt/DATA/xsim-linux-cache')
         # Tests that read committed-run evidence resolve it from the checkout.
