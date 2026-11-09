@@ -1,71 +1,81 @@
 # Blocker ledger
 
-## 2026-11-09: 1 cleared, 1 new (105 new / 92 cleared / 13 remaining)
+## 2026-11-09: 2 cleared, 2 new (106 new / 93 cleared / 13 remaining)
 
-**Cleared: `threadpolicy`.** In the November 9 UTC r3 run, original
-SpringBoard's `thread_policy_get` flavor 3 (THREAD_PRECEDENCE_POLICY) gets
-KERN_NOT_SUPPORTED (46), as recorded by the server, with count 1 and
-get_default 0. Darlingserver stays up and SpringBoard continues issuing
-Core Animation commits to backboardd. This clears the server-abort gate;
-policy support and a separately sampled client return are not established.
-Migration also completes with error 0; it is not an additional counted clear.
+**Cleared: `threadpolicy`.** In r3, original SpringBoard's
+`thread_policy_get` flavor 3 (THREAD_PRECEDENCE_POLICY) receives the server's
+KERN_NOT_SUPPORTED (46), count 1, get_default 0. Darlingserver stays up and
+SpringBoard continues committing. The server-abort gate is cleared; policy
+support and a separately sampled client return are not established. Migration
+completes with error 0, which is not another counted clear. Evidence:
+`.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
+(note `37265809`).
 
-**Open, narrowed: `sfbpresentstop`.** R3 first exposed original backboardd's
-presentation stop at sequence 12,347 (about 02:31 UTC) while SpringBoard kept
-committing through 04:05. R4 now captures the home screen and narrows the same
-stop; it does not add or clear a blocker. Current display Status (`2c5cf03c`):
+**New and cleared: `sfbpresentstop`.** R3 exposed stopped presentations while
+SpringBoard kept committing; r4 captured the home screen but the clock stayed
+at 5:55. R5's retained-payload analysis shows the later commits change no
+layers, so backboardd has nothing new to render. R7 measured the minute-timer
+arm returning KERN_FAILURE (5). Kernel provider `0faf6d92` fixes the root
+cause: missing Mach trap 95 (`mk_timer_arm_leeway`) in our client library.
+R8 measures successful arms but its controller stops before delivery, so it
+clears nothing. R9 then measures the complete timer/update/presentation chain
+at every minute from 15:02 through 15:06 UTC; the frames show 3:02–3:06.
+The screen keeps updating. The second boot on migrated data reaches home in
+1,111 s (18.5 min). This clears the presentation-stop blocker. Evidence:
+`.cache/evidence/display-springboard-secondboot-20261109-r9/report.md` and
+`.cache/evidence/kernel-mk-timer-arm-leeway-20261109-r1/report.md`.
 
-```text
-## Status
-Blocker: Original backboardd stops presenting after showing original SpringBoard's home screen: the last of 12,220 presentations (06:45 UTC) still shows the status-bar clock at 5:55, while SpringBoard keeps sending context commits until shutdown at 08:09.
-Evidence: .cache/evidence/display-springboard-frames-20261109-r4/report.md
-Next: Decompile, then trace, original backboardd's display-update decision for SpringBoard's status-bar context after 06:09 UTC, to establish whether SpringBoard's commits carry the clock change and why no presentation follows.
-```
+**New, open, intermittent: `pendingcall`.** In r6, at 3,258 s, darlingserver
+aborts with "Thread's pending call overwritten while active" while original
+SpringBoard waits for migration. The guard in `Thread::setPendingCall` sees a
+second ordinary call while an undispatched call already occupies the pending
+slot. The thread, the calls and the cause remain unmeasured. Kernel diagnostic
+provider `f6b20f0e` logs the calls and thread state before the unchanged throw.
+Non-recurrence in r7–r9 does not establish a fix; `pendingcall` remains a
+counted intermittent side prerequisite, like `savedreply`. Evidence:
+`.cache/evidence/display-springboard-minutetimer-20261109-r6/report.md` and
+`.cache/evidence/kernel-pending-call-overwrite-20261109-r1/report.md`.
 
-R4 ends at the 3.5-hour limit with no spontaneous server exit or original-process
-fault. Display owns the next context-to-presentation measurement; the cause of
-the stop remains unmeasured.
+**Still open: `savedreply` and `sfblookup`.** The kernel's 9,136-round
+synthetic interrupt probe does not reproduce `savedreply`, so the original
+cfprefsd collision remains open. The listener's failed-lookup refusal
+(`89543a7b`) has no measured backboardd response to an actual failed lookup.
+Absence of these intermittent failures is not a clear. Evidence:
+`.cache/evidence/kernel-saved-reply-repro-20261109-r3/report.md`.
 
-**Acceptance check 3 passed; checks 1, 2 and 4 open.** Coordinator decision
-`2c5cf03c`, supported by
-`.cache/evidence/display-springboard-frames-20261109-r4/report.md`, accepts the
-captured Qt window, original backboardd/SpringBoard identities and CA commit →
-QuartzCore software renderer → IOSurface → SFB → Qt transfer path. Scope:
-headless Xvfb in the display container, SpringBoard placeholder icons, and
-presentations stopping after 06:45 UTC with the clock frozen at 5:55. A passed
-acceptance check is not a blocker count.
+**Acceptance: check 3 stays passed; checks 1, 2 and 4 stay open.** Coordinator
+`2c5cf03c` accepted the r4 captured Qt window and original-process graphics path,
+within the headless-Xvfb and placeholder-icon scope. R9 resolves the scope
+limit "presentations stop" and displays on the user's desktop; this ledger
+makes no new acceptance decision. Display r10 is measuring real pointer input
+to the home screen for check 4. No input result or app launch is accepted.
 
-**Open, non-goal-path, uncounted: `iconservices`.** SpringBoard's
-`com.apple.iconservices` lookups fail and its icons are placeholders. Bootstrap's
-offline investigation is running at
-`.cache/evidence/bootstrap-iconservices-absent-20261109-r1/`. This side item
-adds no blocker and has no goal-path prerequisite edge.
+**Uncounted side items:**
 
-**Still open: `savedreply` and `sfblookup`.** Neither recurs in r2, r3 or r4,
-but neither is fixed or explained by these runs. Commit `89543a7b` makes
-our listener refuse a failed lookup instead of exiting; no lookup fails
-in these runs, so backboardd's response to that refusal remains untested.
+- R9's startup minute timer is delivered 497.8 s late while sampled main-thread
+  stacks wait in recvmsg. Expiration and queue occupancy are unmeasured; kernel
+  analysis is running. Subsequent minute callbacks and presentations succeed.
+- `iconservicesagent` takes SIGSEGV in r6/r7 and icons remain placeholders.
+- WidgetRenderer spawn error 45 is associated with unsupported focal role 1
+  by offline kernel analysis; a foreground-role backend is a future
+  prerequisite for app launch. No app launch is measured. See
+  `.cache/evidence/kernel-widgetrenderer-spawn-20261109-r1/report.md`.
 
-**Not counted: r2's proposed lsd EACCES blocker.** The store replacement
-error is a known repeat and preceded migration completion in two earlier
-runs. Note `2604721b` and r2 add no new blocker or clear. In r3, lsd's
-repeat error and restart also precede the successful migration callback.
+R2's lsd EACCES is a known repeat that preceded earlier migration completion;
+r5's recorder failure and r8's premature controller stop are instrument
+failures. None adds a count.
 
-Tree placement: `threadpolicy` is cleared on 11-09. Its new child
-`sfbpresentstop` becomes the goal's parent. `savedreply` and `sfblookup`
-remain open sibling side prerequisites after `sqlitemincore`, with dashed
-inferred links into `sfbpresentstop` via `requires`. Either intermittent
-failure could prevent measuring the presentation gate on another run.
-These links express measurement dependencies, not an execution order
-between the two failures or an established cause of the presentation stop.
+Tree placement: `threadpolicy` and its child `sfbpresentstop` are cleared.
+Acceptance check 4 is now the goal-path node. `savedreply`, `sfblookup` and
+`pendingcall` are open sibling side prerequisites, with dashed inferred links
+into check 4. Those links express measurement dependencies, not execution
+order or an established cause of stopped presentations. The three uncounted
+side items add no blocker count; the focal-role item is a future app-launch
+prerequisite.
 
-Evidence: `.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
-(note `37265809`) and `.cache/evidence/display-sfb-lookup-20261109-r2/report.md`
-(note `2604721b`). Day: 1 cleared / 1 new, net 0 (new minus cleared).
-Totals: 105 new / 92 cleared / 13 remaining. The CSV row stays
-`1,1,2026-11-09,0,105,92,13`. R4 evidence and decision `2c5cf03c` narrow
-`sfbpresentstop` without changing counts. Acceptance check 3 passes within the
-scope above; checks 1, 2 and 4 stay open.
+Day: 2 cleared / 2 new, net 0 (new minus cleared). Totals: 106 new / 93 cleared /
+13 remaining. CSV: `2,2,2026-11-09,0,106,93,13`. Migration completion and the
+acceptance decision are not additional clears.
 
 ## 2026-11-08: 5 cleared, 7 new (104 new / 91 cleared / 13 remaining)
 

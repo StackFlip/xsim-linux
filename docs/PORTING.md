@@ -7,16 +7,21 @@ VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
 The [current blocker index](metrics/current-blockers.md) is the authoritative
 short navigation for current dependencies, passed scopes and frozen receiving.
-The current balance is 105 new / 92 cleared / 13 remaining. Acceptance check 3
+The current balance is 106 new / 93 cleared / 13 remaining. Acceptance check 3
 passes by coordinator decision recorded in commit `2c5cf03c`: original
 SpringBoard's home screen appears in the Qt window, with the window, original
 processes and graphics transfer path captured in
 `.cache/evidence/display-springboard-frames-20261109-r4/report.md`.
-The window was on the display container's headless Xvfb; the app icons are
-SpringBoard's placeholders. Presentations stop after 06:45 UTC with the clock
-frozen at 5:55, while SpringBoard continues committing until shutdown at 08:09.
-This presentation stop remains the current goal-path blocker. Checks 1, 2 and 4
-remain open; the goal is not complete.
+That capture used the display container's headless Xvfb; the app icons remain
+SpringBoard's placeholders. The scope limit "presentations stop" is resolved:
+r9's clock ticks every minute and the screen keeps updating after kernel
+provider `0faf6d92` fixes missing Mach trap 95 (`mk_timer_arm_leeway`). The
+second boot on migrated data reaches home in 18.5 min, with the viewer on the
+user's desktop; see
+`.cache/evidence/display-springboard-secondboot-20261109-r9/report.md`.
+Acceptance check 4 is now the goal-path node, with real pointer input being
+measured in display r10. Checks 1, 2 and 4 remain open; no new acceptance is
+decided and the goal is not complete.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their

@@ -2,57 +2,66 @@
 
 ## Current Blocker lines, 2026-11-09 (coordinator decision)
 
-Ledger balance 105 new / 92 cleared / 13 remaining; 1 of 4 GUI acceptance checks
-passes. Check 3 passes by coordinator decision in `2c5cf03c`, supported by
+Ledger balance 106 new / 93 cleared / 13 remaining; 1 of 4 GUI acceptance checks
+passes. Check 3 passed by coordinator decision `2c5cf03c`, supported by
 `.cache/evidence/display-springboard-frames-20261109-r4/report.md`: the captured
 Qt window shows original SpringBoard's home screen, presented by original
 backboardd through CA commit, QuartzCore software rendering, IOSurface and SFB.
-Scope: the window was on the display container's headless Xvfb, the icons are
-SpringBoard's placeholders, and presentations stop after 06:45 UTC with the
-clock frozen at 5:55. Checks 1, 2 and 4 remain open.
+R4 used headless Xvfb; r9 displayed the viewer on the user's desktop. The icons
+remain placeholders. Checks 1, 2 and 4 stay open; no new acceptance is decided.
 
-`sfbpresentstop` remains open and remains the goal's parent. The r4 replay
-narrows the same presentation stop: the last of 12,220 presentations is at
-06:45 UTC, while SpringBoard keeps committing until shutdown at 08:09. The
-run ends at its 3.5-hour observation limit, without an original-process fault
-or spontaneous server exit. No cause for the stop is established.
+**Cleared: `sfbpresentstop`.** In r9, SpringBoard's clock ticks every minute
+from 3:02 through 3:06, with a new presentation at each boundary. The root
+cause of the stopped presentations was missing Mach trap 95
+(`mk_timer_arm_leeway`) in our client library, fixed by kernel provider
+`0faf6d92`. On migrated data, the second boot reaches home in 1,111 s
+(18.5 min). Evidence:
+`.cache/evidence/display-springboard-secondboot-20261109-r9/report.md`.
 
-The UTC day remains 1 cleared / 1 new, net 0; the CSV row stays
-`1,1,2026-11-09,0,105,92,13`. R3 cleared `threadpolicy`: SpringBoard's flavor-3
-query gets KERN_NOT_SUPPORTED (server-recorded result 46), darlingserver stays
-up, and SpringBoard continues. Migration completes with error 0. Neither
-migration nor the acceptance check is another blocker clear; r4's narrower
-observation is not a new blocker.
+**Goal path: acceptance check 4.** Display r10 is measuring real pointer input
+through the Qt viewer into original backboardd and SpringBoard on the home
+screen. No input result or app launch is accepted yet.
 
-`savedreply` and `sfblookup` remain open intermittent side prerequisites.
-Their absence in r2, r3 and r4 does not establish a fix. Our listener refuses
-failed lookups instead of exiting (`89543a7b`), but backboardd's response is
-untested because no lookup failed. Dashed inferred links into `sfbpresentstop`
-record measurement dependencies, not execution order or causality.
+**New, intermittent side prerequisite: `pendingcall`.** In display r6,
+darlingserver aborts with "Thread's pending call overwritten while active"
+during SpringBoard migration. The thread and calls were not captured. Kernel
+provider `f6b20f0e` adds diagnostics; it is not a fix. The abort has not recurred
+in r7–r9. Like `savedreply`, non-recurrence does not clear it. Evidence:
+`.cache/evidence/display-springboard-minutetimer-20261109-r6/report.md` and
+`.cache/evidence/kernel-pending-call-overwrite-20261109-r1/report.md`.
 
-**Open, non-goal-path, uncounted: `iconservices`.** Original SpringBoard's
-`com.apple.iconservices` lookups fail and its icons are placeholders. Bootstrap's
-offline investigation is running at
-`.cache/evidence/bootstrap-iconservices-absent-20261109-r1/`. This side item
-adds no blocker count and is not a prerequisite of the current goal path.
+`savedreply` and `sfblookup` also remain open intermittent side prerequisites.
+The kernel's synthetic saved-reply probe completed 9,136 interrupt rounds
+without reproducing the collision; this does not clear the original failure.
+Our listener refuses failed lookups instead of exiting (`89543a7b`), but
+backboardd's response remains untested. Dashed links into check 4 express
+measurement dependencies, not execution order or causality.
 
-R2 (`2604721b`) adds no blocker or clear: its lsd EACCES is a known repeat
-that preceded migration completion in earlier runs. Previously cleared gates
-retain their measured historical status. The bootstrap and kernel status
-blocks in the November 8 section below remain historical; kernel getcwd was
-cleared November 2. R3 evidence:
-`.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
-(note `37265809`). Current evidence:
-`.cache/evidence/display-springboard-frames-20261109-r4/report.md`
-(decision `2c5cf03c`).
+**Uncounted side items:**
+
+- SpringBoard's startup minute timer is delivered 497.8 s late in r9; kernel
+  analysis is running. Subsequent minute callbacks and presentations succeed.
+- `iconservicesagent` takes SIGSEGV and SpringBoard's icons remain placeholders
+  (display r6/r7). This is not a prerequisite of the current pointer measurement.
+- WidgetRenderer spawn error 45 is associated with unsupported focal role 1
+  in the offline kernel analysis. A truthful foreground-role backend is a
+  future app-launch prerequisite; no app launch has been measured or counted.
+
+The UTC day records 2 cleared (`threadpolicy`, `sfbpresentstop`) and 2 new
+(`sfbpresentstop`, `pendingcall`), net 0. The CSV row is
+`2,2,2026-11-09,0,106,93,13`. R3 cleared the `threadpolicy` server abort with
+truthful KERN_NOT_SUPPORTED (46); migration completion and check 3's acceptance
+are not additional blocker clears. R2's lsd EACCES repeat and r5/r8 controller
+or recorder failures add no counts. Earlier dated sections remain historical;
+the kernel getcwd status below was cleared November 2.
 
 ### `docs/native-display-progress.md`
 
 ```text
 ## Status
-Blocker: Original backboardd stops presenting after showing original SpringBoard's home screen: the last of 12,220 presentations (06:45 UTC) still shows the status-bar clock at 5:55, while SpringBoard keeps sending context commits until shutdown at 08:09.
-Evidence: .cache/evidence/display-springboard-frames-20261109-r4/report.md
-Next: Decompile, then trace, original backboardd's display-update decision for SpringBoard's status-bar context after 06:09 UTC, to establish whether SpringBoard's commits carry the clock change and why no presentation follows.
+Blocker: Original SpringBoard's first minute timer after startup is delivered 497.8 s late while its main thread waits in recvmsg (afterwards the clock ticks every minute and the screen keeps updating); pointer input to the home screen (acceptance check 4) is not yet measured.
+Evidence: .cache/evidence/display-springboard-secondboot-20261109-r9/report.md
+Next: Display sends real pointer input through the Qt viewer to the home screen on the migrated-data second boot and traces it into original backboardd and SpringBoard; kernel analyses the startup timer delay offline.
 ```
 
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
