@@ -51,8 +51,12 @@ class SavedReplyRaceTests(unittest.TestCase):
   self.assertIn('await_round',s)
   self.assertIn('round_stalled idx=%d rounds=%u',s)
   # attempt 1 exited 0 with empty stdout because the buffered summary was
-  # never flushed; output must be unbuffered and progress visible.
-  self.assertIn('setvbuf(stdout,0,2,0)',s)
+  # never flushed; attempt 2 aborted at dyld bind on _stdout, which the
+  # runtime's libsystem_c does not export. Every printf site must flush
+  # and stdout/setvbuf must not be referenced at all.
+  self.assertNotIn('stdout,',s.replace('empty stdout',''))
+  self.assertNotIn('setvbuf',s)
+  self.assertEqual(s.count('fflush(0);'),4)
   self.assertIn('progress t=%d.%03d',s)
   self.assertIn('done=%d/%d stalled=%d timeout_waits=%u',s)
   # a wedged waiter (lost reply) must not block the summary: waiters are

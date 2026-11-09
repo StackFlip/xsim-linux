@@ -28,7 +28,7 @@
  *    handler's in-flight RPC;
  *  - a round that never completes (a lost reply hangs the outer call) is
  *    reported as stalled and drops that waiter from rotation instead of
- *    flooding it; stdout is unbuffered and progress lines are printed so
+ *    flooding it; every output line is flushed and progress lines are printed so
  *    partial evidence survives an abnormal death (attempt 1 exited 0 with
  *    empty stdout because the buffered summary was never flushed).
  * Accepted wait results: 0 (signaled) and 14 (KERN_ABORTED, interrupted). */
@@ -41,8 +41,7 @@ extern pthread_t pthread_self(void);
 extern int pthread_create(pthread_t*,const void*,void*(*)(void*),void*),pthread_join(pthread_t,void**),pthread_kill(pthread_t,int);
 extern void (*signal(int,void(*)(int)))(int);
 extern int usleep(unsigned),printf(const char*,...),atoi(const char*);
-extern int setvbuf(void*,char*,int,unsigned long);
-extern void* stdout;
+extern int fflush(void*);
 extern void* malloc(unsigned long);
 static _Atomic int stop,handled1,handled2,rpc_error,bad;
 static _Atomic unsigned waits,signaled,aborted,timeout_waits,round_cnt[8],round_target[8];
@@ -72,7 +71,7 @@ static void* waiter(void* p) {
   int kr=semaphore_wait(sems[a->idx]);
   if(kr==0)++signaled;
   else if(kr==14)++aborted;
-  else {printf("unexpected_wait=%d idx=%d iter=%d\n",kr,a->idx,i);++bad;return 0;}
+  else {printf("unexpected_wait=%d idx=%d iter=%d\n",kr,a->idx,i);fflush(0);++bad;return 0;}
   ++waits;
   round_cnt[a->idx]++; /* round barrier for this waiter */
  }
@@ -113,7 +112,7 @@ static void* signaller(void* p) {
    if(await_round(i,250)) {
     ++timeout_waits;
     stalled[i]=1;
-    printf("round_stalled idx=%d rounds=%u\n",i,(unsigned)round_cnt[i]);
+    printf("round_stalled idx=%d rounds=%u\n",i,(unsigned)round_cnt[i]);fflush(0);
    }
   }
  }
@@ -124,7 +123,10 @@ int main(int argc,char** argv) {
  if(argc>1)iters=atoi(argv[1]);
  if(argc>2)spinners=atoi(argv[2]);
  nwait=8;
- setvbuf(stdout,0,2,0); /* _IONBF: keep partial output on abnormal death */
+ /* Output is flushed after every line (fflush(0)): attempt 2 aborted at
+  * dyld bind because the runtime's libsystem_c exports no _stdout data
+  * symbol, so stdout cannot be referenced here at all; flushed lines keep
+  * partial evidence alive on abnormal death. */
  if(signal(30,handler)==(void(*)(int))-1)return 2;
  if(signal(31,handler)==(void(*)(int))-1)return 3;
  sems=(port_t*)malloc(nwait*sizeof(port_t));
@@ -150,6 +152,7 @@ int main(int argc,char** argv) {
    printf("progress t=%d.%03d waits=%u signaled=%u aborted=%u handled1=%d handled2=%d done=%d/%d stalled=%d\n",
     elapsed_ms/1000,elapsed_ms%1000,waits,signaled,aborted,handled1,handled2,done,nwait,
     stalled[0]+stalled[1]+stalled[2]+stalled[3]+stalled[4]+stalled[5]+stalled[6]+stalled[7]);
+  fflush(0);
   usleep(1000);
   elapsed_ms++;
  }
@@ -163,5 +166,6 @@ int main(int argc,char** argv) {
  for(int i=0;i<nwait;i++)total_stalled+=stalled[i];
  printf("waits=%u signaled=%u aborted=%u handled1=%d handled2=%d rpc_error=%d bad=%d done=%d/%d stalled=%d timeout_waits=%u\n",
   waits,signaled,aborted,handled1,handled2,rpc_error,bad,done,nwait,total_stalled,timeout_waits);
+ fflush(0);
  return (rpc_error||bad||total_stalled||done<nwait)?1:0;
 }
