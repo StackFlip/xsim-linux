@@ -189,7 +189,16 @@ def staged(root, base=BASE):
         (export/'.cache/large').symlink_to('/mnt/DATA/xsim-linux-cache')
         # Tests that read committed-run evidence resolve it from the checkout.
         if (root/'.cache/evidence').is_dir():
-            (export/'.cache/evidence').symlink_to(root/'.cache/evidence')
+            evidence = export/'.cache/evidence'
+            if evidence.is_dir():
+                # Keep archived evidence authoritative; expose only absent
+                # siblings needed by tests of historical captures.
+                for source in (root/'.cache/evidence').iterdir():
+                    target = evidence/source.name
+                    if not target.exists() and not target.is_symlink():
+                        target.symlink_to(source)
+            else:
+                evidence.symlink_to(root/'.cache/evidence')
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1',
                    PYTHONPATH=os.pathsep.join(map(str, (export, export/'tests', export/'tools'))))
         # Match the ordinary host suite when host GDB is installed. An explicit

@@ -79,6 +79,26 @@ class ObserverHookTests(unittest.TestCase):
         return subprocess.run([sys.executable, '-B', 'tools/check_observers.py', '--staged'],
                               cwd=self.repo, env=env, capture_output=True, text=True)
 
+    def test_archived_evidence_is_preserved_and_missing_siblings_are_linked(self):
+        evidence = self.repo/'.cache/evidence'
+        (evidence/'tracked').mkdir(parents=True)
+        (evidence/'tracked/value').write_text('staged')
+        self.git('add', '.cache/evidence/tracked/value')
+        (evidence/'tracked/value').write_text('unstaged')
+        (evidence/'historical').mkdir()
+        (evidence/'historical/value').write_text('historical capture')
+        (self.repo/'tests/test_tiny_observer.py').write_text(
+            'from pathlib import Path\nimport unittest,tiny_observer\n'
+            'class Tiny(unittest.TestCase):\n'
+            ' def test_evidence(self):\n'
+            '  root=Path(__file__).resolve().parents[1]/".cache/evidence"\n'
+            '  self.assertEqual((root/"tracked/value").read_text(),"staged")\n'
+            '  self.assertEqual((root/"historical/value").read_text(),"historical capture")\n')
+        self.git('add', 'tests/test_tiny_observer.py')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertEqual((evidence/'tracked/value').read_text(), 'unstaged')
+
     def test_host_gdb_does_not_force_container_context(self):
         if not shutil.which('gdb'):
             self.skipTest('host backend requires GDB')
