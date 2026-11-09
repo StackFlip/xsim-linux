@@ -1,7 +1,34 @@
 ## Status
 Blocker: On the saved-reply diagnostic provider, our host SFB listener exits after IOSurfaceLookupFromMachPort returns null for presentation 5129 (surface port 3371); original backboardd then asserts "Framebuffer Server Died" and takes SIGILL, and SpringBoard's pending migration check-in gets an XPC error and SpringBoard exits.
 Evidence: .cache/evidence/display-springboard-savedreply-20261108-r1/report.md
-Next: Display measures why the listener's surface lookup fails after 5,128 successful presentations (rights, surfaces and fds held per presentation, and the state of port 3371), fixes our listener, and replays on the same diagnostic provider.
+Next: Display replays the frozen keep-serving listener (display snapshot 6a2b15f7 on kernel 816d6820) and lets it run past migration completion, to measure SpringBoard's thread_policy_get or the next stop.
+
+## Keep-serving SFB listener: 10,183 frames, no lookup failure; replay stopped before migration finished, 2026-11-09
+
+Evidence `.cache/evidence/display-sfb-lookup-20261109-r2/report.md`
+(OpenAI gpt-6.1-sol, commit 89543a7b). Our CPU IOSurface lookup now names the
+failing stage (RPC, reply, shm open, header map/validate, storage
+map/validate, send reference) with result, errno and timing. The listener
+refuses only an unresolvable presentation, through its existing `refuse` path
+(error 5), and keeps serving. Component tests force each stage to fail and
+then succeed. Display snapshot `6a2b15f7…` (92 files) runs on kernel
+`816d6820…`, new prefix `display-lookup-r2-prefix`, at
+`DSERVER_LOG_LEVEL=warning`. One replay, 3,279 s: 10,183 presentations, all
+exported, zero lookup failures (sequence 5129 included). Per-stage maxima are
+RPC 259 ms and send reference 2,959 ms. Host load was mean 9.9 / max 16.8,
+against debug-level mean 18.8. The server log was 3.8 GB against 9.0 GB. The
+log has no `thread_policy_get` and no saved-reply dump. backboardd received
+no commits from SpringBoard.
+
+SpringBoard starts check-in at 22:41:21 and gets `databaseWasRebuilt` at
+23:10:54. At 23:24:19 lsd fails its atomic CSStore replace (Cocoa 513, POSIX
+13), logs the save error, exits on languagePrefChanged and restarts. The child
+stopped the run at 23:27:41, treating this as a new blocker. It isn't one: the
+same lines appear in the threadinfo run (13:40:31) and the mincore run
+(16:12:48), and both runs then completed migration about 15 minutes later
+(13:55:37, 16:27:07). So the stop came about 12 minutes too early, and this run
+names no new blocker. The full suite had one failure and one error, both
+observer-timing tests that pass in isolation.
 
 ## SFB lookup: no 5,129-frame limit; 6,500-frame component harness passes, 2026-11-08
 
