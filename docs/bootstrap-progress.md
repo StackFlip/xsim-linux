@@ -6,6 +6,25 @@ Next: Kernel composes display's provider lineage (02168691) with the role-2 spaw
 
 
 
+## Offline: iconservicesagent SIGSEGV location not retained, 2026-11-09
+
+Evidence `.cache/evidence/bootstrap-iconservices-segv-20261109-r3/report.md`
+(OpenAI gpt-6.1-sol, commit d1980d42). In display r7, original iconservicesagent
+(e4dc8a60…) ran four times in user/1000. Three runs exited with SIGSEGV after
+46, 85 and 180 s; the fourth was terminated at shutdown.
+
+No crash report, core file, fault PC or backtrace was retained:
+- DiagnosticReports is empty in both device-data snapshots;
+- five directories were unreadable without sudo.
+
+Each crash follows server warnings `proc_get_effective_thread_policy:
+unimplemented flavor` from the agent's threads, but causation is unproved.
+SpringBoard's NSCocoaErrorDomain 4097 failures coincide with each exit.
+
+A signals-only capture is designed and qualified (4 tests). It is held until
+the minute-timer fix is measured, because icons are off the goal path for
+check 4.
+
 ## Offline: IconServices job staged and frozen; account and error 98 traced, 2026-11-09
 
 Evidence `.cache/evidence/bootstrap-iconservices-stage-20261109-r2/report.md`
