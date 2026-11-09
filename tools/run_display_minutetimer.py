@@ -12,8 +12,8 @@ from tools import measure_display_render_present as display
 from tools import measure_display_threadpolicy as engine
 
 BASE = Path('/mnt/DATA/xsim-linux-cache')
-ROOT = BASE / 'display-recorder-composition-20261109-r6'
-PREFIX = BASE / 'display-recorder-r6-prefix'
+ROOT = Path(os.environ.get('XSIM_RENDER_OUTPUT', BASE / 'display-recorder-composition-20261109-r7'))
+PREFIX = Path(os.environ.get('XSIM_RENDER_PREFIX', BASE / 'display-recorder-r7-prefix'))
 FOUNDATION = dict(image='/System/Library/PrivateFrameworks/SpringBoardFoundation.framework/SpringBoardFoundation', sha256='3d8425581b237f5adcc91cf6a2981d7fff170e6b3ad7c4a2dbe4e764f3e06cae', text_vm=0, fat_offset=16384)
 SPRINGBOARD = dict(image='/System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard', sha256='388caface0971705884317126bcfe088da9be8bad013482c18a507afc9dfd32a', text_vm=0, fat_offset=16384)
 
@@ -91,7 +91,7 @@ def launch():
     display.save(root/'minutetimer-gate.json', dict(command=gate.args, exit_code=gate.returncode, stdout=gate.stdout, stderr=gate.stderr, load=load, floor=dict(command=floor.args, exit_code=floor.returncode, stdout=floor.stdout, stderr=floor.stderr), unix=time.time()))
     if gate.returncode != 1 or load[0] >= 6 or floor.returncode:
         return 2
-    env = dict(os.environ, XSIM_RENDER_OUTPUT=str(ROOT), XSIM_RENDER_PREFIX=str(PREFIX), XSIM_DISPLAY_KEEP_SERVING='1', XSIM_DISPLAY_SYSTEMSTATUS='1', XSIM_DISPLAY_FRAME_CAPTURE='1', XSIM_DISPLAY_HOST_PROVIDER=str(BASE/'display-sfb-lookup-20261109-r2/provider'))
+    env = dict(os.environ, XSIM_RENDER_OUTPUT=str(ROOT), XSIM_RENDER_PREFIX=str(PREFIX), XSIM_DISPLAY_KEEP_SERVING='1', XSIM_DISPLAY_SYSTEMSTATUS='1', XSIM_DISPLAY_FRAME_CAPTURE='1', XSIM_DISPLAY_HOST_PROVIDER=str(BASE/'display-sfb-lookup-20261109-r2/provider'), XSIM_DISPLAY_DESKTOP=':1', XSIM_DISPLAY_DATA_SNAPSHOTS='1')
     started = time.time()
     cmd = ['setsid','nohup',sys.executable,str(Path(__file__).resolve()),'execute']
     child = subprocess.Popen(cmd, env=env, stdout=(root/'lifecycle.stdout').open('wb'), stderr=(root/'lifecycle.stderr').open('wb'))
@@ -113,6 +113,8 @@ def launch():
         time.sleep(10)
     (root/'application-followup/observer-stop').touch()
     watcher.wait(timeout=60)
+    from tools.display_data_snapshots import snapshot
+    snapshot(root, 'shutdown')
     display.save(root/'launcher-result.json',dict(exit_code=child.returncode,elapsed_seconds=time.time()-started,observer_exit_code=watcher.poll(),unix=time.time()))
     return child.returncode
 

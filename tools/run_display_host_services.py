@@ -134,11 +134,17 @@ class Services:
             if len(guest(p).encode()) >= 104: raise ValueError('Darwin socket path exceeds sockaddr_un')
             if p.exists(): raise RuntimeError('socket already owned: '+str(p))
         self.sockets_owned=True
-        x=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','800x1000x24','-nolisten','tcp'],stdout=subprocess.PIPE,stderr=(self.out/'xvfb.stderr').open('wb'))
-        self.processes.append(x)
-        number=x.stdout.readline().decode().strip()
-        assert number.isdecimal()
-        env=dict(os.environ,DISPLAY=':'+number,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
+        desktop = os.environ.get('XSIM_DISPLAY_DESKTOP')
+        if desktop:
+            from tools.display_data_snapshots import qualify_desktop
+            qualify_desktop(self.out, desktop)
+        else:
+            x=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','800x1000x24','-nolisten','tcp'],stdout=subprocess.PIPE,stderr=(self.out/'xvfb.stderr').open('wb'))
+            self.processes.append(x)
+            number=x.stdout.readline().decode().strip()
+            assert number.isdecimal()
+            desktop = ':'+number
+        env=dict(os.environ,DISPLAY=desktop,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
         command=[str(self.kit/'xsim-display'),'--socket',str(self.frame),'--input-socket',str(self.input),'--report',str(self.out/'viewer-report.json')]
         (self.out/'viewer-command.json').write_text(json.dumps(dict(command=command,DISPLAY=env['DISPLAY'])))
         if os.environ.get('XSIM_DISPLAY_FRAME_CAPTURE') == '1':

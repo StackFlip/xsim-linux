@@ -40,6 +40,9 @@ def observe(root, prefix):
     while not (root / 'observer-stop').exists():
         now = time.monotonic()
         for line in lines.read():
+            if os.environ.get('XSIM_DISPLAY_DATA_SNAPSHOTS') == '1' and b'FBSServiceMilestoneDataMigrationCompleted' in line and policy.migration is None:
+                from tools.display_data_snapshots import snapshot
+                snapshot(root, 'migration-complete')
             policy.activity(now, b'FBSServiceMilestoneDataMigrationCompleted' in line)
         fault = None
         for event in backboard_events.read():
