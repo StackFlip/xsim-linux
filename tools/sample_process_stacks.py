@@ -35,6 +35,7 @@ def sample(pid, start, output, count=10, interval=2):
                       'info threads\nthread apply all bt 32\nthread apply all info registers rip rsp rbp\n'
                       'thread apply all x/32gx $rsp\ndetach\nquit\n')
     images = {}
+    sources = {}
     for index in range(count):
         if identity(pid) != str(start):
             raise RuntimeError('process identity changed')
@@ -43,9 +44,7 @@ def sample(pid, start, output, count=10, interval=2):
             fields = line.split(maxsplit=5)
             if len(fields) == 6 and fields[5].startswith('/') and 'x' in fields[1]:
                 name = fields[5]
-                if name not in images:
-                    try: images[name] = hashlib.sha256(Path(name).read_bytes()).hexdigest()
-                    except OSError as error: images[name] = dict(error=str(error))
+                sources.setdefault(name, (fields[0], name))
         args = ['gdb', '-q', '-nx', '-batch', '-p', str(pid), '-x', str(script)]
         begun = time.time(); tick = time.monotonic()
         result = subprocess.run(args, capture_output=True, text=True, timeout=60)
@@ -56,6 +55,17 @@ def sample(pid, start, output, count=10, interval=2):
         if result.returncode or 'detached' not in result.stdout.lower():
             raise RuntimeError('GDB did not report successful detach')
         if index+1 < count: time.sleep(interval)
+    # Immutable image verification follows the time-critical snapshots.
+    # Darling's target mount namespace can differ from the observer's root.
+    for name, (region, _) in sources.items():
+        errors=[]
+        for path in (Path(name), Path(f'/proc/{pid}/root') / name.lstrip('/'),
+                     Path(f'/proc/{pid}/map_files/{region}')):
+            try:
+                images[name]=hashlib.sha256(path.read_bytes()).hexdigest()
+                break
+            except OSError as error: errors.append(str(error))
+        else: images[name]=dict(errors=errors)
     (output/'images.json').write_text(json.dumps(images, indent=2)+'\n')
 
 

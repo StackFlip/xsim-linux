@@ -20,4 +20,4 @@ class WorkloopRegistryProviderTests(unittest.TestCase):
         for name,digest in receipt['unchanged_payloads_before_metadata'].items():
             if name=='handoff.json':continue
             self.assertEqual(sha(provider/name),digest)
-        self.assertEqual(sha(builder.ROOT/'native/workloop.c'),receipt['source_sha256'])
+        self.assertEqual(sha(builder.OUT/'build/source/workloop.c'),receipt['source_sha256'])

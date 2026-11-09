@@ -88,3 +88,40 @@ def freeze():
     (EVIDENCE/'freeze.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))
 
 if __name__=='__main__': {'prepare':prepare,'build':build,'freeze':freeze}[sys.argv[1]]()
+
+# Called via import so the earlier logging-only CLI remains reproducible.
+def lock_adapter():
+    from tools.build_workloop_registry_provider import without_uuid
+    from tools.patch_darling_kernel import set_platform
+    base=Path('/mnt/DATA/xsim-linux-cache/kernel-workloop-registry-20261108-r1/build')
+    work=WORK/'lock-adapter'
+    shutil.copytree(base,work)
+    for p in [work,*work.rglob('*')]:p.chmod(0o755 if p.is_dir() else 0o644)
+    prior=json.loads((work/'adapter-build.json').read_text())
+    old=str(Path(prior['command'][prior['command'].index('-o')+1]).parent)
+    cmd=[x.replace(old,str(work)) for x in prior['command']]
+    def link(label):
+        run(label+'-link',cmd)
+        run(label+'-id',['llvm-install-name-tool-19','-id','/usr/lib/system/libxsim_kernel_base.dylib',str(work/'linked.dylib')])
+    link('lock-baseline')
+    assert without_uuid(work/'linked.dylib')==without_uuid(PARENT/'libxsim_kernel_base.dylib')
+    before={str(p.relative_to(work)):sha(p) for p in work.rglob('*.o')}
+    shutil.copy2(ROOT/'native/workloop.c',work/'source/workloop.c')
+    shutil.copy2(ROOT/'native/local_mutex.h',work/'source/local_mutex.h')
+    run('lock-compile',['clang-19','--target=x86_64-apple-macos11.0','-std=c11','-O2','-ffreestanding','-fPIC','-Wall','-Wextra','-Werror','-fno-stack-protector','-DXSIM_SYNC_IPC_VALIDATION','-DXSIM_SYNC_IPC_BACKEND','-c',str(work/'source/workloop.c'),'-o',str(work/'objects/workloop.o')])
+    link('lock-candidate')
+    changed=[n for n,v in before.items() if sha(work/n)!=v];assert changed==['objects/workloop.o']
+    for n in ('libxsim_kernel_base.dylib','libxsim_kernel_base_sim.dylib'):shutil.copy2(work/'linked.dylib',work/n)
+    set_platform(work/'libxsim_kernel_base_sim.dylib',7)
+    parent=WORK/'provider-final';manifest=verify_snapshot(parent);out=WORK/'provider-lock';out.mkdir()
+    replace={'libxsim_kernel_base.dylib','libxsim_kernel_base_sim.dylib'}
+    for n in manifest['files']:
+        dest=out/n;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(work/n if n in replace else parent/n,dest)
+    for src in (ROOT/'native/local_mutex.h',ROOT/'native/workloop.c',ROOT/'tests/test_local_mutex.py',Path(__file__)):
+        dest=out/('perf-'+src.name if src.name==Path(__file__).name else src.name);shutil.copy2(src,dest)
+    meta={k:v for k,v in manifest.items() if k!='files'}
+    meta.update(parent_snapshot_sha256=PIN,logging_only_intermediate_sha256=sha(parent/'snapshot.json'),runtime_changed=['darlingserver',*sorted(replace)],source_commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),files={str(p.relative_to(out)):sha(p) for p in sorted(out.rglob('*')) if p.is_file()})
+    (out/'snapshot.json').write_text(json.dumps(meta,indent=2)+'\n')
+    for p in [*out.rglob('*'),out]:p.chmod(p.stat().st_mode & ~0o222)
+    verify_snapshot(out)
+    (EVIDENCE/'lock-freeze.json').write_text(json.dumps(dict(path=str(out),sha256=sha(out/'snapshot.json'),baseline_equal_except_uuid=True,changed_objects=changed),indent=2)+'\n')

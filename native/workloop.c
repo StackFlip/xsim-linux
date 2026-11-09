@@ -3,6 +3,7 @@
  * real Darwin pthreads and Mach semaphores. Unsupported turnstile/sync IPC
  * operations fail explicitly. See docs/workloop-progress.md for its scope. */
 #include "workloop.h"
+#include "local_mutex.h"
 #include "xsim-credentials.h"
 #include "workloop_priority.h"
 #include "workloop_sync_ipc_refusal.h"
@@ -87,7 +88,7 @@ _Static_assert(sizeof(struct ctl_params)==36,"XNU ctl layout");
 /* Intrusive registry: allocation, lookup and removal hold state_lock.
  * Entries never move while managers, callbacks or syscall users retain them. */
 static struct loop *loops;
-static atomic_flag state_lock=ATOMIC_FLAG_INIT;
+static xsim_local_mutex state_lock=XSIM_LOCAL_MUTEX_INIT;
 static xsim_workloop_callback callback;
 static int base_nice;
 /* Manager creator; see create_manager_locked(). */
@@ -116,8 +117,8 @@ int xsim_workloop_get_mach_data(uint64_t *address,uint64_t *length)
     if(!owner || owner!=pthread_self())return 0;
     *address=data_address;*length=data_length;return 1;
 }
-static void lock(void){while(atomic_flag_test_and_set_explicit(&state_lock,memory_order_acquire)) {}}
-static void unlock(void){atomic_flag_clear_explicit(&state_lock,memory_order_release);}
+static void lock(void){xsim_local_lock(&state_lock);}
+static void unlock(void){xsim_local_unlock(&state_lock);}
 /* Named queues are per-process. Lock before the real kqueue barrier; child
  * cleanup drops copied metadata, never destroys a parent's Mach semaphore. */
 static _Atomic int fork_registration,registration_pid;
@@ -137,7 +138,7 @@ void xsim_workloop_fork_child(void)
     /* This callback may run immediately after registration, before the
      * registering parent thread publishes its ready state. */
     atomic_store_explicit(&fork_registration,2,memory_order_release);
-    atomic_flag_clear_explicit(&state_lock,memory_order_release);
+    xsim_local_reset(&state_lock);
     /* Immutable callback registration and base_nice remain valid in child. */
 }
 static void workloop_atfork_prepare(void){xsim_workloop_fork_prepare();xsim_kqueue_spawn_prepare();}
@@ -150,7 +151,7 @@ static int register_fork_handlers(void)
         /* A fork during the initial registration cannot inherit any queue:
          * publication is forbidden until pthread_atfork has returned. */
         atomic_store_explicit(&fork_registration,0,memory_order_relaxed);
-        atomic_flag_clear_explicit(&state_lock,memory_order_release);
+        xsim_local_reset(&state_lock);
     }
     atomic_store_explicit(&registration_pid,pid,memory_order_release);
     for(;;) {
