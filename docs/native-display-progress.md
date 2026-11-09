@@ -3,6 +3,37 @@ Blocker: Original SpringBoard now receives real taps and logs `Launching applica
 Evidence: .cache/evidence/display-springboard-input-20261109-r11/report.md
 Next: Trace SpringBoard's application-launch transaction, from its own logs and a decompile of the FrontBoard/SpringBoard launch path, to the step before the missing runningboardd request.
 
+## Offline: both app launches stop after FrontBoard creates the process, before "Bootstrapping", 2026-11-09
+
+Evidence `.cache/evidence/display-app-launch-trace-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit 88fe99d0).
+
+From r11's SpringBoard log (FrontBoard runs inside SpringBoard), both
+launches got to the same point:
+- `Asked to bootstrap a new process` for `app<com.apple.Preferences>` at
+  16:56:33.6 UTC, and for mobilecal at 16:59:42.9;
+- `Creating process (sync=false)`;
+- a workspace created for the process with an `<invalid>` handle.
+None reached `Bootstrapping ...`, and no runningboardd request followed.
+Calendar's tap later interrupted the Settings transaction, which then logged
+"Completed after 88.63s".
+
+In original FrontBoard (14faf5ae…), the path after that log is:
+- `_bootstrap_consumeLock_addProcess:` dispatch_asyncs a block (0x56591–0x565ec)
+  to the concurrent queue `com.apple.frontboard.process-manager.bootstrap`;
+- the block (0x56639) takes the manager lock (+0x48), then the process
+  bootstrap lock (+0x7c), then the recursive lock (+0x70);
+- `_bootstrapAndExec` (0x2a943) logs "Bootstrapping" and sends the
+  `RBSLaunchRequest`.
+
+So the stall is somewhere between the constructor tail or enqueue and
+`_bootstrapAndExec`: queue delivery, the manager lock or the process locks.
+Which one is unmeasured. Runningboardd shows a working connection from
+SpringBoard (the Spotlight requests) and no Preferences or mobilecal request.
+The SpringBoard CPU saturation observed during r11 (about 7.5 cores of user
+time) is a candidate common cause, not established. A four-breakpoint
+rotating observer is designed but not yet qualified.
+
 ## Live: taps reach SpringBoard on the named-create kernel; app launch starts, but no spawn reaches runningboardd, 2026-11-09
 
 Evidence `.cache/evidence/display-springboard-input-20261109-r11/report.md`
