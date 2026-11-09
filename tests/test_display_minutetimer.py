@@ -80,3 +80,9 @@ class MinuteTimerTests(unittest.TestCase):
             active.difference_update(s.get('remove',[]))
             active.update(s.get('static_add',[]));active.update(s.get('add',[]))
             self.assertLessEqual(len(active),4)
+
+    def test_snapshot_flag_reaches_container_observer(self):
+        with patch.dict(os.environ, {'XSIM_DISPLAY_DATA_SNAPSHOTS':'1'}), patch.object(clock.display, 'select_lifecycle', lambda: None), patch.object(clock.display.lifecycle, 'D', []), patch.object(clock.display.lifecycle, 'SERVICE_LABELS', ()), patch.object(clock.display.lifecycle, 'ORIGINAL_SERVICE_LABELS', ()):
+            clock.select_composition()
+            clock.display.select_lifecycle()
+            self.assertIn('XSIM_DISPLAY_DATA_SNAPSHOTS=1',clock.display.lifecycle.D)

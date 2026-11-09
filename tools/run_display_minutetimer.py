@@ -53,6 +53,8 @@ def select_composition():
     original = display.select_lifecycle
     def select():
         original()
+        if os.environ.get('XSIM_DISPLAY_DATA_SNAPSHOTS') == '1':
+            display.lifecycle.D += ['XSIM_DISPLAY_DATA_SNAPSHOTS=1']
         display.lifecycle.SERVICE_LABELS += ('com.apple.iconservices.iconservicesagent',)
         display.lifecycle.ORIGINAL_SERVICE_LABELS += ('com.apple.iconservices.iconservicesagent',)
     display.select_lifecycle = select
