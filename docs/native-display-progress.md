@@ -1,7 +1,49 @@
 ## Status
-Blocker: darlingserver aborts with "Thread's pending call overwritten while active" (src/thread.cpp:278) while original SpringBoard waits for data migration (r6), before SpringBoard's minute timer can be observed; in r4 that timer armed once and never fired, leaving the clock stale.
-Evidence: .cache/evidence/display-springboard-minutetimer-20261109-r6/report.md
-Next: Kernel identifies which thread and call overwrite the pending call, with a diagnostic provider; display then repeats the qualified minute-timer capture on the r6 composition.
+Blocker: Original SpringBoard's minute timer never fires: its `mk_timer_arm_leeway` call (flags 3, continuous-time deadline) returns KERN_FAILURE (5), so no timer callback follows and the home-screen clock only changes through other updates.
+Evidence: .cache/evidence/display-springboard-minutetimer-20261109-r7/report.md
+Next: Kernel locates the producer of that KERN_FAILURE and arms the timer truthfully against the continuous clock; display then reruns r7 to confirm the callback fires each minute.
+
+## Live: SpringBoard's minute-timer arm returns KERN_FAILURE; home screen on the user's desktop, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-minutetimer-20261109-r7/report.md`
+(OpenAI gpt-6.1-sol; commits a5da8110, 5575477a and d8d94e56; brief SHA
+4a96d527…). The composition is r6's with diagnostic kernel f6b20f0e, on
+prefix `display-recorder-r7-prefix`. There was one runtime attempt; the
+controller exited 0 after 3,412 s.
+
+The server did not abort this time, so the pending-call diagnostic did not
+fire. Migration completed at 2,306 s. The home screen was recognized at Unix
+1794227799.97; the user watched it on the host desktop (`:1`).
+
+The qualified SpringBoard observer recorded:
+- the deadline sample, from continuous time 189078073367465 with timebase
+  1/1;
+- the arm at 0x1f666: port 280347, flags 3, deadline 189095361578095,
+  leeway 0;
+- the raw return at 12:25:42.810 UTC: 5, which is KERN_FAILURE
+  (`osfmk/mach/kern_return.h:94`).
+
+There was no second arm, no CF callback (0x1f5c6) and no `_onMachTimer` at the
+12:37, 12:38 and 12:39 boundaries. A later `_updateTimeItemsWithDate:` from an
+uncaptured caller moved the clock from 12:25 to 12:37 at 12:37:09. Main-thread
+samples sit in recvmsg on fd 1023. The queue reader failed all three
+attachments on GDB C++ type lookup, so the queue count is unmeasured; with a
+failed arm it is moot.
+
+Frames: 50 frame/window pairs from 5,133 presentations, with no recorder
+errors. Migration-complete and shutdown reflink snapshots of the device data
+are retained under `large/data-snapshots/` for a later second-boot round.
+
+IconServices:
+- iconservicesagent ran four times; three of those runs exited with SIGSEGV;
+- SpringBoard's `com.apple.iconservices` connection failed with
+  NSCocoaErrorDomain 4097;
+- SpringBoard's iconscache container query succeeded, so the code-signing
+  identity fix worked for that query;
+- the icons remain placeholders.
+
+Cleanup: zero servers and originals. Three orphaned GDB-helper zombies were
+cleared by restarting only xsim-display.
 
 ## Live: server abort during migration ends r6; IconServices spawns, crashes once, restarts, 2026-11-09
 
