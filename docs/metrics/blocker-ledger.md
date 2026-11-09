@@ -10,18 +10,41 @@ Core Animation commits to backboardd. This clears the server-abort gate;
 policy support and a separately sampled client return are not established.
 Migration also completes with error 0; it is not an additional counted clear.
 
-**New (open): `sfbpresentstop`.** Original backboardd's presentations to our
-SFB listener stop at sequence 12,347 (approximately 02:31:14 UTC), while
-SpringBoard's commits continue through 04:05:09 UTC. All 12,347 recorded
-presentations export successfully. The observation ends at the 3.5-hour
-limit, with no spontaneous server exit or original-process fault. What any
-frame showed remains unmeasured; no rendering cause is assigned. Display
-owns the next context-to-presentation measurement.
+**Open, narrowed: `sfbpresentstop`.** R3 first exposed original backboardd's
+presentation stop at sequence 12,347 (about 02:31 UTC) while SpringBoard kept
+committing through 04:05. R4 now captures the home screen and narrows the same
+stop; it does not add or clear a blocker. Current display Status (`2c5cf03c`):
 
-**Still open: `savedreply` and `sfblookup`.** Neither recurs in r2 or r3,
+```text
+## Status
+Blocker: Original backboardd stops presenting after showing original SpringBoard's home screen: the last of 12,220 presentations (06:45 UTC) still shows the status-bar clock at 5:55, while SpringBoard keeps sending context commits until shutdown at 08:09.
+Evidence: .cache/evidence/display-springboard-frames-20261109-r4/report.md
+Next: Decompile, then trace, original backboardd's display-update decision for SpringBoard's status-bar context after 06:09 UTC, to establish whether SpringBoard's commits carry the clock change and why no presentation follows.
+```
+
+R4 ends at the 3.5-hour limit with no spontaneous server exit or original-process
+fault. Display owns the next context-to-presentation measurement; the cause of
+the stop remains unmeasured.
+
+**Acceptance check 3 passed; checks 1, 2 and 4 open.** Coordinator decision
+`2c5cf03c`, supported by
+`.cache/evidence/display-springboard-frames-20261109-r4/report.md`, accepts the
+captured Qt window, original backboardd/SpringBoard identities and CA commit →
+QuartzCore software renderer → IOSurface → SFB → Qt transfer path. Scope:
+headless Xvfb in the display container, SpringBoard placeholder icons, and
+presentations stopping after 06:45 UTC with the clock frozen at 5:55. A passed
+acceptance check is not a blocker count.
+
+**Open, non-goal-path, uncounted: `iconservices`.** SpringBoard's
+`com.apple.iconservices` lookups fail and its icons are placeholders. Bootstrap's
+offline investigation is running at
+`.cache/evidence/bootstrap-iconservices-absent-20261109-r1/`. This side item
+adds no blocker and has no goal-path prerequisite edge.
+
+**Still open: `savedreply` and `sfblookup`.** Neither recurs in r2, r3 or r4,
 but neither is fixed or explained by these runs. Commit `89543a7b` makes
 our listener refuse a failed lookup instead of exiting; no lookup fails
-in either run, so backboardd's response to that refusal remains untested.
+in these runs, so backboardd's response to that refusal remains untested.
 
 **Not counted: r2's proposed lsd EACCES blocker.** The store replacement
 error is a known repeat and preceded migration completion in two earlier
@@ -39,8 +62,10 @@ between the two failures or an established cause of the presentation stop.
 Evidence: `.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
 (note `37265809`) and `.cache/evidence/display-sfb-lookup-20261109-r2/report.md`
 (note `2604721b`). Day: 1 cleared / 1 new, net 0 (new minus cleared).
-Totals: 105 new / 92 cleared / 13 remaining. All four GUI acceptance checks
-remain false; no SpringBoard frame or input response is established.
+Totals: 105 new / 92 cleared / 13 remaining. The CSV row stays
+`1,1,2026-11-09,0,105,92,13`. R4 evidence and decision `2c5cf03c` narrow
+`sfbpresentstop` without changing counts. Acceptance check 3 passes within the
+scope above; checks 1, 2 and 4 stay open.
 
 ## 2026-11-08: 5 cleared, 7 new (104 new / 91 cleared / 13 remaining)
 

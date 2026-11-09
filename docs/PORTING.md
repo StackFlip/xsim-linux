@@ -7,21 +7,16 @@ VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
 The [current blocker index](metrics/current-blockers.md) is the authoritative
 short navigation for current dependencies, passed scopes and frozen receiving.
-SpringBoard r41 waits for a mapdb reply while holding its LaunchServices context
-lock. Bootstrap r49 follows the separate fresh Preferences carrier through actual
-lower readiness and public kevent_id copyout into original libdispatch. The upper
-call returns 1 with a 72-byte event, zero receive extents and fflags 0. Original
-libdispatch runs its Mach/merge branches and _dispatch_source_merge_evt. No
-matching consuming receive is recorded in the bounded follow-up; this carrier's
-receive request/return and delivery remain unproved. No failing backend operation
-or repair is assigned. All three closed whole-input lifetime/owner checks pass
-within their diagnostic scope. Accepted 85fc6aad and bootstrap-r45-prefix are
-restored. Evidence is
-`.cache/evidence/bootstrap-mapdb-carrier-consume-20261025-r49/report.md`.
-SQLite r38/r40 pass their WAL and cleanup-statement scopes; display r5 measures
-original stateControl nonnull on its own composition. Bootstrap r47 passes bounded
-six-job shutdown/relaunch; r46's SIGKILL cause remains unresolved. The current index records
-75 new, 64 cleared, 11 remaining; all four GUI acceptance checks remain false.
+The current balance is 105 new / 92 cleared / 13 remaining. Acceptance check 3
+passes by coordinator decision recorded in commit `2c5cf03c`: original
+SpringBoard's home screen appears in the Qt window, with the window, original
+processes and graphics transfer path captured in
+`.cache/evidence/display-springboard-frames-20261109-r4/report.md`.
+The window was on the display container's headless Xvfb; the app icons are
+SpringBoard's placeholders. Presentations stop after 06:45 UTC with the clock
+frozen at 5:55, while SpringBoard continues committing until shutdown at 08:09.
+This presentation stop remains the current goal-path blocker. Checks 1, 2 and 4
+remain open; the goal is not complete.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their
@@ -3267,15 +3262,26 @@ It always treats GUI completion as unproven.
 
 ## Acceptance evidence still needed
 
-1. Apple's simulator processes load and initialize through the Linux
+1. **Open.** Apple's simulator processes load and initialize through the Linux
    compatibility layer with the required Mach, syscall and library behavior.
    Capture command lines, process identities and logs that distinguish genuine
    Apple runtime execution from host test programs.
-2. Runtime bootstrap starts the services required by SpringBoard and an iOS
+2. **Open.** Runtime bootstrap starts the services required by SpringBoard and an iOS
    application. Verify their lifecycle, startup failures and clean shutdown.
-3. The actual rendered iOS screen appears in a Linux GUI. Capture the window,
+3. **Passed (coordinator decision, 2026-11-09, commit `2c5cf03c`).** The actual
+   rendered iOS screen appears in a Linux GUI. Capture the window,
    its originating simulator process and the graphics transfer path.
-4. Pointer or touch input changes that iOS screen. Open an actual iOS app,
+   Evidence: [r4 report](../.cache/evidence/display-springboard-frames-20261109-r4/report.md)
+   and [home-screen frame](../.cache/evidence/display-springboard-frames-20261109-r4/large/frames/000073-12212-periodic.png).
+   Original backboardd presents original SpringBoard's home-screen layers through
+   CA commit → QuartzCore software renderer → IOSurface → SFB → Qt; all 207
+   captured pairs have matching SFB payload, Qt payload and decoded RGBA hashes.
+   Scope: the Qt window was on the display container's headless Xvfb, not the
+   host desktop; icons are SpringBoard's placeholders because
+   `com.apple.iconservices` lookups fail. Presentations stop after 06:45 UTC
+   with the clock frozen at 5:55; SpringBoard keeps committing until shutdown
+   at 08:09. This pass does not establish continued rendering or input response.
+4. **Open.** Pointer or touch input changes that iOS screen. Open an actual iOS app,
    interact with it and record the result. Confirm that rendering continues
    and that another launch succeeds after shutdown.
 

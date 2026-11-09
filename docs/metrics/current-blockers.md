@@ -2,41 +2,57 @@
 
 ## Current Blocker lines, 2026-11-09 (coordinator decision)
 
-Ledger balance 105 new / 92 cleared / 13 remaining; 0 of 4 GUI acceptance checks pass.
-The UTC day records 1 cleared / 1 new, net 0. R3 clears `threadpolicy`:
-SpringBoard's flavor-3 query gets KERN_NOT_SUPPORTED (server-recorded result 46),
-darlingserver stays up, and SpringBoard continues. Migration completes with error 0;
-this is measured progress, not a second counted clear.
+Ledger balance 105 new / 92 cleared / 13 remaining; 1 of 4 GUI acceptance checks
+passes. Check 3 passes by coordinator decision in `2c5cf03c`, supported by
+`.cache/evidence/display-springboard-frames-20261109-r4/report.md`: the captured
+Qt window shows original SpringBoard's home screen, presented by original
+backboardd through CA commit, QuartzCore software rendering, IOSurface and SFB.
+Scope: the window was on the display container's headless Xvfb, the icons are
+SpringBoard's placeholders, and presentations stop after 06:45 UTC with the
+clock frozen at 5:55. Checks 1, 2 and 4 remain open.
 
-The new display blocker `sfbpresentstop` is original backboardd's presentations
-to our SFB listener stopping at sequence 12,347 (about 02:31 UTC), while
-SpringBoard commits continue to 04:05. The run ends at its observation limit,
-without an original-process fault or spontaneous server exit. What any frame
-showed remains unmeasured; no presentation cause or GUI acceptance is established.
+`sfbpresentstop` remains open and remains the goal's parent. The r4 replay
+narrows the same presentation stop: the last of 12,220 presentations is at
+06:45 UTC, while SpringBoard keeps committing until shutdown at 08:09. The
+run ends at its 3.5-hour observation limit, without an original-process fault
+or spontaneous server exit. No cause for the stop is established.
 
-`savedreply` and `sfblookup` remain open despite not recurring in r2 or r3.
-Neither run fixes or explains them. Our listener now refuses failed lookups
-instead of exiting (`89543a7b`), but backboardd's response is untested because
-no lookup failed. The tree keeps these as intermittent side prerequisites,
-with dashed inferred links into `sfbpresentstop`; that gate follows the cleared
-`threadpolicy` and becomes the goal's parent. This records measurement dependencies,
-not an order between the intermittent failures or their causality for this stop.
+The UTC day remains 1 cleared / 1 new, net 0; the CSV row stays
+`1,1,2026-11-09,0,105,92,13`. R3 cleared `threadpolicy`: SpringBoard's flavor-3
+query gets KERN_NOT_SUPPORTED (server-recorded result 46), darlingserver stays
+up, and SpringBoard continues. Migration completes with error 0. Neither
+migration nor the acceptance check is another blocker clear; r4's narrower
+observation is not a new blocker.
 
-R2 (`2604721b`) adds no blocker or clear: its proposed lsd EACCES blocker is a
-known repeat that preceded migration completion in two earlier runs. The same
-error also precedes r3's successful migration. Previously cleared gates retain
-their measured historical status. The bootstrap and kernel status blocks in the
-November 8 section below remain historical; kernel getcwd was cleared November 2.
-Evidence: `.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
-(note `37265809`) and `.cache/evidence/display-sfb-lookup-20261109-r2/report.md`.
+`savedreply` and `sfblookup` remain open intermittent side prerequisites.
+Their absence in r2, r3 and r4 does not establish a fix. Our listener refuses
+failed lookups instead of exiting (`89543a7b`), but backboardd's response is
+untested because no lookup failed. Dashed inferred links into `sfbpresentstop`
+record measurement dependencies, not execution order or causality.
+
+**Open, non-goal-path, uncounted: `iconservices`.** Original SpringBoard's
+`com.apple.iconservices` lookups fail and its icons are placeholders. Bootstrap's
+offline investigation is running at
+`.cache/evidence/bootstrap-iconservices-absent-20261109-r1/`. This side item
+adds no blocker count and is not a prerequisite of the current goal path.
+
+R2 (`2604721b`) adds no blocker or clear: its lsd EACCES is a known repeat
+that preceded migration completion in earlier runs. Previously cleared gates
+retain their measured historical status. The bootstrap and kernel status
+blocks in the November 8 section below remain historical; kernel getcwd was
+cleared November 2. R3 evidence:
+`.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
+(note `37265809`). Current evidence:
+`.cache/evidence/display-springboard-frames-20261109-r4/report.md`
+(decision `2c5cf03c`).
 
 ### `docs/native-display-progress.md`
 
 ```text
 ## Status
-Blocker: Original SpringBoard completes migration, gets KERN_NOT_SUPPORTED for thread_policy_get (precedence flavor) and keeps running and sending context commits to backboardd, but backboardd's presentations to our SFB listener stop at sequence 12,347 (about 02:31 UTC) while SpringBoard's commits continue to 04:05. Whether any presented frame contains SpringBoard's content is unmeasured.
-Evidence: .cache/evidence/display-springboard-keepserving-20261109-r3/report.md
-Next: Display replays the same composition, saves the frames the Qt viewer receives (periodic and last) as PNGs, and traces what backboardd does with SpringBoard-owned contexts around the moment presentations stop.
+Blocker: Original backboardd stops presenting after showing original SpringBoard's home screen: the last of 12,220 presentations (06:45 UTC) still shows the status-bar clock at 5:55, while SpringBoard keeps sending context commits until shutdown at 08:09.
+Evidence: .cache/evidence/display-springboard-frames-20261109-r4/report.md
+Next: Decompile, then trace, original backboardd's display-update decision for SpringBoard's status-bar context after 06:09 UTC, to establish whether SpringBoard's commits carry the clock change and why no presentation follows.
 ```
 
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
