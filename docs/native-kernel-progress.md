@@ -11,6 +11,38 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: spawn admission for Darwin roles 1, 3 and 4 with exact observable answers; provider 7a0725a1, 2026-11-09
+
+Evidence `.cache/evidence/kernel-spawn-darwin-roles-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit 84ae63ec). Roles map as XNU's
+`task_policy.c:1984-1989` does:
+- role 1 (UI_FOCAL) → TASK_FOREGROUND_APPLICATION (1);
+- role 2 (UI) → TASK_DEFAULT_APPLICATION (7), unchanged;
+- role 3 (NON_UI) → TASK_NONUI_APPLICATION (6);
+- role 4 (UI_NON_FOCAL) → TASK_BACKGROUND_APPLICATION (2).
+
+They are admitted in the shared spawnattr check, the watched path and the
+server metadata. This reverses the earlier WidgetRenderer decision for
+role 1, on an observable-answer audit:
+- `task_policy_get(TASK_CATEGORY_POLICY)` reports exactly the requested
+  role (`task_policy.c:590-607`; ours is `duct-tape/src/task.c:1147-1156`);
+- the effective-role accessor returns the stored role;
+- every other policy, current-QoS, coalition (syscalls 458/459 are null)
+  and proc-info coalition or foreground-hardware query still returns its
+  existing unsupported error, not an invented value.
+
+Missing effects, documented: UI urgency and QoS ceilings, tiers, SFI,
+coalition focal counts and thread-group UI flags. They stay under the
+accepted uniform scheduling model. Other unsupported spawn policy (QoS
+clamp, MaterializeDatalessFiles and so on) is still rejected. Six focused
+tests pass.
+
+Frozen provider
+`/mnt/DATA/xsim-linux-cache/kernel-spawn-darwin-roles-20261109-r1/provider`,
+SHA `7a0725a1a1bb8007320571828760b4c88446d1b8fe888c14f12d4559ab38d9c8`, parent
+7374b1bc. It changes darlingserver and both `libxsim_kernel_base.dylib`
+copies. Held for display after r13.
+
 ## Offline: workqueue backend starved busy priority buckets; XNU-like worker growth, provider 7374b1bc, 2026-11-09
 
 Evidence `.cache/evidence/kernel-workqueue-starvation-20261109-r1/report.md`
