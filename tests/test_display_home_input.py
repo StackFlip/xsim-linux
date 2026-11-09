@@ -49,6 +49,14 @@ class HomeInputTests(unittest.TestCase):
                     controller.check(True,[dict(kind='cf_delivery')])
                 self.assertEqual(controller.pending,expected)
 
+    def test_single_settings_tap_never_falls_back(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(task.os.environ, XSIM_SINGLE_SETTINGS_TAP='1'):
+            controller=task.InputController(d, ':93')
+            controller.taps=[dict(label='Settings')];controller.last=1
+            with patch.object(task.time,'time',return_value=602):
+                self.assertEqual(controller.check(True,[dict(kind='cf_delivery')]),'ten-minutes-after-last-tap')
+            self.assertIsNone(controller.pending)
+
     def test_launcher_has_no_mirror(self):
         import inspect
         self.assertNotIn('ffplay',inspect.getsource(task.launch))

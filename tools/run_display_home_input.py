@@ -105,7 +105,7 @@ class InputController:
             self.pending='Settings'
         if self.pending:
             self.tap(self.pending);self.pending=None;self.last=time.time();self.save()
-        elif len(self.taps)==1 and now-self.last>=300 and not self.taps[0].get('fallback_checked'):
+        elif os.environ.get('XSIM_SINGLE_SETTINGS_TAP') != '1' and len(self.taps)==1 and now-self.last>=300 and not self.taps[0].get('fallback_checked'):
             # A second tap must never interrupt a bootstrap already requested.
             requested = any('Asked to bootstrap' in line and 'com.apple.Preferences' in line
                             for p in (self.root/'ui-logs').glob('*SpringBoard*.stderr.log')

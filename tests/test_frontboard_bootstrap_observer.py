@@ -25,10 +25,14 @@ static volatile sig_atomic_t handled;
 static char *release;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static unsigned char decoy[64];
+unsigned char buckets[480]; unsigned int pool=2, constrained=1;
 void handler(int s) { handled++; }
 #define STAGE(n,body) __asm__(".text\n.global " #n "_fn\n" #n "_fn:\n push %rbx\n push %r12\n push %r14\n" body "\n.global " #n "\n" #n ":\n nop\n pop %r14\n pop %r12\n pop %rbx\n ret\n"); extern void n##_fn(void*,void*,void*);
 STAGE(constructor,"mov %rdi,%rbx\n mov %rsi,%rax")
 STAGE(enqueue,"mov %rdx,%r12")
+STAGE(enqueue_return,"nop")
+STAGE(wq_entry,"nop")
+STAGE(wq_return,"mov %rdi,%rbx\n mov %rsi,%r14\n xor %eax,%eax")
 STAGE(block,"nop")
 STAGE(manager_return,"mov %rdi,%rbx")
 STAGE(bootstrap,"nop")
@@ -58,7 +62,8 @@ int main(int argc,char **argv) {
   raise(SIGRTMIN+1);__asm__("int3");
   printf("handled=%d\n",handled);fflush(stdout);
   if(argv[4][0]=='f')*(volatile int*)0=1;
-  constructor_fn(manager,process,0);enqueue_fn(manager,process,block_data);
+  constructor_fn(manager,process,0);enqueue_fn(manager,process,block_data);enqueue_return_fn(manager,process,block_data);
+  wq_entry_fn((void*)1,(void*)0x80000015,0);wq_return_fn((void*)1,(void*)0x80000015,0);
   int held=argv[4][0]=='h';if(held)pthread_mutex_lock(&lock);
   if(argv[4][0]=='s')while(access(release,F_OK))usleep(10000);
   else { pthread_t thread;pthread_create(&thread,0,worker,&held);if(held){while(access(release,F_OK))usleep(10000);pthread_mutex_unlock(&lock);}pthread_join(thread,0); }
@@ -99,6 +104,7 @@ class FrontboardBootstrapTests(unittest.TestCase):
             with self.assertRaises(ValueError):launcher.validate_portable(receipt)
 
     def test_full_chain_new_thread_and_signals(self): self.qualify('chain')
+    def test_workqueue_capture(self): self.qualify('queue')
     def test_held_lock_bound(self): self.qualify('held')
     def test_skipped_callback_bound(self): self.qualify('skipped')
     def test_fault_before_stages(self): self.qualify('fault')
@@ -126,6 +132,9 @@ class FrontboardBootstrapTests(unittest.TestCase):
                 cmdline_hex=(root/'cmdline').read_bytes().hex(),go=str(go),bracket_seconds=2,total_seconds=8,
                 images={'fixture':dict(suffix=str(binary),sha256='0'*64 if mode=='wrong' else hashlib.sha256(binary.read_bytes()).hexdigest())},
                 sites={name:dict(image='fixture',vm=symbols[name]) for name in observer.SITES})
+            if mode=='queue':
+                cfg['sites'].update({n:dict(image='fixture',vm=symbols[n]) for n in ('wq_entry','wq_return')})
+                cfg['workqueue']=dict(image='fixture',buckets=symbols['buckets'],pool=symbols['pool'],constrained=symbols['constrained'])
             script=d/'observer.gdb';script.write_text(observer.render(cfg))
             cmd=['gdb','-q','-nx','-batch','-p',str(target.pid),'-x',str(script)]
             result=subprocess.run(cmd,capture_output=True,text=True,timeout=15)
@@ -149,7 +158,13 @@ class FrontboardBootstrapTests(unittest.TestCase):
                 self.assertEqual(row['outcome'],'fault-observed');self.assertEqual(row['detach_signal'],'SIGSEGV')
                 return
             self.assertEqual(row['max_active'],4)
-            stages=[r for r in row['events'] if r.get('joined')]
+            stages=[r for r in row['events'] if r.get('joined') and not r['name'].startswith('wq_')]
+            if mode=='queue':
+                calls=[r for r in row['events'] if r['name'].startswith('wq_')]
+                self.assertEqual([r['name'] for r in calls],['wq_entry','wq_return'])
+                self.assertEqual(calls[1]['result'],0)
+                self.assertEqual(calls[1]['priority'],0x80000015)
+                self.assertEqual(calls[1]['fields']['workqueue']['pool'],2)
             self.assertEqual(stages[0]['name'],'constructor')
             self.assertNotEqual(row['validations']['constructor']['slide'],0)
             enqueue=stages[1]
@@ -157,14 +172,14 @@ class FrontboardBootstrapTests(unittest.TestCase):
             self.assertEqual(enqueue['block_manager'],enqueue['fields']['manager'])
             self.assertEqual(enqueue['fields']['recursive_lock_raw'],'00'*8)
             self.assertTrue(all(r['success'] for r in row['coverage']))
-            if mode=='chain':
+            if mode in ('chain','queue'):
                 self.assertEqual(row['outcome'],'rbs-connection-reached',row)
                 self.assertEqual([r['name'] for r in stages],list(observer.SITES))
                 self.assertGreater(len({r['tid'] for r in row['coverage']}),1)
             else:
                 self.assertEqual(row['outcome'],'bounded-interrupt',row)
                 self.assertLess(row['elapsed_seconds'],7)
-                self.assertEqual(stages[-1]['name'],'block' if mode=='held' else 'enqueue')
+                self.assertEqual(stages[-1]['name'],'block' if mode=='held' else 'enqueue_return')
                 self.assertTrue(row['snapshot']['threads']);self.assertFalse(row['snapshot']['truncated'])
                 self.assertTrue(all(len(t['frames'])<=24 for t in row['snapshot']['threads']))
             self.assertIn('continued',out)
