@@ -43,7 +43,8 @@ def main():
     link('baseline-r3')
     if without_uuid(work / 'linked.dylib') != without_uuid(BASE / 'libxsim_kernel_base.dylib'):
         raise ValueError('baseline differs beyond UUID')
-    shutil.copyfile(ROOT / 'native/workloop.c', work / 'source/workloop.c')
+    for name in ('workloop.c', 'local_mutex.h'):
+        shutil.copyfile(ROOT / 'native' / name, work / 'source' / name)
     record(work, 'workloop-compile', ['clang-19', '--target=x86_64-apple-macos11.0',
         '-std=c11', '-O2', '-ffreestanding', '-fPIC', '-Wall', '-Wextra', '-Werror',
         '-fno-stack-protector', '-DXSIM_SYNC_IPC_VALIDATION', '-DXSIM_SYNC_IPC_BACKEND', '-c',
