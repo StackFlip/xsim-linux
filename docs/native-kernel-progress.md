@@ -11,6 +11,26 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Live probe: saved-reply collision not reproduced in 9,136 interrupt rounds, 2026-11-09
+
+Evidence `.cache/evidence/kernel-saved-reply-repro-20261109-r3/report.md`
+(OpenCode GLM-5.3; commits 157353a2, 72078916, 3dd4f916 and 3f929088. The
+attempt-3 analysis is by the coordinator, after GLM hit its 5-hour limit.)
+
+The synthetic Darwin probe ran on xsim-native, provider 816d6820, in three
+attempts:
+- Attempt 1: a signal flood re-interrupted the probe's own interrupt
+  handling, so no round completed.
+- Attempt 2: dyld failed to bind `_stdout`, so the probe never ran.
+- Attempt 3: barrier-paced rounds at load 3.4. 9,136 rounds completed, with
+  6,220 server saved-reply sends, zero stalls and no collision marker. The
+  probe was cut short at 128 s by the runner's 420 s timeout; that is
+  instrument teardown, not a server abort.
+
+The providers were restored exactly. The collision stays a single natural
+occurrence (cfprefsd, load 19–30); provider 816d6820's dump stays in the
+display lineage. Not counted.
+
 ## Offline: pending-call overwrite abort; diagnostic provider f6b20f0e frozen, 2026-11-09
 
 Evidence `.cache/evidence/kernel-pending-call-overwrite-20261109-r1/report.md`
