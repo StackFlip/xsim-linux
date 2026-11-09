@@ -4,6 +4,7 @@
  * named-workloop module owns its callback engine; cooperative scheduling is
  * unsupported and is never advertised. */
 #include "workqueue.h"
+#include "local_mutex.h"
 #include "xsim-credentials.h"
 #ifdef XSIM_WORKLOOP_ENABLE_FEATURES
 #include "workloop.h"
@@ -47,15 +48,17 @@ static int trace_enabled(void)
     const char *value=getenv("XSIM_WORKQUEUE_TRACE");
     return value && value[0]=='1' && !value[1];
 }
-enum { MAX_WORKERS=64,BUCKETS=12,EVENTS=32,WORKQ=0x20,IMMEDIATE=1,ERROR_EVENTS=2 };
-struct bucket { unsigned long priority;uint32_t wake;unsigned int workers,pending;int nice; };
+enum { MAX_WORKERS=512,MAX_CONSTRAINED=64,BUCKETS=12,EVENTS=32,WORKQ=0x20,IMMEDIATE=1,ERROR_EVENTS=2 };
+struct bucket { unsigned long priority;uint32_t wake;unsigned int workers,pending,busy,waking,manager_target;int nice; };
 struct worker_start { struct bucket *bucket;uint32_t ready;_Atomic int error; };
 static struct bucket buckets[BUCKETS];
 static struct xsim_workqueue_config configuration;
-static atomic_flag state_lock=ATOMIC_FLAG_INIT;
+static xsim_local_mutex state_lock=XSIM_LOCAL_MUTEX_INIT;
 static _Atomic int ready;
 static int default_queue=-1;
 static unsigned int active_workers;
+static unsigned int constrained_busy;
+static int schedule_pending(void);
 static int base_nice;
 /* The event64 engine owns readiness. This list retains the QoS field that
  * event64 cannot represent, only after a successful backend change. */
@@ -70,8 +73,8 @@ static struct event_request **event_find(uint64_t ident,int16_t filter)
     while(*entry && ((*entry)->ident!=ident || (*entry)->filter!=filter))entry=&(*entry)->next;
     return entry;
 }
-static void lock(void) { while(atomic_flag_test_and_set_explicit(&state_lock,memory_order_acquire)) {} }
-static void unlock(void) { atomic_flag_clear_explicit(&state_lock,memory_order_release); }
+static void lock(void) { xsim_local_lock(&state_lock); }
+static void unlock(void) { xsim_local_unlock(&state_lock); }
 /* The libkernel close callback removes READ/WRITE backend registrations.
  * Serialize that implicit deletion with delivery and the QoS sidecar too. */
 void xsim_workqueue_closed_fd(int fd)
@@ -130,13 +133,24 @@ static void *worker(void *context)
     for (;;) {
         if (semaphore_wait(bucket->wake)) { _simple_dprintf(2,"xsim: real workqueue semaphore failed\n");__builtin_trap(); }
         lock();
-        if (!bucket->pending) { unlock();continue; }
+        --bucket->waking;
+        if (!bucket->pending || (!(bucket->priority&0x80000000UL) &&
+            bucket->priority!=0x02000000UL && constrained_busy>=MAX_CONSTRAINED)) { unlock();continue; }
         --bucket->pending;
+        ++bucket->busy;
+        int constrained=!(bucket->priority&0x80000000UL) && bucket->priority!=0x02000000UL;
+        if(constrained)++constrained_busy;
         unsigned long priority=bucket->priority;
         unlock();
         _pthread_setspecific_static(4,(const void *)priority);
         if(trace_enabled())_simple_dprintf(2,"xsim_workqueue worker priority=0x%lx callback=%p\n",priority,configuration.worker_callback);
         configuration.worker_callback(priority);
+        lock();
+        --bucket->busy;
+        if(constrained)--constrained_busy;
+        /* A returned callback makes allowance available to every priority. */
+        (void)schedule_pending();
+        unlock();
     }
 }
 static void from64(struct xsim_kevent_qos *out,const struct event64 *in)
@@ -264,26 +278,51 @@ int xsim_pthread_workqueue_addthreads(int count,unsigned long priority)
         bucket->priority=priority;bucket->nice=nice;
     }
     if(bucket->pending>4096-(unsigned int)count) {unlock();return 35;}
-    /* Start enough real threads for this request, bounded by the process pool.
-     * Additional queued callbacks are consumed by those same resident workers. */
-    unsigned int desired=(unsigned int)count;
-    while(bucket->workers<desired && active_workers<MAX_WORKERS) {
-        struct worker_start start={.bucket=bucket};
-        if(semaphore_create(mach_task_self_,&start.ready,0,0)) {unlock();return 12;}
-        pthread_t thread;int result=xsim_workqueue_pthread_create(&thread,worker,&start);
-        if(result) {semaphore_destroy(mach_task_self_,start.ready);unlock();return result;}
-        pthread_detach(thread);
-        if(semaphore_wait(start.ready))__builtin_trap();
-        result=atomic_load_explicit(&start.error,memory_order_acquire);
-        semaphore_destroy(mach_task_self_,start.ready);
-        if(result) {unlock();return result;}
-        ++bucket->workers;++active_workers;
-    }
-    if(!bucket->workers) {unlock();return 35;}
+    if(priority==0x02000000UL && bucket->manager_target<(unsigned int)count)
+        bucket->manager_target=(unsigned int)count;
     bucket->pending+=(unsigned int)count;
-    for(int index=0;index<count;index++)if(semaphore_signal(bucket->wake)) {unlock();__builtin_trap();}
-    unlock();return 0;
+    int result=schedule_pending();
+    unlock();return result;
 }
+/* Caller holds state_lock. Callback-in-flight is our conservative substitute
+ * for XNU's scheduler blocked/unblocked accounting. We do not claim to know
+ * whether a callback blocked in Apple code; all such callbacks consume one of
+ * the 64 constrained slots. Overcommit may grow to XNU's default 512 total.
+ * Pending requests remain queued and are redriven when a callback returns. */
+static int schedule_pending(void)
+{
+    unsigned int reserved=constrained_busy;
+    for(unsigned int i=0;i<BUCKETS;i++) {
+        struct bucket *b=&buckets[i];
+        int constrained=!(b->priority&0x80000000UL) && b->priority!=0x02000000UL;
+        unsigned int dispatch=b->pending;
+        if(constrained && dispatch>MAX_CONSTRAINED-reserved)
+            dispatch=MAX_CONSTRAINED-reserved;
+        unsigned int desired=b->priority==0x02000000UL?b->manager_target:b->busy+dispatch;
+        while(b->workers<desired && active_workers<MAX_WORKERS) {
+            struct worker_start start={.bucket=b};
+            if(semaphore_create(mach_task_self_,&start.ready,0,0))return 12;
+            pthread_t thread;int result=xsim_workqueue_pthread_create(&thread,worker,&start);
+            if(!result) {
+                pthread_detach(thread);
+                if(semaphore_wait(start.ready))__builtin_trap();
+                result=atomic_load_explicit(&start.error,memory_order_acquire);
+            }
+            semaphore_destroy(mach_task_self_,start.ready);
+            if(result)return result;
+            ++b->workers;++active_workers;
+        }
+        unsigned int available=b->workers-b->busy;
+        if(dispatch>available)dispatch=available;
+        if(constrained)reserved+=dispatch;
+        while(b->waking<dispatch) {
+            ++b->waking;
+            if(semaphore_signal(b->wake))__builtin_trap();
+        }
+    }
+    return 0;
+}
+
 int xsim_pthread_workqueue_supported(void)
 {
 #ifdef XSIM_WORKQUEUE_ENABLE_FEATURES
