@@ -3,6 +3,37 @@ Blocker: Original SpringBoard stops changing its layers after its home screen ap
 Evidence: .cache/evidence/display-springboard-clockstop-20261109-r5/report.md
 Next: Fix the host frame recorder's partial-write handling, decompile the mechanism that schedules SpringBoard's status-bar clock update, and observe that timer live in SpringBoard.
 
+## Offline: SpringBoard's minute clock is a Mach timer that never re-arms; recorder repaired; r6 composition staged, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-clock-mechanism-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit 8238ce36) and
+`.cache/evidence/display-recorder-composition-20261109-r6/report.md` (commit
+fb935112). This is offline: no attach and no launch.
+
+Timing. SpringBoard's CA media time advances at 0.9996 of the host rate, and
+its logged wall/continuous pair matches every commit's envelope time to within
+0.02–9.8 s. The clock is not running slow; the displayed text is stale.
+
+Mechanism. SpringBoard `SBStatusBarStateAggregator` (SpringBoard.framework
+388caface…) registers a minute handler on `SBFMachNextMinuteDateProvider`
+(SpringBoardFoundation 3d842558…). That provider computes a continuous-time
+deadline from `mach_get_times` (0xcde84). It arms an mk_timer through
+`mk_timer_arm_leeway` with flags 3 and leeway 0 (0x1f666), and receives the
+expiry on the main CFRunLoop (0x1f5c6 → 0xce49c → `_updateHandlers`, which
+re-arms). r4's log has one arm at 05:47:49 UTC and no callback or re-arm. The
+server's `mk_timer_arm_trap_internal` honours only bit 0 and compares the
+deadline with mach_absolute_time, which matches the reference XNU 12377.1.9.
+Bit 2's 26.5 meaning is unknown.
+
+Recorder. `tools/capture_display_frames.py` now forwards and parses each chunk
+independently, keeps forwarding after a parse error, and saves the rejected
+header. Composition `display-recorder-composition-20261109-r6`:
+- display 6a2b15f7;
+- kernel 0858ed08;
+- the IconServices job;
+- new prefix `display-recorder-r6-prefix`.
+r6 measures the timer live.
+
 ## Live (instrument failure): frame recorder crash ends r5 before home; late commits carry no changes, 2026-11-09
 
 Evidence `.cache/evidence/display-springboard-clockstop-20261109-r5/report.md`
