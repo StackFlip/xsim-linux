@@ -87,6 +87,7 @@ class InputController:
         self.env=dict(os.environ,DISPLAY=self.display)
         self.taps=[];self.pending=None;self.last=None;self.watcher=None
         self.started=time.time();self.first_callback=None
+        self.bootstrap_observer=None
 
     def save(self):
         (self.root/'input-progress.json').write_text(json.dumps(dict(taps=self.taps,pending=self.pending,last=self.last,first_callback=self.first_callback),indent=2))
@@ -152,7 +153,13 @@ class InputController:
         (self.root/'hid-launch.json').write_text(json.dumps(dict(command=args,unix=time.time(),pid=self.watcher.pid)))
         end=time.monotonic()+30
         while time.monotonic()<end:
-            if 'XSIM_REGISTRATION_ARMED ' in (self.root/'hid.stdout').read_text():return
+            if 'XSIM_REGISTRATION_ARMED ' in (self.root/'hid.stdout').read_text():
+                receipt=os.environ.get('XSIM_FRONTBOARD_BOOTSTRAP_RECEIPT')
+                if receipt:
+                    from tools.run_frontboard_bootstrap_observer import BootstrapObserver
+                    self.bootstrap_observer=BootstrapObserver(self.root,receipt)
+                    self.bootstrap_observer.arm()
+                return
             if self.watcher.poll() is not None:break
             time.sleep(.1)
         raise RuntimeError('HID observer did not arm; no input sent')
@@ -183,6 +190,7 @@ class InputController:
         self.save()
 
     def close(self):
+        if self.bootstrap_observer is not None:self.bootstrap_observer.close()
         (self.root/'hid-stop').touch()
         if self.watcher:
             self.watcher.wait(timeout=30)
