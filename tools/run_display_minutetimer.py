@@ -140,7 +140,8 @@ def launch():
                 reason = 'input-controller-error'
         if reason and not (root/'minute-boundaries.json').exists():
             display.save(root/'minute-boundaries.json',dict(home_unix=home_at,stop_unix=time.time(),reason=reason))
-            (root/'finish').touch()
+            if not (root/'finish').exists():
+                (root/'finish').touch()
         with (root/'host-load.jsonl').open('a') as stream:
             stream.write(json.dumps(dict(unix=time.time(),load=os.getloadavg(),process_cpu=process_cpu(),qemu_cpu=qemu_cpu()))+'\n')
         time.sleep(10)

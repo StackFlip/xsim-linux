@@ -23,6 +23,14 @@ class HomeInputTests(unittest.TestCase):
             self.assertEqual(row['point'],[380,400])
             self.assertEqual(row['offset'],[40,0])
 
+    def test_search_fade_is_not_an_app_transition(self):
+        from PIL import Image
+        before=Image.new('RGB',(100,1000))
+        after=before.copy();after.putpixel((50,840),(255,255,255))
+        self.assertFalse(task.content_changed(before,after))
+        after.putpixel((50,400),(255,255,255))
+        self.assertTrue(task.content_changed(before,after))
+
     def test_exact_engine_signals_trap_fault(self):
         # The production renderer is identical to the qualified clock engine;
         # exercise RT signal, breakpoint trap, fault and detach in that engine.

@@ -41,12 +41,21 @@ def point(frame, label, width=480, height=800):
     if len(ys) < im.width*.08:
         raise ValueError('no contiguous icon pixels above '+label)
     y = (min(ys)+max(ys))/2
-    fitted_h = min(height, round(width*im.height/im.width))
-    fitted_w = min(width, round(height*im.width/im.height))
+    fitted_h = min(height, int(width*im.height/im.width))
+    fitted_w = min(width, int(height*im.width/im.height))
     offset = ((width-fitted_w)//2, (height-fitted_h)//2)
     px = round(offset[0]+x/im.width*fitted_w)
     py = round(offset[1]+y/im.height*fitted_h)
     return dict(label=label,frame=str(frame),frame_sha256=hashlib.sha256(Path(frame).read_bytes()).hexdigest(), source_size=list(im.size), source_point=[x,y], icon_vertical_extent=[min(ys),max(ys)], label_box=row, window_size=[width,height], fitted_size=[fitted_w,fitted_h], offset=list(offset), point=[px,py], normalized=[(px-offset[0])/fitted_w,(py-offset[1])/fitted_h], ocr_command=result.args)
+
+
+def content_changed(before, after):
+    """Ignore clock and the Search control's startup fade; compare app content."""
+    from PIL import ImageChops
+    if before.size != after.size:
+        return True
+    box=(0,int(before.height*.08),before.width,int(before.height*.80))
+    return ImageChops.difference(before.crop(box),after.crop(box)).getbbox() is not None
 
 
 def hid_configuration(process, image):
@@ -98,8 +107,7 @@ class InputController:
             before=Image.open(self.taps[0]['geometry']['frame']).convert('RGB')
             frame=self.latest_frame()
             after=Image.open(frame).convert('RGB')
-            box=(0,int(before.height*.08),before.width,int(before.height*.85))
-            unchanged=before.size==after.size and ImageChops.difference(before.crop(box),after.crop(box)).getbbox() is None
+            unchanged=not content_changed(before,after)
             (self.root/'settings-after120.json').write_text(json.dumps(dict(unchanged=unchanged,frame=str(frame),unix=now)))
             if unchanged:self.pending='Calendar'
             else:self.taps[0]['screen_changed']=True
