@@ -348,7 +348,10 @@ def passive_reason(source, line):
 def passive_identities(root, seen, proc=Path('/proc')):
     """Authenticate new original image mappings without stopping their threads."""
     suffixes = ('/System/Library/CoreServices/SpringBoard.app/SpringBoard',
-                '/usr/libexec/backboardd', '/usr/libexec/lsd')
+                '/usr/libexec/backboardd', '/usr/libexec/lsd',
+                '/usr/libexec/runningboardd', '/usr/libexec/xpcproxy_sim',
+                '/Applications/Preferences.app/Preferences',
+                '/Applications/Spotlight.app/Spotlight')
     for process in proc.iterdir():
         if not process.name.isdigit():
             continue

@@ -106,7 +106,10 @@ class DisplayRenderPresentTests(unittest.TestCase):
             fields[19] = '456'
             (task / 'stat').write_text('123 (original) ' + ' '.join(fields))
             (task / 'cmdline').write_bytes(b'original\x00')
-            for path in ('/usr/libexec/backboardd', '/usr/libexec/lsd'):
+            for path in ('/usr/libexec/backboardd', '/usr/libexec/lsd',
+                         '/usr/libexec/runningboardd', '/usr/libexec/xpcproxy_sim',
+                         '/Applications/Preferences.app/Preferences',
+                         '/Applications/Spotlight.app/Spotlight'):
                 with self.subTest(path=path):
                     (task / 'maps').write_text('1000-2000 r-xp 0000 0:0 1 ' + path + '\n')
                     image = task / 'root' / path.lstrip('/')
