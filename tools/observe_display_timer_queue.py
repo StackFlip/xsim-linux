@@ -26,8 +26,14 @@ def sample(config):
     if config.get('fixture_space'):
         space = gdb.parse_and_eval(config['fixture_space'])
     else:
-        registry = gdb.parse_and_eval("'DarlingServer::processRegistry()::registry'")
+        registry = gdb.parse_and_eval("&'DarlingServer::processRegistry()::registry'").cast(gdb.lookup_type("DarlingServer::Registry<DarlingServer::Process>").pointer()).dereference()
         printer = gdb.default_visualizer(registry['_map'])
+        if printer is None:
+            import sys
+            sys.path.insert(0, '/usr/share/gcc/python')
+            from libstdcxx.v6.printers import register_libstdcxx_printers
+            register_libstdcxx_printers(None)
+            printer = gdb.default_visualizer(registry['_map'])
         if printer is None:
             raise ValueError('libstdc++ registry reader unavailable')
         items = iter(printer.children())
@@ -64,3 +70,37 @@ def timer_queue_sample():
     script = script.replace('def memory(a, n):',helper+'\ndef memory(a, n):')
     return script.replace('            if CONFIG.get(\'profile_threads\', True): profile_sample()',
                           "            timer_queue_sample()\n            if CONFIG.get('profile_threads', True): profile_sample()")
+
+
+def server_configuration(server, client_pid, port_name):
+    return dict(pid=server['pid'], start_ticks=str(server['starttime']),
+        image='/usr/bin/darlingserver',
+        sha256='f8069339bd596a38b39c2d7dfa428d54281693731b67e7db50cf103c34da1350',
+        text_vm=0, fat_offset=0, initial=[], stages={}, profile_threads=False,
+        sample_interval=15, profile_seconds=600, client_pid=client_pid,
+        port_name=port_name)
+
+
+def main():
+    import argparse
+    from tools.observe_bootstrap_container_result import controlled_debugger
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--root',type=Path,required=True)
+    parser.add_argument('--client-pid',type=int,required=True)
+    parser.add_argument('--port',type=int,required=True)
+    parser.add_argument('--output-name',default='timer-queue')
+    args=parser.parse_args()
+    out=args.root/args.output_name
+    out.mkdir(exist_ok=False)
+    server=json.loads((args.root/'candidate-installed.stdout').read_text())['server'][0]
+    cfg=server_configuration(server,args.client_pid,args.port)
+    cfg['stop_path']=str(args.root/'finish')
+    (out/'config.json').write_text(json.dumps(cfg,indent=2)+'\n')
+    script=out/'observer.gdb';script.write_text(render(cfg))
+    result=controlled_debugger(['gdb','-q','-nx','-batch','-p',str(server['pid']),'-x',str(script)],args.root/'finish',660,out/'stdout',out/'stderr')
+    (out/'result.json').write_text(json.dumps(result,indent=2)+'\n')
+    return result['exit_code']
+
+
+if __name__=='__main__':
+    raise SystemExit(main())

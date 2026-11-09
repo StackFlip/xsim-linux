@@ -23,9 +23,10 @@ def snapshot(root, phase):
         raise FileExistsError(target)
     # Live data is copied without changing its owner or contents. Migration copy
     # is a file-by-file reflink, not an atomic btrfs subvolume snapshot.
-    target.parent.mkdir(exist_ok=True)
     prefix = [] if Path('/.dockerenv').exists() else ['docker','exec','--user','root','xsim-display']
-    command(root, 'snapshot-'+phase, prefix+['cp','-a','--reflink=always',root/'device',target])
+    command(root, 'snapshot-mkdir-'+phase, prefix+['mkdir','-p',target])
+    for name in ('device', 'ui-device'):
+        command(root, 'snapshot-'+phase+'-'+name, prefix+['cp','-a','--reflink=always',root/name,target/name])
     command(root, 'snapshot-size-'+phase, prefix+['du','-sb',target])
 
 

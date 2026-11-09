@@ -10,9 +10,10 @@ class SnapshotTests(unittest.TestCase):
             root=Path(tmp); (root/'device').mkdir(); (root/'device/a').write_text('kept')
             with patch.object(subject,'command') as run:
                 subject.snapshot(root,'shutdown')
-            self.assertEqual(run.call_args_list[0].args[2][-4:],['-a','--reflink=always',root/'device',root/'data-snapshots/shutdown'])
+            self.assertEqual(run.call_args_list[1].args[2][-4:],['-a','--reflink=always',root/'device',root/'data-snapshots/shutdown/device'])
             self.assertEqual((root/'device/a').read_text(),'kept')
-            (root/'data-snapshots/shutdown').mkdir()
+            self.assertEqual(run.call_args_list[2].args[2][-2:], [root/'ui-device', root/'data-snapshots/shutdown/ui-device'])
+            (root/'data-snapshots/shutdown').mkdir(parents=True)
             with self.assertRaises(FileExistsError): subject.snapshot(root,'shutdown')
 
     def test_preparer_sha(self):

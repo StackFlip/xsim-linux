@@ -47,3 +47,10 @@ struct space fixture_space={4,entries};
             self.assertEqual(len(row['traps']),1);self.assertIn('detached',row['detach'].lower())
         finally:
             if child.poll() is None:child.kill();child.wait()
+
+    def test_server_capture_pins_identity_and_uses_no_breakpoints(self):
+        from tools.observe_display_timer_queue import server_configuration
+        cfg=server_configuration({'pid':12,'starttime':'34'},56,777)
+        self.assertEqual((cfg['pid'],cfg['start_ticks'],cfg['client_pid'],cfg['port_name']),(12,'34',56,777))
+        self.assertEqual(cfg['initial'],[])
+        self.assertFalse(cfg['profile_threads'])
