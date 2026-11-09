@@ -11,6 +11,37 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: workqueue backend starved busy priority buckets; XNU-like worker growth, provider 7374b1bc, 2026-11-09
+
+Evidence `.cache/evidence/kernel-workqueue-starvation-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit f464fc1b).
+
+The backend defect is confirmed by source and by a host reproduction. Our
+`xsim_pthread_workqueue_addthreads` only created workers while
+`bucket->workers < count`; further work for that priority waited for the
+same resident workers, under a pool cap of 64. XNU instead grows the pool
+when workers are blocked.
+
+Its role in r12's unrun FrontBoard bootstrap block is not confirmed. r12's
+snapshot symbolizes 161 of 162 SpringBoard threads at `_linux_syscall+9`,
+157 of them under `_dserver_rpc_hooks_receive_message`. It holds no bucket
+or priority data.
+
+The change:
+- busy and pending demand is accounted for, and idle workers in a bucket
+  are reused before new ones are created;
+- completion redrives pending requests;
+- the pool cap is 512, with a conservative 64-callback constrained
+  allowance;
+- the bucket lock moves to `native/local_mutex.h`.
+The per-close event semaphore is unchanged. Focused tests pass.
+
+Frozen provider
+`/mnt/DATA/xsim-linux-cache/kernel-workqueue-starvation-20261109-r1/provider`,
+SHA `7374b1bc67a7257fb5db7bfb32742a23338827658325185b2561f3da1c1d25ef`, parent
+1e85f2cd. Only `libxsim_kernel_base.dylib` (host and overlay) changes. Display
+r13 measures it.
+
 ## Live: SpringBoard's CPU burn was our workloop spin lock; futex lock plus warning rate limit gives home in 12m47s instead of 34m50s, 2026-11-09
 
 Evidence `.cache/evidence/perf-springboard-cpu-20261109-r1/report.md` (OpenAI
