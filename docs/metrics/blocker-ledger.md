@@ -1,5 +1,47 @@
 # Blocker ledger
 
+## 2026-11-09: 1 cleared, 1 new (105 new / 92 cleared / 13 remaining)
+
+**Cleared: `threadpolicy`.** In the November 9 UTC r3 run, original
+SpringBoard's `thread_policy_get` flavor 3 (THREAD_PRECEDENCE_POLICY) gets
+KERN_NOT_SUPPORTED (46), as recorded by the server, with count 1 and
+get_default 0. Darlingserver stays up and SpringBoard continues issuing
+Core Animation commits to backboardd. This clears the server-abort gate;
+policy support and a separately sampled client return are not established.
+Migration also completes with error 0; it is not an additional counted clear.
+
+**New (open): `sfbpresentstop`.** Original backboardd's presentations to our
+SFB listener stop at sequence 12,347 (approximately 02:31:14 UTC), while
+SpringBoard's commits continue through 04:05:09 UTC. All 12,347 recorded
+presentations export successfully. The observation ends at the 3.5-hour
+limit, with no spontaneous server exit or original-process fault. What any
+frame showed remains unmeasured; no rendering cause is assigned. Display
+owns the next context-to-presentation measurement.
+
+**Still open: `savedreply` and `sfblookup`.** Neither recurs in r2 or r3,
+but neither is fixed or explained by these runs. Commit `89543a7b` makes
+our listener refuse a failed lookup instead of exiting; no lookup fails
+in either run, so backboardd's response to that refusal remains untested.
+
+**Not counted: r2's proposed lsd EACCES blocker.** The store replacement
+error is a known repeat and preceded migration completion in two earlier
+runs. Note `2604721b` and r2 add no new blocker or clear. In r3, lsd's
+repeat error and restart also precede the successful migration callback.
+
+Tree placement: `threadpolicy` is cleared on 11-09. Its new child
+`sfbpresentstop` becomes the goal's parent. `savedreply` and `sfblookup`
+remain open sibling side prerequisites after `sqlitemincore`, with dashed
+inferred links into `sfbpresentstop` via `requires`. Either intermittent
+failure could prevent measuring the presentation gate on another run.
+These links express measurement dependencies, not an execution order
+between the two failures or an established cause of the presentation stop.
+
+Evidence: `.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
+(note `37265809`) and `.cache/evidence/display-sfb-lookup-20261109-r2/report.md`
+(note `2604721b`). Day: 1 cleared / 1 new, net 0 (new minus cleared).
+Totals: 105 new / 92 cleared / 13 remaining. All four GUI acceptance checks
+remain false; no SpringBoard frame or input response is established.
+
 ## 2026-11-08: 5 cleared, 7 new (104 new / 91 cleared / 13 remaining)
 
 **New (open): `sfblookup`.** On the saved-reply diagnostic provider, our host

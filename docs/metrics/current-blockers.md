@@ -1,5 +1,44 @@
 # Current blocker index
 
+## Current Blocker lines, 2026-11-09 (coordinator decision)
+
+Ledger balance 105 new / 92 cleared / 13 remaining; 0 of 4 GUI acceptance checks pass.
+The UTC day records 1 cleared / 1 new, net 0. R3 clears `threadpolicy`:
+SpringBoard's flavor-3 query gets KERN_NOT_SUPPORTED (server-recorded result 46),
+darlingserver stays up, and SpringBoard continues. Migration completes with error 0;
+this is measured progress, not a second counted clear.
+
+The new display blocker `sfbpresentstop` is original backboardd's presentations
+to our SFB listener stopping at sequence 12,347 (about 02:31 UTC), while
+SpringBoard commits continue to 04:05. The run ends at its observation limit,
+without an original-process fault or spontaneous server exit. What any frame
+showed remains unmeasured; no presentation cause or GUI acceptance is established.
+
+`savedreply` and `sfblookup` remain open despite not recurring in r2 or r3.
+Neither run fixes or explains them. Our listener now refuses failed lookups
+instead of exiting (`89543a7b`), but backboardd's response is untested because
+no lookup failed. The tree keeps these as intermittent side prerequisites,
+with dashed inferred links into `sfbpresentstop`; that gate follows the cleared
+`threadpolicy` and becomes the goal's parent. This records measurement dependencies,
+not an order between the intermittent failures or their causality for this stop.
+
+R2 (`2604721b`) adds no blocker or clear: its proposed lsd EACCES blocker is a
+known repeat that preceded migration completion in two earlier runs. The same
+error also precedes r3's successful migration. Previously cleared gates retain
+their measured historical status. The bootstrap and kernel status blocks in the
+November 8 section below remain historical; kernel getcwd was cleared November 2.
+Evidence: `.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
+(note `37265809`) and `.cache/evidence/display-sfb-lookup-20261109-r2/report.md`.
+
+### `docs/native-display-progress.md`
+
+```text
+## Status
+Blocker: Original SpringBoard completes migration, gets KERN_NOT_SUPPORTED for thread_policy_get (precedence flavor) and keeps running and sending context commits to backboardd, but backboardd's presentations to our SFB listener stop at sequence 12,347 (about 02:31 UTC) while SpringBoard's commits continue to 04:05. Whether any presented frame contains SpringBoard's content is unmeasured.
+Evidence: .cache/evidence/display-springboard-keepserving-20261109-r3/report.md
+Next: Display replays the same composition, saves the frames the Qt viewer receives (periodic and last) as PNGs, and traces what backboardd does with SpringBoard-owned contexts around the moment presentations stop.
+```
+
 ## Current Blocker lines, 2026-11-08 (coordinator decision)
 
 Ledger balance 104 new / 91 cleared / 13 remaining; 0 of 4 GUI acceptance checks pass.
