@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import select
 import signal
 import socket
 import struct
@@ -28,6 +29,60 @@ def decode(header, payload):
     image = Image.frombytes('RGBA', (width, height), payload, 'raw', 'BGRA' if fmt == 0x42475241 else 'RGBA', stride)
     return image, dict(sequence=seq, width=width, height=height, stride=stride, flags=flags,
                        payload_sha256=hashlib.sha256(payload).hexdigest())
+
+
+class StreamRelay:
+    """Parse each received byte once; retry partial writes without replaying bytes."""
+    def __init__(self, rejected):
+        self.pending = bytearray()
+        self.buffer = bytearray()
+        self.offset = 0
+        self.parsing = True
+        self.rejected = rejected
+
+    def feed(self, chunk):
+        self.pending.extend(chunk)
+        if not self.parsing:
+            return []
+        self.buffer.extend(chunk)
+        frames = []
+        while len(self.buffer) >= HEADER.size:
+            header = bytes(self.buffer[:HEADER.size])
+            magic, version, size, flags, seq, width, height, stride, fmt, count = HEADER.unpack(header)
+            try:
+                if (magic, version, size) != (0x46535358, 1, HEADER.size):
+                    raise ValueError('invalid frame header')
+                if not 0 < width <= 16384 or not 0 < height <= 16384:
+                    raise ValueError('invalid frame dimensions')
+                if count > 128 * 1024 * 1024:
+                    raise ValueError('oversized stream frame')
+                if stride < width * 4 or count != stride * height:
+                    raise ValueError('invalid frame storage')
+                if fmt not in (0x42475241, 0x52474241) or flags & ~1:
+                    raise ValueError('invalid frame format')
+            except ValueError as error:
+                self.rejected.append(dict(error=str(error), offset=self.offset,
+                                          header_hex=header.hex()))
+                self.parsing = False
+                self.buffer.clear()
+                break
+            if len(self.buffer) < HEADER.size + count:
+                break
+            frames.append((header, bytes(self.buffer[HEADER.size:HEADER.size + count])))
+            del self.buffer[:HEADER.size + count]
+            self.offset += HEADER.size + count
+        return frames
+
+    def forward(self, target):
+        if not self.pending:
+            return
+        try:
+            sent = target.send(self.pending)
+        except (BlockingIOError, socket.timeout):
+            return
+        if sent == 0:
+            raise ConnectionError('viewer socket closed during forwarding')
+        del self.pending[:sent]
 
 
 class Schedule:
@@ -124,14 +179,16 @@ def run(root, command):
     logs = PassiveLines(root / 'ui-logs/com.apple.SpringBoard.stderr.log')
     events = EventReader(root / 'application-followup/observe-springboard/stdout')
     commits = EventReader(root / 'application-followup/observe-backboardd/stdout')
-    policy = live_policy_reader(Path('/mnt/DATA/xsim-linux-cache/display-lookup-r2-prefix/private/var/log/dserver.log'))
+    policy = live_policy_reader(Path(os.environ.get('XSIM_RENDER_PREFIX', '/mnt/DATA/xsim-linux-cache/display-lookup-r2-prefix')) / 'private/var/log/dserver.log')
     (out / 'policy-start-offset.json').write_text(json.dumps(dict(path=str(policy.path), offset=policy.position, unix=time.time())))
     schedule = Schedule()
     latest = None
     springboard_pid = None
     incoming = None
     target = None
-    buf = bytearray()
+    rejected = []
+    relay = StreamRelay(rejected)
+    eof = False
     try:
         while not stop.is_set() and viewer.poll() is None:
             now = time.monotonic()
@@ -162,43 +219,48 @@ def run(root, command):
                     for _ in range(100):
                         try:
                             target.connect(private)
+                            target.setblocking(False)
                             break
                         except FileNotFoundError:
                             time.sleep(.05)
                 except socket.timeout:
                     pass
             else:
-                try:
-                    chunk = incoming.recv(1024 * 1024)
-                    if not chunk:
-                        incoming.close()
-                        target.close()
-                        incoming = target = None
-                        buf.clear()
-                    else:
-                        target.sendall(chunk)
-                        buf.extend(chunk)
-                        while len(buf) >= 48:
-                            count = HEADER.unpack(buf[:48])[-1]
-                            if count > 128 * 1024 * 1024:
-                                raise ValueError('oversized stream frame')
-                            if len(buf) < 48 + count:
-                                break
-                            latest = (bytes(buf[:48]), bytes(buf[48:48+count]))
-                            del buf[:48+count]
+                if relay.pending:
+                    select.select([], [target], [], .1)
+                relay.forward(target)
+                if not eof and len(relay.pending) < 2 * 1024 * 1024:
+                    try:
+                        chunk = incoming.recv(1024 * 1024)
+                    except socket.timeout:
+                        chunk = None
+                    if chunk == b'':
+                        eof = True
+                    elif chunk:
+                        for latest in relay.feed(chunk):
                             new_frame = True
                             if now <= schedule.until:
                                 work.put((*latest, 'milestone', time.time()))
-                except socket.timeout:
-                    pass
+                if eof and not relay.pending:
+                    if relay.parsing and relay.buffer:
+                        rejected.append(dict(error='truncated stream frame', offset=relay.offset,
+                                             header_hex=bytes(relay.buffer[:HEADER.size]).hex()))
+                    incoming.close()
+                    target.close()
+                    incoming = target = None
+                    relay = StreamRelay(rejected)
+                    eof = False
             if latest and schedule.due(now, False):
                 work.put((*latest, 'periodic', time.time()))
+    except Exception as error:
+        errors.append('main loop: ' + repr(error))
+        raise
     finally:
         if latest:
             work.put((*latest, 'last', time.time()))
         work.put(None)
         thread.join()
-        (out / 'capture-result.json').write_text(json.dumps(dict(errors=errors, milestones=schedule.events)))
+        (out / 'capture-result.json').write_text(json.dumps(dict(errors=errors, rejected_headers=rejected, milestones=schedule.events)))
         if viewer.poll() is None:
             viewer.terminate()
         viewer.wait(timeout=10)

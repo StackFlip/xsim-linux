@@ -36,3 +36,97 @@ class FrameCaptureTests(unittest.TestCase):
             with path.open('ab') as stream:
                 stream.write(b'new thread_policy_get flavor=3\n')
             self.assertEqual(reader.read(), [b'new thread_policy_get flavor=3'])
+
+class StreamRelayTests(unittest.TestCase):
+    def frame(self, seq=1, count=4):
+        width = 128 if count >= 512 else 1
+        stride = width * 4
+        return HEADER.pack(0x46535358, 1, 48, 0, seq, width, count // stride, stride, 0x52474241, count) + b'x' * count
+
+    def test_partial_write_timeout_retains_exact_bytes(self):
+        import socket
+        from tools.capture_display_frames import StreamRelay
+        class PartialTarget:
+            data = bytearray()
+            calls = 0
+            def send(self, data):
+                self.calls += 1
+                if self.calls == 2:
+                    raise socket.timeout()
+                n = min(7, len(data))
+                self.data.extend(data[:n])
+                return n
+        relay = StreamRelay([])
+        target = PartialTarget()
+        wire = self.frame() + self.frame(2)
+        self.assertEqual(len(relay.feed(wire)), 2)
+        while relay.pending:
+            relay.forward(target)
+        self.assertEqual(target.data, wire)
+
+    def test_slow_unix_receiver_reproduces_sendall_loss(self):
+        import socket
+        from tools.capture_display_frames import StreamRelay
+        wire = self.frame(count=512 * 1024)
+        sender, receiver = socket.socketpair(socket.AF_UNIX)
+        with sender, receiver:
+            sender.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+            sender.settimeout(.01)
+            with self.assertRaises(socket.timeout):
+                sender.sendall(wire)
+            receiver.settimeout(.01)
+            partial = receiver.recv(len(wire))
+            self.assertGreater(len(partial), 0)
+            self.assertLess(len(partial), len(wire))
+        sender, receiver = socket.socketpair(socket.AF_UNIX)
+        with sender, receiver:
+            sender.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+            sender.setblocking(False)
+            receiver.setblocking(False)
+            relay = StreamRelay([])
+            frames = []
+            for start in range(0, len(wire), 1231):
+                frames.extend(relay.feed(wire[start:start + 1231]))
+            self.assertEqual(len(frames), 1)
+            actual = bytearray()
+            for _ in range(10000):
+                relay.forward(sender)
+                try:
+                    actual.extend(receiver.recv(997))
+                except BlockingIOError:
+                    pass
+                if len(actual) == len(wire):
+                    break
+            self.assertEqual(actual, wire)
+            self.assertEqual(relay.pending, b'')
+
+    def test_parse_failure_preserves_header_offset_and_forwarding(self):
+        from tools.capture_display_frames import StreamRelay
+        errors = []
+        relay = StreamRelay(errors)
+        good = self.frame()
+        bad = HEADER.pack(0x46535358, 1, 48, 0, 2, 1, 1, 4, 0x52474241, 2**40)
+        self.assertEqual(len(relay.feed(good + bad[:10])), 1)
+        self.assertEqual(relay.feed(bad[10:]), [])
+        relay.feed(b'later stream data')
+        self.assertEqual(errors, [dict(error='oversized stream frame', offset=len(good), header_hex=bad.hex())])
+        self.assertEqual(relay.pending, good + bad + b'later stream data')
+        self.assertFalse(relay.parsing)
+
+    def test_main_exception_saved_in_result(self):
+        import json
+        import socket
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch, MagicMock
+        from tools.capture_display_frames import run
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            viewer = MagicMock()
+            viewer.poll.return_value = None
+            with patch('tools.capture_display_frames.subprocess.Popen', return_value=viewer), patch('tools.capture_display_frames.signal.signal'), patch('tools.measure_display_render_present.PassiveLines.read', side_effect=RuntimeError('synthetic failure')):
+                with self.assertRaisesRegex(RuntimeError, 'synthetic failure'):
+                    run(root, ['viewer', '--socket', str(root / 'socket')])
+            result = json.loads((root / 'frames/capture-result.json').read_text())
+            self.assertIn('synthetic failure', result['errors'][0])
+            self.assertFalse((root / 'socket').exists())
