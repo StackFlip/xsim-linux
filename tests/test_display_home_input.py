@@ -37,6 +37,7 @@ class HomeInputTests(unittest.TestCase):
         with patch.object(fixture,'render',task.clock.engine.render):
             fixture.RegistrationObserverTests().capture('fault')
 
+    @patch.dict(task.os.environ, XSIM_SINGLE_SETTINGS_TAP='0')
     def test_calendar_waits_five_minutes_and_skips_requested_bootstrap(self):
         for elapsed, requested, expected in [(299,False,None),(301,False,'Calendar'),(301,True,None)]:
             with tempfile.TemporaryDirectory() as d:
