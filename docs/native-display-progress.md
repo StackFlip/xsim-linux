@@ -1,7 +1,37 @@
 ## Status
-Blocker: Original launchd_sim now starts original xpcproxy_sim for the Settings job (role 1 admitted), but xpcproxy's posix_spawn of `Applications/Preferences` fails with 45 and the proxy exits 78, so Preferences never runs; the job's MaterializeDatalessFiles (dataless iopolicy 2) is the predicted refused attribute.
-Evidence: .cache/evidence/display-springboard-launch-20261109-r14/report.md
-Next: Repeat the Settings tap on kernel cb54fdc0 (dataless iopolicy backend), tracing xpcproxy's spawn attributes and the adapter's return with the qualified spawn observer.
+Blocker: Original xpcproxy_sim's posix_spawn of Settings now passes attribute admission (dataless policy 2 accepted) but returns ENOENT, because its persisted program path `.../display-recorder-composition-20261109-r8/overlay/Applications/Preferences` points into the r8 overlay, whose `Applications` is an empty mountpoint with no bind in second-boot runs.
+Evidence: .cache/evidence/display-springboard-launch-20261109-r15/report.md
+Next: Display installs the read-only original Applications bind at the persisted r8 overlay path (or boots with the r8 overlay path), then repeats the single Settings tap.
+
+## Live: dataless-iopolicy kernel; Settings spawn reaches ENOENT on a persisted r8 overlay path, 2026-11-10
+
+Evidence `.cache/evidence/display-springboard-launch-20261109-r15/report.md`
+(OpenAI gpt-6.1-sol; commits 752a7646, ce844582, d447432e and 6c46a83f; brief
+SHA 14993691…). Kernel cb54fdc0 (dataless iopolicy), on the new prefix
+`display-dataless-r15-prefix`. Three lifetimes, each a fresh copy of r8's
+pristine data. Two observer defects were fixed between attempts:
+- pseudo-mappings;
+- the adapter's six-argument ABI and the return-site mapping hashes.
+
+The qualified spawn observer captured the Settings xpcproxy_sim's adapter
+request:
+- flags 0x4240 (SETEXEC);
+- apptype 0, QoS clamp 0;
+- Darwin role 1, options 0x4, dataless policy 2;
+- path and argv0
+  `/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r8/overlay/Applications/Preferences`.
+The raw return was -2 (ENOENT). There is no attribute rejection any more.
+
+Original xpcproxy (196575f6…) then checks the program with access(X_OK) at
+0x100002e32. That fails with errno 2, xpcproxy logs INIT 111 and exits 78.
+
+Coordinator observation: the host's r8 overlay `Applications` is an empty
+directory. `prepare_applications_bind` stages it as a mountpoint for a
+read-only bind of the original Applications, which each run installs only
+on its own overlay. The migrated data persists r8's paths (the LS csstore
+among them), so second boots look for apps at an unbound path. The r16
+worker is verifying this. Cleanup: no live originals or server remain; 32
+defunct GDB entries are left in xsim-display.
 
 ## Live: Darwin-roles kernel; Settings passes the trampoline spawn, xpcproxy's exec of Preferences fails with 45, 2026-11-09
 
