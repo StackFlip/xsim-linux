@@ -1,7 +1,40 @@
 ## Status
-Blocker: Original backboardd receives real Qt taps on SpringBoard's home screen and hit-tests them to SpringBoard (Darwin 100, context C5B4EDC1), but every IOHIDEventSystemConnectionDispatchEvent to SpringBoard fails with 0xE00002BC (kIOReturnError, "Digitizer event dropped"), so no app launches.
-Evidence: .cache/evidence/display-springboard-input-20261109-r10/report.md
-Next: Decompile the original dispatch path to find which branch returns 0xE00002BC (the client connection's port, send or registration, with its "(null)" name), then trace that branch live on the same second-boot composition.
+Blocker: Original SpringBoard now receives real taps and logs `Launching application com.apple.Preferences` (and com.apple.mobilecal), animates the home screen away to black, but no spawn request for either app reaches original runningboardd, so no app appears.
+Evidence: .cache/evidence/display-springboard-input-20261109-r11/report.md
+Next: Trace SpringBoard's application-launch transaction, from its own logs and a decompile of the FrontBoard/SpringBoard launch path, to the step before the missing runningboardd request.
+
+## Live: taps reach SpringBoard on the named-create kernel; app launch starts, but no spawn reaches runningboardd, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-input-20261109-r11/report.md`
+(OpenAI gpt-6.1-sol; commits 59f43ba0, e70bda9f, 6e0b4243 and b809fc74; brief
+SHA 075980d4…). Kernel 705d45a9 (named-create memory entries), on a fresh
+prefix `display-recorder-r11-prefix`. Second boot from a copy of r8's
+pristine shutdown data. Two original lifetimes: in attempt 1 the HID observer
+missed IOKit's versioned path, so no tap was sent. Attempt 2 is the capture.
+
+Backboardd no longer logs `unable to make mach memory entry`. For
+SpringBoard's connection, CopyQueue returned a queue (0x7fcfa1707ac0), and
+every enqueue and caller return was 0. Backboardd and SpringBoard map the
+same 20 KiB `memfd:xsim-named-create`, and their queue head and tail advance
+together. There was no "Digitizer event dropped".
+
+Settings tap at 16:53:34 UTC. SpringBoard logged touch began at 16:54:24,
+`Icon tapped` at 16:54:29, and `Launching application com.apple.Preferences`
+at 16:54:30. The roughly 50 s handler lag fits the observed CPU saturation.
+Calendar tap at 16:55:49: `Launching application com.apple.mobilecal` at
+16:57:40.
+
+Neither app produced a runningboardd spawn request, a generated job or a
+spawn result. Two Spotlight jobs did reach runningboardd and failed with 45:
+InitialTaskRole 3 at 16:53:49, and role 4 at 16:57:00.
+
+Frames: the home screen, then a blurred zoom-out of the home screen, then
+black with the home indicator (`000017-13`, `000019-18` and `000021-24` under
+`/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r11-attempt2/frames/`).
+No -70 abort. Cleanup restored the accepted providers.
+
+The `Digitizer event dropped` blocker is cleared (root cause: refused
+named-create memory entries).
 
 ## Offline: dropped taps trace to a missing HID event queue (named-create memory entry refused), 2026-11-09
 
