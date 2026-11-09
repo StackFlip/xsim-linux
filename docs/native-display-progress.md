@@ -3,6 +3,25 @@ Blocker: Original backboardd receives real Qt taps on SpringBoard's home screen 
 Evidence: .cache/evidence/display-springboard-input-20261109-r10/report.md
 Next: Decompile the original dispatch path to find which branch returns 0xE00002BC (the client connection's port, send or registration, with its "(null)" name), then trace that branch live on the same second-boot composition.
 
+## Offline: dropped taps trace to a missing HID event queue (named-create memory entry refused), 2026-11-09
+
+Evidence `.cache/evidence/display-hid-dispatch-error-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit 082bc517). In original IOKit (4cac30af…),
+`IOHIDEventSystemConnectionDispatchEvent` (0x8a358) starts with
+0xE00002BC. It returns that unchanged when `CopyQueue` gives null (0x8a3a2).
+Queue-full, timeout and bad-port paths return other codes.
+
+The queue is null because `IOHIDEventQueueCreate` (0x8769f) calls
+`mach_make_memory_entry_64(..., 0x60003 = NAMED_CREATE|PURGABLE|RW, ...)`.
+Backboardd logged that call failing with 0x2e. Our provider's
+`duct-tape/src/memory.c:687-705` accepts only SHARE/COPY.
+`_io_hideventsystem_queue_create` (0x8d865) still returns 0, so SpringBoard's
+connection registers (bundleID com.apple.springboard, pid 100) without a
+queue. The `(null)` destination name is a separate Sandbox-preflight label,
+not a registration failure.
+
+Kernel is implementing NAMED_CREATE truthfully (kernel r1, 2026-11-09).
+
 ## Live: first real taps reach backboardd; delivery to SpringBoard fails with 0xE00002BC, 2026-11-09
 
 Evidence `.cache/evidence/display-springboard-input-20261109-r10/report.md`
