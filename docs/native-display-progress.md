@@ -1,7 +1,44 @@
 ## Status
-Blocker: On the saved-reply diagnostic provider, our host SFB listener exits after IOSurfaceLookupFromMachPort returns null for presentation 5129 (surface port 3371); original backboardd then asserts "Framebuffer Server Died" and takes SIGILL, and SpringBoard's pending migration check-in gets an XPC error and SpringBoard exits.
-Evidence: .cache/evidence/display-springboard-savedreply-20261108-r1/report.md
-Next: Display replays the frozen keep-serving listener (display snapshot 6a2b15f7 on kernel 816d6820) and lets it run past migration completion, to measure SpringBoard's thread_policy_get or the next stop.
+Blocker: Original SpringBoard completes migration, gets KERN_NOT_SUPPORTED for thread_policy_get (precedence flavor) and keeps running and sending context commits to backboardd, but backboardd's presentations to our SFB listener stop at sequence 12,347 (about 02:31 UTC) while SpringBoard's commits continue to 04:05. Whether any presented frame contains SpringBoard's content is unmeasured.
+Evidence: .cache/evidence/display-springboard-keepserving-20261109-r3/report.md
+Next: Display replays the same composition, saves the frames the Qt viewer receives (periodic and last) as PNGs, and traces what backboardd does with SpringBoard-owned contexts around the moment presentations stop.
+
+## SpringBoard completes migration, passes thread_policy_get, and keeps committing for over two hours, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
+(OpenAI gpt-6.1-sol, stop-criteria commit 0f1a8589). Display snapshot
+`6a2b15f7…` on kernel `816d6820…`, reused prefix `display-lookup-r2-prefix`,
+warning-level server log, with written stop criteria. Attempt 1 was a staging
+error (a symlinked replay overlay broke the Applications bind). Attempt 2 ran
+12,756 s and stopped on the 3.5-hour limit, with no fault or server exit. UTC
+timeline:
+- 00:42:01 check-in starts.
+- 01:12:32 `databaseWasRebuilt`.
+- 01:26:13 the known lsd CSStore EACCES, then lsd exits and restarts.
+- 01:36:18.949 the migration callback returns error 0; shell check-in
+  completes at 01:36:19.944.
+- 01:44:05 icon precaching starts.
+- 01:46:11.211 the server logs `thread_policy_get flavor=3 result=46 count=1
+  get_default=0` for SpringBoard's main thread. That is
+  THREAD_PRECEDENCE_POLICY with no current-state backend; XNU
+  `osfmk/mach/thread_policy.h:178`.
+- After that, SpringBoard carries on through icon precaching, window and scene
+  setup, notification providers and widgets.
+
+backboardd receives 14,590 commits: 2,238 from SpringBoard (Darwin 99), 2,236
+of them after icon precaching, the last at 04:05:09. Darwin 443 sent 12,330 and
+backboardd itself 22. Our SFB listener exported all 12,347 presentations, with
+no lookup failure (so the refusal path is still unexercised) and no
+"Framebuffer Server Died". The last presentation is at about 02:31, and the
+Qt viewer's last frame is 1170x2532 BGRA, rgba SHA-256 `c7ad0d17…`. No frame
+image was saved, so its content is unknown. Near the end, SpringBoard keeps
+retrying `com.apple.chrono.WidgetRenderer-Default` scenes ("remote process
+connection not established"), cause unmeasured. The log has no saved-reply
+collision. Host one-minute load was mean 59 / max 131 during the run. The
+user's QEMU VMs were running at the same time, so load can't be attributed to
+our run. The SpringBoard observer logged 349 GDB thread-object exceptions,
+which limits its profile evidence. Cleanup: zero servers, original processes
+and zombies. No GUI or acceptance claim.
 
 ## Keep-serving SFB listener: 10,183 frames, no lookup failure; replay stopped before migration finished, 2026-11-09
 
