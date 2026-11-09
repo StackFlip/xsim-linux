@@ -197,7 +197,7 @@ class InputController:
 
 def launch():
     root=clock.ROOT
-    server=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','480x800x24','-nolisten','tcp'],stdout=subprocess.PIPE,stderr=(root/'private-xvfb.stderr').open('w'),text=True)
+    server=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','480x800x24','-nolisten','tcp','-noreset'],stdout=subprocess.PIPE,stderr=(root/'private-xvfb.stderr').open('w'),text=True)
     display=private_display(':'+server.stdout.readline().strip())
     os.environ.update(XSIM_DISPLAY_DESKTOP=display,XSIM_HOME_INPUT='1')
     (root/'private-display.json').write_text(json.dumps(dict(display=display,xvfb_pid=server.pid)))

@@ -1,12 +1,29 @@
 """Private-X input geometry and exact observer-engine signal qualification."""
 import tempfile
 import unittest
+import subprocess
+import time
 from pathlib import Path
 from unittest.mock import patch
 from tools import run_display_home_input as task
 from tests import test_lsd_registration_observer as fixture
 
 class HomeInputTests(unittest.TestCase):
+    def test_private_display_survives_client_disconnect(self):
+        import os
+        server=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0',
+            '480x800x24','-nolisten','tcp','-noreset'],stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,text=True)
+        try:
+            display=task.private_display(':'+server.stdout.readline().strip())
+            for _ in range(3):
+                result=subprocess.run(['xwininfo','-root','-tree'],
+                    env=dict(os.environ,DISPLAY=display),capture_output=True,text=True)
+                self.assertEqual(result.returncode,0,result.stderr)
+                time.sleep(.1)
+        finally:
+            server.terminate();server.wait(timeout=5);server.stdout.close()
+
     def test_desktop_never_accepts_real_display(self):
         for value in (':1', ':1.0', 'localhost:1', '', '1'):
             with self.assertRaises(ValueError):task.private_display(value)
