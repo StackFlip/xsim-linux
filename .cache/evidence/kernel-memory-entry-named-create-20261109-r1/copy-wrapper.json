@@ -1,0 +1,11 @@
+{
+  "command": [
+    "cp",
+    "-a",
+    "--reflink=auto",
+    "/mnt/DATA/xsim-linux-cache/kernel-mk-timer-arm-leeway-20261109-r1/wrapper",
+    "/mnt/DATA/xsim-linux-cache/kernel-memory-entry-named-create-20261109-r1/wrapper"
+  ],
+  "exit_code": 0,
+  "elapsed_seconds": 0.004252509999787435
+}

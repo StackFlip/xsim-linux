@@ -1,0 +1,15 @@
+test_exact_patch_and_only_expected_source_changes (tests.test_memory_entry_named_create.NamedCreateTests.test_exact_patch_and_only_expected_source_changes) ... ok
+test_production_creation_mapping_and_cross_process_lifetime (tests.test_memory_entry_named_create.NamedCreateTests.test_production_creation_mapping_and_cross_process_lifetime) ... ok
+test_build_and_install_refuse_existing_paths_before_mutation (tests.test_memory_entry_store_reply.StoreReplyProbeTests.test_build_and_install_refuse_existing_paths_before_mutation) ... ok
+test_measure_refuses_foreign_paths_before_creating_output (tests.test_memory_entry_store_reply.StoreReplyProbeTests.test_measure_refuses_foreign_paths_before_creating_output) ... ok
+test_probe_builds_platform7_with_descriptor_abi_assertions (tests.test_memory_entry_store_reply.StoreReplyProbeTests.test_probe_builds_platform7_with_descriptor_abi_assertions) ... ok
+test_real_linux_copy_backings_preserve_source_and_consumer_isolation (tests.test_memory_entry_store_reply.StoreReplyProbeTests.test_real_linux_copy_backings_preserve_source_and_consumer_isolation) ... ok
+test_result_requires_every_case_and_actual_mapping (tests.test_memory_entry_store_reply.StoreReplyProbeTests.test_result_requires_every_case_and_actual_mapping) ... ok
+test_append_preserves_protocol_and_generates_xnu_route (tests.test_mk_timer_leeway.MkTimerLeewayTests.test_append_preserves_protocol_and_generates_xnu_route) ... ok
+test_client_binding_changes_only_headers_and_linkedit (tests.test_mk_timer_leeway.MkTimerLeewayTests.test_client_binding_changes_only_headers_and_linkedit) ... ok
+test_production_timer_flags3_expiry_and_lifecycle (tests.test_mk_timer_leeway.MkTimerLeewayTests.test_production_timer_flags3_expiry_and_lifecycle) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 1.954s
+
+OK

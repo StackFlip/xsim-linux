@@ -1,0 +1,14 @@
+1f4d4eca58598388f6c2e68f31e9d08a408470dd
+kernel: preserve inherited protocol receipt in named-create freeze
+
+Give the additional protocol receipt a distinct filename so the immutable parent receipt is retained byte-for-byte.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+da9bff292df5473a40ba5af6078bb679e7ac2456
+kernel: implement named-create shared memory entries offline
+
+Create zero-filled named backing objects with enforced protections and an explicit initial purgeable state. Reject unsupported state transitions. Host tests cover production creation, mapping and destruction with cross-process fd transport; original Mach transport remains unmeasured.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+

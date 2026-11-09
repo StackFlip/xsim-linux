@@ -1,0 +1,14 @@
+{
+  "command": [
+    "patch",
+    "--batch",
+    "--fuzz=0",
+    "-p1",
+    "-d",
+    "/mnt/DATA/xsim-linux-cache/kernel-memory-entry-named-create-20261109-r1/source/darlingserver",
+    "-i",
+    "/home/sal/dev/xsim-linux/native/patches/darlingserver-memory-entry-named-create.patch"
+  ],
+  "exit_code": 0,
+  "elapsed_seconds": 0.03495005998411216
+}
