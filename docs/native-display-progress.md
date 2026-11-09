@@ -3,6 +3,27 @@ Blocker: Original SpringBoard completes migration, gets KERN_NOT_SUPPORTED for t
 Evidence: .cache/evidence/display-springboard-keepserving-20261109-r3/report.md
 Next: Display replays the same composition, saves the frames the Qt viewer receives (periodic and last) as PNGs, and traces what backboardd does with SpringBoard-owned contexts around the moment presentations stop.
 
+## Offline: CPU IOSurface lookup waits for its worker instead of a 1 s deadline, 2026-11-09
+
+Evidence `.cache/evidence/display-sfb-lookup-deadline-20261109-r3/report.md`
+(OpenAI gpt-6.1-sol, commit 9fb22347). This is offline preparation, so no
+provider was frozen and no container was used. The runtime's IOSurface.framework
+(`19228dac…`) has `IOSurfaceLookupFromMachPort` (0x66e7) going through
+`IOSurfaceClientLookupFromMachPort` to `xpc_connection_send_message_with_reply_sync`
+(0x8f0d), with no client deadline. It returns null on connection failure, an
+error reply or a missing memory object. XNU `osfmk/mach/message.h:1377`:
+MACH_RCV_TIMED_OUT means only that no message arrived, not that the peer is
+dead. Our lookup now sends once and waits without an overall deadline. Every
+1 s it checks the worker port with `mach_port_type` and fails only if that port
+is dead or invalid. Real RPC, shm, map and reference errors still return null.
+Tradeoff: a live but hung worker blocks the lookup. Host component tests cover
+a 3.2 s slow worker (1 send, 4 receives, success), death during the wait, and
+dead or invalid destinations. The 2,959 ms send-reference time in r2 is a full
+darlingserver round trip (`mach_kernelrpc.c:222-231` →
+`ipc_right.c:1381`), not a timeout. The producer-lifetime concern (each surface's
+worker keeps its storage) is unchanged and untested. The display owner freezes
+this after the live replay ends.
+
 ## SpringBoard completes migration, passes thread_policy_get, and keeps committing for over two hours, 2026-11-09
 
 Evidence `.cache/evidence/display-springboard-keepserving-20261109-r3/report.md`
