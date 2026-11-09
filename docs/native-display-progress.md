@@ -1,7 +1,46 @@
 ## Status
-Blocker: Original SpringBoard's minute-timer arm now succeeds (0) on the trap-95 kernel, but whether its expiry callback arrives and the home-screen clock advances is unmeasured: r8's controller stopped 14 s after the first deadline, before the home screen.
-Evidence: .cache/evidence/display-springboard-minutetimer-20261109-r8/report.md
-Next: Boot the r8 migrated-data snapshot (second boot, no migration) on the same providers, with no missing-delivery stop, and record five home-screen minute boundaries plus the time to home.
+Blocker: Original SpringBoard's first minute timer after startup is delivered 497.8 s late while its main thread waits in recvmsg (afterwards the clock ticks every minute and the screen keeps updating); pointer input to the home screen (acceptance check 4) is not yet measured.
+Evidence: .cache/evidence/display-springboard-secondboot-20261109-r9/report.md
+Next: Display sends real pointer input through the Qt viewer to the home screen on the migrated-data second boot and traces it into original backboardd and SpringBoard; kernel analyses the startup timer delay offline.
+
+## Live: second boot reaches home in 18.5 min; SpringBoard's clock ticks every minute and the screen keeps updating, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-secondboot-20261109-r9/report.md`
+(OpenAI gpt-6.1-sol; commits e9f32ecd and 539156f7; brief SHA 0b6d8120…).
+
+Unchanged r8 providers (kernel 0faf6d92, display 6a2b15f7, IconServices
+job) on prefix `display-recorder-r8-prefix`. The device data was a reflink
+copy of r8's shutdown snapshot; the snapshot itself was verified pristine
+afterwards. Only generated paths were relocated; five Apple-written files
+naming the r8 tree were left as they were. There was one attempt, with load
+1.3 at launch and the viewer on the desktop `:1`.
+
+Second boot, timed from launch:
+- 127 s: SpringBoard is born;
+- 395 s: `checkIn(first)`;
+- 474 s: `FBSServiceMilestoneDataMigrationCompleted` (r8 took about 77 min,
+  r7 38 min);
+- 1,111 s (18.5 min): the home screen appears.
+Original datamigrator ran, but no long plugin pass was seen.
+
+All seven SpringBoardFoundation `mk_timer_arm_leeway` calls returned 0
+(port 215835, flags 3, leeway 0). The first deadline was 14:52:59.97 UTC; CF
+delivered it at 15:01:17.73, 497.761 s late. The first home image therefore
+showed the stale time 2:52. Through that wait, the 2 s samples show the main
+thread in Linux recvmsg on fd 1023; expiration and the queue are unmeasured.
+
+Then, at each boundary from 15:02 to 15:06, the whole chain ran: CF delivery
+(1.3–2.2 s late, including observer overhead), `_onMachTimer`, a re-arm
+returning 0, and `_updateTimeItemsWithDate:`. Each minute had a new SFB
+presentation, and the frames read 3:02, 3:03, 3:04, 3:05 and 3:06 (OCR and
+visual check; for example `large/frames/000015-13-periodic.png` and
+`000019-17-periodic.png`).
+
+The r4 stop, where backboardd presented nothing new because SpringBoard
+changed no layers, is cleared. Its root cause was Mach trap 95 missing from
+our client library (kernel 0faf6d92). The server did not abort: zero
+pending-call diagnostics in 6.8 M new log lines. The final census shows no
+server, originals, debuggers or zombies.
 
 ## Live: trap-95 kernel lets SpringBoard's minute timer arm (0); run stopped before home, 2026-11-09
 
