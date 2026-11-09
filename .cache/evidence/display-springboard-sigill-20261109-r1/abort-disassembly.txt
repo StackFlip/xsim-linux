@@ -1,0 +1,18 @@
+
+/mnt/DATA/xsim-linux-cache/kernel-mk-timer-arm-leeway-20261109-r1/provider-final/libsystem_kernel.dylib:	file format mach-o 64-bit x86-64
+
+Disassembly of section __TEXT,__text:
+
+0000000000048a70 <___simple_abort>:
+   48a70: 55                           	pushq	%rbp
+   48a71: 48 89 e5                     	movq	%rsp, %rbp
+   48a74: e8 27 c3 01 00               	callq	0x64da0 <_sys_getpid>
+   48a79: 89 c7                        	movl	%eax, %edi
+   48a7b: be 06 00 00 00               	movl	$0x6, %esi
+   48a80: ba 01 00 00 00               	movl	$0x1, %edx
+   48a85: e8 e6 84 01 00               	callq	0x60f70 <_sys_kill>
+   48a8a: 0f 0b                        	ud2
+   48a8c: 90                           	nop
+   48a8d: 90                           	nop
+   48a8e: 90                           	nop
+   48a8f: 90                           	nop

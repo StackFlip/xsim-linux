@@ -1,0 +1,24 @@
+Runtime host initializer original endpoint lookup: pid=100 uid=1000 euid=1000 child=1799 result=0 parent=4867 UUID=5c74d94fa65c39d3823c1f19b994db3d
+Runtime host initializer configured actual authorities: pid=100 parent=4867 refs_before=1 refs_after_adapters=3 sfb=4611 child_before=1799 child_after=1799 unchanged=1; rendering_and_input_verified=0
+Runtime host initializer completed: pid=100 phase=child_namespace_unchanged result=0 ready_mask=7
+Unimplemented syscall (545)
+Unimplemented syscall (545)
+Unimplemented syscall (545)
+Unimplemented syscall (545)
+Unimplemented syscall (545)
+Unimplemented syscall (545)
+Unimplemented syscall (545)
+Cannot get endpoint for mach service com.apple.sessionservices
+Cannot get endpoint for mach service com.apple.sessionservices
+Cannot get endpoint for mach service com.apple.sessionservices
+Cannot get endpoint for mach service com.apple.sessionservices
+Cannot get endpoint for mach service com.apple.sessionservices
+Cannot get endpoint for mach service com.apple.sessionservices
+IOSurface host bridge creator reached: flags=0 caller=/Volumes/SystemRoot/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/IOSurface.framework/IOSurface+0x8afa gate=1
+IOSurface host bridge explicit parent bootstrap: port=4867 global=1799 task=259
+IOSurface host bridge real MIG404 lookup: result=0 port=312579
+IOSurface host bridge selected original Apple XPC mode0, wire version5
+IOSurface host bridge selected original Apple XPC mode0, wire version5
+Unimplemented syscall (440)
+semaphore_wait failed (internally): -70
+mach_msg_overwrite failed (internally): -70

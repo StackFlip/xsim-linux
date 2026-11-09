@@ -1,0 +1,37 @@
+Offline-only commands; no original process was launched or attached.
+
+Primary symbolication command, exact argv, exit 0 and elapsed seconds are
+recorded in symbols.json, along with input hashes and the provider manifest hash.
+
+sha256sum .cache/evidence/display-springboard-sigill-20261109-r1/brief.md
+Exit 0; e1e041755af2d65deba19f3c5a6844e30fb93d3814e51fd0593348977ce625d1
+
+REA calls, results in rea-*.json:
+open_binary(path=/mnt/DATA/xsim-linux-cache/kernel-mk-timer-arm-leeway-20261109-r1/provider-final/libsystem_kernel.dylib, provider_id=ghidra)
+procedure_pseudo_code(procedure=0x48a70)
+procedure_pseudo_code(procedure=0x68dc0)
+procedure_pseudo_code(procedure=_dserver_rpc_explicit_semaphore_wait)
+close_binary()
+All completed successfully; no original binary execution. Provider Ghidra 12.1.4.
+
+/usr/lib/llvm-19/bin/llvm-objdump -d --start-address=0x48a70 --stop-address=0x48a90 /mnt/DATA/xsim-linux-cache/kernel-mk-timer-arm-leeway-20261109-r1/provider-final/libsystem_kernel.dylib
+Exit 0; stdout abort-disassembly.txt, stderr abort-disassembly.stderr.
+
+/usr/lib/llvm-19/bin/llvm-objdump -d --start-address=0x68dc0 --stop-address=0x68e1b /mnt/DATA/xsim-linux-cache/kernel-mk-timer-arm-leeway-20261109-r1/provider-final/libsystem_kernel.dylib
+Exit 0; stdout wait-disassembly.txt, stderr wait-disassembly.stderr.
+
+tail -c 4000000 /mnt/DATA/xsim-linux-cache/display-recorder-r8-prefix/private/var/log/dserver.log
+Exit 0; stdout large/server-tail.txt. Source is the owner's existing stopped-prefix
+server log. The excerpt begins mid-line; no whole-log scan or hash was required.
+
+sed -n '33773,33779p' .cache/evidence/display-springboard-sigill-20261109-r1/large/server-tail.txt
+Exit 0; stdout server-collision-excerpt.txt.
+
+sed -n '17698,17712p' /mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r10/ui-logs/com.apple.SpringBoard.stderr.log
+Exit 0; stdout asset-excerpt.txt.
+
+cp /mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r10/ui-logs/com.apple.SpringBoard.stdout.log .cache/evidence/display-springboard-sigill-20261109-r1/springboard-stdout.txt
+Exit 0; exact retained stdout copy (24 lines).
+
+/usr/bin/time -p python3 -m unittest tests.test_analyze_display_sigill -v
+Exit 0; stdout tests.stdout, stderr and elapsed seconds tests.stderr.
