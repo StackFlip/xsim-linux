@@ -70,6 +70,12 @@ def execute():
         subprocess.run(['docker','exec','--user','root','xsim-display','env',
             'XSIM_DISPLAY_SYSTEMSTATUS=1','XSIM_RENDER_OUTPUT='+str(ROOT),
             'XSIM_RENDER_PREFIX='+str(PREFIX),'python3',str(Path(__file__).resolve()),'validate'],check=True)
+    recorded = display.lifecycle.command
+    def command(label, argv, timeout=120, check=True):
+        if label == 'entry':
+            argv = [*argv[:-1], ROOT/'installed-report.json']
+        return recorded(label, argv, timeout, check)
+    display.lifecycle.command = command
     display.lifecycle.validate_composition = validate_in_container
     display.execute_passive()
 
