@@ -11,6 +11,35 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: SpringBoard gets its real code-signing identity; provider 0858ed08 frozen, 2026-11-09
+
+Evidence `.cache/evidence/kernel-springboard-csidentity-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit f6dcb044). This is offline plus a freeze: no
+install or live run.
+
+This follows installd's 2026-11-07 change, admitting only the pinned original
+SpringBoard (e16fd052…) through the same bounded at-load validation (option a).
+The generalization was not built because no measured failure needs it yet.
+SpringBoard's CodeDirectory references its external Info.plist and
+CodeResources (special slots 1 and 3), so a versioned verifier also checks those
+two read-only files against their signed hashes. The code-page, CMS, Apple-chain
+and revocation checks are retained.
+
+The answers come from the signature:
+- identity `com.apple.springboard`, with no team ID (ENOENT);
+- cdhash `783fe56d39fce56688e54a442752d4f2227f9896`;
+- status `0x20000001`.
+
+Retirement follows installd's lifecycle hooks. Five new tests and the
+lsd/installd regressions pass.
+
+Frozen provider:
+`/mnt/DATA/xsim-linux-cache/kernel-springboard-csidentity-20261109-r1/provider-final`,
+snapshot SHA `0858ed08508e64339a0834091017e41b6de6a1fbdf3268e13e8ff371d3d672f8`,
+parent 816d6820 (saved-reply diagnostics kept). It is for display's next
+composition, together with bootstrap's IconServices staging. SpringBoard's
+actual csops reply and the container result remain unmeasured.
+
 ## Offline: WidgetRenderer spawn returns 45 because role 1 (focal UI) has no backend, 2026-11-09
 
 Evidence `.cache/evidence/kernel-widgetrenderer-spawn-20261109-r1/report.md`
