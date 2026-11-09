@@ -1,7 +1,42 @@
 ## Status
-Blocker: Original SpringBoard's first minute timer after startup is delivered 497.8 s late while its main thread waits in recvmsg (afterwards the clock ticks every minute and the screen keeps updating); pointer input to the home screen (acceptance check 4) is not yet measured.
-Evidence: .cache/evidence/display-springboard-secondboot-20261109-r9/report.md
-Next: Display sends real pointer input through the Qt viewer to the home screen on the migrated-data second boot and traces it into original backboardd and SpringBoard; kernel analyses the startup timer delay offline.
+Blocker: Original backboardd receives real Qt taps on SpringBoard's home screen and hit-tests them to SpringBoard (Darwin 100, context C5B4EDC1), but every IOHIDEventSystemConnectionDispatchEvent to SpringBoard fails with 0xE00002BC (kIOReturnError, "Digitizer event dropped"), so no app launches.
+Evidence: .cache/evidence/display-springboard-input-20261109-r10/report.md
+Next: Decompile the original dispatch path to find which branch returns 0xE00002BC (the client connection's port, send or registration, with its "(null)" name), then trace that branch live on the same second-boot composition.
+
+## Live: first real taps reach backboardd; delivery to SpringBoard fails with 0xE00002BC, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-input-20261109-r10/report.md`
+(OpenAI gpt-6.1-sol; commits 00fdc14f, 95b0c2e1 and f1f5bbd6; brief SHA
+5778dff8…). This is r9's composition: kernel 0faf6d92, display 6a2b15f7, the
+IconServices job, and a second boot from a fresh copy of r8's pristine
+shutdown data. The viewer ran on a private Xvfb `:2`, with a view-only
+mirror on the user's `:1`. No input went to `:1`. Migration completed at
+about 7.8 min and home at about 18.7 min. The first minute callback came at
+15:40:47 UTC, before the taps.
+
+Two XTEST taps went to the viewer: Settings at 15:41:05 (window 368,372,
+normalized 0.848/0.465) and Calendar at 15:44:43. For each, Qt sent
+down/up. The Indigo bridge sent the four packets, and original SimulatorHID
+(0647ca27…) in original backboardd (f4e3c56c…, Darwin 99) decoded them as
+type-11 digitizer events with matching coordinates. Backboardd logged the
+contact, a hit test inside the 390×844 region, and the destination
+`(null).100 contextID C5B4EDC1`, which is SpringBoard's Darwin PID. Then it
+logged `IOHIDEventSystemConnectionDispatchEvent error:0xE00002BC -- Digitizer
+event dropped`: four times per tap, two destinations per phase.
+
+No launch request for Settings or Calendar appeared in the SpringBoard,
+FrontBoard or runningboardd logs, and the frames show no zoom or app
+content. 0xE00002BC is the generic kIOReturnError
+(`iokit/IOKit/IOReturn.h:136-144`), so the failing backend is not yet
+identified.
+
+Separately, a Spotlight startup launch failed before the taps with POSIX 45
+and `InitialTaskRole` 4. At 15:54:16, 13 minutes after the first tap,
+SpringBoard took SIGILL in a CoreFoundation/Foundation/CoreUI/UIKitCore
+chain. No link to the taps is shown. The minute clock kept ticking with
+delays until then. 30 frame pairs were saved. Cleanup restored the accepted
+providers; one orphaned GDB zombie was reaped by restarting only
+xsim-display.
 
 ## Live: second boot reaches home in 18.5 min; SpringBoard's clock ticks every minute and the screen keeps updating, 2026-11-09
 
