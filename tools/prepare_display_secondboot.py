@@ -9,7 +9,7 @@ from tools.measure_display_render_present import relocate_replay
 
 BASE = Path('/mnt/DATA/xsim-linux-cache')
 OLD = BASE/'display-recorder-composition-20261109-r8'
-ROOT = BASE/'display-recorder-composition-20261109-r9'
+ROOT = Path(os.environ.get('XSIM_RENDER_OUTPUT', str(BASE/'display-recorder-composition-20261109-r9')))
 PREFIX = BASE/'display-recorder-r8-prefix'
 
 

@@ -209,6 +209,9 @@ def run(root, command):
             for line in policy.read():
                 if b'thread_policy_get flavor=3' in line:
                     schedule.trigger('thread-policy', now)
+            trigger = root / 'input-frame-trigger'
+            if trigger.exists():
+                schedule.trigger('input-' + trigger.read_text().strip(), now)
             new_frame = False
             if incoming is None:
                 try:

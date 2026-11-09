@@ -105,7 +105,7 @@ def launch():
     display.save(root/'minutetimer-gate.json', dict(command=gate.args, exit_code=gate.returncode, stdout=gate.stdout, stderr=gate.stderr, load=load, floor=dict(command=floor.args, exit_code=floor.returncode, stdout=floor.stdout, stderr=floor.stderr), unix=time.time()))
     if gate.returncode != 1 or load[0] >= 6 or floor.returncode:
         return 2
-    env = dict(os.environ, XSIM_RENDER_OUTPUT=str(ROOT), XSIM_RENDER_PREFIX=str(PREFIX), XSIM_DISPLAY_KEEP_SERVING='1', XSIM_DISPLAY_SYSTEMSTATUS='1', XSIM_DISPLAY_FRAME_CAPTURE='1', XSIM_DISPLAY_HOST_PROVIDER=str(BASE/'display-sfb-lookup-20261109-r2/provider'), XSIM_DISPLAY_DESKTOP=':1', XSIM_DISPLAY_DATA_SNAPSHOTS='1')
+    env = dict(os.environ, XSIM_RENDER_OUTPUT=str(ROOT), XSIM_RENDER_PREFIX=str(PREFIX), XSIM_DISPLAY_KEEP_SERVING='1', XSIM_DISPLAY_SYSTEMSTATUS='1', XSIM_DISPLAY_FRAME_CAPTURE='1', XSIM_DISPLAY_HOST_PROVIDER=str(BASE/'display-sfb-lookup-20261109-r2/provider'), XSIM_DISPLAY_DESKTOP=os.environ.get('XSIM_DISPLAY_DESKTOP', ':1'), XSIM_DISPLAY_DATA_SNAPSHOTS='1')
     started = time.time()
     cmd = ['setsid','nohup',sys.executable,str(Path(__file__).resolve()),'execute']
     child = subprocess.Popen(cmd, env=env, stdout=(root/'lifecycle.stdout').open('wb'), stderr=(root/'lifecycle.stderr').open('wb'))
@@ -115,6 +115,10 @@ def launch():
     display.save(root/'followup-launch.json',dict(command=cmd,pid=watcher.pid,unix=time.time()))
     clock = ClockStop(root)
     home_at = None
+    input_controller = None
+    if os.environ.get('XSIM_HOME_INPUT') == '1':
+        from tools.run_display_home_input import InputController
+        input_controller = InputController(root, env['XSIM_DISPLAY_DESKTOP'])
     while child.poll() is None:
         clock.check(time.time())
         if clock.home and home_at is None:
@@ -128,12 +132,20 @@ def launch():
                     except ValueError: pass
         reason = capture_stop(events, time.monotonic_ns(), home_at, time.time(),
                               int(os.environ.get('XSIM_MINUTE_BOUNDARIES', '3')))
+        if input_controller is not None:
+            try:
+                reason = input_controller.check(clock.home, events)
+            except Exception as error:
+                display.save(root/'input-error.json', dict(error=repr(error), unix=time.time()))
+                reason = 'input-controller-error'
         if reason and not (root/'minute-boundaries.json').exists():
             display.save(root/'minute-boundaries.json',dict(home_unix=home_at,stop_unix=time.time(),reason=reason))
             (root/'finish').touch()
         with (root/'host-load.jsonl').open('a') as stream:
             stream.write(json.dumps(dict(unix=time.time(),load=os.getloadavg(),process_cpu=process_cpu(),qemu_cpu=qemu_cpu()))+'\n')
         time.sleep(10)
+    if input_controller is not None:
+        input_controller.close()
     (root/'application-followup/observer-stop').touch()
     watcher.wait(timeout=60)
     from tools.display_data_snapshots import snapshot

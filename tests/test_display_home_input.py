@@ -1,0 +1,37 @@
+"""Private-X input geometry and exact observer-engine signal qualification."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from tools import run_display_home_input as task
+from tests import test_lsd_registration_observer as fixture
+
+class HomeInputTests(unittest.TestCase):
+    def test_desktop_never_accepts_real_display(self):
+        for value in (':1', ':1.0', 'localhost:1', '', '1'):
+            with self.assertRaises(ValueError):task.private_display(value)
+        self.assertEqual(task.private_display(':93'), ':93')
+
+    def test_coordinate_mapping_uses_icon_pixels_and_letterbox(self):
+        from PIL import Image, ImageDraw
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'frame.png'
+            im=Image.new('RGB',(1000,2000));ImageDraw.Draw(im).rectangle((750,900,950,1100),fill=(90,90,90));im.save(path)
+            result=type('Result',(),dict(stdout='text\tleft\ttop\twidth\theight\nSettings\t780\t1120\t140\t35\n',args=['tesseract']))()
+            with patch.object(task.subprocess,'run',return_value=result):row=task.point(path,'Settings')
+            self.assertEqual(row['source_point'],[850,1000])
+            self.assertEqual(row['point'],[380,400])
+            self.assertEqual(row['offset'],[40,0])
+
+    def test_exact_engine_signals_trap_fault(self):
+        # The production renderer is identical to the qualified clock engine;
+        # exercise RT signal, breakpoint trap, fault and detach in that engine.
+        with patch.object(fixture,'render',task.clock.engine.render):
+            fixture.RegistrationObserverTests().capture('fault')
+
+    def test_three_persistent_hid_sites(self):
+        cfg=task.hid_configuration(dict(pid=4,start_ticks='5'),'/SimulatorHID')
+        self.assertEqual(len(cfg['initial']),3)
+        self.assertEqual([cfg['stages'][n]['vm'] for n in cfg['initial']],[0x5e3c,0x9b91,0x814d])
+        self.assertTrue(all(s['once'] is False for s in cfg['stages'].values()))
+        self.assertIn('BP_HARDWARE_BREAKPOINT',task.clock.engine.render(cfg))
