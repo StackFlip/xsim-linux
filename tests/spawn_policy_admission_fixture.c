@@ -38,6 +38,21 @@ int main(void) {
   assert(pid==717&&!effects&&forbidden_reads==0&&!backend_calls);
   assert(!memcmp(&attr,&before,sizeof(attr)));
  }
+ /* InitialTaskRole=1 is PRIO_DARWIN_ROLE_UI_FOCAL, not Mach role 1.
+  * Both ordinary and watched App requests must stop at shared admission
+  * until foreground policy has a backend. Inaccessible action buffers
+  * prove rejection precedes every file/port read and side effect. */
+ attr.apptype=0x100;attr.darwin_role=1;
+ for(int watched=0;watched<2;watched++){
+  attr.flags=0x400c;
+  desc.port_size=watched?32:0;desc.ports=watched?(void*)1:NULL;
+  struct xsim_spawnattr_legacy before=attr;int pid=717;
+  assert(xsim_spawn_ports_invoke(backend,&pid,"WidgetRenderer_Default",&desc,NULL,NULL)==-45);
+  assert(pid==717&&!effects&&forbidden_reads==0&&!backend_calls);
+  assert(!memcmp(&attr,&before,sizeof(attr)));
+ }
+ puts("focal_role_rejected_before_ordinary_or_watched_actions=1");
+ attr.darwin_role=0;
  attr.apptype=0;attr.flags=0;desc.file_size=0;desc.files=NULL;desc.port_size=0;desc.ports=NULL;
  assert(xsim_spawn_ports_invoke(backend,NULL,"ordinary",&desc,NULL,NULL)==-2&&backend_calls==1);
  assert(!effects&&forbidden_reads==0);
