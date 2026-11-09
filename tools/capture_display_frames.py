@@ -86,11 +86,14 @@ class StreamRelay:
 
 
 class Schedule:
-    def __init__(self):
+    def __init__(self, interval=60):
+        if interval <= 0:
+            raise ValueError("frame interval must be positive")
+        self.interval = interval
         self.events = []
         self.seen = set()
         self.until = 0
-        self.periodic = -60
+        self.periodic = -interval
 
     def trigger(self, name, now):
         if name not in self.seen:
@@ -101,7 +104,7 @@ class Schedule:
         return False
 
     def due(self, now, new_frame):
-        periodic = now - self.periodic >= 60
+        periodic = now - self.periodic >= self.interval
         if periodic:
             self.periodic = now
         return periodic or (new_frame and now <= self.until)
@@ -181,7 +184,7 @@ def run(root, command):
     commits = EventReader(root / 'application-followup/observe-backboardd/stdout')
     policy = live_policy_reader(Path(os.environ.get('XSIM_RENDER_PREFIX', '/mnt/DATA/xsim-linux-cache/display-lookup-r2-prefix')) / 'private/var/log/dserver.log')
     (out / 'policy-start-offset.json').write_text(json.dumps(dict(path=str(policy.path), offset=policy.position, unix=time.time())))
-    schedule = Schedule()
+    schedule = Schedule(float(os.environ.get("XSIM_FRAME_INTERVAL", "60")))
     latest = None
     springboard_pid = None
     incoming = None
