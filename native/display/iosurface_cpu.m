@@ -41,6 +41,12 @@ extern unsigned char CFNumberGetValue(const void *, int, void *);
 extern int getpid(void);
 extern int usleep(unsigned);
 extern int atexit(void (*)(void));
+extern int dprintf(int, const char *, ...);
+extern int *__error(void);
+extern uint64_t mach_absolute_time(void);
+extern int mach_timebase_info(void *);
+extern int mach_port_type(uint32_t, uint32_t, uint32_t *);
+extern int mach_port_get_refs(uint32_t, uint32_t, int, uint32_t *);
 
 const void *kIOSurfaceWidth = @"IOSurfaceWidth";
 const void *kIOSurfaceHeight = @"IOSurfaceHeight";
@@ -141,6 +147,103 @@ static int storage_valid(const struct SurfaceStorage *storage)
         !(storage->mapping_bytes % XSIM_SURFACE_PAGE);
 }
 
+/* LOOKUP_DIAGNOSTICS_BEGIN: also compiled against the fault-injection host. */
+static uint64_t lookup_now(void)
+{
+    struct { uint32_t numer, denom; } scale = {1, 1};
+    mach_timebase_info(&scale);
+    return mach_absolute_time() * scale.numer / scale.denom;
+}
+static const char *const lookup_stages[] = {
+    "rpc", "reply", "shm_open", "header_mmap", "header_validation",
+    "storage_mmap", "storage_validation", "send_reference"
+};
+static uint64_t lookup_max[8], lookup_successes;
+static void lookup_elapsed(unsigned stage, uint64_t start)
+{
+    uint64_t duration = lookup_now() - start;
+    uint64_t old = __atomic_load_n(&lookup_max[stage], __ATOMIC_RELAXED);
+    while (old < duration && !__atomic_compare_exchange_n(&lookup_max[stage],
+        &old, duration, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
+}
+static struct SurfaceStorage *lookup_storage(uint32_t port, uint64_t *mapping, char *name)
+{
+    union { struct LookupRequest request; struct LookupReply reply; unsigned char bytes[512]; } msg = {0};
+    uint32_t replyPort = mach_reply_port();
+    int status = -1, cleanup = -1, fd = -1, error = 0, valid = -1, refsResult = -1;
+    unsigned stage = 0;
+    uint64_t tick = lookup_now(), rpc_ns = 0;
+    struct SurfaceStorage *storage = 0;
+    struct SurfaceStorage header = {0};
+    msg.request = (struct LookupRequest){{19 | (21 << 8), sizeof(struct LookupRequest),
+        port, replyPort, 0, 0x58534901}, XSIM_SURFACE_MAGIC, 1};
+    status = mach_msg(&msg, 1 | 2 | 0x100, sizeof(struct LookupRequest),
+                      sizeof(msg), replyPort, 1000, 0);
+    rpc_ns = lookup_now() - tick;
+    cleanup = mach_port_mod_refs(mach_task_self_, replyPort, 1, -1);
+    lookup_elapsed(stage, tick);
+    if (status) goto failed;
+    stage = 1; tick = lookup_now();
+    valid = msg.reply.header.size == sizeof(struct LookupReply) &&
+        msg.reply.header.id == 0x58534965 && msg.reply.magic == XSIM_SURFACE_MAGIC &&
+        msg.reply.length && msg.reply.length < sizeof(msg.reply.name) &&
+        msg.reply.name[msg.reply.length] == 0;
+    lookup_elapsed(stage, tick);
+    if (!valid) goto failed;
+    stage = 2; tick = lookup_now();
+    fd = shm_open(msg.reply.name, 2, 0);
+    error = fd < 0 ? *__error() : 0;
+    lookup_elapsed(stage, tick);
+    if (fd < 0) goto failed;
+    stage = 3; tick = lookup_now();
+    void *headerMap = mmap(0, XSIM_SURFACE_PAGE, 1, 1, fd, 0);
+    error = headerMap == (void *)-1 ? *__error() : 0;
+    lookup_elapsed(stage, tick);
+    if (headerMap == (void *)-1) goto failed;
+    header = *(struct SurfaceStorage *)headerMap;
+    munmap(headerMap, XSIM_SURFACE_PAGE);
+    stage = 4; tick = lookup_now();
+    valid = storage_valid(&header);
+    lookup_elapsed(stage, tick);
+    if (!valid) goto failed;
+    stage = 5; tick = lookup_now();
+    storage = mmap(0, (unsigned long)header.mapping_bytes, 3, 1, fd, 0);
+    error = storage == (void *)-1 ? *__error() : 0;
+    lookup_elapsed(stage, tick);
+    if (storage == (void *)-1) { storage = 0; goto failed; }
+    stage = 6; tick = lookup_now();
+    valid = storage_valid(storage) && storage->mapping_bytes == header.mapping_bytes;
+    lookup_elapsed(stage, tick);
+    if (!valid) goto failed;
+    stage = 7; tick = lookup_now();
+    refsResult = mach_port_mod_refs(mach_task_self_, port, 0, 1);
+    lookup_elapsed(stage, tick);
+    if (refsResult) goto failed;
+    close(fd);
+    *mapping = header.mapping_bytes;
+    for (uint32_t i = 0; i <= msg.reply.length; ++i) name[i] = msg.reply.name[i];
+    if (__atomic_add_fetch(&lookup_successes, 1, __ATOMIC_RELAXED) % 1000 == 0) {
+        for (unsigned i = 0; i < 8; ++i)
+            dprintf(2, "IOSurface lookup maximum: stage=%s ns=%llu interval=1000 cumulative=1\n",
+                lookup_stages[i], (unsigned long long)__atomic_load_n(&lookup_max[i], __ATOMIC_RELAXED));
+    }
+    if (cleanup) dprintf(2, "IOSurface lookup reply cleanup failed: port=%u result=%d\n", replyPort, cleanup);
+    return storage;
+failed:;
+    uint32_t type = 0, refs = 0;
+    int typeResult = mach_port_type(mach_task_self_, port, &type);
+    int getRefs = mach_port_get_refs(mach_task_self_, port, 0, &refs);
+    dprintf(2, "IOSurface lookup failed: stage=%s port=%u rpc_result=%d rpc_ns=%llu deadline_ms=1000 reply_bits=0x%x reply_size=%u reply_remote=%u reply_local=%u reply_voucher=%u reply_id=0x%x type_result=%d type=0x%x refs_result=%d send_refs=%u shm=%.*s errno=%d valid=%d mod_refs=%d reply_cleanup=%d\n",
+        lookup_stages[stage], port, status, (unsigned long long)rpc_ns,
+        msg.reply.header.bits, msg.reply.header.size, msg.reply.header.remote,
+        msg.reply.header.local, msg.reply.header.voucher, msg.reply.header.id,
+        typeResult, type, getRefs, refs, 100, msg.reply.name, error, valid, refsResult, cleanup);
+    if (storage) munmap(storage, (unsigned long)header.mapping_bytes);
+    if (fd >= 0) close(fd);
+    return 0;
+}
+/* LOOKUP_DIAGNOSTICS_END */
+
 @implementation IOSurface
 - (id)initWithProperties:(const void *)properties
 {
@@ -191,32 +294,9 @@ static int storage_valid(const struct SurfaceStorage *storage)
 {
     self = [super init];
     if (!self || !port) { [self release]; return 0; }
-    union { struct LookupRequest request; struct LookupReply reply; unsigned char bytes[512]; } msg = {0};
-    uint32_t replyPort = mach_reply_port();
-    msg.request = (struct LookupRequest){{19 | (21 << 8), sizeof(struct LookupRequest),
-        port, replyPort, 0, 0x58534901}, XSIM_SURFACE_MAGIC, 1};
-    int status = mach_msg(&msg, 1 | 2 | 0x100, sizeof(struct LookupRequest),
-                          sizeof(msg), replyPort, 1000, 0);
-    mach_port_mod_refs(mach_task_self_, replyPort, 1, -1);
-    if (status || msg.reply.header.size != sizeof(struct LookupReply) ||
-        msg.reply.header.id != 0x58534965 || msg.reply.magic != XSIM_SURFACE_MAGIC ||
-        !msg.reply.length || msg.reply.length >= sizeof(msg.reply.name) ||
-        msg.reply.name[msg.reply.length] != 0) { [self release]; return 0; }
-    int fd = shm_open(msg.reply.name, 2, 0);
-    if (fd < 0) { [self release]; return 0; }
-    void *headerMap = mmap(0, XSIM_SURFACE_PAGE, 1, 1, fd, 0);
-    if (headerMap == (void *)-1) { close(fd); [self release]; return 0; }
-    struct SurfaceStorage header = *(struct SurfaceStorage *)headerMap;
-    munmap(headerMap, XSIM_SURFACE_PAGE);
-    if (!storage_valid(&header)) { close(fd); [self release]; return 0; }
-    _storage = mmap(0, (unsigned long)header.mapping_bytes, 3, 1, fd, 0);
-    close(fd);
-    if (_storage == (void *)-1) { _storage = 0; [self release]; return 0; }
-    _mappingBytes = header.mapping_bytes;
-    if (!storage_valid(_storage) || _storage->mapping_bytes != _mappingBytes ||
-        mach_port_mod_refs(mach_task_self_, port, 0, 1)) { [self release]; return 0; }
+    _storage = lookup_storage(port, &_mappingBytes, _sharedName);
+    if (!_storage) { [self release]; return 0; }
     _memoryPort = port;
-    for (uint32_t i = 0; i <= msg.reply.length; ++i) _sharedName[i] = msg.reply.name[i];
     return self;
 }
 
@@ -279,7 +359,10 @@ static void *serve_surface(void *context)
             reply.name[reply.length] = surface->_sharedName[reply.length];
             ++reply.length;
         }
-        mach_msg(&reply, 1, sizeof(reply), 0, 0, 0, 0);
+        uint64_t started = lookup_now();
+        int sent = mach_msg(&reply, 1, sizeof(reply), 0, 0, 0, 0);
+        if (sent) dprintf(2, "IOSurface worker reply failed: surface_port=%u destination=%u result=%d elapsed_ns=%llu\n",
+            surface->_memoryPort, destination, sent, (unsigned long long)(lookup_now() - started));
     }
     [surface release];
     return 0;

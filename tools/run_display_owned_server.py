@@ -290,7 +290,10 @@ def prepare_validation_directory(output):
 def serve(output,label,prefix):
     import resource
     E=Path(output);label,prefix=label,prefix;out=E/label;out.mkdir()
-    os.environ.update(DPREFIX=prefix,DSERVER_LOG_LEVEL='debug',XSIM_IOKIT_POWER_BRIDGE='/mnt/DATA/xsim-linux-cache/evidence/display-semaphore-panic-20261026-r26-r9/power/power.sock')
+    level_file = E/'server-log-level'
+    level = level_file.read_text().strip() if level_file.exists() else 'debug'
+    if level not in ('debug', 'warning'): raise ValueError('unsupported server log level')
+    os.environ.update(DPREFIX=prefix,DSERVER_LOG_LEVEL=level,XSIM_IOKIT_POWER_BRIDGE='/mnt/DATA/xsim-linux-cache/evidence/display-semaphore-panic-20261026-r26-r9/power/power.sock')
     # Reuse the freshly authenticated real bridge, never a new listener.
     os.environ['XSIM_IOKIT_POWER_BRIDGE']=str(E/'power.sock')
     os.environ.update(XSIM_LSD_RUNTIME_ROOT='/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot',XSIM_LSD_VALIDATION_DIRECTORY=str(E/'validation'))

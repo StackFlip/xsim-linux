@@ -493,7 +493,14 @@ int main(int argc, char **argv)
             if (index >= descriptors || bytes[28 + index * 12 + 11] != 0) return 6;
             uint32_t surfacePort = xsim_read_u32(bytes + 28 + index * 12);
             xsim_iosurface_ref surface = IOSurfaceLookupFromMachPort(surfacePort);
-            if (!surface) { printf("Presented IOSurface lookup failed\n"); return 7; }
+            if (!surface) {
+                printf("Presented IOSurface lookup failed: stage=lookup surface_port=%u sequence=%llu; refusing request\n",
+                       surfacePort, (unsigned long long)xsim_read_u64(data)); fflush(0);
+                if (reply) refuse(&api, bytes, reply, 5, "Presented IOSurface lookup failed");
+                else mach_msg_destroy(bytes);
+                refused = 1;
+                break;
+            }
             uint32_t width = (uint32_t)IOSurfaceGetWidth(surface);
             uint32_t height = (uint32_t)IOSurfaceGetHeight(surface);
             if (traceOrigin) {

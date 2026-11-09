@@ -17,6 +17,9 @@ KIT = owner.BASE/'display-host-bridge-installable-v3'
 # listener"). Launch the corrected frozen listener with the measured mode instead.
 LISTENER_SNAPSHOT = owner.BASE/'display-hid-touch-property-host-handoff-20261024-sol-r1'
 PADDING_ADDON = owner.BASE/'display-sfb-iosurface-padding-addon-v2'
+# A replay may select another authenticated frozen display payload.
+if os.environ.get('XSIM_DISPLAY_HOST_PROVIDER'):
+    LISTENER_SNAPSHOT = PADDING_ADDON = Path(os.environ['XSIM_DISPLAY_HOST_PROVIDER'])
 MODE_CONFIGURATION = PADDING_ADDON/'host-mode-configuration.json'
 
 def guest(path):

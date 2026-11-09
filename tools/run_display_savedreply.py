@@ -15,6 +15,24 @@ def save(path, value):
     path.write_text(json.dumps(value, indent=2) + '\n')
 
 
+def process_cpu():
+    """Container-scoped ps lifetime CPU percentages, sampled every ten seconds."""
+    command = ['docker', 'exec', '--user', 'root', 'xsim-display',
+               'ps', '-eo', 'pid,comm,pcpu,args', '--sort=-pcpu']
+    result = subprocess.run(command, capture_output=True, text=True)
+    rows = []
+    for line in result.stdout.splitlines()[1:]:
+        parts = line.split(None, 3)
+        if len(parts) != 4:
+            continue
+        pid, comm, cpu, args = parts
+        if comm == 'mldr' or 'darlingserver' in args or '/Volumes/SystemRoot' in args:
+            rows.append(dict(pid=int(pid), comm=comm, cpu_percent_lifetime=float(cpu), args=args))
+    return dict(command=command, exit_code=result.returncode, stderr=result.stderr,
+                darlingserver=[r for r in rows if 'darlingserver' in r['args']],
+                top_five=[r for r in rows if 'darlingserver' not in r['args']][:5])
+
+
 def main(root, prefix):
     root, prefix = Path(root), Path(prefix)
     started = time.time()
@@ -45,7 +63,7 @@ def main(root, prefix):
     save(root / 'followup-launch.json', dict(command=cmd, pid=observer.pid, unix=time.time()))
     while child.poll() is None:
         with (root / 'host-load.jsonl').open('a') as stream:
-            stream.write(json.dumps(dict(unix=time.time(), load=os.getloadavg(), proc_loadavg=Path('/proc/loadavg').read_text())) + '\n')
+            stream.write(json.dumps(dict(unix=time.time(), load=os.getloadavg(), proc_loadavg=Path('/proc/loadavg').read_text(), process_cpu=process_cpu())) + '\n')
         time.sleep(10)
     save(root / 'launcher-result.json', dict(exit_code=child.returncode, elapsed_seconds=time.time()-started, unix=time.time(), observer_exit_code=observer.poll()))
     return child.returncode
