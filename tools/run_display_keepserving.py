@@ -37,6 +37,11 @@ def observe(root, prefix):
     seen, lsd = set(), set()
     (root / 'observer-ready').touch()
     census_at = -10
+    if os.environ.get('XSIM_DISPLAY_CLOCKSTOP') == '1':
+        from tools.measure_display_clockstop import ClockStop
+        clockstop = ClockStop(root)
+    else:
+        clockstop = None
     while not (root / 'observer-stop').exists():
         now = time.monotonic()
         for line in lines.read():
@@ -70,6 +75,8 @@ def observe(root, prefix):
             if len(lsd) >= 2 and policy.restart is None:
                 policy.restart = now
         reason = reason or policy.reason(now)
+        if clockstop is not None:
+            reason = reason or clockstop.check(time.time())
         display.save(root / 'passive-progress.json', dict(
             elapsed_seconds=now-policy.started, unix_time=time.time(), reason=reason,
             migration_seconds=None if policy.migration is None else policy.migration-policy.started,
