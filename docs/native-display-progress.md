@@ -1,8 +1,59 @@
 ## Status
-Blocker: Original SpringBoard completes migration, gets KERN_NOT_SUPPORTED for thread_policy_get (precedence flavor) and keeps running and sending context commits to backboardd, but backboardd's presentations to our SFB listener stop at sequence 12,347 (about 02:31 UTC) while SpringBoard's commits continue to 04:05. Whether any presented frame contains SpringBoard's content is unmeasured.
-Evidence: .cache/evidence/display-springboard-keepserving-20261109-r3/report.md
-Next: Display replays the same composition, saves the frames the Qt viewer receives (periodic and last) as PNGs, and traces what backboardd does with SpringBoard-owned contexts around the moment presentations stop.
+Blocker: Original backboardd stops presenting after showing original SpringBoard's home screen: the last of 12,220 presentations (06:45 UTC) still shows the status-bar clock at 5:55, while SpringBoard keeps sending context commits until shutdown at 08:09.
+Evidence: .cache/evidence/display-springboard-frames-20261109-r4/report.md
+Next: Decompile, then trace, original backboardd's display-update decision for SpringBoard's status-bar context after 06:09 UTC, to establish whether SpringBoard's commits carry the clock change and why no presentation follows.
 
+## Live: Qt shows original SpringBoard's home screen; acceptance check 3 passes (coordinator decision), 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-frames-20261109-r4/report.md`
+(OpenAI gpt-6.1-sol, commits f0f935ee and 5e8ba955; brief SHA 170bed7a…). The
+r3 composition was replayed with frozen display snapshot 6a2b15f7 and kernel
+snapshot 816d6820, at warning-level logging, for 12,638 s; the run stopped on the
+3.5-hour limit, not a fault. The closing audit shows zero servers, originals and
+zombies.
+
+The Qt viewer window `0x200006` ("iOS runtime display", 480×800) received
+12,220 presentations from original backboardd. Every one was authenticated by
+SFB audit as Darwin 101 = Linux 85891, image SHA f4e3c56c…. The rasterizer is
+QuartzCore's own software renderer, the same composition whose
+CA::OGL::SWContext entries were traced on 2026-11-03 (display r7); r4 did not
+re-trace it. 207 PNG/window-capture
+pairs were saved. For every pair, the SFB payload hash, the Qt payload hash and the
+decoded RGBA hash match. The images move from the Apple logo, to the
+progress bar, to original SpringBoard's (Darwin 102, Linux 85892, SHA
+e16fd052…) home screen at 05:55 UTC. That screen shows a status bar,
+two widgets marked "Waiting...", eight app labels (Calendar, Photos,
+Reminders, News, Maps, Health, Wallet, Settings) on gray placeholder icons, page
+dots, "Search" and two dock placeholders. Examples:
+`large/frames/000073-12212-periodic.png` and
+`large/frames/000207-12220-last.window.png`.
+
+Coordinator decision: acceptance check 3 passes as written. The check requires
+three things, and the evidence covers each:
+- The window is captured.
+- Its originating simulator processes are original backboardd, which presents,
+  and original SpringBoard, whose home-screen layers appear.
+- The graphics transfer path is CA commit, then QuartzCore software render,
+  IOSurface, SFB, and Qt, with matching hashes.
+
+Scope limits:
+- The X server was the display container's headless Xvfb; nothing was shown on
+  the host desktop.
+- The icons are SpringBoard's placeholders, because lookups of
+  `com.apple.iconservices` fail.
+- Presentations become sparse and stop. After the home screen there are only 13
+  presentations: 05:55:00–05:56:08, then 06:09:49 (clock 5:55), then
+  06:44:48 and 06:45:17, both with an identical image. The clock never advances
+  through the 84 minutes to shutdown.
+
+Acceptance check 4 (input changes the screen, an app opens, rendering
+continues, relaunch) stays open, and the presentation stop blocks it.
+
+Darwin 443 from r3 is the original `com.apple.datamigrator`, identified from its
+command line only, with no birth-time image authentication. The server log has
+exactly one `thread_policy_get` flavor 3 → 46 result and no saved-reply
+collision or panic. Load averaged 64 (peak 136) with the user's QEMU VMs
+running.
 ## Offline: CPU IOSurface lookup waits for its worker instead of a 1 s deadline, 2026-11-09
 
 Evidence `.cache/evidence/display-sfb-lookup-deadline-20261109-r3/report.md`
