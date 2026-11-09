@@ -23,3 +23,16 @@ class FrameCaptureTests(unittest.TestCase):
         self.assertFalse(schedule.trigger('migration', 68))
         self.assertTrue(schedule.due(71, True))
         self.assertFalse(schedule.due(73, True))
+
+    def test_reused_server_log_only_reads_new_policy_calls(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from tools.capture_display_frames import live_policy_reader
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'server.log'
+            path.write_bytes(b'old thread_policy_get flavor=3\n')
+            reader = live_policy_reader(path)
+            self.assertEqual(reader.read(), [])
+            with path.open('ab') as stream:
+                stream.write(b'new thread_policy_get flavor=3\n')
+            self.assertEqual(reader.read(), [b'new thread_policy_get flavor=3'])

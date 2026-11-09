@@ -52,6 +52,14 @@ class Schedule:
         return periodic or (new_frame and now <= self.until)
 
 
+def live_policy_reader(path):
+    """Only newly appended policy calls belong to this replay's milestones."""
+    from tools.measure_display_render_present import PassiveLines
+    reader = PassiveLines(path)
+    reader.position = Path(path).stat().st_size if Path(path).exists() else 0
+    return reader
+
+
 def window_capture(path):
     result = subprocess.run(['xwininfo', '-root', '-tree'], capture_output=True, text=True, timeout=5)
     lines = [x for x in result.stdout.splitlines() if '"iOS runtime display' in x or '"IOSurface transport' in x]
@@ -116,7 +124,8 @@ def run(root, command):
     logs = PassiveLines(root / 'ui-logs/com.apple.SpringBoard.stderr.log')
     events = EventReader(root / 'application-followup/observe-springboard/stdout')
     commits = EventReader(root / 'application-followup/observe-backboardd/stdout')
-    policy = PassiveLines(Path('/mnt/DATA/xsim-linux-cache/display-lookup-r2-prefix/private/var/log/dserver.log'))
+    policy = live_policy_reader(Path('/mnt/DATA/xsim-linux-cache/display-lookup-r2-prefix/private/var/log/dserver.log'))
+    (out / 'policy-start-offset.json').write_text(json.dumps(dict(path=str(policy.path), offset=policy.position, unix=time.time())))
     schedule = Schedule()
     latest = None
     springboard_pid = None
