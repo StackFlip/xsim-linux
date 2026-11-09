@@ -1,0 +1,37 @@
+All commands ran offline in /home/sal/dev/xsim-linux.
+
+Focused tests (exact argv, stdout/stderr and elapsed time in tests.*):
+python3 -m unittest discover -s tests -p 'test_saved_reply*.py'
+
+Bounded server extraction, Python logic (stdout summary in report; saved selected
+rows preserve original offsets). No whole-log scan:
+from pathlib import Path
+import hashlib, json, time
+p = Path('/mnt/DATA/xsim-linux-cache/display-recorder-r8-prefix/private/var/log/dserver.log')
+o = Path('.cache/evidence/kernel-rpc-ecomm-20261109-r1')
+t = time.monotonic()
+size = p.stat().st_size
+start = size - 8000000
+with p.open('rb') as f:
+    f.seek(start)
+    data = f.read(8000000)
+rows = []
+pos = start
+for line in data.splitlines(keepends=True):
+    if (b'[P:11348(' in line or b'pid=11348 ' in line or
+            b'BAD RECEIVE' in line or b'BAD SEND' in line):
+        rows.append(str(pos) + ': ' + line.decode(errors='replace'))
+    pos += len(line)
+(o / 'server-selected.txt').write_text(''.join(rows))
+(o / 'server-read.json').write_text(json.dumps(dict(
+    path=str(p), size=size, offset=start, bytes=len(data),
+    sha256=hashlib.sha256(data).hexdigest(), elapsed=time.monotonic()-t,
+    exit_code=0,
+    selection='[P:11348( OR pid=11348 OR BAD RECEIVE OR BAD SEND',
+    selected_lines=len(rows)), indent=2) + '\n')
+
+server-second-16.txt selects lines with [P:11348( and [1794239656. from the
+same byte span, preserving the original offsets.
+
+Read-only source hashes: SHA-256 of each exact path in source-sha256.txt.
+No container actions, provider build/freeze, Apple execution or image edits.

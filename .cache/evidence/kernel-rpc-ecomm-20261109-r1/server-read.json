@@ -1,0 +1,11 @@
+{
+  "path": "/mnt/DATA/xsim-linux-cache/display-recorder-r8-prefix/private/var/log/dserver.log",
+  "size": 31621492155,
+  "offset": 31613492155,
+  "bytes": 8000000,
+  "sha256": "5543bf129c6da7765b3c7352740e9b642b77b102b8f4c30b3f118850f96e52af",
+  "elapsed": 0.1359195719996933,
+  "exit_code": 0,
+  "selection": "[P:11348( OR pid=11348 OR BAD RECEIVE OR BAD SEND",
+  "selected_lines": 2225
+}
