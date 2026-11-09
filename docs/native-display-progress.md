@@ -1,7 +1,46 @@
 ## Status
-Blocker: Original SpringBoard stops changing its layers after its home screen appears: its last 1,664 commits to original backboardd (after 06:45 UTC in r4) all carry no layer change, so nothing new is presented and the status-bar clock stays at 5:55.
-Evidence: .cache/evidence/display-springboard-clockstop-20261109-r5/report.md
-Next: Fix the host frame recorder's partial-write handling, decompile the mechanism that schedules SpringBoard's status-bar clock update, and observe that timer live in SpringBoard.
+Blocker: darlingserver aborts with "Thread's pending call overwritten while active" (src/thread.cpp:278) while original SpringBoard waits for data migration (r6), before SpringBoard's minute timer can be observed; in r4 that timer armed once and never fired, leaving the clock stale.
+Evidence: .cache/evidence/display-springboard-minutetimer-20261109-r6/report.md
+Next: Kernel identifies which thread and call overwrite the pending call, with a diagnostic provider; display then repeats the qualified minute-timer capture on the r6 composition.
+
+## Live: server abort during migration ends r6; IconServices spawns, crashes once, restarts, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-minutetimer-20261109-r6/report.md`
+(OpenAI gpt-6.1-sol; commits 405fb48c, 51afa576, 24f82f39, fbbcf21a and
+f1f348c4; brief SHA 8e5cb01f…).
+
+Composition `display-recorder-composition-20261109-r6` (display 6a2b15f7,
+kernel 0858ed08, IconServices job; prefix `display-recorder-r6-prefix`). There
+were two attempts. Attempt 1 was stopped after 151 s because the daemon
+loader/home paths still named the r4 tree. The paths were relocated and attempt
+2 ran.
+
+At 3,258 s, darlingserver PID 110797 aborted with SIGABRT: `terminate ...
+std::runtime_error: Thread's pending call overwritten while active`. That
+exception is thrown by `Thread::setPendingCall` when a call that is not
+InterruptEnter arrives while the thread already has a pending, undispatched
+call. The calling thread and the call were not captured. Original SpringBoard
+(e16fd052…) had logged `checkIn(first): (waits for migration:YES)`, a
+database seeding wait and `databaseWasRebuilt`, but no migration completion.
+
+The clock observer was qualified against a synthetic program and its four
+sites were authenticated in SpringBoard. No arm was reached, so nothing about
+the timer was measured.
+
+The recorder repair held: 48 frames, no errors, no rejected headers. The last
+frame (seq 9162) shows the progress bar without the logo.
+
+IconServices, from logs only:
+- lsd's lookup spawned iconservicesagent in the user/1000 domain;
+- that agent (Darwin 561) exited with SIGSEGV after about 63 s;
+- a second instance (636) started;
+- lsd's own `systemgroup.com.apple.lsd.iconscache` query succeeded.
+SpringBoard's own lookup and container query were not reached. The closing
+audit shows zero servers, originals and zombies.
+
+The user watched this run live through a view-only ffplay mirror of the
+viewer's Xvfb (`:2`) on the desktop. Future runs put the viewer on the host
+desktop.
 
 ## Offline: SpringBoard's minute clock is a Mach timer that never re-arms; recorder repaired; r6 composition staged, 2026-11-09
 
