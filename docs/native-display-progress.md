@@ -1,7 +1,38 @@
 ## Status
-Blocker: Original backboardd stops presenting after showing original SpringBoard's home screen: the last of 12,220 presentations (06:45 UTC) still shows the status-bar clock at 5:55, while SpringBoard keeps sending context commits until shutdown at 08:09.
-Evidence: .cache/evidence/display-springboard-frames-20261109-r4/report.md
-Next: Decompile, then trace, original backboardd's display-update decision for SpringBoard's status-bar context after 06:09 UTC, to establish whether SpringBoard's commits carry the clock change and why no presentation follows.
+Blocker: Original SpringBoard stops changing its layers after its home screen appears: its last 1,664 commits to original backboardd (after 06:45 UTC in r4) all carry no layer change, so nothing new is presented and the status-bar clock stays at 5:55.
+Evidence: .cache/evidence/display-springboard-clockstop-20261109-r5/report.md
+Next: Fix the host frame recorder's partial-write handling, decompile the mechanism that schedules SpringBoard's status-bar clock update, and observe that timer live in SpringBoard.
+
+## Live (instrument failure): frame recorder crash ends r5 before home; late commits carry no changes, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-clockstop-20261109-r5/report.md`
+(OpenAI gpt-6.1-sol, commits 8b9050d3, 4d8e6695 and 902786ae; brief SHA
+ea980bce…).
+
+Offline from r4's retained payloads: all 1,664 SpringBoard commits after the
+last presentation decode completely. 1,648 are 80-byte transactions with the
+0x20 change flag false; 16 are 108-byte transactions with three 0x01 object
+deletions and the flag false. None has a set-object (0x02), layer-update (0x03)
+or animation (0x04) command. The original QuartzCore (548b9d4a…)
+`Context::did_commit` (0xc7334) skips `mark_changed` when that flag is false,
+so backboardd correctly has nothing to render. The stop is upstream, in
+SpringBoard.
+
+Live: one replay of the unchanged r4 composition, with three qualified
+backboardd capture attempts. 1,841 frames were exported. Then our host recorder
+(`tools/capture_display_frames.py:184`) raised `ValueError: oversized stream
+frame` and closed the stream. Original backboardd logged "Framebuffer Server
+Died" and took SIGILL at 09:52:20 UTC, and SpringBoard exited after its
+migration reply failed. The suspected cause is a partial-forward timeout that
+drops a chunk from the parser; it is not proven. This is our instrument's
+failure, not an original-process blocker, so it is not counted and the
+Blocker line does not name it.
+
+The Blocker line is corrected from r4's "backboardd stops presenting" to
+SpringBoard, on the offline classification. Clock times in r4: the frame
+presented at 05:55:03 UTC shows 5:47, and the one at 06:09:49 shows 5:55. So
+the displayed time lags real time, and the lag grows. The closing audit shows
+zero servers, originals and zombies. Load averaged 13 (peak 22).
 
 ## Live: Qt shows original SpringBoard's home screen; acceptance check 3 passes (coordinator decision), 2026-11-09
 
