@@ -5,6 +5,7 @@ Sites are from the pinned QuartzCore Ghidra bodies in display-render-present
 render attempt (rotating to its return), and renderer entry. No inferior calls.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -30,14 +31,25 @@ def configuration(process, role):
         hosting_parent='word(rdi+0x1c0)', commit_seed='word(rdi+0x28) & 0xffffffff',
         change_seed='word(rdi+0x2c) & 0xffffffff'))
     tick = base_configuration(process, role)['stages']['update_tick']
-    tick = dict(tick, once=True, remember=True, next_address='word(rsp)', add=['update_return'])
+    tick = dict(tick, once=True, remember=True, static_add=['update_return'])
     stages['update_tick'] = tick
-    stages['update_return'] = dict(capture=dict(attempt="saved['update_tick']"),
+    # Shared epilogue before register restoration; the caller can be outside CA.
+    stages['update_return'] = dict(vm=0x28434a, capture=dict(attempt="saved['update_tick']",
+        display_flags="word(saved['update_tick']['display']+0x350) & 0xffffffff",
+        surface_ring="opaque(saved['update_tick']['display']+0x6488,80)"),
         accept="thread_birth()['ptid'] == saved['update_tick']['thread']",
         static_add=['update_tick'])
     stages['renderer_entry'] = dict(vm=0x3f120, once=False,
         capture=dict(renderer='rdi', update='rsi', update_bytes='opaque(rsi,0x120)'))
     cfg['initial'] = ['commit_receive', 'did_commit', 'update_tick', 'renderer_entry']
+    target = os.environ.get('XSIM_DISPLAY_CLOCK_OWNER')
+    if target is not None:
+        # The owner is taken from this lifetime's authenticated SpringBoard
+        # receipt and log PID. Keep only reception armed during migration.
+        stages['await_springboard'] = dict(stages['commit_receive'], once=True,
+            accept='rax != 0 and (word(rax+0xe4) & 0xffffffff) == %d' % int(target),
+            static_add=list(cfg['initial']))
+        cfg['initial'] = ['await_springboard']
     return cfg
 
 
@@ -104,4 +116,4 @@ class ClockStop:
 if __name__ == '__main__':
     display.configuration = configuration
     display.observer.render = render
-    display.observe()
+    display.observe(backboard_only='--backboard-only' in sys.argv)

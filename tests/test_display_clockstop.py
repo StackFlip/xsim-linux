@@ -24,6 +24,8 @@ class ClockStopTests(unittest.TestCase):
         self.assertEqual(len(cfg['initial']), 4)
         self.assertEqual(cfg['stages']['did_commit']['capture']['changed'], 'rsi & 255')
         self.assertTrue(cfg['stages']['update_tick']['once'])
+        self.assertNotIn('next_address', cfg['stages']['update_tick'])
+        self.assertEqual(cfg['stages']['update_return']['vm'], 0x28434a)
         self.assertEqual(cfg['stages']['update_return']['static_add'], ['update_tick'])
         self.assertIn('BP_HARDWARE_BREAKPOINT', observer.render(cfg))
 
@@ -34,6 +36,16 @@ class ClockStopTests(unittest.TestCase):
             Path(tmp, 'viewer-report.json').write_text(json.dumps({'sequence': '3'}))
             self.assertIsNone(gate.check(301))
             self.assertEqual(gate.quiet_since, 301)
+
+    def test_full_path_arms_at_first_selected_owner_commit(self):
+        with patch.dict('os.environ', XSIM_DISPLAY_CLOCK_OWNER='113'):
+            cfg = observer.configuration(dict(pid=1, start='2'), 'backboardd')
+        self.assertEqual(cfg['initial'], ['await_springboard'])
+        gate = cfg['stages']['await_springboard']
+        self.assertTrue(gate['once'])
+        self.assertIn('== 113', gate['accept'])
+        self.assertEqual(gate['static_add'],
+                         ['commit_receive', 'did_commit', 'update_tick', 'renderer_entry'])
 
     def test_exact_renderer_signals_trap_fault(self):
         with patch.object(signals, 'controller', observer), patch.object(signals, 'render', observer.render):
