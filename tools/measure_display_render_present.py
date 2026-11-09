@@ -119,7 +119,7 @@ def select_lifecycle():
         lifecycle.ORIGINAL_SERVICE_LABELS = ('com.apple.systemstatusd',)
         lifecycle.SERVICE_LABELS += lifecycle.ORIGINAL_SERVICE_LABELS
     lifecycle.D = ['docker', 'exec', '--user', 'root', 'xsim-display']
-    lifecycle.D += ['env', *(['XSIM_DISPLAY_KEEP_SERVING=1'] if os.environ.get('XSIM_DISPLAY_KEEP_SERVING') == '1' else []), *(['XSIM_DISPLAY_CLOCKSTOP=1'] if os.environ.get('XSIM_DISPLAY_CLOCKSTOP') == '1' else []), 'XSIM_RENDER_OUTPUT=' + str(ROOT),
+    lifecycle.D += ['env', *(['XSIM_DISPLAY_KEEP_SERVING=1'] if os.environ.get('XSIM_DISPLAY_KEEP_SERVING') == '1' else []), 'XSIM_RENDER_OUTPUT=' + str(ROOT),
         'XSIM_RENDER_PREFIX=' + str(PREFIX)]
 
 

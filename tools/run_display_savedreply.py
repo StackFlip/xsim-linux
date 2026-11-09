@@ -70,7 +70,16 @@ def main(root, prefix):
            'XSIM_DISPLAY_SYSTEMSTATUS=1', 'python3', os.environ.get('XSIM_DISPLAY_OBSERVER', '/home/sal/dev/xsim-linux/tools/measure_display_threadpolicy.py')]
     observer = subprocess.Popen(cmd, stdout=(root / 'followup.stdout').open('wb'), stderr=(root / 'followup.stderr').open('wb'))
     save(root / 'followup-launch.json', dict(command=cmd, pid=observer.pid, unix=time.time()))
+    clockstop = None
+    if os.environ.get('XSIM_DISPLAY_CLOCKSTOP') == '1':
+        from tools.measure_display_clockstop import ClockStop
+        clockstop = ClockStop(root)
     while child.poll() is None:
+        if clockstop is not None:
+            reason = clockstop.check(time.time())
+            if reason:
+                save(root / 'clockstop-reason.json', dict(reason=reason, unix=time.time()))
+                (root / 'finish').touch()
         with (root / 'host-load.jsonl').open('a') as stream:
             stream.write(json.dumps(dict(unix=time.time(), load=os.getloadavg(), proc_loadavg=Path('/proc/loadavg').read_text(), process_cpu=process_cpu(), qemu_cpu=qemu_cpu() if os.environ.get('XSIM_DISPLAY_FRAME_CAPTURE') == '1' else None)) + '\n')
         time.sleep(10)
