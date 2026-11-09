@@ -1,0 +1,205 @@
+"""Transparent SFB stream recorder around the unchanged frozen Qt viewer."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import queue
+import re
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+from PIL import Image
+
+HEADER = struct.Struct('<IIIIQIIIIQ')
+
+
+def decode(header, payload):
+    magic, version, size, flags, seq, width, height, stride, fmt, count = HEADER.unpack(header)
+    if (magic, version, size) != (0x46535358, 1, 48) or not 0 < width <= 16384 or not 0 < height <= 16384:
+        raise ValueError('invalid frame header')
+    if stride < width * 4 or count != stride * height or count != len(payload) or count > 128 * 1024 * 1024:
+        raise ValueError('invalid frame storage')
+    if fmt not in (0x42475241, 0x52474241) or flags & ~1:
+        raise ValueError('invalid frame format')
+    image = Image.frombytes('RGBA', (width, height), payload, 'raw', 'BGRA' if fmt == 0x42475241 else 'RGBA', stride)
+    return image, dict(sequence=seq, width=width, height=height, stride=stride, flags=flags,
+                       payload_sha256=hashlib.sha256(payload).hexdigest())
+
+
+class Schedule:
+    def __init__(self):
+        self.events = []
+        self.seen = set()
+        self.until = 0
+        self.periodic = -60
+
+    def trigger(self, name, now):
+        if name not in self.seen:
+            self.events.append(dict(name=name, monotonic=now, unix=time.time()))
+            self.seen.add(name)
+            self.until = max(self.until, now + 10)
+            return True
+        return False
+
+    def due(self, now, new_frame):
+        periodic = now - self.periodic >= 60
+        if periodic:
+            self.periodic = now
+        return periodic or (new_frame and now <= self.until)
+
+
+def window_capture(path):
+    result = subprocess.run(['xwininfo', '-root', '-tree'], capture_output=True, text=True, timeout=5)
+    lines = [x for x in result.stdout.splitlines() if '"iOS runtime display' in x or '"IOSurface transport' in x]
+    if not lines:
+        return dict(error='viewer window absent', command=['xwininfo', '-root', '-tree'], stdout=result.stdout, stderr=result.stderr)
+    line = lines[0].strip()
+    wid = line.split()[0]
+    cmd = ['import', '-window', wid, str(path)]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+    return dict(command=cmd, window_id=wid, geometry=line, exit_code=result.returncode,
+                stderr=result.stderr, sha256=hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None)
+
+
+def run(root, command):
+    root = Path(root)
+    out = root / 'frames'
+    out.mkdir()
+    public = command[command.index('--socket') + 1]
+    private = public + '.viewer'
+    command = list(command)
+    command[command.index('--socket') + 1] = private
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(public)
+    server.listen(1)
+    server.settimeout(.2)
+    viewer = subprocess.Popen(command)
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    work = queue.Queue()
+    errors = []
+
+    def writer():
+        index = 0
+        while True:
+            item = work.get()
+            if item is None:
+                return
+            header, payload, why, received = item
+            index += 1
+            try:
+                image, meta = decode(header, payload)
+                path = out / ('%06d-%s-%s.png' % (index, meta['sequence'], why))
+                image.save(path)
+                meta.update(reason=why, received_unix=received, saved_unix=time.time(), file=path.name,
+                            png_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                            window=window_capture(path.with_suffix('.window.png')))
+                report = root / 'viewer-report.json'
+                try:
+                    meta['qt_report_at_window_capture'] = json.loads(report.read_text())
+                except (ValueError, FileNotFoundError):
+                    meta['qt_report_at_window_capture'] = None
+                with (out / 'manifest.jsonl').open('a') as stream:
+                    stream.write(json.dumps(meta) + '\n')
+            except Exception as error:
+                errors.append(repr(error))
+
+    thread = threading.Thread(target=writer)
+    thread.start()
+    from tools.measure_display_render_present import PassiveLines
+    from tools.measure_display_render_present import EventReader
+    logs = PassiveLines(root / 'ui-logs/com.apple.SpringBoard.stderr.log')
+    events = EventReader(root / 'application-followup/observe-springboard/stdout')
+    commits = EventReader(root / 'application-followup/observe-backboardd/stdout')
+    policy = PassiveLines(Path('/mnt/DATA/xsim-linux-cache/display-lookup-r2-prefix/private/var/log/dserver.log'))
+    schedule = Schedule()
+    latest = None
+    springboard_pid = None
+    incoming = None
+    target = None
+    buf = bytearray()
+    try:
+        while not stop.is_set() and viewer.poll() is None:
+            now = time.monotonic()
+            for line in logs.read():
+                match = re.search(rb'SpringBoard\[(\d+):', line)
+                if match:
+                    springboard_pid = int(match.group(1))
+                if b'precach' in line.lower():
+                    schedule.trigger('icon-precaching', now)
+                if b'FBSServiceMilestoneDataMigrationCompleted' in line:
+                    schedule.trigger('migration-log', now)
+            for event in events.read():
+                if event.get('kind') == 'migration_reply':
+                    schedule.trigger('migration-callback', now)
+            for event in commits.read():
+                if event.get('kind') == 'commit_receive' and springboard_pid is not None and event.get('owner_pid') == springboard_pid and 'icon-precaching' in schedule.seen:
+                    schedule.trigger('post-icon-commit', now)
+            for line in policy.read():
+                if b'thread_policy_get flavor=3' in line:
+                    schedule.trigger('thread-policy', now)
+            new_frame = False
+            if incoming is None:
+                try:
+                    incoming, _ = server.accept()
+                    incoming.settimeout(.1)
+                    target = socket.socket(socket.AF_UNIX)
+                    target.settimeout(5)
+                    for _ in range(100):
+                        try:
+                            target.connect(private)
+                            break
+                        except FileNotFoundError:
+                            time.sleep(.05)
+                except socket.timeout:
+                    pass
+            else:
+                try:
+                    chunk = incoming.recv(1024 * 1024)
+                    if not chunk:
+                        incoming.close()
+                        target.close()
+                        incoming = target = None
+                        buf.clear()
+                    else:
+                        target.sendall(chunk)
+                        buf.extend(chunk)
+                        while len(buf) >= 48:
+                            count = HEADER.unpack(buf[:48])[-1]
+                            if count > 128 * 1024 * 1024:
+                                raise ValueError('oversized stream frame')
+                            if len(buf) < 48 + count:
+                                break
+                            latest = (bytes(buf[:48]), bytes(buf[48:48+count]))
+                            del buf[:48+count]
+                            new_frame = True
+                            if now <= schedule.until:
+                                work.put((*latest, 'milestone', time.time()))
+                except socket.timeout:
+                    pass
+            if latest and schedule.due(now, False):
+                work.put((*latest, 'periodic', time.time()))
+    finally:
+        if latest:
+            work.put((*latest, 'last', time.time()))
+        work.put(None)
+        thread.join()
+        (out / 'capture-result.json').write_text(json.dumps(dict(errors=errors, milestones=schedule.events)))
+        if viewer.poll() is None:
+            viewer.terminate()
+        viewer.wait(timeout=10)
+        for sock in (incoming, target, server):
+            if sock:
+                sock.close()
+        Path(public).unlink(missing_ok=True)
+        Path(private).unlink(missing_ok=True)
+
+
+if __name__ == '__main__':
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    run(sys.argv[1], sys.argv[2:])

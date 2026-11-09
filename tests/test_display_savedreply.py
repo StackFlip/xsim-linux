@@ -26,3 +26,11 @@ class LoadAdmissionTests(unittest.TestCase):
         result=relocate_replay(value,[(PRIOR,ROOT)])
         self.assertEqual(result['SIMULATOR_ROOT'],value['SIMULATOR_ROOT'])
         self.assertEqual(result['output'],str(ROOT/'logs'))
+
+    def test_qemu_sample_excludes_argv_mentions(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from tools.run_display_savedreply import qemu_cpu
+        with patch('tools.run_display_savedreply.subprocess.run', return_value=SimpleNamespace(
+            returncode=0, stderr='', stdout='PID COMMAND %CPU COMMAND\n1 qemu-system-x86 20 qemu\n2 python 10 mentioning-qemu\n')):
+            self.assertEqual(qemu_cpu()['rows'], ['1 qemu-system-x86 20 qemu'])

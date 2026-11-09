@@ -141,6 +141,8 @@ class Services:
         env=dict(os.environ,DISPLAY=':'+number,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
         command=[str(self.kit/'xsim-display'),'--socket',str(self.frame),'--input-socket',str(self.input),'--report',str(self.out/'viewer-report.json')]
         (self.out/'viewer-command.json').write_text(json.dumps(dict(command=command,DISPLAY=env['DISPLAY'])))
+        if os.environ.get('XSIM_DISPLAY_FRAME_CAPTURE') == '1':
+            command = ['python3', str(owner.SOURCE_ROOT/'tools/capture_display_frames.py'), str(self.out), *command]
         v=subprocess.Popen(command,env=env,stdout=(self.out/'viewer.stdout').open('wb'),stderr=(self.out/'viewer.stderr').open('wb'))
         self.processes.append(v)
         end=time.monotonic()+10

@@ -33,6 +33,14 @@ def process_cpu():
                 top_five=[r for r in rows if 'darlingserver' not in r['args']][:5])
 
 
+def qemu_cpu():
+    command = ['ps', '-eo', 'pid,comm,pcpu,args', '--sort=-pcpu']
+    result = subprocess.run(command, capture_output=True, text=True)
+    rows = [line for line in result.stdout.splitlines()[1:]
+            if len(line.split(None, 3)) == 4 and line.split(None, 3)[1].startswith('qemu')]
+    return dict(command=command, exit_code=result.returncode, stderr=result.stderr, rows=rows)
+
+
 def main(root, prefix):
     root, prefix = Path(root), Path(prefix)
     started = time.time()
@@ -64,7 +72,7 @@ def main(root, prefix):
     save(root / 'followup-launch.json', dict(command=cmd, pid=observer.pid, unix=time.time()))
     while child.poll() is None:
         with (root / 'host-load.jsonl').open('a') as stream:
-            stream.write(json.dumps(dict(unix=time.time(), load=os.getloadavg(), proc_loadavg=Path('/proc/loadavg').read_text(), process_cpu=process_cpu())) + '\n')
+            stream.write(json.dumps(dict(unix=time.time(), load=os.getloadavg(), proc_loadavg=Path('/proc/loadavg').read_text(), process_cpu=process_cpu(), qemu_cpu=qemu_cpu() if os.environ.get('XSIM_DISPLAY_FRAME_CAPTURE') == '1' else None)) + '\n')
         time.sleep(10)
     save(root / 'launcher-result.json', dict(exit_code=child.returncode, elapsed_seconds=time.time()-started, unix=time.time(), observer_exit_code=observer.poll()))
     return child.returncode
