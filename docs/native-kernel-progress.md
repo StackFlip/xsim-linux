@@ -11,6 +11,34 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: WidgetRenderer spawn returns 45 because role 1 (focal UI) has no backend, 2026-11-09
+
+Evidence `.cache/evidence/kernel-widgetrenderer-spawn-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commit 34de19b3, tests only). This is offline: no freeze,
+install or live run.
+
+Original runningboardd builds a generated WidgetRenderer job: SystemApp,
+`InitialTaskRole=1`, MaterializeDatalessFiles. The decompiled launchd_sim
+(8ec3fd55…) passes role 1 unchanged to `posix_spawnattr_set_darwin_role_np`
+(set at 0x100016e1e). The first rejection the source predicts is
+`native/spawnattr.c:42`, `role && role != 2`, which runs before the
+ordinary/watched path is chosen. The watched path (`spawn_ports.c:166`) and
+the server (`duct-tape/src/task.c:2468-2477`) would reject it again. This
+attribution comes from static analysis; it has not been captured live.
+
+Role 1 is PRIO_DARWIN_ROLE_UI_FOCAL, which maps to TASK_FOREGROUND_APPLICATION
+(XNU `osfmk/kern/task_policy.c:1984-1989`). Its policy effects are UI-urgent QoS
+(`:836-839`) and focal coalition and thread-group state (`:1358-1369`); the
+backend implements neither. Admission therefore stays unchanged (rule 5). The
+new regression test locks in the -45 rejection with no side effects.
+MaterializeDatalessFiles=2 is a later, separate rejection
+(`spawnattr.c:48-60`).
+
+Coordinator note: RunningBoard launches ordinary foreground iOS apps through the
+same focal role, so acceptance check 4 ("open an actual iOS app") will need a
+truthful foreground-role backend, and probably dataless policy 2. This is a
+future prerequisite, not a counted blocker yet: no app launch has been measured.
+
 ## Saved-reply capture provider 816d6820, 2026-11-08
 
 Evidence `.cache/evidence/kernel-saved-reply-capture-20261108-r2/report.md`
