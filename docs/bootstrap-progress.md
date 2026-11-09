@@ -6,6 +6,36 @@ Next: Kernel composes display's provider lineage (02168691) with the role-2 spaw
 
 
 
+## Offline: IconServices job staged and frozen; account and error 98 traced, 2026-11-09
+
+Evidence `.cache/evidence/bootstrap-iconservices-stage-20261109-r2/report.md`
+(OpenAI gpt-6.1-sol, commit d41bc07a: `tools/stage_iconservices.py` and its test).
+This is offline: no container, install or live run.
+
+Staging. The frozen configuration
+`/mnt/DATA/xsim-linux-cache/bootstrap-iconservices-stage-20261109-r2/configuration-final`
+(snapshot.json SHA 50fde17d…) adds only the original iconservicesagent plist,
+as a relative symlink, to the daemon `configuration/jobs`. Both r4 stages
+import into the same launchd_sim namespace. Display relocates it into its next
+composition.
+
+Account. `_iconservices` is in neither the prefix's account files nor the
+runtime, and no Apple UID was found, so none is invented. Earlier mobile-user
+jobs (WidgetRenderer's generated job, the sleep plist) reach spawn without a
+mobile record, so whether launchd_sim resolves UserName at all is to be
+measured live, not assumed.
+
+Error 98. In the original ContainerManagerCommon (35f7b08f…) client
+constructor, 98 can come from a null CS_OPS_IDENTITY (csops op 11, at 0x375c
+and 0x4d12) before any group policy runs. For any process other than the
+load-validated lsd and installd, the backend truthfully returns EINVAL
+without CS_VALID. Kernel is preparing real SpringBoard identity (kernel r1,
+2026-11-09).
+
+The full suite passed: 2,826 tests, 41 skipped. It ran for 53 minutes and
+held up display's live gate meanwhile. Offline workers now run focused tests
+only.
+
 ## Offline: SpringBoard's missing services in display r4, 2026-11-09
 
 Evidence `.cache/evidence/bootstrap-iconservices-absent-20261109-r1/report.md`
