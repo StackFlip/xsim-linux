@@ -1,0 +1,98 @@
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -2430,88 +2430,93 @@
+  is_write_lock(task->xnu_task.itk_space);
+  os_ref_count_t refs = task_add_turnstile_watchports_locked(&task->xnu_task,
+   watchports, previous, set->ports, set->count);
+  is_write_unlock(task->xnu_task.itk_space);
+  if (!refs) task_watchports_deallocate(watchports);
+  for (uint32_t i = 0; i < set->count && previous[i]; ++i)
+   task_watchport_elem_deallocate(previous[i]);
+  return 0;
+ }
+ void dtape_watchports_transfer(dtape_task_t *old_task, dtape_task_t *new_task,
+  dtape_thread_t *thread) {
+  task_transfer_turnstile_watchports(&old_task->xnu_task, &new_task->xnu_task,
+   &thread->xnu_thread);
+ }
+ uint32_t dtape_watchports_count(dtape_task_t *task) {
+  uint32_t count = 0;
+  is_write_lock(task->xnu_task.itk_space);
+  struct task_watchports *set = task->xnu_task.watchports;
+  if (set) for (uint32_t i = 0; i < set->tw_elem_array_count; ++i)
+   if (set->tw_elem[i].twe_port) ++count;
+  is_write_unlock(task->xnu_task.itk_space);
+  return count;
+ }
+ 
+ bool dtape_watchports_has(dtape_task_t *task) {
+  is_write_lock(task->xnu_task.itk_space);
+  bool present = task->xnu_task.watchports != NULL;
+  is_write_unlock(task->xnu_task.itk_space);
+  return present;
+ }
+ 
+ /* Authenticated own-process RPC; called under the process generation lock. */
+ int dtape_task_ui_spawn_metadata(dtape_task_t* task, uint32_t operation,
+  uint64_t flags, uint32_t apptype, int32_t role, uint64_t* value) {
+  int code = 0;
+  task_lock(&task->xnu_task);
+  if (operation == 6) {
+   if (task->spawn_metadata_pending) code = -16;
+   else if ((flags & ~UINT64_C(1)) ||
+            (apptype != 0 && apptype != 0x100 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) ||
+-           (role != 0 && role != 2)) code = -45;
++           (role < 0 || role > 4)) code = -45;
+   else {
+    task->pending_nano = flags;
+    task->pending_apptype = apptype == 0x100 ? TASK_APPTYPE_APP_DEFAULT :
+      apptype == 0x400 ? TASK_APPTYPE_DAEMON_INTERACTIVE :
+      apptype == 0x600 ? TASK_APPTYPE_DAEMON_ADAPTIVE :
+      apptype == 0x300 ? TASK_APPTYPE_DAEMON_STANDARD : 0;
+-   task->pending_role = role == 2 ? TASK_DEFAULT_APPLICATION : 0;
++   /* xnu-12377.1.9 task_policy.c:1984-1995. Only the role is
++    * reported; scheduler/coalition policy queries stay unsupported. */
++   task->pending_role = role == 1 ? TASK_FOREGROUND_APPLICATION :
++     role == 2 ? TASK_DEFAULT_APPLICATION :
++     role == 3 ? TASK_NONUI_APPLICATION :
++     role == 4 ? TASK_BACKGROUND_APPLICATION : 0;
+    task->spawn_metadata_pending = true;
+   }
+  } else if (operation == 7) task->spawn_metadata_pending = false;
+  else if (operation == 8) *value = task->exec_nano;
+  else if (operation == 9) *value = task->xnu_task.requested_policy.trp_apptype;
+  else if (operation == 10) {
+   ipc_importance_task_t imp = task->xnu_task.task_imp_base;
+   *value = ipc_importance_task_is_marked_donor(imp) |
+     ((uint64_t)ipc_importance_task_is_marked_live_donor(imp) << 1) |
+     ((uint64_t)ipc_importance_task_is_marked_receiver(imp) << 2) |
+     ((uint64_t)ipc_importance_task_is_marked_denap_receiver(imp) << 3);
+  }
+  else code = -22;
+  task_unlock(&task->xnu_task);
+  return code;
+ }
+ 
+ 
+ /* Only the existing uniform, unthrottled task-policy model is admitted.
+  * XNU task_policy.c:1119-1140 removes exit throttles and sets terminated.
+  * Dirty tracking is not installed by this provider: the untracked route
+  * selects SIGTERM (kern_memorystatus.c:3775-3806). Suspended targets and
+  * policy effects requiring missing scheduling/I/O backends stay unsupported.
+  */
+ int xsim_terminate_task(dtape_task_t* dtask, int (*deliver)(void*), void* context) {
+     task_t task = &dtask->xnu_task;
+     task_lock(task);
+     int result = -45;
+     if (!task->active) result = -3;
+     else if (!task->suspend_count && !task->user_stop_count &&
+         !task->effective_policy.tep_darwinbg && !task->effective_policy.tep_lowpri_cpu &&
+         !task->effective_policy.tep_io_tier && !task->effective_policy.tep_tal_engaged &&
+         !task->effective_policy.tep_suppressed_cpu && !task->effective_policy.tep_qos_clamp &&
+         !task->effective_policy.tep_qos_ceiling) {
+         struct task_requested_policy old_requested = task->requested_policy;
+         struct task_effective_policy old_effective = task->effective_policy;
+         task->requested_policy.trp_terminated = 1;
+         task->effective_policy.tep_terminated = 1;
+         task->effective_policy.tep_role = TASK_UNSPECIFIED;
+         result = deliver(context);

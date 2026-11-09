@@ -156,14 +156,14 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
     if(!desc.attr_size||!((uint16_t)attr.flags&0x40)) {
 #ifdef XSIM_WATCHPORTS_ENABLED
         if(!desc.attr_size||(attr.apptype!=0x100&&attr.apptype!=0x400&&attr.apptype!=0x600))return -45;
-        /* Raw spawn submits role 2 through metadata RPC 6 before exec, just
+        /* Raw spawn submits Darwin roles 1..4 through metadata RPC 6 before exec, just
          * as for unwatched App spawns. No caller-fd diagnostic is safe here.
          * App and the measured stored daemon policies are supported; reject
          * policy/extension fields not handled by the raw backend. */
         if(((uint16_t)attr.flags&~0x400cu)||attr.pcontrol||attr.cpumonitor_percent||
            attr.cpumonitor_interval||attr.reserved>1||attr.jetsam_flags||
            attr.priority!=-1||attr.memlimit_active!=-1||attr.memlimit_inactive!=-1||
-           attr.qos_clamp||(attr.darwin_role && attr.darwin_role!=2)||attr.thread_limit||attr.max_addr||
+           attr.qos_clamp||(attr.darwin_role<0 || attr.darwin_role>4)||attr.thread_limit||attr.max_addr||
            attr.no_smt||attr.tecs||attr.platform||attr.options||
            attr.mac_extensions||attr.coalition_info||attr.persona_info||
            attr.posix_cred_info||attr.subsystem_root_path)return -45;

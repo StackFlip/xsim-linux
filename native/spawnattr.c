@@ -36,10 +36,11 @@ int xsim_spawnattr_check_description(const void *description)
     __builtin_memcpy(&flags, prefix.object + offsetof(struct xsim_spawnattr_legacy, flags), sizeof(flags));
     __builtin_memcpy(&role, prefix.object + offsetof(struct xsim_spawnattr_legacy, darwin_role), sizeof(role));
     __builtin_memcpy(&apptype, prefix.object + offsetof(struct xsim_spawnattr_legacy, apptype), sizeof(apptype));
-    /* v31 implements the measured own-task UI role, app and daemon state.
+    /* The stored Darwin roles 1..4 have exact category/role answers.
+     * Current scheduler-policy queries remain explicitly unsupported.
      * Scheduling stays at the accepted uniform model (promotion: none). */
     if (apptype && apptype != 0x100 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) return DARWIN_ENOTSUP;
-    if (role && role != 2) return DARWIN_ENOTSUP;
+    if (role < 0 || role > 4) return DARWIN_ENOTSUP;
     uint64_t qos_clamp;
     __builtin_memcpy(&qos_clamp, prefix.object + offsetof(struct xsim_spawnattr_legacy, qos_clamp), sizeof(qos_clamp));
     /* XNU kern_exec.c:2621-2641/task_policy.c:2175-2176: a clamp
