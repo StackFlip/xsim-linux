@@ -172,6 +172,8 @@ static struct SurfaceStorage *lookup_storage(uint32_t port, uint64_t *mapping, c
     uint32_t replyPort = mach_reply_port();
     int status = -1, cleanup = -1, fd = -1, error = 0, valid = -1, refsResult = -1;
     unsigned stage = 0;
+    uint32_t peerType = 0;
+    int peerResult = 0;
     uint64_t tick = lookup_now(), rpc_ns = 0;
     struct SurfaceStorage *storage = 0;
     struct SurfaceStorage header = {0};
@@ -179,6 +181,15 @@ static struct SurfaceStorage *lookup_storage(uint32_t port, uint64_t *mapping, c
         port, replyPort, 0, 0x58534901}, XSIM_SURFACE_MAGIC, 1};
     status = mach_msg(&msg, 1 | 2 | 0x100, sizeof(struct LookupRequest),
                       sizeof(msg), replyPort, 1000, 0);
+    /* A slow, live worker is not a failed lookup. A receive timeout only
+     * gives us a chance to check whether the destination has died. The send
+     * above happens once; retries receive the same reply without resending.
+     * This also avoids requiring a second notification right per lookup. */
+    while (status == 0x10004003) { /* MACH_RCV_TIMED_OUT */
+        peerResult = mach_port_type(mach_task_self_, port, &peerType);
+        if (peerResult || !(peerType & 0x10000)) break; /* no send right */
+        status = mach_msg(&msg, 2 | 0x100, 0, sizeof(msg), replyPort, 1000, 0);
+    }
     rpc_ns = lookup_now() - tick;
     cleanup = mach_port_mod_refs(mach_task_self_, replyPort, 1, -1);
     lookup_elapsed(stage, tick);
@@ -233,8 +244,8 @@ failed:;
     uint32_t type = 0, refs = 0;
     int typeResult = mach_port_type(mach_task_self_, port, &type);
     int getRefs = mach_port_get_refs(mach_task_self_, port, 0, &refs);
-    dprintf(2, "IOSurface lookup failed: stage=%s port=%u rpc_result=%d rpc_ns=%llu deadline_ms=1000 reply_bits=0x%x reply_size=%u reply_remote=%u reply_local=%u reply_voucher=%u reply_id=0x%x type_result=%d type=0x%x refs_result=%d send_refs=%u shm=%.*s errno=%d valid=%d mod_refs=%d reply_cleanup=%d\n",
-        lookup_stages[stage], port, status, (unsigned long long)rpc_ns,
+    dprintf(2, "IOSurface lookup failed: stage=%s port=%u rpc_result=%d rpc_ns=%llu deadline_ms=none death_poll_ms=1000 peer_check=%d peer_type=0x%x reply_bits=0x%x reply_size=%u reply_remote=%u reply_local=%u reply_voucher=%u reply_id=0x%x type_result=%d type=0x%x refs_result=%d send_refs=%u shm=%.*s errno=%d valid=%d mod_refs=%d reply_cleanup=%d\n",
+        lookup_stages[stage], port, status, (unsigned long long)rpc_ns, peerResult, peerType,
         msg.reply.header.bits, msg.reply.header.size, msg.reply.header.remote,
         msg.reply.header.local, msg.reply.header.voucher, msg.reply.header.id,
         typeResult, type, getRefs, refs, 100, msg.reply.name, error, valid, refsResult, cleanup);
