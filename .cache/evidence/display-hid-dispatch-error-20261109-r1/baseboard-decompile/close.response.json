@@ -1,0 +1,28 @@
+{
+  "started_unix": 1794240158.4281805,
+  "finished_unix": 1794240158.8726459,
+  "elapsed_seconds": 0.44446587562561035,
+  "messages": [
+    {
+      "result": {
+        "_meta": {
+          "provenance": {
+            "untrusted_content": true,
+            "source": "analysis_target"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"result\":null}"
+          }
+        ],
+        "structuredContent": {
+          "result": null
+        }
+      },
+      "jsonrpc": "2.0",
+      "id": 5
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "command": [
+    "rea",
+    "--mcp"
+  ],
+  "exit_code": 0,
+  "error": null,
+  "started_unix": 1794240053.9809957,
+  "elapsed_seconds": 65.48728156089783
+}

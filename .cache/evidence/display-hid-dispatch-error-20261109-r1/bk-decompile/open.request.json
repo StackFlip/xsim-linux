@@ -1,0 +1,12 @@
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "open_binary",
+    "arguments": {
+      "path": "/mnt/DATA/xsim-linux-cache/thin-x86_64/BackBoardHIDEventFoundation.x86_64",
+      "provider_id": "ghidra"
+    }
+  }
+}

@@ -1,0 +1,2 @@
+461:2026-11-09 15:30:29.519515+0000 SpringBoard[100:576] [EventDelivery] BKSHIDEventObserver - connection activation
+591:2026-11-09 15:30:35.075447+0000 SpringBoard[100:627] [EventDelivery] BKSHIDEventDeliveryManager - connection activation

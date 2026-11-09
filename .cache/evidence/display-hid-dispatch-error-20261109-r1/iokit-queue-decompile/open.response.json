@@ -1,0 +1,34 @@
+{
+  "started_unix": 1794240054.6335618,
+  "finished_unix": 1794240054.9318438,
+  "elapsed_seconds": 0.2982823848724365,
+  "messages": [
+    {
+      "result": {
+        "_meta": {
+          "provenance": {
+            "untrusted_content": true,
+            "source": "analysis_target"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"result\":{\"path\":\"/mnt/DATA/xsim-linux-cache/thin-x86_64/IOKit.x86_64\",\"format\":\"mach-o\",\"kind\":\"executable\",\"sha256\":\"1e58b06c4e09a9117a01e73f69a96659e93dfd848e46b1435af5751682a03b69\",\"architecture\":\"x86_64\"}}"
+          }
+        ],
+        "structuredContent": {
+          "result": {
+            "path": "/mnt/DATA/xsim-linux-cache/thin-x86_64/IOKit.x86_64",
+            "format": "mach-o",
+            "kind": "executable",
+            "sha256": "1e58b06c4e09a9117a01e73f69a96659e93dfd848e46b1435af5751682a03b69",
+            "architecture": "x86_64"
+          }
+        }
+      },
+      "jsonrpc": "2.0",
+      "id": 3
+    }
+  ]
+}

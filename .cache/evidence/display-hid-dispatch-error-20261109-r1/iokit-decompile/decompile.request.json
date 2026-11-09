@@ -1,0 +1,17 @@
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": {
+    "name": "batch_decompile",
+    "arguments": {
+      "addresses": [
+        "0x8a358",
+        "0x8a2ca",
+        "0x5a64b",
+        "0x596a6",
+        "0x5a6ea"
+      ]
+    }
+  }
+}

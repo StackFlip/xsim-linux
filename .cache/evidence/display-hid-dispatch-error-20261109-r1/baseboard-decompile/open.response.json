@@ -1,0 +1,34 @@
+{
+  "started_unix": 1794240057.4076262,
+  "finished_unix": 1794240057.8205879,
+  "elapsed_seconds": 0.4129621982574463,
+  "messages": [
+    {
+      "result": {
+        "_meta": {
+          "provenance": {
+            "untrusted_content": true,
+            "source": "analysis_target"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"result\":{\"path\":\"/mnt/DATA/xsim-linux-cache/thin-x86_64/BaseBoard.x86_64\",\"format\":\"mach-o\",\"kind\":\"executable\",\"sha256\":\"b2d44ff06baf92ebb2637a02610858a025275759b505e82e74fdd8d677cd3a4a\",\"architecture\":\"x86_64\"}}"
+          }
+        ],
+        "structuredContent": {
+          "result": {
+            "path": "/mnt/DATA/xsim-linux-cache/thin-x86_64/BaseBoard.x86_64",
+            "format": "mach-o",
+            "kind": "executable",
+            "sha256": "b2d44ff06baf92ebb2637a02610858a025275759b505e82e74fdd8d677cd3a4a",
+            "architecture": "x86_64"
+          }
+        }
+      },
+      "jsonrpc": "2.0",
+      "id": 3
+    }
+  ]
+}

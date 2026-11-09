@@ -1,0 +1,209 @@
+{
+  "started_unix": 1794240057.821017,
+  "finished_unix": 1794240158.427562,
+  "elapsed_seconds": 100.60654544830322,
+  "messages": [
+    {
+      "result": {
+        "_meta": {
+          "provenance": {
+            "untrusted_content": true,
+            "source": "analysis_target"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"evidence_id\":\"ev_72fa21ed4e60e3d1c5ab7aa2441b8a73c65a286335249a7d6c38b412822097ac\",\"subject\":{\"name\":\"BaseBoard.x86_64\",\"digest\":{\"sha256\":\"b2d44ff06baf92ebb2637a02610858a025275759b505e82e74fdd8d677cd3a4a\"},\"local_path\":\"/mnt/DATA/xsim-linux-cache/thin-x86_64/BaseBoard.x86_64\",\"format\":\"mach-o\",\"architecture\":\"x86_64\"},\"provider\":{\"id\":\"rea-workflow\",\"name\":\"REA composed investigation workflow\",\"version\":\"1\"},\"analysis_profile\":{\"provider\":{\"id\":\"rea-workflow\",\"name\":\"REA composed investigation workflow\",\"version\":\"1\"},\"parameters\":{\"upstream_analysis_profile\":{\"provider\":{\"id\":\"ghidra\",\"name\":\"Ghidra\",\"version\":\"12.1.4\"},\"parameters\":{\"target_kind\":\"executable\",\"target_format\":\"mach-o\",\"architecture\":\"x86_64\",\"available_architectures\":[\"x86_64\"],\"import_mode\":\"ephemeral-source-immutable\",\"annotation_policy\":\"atomic-function-entry-metadata-v1\",\"load_image_observations\":\"source-mappings-entry-context-v2\",\"function_body_evidence\":\"complete-inclusive-ranges-v1\",\"function_references\":\"complete-body-and-entry-reference-manager-v2\",\"call_relationship_coverage\":\"function-body-call-coverage-v5\",\"function_dossier_coverage\":\"observed-facets-and-call-relationships-v1\",\"string_inventory_evidence\":\"defined-data-coverage-v1\",\"location_resolution\":\"explicit-address-exact-entry-symbol-first-v3\",\"procedure_file_offset_resolution\":\"address-first-unique-target-source-mapping-v2\",\"instruction_flow_evidence\":\"decoded-return-pcode-v1\",\"instruction_references\":\"exact-address-incoming-without-synthetic-entry-v2\",\"function_boundary_observations\":\"ghidra-function-boundary-limitations-v4\",\"no_return_repair\":\"returning-imports-decoded-return-v2\",\"process_launch\":\"inspected-jvm-launch-support-v1\",\"jump_table_evidence\":\"typed-case-default-blocks-v1\",\"decompiler_jump_loads\":true,\"loader\":\"auto-from-header\",\"language_id\":\"auto-from-header\",\"compiler_spec_id\":\"auto-default\",\"analyzer_preset\":\"ghidra-default\",\"function_coordinate_context\":{\"kind\":\"native-function-coordinate-context-v1\",\"selected_image\":null,\"mapping_sha256\":\"55a7964dc0bcdf067484a281c658e6ca8457a49405e0ea9dbd080366ee4c3198\"}},\"digest\":\"04dde8c57a87610dc458abf444e7f4727b39c7dade182ba942da8f8f7f4fe93b\"},\"source_limitations\":\"provider-operation-caveats-v1\",\"workflow_revision\":3},\"digest\":\"8dce1cd3c8e3475ee9e0d08205a53cc4b9d6675b094069fdc3544b5cf900ef7f\"},\"predicate_type\":\"rea.analysis\",\"operation\":\"batch_decompile\",\"parameters\":{\"addresses\":[\"0xb60fc\",\"0xb642e\",\"0xb5f23\",\"0xb62ef\",\"0x451bf\"]},\"raw_result\":null,\"normalized_result\":{\"items\":[{\"address\":\"0xb60fc\",\"procedure\":{\"status\":\"resolved\",\"address\":\"0xb60fc\",\"name\":\"_BSProcessNameForPID\"},\"status\":\"ok\",\"pseudocode\":\"\\nvoid _BSProcessNameForPID(int param_1)\\n\\n{\\n  undefined *puVar1;\\n  char cVar2;\\n  pid_t pVar3;\\n  undefined8 uVar4;\\n  undefined8 uVar5;\\n  long lVar6;\\n  undefined8 uVar7;\\n  undefined1 local_300 [243];\\n  undefined1 local_20d [405];\\n  undefined8 local_78;\\n  undefined8 uStack_70;\\n  undefined8 local_68;\\n  undefined8 uStack_60;\\n  undefined8 local_58;\\n  undefined8 uStack_50;\\n  undefined8 local_48;\\n  undefined8 uStack_40;\\n  long local_30;\\n  \\n  local_30 = *(long *)PTR____stack_chk_guard_000f1f48;\\n  pVar3 = _getpid();\\n  puVar1 = PTR__objc_msgSend_000f1df0;\\n  if (param_1 == pVar3) {\\n    uVar4 = (*(code *)PTR__objc_msgSend_000f1df0)\\n                      (PTR__OBJC_CLASS___NSProcessInfo_000f1970,\\\"processInfo\\\");\\n    uVar5 = _objc_retainAutoreleasedReturnValue(uVar4);\\n    uVar4 = (*(code *)puVar1)(uVar5,\\\"processName\\\");\\n    uVar4 = _objc_retainAutoreleasedReturnValue(uVar4);\\n    (*(code *)PTR__objc_release_000f1e38)(uVar5);\\n  }\\n  else if (param_1 < 1) {\\n    uVar4 = 0;\\n  }\\n  else {\\n    local_48 = 0;\\n    uStack_40 = 0;\\n    local_58 = 0;\\n    uStack_50 = 0;\\n    local_68 = 0;\\n    uStack_60 = 0;\\n    local_78 = 0;\\n    uStack_70 = 0;\\n    cVar2 = __BSShortBSDProcessInfoForPID(param_1);\\n    if (cVar2 == '\\\\0') {\\n      uVar4 = 0;\\n    }\\n    else {\\n      uVar4 = (*(code *)PTR__objc_msgSend_000f1df0)\\n                        (PTR__OBJC_CLASS___NSString_000f1988,\\\"stringWithUTF8String:\\\",&local_68);\\n      uVar4 = _objc_retainAutoreleasedReturnValue(uVar4);\\n    }\\n    lVar6 = (*(code *)PTR__objc_msgSend_000f1df0)(uVar4);\\n    uVar5 = uVar4;\\n    if (lVar6 == 0) {\\n      _memset(local_300,0,0x200);\\n      cVar2 = __BSProcessInfoForPID(param_1,local_300);\\n      if (cVar2 != '\\\\0') {\\n        uVar5 = (*(code *)PTR__objc_msgSend_000f1df0)\\n                          (PTR__OBJC_CLASS___NSString_000f1988,\\\"stringWithUTF8String:\\\",local_20d);\\n        uVar5 = _objc_retainAutoreleasedReturnValue(uVar5);\\n        (*(code *)PTR__objc_release_000f1e38)(uVar4);\\n      }\\n    }\\n    lVar6 = (*(code *)PTR__objc_msgSend_000f1df0)(uVar5,\\\"length\\\");\\n    uVar4 = uVar5;\\n    if (lVar6 == 0) {\\n      uVar4 = _BSExecutablePathForPID(param_1);\\n      uVar7 = _objc_retainAutoreleasedReturnValue(uVar4);\\n      uVar4 = (*(code *)PTR__objc_msgSend_000f1df0)(uVar7,\\\"lastPathComponent\\\");\\n      uVar4 = _objc_retainAutoreleasedReturnValue(uVar4);\\n      (*(code *)PTR__objc_release_000f1e38)(uVar5);\\n      (*(code *)PTR__objc_release_000f1e38)(uVar7);\\n    }\\n  }\\n  if (*(long *)PTR____stack_chk_guard_000f1f48 == local_30) {\\n    _objc_autoreleaseReturnValue(uVar4);\\n    return;\\n  }\\n                    /* WARNING: Subroutine does not return */\\n  ___stack_chk_fail();\\n}\\n\\n\"},{\"address\":\"0xb642e\",\"procedure\":{\"status\":\"resolved\",\"address\":\"0xb642e\",\"name\":\"_BSProcessDescriptionForPID\"},\"status\":\"ok\",\"pseudocode\":\"\\nvoid _BSProcessDescriptionForPID(undefined4 param_1)\\n\\n{\\n  undefined *puVar1;\\n  undefined8 uVar2;\\n  undefined8 uVar3;\\n  \\n  puVar1 = PTR__OBJC_CLASS___NSString_000f1988;\\n  uVar2 = _BSProcessNameForPID();\\n  uVar2 = _objc_retainAutoreleasedReturnValue(uVar2);\\n  uVar3 = (*(code *)PTR__objc_msgSend_000f1df0)(puVar1,\\\"stringWithFormat:\\\",&cf_____d,uVar2,param_1);\\n  uVar3 = _objc_retainAutoreleasedReturnValue(uVar3);\\n  (*(code *)PTR__objc_release_000f1e38)(uVar2);\\n  _objc_autoreleaseReturnValue(uVar3);\\n  return;\\n}\\n\\n\"},{\"address\":\"0xb5f23\",\"procedure\":{\"status\":\"resolved\",\"address\":\"0xb5f23\",\"name\":\"__BSShortBSDProcessInfoForPID\"},\"status\":\"ok\",\"pseudocode\":\"\\nundefined8 __BSShortBSDProcessInfoForPID(int param_1,void *param_2)\\n\\n{\\n  char cVar1;\\n  int iVar2;\\n  undefined4 extraout_var;\\n  undefined8 uVar3;\\n  int *piVar4;\\n  undefined4 local_38;\\n  int local_34;\\n  undefined2 local_30;\\n  char *local_2e;\\n  long local_20;\\n  \\n  local_20 = *(long *)PTR____stack_chk_guard_000f1f48;\\n  if (param_2 != (void *)0x0 && 0 < param_1) {\\n    cVar1 = _BSSandboxCanGetProcessInfo();\\n    if (cVar1 != '\\\\0') {\\n      iVar2 = _proc_pidinfo(param_1,0xd,0,param_2,0x40);\\n      uVar3 = CONCAT71((int7)(CONCAT44(extraout_var,iVar2) >> 8),1);\\n      if (iVar2 == 0x40) goto LAB_000b5fa5;\\n      uVar3 = _BSLogCommon();\\n      uVar3 = _objc_retainAutoreleasedReturnValue(uVar3);\\n      cVar1 = _os_log_type_enabled(uVar3,0x10);\\n      if (cVar1 != '\\\\0') {\\n        piVar4 = ___error();\\n        local_2e = _strerror(*piVar4);\\n        local_38 = 0x4000202;\\n        local_30 = 0x822;\\n        local_34 = param_1;\\n        __os_log_error_impl(0,uVar3,0x10,\\\"Unable to get short BSD proc info for %d: %{public}s\\\",\\n                            &local_38,0x12);\\n      }\\n      (*(code *)PTR__objc_release_000f1e38)(uVar3);\\n    }\\n  }\\n  uVar3 = 0;\\nLAB_000b5fa5:\\n  if (*(long *)PTR____stack_chk_guard_000f1f48 == local_20) {\\n    return uVar3;\\n  }\\n                    /* WARNING: Subroutine does not return */\\n  ___stack_chk_fail();\\n}\\n\\n\"},{\"address\":\"0xb62ef\",\"procedure\":{\"status\":\"resolved\",\"address\":\"0xb62ef\",\"name\":\"__BSProcessInfoForPID\"},\"status\":\"ok\",\"pseudocode\":\"\\nulong __BSProcessInfoForPID(int param_1,void *param_2)\\n\\n{\\n  char cVar1;\\n  int iVar2;\\n  undefined8 uVar3;\\n  int *piVar4;\\n  ulong uVar5;\\n  size_t local_60;\\n  undefined4 local_58;\\n  int local_54;\\n  undefined2 local_50;\\n  char *local_4e;\\n  int local_38 [4];\\n  long local_28;\\n  \\n  local_28 = *(long *)PTR____stack_chk_guard_000f1f48;\\n  if (param_2 != (void *)0x0 && 0 < param_1) {\\n    cVar1 = _BSSandboxCanGetProcessInfo();\\n    if (cVar1 != '\\\\0') {\\n      local_60 = 0x288;\\n      local_38[0] = 1;\\n      local_38[1] = 0xe;\\n      local_38[2] = 1;\\n      local_38[3] = param_1;\\n      iVar2 = _sysctl(local_38,4,param_2,&local_60,(void *)0x0,0);\\n      uVar5 = CONCAT71((int7)((ulong)param_2 >> 8),local_60 == 0x288 && iVar2 == 0);\\n      if (local_60 != 0x288 || iVar2 != 0) {\\n        uVar3 = _BSLogCommon();\\n        uVar3 = _objc_retainAutoreleasedReturnValue(uVar3);\\n        cVar1 = _os_log_type_enabled(uVar3,0x10);\\n        if (cVar1 != '\\\\0') {\\n          piVar4 = ___error();\\n          local_4e = _strerror(*piVar4);\\n          local_58 = 0x4000202;\\n          local_50 = 0x822;\\n          local_54 = param_1;\\n          __os_log_error_impl(0,uVar3,0x10,\\\"Unable to get proc info for %d: %{public}s\\\",&local_58,\\n                              0x12);\\n        }\\n        (*(code *)PTR__objc_release_000f1e38)(uVar3);\\n      }\\n      goto LAB_000b63a9;\\n    }\\n  }\\n  uVar5 = 0;\\nLAB_000b63a9:\\n  if (*(long *)PTR____stack_chk_guard_000f1f48 == local_28) {\\n    return uVar5 & 0xffffffff;\\n  }\\n                    /* WARNING: Subroutine does not return */\\n  ___stack_chk_fail();\\n}\\n\\n\"},{\"address\":\"0x451bf\",\"procedure\":{\"status\":\"resolved\",\"address\":\"0x451bf\",\"name\":\"_BSExecutablePathForPID\"},\"status\":\"ok\",\"pseudocode\":\"\\nvoid _BSExecutablePathForPID(int param_1)\\n\\n{\\n  char cVar1;\\n  int iVar2;\\n  undefined8 uVar3;\\n  undefined8 uVar4;\\n  undefined8 uVar5;\\n  undefined1 local_1028 [4096];\\n  long local_28;\\n  \\n  local_28 = *(long *)PTR____stack_chk_guard_000f1f48;\\n  if (param_1 < 1) {\\n    uVar4 = 0;\\n    goto LAB_0004527f;\\n  }\\n  uVar3 = _objc_autoreleasePoolPush();\\n  cVar1 = _BSSandboxCanGetProcessInfo(param_1);\\n  if (cVar1 == '\\\\0') {\\nLAB_0004526f:\\n    uVar4 = 0;\\n  }\\n  else {\\n    iVar2 = _proc_pidpath(param_1,local_1028,0x1000);\\n    if (iVar2 < 1) goto LAB_0004526f;\\n    uVar4 = _objc_alloc(PTR__OBJC_CLASS___NSString_000f1988);\\n    uVar5 = (*(code *)PTR__objc_msgSend_000f1df0)\\n                      (uVar4,\\\"initWithBytes:length:encoding:\\\",local_1028,iVar2,4);\\n    uVar4 = (*(code *)PTR__objc_msgSend_000f1df0)(uVar5,\\\"stringByStandardizingPath\\\");\\n    uVar4 = _objc_retainAutoreleasedReturnValue(uVar4);\\n    (*(code *)PTR__objc_release_000f1e38)(uVar5);\\n  }\\n  _objc_autoreleasePoolPop(uVar3);\\nLAB_0004527f:\\n  if (*(long *)PTR____stack_chk_guard_000f1f48 == local_28) {\\n    _objc_autoreleaseReturnValue(uVar4);\\n    return;\\n  }\\n                    /* WARNING: Subroutine does not return */\\n  ___stack_chk_fail();\\n}\\n\\n\"}],\"total\":5,\"succeeded\":5,\"failed\":0},\"confidence\":\"derived\",\"authority\":\"shipped-artifact\",\"environment\":null,\"limitations\":[\"Derived by an REA composed workflow.\",\"Ghidra (ghidra 12.1.4) address_name, procedure_address, procedure_pseudo_code: Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.\",\"Ghidra (ghidra 12.1.4) address_name, procedure_address, procedure_pseudo_code: Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.\",\"Ghidra (ghidra 12.1.4) address_name, procedure_address, procedure_pseudo_code: The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.\",\"Ghidra (ghidra 12.1.4) address_name, procedure_address, procedure_pseudo_code: The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.\",\"Ghidra (ghidra 12.1.4) procedure_address: External functions and local thunks are distinct; procedure metadata identifies both and preserves a thunk target when Ghidra resolves one.\",\"Ghidra (ghidra 12.1.4) procedure_pseudo_code: External functions and functions without an analyzable body return null; other decompiler failures remain explicit.\",\"Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0x4529f to 0xb7ea2 _objc_autoreleaseReturnValue (external=false, thunk=true, hasNoReturn=false); fallthrough is excluded by Ghidra's flow model. The reason for the terminal flow is not established by this observation.\",\"Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0x452a4 to 0xb7b3c ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.\",\"Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb6007 to 0xb7b3c ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.\",\"Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb62ae to 0xb7ea2 _objc_autoreleaseReturnValue (external=false, thunk=true, hasNoReturn=false); fallthrough is excluded by Ghidra's flow model. The reason for the terminal flow is not established by this observation.\",\"Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb62b3 to 0xb7b3c ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.\",\"Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb6410 to 0xb7b3c ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.\",\"Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb6492 to 0xb7ea2 _objc_autoreleaseReturnValue (external=false, thunk=true, hasNoReturn=false); fallthrough is excluded by Ghidra's flow model. The reason for the terminal flow is not established by this observation.\",\"Ghidra (ghidra 12.1.4) procedure_pseudo_code: Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.\"],\"relationship_coverage\":null,\"locations\":[{\"kind\":\"address\",\"address\":\"0xb60fc\"},{\"kind\":\"address\",\"address\":\"0xb642e\"},{\"kind\":\"address\",\"address\":\"0xb5f23\"},{\"kind\":\"address\",\"address\":\"0xb62ef\"},{\"kind\":\"address\",\"address\":\"0x451bf\"}],\"evidence_links\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "evidence_id": "ev_72fa21ed4e60e3d1c5ab7aa2441b8a73c65a286335249a7d6c38b412822097ac",
+          "subject": {
+            "name": "BaseBoard.x86_64",
+            "digest": {
+              "sha256": "b2d44ff06baf92ebb2637a02610858a025275759b505e82e74fdd8d677cd3a4a"
+            },
+            "local_path": "/mnt/DATA/xsim-linux-cache/thin-x86_64/BaseBoard.x86_64",
+            "format": "mach-o",
+            "architecture": "x86_64"
+          },
+          "provider": {
+            "id": "rea-workflow",
+            "name": "REA composed investigation workflow",
+            "version": "1"
+          },
+          "analysis_profile": {
+            "provider": {
+              "id": "rea-workflow",
+              "name": "REA composed investigation workflow",
+              "version": "1"
+            },
+            "parameters": {
+              "upstream_analysis_profile": {
+                "provider": {
+                  "id": "ghidra",
+                  "name": "Ghidra",
+                  "version": "12.1.4"
+                },
+                "parameters": {
+                  "target_kind": "executable",
+                  "target_format": "mach-o",
+                  "architecture": "x86_64",
+                  "available_architectures": [
+                    "x86_64"
+                  ],
+                  "import_mode": "ephemeral-source-immutable",
+                  "annotation_policy": "atomic-function-entry-metadata-v1",
+                  "load_image_observations": "source-mappings-entry-context-v2",
+                  "function_body_evidence": "complete-inclusive-ranges-v1",
+                  "function_references": "complete-body-and-entry-reference-manager-v2",
+                  "call_relationship_coverage": "function-body-call-coverage-v5",
+                  "function_dossier_coverage": "observed-facets-and-call-relationships-v1",
+                  "string_inventory_evidence": "defined-data-coverage-v1",
+                  "location_resolution": "explicit-address-exact-entry-symbol-first-v3",
+                  "procedure_file_offset_resolution": "address-first-unique-target-source-mapping-v2",
+                  "instruction_flow_evidence": "decoded-return-pcode-v1",
+                  "instruction_references": "exact-address-incoming-without-synthetic-entry-v2",
+                  "function_boundary_observations": "ghidra-function-boundary-limitations-v4",
+                  "no_return_repair": "returning-imports-decoded-return-v2",
+                  "process_launch": "inspected-jvm-launch-support-v1",
+                  "jump_table_evidence": "typed-case-default-blocks-v1",
+                  "decompiler_jump_loads": true,
+                  "loader": "auto-from-header",
+                  "language_id": "auto-from-header",
+                  "compiler_spec_id": "auto-default",
+                  "analyzer_preset": "ghidra-default",
+                  "function_coordinate_context": {
+                    "kind": "native-function-coordinate-context-v1",
+                    "selected_image": null,
+                    "mapping_sha256": "55a7964dc0bcdf067484a281c658e6ca8457a49405e0ea9dbd080366ee4c3198"
+                  }
+                },
+                "digest": "04dde8c57a87610dc458abf444e7f4727b39c7dade182ba942da8f8f7f4fe93b"
+              },
+              "source_limitations": "provider-operation-caveats-v1",
+              "workflow_revision": 3
+            },
+            "digest": "8dce1cd3c8e3475ee9e0d08205a53cc4b9d6675b094069fdc3544b5cf900ef7f"
+          },
+          "predicate_type": "rea.analysis",
+          "operation": "batch_decompile",
+          "parameters": {
+            "addresses": [
+              "0xb60fc",
+              "0xb642e",
+              "0xb5f23",
+              "0xb62ef",
+              "0x451bf"
+            ]
+          },
+          "raw_result": null,
+          "normalized_result": {
+            "items": [
+              {
+                "address": "0xb60fc",
+                "procedure": {
+                  "status": "resolved",
+                  "address": "0xb60fc",
+                  "name": "_BSProcessNameForPID"
+                },
+                "status": "ok",
+                "pseudocode": "\nvoid _BSProcessNameForPID(int param_1)\n\n{\n  undefined *puVar1;\n  char cVar2;\n  pid_t pVar3;\n  undefined8 uVar4;\n  undefined8 uVar5;\n  long lVar6;\n  undefined8 uVar7;\n  undefined1 local_300 [243];\n  undefined1 local_20d [405];\n  undefined8 local_78;\n  undefined8 uStack_70;\n  undefined8 local_68;\n  undefined8 uStack_60;\n  undefined8 local_58;\n  undefined8 uStack_50;\n  undefined8 local_48;\n  undefined8 uStack_40;\n  long local_30;\n  \n  local_30 = *(long *)PTR____stack_chk_guard_000f1f48;\n  pVar3 = _getpid();\n  puVar1 = PTR__objc_msgSend_000f1df0;\n  if (param_1 == pVar3) {\n    uVar4 = (*(code *)PTR__objc_msgSend_000f1df0)\n                      (PTR__OBJC_CLASS___NSProcessInfo_000f1970,\"processInfo\");\n    uVar5 = _objc_retainAutoreleasedReturnValue(uVar4);\n    uVar4 = (*(code *)puVar1)(uVar5,\"processName\");\n    uVar4 = _objc_retainAutoreleasedReturnValue(uVar4);\n    (*(code *)PTR__objc_release_000f1e38)(uVar5);\n  }\n  else if (param_1 < 1) {\n    uVar4 = 0;\n  }\n  else {\n    local_48 = 0;\n    uStack_40 = 0;\n    local_58 = 0;\n    uStack_50 = 0;\n    local_68 = 0;\n    uStack_60 = 0;\n    local_78 = 0;\n    uStack_70 = 0;\n    cVar2 = __BSShortBSDProcessInfoForPID(param_1);\n    if (cVar2 == '\\0') {\n      uVar4 = 0;\n    }\n    else {\n      uVar4 = (*(code *)PTR__objc_msgSend_000f1df0)\n                        (PTR__OBJC_CLASS___NSString_000f1988,\"stringWithUTF8String:\",&local_68);\n      uVar4 = _objc_retainAutoreleasedReturnValue(uVar4);\n    }\n    lVar6 = (*(code *)PTR__objc_msgSend_000f1df0)(uVar4);\n    uVar5 = uVar4;\n    if (lVar6 == 0) {\n      _memset(local_300,0,0x200);\n      cVar2 = __BSProcessInfoForPID(param_1,local_300);\n      if (cVar2 != '\\0') {\n        uVar5 = (*(code *)PTR__objc_msgSend_000f1df0)\n                          (PTR__OBJC_CLASS___NSString_000f1988,\"stringWithUTF8String:\",local_20d);\n        uVar5 = _objc_retainAutoreleasedReturnValue(uVar5);\n        (*(code *)PTR__objc_release_000f1e38)(uVar4);\n      }\n    }\n    lVar6 = (*(code *)PTR__objc_msgSend_000f1df0)(uVar5,\"length\");\n    uVar4 = uVar5;\n    if (lVar6 == 0) {\n      uVar4 = _BSExecutablePathForPID(param_1);\n      uVar7 = _objc_retainAutoreleasedReturnValue(uVar4);\n      uVar4 = (*(code *)PTR__objc_msgSend_000f1df0)(uVar7,\"lastPathComponent\");\n      uVar4 = _objc_retainAutoreleasedReturnValue(uVar4);\n      (*(code *)PTR__objc_release_000f1e38)(uVar5);\n      (*(code *)PTR__objc_release_000f1e38)(uVar7);\n    }\n  }\n  if (*(long *)PTR____stack_chk_guard_000f1f48 == local_30) {\n    _objc_autoreleaseReturnValue(uVar4);\n    return;\n  }\n                    /* WARNING: Subroutine does not return */\n  ___stack_chk_fail();\n}\n\n"
+              },
+              {
+                "address": "0xb642e",
+                "procedure": {
+                  "status": "resolved",
+                  "address": "0xb642e",
+                  "name": "_BSProcessDescriptionForPID"
+                },
+                "status": "ok",
+                "pseudocode": "\nvoid _BSProcessDescriptionForPID(undefined4 param_1)\n\n{\n  undefined *puVar1;\n  undefined8 uVar2;\n  undefined8 uVar3;\n  \n  puVar1 = PTR__OBJC_CLASS___NSString_000f1988;\n  uVar2 = _BSProcessNameForPID();\n  uVar2 = _objc_retainAutoreleasedReturnValue(uVar2);\n  uVar3 = (*(code *)PTR__objc_msgSend_000f1df0)(puVar1,\"stringWithFormat:\",&cf_____d,uVar2,param_1);\n  uVar3 = _objc_retainAutoreleasedReturnValue(uVar3);\n  (*(code *)PTR__objc_release_000f1e38)(uVar2);\n  _objc_autoreleaseReturnValue(uVar3);\n  return;\n}\n\n"
+              },
+              {
+                "address": "0xb5f23",
+                "procedure": {
+                  "status": "resolved",
+                  "address": "0xb5f23",
+                  "name": "__BSShortBSDProcessInfoForPID"
+                },
+                "status": "ok",
+                "pseudocode": "\nundefined8 __BSShortBSDProcessInfoForPID(int param_1,void *param_2)\n\n{\n  char cVar1;\n  int iVar2;\n  undefined4 extraout_var;\n  undefined8 uVar3;\n  int *piVar4;\n  undefined4 local_38;\n  int local_34;\n  undefined2 local_30;\n  char *local_2e;\n  long local_20;\n  \n  local_20 = *(long *)PTR____stack_chk_guard_000f1f48;\n  if (param_2 != (void *)0x0 && 0 < param_1) {\n    cVar1 = _BSSandboxCanGetProcessInfo();\n    if (cVar1 != '\\0') {\n      iVar2 = _proc_pidinfo(param_1,0xd,0,param_2,0x40);\n      uVar3 = CONCAT71((int7)(CONCAT44(extraout_var,iVar2) >> 8),1);\n      if (iVar2 == 0x40) goto LAB_000b5fa5;\n      uVar3 = _BSLogCommon();\n      uVar3 = _objc_retainAutoreleasedReturnValue(uVar3);\n      cVar1 = _os_log_type_enabled(uVar3,0x10);\n      if (cVar1 != '\\0') {\n        piVar4 = ___error();\n        local_2e = _strerror(*piVar4);\n        local_38 = 0x4000202;\n        local_30 = 0x822;\n        local_34 = param_1;\n        __os_log_error_impl(0,uVar3,0x10,\"Unable to get short BSD proc info for %d: %{public}s\",\n                            &local_38,0x12);\n      }\n      (*(code *)PTR__objc_release_000f1e38)(uVar3);\n    }\n  }\n  uVar3 = 0;\nLAB_000b5fa5:\n  if (*(long *)PTR____stack_chk_guard_000f1f48 == local_20) {\n    return uVar3;\n  }\n                    /* WARNING: Subroutine does not return */\n  ___stack_chk_fail();\n}\n\n"
+              },
+              {
+                "address": "0xb62ef",
+                "procedure": {
+                  "status": "resolved",
+                  "address": "0xb62ef",
+                  "name": "__BSProcessInfoForPID"
+                },
+                "status": "ok",
+                "pseudocode": "\nulong __BSProcessInfoForPID(int param_1,void *param_2)\n\n{\n  char cVar1;\n  int iVar2;\n  undefined8 uVar3;\n  int *piVar4;\n  ulong uVar5;\n  size_t local_60;\n  undefined4 local_58;\n  int local_54;\n  undefined2 local_50;\n  char *local_4e;\n  int local_38 [4];\n  long local_28;\n  \n  local_28 = *(long *)PTR____stack_chk_guard_000f1f48;\n  if (param_2 != (void *)0x0 && 0 < param_1) {\n    cVar1 = _BSSandboxCanGetProcessInfo();\n    if (cVar1 != '\\0') {\n      local_60 = 0x288;\n      local_38[0] = 1;\n      local_38[1] = 0xe;\n      local_38[2] = 1;\n      local_38[3] = param_1;\n      iVar2 = _sysctl(local_38,4,param_2,&local_60,(void *)0x0,0);\n      uVar5 = CONCAT71((int7)((ulong)param_2 >> 8),local_60 == 0x288 && iVar2 == 0);\n      if (local_60 != 0x288 || iVar2 != 0) {\n        uVar3 = _BSLogCommon();\n        uVar3 = _objc_retainAutoreleasedReturnValue(uVar3);\n        cVar1 = _os_log_type_enabled(uVar3,0x10);\n        if (cVar1 != '\\0') {\n          piVar4 = ___error();\n          local_4e = _strerror(*piVar4);\n          local_58 = 0x4000202;\n          local_50 = 0x822;\n          local_54 = param_1;\n          __os_log_error_impl(0,uVar3,0x10,\"Unable to get proc info for %d: %{public}s\",&local_58,\n                              0x12);\n        }\n        (*(code *)PTR__objc_release_000f1e38)(uVar3);\n      }\n      goto LAB_000b63a9;\n    }\n  }\n  uVar5 = 0;\nLAB_000b63a9:\n  if (*(long *)PTR____stack_chk_guard_000f1f48 == local_28) {\n    return uVar5 & 0xffffffff;\n  }\n                    /* WARNING: Subroutine does not return */\n  ___stack_chk_fail();\n}\n\n"
+              },
+              {
+                "address": "0x451bf",
+                "procedure": {
+                  "status": "resolved",
+                  "address": "0x451bf",
+                  "name": "_BSExecutablePathForPID"
+                },
+                "status": "ok",
+                "pseudocode": "\nvoid _BSExecutablePathForPID(int param_1)\n\n{\n  char cVar1;\n  int iVar2;\n  undefined8 uVar3;\n  undefined8 uVar4;\n  undefined8 uVar5;\n  undefined1 local_1028 [4096];\n  long local_28;\n  \n  local_28 = *(long *)PTR____stack_chk_guard_000f1f48;\n  if (param_1 < 1) {\n    uVar4 = 0;\n    goto LAB_0004527f;\n  }\n  uVar3 = _objc_autoreleasePoolPush();\n  cVar1 = _BSSandboxCanGetProcessInfo(param_1);\n  if (cVar1 == '\\0') {\nLAB_0004526f:\n    uVar4 = 0;\n  }\n  else {\n    iVar2 = _proc_pidpath(param_1,local_1028,0x1000);\n    if (iVar2 < 1) goto LAB_0004526f;\n    uVar4 = _objc_alloc(PTR__OBJC_CLASS___NSString_000f1988);\n    uVar5 = (*(code *)PTR__objc_msgSend_000f1df0)\n                      (uVar4,\"initWithBytes:length:encoding:\",local_1028,iVar2,4);\n    uVar4 = (*(code *)PTR__objc_msgSend_000f1df0)(uVar5,\"stringByStandardizingPath\");\n    uVar4 = _objc_retainAutoreleasedReturnValue(uVar4);\n    (*(code *)PTR__objc_release_000f1e38)(uVar5);\n  }\n  _objc_autoreleasePoolPop(uVar3);\nLAB_0004527f:\n  if (*(long *)PTR____stack_chk_guard_000f1f48 == local_28) {\n    _objc_autoreleaseReturnValue(uVar4);\n    return;\n  }\n                    /* WARNING: Subroutine does not return */\n  ___stack_chk_fail();\n}\n\n"
+              }
+            ],
+            "total": 5,
+            "succeeded": 5,
+            "failed": 0
+          },
+          "confidence": "derived",
+          "authority": "shipped-artifact",
+          "environment": null,
+          "limitations": [
+            "Derived by an REA composed workflow.",
+            "Ghidra (ghidra 12.1.4) address_name, procedure_address, procedure_pseudo_code: Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+            "Ghidra (ghidra 12.1.4) address_name, procedure_address, procedure_pseudo_code: Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+            "Ghidra (ghidra 12.1.4) address_name, procedure_address, procedure_pseudo_code: The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+            "Ghidra (ghidra 12.1.4) address_name, procedure_address, procedure_pseudo_code: The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+            "Ghidra (ghidra 12.1.4) procedure_address: External functions and local thunks are distinct; procedure metadata identifies both and preserves a thunk target when Ghidra resolves one.",
+            "Ghidra (ghidra 12.1.4) procedure_pseudo_code: External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+            "Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0x4529f to 0xb7ea2 _objc_autoreleaseReturnValue (external=false, thunk=true, hasNoReturn=false); fallthrough is excluded by Ghidra's flow model. The reason for the terminal flow is not established by this observation.",
+            "Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0x452a4 to 0xb7b3c ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+            "Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb6007 to 0xb7b3c ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+            "Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb62ae to 0xb7ea2 _objc_autoreleaseReturnValue (external=false, thunk=true, hasNoReturn=false); fallthrough is excluded by Ghidra's flow model. The reason for the terminal flow is not established by this observation.",
+            "Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb62b3 to 0xb7b3c ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+            "Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb6410 to 0xb7b3c ___stack_chk_fail (external=false, thunk=true, hasNoReturn=true); fallthrough is excluded by Ghidra's flow model. This records Ghidra's FunctionManager flag, not an independent verification that the callee cannot return.",
+            "Ghidra (ghidra 12.1.4) procedure_pseudo_code: Ghidra Listing reports a terminal call at 0xb6492 to 0xb7ea2 _objc_autoreleaseReturnValue (external=false, thunk=true, hasNoReturn=false); fallthrough is excluded by Ghidra's flow model. The reason for the terminal flow is not established by this observation.",
+            "Ghidra (ghidra 12.1.4) procedure_pseudo_code: Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output."
+          ],
+          "relationship_coverage": null,
+          "locations": [
+            {
+              "kind": "address",
+              "address": "0xb60fc"
+            },
+            {
+              "kind": "address",
+              "address": "0xb642e"
+            },
+            {
+              "kind": "address",
+              "address": "0xb5f23"
+            },
+            {
+              "kind": "address",
+              "address": "0xb62ef"
+            },
+            {
+              "kind": "address",
+              "address": "0x451bf"
+            }
+          ],
+          "evidence_links": []
+        }
+      },
+      "jsonrpc": "2.0",
+      "id": 4
+    }
+  ]
+}
