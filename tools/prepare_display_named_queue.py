@@ -21,7 +21,9 @@ def update_report(report, root, prefix, manifest):
 
 def main():
     root=base.ROOT;prefix=Path(os.environ['XSIM_RENDER_PREFIX'])
-    assert prefix!=base.PREFIX and not prefix.exists()
+    assert prefix!=base.PREFIX
+    reuse=os.environ.get('XSIM_REUSE_NAMED_PREFIX') == '1'
+    assert prefix.is_dir() if reuse else not prefix.exists()
     root.mkdir(exist_ok=True)
     def run(name,args):return command(root,name,['docker','exec','--user','root','xsim-display',*map(str,args)])
     run('cold-census',['python3','-c',"from tools.run_display_host_services import receiver_inventory;import json;r=receiver_inventory();print(json.dumps(r));assert not r;import subprocess;assert subprocess.run(['pgrep','-f','^darlingserver |^/usr/libexec/darling/usr/bin/mldr']).returncode==1"])
@@ -33,7 +35,7 @@ def main():
         assert p.stat().st_mode & 0o222 == 0,name
     (root/'provider-verified.json').write_text(json.dumps(dict(sha256=PIN,files=len(m['files']))))
     base.main()
-    run('clone-prefix',['cp','-a','--reflink=always',base.PREFIX,prefix])
+    if not reuse:run('clone-prefix',['cp','-a','--reflink=always',base.PREFIX,prefix])
     run('clear-prefix-runtime',['python3','-c',"from pathlib import Path;import sys;p=Path(sys.argv[1]);[(x.unlink()) for x in p.iterdir() if x.name.startswith('.init.pid') or x.name=='.darlingserver.sock']",prefix])
     run('finish-preparation',['python3','-m','tools.prepare_display_named_queue','finish',root,prefix])
 

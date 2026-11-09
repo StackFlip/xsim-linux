@@ -16,6 +16,7 @@ class QueueTests(unittest.TestCase):
         cfg=configuration(dict(pid=1,start_ticks='2'))
         self.assertEqual([s['vm'] for s in cfg['stages'].values()],[0x8a358,0x8a3a2,0x8a440,0x7d7d])
         self.assertEqual(len(cfg['initial']),4)
+        self.assertTrue(cfg['image'].endswith('/IOKit.framework/Versions/A/IOKit'))
 
     def test_queue_and_caller_join_signals_fault(self):
         base=Path('/mnt/DATA/xsim-linux-cache/hid-queue-fixtures');base.mkdir(exist_ok=True)

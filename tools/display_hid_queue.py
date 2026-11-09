@@ -1,5 +1,5 @@
 """Four authenticated hardware sites joining HID queue dispatch to its caller."""
-IOKIT = dict(image='/System/Library/Frameworks/IOKit.framework/IOKit', sha256='4cac30afd2948d5841b41dee2fc4d9cda63b670efaaee20e98dfc5f2eba9081f', text_vm=0, fat_offset=16384)
+IOKIT = dict(image='/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit', sha256='4cac30afd2948d5841b41dee2fc4d9cda63b670efaaee20e98dfc5f2eba9081f', text_vm=0, fat_offset=16384)
 BK = dict(image='/System/Library/PrivateFrameworks/BackBoardHIDEventFoundation.framework/BackBoardHIDEventFoundation', sha256='34f4c83e38f72963c3274b20be7b2ce2d4100a758d5c92d0934950ba8fa9ad64', text_vm=0, fat_offset=16384)
 
 
