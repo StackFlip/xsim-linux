@@ -1,0 +1,3 @@
+expiry size=48 lateness_ns=155434
+expiry size=48 lateness_ns=119455
+flags unchanged; critical/leeway honoured; unknown bits ignored; invalid name=15; ordinary arm/cancel/destroy pass

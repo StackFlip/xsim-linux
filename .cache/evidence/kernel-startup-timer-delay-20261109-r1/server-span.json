@@ -1,0 +1,72 @@
+{
+  "path": "/mnt/DATA/xsim-linux-cache/display-recorder-r8-prefix/private/var/log/dserver.log",
+  "start": 29777355704,
+  "end": 30625792833,
+  "sha256": "12a9113ca2474e7ce460a9e0c15da32f8bf2f7d52303bbf7fde70e8cde7d2dcf",
+  "lines": 6835813,
+  "unique_prefixes": 12,
+  "top_prefixes": [
+    [
+      "stub: proc_get_effective_thread_policy:unimplemented flavor\n",
+      3803565
+    ],
+    [
+      "Trying to lock mutex without an active thread!\n",
+      1436648
+    ],
+    [
+      "Trying to unlock mutex without an active thread!\n",
+      1436648
+    ],
+    [
+      "virtual void DarlingServer::Call::PthreadCanceled::processCall()\n",
+      158129
+    ],
+    [
+      "stub: task_update_boost_locked\n",
+      395
+    ],
+    [
+      "stub: task_policy_update_complete_unlocked\n",
+      395
+    ],
+    [
+      "stub: thread_guard_violation\n",
+      19
+    ],
+    [
+      "stub: shim___pthread_testcancel\n",
+      4
+    ],
+    [
+      "stub: shim_uthread_is_cancelled\n",
+      4
+    ],
+    [
+      "3 (No such process)\n",
+      4
+    ],
+    [
+      "thread_info flavor=5 has no extended accounting backend\n",
+      1
+    ],
+    [
+      "thread_policy_get flavor=3 result=46 count=1 get_default=0\n",
+      1
+    ]
+  ],
+  "first": [
+    "Trying to lock mutex without an active thread!\n",
+    "Trying to unlock mutex without an active thread!\n",
+    "Trying to lock mutex without an active thread!\n",
+    "Trying to unlock mutex without an active thread!\n",
+    "Trying to lock mutex without an active thread!\n"
+  ],
+  "last": [
+    "Trying to lock mutex without an active thread!\n",
+    "Trying to lock mutex without an active thread!\n",
+    "Trying to unlock mutex without an active thread!\n",
+    "Trying to unlock mutex without an active thread!\n",
+    "stub: proc_get_effective_thread_policy:unimplemented flavor\n"
+  ]
+}

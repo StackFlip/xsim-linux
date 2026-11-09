@@ -1,0 +1,18 @@
+
+/mnt/DATA/xsim-linux-cache/kernel-mk-timer-arm-leeway-20261109-r1/provider-final/libsystem_kernel.dylib:	file format mach-o 64-bit x86-64
+
+Disassembly of section __TEXT,__text:
+
+0000000000079030 <_dserver_rpc_explicit_mach_msg_overwrite>:
+   79300: e9 00 00 00 00               	jmp	0x79305 <_dserver_rpc_explicit_mach_msg_overwrite+0x2d5>
+   79305: 8b 7d d8                     	movl	-0x28(%rbp), %edi
+   79308: 48 8d b5 c0 fe ff ff         	leaq	-0x140(%rbp), %rsi
+   7930f: e8 8c 15 ff ff               	callq	0x6a8a0 <_dserver_rpc_hooks_receive_message>
+   79314: 48 89 85 b8 fe ff ff         	movq	%rax, -0x148(%rbp)
+   7931b: 48 83 bd b8 fe ff ff fc      	cmpq	$-0x4, -0x148(%rbp)
+   79323: 0f 85 05 00 00 00            	jne	0x7932e <_dserver_rpc_explicit_mach_msg_overwrite+0x2fe>
+   79329: e9 d7 ff ff ff               	jmp	0x79305 <_dserver_rpc_explicit_mach_msg_overwrite+0x2d5>
+   7932e: 48 83 bd b8 fe ff ff 00      	cmpq	$0x0, -0x148(%rbp)
+   79336: 0f 8d 79 00 00 00            	jge	0x793b5 <_dserver_rpc_explicit_mach_msg_overwrite+0x385>
+   7933c: 31 c0                        	xorl	%eax, %eax
+   7933e: 41 89 c1                     	movl	%eax, %r9d

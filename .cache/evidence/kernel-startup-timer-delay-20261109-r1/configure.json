@@ -1,0 +1,22 @@
+{
+  "command": [
+    "cmake",
+    "-S",
+    "/mnt/DATA/xsim-linux-cache/kernel-startup-timer-delay-20261109-r1/wrapper/native/darlingserver",
+    "-B",
+    "/mnt/DATA/xsim-linux-cache/kernel-startup-timer-delay-20261109-r1/build",
+    "-G",
+    "Ninja",
+    "-DCMAKE_BUILD_TYPE=Debug",
+    "-DCMAKE_C_COMPILER=clang-18",
+    "-DCMAKE_CXX_COMPILER=clang++-18",
+    "-DDARLING_SERVER_SOURCE=/mnt/DATA/xsim-linux-cache/kernel-startup-timer-delay-20261109-r1/source/darlingserver",
+    "-DBOOTSTRAP_CMDS_SOURCE=/mnt/DATA/xsim-linux-cache/kernel-startup-timer-delay-20261109-r1/source/bootstrap_cmds",
+    "-DDARLING_SUPPORT_SOURCE=/mnt/DATA/xsim-linux-cache/kernel-startup-timer-delay-20261109-r1/source/support",
+    "-DXSIM_DORMANT_SERVER_COMPONENTS=OFF",
+    "-DXSIM_STARTUP_LOADER_SHA256=c14abf16b844692ddb1f63d5ce4fd9367fbbddaafff40b22b54d02a03aff4106",
+    "-DXSIM_MAIN_VERDICT_HEADER=/mnt/DATA/xsim-linux-cache/kernel-startup-timer-delay-20261109-r1/source/main-verdict.hpp"
+  ],
+  "exit_code": 0,
+  "elapsed_seconds": 0.08806023100623861
+}

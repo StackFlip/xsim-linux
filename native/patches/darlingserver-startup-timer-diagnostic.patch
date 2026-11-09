@@ -1,0 +1,107 @@
+--- a/darlingserver/duct-tape/xnu/osfmk/kern/mk_timer.c
++++ b/darlingserver/duct-tape/xnu/osfmk/kern/mk_timer.c
+@@ -34,6 +34,7 @@
+  *  Created.
+  */
+ 
++#include <darlingserver/duct-tape/log.h>
+ #include <mach/mach_types.h>
+ #include <mach/mach_traps.h>
+ #include <mach/mach_port_server.h>
+@@ -185,6 +186,9 @@
+ 	while (timer->is_armed && timer->active == 1) {
+ 		mk_timer_expire_msg_t           msg;
+ 
++		dtape_log_warning("XSIM_TIMER expire port=%p now=%llu deadline=%llu", timer->port,
++            (unsigned long long)mach_absolute_time(),
++            (unsigned long long)timer->mkt_thread_call.tc_soft_deadline);
+ 		timer->is_armed = FALSE;
+ 		simple_unlock(&timer->lock);
+ 
+@@ -197,7 +201,9 @@
+ 
+ 		msg.unused[0] = msg.unused[1] = msg.unused[2] = 0;
+ 
+-		(void) mach_msg_send_from_kernel_proper(&msg.header, sizeof(msg));
++		mach_msg_return_t xsim_send_result = mach_msg_send_from_kernel_proper(&msg.header, sizeof(msg));
++		dtape_log_warning("XSIM_TIMER send-return port=%p now=%llu result=%d", port,
++            (unsigned long long)mach_absolute_time(), xsim_send_result);
+ 
+ 		simple_lock(&timer->lock, LCK_GRP_NULL);
+ 	}
+--- a/darlingserver/duct-tape/xnu/osfmk/ipc/ipc_mqueue.c
++++ b/darlingserver/duct-tape/xnu/osfmk/ipc/ipc_mqueue.c
+@@ -71,6 +71,7 @@
+ 
+ 
+ #include <darlingserver/duct-tape/thread.h>
++#include <darlingserver/duct-tape/log.h>
+ #include <mach/port.h>
+ #include <mach/message.h>
+ #include <mach/sync_policy.h>
+@@ -755,6 +756,9 @@
+ {
+ 	uint64_t reserved_prepost = 0;
+ 	boolean_t destroy_msg = FALSE;
++	/* The kmsg owns its destination reference throughout post. */
++	ipc_port_t xsim_port = (ipc_port_t)kmsg->ikm_header->msgh_remote_port;
++	boolean_t xsim_timer = FALSE;
+ 
+ 	ipc_kmsg_trace_send(kmsg, option);
+ 
+@@ -771,6 +775,8 @@
+ 		destroy_msg = TRUE;
+ 		goto out_unlock;
+ 	}
++
++	xsim_timer = ip_kotype(xsim_port) == IKOT_TIMER;
+ 
+ 	for (;;) {
+ 		struct waitq *waitq = &mqueue->imq_wait_queue;
+@@ -786,6 +792,13 @@
+ 		    WAITQ_ALL_PRIORITIES,
+ 		    WAITQ_KEEP_LOCKED);
+ 		/* waitq still locked, thread locked */
++        if (xsim_timer) {
++            dtape_log_warning("XSIM_TIMER receiver port=%p name=%u now=%llu set_id=%llu thread=%llu object=%p state=%d", xsim_port,
++                mqueue->imq_receiver_name, (unsigned long long)mach_absolute_time(),
++                (unsigned long long)waitq->waitq_set_id,
++                receiver ? (unsigned long long)receiver->thread_id : 0,
++                receiver ? receiver->ith_object : NULL, receiver ? receiver->ith_state : 0);
++        }
+ 
+ 		if (receiver == THREAD_NULL) {
+ 			/*
+@@ -804,7 +817,12 @@
+ 			 * logic below).
+ 			 */
+ 			if (mqueue->imq_msgcount > 0) {
+-				if (ipc_kmsg_enqueue_qos(&mqueue->imq_messages, kmsg)) {
++				boolean_t xsim_first = ipc_kmsg_enqueue_qos(&mqueue->imq_messages, kmsg);
++                if (xsim_timer) {
++                    dtape_log_warning("XSIM_TIMER enqueue port=%p now=%llu count=%u", xsim_port,
++                        (unsigned long long)mach_absolute_time(), mqueue->imq_msgcount);
++                }
++				if (xsim_first) {
+ 					/* if the space is dead there is no point calling KNOTE */
+ 					ipc_object_t object = imq_to_object(mqueue);
+ 					assert(io_otype(object) == IOT_PORT);
+@@ -839,6 +857,8 @@
+ 		 */
+ 		if (receiver->ith_state == MACH_PEEK_IN_PROGRESS && mqueue->imq_msgcount > 0) {
+ 			ipc_kmsg_enqueue_qos(&mqueue->imq_messages, kmsg);
++            if (xsim_timer) dtape_log_warning("XSIM_TIMER enqueue-peek port=%p now=%llu thread=%llu", xsim_port,
++                (unsigned long long)mach_absolute_time(), (unsigned long long)receiver->thread_id);
+ 			ipc_mqueue_peek_on_thread(mqueue, receiver->ith_option, receiver);
+ 			thread_unlock(receiver);
+ 			splx(th_spl);
+@@ -879,6 +899,9 @@
+ 		 */
+ 		if ((receiver->ith_state == MACH_MSG_SUCCESS) ||
+ 		    !(receiver->ith_option & MACH_RCV_LARGE)) {
++            if (xsim_timer) dtape_log_warning("XSIM_TIMER handoff port=%p now=%llu thread=%llu object=%p state=%d", xsim_port,
++                (unsigned long long)mach_absolute_time(), (unsigned long long)receiver->thread_id,
++                receiver->ith_object, receiver->ith_state);
+ 			receiver->ith_kmsg = kmsg;
+ 			receiver->ith_seqno = mqueue->imq_seqno++;
+ #if MACH_FLIPC

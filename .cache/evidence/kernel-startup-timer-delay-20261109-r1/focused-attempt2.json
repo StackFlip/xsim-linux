@@ -1,0 +1,12 @@
+{
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_startup_timer_diagnostic",
+    "tests.test_mk_timer_leeway",
+    "-v"
+  ],
+  "exit_code": 0,
+  "elapsed_seconds": 2.856124617974274
+}

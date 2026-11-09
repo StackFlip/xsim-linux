@@ -1,0 +1,75 @@
+Full original stdout: /mnt/DATA/xsim-linux-cache/kernel-startup-timer-delay-20261109-r1/springboard-full-assembly.txt
+
+-[SBPrototypeController init]:
+  b166d2:	55	pushq	%rbp
+  b166d3:	48 89 e5	movq	%rsp, %rbp
+  b166d6:	41 57	pushq	%r15
+  b166d8:	41 56	pushq	%r14
+  b166da:	41 55	pushq	%r13
+  b166dc:	41 54	pushq	%r12
+  b166de:	53	pushq	%rbx
+  b166df:	48 83 ec 38	subq	$0x38, %rsp
+  b166e3:	48 8d 45 c8	leaq	-0x38(%rbp), %rax
+  b166e7:	48 89 38	movq	%rdi, (%rax)
+  b166ea:	48 8b 0d bf c4 7a 00	movq	0x7ac4bf(%rip), %rcx ## Objc class ref: bad class ref
+  b166f1:	48 89 48 08	movq	%rcx, 0x8(%rax)
+  b166f5:	48 8b 35 94 de 75 00	movq	0x75de94(%rip), %rsi
+  b166fc:	48 89 c7	movq	%rax, %rdi
+  b166ff:	e8 4e d3 14 00	callq	0xc63a52 ## Objc message: -[[%rdi super] acquireSystemGestureDisableAssertionForReason:exceptSystemGestureTypes:]
+  b16704:	48 89 c3	movq	%rax, %rbx
+  b16707:	48 85 c0	testq	%rax, %rax
+  b1670a:	0f 84 d2 00 00 00	je	0xb167e2
+  b16710:	48 8b 35 b9 9d 79 00	movq	0x799db9(%rip), %rsi
+  b16717:	4c 8b 25 e2 b5 57 00	movq	0x57b5e2(%rip), %r12 ## Objc message: -[%rdi acquireSystemGestureDisableAssertionForReason:exceptSystemGestureTypes:]
+  b1671e:	48 89 df	movq	%rbx, %rdi
+  b16721:	41 ff d4	callq	*%r12
+  b16724:	48 8b 35 ad 9d 79 00	movq	0x799dad(%rip), %rsi
+  b1672b:	48 89 df	movq	%rbx, %rdi
+  b1672e:	41 ff d4	callq	*%r12
+  b16731:	48 8b 3d a0 87 57 00	movq	0x5787a0(%rip), %rdi ## literal pool symbol address: _OBJC_CLASS_$_PTDefaults
+  b16738:	48 8b 35 b9 e0 75 00	movq	0x75e0b9(%rip), %rsi
+  b1673f:	41 ff d4	callq	*%r12
+  b16742:	48 89 c7	movq	%rax, %rdi
+  b16745:	e8 44 d3 14 00	callq	0xc63a8e ## symbol stub for: _objc_retainAutoreleasedReturnValue
+  b1674a:	49 89 c7	movq	%rax, %r15
+  b1674d:	48 8b 05 bc b6 57 00	movq	0x57b6bc(%rip), %rax ## literal pool symbol address: __NSConcreteStackBlock
+  b16754:	4c 8d 75 a0	leaq	-0x60(%rbp), %r14
+  b16758:	49 89 06	movq	%rax, (%r14)
+  b1675b:	b8 00 00 00 c2	movl	$0xc2000000, %eax
+  b16760:	49 89 46 08	movq	%rax, 0x8(%r14)
+  b16764:	48 8d 05 89 00 00 00	leaq	"___29-[SBPrototypeController init]_block_invoke"(%rip), %rax
+  b1676b:	49 89 46 10	movq	%rax, 0x10(%r14)
+  b1676f:	48 8d 05 42 c2 57 00	leaq	"___block_descriptor_40_e8_32s_e5_v8?0l"(%rip), %rax
+  b16776:	49 89 46 18	movq	%rax, 0x18(%r14)
+  b1677a:	48 89 df	movq	%rbx, %rdi
+  b1677d:	ff 15 d5 b5 57 00	callq	*0x57b5d5(%rip) ## literal pool symbol address: _objc_retain
+  b16783:	49 89 5e 20	movq	%rbx, 0x20(%r14)
+  b16787:	48 8b 35 52 9d 79 00	movq	0x799d52(%rip), %rsi
+  b1678e:	48 8b 15 c3 b6 57 00	movq	0x57b6c3(%rip), %rdx ## literal pool symbol address: __dispatch_main_q
+  b16795:	4c 89 ff	movq	%r15, %rdi
+  b16798:	4c 89 f1	movq	%r14, %rcx
+  b1679b:	41 ff d4	callq	*%r12
+  b1679e:	48 89 c7	movq	%rax, %rdi
+  b167a1:	e8 2a d3 14 00	callq	0xc63ad0 ## symbol stub for: _objc_unsafeClaimAutoreleasedReturnValue
+  b167a6:	4c 8b 2d a3 b5 57 00	movq	0x57b5a3(%rip), %r13 ## literal pool symbol address: _objc_release
+  b167ad:	4c 89 ff	movq	%r15, %rdi
+  b167b0:	41 ff d5	callq	*%r13
+  b167b3:	48 8b 3d fe 37 57 00	movq	0x5737fe(%rip), %rdi ## literal pool symbol address: _OBJC_CLASS_$_SBTestRecipeRegistrar
+  b167ba:	48 8b 35 27 9d 79 00	movq	0x799d27(%rip), %rsi
+  b167c1:	41 ff d4	callq	*%r12
+  b167c4:	48 8b 3d 2d 25 57 00	movq	0x57252d(%rip), %rdi ## literal pool symbol address: _OBJC_CLASS_$_SBPrototypeDumpingGround
+  b167cb:	e8 0a d2 14 00	callq	0xc639da ## symbol stub for: _objc_alloc_init
+  b167d0:	48 8b 7b 18	movq	0x18(%rbx), %rdi
+  b167d4:	48 89 43 18	movq	%rax, 0x18(%rbx)
+  b167d8:	41 ff d5	callq	*%r13
+  b167db:	49 8b 7e 20	movq	0x20(%r14), %rdi
+  b167df:	41 ff d5	callq	*%r13
+  b167e2:	48 89 d8	movq	%rbx, %rax
+  b167e5:	48 83 c4 38	addq	$0x38, %rsp
+  b167e9:	5b	popq	%rbx
+  b167ea:	41 5c	popq	%r12
+  b167ec:	41 5d	popq	%r13
+  b167ee:	41 5e	popq	%r14
+  b167f0:	41 5f	popq	%r15
+  b167f2:	5d	popq	%rbp
+  b167f3:	c3	retq

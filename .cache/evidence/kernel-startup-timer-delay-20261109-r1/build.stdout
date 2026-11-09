@@ -1,0 +1,4 @@
+[1/4] Building C object server/duct-tape/CMakeFiles/darlingserver_duct_tape.dir/xnu/osfmk/kern/mk_timer.c.o
+[2/4] Building C object server/duct-tape/CMakeFiles/darlingserver_duct_tape.dir/xnu/osfmk/ipc/ipc_mqueue.c.o
+[3/4] Linking CXX static library server/duct-tape/libdarlingserver_duct_tape.a
+[4/4] Linking CXX executable server/darlingserver
