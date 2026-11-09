@@ -28,3 +28,13 @@ class DisplaySpawnCaptureTests(unittest.TestCase):
         self.assertEqual(cfg['stages']['request']['vm'],0x7e10)
         self.assertTrue(cfg['stages']['result']['finish'])
         self.assertNotIn('static_add',cfg['stages']['result'])
+
+    def test_invoke_signature_signals_and_fault(self):
+        from unittest.mock import patch
+        from tests import test_systemstatus_spawn_observer as fixture
+        from tools.run_display_spawn_capture import invoke_stages
+        source = fixture.SOURCE.replace(
+            'long spawn(int *pid,', 'long spawn(void *backend,int *pid,').replace(
+            'spawn(0,"/original/xpcproxy_sim",', 'spawn(0,0,"/original/xpcproxy_sim",')
+        with patch.object(fixture,'SOURCE',source), patch.object(fixture,'stages',invoke_stages):
+            fixture.SpawnObserverTests('test_request_return_signals_and_fault').test_request_return_signals_and_fault()

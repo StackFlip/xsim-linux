@@ -21,6 +21,17 @@ def selected(argv):
             parts[1].endswith(b'][rb-legacy]'))
 
 
+def invoke_stages(address):
+    result = stages(address)
+    result['request']['capture'] = dict(
+        path='string(rdx)', argv0='string(word(r8))',
+        label='string(word(r8+8))', description='opaque(rcx,48)',
+        attributes='opaque(word(rcx+8),word(rcx))',
+        files='opaque(word(rcx+24),word(rcx+16))',
+        ports='opaque(word(rcx+40),word(rcx+32))')
+    return result
+
+
 def configuration(pid, start, maps, address):
     images = {}
     for line in maps.splitlines():
@@ -41,7 +52,7 @@ def configuration(pid, start, maps, address):
         raise ValueError('original xpcproxy hash mismatch')
     cfg = dict(base, images=images, pid=pid, start_ticks=start,
                main_image=dict(suffix=proxy['image'],sha256=PROXY_SHA),
-               initial=['request'], stages=stages(address), max_events=2)
+               initial=['request'], stages=invoke_stages(address), max_events=2)
     # End at the paired return so a quiet process cannot leave the observer attached.
     cfg['stages']['result'].pop('static_add')
     cfg['stages']['result']['finish'] = True
