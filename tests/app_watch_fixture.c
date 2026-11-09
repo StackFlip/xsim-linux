@@ -45,6 +45,11 @@ int main(int argc,char**argv){
  for(int role=1;role<=4;role++){
   base.darwin_role=role; effects=0;
   assert(xsim_spawn_ports_invoke(backend,0,"missing",&desc,0,0)==-2&&effects==3);
+  for(int policy=0;policy<=2;policy++) {
+   base.options=XSIM_SPAWN_OPTION_DATALESS_IOPOLICY;base.dataless_iopolicy=policy;effects=0;
+   assert(xsim_spawn_ports_invoke(backend,0,"missing",&desc,0,0)==-2&&effects==3);
+  }
+  base.options=0;
   size_t saved=desc.ps; void *saved_ports=desc.p;
   desc.ps=0; desc.p=0; effects=0;
   assert(xsim_spawn_ports_invoke(backend,0,"missing",&desc,0,0)==-2&&effects==1);
@@ -55,7 +60,7 @@ int main(int argc,char**argv){
   struct xsim_spawnattr_legacy attr=base;attr.darwin_role=role;desc.a=&attr;effects=0;
   switch(i){case 0:attr.darwin_role=5;break;case 1:attr.qos_clamp=1;break;
    case 2:attr.jetsam_flags=1;break;case 3:attr.mac_extensions=(void*)1;break;
-   case 4:attr.subcpuprefs[0]=0;break;case 5:attr.flags|=0x80;break;case 6:attr.options=XSIM_SPAWN_OPTION_DATALESS_IOPOLICY;attr.dataless_iopolicy=2;break;
+   case 4:attr.subcpuprefs[0]=0;break;case 5:attr.flags|=0x80;break;case 6:attr.options=0x8000;break;
    case 7:attr.thread_limit=1;break;}
   assert(xsim_spawn_ports_invoke(backend,0,"missing",&desc,0,0)==-45&&effects==0);
  }

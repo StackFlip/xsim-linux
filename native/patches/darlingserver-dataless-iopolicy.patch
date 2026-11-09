@@ -1,0 +1,828 @@
+--- a/duct-tape/internal-include/darlingserver/duct-tape/task.h
++++ b/duct-tape/internal-include/darlingserver/duct-tape/task.h
+@@ -1,51 +1,52 @@
+ #ifndef _DARLINGSERVER_DUCT_TAPE_TASK_H_
+ #define _DARLINGSERVER_DUCT_TAPE_TASK_H_
+ 
+ #include <kern/task.h>
+ #include <xsim-credentials.h>
+ 
+ #include <darlingserver/rpc.h>
+ #include <darlingserver/duct-tape/condvar.h>
+ #include <darlingserver/duct-tape/types.h>
+ 
+ typedef struct dtape_task dtape_task_t;
+ 
+ struct proc_ident {
+ 	dtape_eternal_id_t eid;
+ };
+ 
+ struct dtape_task {
+ 	void* context;
+ 	uint32_t saved_pid;
+ 	dserver_rpc_architecture_t architecture;
+ 	bool has_sigexc;
+ 	void* p_pthhash;
+ 	uint64_t dyld_info_addr;
+ 	uint64_t dyld_info_length;
+ 	dtape_mutex_t dyld_info_lock;
+ 	dtape_condvar_t dyld_info_condvar;
+ 	struct proc_ident p_ident;
+ 	struct xsim_credentials credentials;
+ 	struct xsim_task_credential_state credential_state;
+ 	struct task xnu_task;
+  /* v31: state for this own-task exec only; no scheduler promotion. */
+  uint32_t exec_nano, pending_nano;
+  int32_t pending_apptype, pending_role;
+  bool spawn_metadata_pending;
+  struct dtape_sync_loop *sync_ipc_loops;
++ int dataless_policy;
+ };
+ 
+ __attribute__((always_inline))
+ static dtape_task_t* dtape_task_for_xnu_task(task_t xnu_task) {
+ 	if (!xnu_task) {
+ 		return NULL;
+ 	}
+ 	return (dtape_task_t*)((char*)xnu_task - offsetof(dtape_task_t, xnu_task));
+ };
+ 
+ void dtape_task_init(void);
+ void dtape_task_sync_credentials(dtape_task_t* task);
+ void dtape_task_credential_state_init(dtape_task_t* task);
+ void dtape_task_credential_state_fork(dtape_task_t* task, dtape_task_t* parent);
+ 
+ #endif // _DARLINGSERVER_DUCT_TAPE_TASK_H_
+--- a/duct-tape/internal-include/darlingserver/duct-tape/thread.h
++++ b/duct-tape/internal-include/darlingserver/duct-tape/thread.h
+@@ -16,84 +16,85 @@
+ };
+ 
+ typedef struct dtape_thread_user_state {
+ 	LIST_ENTRY(dtape_thread_user_state) link;
+ 
+ #if __x86_64__
+ 	x86_thread_state_t thread_state;
+ 	x86_float_state_t float_state;
+ #endif
+ } dtape_thread_user_state_t;
+ 
+ typedef LIST_HEAD(dtape_thread_user_state_head, dtape_thread_user_state) dtape_thread_user_state_head_t;
+ 
+ /* Bounded vector transport context belongs to the actual Darwin thread,
+  * including across server microthread suspension; never Linux thread-local. */
+ struct xsim_mach_aux_context {
+  uint64_t send_msg, send_aux, recv_aux;
+  uint32_t send_aux_size, recv_aux_size, main_capacity;
+  uint32_t required_aux_size, delivered_aux_size;
+  bool receiving, linear;
+ };
+ extern mach_msg_return_t xsim_mach_aux_copyin(ipc_kmsg_t, uint64_t);
+ extern mach_msg_return_t xsim_mach_aux_copyout(ipc_kmsg_t, uint64_t, uint32_t);
+ extern bool xsim_mach_aux_too_large(ipc_kmsg_t, thread_t, uint32_t);
+ extern void xsim_mach_aux_begin_receive(void);
+ extern uint32_t xsim_mach_aux_linear_size(ipc_kmsg_t);
+ extern void xsim_mach_aux_free(ipc_kmsg_t);
+ 
+ struct dtape_thread {
+ 	void* context;
+ 	struct xsim_mach_aux_context* mach_aux_context;
+ 	dtape_mutex_link_t mutex_link;
+ 	const char* name;
+ 	uintptr_t pthread_handle;
+ 	uintptr_t dispatch_qaddr;
+ 	/* settid override; guarded by the owning task's lock */
+ 	struct xsim_thread_credential thread_credential;
+ 	struct kevent_ctx_s kevent_ctx;
+ 	dtape_thread_user_state_head_t user_states;
+ 	dtape_thread_user_state_t default_state;
+ 	bool processing_signal;
+ 
+ 	bool waiting_suspended;
+ 	dtape_mutex_t suspension_mutex;
+ 	dtape_condvar_t suspension_condvar;
+ 
+ 	//
+ 	// uthread stuff for psynch
+ 	//
+ 	struct dtape_opaque_ksyn_waitq_element kwe;
+ 	lck_mtx_t  *uu_mtx;
+ 	uint16_t uu_pri;
+ 	caddr_t uu_wchan;
+ 	int (*uu_continuation)(int);
+ 	const char* uu_wmesg;
+ 
+ 	struct thread xnu_thread;
+ 
+ 	/* Publish a wait atomically with the server microthread suspension. */
+ 	libsimple_lock_t wait_publication_lock;
++ int dataless_policy;
+ };
+ 
+ void dtape_thread_credential_init(dtape_thread_t* thread);
+ void dtape_thread_credential_claim_creation(dtape_thread_t* thread, uintptr_t pthread_handle);
+ int xsim_thread_credential_typed(dtape_task_t* task, dtape_thread_t* thread, uint32_t operation,
+ 	uint32_t first, uint32_t second, uint32_t* value);
+ 
+ __attribute__((always_inline))
+ static dtape_thread_t* dtape_thread_for_xnu_thread(thread_t xnu_thread) {
+ 	if (!xnu_thread) {
+ 		return NULL;
+ 	}
+ 	return (dtape_thread_t*)((char*)xnu_thread - offsetof(dtape_thread_t, xnu_thread));
+ };
+ 
+ __attribute__((always_inline))
+ static dtape_task_t* dtape_task_for_thread(dtape_thread_t* thread) {
+ 	if (!thread) {
+ 		return NULL;
+ 	}
+ 	return dtape_task_for_xnu_task(thread->xnu_thread.task);
+ };
+ 
+ #endif // _DARLINGSERVER_DUCT_TAPE_THREAD_H_
+--- a/duct-tape/src/thread.c
++++ b/duct-tape/src/thread.c
+@@ -1,113 +1,114 @@
+ #include <darlingserver/duct-tape/stubs.h>
+ #include <darlingserver/duct-tape.h>
+ #include <darlingserver/duct-tape/task.h>
+ #include <darlingserver/duct-tape/thread.h>
+ #include <darlingserver/duct-tape/hooks.internal.h>
+ #include <darlingserver/duct-tape/log.h>
+ #include <darlingserver/duct-tape/psynch.h>
+ 
+ #include <kern/thread.h>
+ #include <kern/ipc_tt.h>
+ #include <kern/policy_internal.h>
+ #include <mach/thread_act.h>
+ #include <sys/systm.h>
+ #include <sys/ux_exception.h>
+ 
+ #include <stdlib.h>
+ 
+ #include <rtsig.h>
+ 
+ #define LINUX_ENOSYS 38
+ #define LINUX_EFAULT 14
+ 
+ #define LINUX_SI_USER 0
+ #define LINUX_SI_KERNEL 0x80
+ #define LINUX_TRAP_HWBKPT 4
+ 
+ #define LINUX_SIGSEGV 11
+ #define LINUX_SIGBUS 7
+ #define LINUX_SIGILL 4
+ #define LINUX_SIGFPE 8
+ #define LINUX_SIGTRAP 5
+ 
+ // stub
+ uint32_t sched_mach_factor = 0;
+ 
+ // stub
+ const qos_policy_params_t thread_qos_policy_params;
+ 
+ // stub
+ int thread_max = CONFIG_THREAD_MAX;
+ 
+ kern_return_t thread_set_state(register thread_t thread, int flavor, thread_state_t state, mach_msg_type_number_t state_count);
+ 
+ kern_return_t thread_get_state(thread_t thread, int flavor, thread_state_t state, mach_msg_type_number_t* state_count);
+ 
+ dtape_thread_t* dtape_thread_create(dtape_task_t* task, uint64_t nsid, void* context) {
+ 	dtape_thread_t* thread = malloc(sizeof(dtape_thread_t));
+ 	if (!thread) {
+ 		return NULL;
+ 	}
+ 
+ 	libsimple_lock_init(&thread->wait_publication_lock);
+ 	thread->context = context;
++ thread->dataless_policy = 0;
+ 	thread->mach_aux_context = NULL;
+ 	thread->processing_signal = false;
+ 	thread->name = NULL;
+ 	thread->waiting_suspended = false;
+ 	LIST_INIT(&thread->user_states);
+ 	dtape_mutex_init(&thread->suspension_mutex);
+ 	dtape_condvar_init(&thread->suspension_condvar);
+ 	memset(&thread->xnu_thread, 0, sizeof(thread->xnu_thread));
+ 	memset(&thread->kwe, 0, sizeof(thread->kwe));
+ 	dtape_thread_credential_init(thread);
+ 
+ 	memset(&thread->default_state, 0, sizeof(thread->default_state));
+ 	LIST_INSERT_HEAD(&thread->user_states, &thread->default_state, link);
+ 
+ 	// this next section uses code adapted from XNU's thread_create_internal() in osfmk/kern/thread.c
+ 
+ 	thread->xnu_thread.wait_result = THREAD_WAITING;
+ 	thread->xnu_thread.options = THREAD_ABORTSAFE;
+ 	thread->xnu_thread.state = TH_RUN;
+ 
+ 	os_ref_init_count(&thread->xnu_thread.ref_count, NULL, 1);
+ 
+ 	thread->xnu_thread.task = &task->xnu_task;
+ 
+ 	thread_lock_init(&thread->xnu_thread);
+ 	wake_lock_init(&thread->xnu_thread);
+ 
+ 	lck_mtx_init(&thread->xnu_thread.mutex, LCK_GRP_NULL, LCK_ATTR_NULL);
+ 
+ 	ipc_thread_init(&thread->xnu_thread, IPC_THREAD_INIT_NONE);
+ 
+ 	task_lock(&task->xnu_task);
+ 
+ 	task_reference_internal(&task->xnu_task);
+ 
+ 	queue_enter(&task->xnu_task.threads, &thread->xnu_thread, thread_t, task_threads);
+ 	task->xnu_task.thread_count++;
+ 
+ 	os_atomic_inc(&task->xnu_task.active_thread_count, relaxed);
+ 
+ 	thread->xnu_thread.active = true;
+ 
+ 	thread->xnu_thread.turnstile = turnstile_alloc();
+ 
+ 	task_unlock(&task->xnu_task);
+ 
+ 	thread->xnu_thread.thread_id = nsid;
+ 
+ 	thread->xnu_thread.map = task->xnu_task.map;
+ 
+ 	timer_call_setup(&thread->xnu_thread.wait_timer, thread_timer_expire, &thread->xnu_thread);
+ 
+ 	dtape_psynch_thread_init(thread);
+ 
+ 	return thread;
+ };
+ 
+ void dtape_thread_destroy(dtape_thread_t* thread) {
+ 	dtape_log_debug("%llu: thread being destroyed", thread->xnu_thread.thread_id);
+ 
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -34,159 +34,163 @@
+ 
+ void dtape_task_init(void) {
+  dtape_sync_ipc_init();
+ 	// this will assign to kernel_task
+ 	dserver_rpc_architecture_t arch = dserver_rpc_architecture_invalid;
+ 
+ #if __x86_64__
+ 	arch = dserver_rpc_architecture_x86_64;
+ #elif __i386__
+ 	arch = dserver_rpc_architecture_i386;
+ #elif __aarch64__
+ 	arch = dserver_rpc_architecture_arm64;
+ #elif __arm__
+ 	arch = dserver_rpc_architecture_arm32;
+ #else
+ 	#error Unknown architecture
+ #endif
+ 
+ 	if (!dtape_task_create(NULL, 0, NULL, arch)) {
+ 		panic("Failed to create kernel task");
+ 	}
+ };
+ 
+ dtape_task_t* dtape_task_create(dtape_task_t* parent_task, uint32_t nsid, void* context, dserver_rpc_architecture_t architecture) {
+ 	if (parent_task == NULL && nsid == 0 && kernel_task) {
+ 		dtape_task_t* task = dtape_task_for_xnu_task(kernel_task);
+ 
+ 		// don't acquire an additional reference;
+ 		// the managing Task instance acquires ownership of the kernel task
+ 		//task_reference(kernel_task);
+ 
+ 		if (task->context) {
+ 			panic("The kernel task already has a context");
+ 		} else {
+ 			task->context = context;
+ 		}
+ 		return task;
+ 	}
+ 
+ 	dtape_task_t* task = malloc(sizeof(dtape_task_t));
+ 	if (!task) {
+ 		return NULL;
+ 	}
+ 
+ 	task->context = context;
+ 	task->saved_pid = nsid;
+ 	task->architecture = architecture;
+ 	task->has_sigexc = false;
+ 	task->dyld_info_addr = 0;
+ 	task->dyld_info_length = 0;
+ 	task->p_ident.eid = dtape_hooks->task_eternal_id(context);
+ 	dtape_mutex_init(&task->dyld_info_lock);
+ 	dtape_condvar_init(&task->dyld_info_condvar);
+ 	memset(&task->credentials, 0, sizeof(task->credentials));
+ 	dtape_task_credential_state_init(task);
+ 	memset(&task->xnu_task, 0, sizeof(task->xnu_task));
+  task->exec_nano = task->pending_nano = 0;
+  task->pending_apptype = task->pending_role = 0;
+  task->spawn_metadata_pending = false;
+  task->sync_ipc_loops = NULL;
++ task->dataless_policy = 1;
+ 
+ 	// this next section uses code adapted from XNU's task_create_internal() in osfmk/kern/task.c
+ 
+ 	os_ref_init(&task->xnu_task.ref_count, NULL);
+ 
+ 	lck_mtx_init(&task->xnu_task.lock, LCK_GRP_NULL, LCK_ATTR_NULL);
+ 	queue_init(&task->xnu_task.threads);
+ 
+ 	task->xnu_task.active = true;
+ 
+ 	task->xnu_task.map = dtape_vm_map_create(task);
+ 
+ 	queue_init(&task->xnu_task.semaphore_list);
+ 
+ 	ipc_task_init(&task->xnu_task, parent_task ? &parent_task->xnu_task : NULL);
+ 
+ 	if (parent_task) {
+ 		task_importance_init_from_parent(&task->xnu_task, &parent_task->xnu_task);
+ 	}
+ 
+ 	/* XNU task_policy.c:2198-2205 preserves role across exec. Only a
+   * same-PID replacement consumes metadata staged by its own caller. */
+  if (parent_task) {
+   task_lock(&parent_task->xnu_task);
++  task->dataless_policy = parent_task->dataless_policy;
+   task->xnu_task.requested_policy.trp_apptype = parent_task->xnu_task.requested_policy.trp_apptype;
+   /* XNU task_policy.c:748-756: only a real fork transforms Adaptive.
+    * A same-PID exec copy keeps the selected application type. */
+   if (parent_task->saved_pid != nsid &&
+       task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_ADAPTIVE)
+    task->xnu_task.requested_policy.trp_apptype = parent_task->xnu_task.requested_policy.trp_boosted ?
+      TASK_APPTYPE_DAEMON_INTERACTIVE : TASK_APPTYPE_DAEMON_BACKGROUND;
+   if (parent_task->saved_pid == nsid) {
+    task->xnu_task.requested_policy.trp_role = parent_task->xnu_task.requested_policy.trp_role;
+    if (parent_task->spawn_metadata_pending) {
+     if (parent_task->pending_apptype)
+      task->xnu_task.requested_policy.trp_apptype = parent_task->pending_apptype;
+     if (parent_task->pending_role)
+      task->xnu_task.requested_policy.trp_role = parent_task->pending_role;
+-    task->exec_nano = parent_task->pending_nano;
++    task->exec_nano = parent_task->pending_nano & 1;
++    if (parent_task->pending_nano & 2)
++     task->dataless_policy = ((parent_task->pending_nano >> 2) & 3) == 2 ? 2 : 1;
+     parent_task->spawn_metadata_pending = false;
+    }
+   }
+   task->xnu_task.effective_policy.tep_role = task->xnu_task.requested_policy.trp_role;
+   task_unlock(&parent_task->xnu_task);
+  }
+ 
+  // this is a hack to force all tasks to have an IPC importance structure associated with them
+ 	// since i'm not sure where it's normally acquired in XNU.
+ 	// (this is necessary ipc_importance_send() needs the task to have a valid `task_imp_base`)
+ 	if (task->xnu_task.task_imp_base == IIT_NULL) {
+ 		ipc_importance_task_t imp = ipc_importance_for_task(&task->xnu_task, false);
+ 		// the new IPC importance structure has 2 references:
+ 		//   * one that the task gets,
+ 		//   * and another one that we (the caller) get
+ 		// we don't actually want a reference; we only want the task to have one.
+ 		ipc_importance_task_release(imp);
+ 	}
+ 
+ 	/* Store the XNU daemon importance flags using the existing real IPC
+   * importance object. Scheduling remains the accepted uniform no-op model.
+   * xnu-12377.1.9 task_policy.c:2086-2112. */
+  /* Observed APP_DEFAULT (0x100): XNU task_policy.c:2073-2083 and
+   * 1094-1117. This provider exposes no background/suppression setters;
+   * the admitted default/UI role therefore computes a live donor. Update
+   * the real IPC importance object, not just its eligibility bit. The task
+   * is not published yet. Scheduler priority/QoS promotion remains absent. */
+  if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_APP_DEFAULT) {
+   ipc_importance_task_mark_donor(task->xnu_task.task_imp_base, false);
+   ipc_importance_task_mark_live_donor(task->xnu_task.task_imp_base, true);
+   ipc_importance_task_mark_receiver(task->xnu_task.task_imp_base, false);
+ #if defined(XNU_TARGET_OS_OSX)
+   ipc_importance_task_mark_denap_receiver(task->xnu_task.task_imp_base, true);
+ #endif
+   task->xnu_task.effective_policy.tep_live_donor = 1;
+   ipc_importance_task_update_live_donor(task->xnu_task.task_imp_base);
+  } else if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_INTERACTIVE ||
+      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_ADAPTIVE ||
+      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_STANDARD ||
+      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_BACKGROUND) {
+   ipc_importance_task_mark_donor(task->xnu_task.task_imp_base,
+       task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_INTERACTIVE ||
+       task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_STANDARD);
+   ipc_importance_task_mark_live_donor(task->xnu_task.task_imp_base, false);
+   ipc_importance_task_mark_denap_receiver(task->xnu_task.task_imp_base, false);
+   ipc_importance_task_mark_receiver(task->xnu_task.task_imp_base,
+       task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_ADAPTIVE);
+  }
+ 
+  if (parent_task != NULL) {
+   task_lock(&parent_task->xnu_task);
+ 		task->credentials = parent_task->credentials;
+ 		if (parent_task->saved_pid == nsid) xsim_credentials_exec(&task->credentials);
+ 		else dtape_task_credential_state_fork(task, parent_task);
+ 		task->xnu_task.sec_token = parent_task->xnu_task.sec_token;
+ 		task->xnu_task.audit_token = parent_task->xnu_task.audit_token;
+ 		task_unlock(&parent_task->xnu_task);
+ 	} else {
+ 		task->xnu_task.sec_token = KERNEL_SECURITY_TOKEN;
+ 		task->xnu_task.audit_token = KERNEL_AUDIT_TOKEN;
+@@ -2408,133 +2412,148 @@
+ }
+ void dtape_watchports_release(struct dtape_watchports *set) {
+  if (!set) return;
+  for (uint32_t i = 0; i < set->count; ++i)
+   if (IP_VALID(set->ports[i])) ipc_port_release_send(set->ports[i]);
+  free(set->prepared);
+  free(set);
+ }
+ int dtape_watchports_attach(dtape_task_t *task, dtape_thread_t *thread,
+  struct dtape_watchports *set) {
+  if (!task->xnu_task.active || !set) return -3;
+  if (task->xnu_task.watchports) return -22;
+  struct task_watchports *watchports = set->prepared;
+  if (!watchports) return -22;
+  set->prepared = NULL;
+  task_reference(&task->xnu_task);
+  thread_reference(&thread->xnu_thread);
+  watchports->tw_task = &task->xnu_task;
+  watchports->tw_thread = &thread->xnu_thread;
+  watchports->tw_elem_array_count = set->count;
+  os_ref_init(&watchports->tw_refcount, &task_watchports_refgrp);
+  struct task_watchport_elem *previous[TASK_MAX_WATCHPORT_COUNT] = {};
+  is_write_lock(task->xnu_task.itk_space);
+  os_ref_count_t refs = task_add_turnstile_watchports_locked(&task->xnu_task,
+   watchports, previous, set->ports, set->count);
+  is_write_unlock(task->xnu_task.itk_space);
+  if (!refs) task_watchports_deallocate(watchports);
+  for (uint32_t i = 0; i < set->count && previous[i]; ++i)
+   task_watchport_elem_deallocate(previous[i]);
+  return 0;
+ }
+ void dtape_watchports_transfer(dtape_task_t *old_task, dtape_task_t *new_task,
+  dtape_thread_t *thread) {
+  task_transfer_turnstile_watchports(&old_task->xnu_task, &new_task->xnu_task,
+   &thread->xnu_thread);
+ }
+ uint32_t dtape_watchports_count(dtape_task_t *task) {
+  uint32_t count = 0;
+  is_write_lock(task->xnu_task.itk_space);
+  struct task_watchports *set = task->xnu_task.watchports;
+  if (set) for (uint32_t i = 0; i < set->tw_elem_array_count; ++i)
+   if (set->tw_elem[i].twe_port) ++count;
+  is_write_unlock(task->xnu_task.itk_space);
+  return count;
+ }
+ 
+ bool dtape_watchports_has(dtape_task_t *task) {
+  is_write_lock(task->xnu_task.itk_space);
+  bool present = task->xnu_task.watchports != NULL;
+  is_write_unlock(task->xnu_task.itk_space);
+  return present;
+ }
+ 
+ /* Authenticated own-process RPC; called under the process generation lock. */
+ int dtape_task_ui_spawn_metadata(dtape_task_t* task, uint32_t operation,
+  uint64_t flags, uint32_t apptype, int32_t role, uint64_t* value) {
+  int code = 0;
+  task_lock(&task->xnu_task);
+  if (operation == 6) {
+   if (task->spawn_metadata_pending) code = -16;
+-  else if ((flags & ~UINT64_C(1)) ||
++  else if ((flags & ~UINT64_C(15)) ||
++           ((flags & 2) ? ((flags >> 2) > 2) : (flags & 12)) ||
+            (apptype != 0 && apptype != 0x100 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) ||
+            (role < 0 || role > 4)) code = -45;
+   else {
+    task->pending_nano = flags;
+    task->pending_apptype = apptype == 0x100 ? TASK_APPTYPE_APP_DEFAULT :
+      apptype == 0x400 ? TASK_APPTYPE_DAEMON_INTERACTIVE :
+      apptype == 0x600 ? TASK_APPTYPE_DAEMON_ADAPTIVE :
+      apptype == 0x300 ? TASK_APPTYPE_DAEMON_STANDARD : 0;
+    /* xnu-12377.1.9 task_policy.c:1984-1995. Only the role is
+     * reported; scheduler/coalition policy queries stay unsupported. */
+    task->pending_role = role == 1 ? TASK_FOREGROUND_APPLICATION :
+      role == 2 ? TASK_DEFAULT_APPLICATION :
+      role == 3 ? TASK_NONUI_APPLICATION :
+      role == 4 ? TASK_BACKGROUND_APPLICATION : 0;
+    task->spawn_metadata_pending = true;
+   }
+  } else if (operation == 7) task->spawn_metadata_pending = false;
+  else if (operation == 8) *value = task->exec_nano;
+  else if (operation == 9) *value = task->xnu_task.requested_policy.trp_apptype;
+  else if (operation == 10) {
+   ipc_importance_task_t imp = task->xnu_task.task_imp_base;
+   *value = ipc_importance_task_is_marked_donor(imp) |
+     ((uint64_t)ipc_importance_task_is_marked_live_donor(imp) << 1) |
+     ((uint64_t)ipc_importance_task_is_marked_receiver(imp) << 2) |
+     ((uint64_t)ipc_importance_task_is_marked_denap_receiver(imp) << 3);
+  }
+  else code = -22;
+  task_unlock(&task->xnu_task);
+  return code;
+ }
+ 
+ 
+ /* Only the existing uniform, unthrottled task-policy model is admitted.
+  * XNU task_policy.c:1119-1140 removes exit throttles and sets terminated.
+  * Dirty tracking is not installed by this provider: the untracked route
+  * selects SIGTERM (kern_memorystatus.c:3775-3806). Suspended targets and
+  * policy effects requiring missing scheduling/I/O backends stay unsupported.
+  */
+ int xsim_terminate_task(dtape_task_t* dtask, int (*deliver)(void*), void* context) {
+     task_t task = &dtask->xnu_task;
+     task_lock(task);
+     int result = -45;
+     if (!task->active) result = -3;
+     else if (!task->suspend_count && !task->user_stop_count &&
+         !task->effective_policy.tep_darwinbg && !task->effective_policy.tep_lowpri_cpu &&
+         !task->effective_policy.tep_io_tier && !task->effective_policy.tep_tal_engaged &&
+         !task->effective_policy.tep_suppressed_cpu && !task->effective_policy.tep_qos_clamp &&
+         !task->effective_policy.tep_qos_ceiling) {
+         struct task_requested_policy old_requested = task->requested_policy;
+         struct task_effective_policy old_effective = task->effective_policy;
+         task->requested_policy.trp_terminated = 1;
+         task->effective_policy.tep_terminated = 1;
+         task->effective_policy.tep_role = TASK_UNSPECIFIED;
+         result = deliver(context);
+         if (result) {
+             task->requested_policy = old_requested;
+             task->effective_policy = old_effective;
+         } else result = 15;
+     }
+     task_unlock(task);
+     return result;
+ }
+ extern int xsim_registered_proc_terminate(void*, int32_t, const struct xsim_credential_subject*);
+ kern_return_t xsim_proc_terminate(task_t task, int32_t pid, int32_t* result) {
+     if (!task || task != current_task()) return KERN_INVALID_ARGUMENT;
+     dtape_task_t* caller = dtape_task_for_xnu_task(task);
+     dtape_thread_t* thread = dtape_thread_for_xnu_thread(current_thread());
+     struct xsim_credential_subject subject = {0};
+     *result = xsim_credential_subject_capture(caller, thread, &subject);
+     if (!*result) *result = xsim_registered_proc_terminate(caller->context, pid, &subject);
+     return KERN_SUCCESS;
+ }
++
++/* Called with the process generation lock; policy belongs to Darwin objects,
++ * never to the Linux worker executing this RPC. */
++int dtape_task_dataless_policy(dtape_task_t* task, dtape_thread_t* thread,
++ uint32_t command, uint32_t scope, int32_t policy, uint64_t* value) {
++ if ((command != 1 && command != 2) || scope > 1) return -22;
++ if (command == 2 && (policy < 0 || policy > 2)) return -22;
++ task_lock(&task->xnu_task);
++ int* slot = scope ? &thread->dataless_policy : &task->dataless_policy;
++ if (command == 2) *slot = !scope && policy == 0 ? 1 : policy;
++ else *value = *slot;
++ task_unlock(&task->xnu_task);
++ return 0;
++}
+--- a/duct-tape/include/darlingserver/duct-tape.h
++++ b/duct-tape/include/darlingserver/duct-tape.h
+@@ -1,119 +1,120 @@
+ #ifndef _DARLINGSERVER_DUCT_TAPE_H_
+ #define _DARLINGSERVER_DUCT_TAPE_H_
+ 
+ #include <stdint.h>
+ #include <stddef.h>
+ #include <stdbool.h>
+ 
+ #include <libsimple/lock.h>
+ #include <darlingserver/rpc.internal.h>
+ #include <darlingserver/rpc-supplement.h>
+ #include <darlingserver/rpc.h>
+ 
+ #include <darlingserver/duct-tape/types.h>
+ #include <darlingserver/duct-tape/hooks.h>
+ 
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+ 
+ void dtape_init(const dtape_hooks_t* hooks);
+ void dtape_init_in_thread(void);
+ void dtape_deinit(void);
+ 
+ uint32_t dtape_task_self_trap(void);
+ uint32_t dtape_host_self_trap(void);
+ uint32_t dtape_thread_self_trap(void);
+ uint32_t dtape_mach_reply_port(void);
+ uint32_t dtape_thread_get_special_reply_port(void);
+ uint32_t dtape_mk_timer_create(void);
+ 
+ DSERVER_DTAPE_DECLS;
+ 
+ typedef void (*dtape_kqchan_mach_port_notification_callback_f)(void* context);
+ 
+ /**
+  * The threshold beyond which thread IDs are considered IDs for kernel threads.
+  * Thread IDs lower than this value are reserved for userspace threads.
+  * Thread IDs greater than or equal to this value are reserved for kernelspace threads.
+  *
+  * This should NOT be used to differentiate kernelspace threads from userspace ones.
+  * This is simply used as a convenient cutoff beyond which we do not expect Linux to actually assign
+  * thread IDs within our namespace. In practice, there should be no difference between the way userspace
+  * and kernelspace threads are handled in the duct-tape code.
+  *
+  * This is used as the starting offset for thread IDs for kernelspace threads (which do not have a "real" managed Darling thread backing them).
+  */
+ #define DTAPE_KERNEL_THREAD_ID_THRESHOLD (1ULL << 22)
+ 
+ /**
+  * Creates a new duct-tape task. The caller receives a reference on the new task.
+  *
+  * An @p nsid value of `0` indicates the task being created is the kernel task.
+  */
+ dtape_task_t* dtape_task_create(dtape_task_t* parent_task, uint32_t nsid, void* context, dserver_rpc_architecture_t architecture);
+ struct dtape_watchports;
+ int dtape_watchports_prepare(dtape_task_t*, const uint32_t*, uint32_t, struct dtape_watchports**);
+ void dtape_watchports_release(struct dtape_watchports*);
+ int dtape_watchports_attach(dtape_task_t*, dtape_thread_t*, struct dtape_watchports*);
+ void dtape_watchports_transfer(dtape_task_t*, dtape_task_t*, dtape_thread_t*);
++int dtape_task_dataless_policy(dtape_task_t*, dtape_thread_t*, uint32_t, uint32_t, int32_t, uint64_t*);
+ int dtape_task_ui_spawn_metadata(dtape_task_t*, uint32_t, uint64_t, uint32_t, int32_t, uint64_t*);
+ uint32_t dtape_watchports_count(dtape_task_t*);
+ int dtape_fileport_makeport(dtape_task_t*, int*, uint32_t*);
+ void dtape_fileport_deallocate_name(dtape_task_t*, uint32_t);
+ int dtape_fileport_makefd(dtape_task_t*, uint32_t, int*);
+ int dtape_workloop_sync_ipc_validate(dtape_task_t*, uint32_t, uint64_t*);
+ void dtape_sync_ipc_init(void);
+ void dtape_sync_ipc_task_dying(dtape_task_t*);
+ void dtape_sync_ipc_thread_dying(dtape_thread_t*);
+ bool dtape_watchports_has(dtape_task_t*);
+ void dtape_iokit_power_init(void);
+ void dtape_iokit_power_publish(uint64_t inhibit_delay_max_usec, uint32_t flags);
+ void dtape_iokit_power_event(uint16_t type, uint32_t flags, int32_t status, uint64_t sequence, uint64_t value);
+ 
+ dtape_thread_t* dtape_thread_create(dtape_task_t* task, uint64_t nsid, void* context);
+ dtape_kqchan_mach_port_t* dtape_kqchan_mach_port_create(dtape_task_t* owning_task, uint32_t port, uint64_t receive_buffer, uint64_t receive_buffer_size, uint64_t saved_filter_flags, dtape_kqchan_mach_port_notification_callback_f notification_callback, void* context);
+ dtape_semaphore_t* dtape_semaphore_create(dtape_task_t* owning_task, int initial_value);
+ 
+ void dtape_kqchan_mach_port_destroy(dtape_kqchan_mach_port_t* kqchan);
+ void dtape_semaphore_destroy(dtape_semaphore_t* semaphore);
+ 
+ void dtape_thread_entering(dtape_thread_t* thread);
+ void dtape_thread_exiting(dtape_thread_t* thread);
+ void dtape_thread_set_handles(dtape_thread_t* thread, uintptr_t pthread_handle, uintptr_t dispatch_qaddr);
+ /**
+  * Returns the thread corresponding to the given thread port.
+  *
+  * @warning It is VERY important that the caller ensures the thread cannot die while we're looking it up.
+  *          This can be accomplished, for example, by locking the global thread list before the call.
+  */
+ dtape_thread_t* dtape_thread_for_port(uint32_t thread_port);
+ void* dtape_thread_context(dtape_thread_t* thread);
+ int dtape_thread_load_state_from_user(dtape_thread_t* thread, uintptr_t thread_state_address, uintptr_t float_state_address);
+ int dtape_thread_save_state_to_user(dtape_thread_t* thread, uintptr_t thread_state_address, uintptr_t float_state_address);
+ void dtape_thread_process_signal(dtape_thread_t* thread, int bsd_signal_number, int linux_signal_number, int code, uintptr_t signal_address);
+ void dtape_thread_wait_while_user_suspended(dtape_thread_t* thread);
+ void dtape_thread_retain(dtape_thread_t* thread);
+ void dtape_thread_release(dtape_thread_t* thread);
+ void dtape_thread_sigexc_enter(dtape_thread_t* thread);
+ void dtape_thread_sigexc_exit(dtape_thread_t* thread);
+ void dtape_thread_sigexc_enter2(dtape_thread_t* thread);
+ void dtape_thread_dying(dtape_thread_t* thread);
+ void dtape_thread_abort_wait(dtape_thread_t* thread);
+ 
+ struct xsim_credentials;
+ struct xsim_credential_subject;
+ int dtape_task_uidgid(dtape_task_t* task, int new_uid, int new_gid, int* old_uid, int* old_gid);
+ int dtape_task_credential_snapshot(dtape_task_t* task, struct xsim_credentials* out);
+ void dtape_task_initialize_credentials(dtape_task_t* task, const struct xsim_credentials* initial);
+ /* Per-thread Darwin credentials: native/darlingserver/thread-credentials.c. */
+ bool dtape_thread_credential_override(dtape_thread_t* thread, struct xsim_credentials* out);
+ void dtape_task_exec_credentials(dtape_task_t* task, const struct xsim_credentials* exec);
+ int xsim_thread_credential_groups(dtape_task_t* task, dtape_thread_t* thread, uint32_t groups[16], uint32_t* count);
+ int xsim_thread_credential_setgroups(dtape_task_t* task, dtape_thread_t* thread, uint32_t count, const uint32_t* groups, uint32_t gmuid, uint32_t origin);
+ int xsim_credential_subject_capture(dtape_task_t* task, dtape_thread_t* thread, struct xsim_credential_subject* out);
+ void dtape_task_retain(dtape_task_t* task);
+ void dtape_task_release(dtape_task_t* task);
+ void dtape_task_dying(dtape_task_t* task);
+ void dtape_task_set_dyld_info(dtape_task_t* task, uint64_t address, uint64_t length);
+ void dtape_task_set_sigexc_enabled(dtape_task_t* task, bool enabled);
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -1350,120 +1350,125 @@
+    _sendReply(-1, 0); return;
+   }
+   std::unique_lock parentLock(process->_rwlock);
+   std::shared_lock childLock(child->_rwlock);
+   auto it = process->_watchTransactions.find(_body.token);
+   if (it == process->_watchTransactions.end()) code = -22;
+   else if (process->_dead || process->_pendingReplacement || child->_dead || !child->_dtapeTask ||
+            child->_watchBirthSequence <= it->second.bornAfter ||
+            child->_pendingSpawnWatches || dtape_watchports_has(child->_dtapeTask) ||
+            it->second.parentTask != process->_dtapeTask ||
+            it->second.childTask || child->_pendingReplacement) code = -1;
+   else {
+    it->second.child = child;
+    it->second.childTask = child->_dtapeTask;
+    dtape_task_retain(it->second.childTask);
+    code = 0;
+   }
+  } else if (_body.operation == 3) {
+   auto parent = process->parentProcess();
+   if (!parent || thread->nsid() != process->nsid()) { _sendReply(-1, 0); return; }
+   std::unique_lock parentLock(parent->_rwlock);
+   std::unique_lock childLock(process->_rwlock);
+   auto it = parent->_watchTransactions.find(_body.token);
+   if (it == parent->_watchTransactions.end()) code = -22;
+   else if (!it->second.childTask) code = -35; // bind has not arrived; do not consume
+   else if (parent->_dead || parent->_pendingReplacement || process->_dead ||
+            !process->_dtapeTask || dtape_watchports_has(process->_dtapeTask) ||
+            it->second.parentTask != parent->_dtapeTask ||
+            it->second.child.lock() != process ||
+            it->second.childTask != process->_dtapeTask ||
+            process->_pendingReplacement) code = -1;
+   else {
+    if (process->_pendingSpawnWatches) code = -22;
+    else {
+     // All allocations and authentication finish before the exec error pipe
+     // closes. Port linkage changes only at successful exec check-in.
+     process->_pendingSpawnWatches = it->second.ports;
+     it->second.ports = nullptr;
+     code = 0;
+    }
+    parent->_releaseWatchTransaction(it->second);
+    parent->_watchTransactions.erase(it);
+   }
+  } else if (_body.operation == 4) {
+   std::unique_lock lock(process->_rwlock);
+   auto it = process->_watchTransactions.find(_body.token);
+   if (it == process->_watchTransactions.end()) code = -22;
+   else if (it->second.parentTask != process->_dtapeTask) code = -1;
+   else {
+    process->_releaseWatchTransaction(it->second);
+    process->_watchTransactions.erase(it);
+    code = 0;
+   }
+  } else if (_body.operation == 5) {
+   std::shared_lock lock(process->_rwlock);
+   if (!process->_dead && process->_dtapeTask) {
+    value = (uint64_t(process->_watchTransactions.size()) << 32) |
+            dtape_watchports_count(process->_dtapeTask);
+    code = 0;
+   }
++ } else if (_body.operation == 11 || _body.operation == 12) {
++  std::unique_lock lock(process->_rwlock);
++  if (!process->_dead && !process->_pendingReplacement && process->_dtapeTask)
++   code = dtape_task_dataless_policy(process->_dtapeTask, thread->_dtapeThread,
++       _body.operation - 10, _body.count, _body.child_pid, &value);
+  } else if (_body.operation >= 6 && _body.operation <= 10) {
+   // Existing RPC authentication limits metadata to the calling process.
+   std::unique_lock lock(process->_rwlock);
+   auto task = process->_dtapeTask;
+   if (!process->_dead && !process->_pendingReplacement && task) {
+    code = dtape_task_ui_spawn_metadata(task, _body.operation, _body.token,
+        _body.count, _body.child_pid, &value);
+   }
+  } else code = -22;
+  _sendReply(code, value);
+ }
+ 
+ void DarlingServer::Call::Fileport::processCall() {
+  int code = -22;
+  uint32_t name = 0;
+  int newFD = -1;
+  auto thread = _thread.lock();
+  auto process = thread ? thread->process() : nullptr;
+  if (!process || process->nsid() != _header.pid) {
+   _sendReply(-3, 0, -1); return;
+  }
+  dtape_task_t* task = nullptr;
+  {
+   std::shared_lock lock(process->_rwlock);
+   if (!process->_dead && !process->_pendingReplacement && process->_dtapeTask) {
+    task = process->_dtapeTask;
+    dtape_task_retain(task);
+   }
+  }
+  if (!task) { _sendReply(-3, 0, -1); return; }
+  if (_body.operation == 1) {
+   // The client validated the descriptor type; the received descriptor is the
+   // server's reference to the caller's actual open file description.
+   if (_body.fd < 0) code = -9;
+   else {
+    code = dtape_fileport_makeport(task, &_body.fd, &name);
+    int error = 0;
+    // copyout(portnamep) after the name exists, as XNU does; a bad address
+    // drops that name again and reports EFAULT.
+    if (!code && !process->writeMemory(_body.address, &name, sizeof(name), &error)) {
+     dtape_fileport_deallocate_name(task, name);
+     name = 0;
+     code = -14;
+    }
+   }
+  } else if (_body.operation == 2) {
+   code = dtape_fileport_makefd(task, _body.name, &newFD);
+  }
+  dtape_task_release(task);
+  _sendReply(code, name, newFD);
+ }
+ 
+ void DarlingServer::Call::WorkloopSyncIpc::processCall() {
+  auto thread = _thread.lock();
+  auto process = thread ? thread->process() : nullptr;
+  if (!process || process->nsid() != _header.pid) { _sendReply(0, 3, 0); return; }
+  dtape_task_t* task = nullptr;
+  {
+   std::shared_lock lock(process->_rwlock);
+   if (!process->_dead && !process->_pendingReplacement && process->_dtapeTask) {

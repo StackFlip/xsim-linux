@@ -72,7 +72,7 @@ static long ordinary(xsim_spawn_backend original,int *pid,const char *path,
 #ifdef XSIM_WATCHPORTS_ENABLED
     const struct description *desc=description;
     const struct xsim_spawnattr_legacy *attr=desc&&desc->attr_size?desc->attr:0;
-    if(attr&&(attr->apptype||attr->darwin_role||((uint16_t)attr->flags&0x200)))
+    if(attr&&(attr->apptype||attr->darwin_role||(attr->options & XSIM_SPAWN_OPTION_DATALESS_IOPOLICY)||((uint16_t)attr->flags&0x200)))
         result=xsim_watchports_raw_spawn(pid,path,description,arguments,environment,0);
     else result=original(pid,path,description,arguments,environment);
 #else
@@ -164,7 +164,7 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
            attr.cpumonitor_interval||attr.reserved>1||attr.jetsam_flags||
            attr.priority!=-1||attr.memlimit_active!=-1||attr.memlimit_inactive!=-1||
            attr.qos_clamp||(attr.darwin_role<0 || attr.darwin_role>4)||attr.thread_limit||attr.max_addr||
-           attr.no_smt||attr.tecs||attr.platform||attr.options||
+           attr.no_smt||attr.tecs||attr.platform||(attr.options & ~XSIM_SPAWN_OPTION_DATALESS_IOPOLICY)||
            attr.mac_extensions||attr.coalition_info||attr.persona_info||
            attr.posix_cred_info||attr.subsystem_root_path)return -45;
         for(int i=0;i<4;i++)if(attr.subcpuprefs[i]!=-1)return -45;

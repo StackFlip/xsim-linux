@@ -37,7 +37,7 @@ def build_objects(destination, image, server_source, compiler='clang-19'):
     spawn = spawn.replace('  close_internal(gate[1]);\n\n\t\tif (pid != NULL)', '  close_internal(gate[1]);\n  }\n\n\t\tif (pid != NULL)')
     spawn = spawn.replace('\t\tret = sys_execve((char*) path, argvp, envp);', '''
         if (desc && desc->attrp) {
-            ret = xsim_watchports_rpc(6, (desc->attrp->psa_flags & 0x200) ? 1 : 0,
+            ret = xsim_watchports_rpc(6, xsim_spawnattr_metadata_flags((const struct xsim_spawnattr_legacy*)desc->attrp),
                 NULL, desc->attrp->psa_apptype, ((const struct xsim_spawnattr_legacy*)desc->attrp)->darwin_role, &ignored);
             if (ret) goto fail;
         }

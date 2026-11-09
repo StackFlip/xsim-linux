@@ -54,21 +54,45 @@ int xsim_spawnattr_check_description(const void *description)
     int32_t policy;
     __builtin_memcpy(&policy, prefix.object + offsetof(struct xsim_spawnattr_legacy, dataless_iopolicy), sizeof(policy));
     if (policy < 0 || policy > 2) return DARWIN_EINVAL;
-    /* DEFAULT=0 means process OFF=1. An absent option means inheritance.
-     * None of these explicit requests can use Darling's iopolicysys, which
-     * currently returns success without recording or enforcing a policy.
-     * Reject before delegation until a real process/filesystem backend exists. */
+#ifdef XSIM_WATCHPORTS_ENABLED
+    return 0;
+#else
+    /* A build without the server transport cannot apply this policy. */
     return DARWIN_ENOTSUP;
+#endif
 }
 
-/* The pinned direct policy syscall has no process/thread or filesystem
- * backend. Preserve the request bytes and report that fact to the original
- * libc wrappers instead of acknowledging a policy that was never applied. */
+#ifdef XSIM_WATCHPORTS_ENABLED
+#include "watchports.h"
+extern long __linux_syscall(long,long,long,long,long,long,long);
+static int policy_copy(void *local, void *remote, int write)
+{
+    struct {void *base; size_t size;} l={local,12}, r={remote,12};
+    long pid=__linux_syscall(39,0,0,0,0,0,0);
+    return __linux_syscall(write?311:310,pid,(long)&l,1,(long)&r,1,0)==12?0:14;
+}
+#endif
 long xsim_sys_iopolicysys(int command, void *request)
 {
-    (void)request;
     if (command != 1 && command != 2) return -DARWIN_EINVAL;
+#ifdef XSIM_WATCHPORTS_ENABLED
+    struct {int scope,type,policy;} param;
+    if (policy_copy(&param,request,0)) return -DARWIN_EFAULT;
+    if (param.type != 3) return -DARWIN_ENOTSUP;
+    if (param.scope < 0 || param.scope > 1 ||
+        (command == 2 && (param.policy < 0 || param.policy > 2))) return -DARWIN_EINVAL;
+    uint64_t value=0;
+    int error=xsim_watchports_rpc(command+10,0,0,param.scope,param.policy,&value);
+    if (error) return error;
+    if (command == 1) {
+        param.policy=(int)value;
+        if (policy_copy(&param,request,1)) return -DARWIN_EFAULT;
+    }
+    return 0;
+#else
+    (void)request;
     return -DARWIN_ENOTSUP;
+#endif
 }
 
 extern int __iopolicysys(int, void *);

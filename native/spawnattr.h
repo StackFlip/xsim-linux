@@ -43,4 +43,11 @@ int xsim_spawnattr_check_description(const void *);
 
 long xsim_sys_iopolicysys(int, void *);
 
+/* Metadata bit 0 is nano; bit 1 selects dataless, bits 2..3 hold policy. */
+static inline uint64_t xsim_spawnattr_metadata_flags(const struct xsim_spawnattr_legacy *a)
+{
+    return ((a->flags & 0x200) ? 1u : 0u) |
+        ((a->options & XSIM_SPAWN_OPTION_DATALESS_IOPOLICY) ?
+         (2u | ((uint64_t)(uint32_t)a->dataless_iopolicy << 2)) : 0u);
+}
 #endif
