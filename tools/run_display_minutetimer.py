@@ -42,6 +42,7 @@ def render(config, source_root=None):
 
 
 def observe():
+    display.ROOT.mkdir(parents=True, exist_ok=True)
     display.select_lifecycle()
     display.observer.render = render
     display.lifecycle.observe(configuration_factory=configuration,
