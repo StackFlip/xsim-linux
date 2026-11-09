@@ -11,6 +11,33 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: named-create memory entries for backboardd's HID event queue; provider 705d45a9 frozen, 2026-11-09
+
+Evidence `.cache/evidence/kernel-memory-entry-named-create-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol; commits da9bff29, 1f4d4eca and 20b73361). In display
+r10, original IOKit `IOHIDEventQueueCreate` asked for
+`mach_make_memory_entry_64(..., 0x60003 = NAMED_CREATE|PURGABLE|RW)`. The
+provider (`duct-tape/src/memory.c:687-705`) refused it with
+KERN_NOT_SUPPORTED, so SpringBoard's HID connection had no queue and every
+tap was dropped (0xE00002BC).
+
+The server now implements MAP_MEM_NAMED_CREATE as XNU does. It creates a new
+zero-filled object of the rounded size, owned by a named entry with the
+requested protection. The purgeable variant requires WRITE and records
+NONVOLATILE; nothing about purging or ledgers is invented.
+`mach_vm_purgable_control` and `mach_memory_entry_purgable_control` were
+aborting `dtape_stub_unsafe` stubs; they now return KERN_NOT_SUPPORTED.
+Other flag combinations are still refused.
+
+10 focused tests pass, including real two-process host sharing of the same
+pages. The Mach-message transfer of the handle to SpringBoard is not yet
+measured.
+
+Frozen provider
+`/mnt/DATA/xsim-linux-cache/kernel-memory-entry-named-create-20261109-r1/provider-final`,
+SHA `705d45a9030c32c9f6412170a0d3ff746fd38766d91bf2f6b06c26d5cf48b783`, parent
+0faf6d92. Only darlingserver changes. Display r11 measures it.
+
 ## Offline: SpringBoard's late startup timer is unattributed; timer-IPC diagnostic f673f19b frozen, 2026-11-09
 
 Evidence `.cache/evidence/kernel-startup-timer-delay-20261109-r1/report.md`
