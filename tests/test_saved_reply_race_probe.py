@@ -43,9 +43,23 @@ class SavedReplyRaceTests(unittest.TestCase):
   self.assertEqual(s.count('semaphore_signal(sems[i])'),4)
   for token in ('pthread_kill(waiters[i],30)','pthread_kill(waiters[i],31)','semaphore_wait(sems[a->idx])'):
    self.assertIn(token,s)
+  # attempt 1: an uncoordinated killer flood re-interrupted the client's own
+  # interrupt handling; rounds must now be barrier-paced per waiter and no
+  # killer thread may exist.
+  self.assertNotIn('static void* killer',s)
+  self.assertIn('round_cnt[a->idx]++',s)
+  self.assertIn('await_round',s)
+  self.assertIn('round_stalled idx=%d rounds=%u',s)
+  # attempt 1 exited 0 with empty stdout because the buffered summary was
+  # never flushed; output must be unbuffered and progress visible.
+  self.assertIn('setvbuf(stdout,0,2,0)',s)
+  self.assertIn('progress t=%d.%03d',s)
+  self.assertIn('done=%d/%d stalled=%d timeout_waits=%u',s)
+  # a wedged waiter (lost reply) must not block the summary: waiters are
+  # not joined.
+  self.assertIn('not joined on purpose',s)
   # waiters must be created before the threads that signal them
   self.assertLess(s.index('args[i].idx=i'),s.index("pthread_create(&sig,0,signaller,0)"))
-  self.assertLess(s.index('args[i].idx=i'),s.index('pthread_create(&kill,0,killer,0)'))
 
  def test_runner_cli(self):
   subprocess.run(['python3','-m','tools.run_saved_reply_race_probe','--help'],cwd=ROOT,check=True,capture_output=True)

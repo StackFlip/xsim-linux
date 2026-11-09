@@ -29,7 +29,7 @@ exports:
    symbols: [ _atoi, _mach_port_deallocate, _mach_task_self_, _mach_thread_self,
      _malloc, _printf, _pthread_create, _pthread_join, _pthread_kill,
      _semaphore_create, _semaphore_destroy, _semaphore_signal, _semaphore_wait,
-     _signal, _usleep, dyld_stub_binder ]
+     _setvbuf, _signal, _stdout, _usleep, dyld_stub_binder ]
 ...
 '''
 
@@ -137,6 +137,8 @@ def main():
             time.sleep(.5)
         else: raise RuntimeError('server remains live; refusing restoration')
         run('server-log',DOCKER+['cat',str(PREFIX/'private/var/log/dserver.log')])
+        run('session-analysis',['python3','-m','tools.analyze_saved_reply_session',
+            str(evidence/'server-log.stdout'),'--json',str(evidence/'session-analysis.json')]).check_returncode()
         for name,target in restored:
             run('restore-'+name,['docker','cp',str(backup/name),'xsim-native:'+target]).check_returncode()
         result=run('restored-hashes',DOCKER+['sha256sum',*mapping.values()]);result.check_returncode()
