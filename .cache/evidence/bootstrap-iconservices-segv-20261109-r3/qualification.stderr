@@ -1,9 +1,0 @@
-test_bounded_interrupt_with_thread_churn (test_bootstrap_signal_observer.BootstrapSignalObserverTests.test_bounded_interrupt_with_thread_churn) ... ok
-test_selector_ignores_its_own_command_text (test_bootstrap_signal_observer.BootstrapSignalObserverTests.test_selector_ignores_its_own_command_text) ... ok
-test_signals_int3_fault_and_detach (test_bootstrap_signal_observer.BootstrapSignalObserverTests.test_signals_int3_fault_and_detach) ... ok
-test_unhandled_int3_detaches (test_bootstrap_signal_observer.BootstrapSignalObserverTests.test_unhandled_int3_detaches) ... ok
-
-----------------------------------------------------------------------
-Ran 4 tests in 6.663s
-
-OK

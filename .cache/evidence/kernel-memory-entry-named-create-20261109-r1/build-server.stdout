@@ -1,3 +1,0 @@
-[1/3] Building C object server/duct-tape/CMakeFiles/darlingserver_duct_tape.dir/src/memory.c.o
-[2/3] Linking CXX static library server/duct-tape/libdarlingserver_duct_tape.a
-[3/3] Linking CXX executable server/darlingserver

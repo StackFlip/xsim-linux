@@ -1,9 +1,0 @@
-{
-  "command": [
-    "nm",
-    "-C",
-    "/mnt/DATA/xsim-linux-cache/kernel-memory-entry-named-create-20261109-r1/build/server/darlingserver"
-  ],
-  "exit_code": 0,
-  "elapsed_seconds": 0.0746039809891954
-}

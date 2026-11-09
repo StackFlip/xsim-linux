@@ -1,4 +1,0 @@
-Warning: failed to increase FD rlimit: Operation not permitted
-/bin/bash: Unable to determine rootless status: Operation not supported
-terminate called after throwing an instance of 'std::runtime_error'
-  what():  Client-pushed reply overwriting existing saved reply

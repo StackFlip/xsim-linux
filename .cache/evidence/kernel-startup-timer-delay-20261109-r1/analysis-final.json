@@ -1,9 +1,0 @@
-{
-  "command": [
-    "python3",
-    "-m",
-    "tools.analyze_startup_timer_delay"
-  ],
-  "exit_code": 0,
-  "elapsed_seconds": 9.774263514002087
-}
