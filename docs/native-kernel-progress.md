@@ -11,6 +11,37 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 
+## Offline: Mach trap 95 (mk_timer_arm_leeway) routed to the server; provider 0faf6d92 frozen, 2026-11-09
+
+Evidence `.cache/evidence/kernel-mk-timer-arm-leeway-20261109-r1/report.md`
+(OpenAI gpt-6.1-sol, commits 4457b54b and ad2d2076). In display r7, original
+SpringBoardFoundation's minute timer got KERN_FAILURE from
+`mk_timer_arm_leeway`. The cause is in our code: the provider
+libsystem_kernel's Mach trap table slot 95 is empty. So
+`__unknown_mach_syscall` (0x68990) printed "Unimplemented mach trap" and
+returned 5 without contacting the server. The server's XNU
+`mk_timer_arm_trap_internal` was never reached, and no RPC existed for it.
+
+The fix is an appended RPC 89. It routes to the server's existing
+`mk_timer_arm_leeway_trap`, and a new adapter library
+(`libxsim_mk_timer.dylib`, host plus sim copy) is bound at slot 95.
+
+Flags pass through unchanged. Published XNU, both 12377.1.9
+(`osfmk/kern/mk_timer.c:277-290`) and current main, defines only
+NORMAL/CRITICAL, ignores other bits and schedules against absolute time.
+The behaviour matches that, and bit 1 gets no invented meaning (the
+coordinator's decision). A known limit: with a nonzero sleep offset,
+continuous-time deadlines fire late, as they would under that code. r7
+measured a continuous base of 0.
+
+Ten focused tests pass. They include flags 3 returning KERN_SUCCESS with an
+on-time 48-byte expiration message.
+
+Frozen provider
+`/mnt/DATA/xsim-linux-cache/kernel-mk-timer-arm-leeway-20261109-r1/provider-final`,
+SHA `0faf6d9264d0b5e531be8c61d842a3932189fcb5309eef500268dee5d9d1fe6b`, parent
+f6b20f0e. Display r8 measures it.
+
 ## Live probe: saved-reply collision not reproduced in 9,136 interrupt rounds, 2026-11-09
 
 Evidence `.cache/evidence/kernel-saved-reply-repro-20261109-r3/report.md`
