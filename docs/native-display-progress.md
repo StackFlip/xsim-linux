@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original xpcproxy_sim's posix_spawn of Settings now passes attribute admission (dataless policy 2 accepted) but returns ENOENT, because its persisted program path `.../display-recorder-composition-20261109-r8/overlay/Applications/Preferences` points into the r8 overlay, whose `Applications` is an empty mountpoint with no bind in second-boot runs.
 Evidence: .cache/evidence/display-springboard-launch-20261109-r15/report.md
-Next: Display installs the read-only original Applications bind at the persisted r8 overlay path (or boots with the r8 overlay path), then repeats the single Settings tap.
+Next: Find from the decompile why runningboardd's job Program is `<r8 overlay>/Applications/Preferences` and not `.../Applications/Preferences.app/Preferences` (a bind at the r8 path alone leaves that file absent), then boot under a root path that matches the saved data and repeat the single Settings tap.
 
 ## Live: dataless-iopolicy kernel; Settings spawn reaches ENOENT on a persisted r8 overlay path, 2026-11-10
 
