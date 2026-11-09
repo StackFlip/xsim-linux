@@ -1,7 +1,31 @@
 ## Status
-Blocker: Original SpringBoard's minute timer never fires: its `mk_timer_arm_leeway` call (flags 3, continuous-time deadline) returns KERN_FAILURE (5), so no timer callback follows and the home-screen clock only changes through other updates.
-Evidence: .cache/evidence/display-springboard-minutetimer-20261109-r7/report.md
-Next: Kernel locates the producer of that KERN_FAILURE and arms the timer truthfully against the continuous clock; display then reruns r7 to confirm the callback fires each minute.
+Blocker: Original SpringBoard's minute-timer arm now succeeds (0) on the trap-95 kernel, but whether its expiry callback arrives and the home-screen clock advances is unmeasured: r8's controller stopped 14 s after the first deadline, before the home screen.
+Evidence: .cache/evidence/display-springboard-minutetimer-20261109-r8/report.md
+Next: Boot the r8 migrated-data snapshot (second boot, no migration) on the same providers, with no missing-delivery stop, and record five home-screen minute boundaries plus the time to home.
+
+## Live: trap-95 kernel lets SpringBoard's minute timer arm (0); run stopped before home, 2026-11-09
+
+Evidence `.cache/evidence/display-springboard-minutetimer-20261109-r8/report.md`
+(OpenAI gpt-6.1-sol; commits 36310289 and 0bf9c964; brief SHA 86ccc62c…).
+Kernel 0faf6d92 (trap 95 routed), with both timer adapter libraries
+installed. Original SpringBoard mapped the overlay adapter. Prefix
+`display-recorder-r8-prefix`, fresh device data, one attempt, viewer on the
+desktop `:1`.
+
+Migration completed at 4,623 s, slower than r7's 2,306 s. At 14:25:22.705 UTC
+SpringBoard armed with port 291639, flags 3, deadline 196295361577971 and
+leeway 0, and the raw return was 0. In r7 the same call returned 5. The
+deadline was 14:25:59.967 UTC. The controller's inherited ten-second
+missing-delivery grace began cleanup at 14:26:13, 14 s after the deadline.
+There was no CF callback, `_onMachTimer` or re-arm before that. The screen
+still showed the Apple logo; the last presentation is in 14:21.
+
+This is a premature stop by our controller, so callback delivery is
+unmeasured and nothing is counted. The server did not abort: there are zero
+pending-call diagnostics in 36.8 M new log lines. 11,833 presentations and
+79 frame pairs, with no recorder errors. Migration-complete and shutdown
+data snapshots are retained under `large/data-snapshots/`, in the r8 prefix
+lineage.
 
 ## Live: SpringBoard's minute-timer arm returns KERN_FAILURE; home screen on the user's desktop, 2026-11-09
 
