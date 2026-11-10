@@ -189,3 +189,42 @@ drift and missing init still refuse before startup. Dry-run, preflight,
 preservation and refusal behavior pass 22 tests against a fake Docker CLI.
 No real container was recreated. Future recreation commands must include
 `--init`; the existing bootstrap container remains without it.
+
+Item 5 completed: the unprivileged cache inventory measured 62,761 top-level
+entries and 1,025 darlingserver logs, with 276.3 GiB available at completion.
+The default command first exceeded the exec argument limit; the unchanged tool
+completed under a command-local `ulimit -s 16384`. All three internal collectors
+returned 1 with permission/transient-file diagnostics, preserved in
+`.cache/evidence/cache-inventory-20261110/summary.json`; the accessible-entry
+totals are partial. The inventory program itself exited 0 after 4,683.1 seconds.
+The tools-written November 10 ledger row is in `docs/metrics/cache-size.csv`.
+
+The compression plan exited 0 after 39.3 seconds: 170 logs,
+1,596,772,342,426 apparent bytes eligible; 1 live, 99 already-done and 755 small
+logs skipped. `execute` is false. No existing cache artifact was deleted or
+compressed by these maintenance commands. Receipt:
+`.cache/evidence/cache-compress-logs-20261110-1213/summary.json`.
+Exact commands and completion receipts are under
+`.cache/evidence/tidy-recovery-20261110/`.
+
+Validation ownership: six progress-note tests and 22 creator tests passed, and
+the three implementation commits passed their hooks. Initial whole-suite
+attempts exposed unchanged observer fixtures and were then interrupted by the
+harness restart; no passing whole-suite result is claimed for those attempts.
+The recovered supervisor had completed inventory/plan and was running a redundant
+whole-suite sweep when the user assigned exclusive fixes, post-fix full-suite
+and hook work to the dedicated test child. On that request, only this child's
+verified recovery service (including sweep PID 297795 and its fixture children)
+was stopped. No further full sweeps or hooks are launched by this child.
+Stop receipt: `.cache/evidence/tidy-recovery-20261110/exclusive-suite-stop.json`.
+Final whole-suite/hook evidence belongs to
+`.cache/evidence/test-suite-green-20261110/`. The documentation/cache-only
+completion commit suppresses its hook invocation to honor that exclusive
+ownership; the repository hook configuration is unchanged.
+
+The one documentation question left outside this child's edit scope is whether
+to update `CLAUDE.md:38`, whose HID-note link still points to
+`docs/display-hid-progress.md` rather than `docs/archive/display-hid-progress.md`.
+CLAUDE.md and its watchdog paragraph remain unchanged. Bootstrap's existing
+container still needs `--init` applied on a later recreation; the user explicitly
+forbids any container recreation now.
