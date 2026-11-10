@@ -26,6 +26,19 @@ def execute():
     clock.execute()
 
 
+def detach(root, argv=None):
+    """Keep the controller and all its host children outside the agent session."""
+    root = Path(root)
+    args = ['nohup', *(argv or [sys.executable, '-m', 'tools.run_display_fixedroot', 'launch'])]
+    with (root/'controller.stdout').open('wb') as out, (root/'controller.stderr').open('wb') as err:
+        child = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=out,
+                                 stderr=err, start_new_session=True)
+    (root/'detached-launch.json').write_text(json.dumps(dict(
+        command=args, pid=child.pid, unix=time.time(), start_new_session=True,
+        environment={k:v for k,v in os.environ.items() if k.startswith('XSIM_')}), indent=2))
+    return child.pid
+
+
 def launch(root):
     from tools.measure_display_clockstop import ClockStop
     root=Path(root);started=time.time()
@@ -92,4 +105,5 @@ def launch(root):
 
 if __name__=='__main__':
     if sys.argv[1]=='execute':execute()
+    elif sys.argv[1]=='detach':detach(os.environ['XSIM_RENDER_OUTPUT'])
     else:launch(os.environ['XSIM_RENDER_OUTPUT'])
