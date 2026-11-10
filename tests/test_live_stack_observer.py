@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
             pid = ready.read_text().strip()
             start = subprocess.check_output(prefix + ['python3', '-c',
                 "from pathlib import Path;s=Path('/proc/%s/stat').read_text();print(s[s.rindex(')')+2:].split()[19])" % pid], text=True).strip()
-            config = dict(starttime=start, output=str(output), fixture_go=str(go))
+            config = dict(starttime=start, output=str(output), fixture_go=str(go), await_fault=True, ready=str(saved/'observer-ready'))
             observe = observer_prefix(environment={'XSIM_STACK_CONFIG': json.dumps(config)}) + [
                 'gdb', '-q', '-nx', '-batch', '-p', pid, '-x', observer_path('tools/live_stack_observer.py')]
             tick = time.monotonic()
@@ -70,7 +70,12 @@ int main(int argc, char **argv) {
             self.assertEqual(result.returncode, 0, result.stderr)
             snapshot = json.loads(output.read_text())
             self.assertEqual(snapshot['outcome'], 'captured', snapshot)
+            self.assertTrue((saved/'observer-ready').exists())
             self.assertEqual(snapshot['signals'], [5, 11])
+            self.assertEqual(snapshot['fault_address'], 0)
+            self.assertGreater(snapshot['fault_pc'], 0)
+            self.assertEqual(len(bytes.fromhex(snapshot['instruction_hex'])), 32)
+            self.assertIn('si_addr', snapshot['siginfo'])
             self.assertGreaterEqual(len(snapshot['threads']), 2)
             self.assertTrue(all(row['register_values'] and row['frames'] for row in snapshot['threads']))
             self.assertTrue(any('fault' in row['backtrace'] for row in snapshot['threads']))

@@ -35,8 +35,11 @@ try:
     assert stat[stat.rindex(')') + 2:].split()[19] == config['starttime'], 'target changed'
     assert not (gdb.breakpoints() or []), 'observer must not insert breakpoints'
     state.update(pid=inferior.pid, initial_stat=stat, status=(root / 'status').read_text())
-    if config.get('fixture_go'):
-        Path(config['fixture_go']).touch()
+    if config.get('fixture_go') or config.get('await_fault'):
+        if config.get('fixture_go'):
+            Path(config['fixture_go']).touch()
+        if config.get('ready'):
+            Path(config['ready']).touch()
         resume = 'continue'
         while True:
             gdb.execute(resume, to_string=True)
@@ -48,13 +51,21 @@ try:
             assert signo == 11, signo
             pending_fault = True
             break
+    if pending_fault:
+        state['siginfo'] = command('p $_siginfo')
+        state['fault_address'] = int(gdb.parse_and_eval('$_siginfo._sifields._sigfault.si_addr'))
+        state['fault_ptid'] = list(gdb.selected_thread().ptid)
+        pc = int(gdb.parse_and_eval('$pc'))
+        state['fault_pc'] = pc
+        state['instruction_hex'] = bytes(inferior.read_memory(pc, 32)).hex()
+        state['instructions'] = command('x/12i $pc')
     state['snapshot_unix_time'] = time.time()
     state['maps'] = (root / 'maps').read_text()
     state['gdb_threads'] = command('info threads')
     for thread in inferior.threads():
         thread.switch()
         row = dict(ptid=list(thread.ptid), name=thread.name,
-                   backtrace=command('bt 40'), registers=command('info registers'),
+                   backtrace=command('bt 40'), registers=command('info all-registers'),
                    register_values={}, frames=[])
         for register in ('rip', 'rsp', 'rbp', 'rax', 'rdi', 'rsi', 'rdx', 'rcx', 'r8', 'r9'):
             try:

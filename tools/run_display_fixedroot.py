@@ -80,6 +80,10 @@ def launch(root):
     child=None;tap=None;reason=None;watch=ClockStop(root)
     passive=None
     notify=None
+    general=None
+    if os.environ.get("XSIM_GENERAL_FAULT") == "1":
+        from tools.display_general_fault import GeneralFault
+        general=GeneralFault(root)
     if os.environ.get("XSIM_PREFERENCES_WATCH") == "1":
         passive=subprocess.Popen(["docker","exec","--user","root","xsim-display","python3","-m","tools.display_preferences_watch",str(root)],stdout=(root/"preferences-watch.stdout").open("w"),stderr=(root/"preferences-watch.stderr").open("w"))
     if os.environ.get('XSIM_NOTIFY_TIMING') == '1':
@@ -108,6 +112,9 @@ def launch(root):
             text=logread.stdout[offset:].decode(errors='replace')+'\n'+'\n'.join(p.read_text(errors='replace') for p in logs)
             if tap:
                 reason=symptom(text)
+                if reason:break
+            if general:
+                reason=general.check()
                 if reason:break
             watch.check(time.time())
             if os.environ.get('XSIM_CLEAN_GATE') == '1' and not watch.home and time.time()-started >= 790:
