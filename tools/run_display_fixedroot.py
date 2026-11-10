@@ -21,6 +21,13 @@ def symptom(text):
     return None
 
 
+def follow_handshake(root):
+    """Extend the app window only after its server-side handshake is logged."""
+    from tools.display_preferences_watch import PREDICATES
+    path = Path(root)/'ui-logs/com.apple.SpringBoard.stderr.log'
+    return path.exists() and re.search(PREDICATES['handshake'], path.read_text(errors='replace')) is not None
+
+
 def execute():
     from tools import run_display_minutetimer as clock
     clock.execute()
@@ -88,7 +95,8 @@ def launch(root):
                 finally:command(root,'up-Settings',['xdotool','mouseup','1'],env=command_env)
                 (root/'tap.json').write_text(json.dumps(dict(unix=tap,geometry=geometry,display=display,window=wid)))
             if census.poll() is not None:raise RuntimeError('passive census exited')
-            if time.time()-started>2700 or tap and time.time()-tap>300:
+            extended = os.environ.get('XSIM_PREFERENCES_FOLLOW_HANDSHAKE') == '1' and follow_handshake(root)
+            if time.time()-started>2700 or tap and time.time()-tap>300 and not extended:
                 reason='bounded observation deadline';break
             time.sleep(2)
     finally:
