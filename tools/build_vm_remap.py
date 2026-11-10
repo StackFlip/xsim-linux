@@ -1,4 +1,4 @@
-"""Build/freeze the combined fixed remap and timer candidate; no containers, installation or Apple execution."""
+"""Build/freeze the combined remap, timer, continuation and worker-capacity candidate; no containers, installation or Apple execution."""
 import json
 import os
 from pathlib import Path
@@ -19,13 +19,20 @@ DATA = Path('/mnt/DATA/xsim-linux-cache')
 BASE = DATA / 'kernel-sigterm-dirty-control-20261110-r1'
 PARENT = BASE / 'provider'
 PIN = 'eca095f4f03f6c865f031eab0e18e7d973da0abda80031b06769a353d83a9a87'
-OUT = DATA / 'kernel-combined-20261110-r1'
-EVIDENCE = ROOT / '.cache/evidence/kernel-combined-20261110-r1'
+OUT = DATA / 'kernel-combined-20261110-r2'
+EVIDENCE = ROOT / '.cache/evidence/kernel-combined-20261110-r2'
 LIBRARY = '/usr/lib/system/libxsim_remap.dylib'
 TIMER_PATCH = 'native/patches/darlingserver-timer-rearm.patch'
 TIMER_FILES = ('duct-tape/src/timer.c', 'duct-tape/xnu/osfmk/kern/timer_call.c',
                'duct-tape/xnu/osfmk/kern/timer_queue.h', 'src/server.cpp')
-INPUTS = ['native/patches/darlingserver-remap-fixed-overwrite.patch', TIMER_PATCH,
+PENDING_PATCH = 'native/patches/darlingserver-pending-continuation.patch'
+BACKLOG_PATCH = 'native/patches/darlingserver-kernel-async-backlog.patch'
+PATCHED_FILES = (*TIMER_FILES, 'src/thread.cpp', 'duct-tape/src/memory.c',
+                 'duct-tape/include/darlingserver/duct-tape/hooks.h')
+INPUTS = [PENDING_PATCH, BACKLOG_PATCH,
+          'tests/test_pending_continuation.py', 'tests/fixtures/pending_continuation_host.cpp',
+          'tests/test_kernel_async_timer.py', 'tests/fixtures/kernel_async_timer_host.cpp',
+          'native/patches/darlingserver-remap-fixed-overwrite.patch', TIMER_PATCH,
           'tests/test_timer_rearm.py', 'tests/fixtures/timer_rearm_host.cpp',
           'native/vm_remap.h', 'native/remap_mmap.h', 'native/remap_mmap.c',
           'native/remap_linux.hpp', 'tools/build_vm_remap.py',
@@ -166,9 +173,12 @@ def bind_client(original, destination):
 
 
 def patch_source(source, *, verify=False):
-    """Apply or verify both fixes; the timer patch is rooted one level higher."""
+    """Apply or verify all four fixes; the timer patch is rooted one level higher."""
     for label, directory, patch in (
-        ('remap', source, INPUTS[0]), ('timer', source.parent, TIMER_PATCH),
+        ('remap', source, 'native/patches/darlingserver-remap-fixed-overwrite.patch'),
+        ('timer', source.parent, TIMER_PATCH),
+        ('pending-continuation', source, PENDING_PATCH),
+        ('kernel-async-backlog', source, BACKLOG_PATCH),
     ):
         flags = ['--dry-run', '--reverse'] if verify else []
         run(label + ('-patch-check' if verify else '-patch'),
@@ -228,6 +238,7 @@ def build():
     (OUT / 'build-receipt.json').write_text(json.dumps(dict(parent=str(PARENT), parent_sha256=PIN,
         baseline_server_equal=True, source_verified_against_frozen_archive=True, binding=binding,
         timer_source_sha256={n: sha(source / n) for n in TIMER_FILES},
+        patched_source_sha256={n: sha(source / n) for n in PATCHED_FILES},
         server_sha256=sha(OUT / 'darlingserver'),
         source_sha256={n: sha(ROOT / n) for n in INPUTS}, live_run=False, installed=False), indent=2) + '\n')
 
@@ -241,6 +252,8 @@ def freeze():
         raise ValueError('source changed since build')
     if receipt['timer_source_sha256'] != {n: sha(OUT / 'source/darlingserver' / n) for n in TIMER_FILES}:
         raise ValueError('timer source changed since build')
+    if receipt['patched_source_sha256'] != {n: sha(OUT / 'source/darlingserver' / n) for n in PATCHED_FILES}:
+        raise ValueError('patched source changed since build')
     if receipt['server_sha256'] != sha(OUT / 'darlingserver'):
         raise ValueError('server changed since build')
     provider = OUT / 'provider'
@@ -262,7 +275,7 @@ def freeze():
         archive.add(OUT / 'source', arcname='source')
         archive.add(OUT / 'wrapper', arcname='wrapper')
     handoff = json.loads((provider / 'handoff.json').read_text())
-    handoff.update(kind='Fixed remap with simulator helper and timer rearm; offline candidate', predecessor_snapshot_sha256=PIN, qualified_for_receiving=False)
+    handoff.update(kind='Fixed remap, timer rearm, pending continuation and kernel worker capacity; offline candidate', predecessor_snapshot_sha256=PIN, qualified_for_receiving=False)
     handoff['host_install_mapping']['libxsim_remap.dylib'] = '/usr/libexec/darling' + LIBRARY
     handoff['overlay_install_mapping']['libxsim_remap_sim.dylib'] = LIBRARY.lstrip('/')
     # Host support libsystem_kernel is also loaded by dyld_sim; all its added
@@ -276,10 +289,11 @@ def freeze():
     (provider / 'handoff.json').write_text(json.dumps(handoff, indent=2) + '\n')
     meta = {k: v for k, v in parent.items() if k != 'files'}
     meta.update(parent_snapshot_sha256=PIN, model_id='gpt-6.1-sol', runtime_changed=changed,
-        kind='Fixed remap with simulator helper and timer rearm; offline candidate', installed=False, live_run=False,
+        kind='Fixed remap, timer rearm, pending continuation and kernel worker capacity; offline candidate', installed=False, live_run=False,
         install_additional_host_files={**parent.get('install_additional_host_files', {}), 'libxsim_remap.dylib': '/usr/libexec/darling' + LIBRARY},
         source_base_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
         source_sha256=receipt['source_sha256'], timer_source_sha256=receipt['timer_source_sha256'],
+        patched_source_sha256=receipt['patched_source_sha256'],
         qualification='Host remap and timer regression tests; no original Apple process run',
         files={str(p.relative_to(provider)): sha(p) for p in sorted(provider.rglob('*')) if p.is_file()})
     (provider / 'snapshot.json').write_text(json.dumps(meta, indent=2) + '\n')

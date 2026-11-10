@@ -120,13 +120,13 @@ int main() {
             synthetic = fixture_source()[fixture_source().index('kern_return_t mach_vm_remap_external(vm_map_t'):]
             self.assertTrue(synthetic.startswith(actual))
 
-    def test_builder_applies_both_patches_to_shared_server_source(self):
+    def test_builder_applies_all_four_patches_to_shared_sources(self):
         from tools import build_vm_remap as builder
         from unittest.mock import patch
         import shutil
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / 'darlingserver'
-            names = set(builder.TIMER_FILES) | {
+            names = set(builder.PATCHED_FILES) | {
                 'duct-tape/src/memory.c',
                 'duct-tape/include/darlingserver/duct-tape/hooks.h'}
             for name in names:
@@ -140,7 +140,32 @@ int main() {
             self.assertIn('xsim_remap', server)
             self.assertIn('timer_queue_rearm_locked',
                           (source / 'duct-tape/src/timer.c').read_text())
-            self.assertIn(builder.TIMER_PATCH, builder.INPUTS)
+            thread = (source / 'src/thread.cpp').read_text()
+            self.assertIn('_continuationCallback && _pendingCall && !_activeCall', thread)
+            self.assertIn('kernelAsyncRunnerQueue.size() > kernelAsyncRunnersAvailable', thread)
+            for patch_name in (builder.TIMER_PATCH, builder.PENDING_PATCH, builder.BACKLOG_PATCH):
+                self.assertIn(patch_name, builder.INPUTS)
+
+    def test_freeze_rejects_thread_source_changed_after_build(self):
+        from tools import build_vm_remap as builder
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            source = output / 'source/darlingserver'
+            for name in builder.PATCHED_FILES:
+                dest = source / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text('compiled source')
+            receipt = dict(
+                source_sha256={n: builder.sha(ROOT / n) for n in builder.INPUTS},
+                timer_source_sha256={n: builder.sha(source / n) for n in builder.TIMER_FILES},
+                patched_source_sha256={n: builder.sha(source / n) for n in builder.PATCHED_FILES})
+            (output / 'build-receipt.json').write_text(json.dumps(receipt))
+            (source / 'src/thread.cpp').write_text('changed after compilation')
+            with patch.object(builder, 'OUT', output), patch.object(builder, 'verify_snapshot', return_value={}):
+                with self.assertRaisesRegex(ValueError, 'patched source changed since build'):
+                    builder.freeze()
+            self.assertFalse((output / 'provider').exists())
 
     def test_simulator_dependency_rejects_host_only_remap_helper(self):
         from tools.build_vm_remap import validate_simulator_dependencies, DATA

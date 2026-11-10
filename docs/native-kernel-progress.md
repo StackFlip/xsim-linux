@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original launchd_sim's captured early dynamic-loading abort has no measured recovery with the combined remap and timer provider; Settings General remains unverified.
-Evidence: .cache/evidence/kernel-combined-20261110-r1/report.md
-Next: Display owner should measure host registration and Settings General with /mnt/DATA/xsim-linux-cache/kernel-combined-20261110-r1/provider, also observing notifyd timer waits.
+Evidence: .cache/evidence/kernel-combined-20261110-r2/report.md
+Next: Display owner should measure host registration and Settings General with /mnt/DATA/xsim-linux-cache/kernel-combined-20261110-r2/provider, also observing notifyd timer waits.
 
 
 
@@ -13,6 +13,32 @@ Next: Display owner should measure host registration and Settings General with /
 
 
 History before November 8: [archive](archive/native-kernel-progress-before-2026-11-08.md).
+
+## Offline: freeze all four kernel fixes together, 2026-11-10
+
+Evidence `.cache/evidence/kernel-combined-20261110-r2/report.md`.
+Frozen `/mnt/DATA/xsim-linux-cache/kernel-combined-20261110-r2/provider`,
+manifest SHA-256 `a8379c1922bbb82c9543877c5f955a41f93dec79276188a38907ab76eb896e21`,
+has 859 read-only payloads. Built from main `18e412cf` with the same pinned
+parent and build recipe as r1, plus the builder/test correction in this result.
+It combines fixed remap, timer rearm, pending-call/continuation serialization
+and kernel-async worker-capacity accounting. The builder now applies all four
+patches and checks all touched source hashes again before freezing.
+
+An independent replay from the r1 frozen archive and the two patch blobs in
+`18e412cf` matches all seven touched source hashes in the built source, frozen
+archive and manifest. The frozen darlingserver matches the linked build output.
+The actual frozen overlay passes all 21 dependency edges. Versus `f18f8bed`,
+six payloads were added, six changed, none removed and 847 stayed identical;
+darlingserver is the only changed runtime binary. All 73 focused tests pass,
+including the four fixes and the new freeze rejection regression.
+Full discovery ran once: 3,006 tests in 2,672.908 seconds, 41 skips, zero
+failures/errors. The evidence retains the initial focused import error and its
+corrected passing rerun.
+No Apple process ran, and no container, prefix or installation changed.
+The measured Blocker, gates, acceptance and metrics stay unchanged. The next
+question is whether the display owner's measured run with this provider removes
+the notifyd co-expiry pause and lets Settings General advance.
 
 ## Offline: prevent expiry work from queuing behind reserved runners, 2026-11-10
 
