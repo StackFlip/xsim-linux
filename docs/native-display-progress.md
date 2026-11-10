@@ -1,10 +1,24 @@
 ## Status
-Blocker: Original Settings (Preferences) crashes with SIGSEGV 19 s after a tap on its General row, so the General page never appears and Qt keeps showing the main list.
-Evidence: .cache/evidence/display-settings-interact-20261110-r21/report.md
-Next: Capture the faulting address, registers and backtrace of original Preferences after the General tap with a qualified observer, then decompile that function.
+Blocker: After a tap on its General row, original Settings crashes in Apple's AttributeGraph (`AG::data::table::alloc_page+0x277`) writing past a 1 MiB arena into a no-access page, because our `vm_remap` ignores the fixed destination and overwrite flag that AttributeGraph uses to grow that arena.
+Evidence: .cache/evidence/display-settings-general-fault-20261110-r22/analysis.md
+Next: Make the kernel's shared `vm_remap` honor VM_FLAGS_FIXED and VM_FLAGS_OVERWRITE as XNU does, freeze it with the shutdown fixes, and boot once to see whether the General page renders.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: the Settings crash is in AttributeGraph's arena growth, 2026-11-10
+
+Same provider and prefix as r21. The detached runner attached the qualified
+observer to original Preferences, tapped General and caught SIGSEGV (si_code 2,
+a write to a page without access) at 0x7b0965212008. The pc maps to original
+`AttributeGraph` `AG::data::table::alloc_page+0x277` (instruction bytes match
+the read-only image) initializing a 512-byte graph page beyond its 1 MiB shared
+mapping. Static analysis traces the lost growth reservation to darlingserver's
+shared `vm_remap`, which ignores the fixed destination and `VM_FLAGS_OVERWRITE`.
+The live child was stopped by Codex's cyber filter after launch; the capture
+finished on its own (attempt record `.cache/evidence/filter-stops-20261110/r22-attempts.md`).
+Evidence `.cache/evidence/display-settings-general-fault-20261110-r22/analysis.md`
+(OpenAI gpt-6.1-sol; checkpoint 9889827b).
 
 ## Live: Settings crashes after a tap on General, 2026-11-10
 
