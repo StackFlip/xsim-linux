@@ -1,10 +1,23 @@
 ## Status
-Blocker: With launchd_sim fixed and the timer rearm fix in place, original SpringBoard's log calls still pause 9–12 s at a time, and SpringBoard does not reach home within 791 s, so Settings could not be tested.
-Evidence: .cache/evidence/display-settings-combined-20261110-r25/report.md
-Next: Capture what notifyd and SpringBoard's notify client wait on during one of these pauses (server debug log for their timers, semaphores and Mach receives, plus /proc thread samples), since the timer rearm race did not explain them.
+Blocker: With debug logging on, darlingserver itself aborts at `thread.cpp:505` (a thread with a pending call meets a continuation) during SpringBoard's startup, ending the boot before any 10 s log pause could be captured; notifyd meanwhile showed three semaphore waits that timed out after about 9.4 s.
+Evidence: .cache/evidence/display-notify-pause-20261110-r26/report.md
+Next: Fix the darlingserver pending-call/continuation abort, and find from the decompile which notifyd semaphore wait times out after about 9.4 s and who should signal it.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: darlingserver aborts at thread.cpp:505 under debug logging, 2026-11-10
+
+Same combined provider f18f8bed and prefix `display-combined-r25-prefix`, with
+`DSERVER_LOG_LEVEL=debug` and /proc sampling of notifyd and SpringBoard.
+darlingserver aborted at `thread.cpp:505` (pending call versus continuation)
+before a qualifying 9–12 s log pause occurred, so the pause's cause is still
+unmeasured. Partial results: SpringBoard Mach waits of 14.9 s and 22.5 s ended
+right after backboardd sent to it; notifyd had three semaphore waits that timed
+out after about 9.4 s while SpringBoard's main thread was in a futex wait. This is
+the intermittent `pendingcall` abort listed as a side item on 2026-11-10; it now
+stops a boot on the chain. Evidence `.cache/evidence/display-notify-pause-20261110-r26/report.md`
+(OpenAI gpt-6.1-sol; commit b387192d).
 
 ## Live: launchd_sim fixed and shutdown clean; 10 s log pauses remain, 2026-11-10
 
