@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Recreate stopped containers with one bind-mount source path rewritten.
+"""Recreate stopped containers with bind sources rewritten or a reaping init.
 
 Usage:
-    python3 tools/recreate_container_mounts.py --map OLD=NEW --evidence DIR
+    python3 tools/recreate_container_mounts.py [--map OLD=NEW] [--init] --evidence DIR
         [--tag TAG] [--repo REPO] [--backup-suffix SUFFIX]
         [--check-path PATH --check-size BYTES]
         [--dry-run | --preflight] NAME...
@@ -14,10 +14,12 @@ this tool:
 2. `docker commit`s the container to REPO/NAME:TAG, keeping its writable layer;
 3. renames the old container to NAME+SUFFIX (it is never deleted);
 4. `docker create`s NAME from the committed image with the original Config and
-   HostConfig, changing only bind sources under OLD to NEW;
+   HostConfig, changing bind sources under OLD to NEW and enabling Docker's
+   reaping init when --init is supplied;
 5. verifies: the inspect diff old/new holds only the rewritten sources plus
-   ids, timestamps, image and state; then `docker start`, every path in the
-   old container's diff is present (deleted paths stay absent), CHECK_PATH has
+   the requested Init change, ids, timestamps, image and state; then `docker
+   start`, every path in the old container's diff is present (deleted paths
+   stay absent), CHECK_PATH has
    CHECK_SIZE bytes, and `docker stop`.
 
 Before anything mutates, every container is planned: a running container is
@@ -159,8 +161,8 @@ CONFIG_HANDLED = {
 }
 
 
-def create_command(inspect, name, image, mapping):
-    """`docker create` argv reproducing inspect, with bind sources mapped."""
+def create_command(inspect, name, image, mapping, *, init=False):
+    """Reproduce inspect with bind sources mapped and optionally enable init."""
     config, host = inspect['Config'], inspect['HostConfig']
     for key, value in config.items():
         if key not in CONFIG_HANDLED and value not in EMPTY:
@@ -256,7 +258,7 @@ def create_command(inspect, name, image, mapping):
         add(['--cpus', f"{host['NanoCpus'] / 1e9:g}"])
     for limit in host.get('Ulimits') or []:
         add(['--ulimit', f"{limit['Name']}={limit['Soft']}:{limit['Hard']}"])
-    if host.get('Init'):
+    if init or host.get('Init'):
         argv.append('--init')
     for entry in host.get('ExtraHosts') or []:
         add(['--add-host', entry])
@@ -317,10 +319,12 @@ def _normalized(inspect):
     return data
 
 
-def inspect_diff(old, new, mapping):
-    """(intended, equivalent, ignored, unexpected) lists of (path, old, new)."""
+def inspect_diff(old, new, mapping, *, init=False):
+    """Classify changes, accepting Init=True only when explicitly requested."""
     old, new = _normalized(old), _normalized(new)
     intended, equivalent, ignored, unexpected = [], [], [], []
+    if init and new['HostConfig'].get('Init') is not True:
+        unexpected.append(('HostConfig.Init', True, new['HostConfig'].get('Init')))
     env_old, env_new = old['Config'].get('Env') or [], new['Config'].get('Env') or []
     keys = [e.partition('=')[0] for e in env_old]
     if env_old != env_new and sorted(env_old) == sorted(env_new) and len(set(keys)) == len(keys):
@@ -332,7 +336,9 @@ def inspect_diff(old, new, mapping):
         if before == after:
             continue
         row = (path, before, after)
-        if INTENDED.match(path) and isinstance(before, str) and before != after and (
+        if init and path == 'HostConfig.Init' and before in (None, False, '<absent>') and after is True:
+            intended.append(row)
+        elif INTENDED.match(path) and isinstance(before, str) and before != after and (
                 map_source(before, mapping) == after or map_bind_spec(before, mapping) == after):
             intended.append(row)
         elif (path, tuple(before) if isinstance(before, list) else before, after) in EQUIVALENT:
@@ -406,11 +412,11 @@ def plan(run, names, mapping, args, evidence):
         if info['State'].get('Running') or info['State'].get('Paused') or info['State'].get('Restarting'):
             skipped[name] = f"state {info['State'].get('Status')}: not touched"
             continue
-        if not affected(info, mapping):
-            skipped[name] = 'no bind source under the mapped path'
+        if not affected(info, mapping) and not (args.init and info['HostConfig'].get('Init') is not True):
+            skipped[name] = 'no bind source or init setting needs changing'
             continue
         backup, image = name + args.backup_suffix, f'{args.repo}/{name}:{args.tag}'
-        create = create_command(info, name, image, mapping)
+        create = create_command(info, name, image, mapping, init=args.init)
         if not args.preflight:
             if inspect_one(run, backup) is not None:
                 raise StepFailed(f'{backup} already exists')
@@ -427,7 +433,7 @@ def verify(run, entry, mapping, args, evidence):
     name, old = entry['name'], entry['info']
     new = inspect_one(run, name)
     (evidence / f'inspect-{name}-after-create.json').write_text(json.dumps([new], indent=2) + '\n')
-    intended, equivalent, ignored, unexpected = inspect_diff(old, new, mapping)
+    intended, equivalent, ignored, unexpected = inspect_diff(old, new, mapping, init=args.init)
     report = dict(new_id=new['Id'], intended=intended, equivalent=equivalent,
                   ignored=[r[0] for r in ignored], unexpected=unexpected)
     if unexpected:
@@ -454,20 +460,20 @@ def verify(run, entry, mapping, args, evidence):
     return report
 
 
-def preflight(run, plans, mapping, evidence):
+def preflight(run, plans, mapping, evidence, *, init=False):
     results = {}
     for entry in plans:
         name = entry['name'] + '-recreate-preflight'
         if inspect_one(run, name) is not None:
             raise StepFailed(f'{name} already exists')
-        argv = create_command(entry['info'], name, entry['info']['Image'], mapping)
+        argv = create_command(entry['info'], name, entry['info']['Image'], mapping, init=init)
         run(argv)
         try:
             new = inspect_one(run, name)
             expected = json.loads(json.dumps(entry['info']))
             expected['Name'] = '/' + name
             (evidence / f'inspect-{name}.json').write_text(json.dumps([new], indent=2) + '\n')
-            intended, equivalent, ignored, unexpected = inspect_diff(expected, new, mapping)
+            intended, equivalent, ignored, unexpected = inspect_diff(expected, new, mapping, init=init)
         finally:
             run(['docker', 'rm', name])
         results[entry['name']] = dict(command=shlex.join(argv), intended=intended,
@@ -514,7 +520,9 @@ def execute(run, plans, mapping, args, evidence):
 def main(argv=None, out=sys.stdout):
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('names', nargs='+')
-    parser.add_argument('--map', action='append', required=True, metavar='OLD=NEW')
+    parser.add_argument('--map', action='append', default=[], metavar='OLD=NEW')
+    parser.add_argument('--init', action='store_true',
+                        help='enable Docker init to reap orphaned children (also allows init-only recreation)')
     parser.add_argument('--evidence', required=True, type=Path)
     parser.add_argument('--tag', default='pre-macvm-20261031')
     parser.add_argument('--repo', default='xsim-preserve')
@@ -526,6 +534,8 @@ def main(argv=None, out=sys.stdout):
     mode.add_argument('--dry-run', action='store_true')
     mode.add_argument('--preflight', action='store_true')
     args = parser.parse_args(argv)
+    if not args.map and not args.init:
+        parser.error('at least one --map or --init is required')
     mapping = parse_mapping(args.map)
     args.evidence.mkdir(parents=True, exist_ok=True)
     stem = 'dry-run' if args.dry_run else 'preflight' if args.preflight else 'run'
@@ -538,13 +548,13 @@ def main(argv=None, out=sys.stdout):
     for name, reason in skipped.items():
         print(f'SKIP {name}: {reason}', file=out)
     if args.preflight:
-        results = preflight(run, plans, mapping, args.evidence)
+        results = preflight(run, plans, mapping, args.evidence, init=args.init)
         ok = all(r['ok'] for r in results.values())
         target = 'preflight.json'
     else:
         results, ok = execute(run, plans, mapping, args, args.evidence)
         target = 'dry-run.json' if args.dry_run else 'result.json'
-    summary = dict(mapping=mapping, skipped=skipped, ok=ok, containers=results)
+    summary = dict(mapping=mapping, init=args.init, skipped=skipped, ok=ok, containers=results)
     (args.evidence / target).write_text(json.dumps(summary, indent=2) + '\n')
     print(json.dumps({n: {k: v for k, v in r.items() if k not in ('create', 'command', 'intended')}
                       for n, r in results.items()}, indent=2), file=out)

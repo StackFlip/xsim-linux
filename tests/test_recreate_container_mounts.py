@@ -97,6 +97,7 @@ FAKE_DOCKER = textwrap.dedent(r'''
         new['Id'] = 'new-' + name; new['Name'] = '/' + name; new['Created'] = 'now'
         new['Image'] = state['images'][image]['Id'] if image in state['images'] else image
         new['Config']['Image'] = image
+        if '--init' in args and fail != 'missing-init': new['HostConfig']['Init'] = True
         new['State'] = {'Status': 'created', 'Running': False, 'ExitCode': 0}
         if fail == 'drift': new['Config']['Env'] = ['DRIFT=1']
         sources = {}
@@ -201,6 +202,28 @@ class CreateCommand(unittest.TestCase):
 
 
 class Diff(unittest.TestCase):
+    def test_init_transition_is_intended_only_when_requested(self):
+        for before in (None, False, True, '<absent>'):
+            with self.subTest(before=before):
+                old = container('c', 'a')
+                if before != '<absent>':
+                    old['HostConfig']['Init'] = before
+                new = copy.deepcopy(old)
+                new['HostConfig']['Init'] = True
+                intended, _, _, unexpected = m.inspect_diff(old, new, [], init=True)
+                self.assertEqual(unexpected, [])
+                self.assertEqual([p for p, *_ in intended], [] if before is True else ['HostConfig.Init'])
+                if before is not True:
+                    self.assertIn('HostConfig.Init', [p for p, *_ in m.inspect_diff(old, new, [])[3]])
+
+    def test_requested_init_must_be_enabled_even_if_config_is_unchanged(self):
+        for before in (None, False, True):
+            old = container('c', 'a')
+            old['HostConfig']['Init'] = before
+            new = copy.deepcopy(old)
+            new['HostConfig']['Init'] = False
+            self.assertIn('HostConfig.Init', [p for p, *_ in m.inspect_diff(old, new, [], init=True)[3]])
+
     def test_classifies_changes(self):
         old = container('c', 'a')
         new = copy.deepcopy(old)
@@ -255,9 +278,10 @@ class FakeCli(unittest.TestCase):
     def state(self):
         return json.loads((self.dir / 'state.json').read_text())
 
-    def run_tool(self, *extra, names=('one', 'two')):
+    def run_tool(self, *extra, names=('one', 'two'), mapping=True):
         out = io.StringIO()
-        code = m.main([*names, '--map', f'{OLD}={NEW}', '--evidence', str(self.evidence),
+        maps = ['--map', f'{OLD}={NEW}'] if mapping else []
+        code = m.main([*names, *maps, '--evidence', str(self.evidence),
                        '--docker', str(self.docker), '--tag', 't',
                        '--check-path', '/runtime-image.dmg', '--check-size', '10597197700', *extra], out)
         return code, out.getvalue()
@@ -296,6 +320,51 @@ class FakeCli(unittest.TestCase):
         self.assertEqual(verify['unexpected'], [])
         log = [json.loads(l) for l in (self.evidence / 'run-log.jsonl').read_text().splitlines()]
         self.assertTrue(all('elapsed_s' in r and 'exit' in r for r in log))
+
+    def test_init_only_recreation_preserves_mounts_and_verifies_init(self):
+        before = self.state()['containers']['one']
+        code, out = self.run_tool('--init', mapping=False, names=('one',))
+        self.assertEqual(code, 0, out)
+        after = self.state()['containers']['one']
+        self.assertTrue(after['HostConfig']['Init'])
+        self.assertEqual(after['HostConfig']['Mounts'], before['HostConfig']['Mounts'])
+        self.assertEqual(after['Config']['Env'], before['Config']['Env'])
+        result = json.loads((self.evidence / 'result.json').read_text())
+        self.assertEqual(result['containers']['one']['verify']['intended'],
+                         [['HostConfig.Init', '<absent>', True]])
+
+    def test_init_dry_run_never_mutates_a_container(self):
+        before = self.state()['containers']
+        code, out = self.run_tool('--init', '--dry-run', mapping=False)
+        self.assertEqual(code, 0, out)
+        self.assertIn('--init', out)
+        self.assertEqual(self.mutations(), [])
+        self.assertEqual(self.state()['containers'], before)
+
+    def test_init_request_never_recreates_a_running_container(self):
+        before = self.state()['containers']
+        code, out = self.run_tool('--init', mapping=False, names=('live',))
+        self.assertEqual(code, 1, out)
+        self.assertIn('SKIP live', out)
+        self.assertEqual(self.mutations(), [])
+        self.assertEqual(self.state()['containers'], before)
+
+    def test_missing_requested_init_refuses_before_start(self):
+        os.environ['FAKE_FAIL'] = 'missing-init'
+        code, _ = self.run_tool('--init', names=('one',))
+        self.assertEqual(code, 1)
+        self.assertFalse(any(c[0] == 'start' for c in self.state()['calls']))
+        result = json.loads((self.evidence / 'result.json').read_text())
+        self.assertIn('HostConfig.Init', [p for p, *_ in result['containers']['one']['verify']['unexpected']])
+
+    def test_init_preflight_validates_only_the_requested_transition(self):
+        before = self.state()['containers']
+        code, out = self.run_tool('--init', '--preflight', mapping=False)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.state()['containers'], before)
+        self.assertEqual([c[0] for c in self.mutations()], ['create', 'rm', 'create', 'rm'])
+        result = json.loads((self.evidence / 'preflight.json').read_text())
+        self.assertTrue(all(c['ok'] for c in result['containers'].values()))
 
     def test_create_failure_restores_name_and_stops(self):
         os.environ['FAKE_FAIL'] = 'create'

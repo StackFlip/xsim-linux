@@ -512,6 +512,15 @@ metric or acceptance check changes.
 
 ## Runtime container requirements
 
+For future container recreation, pass `--init` to
+`tools/recreate_container_mounts.py` so Docker's init reaps orphaned children.
+The option also supports an init-only change without a `--map`; inspect the
+commands with `--dry-run` first. `tools/recover_environment.sh` only starts
+existing containers, and restarting one cannot change its `HostConfig.Init`.
+Bootstrap's November 10 restart left it idle with zero zombies; its existing
+container still has no init and awaits a later, explicitly authorized
+recreation. No container was recreated for this tidy-up.
+
 Build `runtime/Dockerfile` with the official 20260608 release's Debian package
 directory as the Docker context. It includes `fuse3` and `libfuse3-3`. The Linux
 container needs `/dev/fuse`, `SYS_ADMIN` for Darling's namespaces and mounts,

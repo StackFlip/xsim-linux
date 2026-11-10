@@ -180,3 +180,12 @@ Changing that creator and its config-diff expectations is outside this child's
 explicit file scope. A restart cannot alter `HostConfig.Init`; no placeholder
 creation code or unrelated container recreation was added. The one question is
 whether to extend scope to fix `--init` in the actual creator and its tests.
+
+Item 4 follow-up: the user extended scope to the actual creator and its test
+file, explicitly forbidding any container recreation now. The creator accepts
+`--init`, including init-only plans without bind rewrites, and validates that
+the created container really has `HostConfig.Init=true`; unrelated config
+drift and missing init still refuse before startup. Dry-run, preflight,
+preservation and refusal behavior pass 22 tests against a fake Docker CLI.
+No real container was recreated. Future recreation commands must include
+`--init`; the existing bootstrap container remains without it.
