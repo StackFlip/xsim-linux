@@ -1,10 +1,23 @@
 ## Status
-Blocker: Original Preferences (Settings) does not reach its FrontBoard handshake with SpringBoard within 300 s of the tap, because our injected signature verifier (`native/codesign.c`) hashes its frameworks with 256-byte `pread` calls that mostly wait on page-cache reads (seen on MIL.framework).
-Evidence: .cache/evidence/display-settings-handshake-20261110-r17b/report.md
-Next: Check from XNU source whether F_ADDFILESIGS_FOR_DYLD_SIM/F_ADDFILESIGS_RETURN hash every code page at registration or only validate the signature blob (pages checked at page-in), and make our verifier match that; reads alone (60x fewer, r18) did not get Preferences to its handshake.
+Blocker: On the provider whose signature check matches XNU, original SpringBoard no longer reaches home in 45 minutes: each log call waits about 10 s in `notify_check` (timezone check inside `localtime_r`) on a Mach reply, so Settings could not be tapped.
+Evidence: .cache/evidence/display-settings-blobsig-20261110-r19/report.md
+Next: Compare r18 and r19 logs for notifyd and the timezone notification, decompile `notify_check` around +0x350, and decide whether the provider change or the run's overlap with a test hook caused the 10 s waits.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: SpringBoard's log calls wait 10 s each on the XNU-matching verifier, 2026-11-10
+
+Provider 3c447d0b (signature registration hashes only metadata, as XNU does;
+commit 496ab51a) on new prefix `display-blobsig-r19-prefix`. SpringBoard never
+reached home in 45 minutes (r18: 13m10s), so there was no Settings tap. One
+qualified stack snapshot placed SpringBoard's main thread in `_os_log_impl` →
+`localtime_r` → `notify_check_tz` → original `notify_check+0x350`, then a Mach
+wait; 207 gaps between log lines measure 9–12 s (median 10.17 s). notifyd was
+mapped and reported running. The boot started while the test child's pre-commit
+hook was still running, so the run is not a clean comparison with r18.
+Evidence `.cache/evidence/display-settings-blobsig-20261110-r19/report.md`
+(OpenAI gpt-6.1-sol; commit 8ac6837b).
 
 ## Note: 60x fewer verifier reads do not get Settings to its handshake, 2026-11-10
 
