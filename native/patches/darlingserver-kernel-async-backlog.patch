@@ -1,0 +1,12 @@
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -906,3 +906,6 @@
+-	if (kernelAsyncRunnersAvailable == 0) {
+-		// we need to get some work done, but there are no workers available.
+-		// if we have less workers than the max permanent number of workers,
++	// Available includes signaled runners until they actually dequeue work.
++	// Pending jobs already reserve those runners; a later timer must not
++	// wait behind a job that can itself block awaiting a timer or another job.
++	if (kernelAsyncRunnerQueue.size() > kernelAsyncRunnersAvailable) {
++		// There is more pending work than the existing runners can accept.
++		// If we have less workers than the max permanent number of workers,

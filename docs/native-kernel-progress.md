@@ -14,6 +14,56 @@ Next: Display owner should measure host registration and Settings General with /
 
 History before November 8: [archive](archive/native-kernel-progress-before-2026-11-08.md).
 
+## Offline: prevent expiry work from queuing behind reserved runners, 2026-11-10
+
+Evidence `.cache/evidence/kernel-timer-async-backlog-20261110-r1/report.md`.
+The deterministic reproduction proves starvation between timerfd consumption
+and `dtape_timer_fired`, at frozen combined source `src/thread.cpp:849-887,904-920`.
+`kernelAsyncRunnersAvailable` includes signaled runners until they dequeue;
+the old zero-only test can assign another job to a runner already reserved
+for a callback that will block. The timer remains queued until that callback
+finishes. This is a confirmed component defect, not a proved explanation of
+the original r26 pause. No Apple run, container/prefix change, provider freeze,
+acceptance decision or Blocker change occurred.
+
+The r26 log SHA remains `25a9eb3b344ced67312fa45559648fe9e58e7b495c7f04f865a1a4bd496e7c2c`.
+Line 10066931 logs kernel runner 4194308 destroying process 1211 at
+1794337963.019059; its next kernel-context record is line 10297565 at
+1794337972.385885. Meanwhile 114,120 incoming calls and 114,106 reply records
+occur between .020 and 7972.380: the main loop and ordinary RPC workers are
+not globally stopped. The 193 timeouts follow in 8.453 ms, beginning at
+7972.386018. These records favor delayed kernel expiry work but contain no
+timerfd-read, registered-deadline or queue-entry timestamps. They cannot
+distinguish a queued expiry from a blocked expiry callback, prove the passed
+timeout, or establish a fixed ten-second period. The report traces every
+registration, queue, event-loop, continuation and reply hop with file:line.
+
+`native/patches/darlingserver-kernel-async-backlog.patch` changes only the
+dispatch capacity test to compare pending jobs with available runners. Apply
+it after the existing pending-continuation patch; both apply with zero fuzz.
+It retains the semaphore, FIFO order and permanent/temporary runner policy.
+XNU reserves an idle worker at wake time, decrementing `idle_count` and
+incrementing `active_count` under the group lock
+(`osfmk/kern/thread_call.c:1481-1508`). XNU's wait timer runs in interrupt
+context and clears the wait with `THREAD_TIMED_OUT`
+(`osfmk/kern/sched_prim.c:748-767`); it does not wait for unrelated work to
+complete. Reference: read-only XNU `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`.
+
+The new host tests compile the actual timer queue, timerfd read/arm bridge and
+kernel-async producer/consumer functions with UBSan. Twelve 20 ms timers send
+real datagram timeout replies. Baseline idle passes, but a reserved runner
+leaves 0/12 replies within 500 ms despite a consumed timerfd. Fixed idle and
+reserved-runner cases return 12/12; the recorded fixed worst is 20.260 ms.
+The host replaces microthread scheduling and semaphore plumbing; it does not
+execute an Apple client or the full Mach trap. All 55 focused tests pass,
+including existing rearm and continuation regressions. The complete changed
+production C++ file compiles and the server links against the combined parent
+objects. Full discovery was not run; this dispatch requested focused tests.
+
+One next question: With this patch, do timestamped timerfd-consume,
+kernel-queue start and wait-timer callback records show that r26's original
+notifyd co-expiry pause disappears, or locate a remaining blocked callback?
+
 ## Offline: serialize a new RPC behind a pending continuation, 2026-11-10
 
 SpringBoard's Darwin thread 1052 (Linux 85106, process 83286 / Darwin 77)
