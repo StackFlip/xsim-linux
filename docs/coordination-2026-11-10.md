@@ -228,3 +228,29 @@ to update `CLAUDE.md:38`, whose HID-note link still points to
 CLAUDE.md and its watchdog paragraph remain unchanged. Bootstrap's existing
 container still needs `--init` applied on a later recreation; the user explicitly
 forbids any container recreation now.
+
+## Coordinator log, 2026-11-10 (Claude Opus 5.5, Codex gpt-6.1-sol children)
+
+- Tidy items 1, 2, 4, 5 done: 54124a0d, 9a2a641e, 00396967, 5691dca9 (notes,
+  bootstrap zombies, `--init` option, cache inventory) and 6aaf9f4f (held
+  blockers classified: 4 on the check 4 path, 2 passed, 12 parked; the ledger's
+  "14 remaining" against 7 open card IDs is left for the metrics child).
+- Settings chain: the stale-root and missing `Preferences.app/` defects had one
+  cause (Foundation clears the directory bit when `stat` fails); a fixed runtime
+  root made original Preferences execute (78bc688e). It then never sent its
+  FrontBoard handshake: our injected signature verifier hashed every framework
+  page with 256-byte reads (r17b). 60x fewer reads (8c4b3bcb, r18) were not
+  enough; XNU hashes only signature metadata at registration and defers page
+  hashes to page-in (`bsd/kern/ubc_subr.c:4026`, `:5868`), so the verifier now
+  matches that (496ab51a, provider 3c447d0b). r19 boots on it.
+- Kernel static results with no defect: container-manager replies (lsd waits on
+  cold daemon loading) and the 497 s timer (CF callback lateness, server
+  expiry unmeasured). Reports under `.cache/evidence/kernel-*-20261110/`.
+- Full suite green after 6be762d3, 3a45fe31, 690b97d4, 1eb0d8db, 8604fdd5
+  (2,906 pass, 41 skip). Root causes: Apport core pipe slowing fixture crashes,
+  lost futex wakes, non-atomic JSON publication, cache-disk stalls.
+- Environment lessons: (1) a child that edits code while another runs a full
+  suite in the same checkout broke that run (1,081 failures); give such
+  children `isolation: worktree`. (2) Live host processes must be detached from
+  the agent shell (594bf0d0); r17 attempt 1 died with its turn. (3) The user
+  asked for every Codex child on `serviceTier: ultrafast`.
