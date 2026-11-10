@@ -1,10 +1,24 @@
 ## Status
-Blocker: With debug logging on, darlingserver itself aborts at `thread.cpp:505` (a thread with a pending call meets a continuation) during SpringBoard's startup, ending the boot before any 10 s log pause could be captured; notifyd meanwhile showed three semaphore waits that timed out after about 9.4 s.
-Evidence: .cache/evidence/display-notify-pause-20261110-r26/report.md
-Next: Fix the darlingserver pending-call/continuation abort, and find from the decompile which notifyd semaphore wait times out after about 9.4 s and who should signal it.
+Blocker: On provider a8379c19 original SpringBoard logs five 9 s pauses (down from 17) and reaches home-screen controller initialization, but the controller's fixed 790 s home deadline, copied from r18, stops the boot before a home screen is recognized, so Settings General is still untested.
+Evidence: .cache/evidence/display-settings-r2-20261110-r27/report.md
+Next: Replace the fixed 790 s home deadline with a progress-based stop (keep going while SpringBoard's log advances, up to 30 min) and repeat the r25 plan on the same provider and prefix.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: fewer pauses on provider a8379c19; boot stopped by our home deadline, 2026-11-10
+
+Provider a8379c19 (pending-continuation and timer-expiry starvation fixes,
+e3c3c7d5) on new prefix `display-combined-r27-prefix`. Host registration
+passed in 11.6 s. SpringBoard logged five pauses of 9 s or more (r25: 17) and
+reached home-screen controller initialization; the controller's 790 s deadline
+then requested shutdown at 798 s with Qt still showing the Apple logo. r20b
+reached home at 530 s and r18 at 790 s, so the deadline is too tight to call
+this an Apple failure. Shutdown: containermanagerd_system, containermanagerd,
+lsd and systemstatusd SIGKILLed at once as tracked clean, SpringBoard exited on
+SIGTERM, no 10 s fallback. Shutdown data saved. Evidence
+`.cache/evidence/display-settings-r2-20261110-r27/report.md` (OpenAI
+gpt-6.1-sol; commit f961e4d4).
 
 ## Live: darlingserver aborts at thread.cpp:505 under debug logging, 2026-11-10
 
