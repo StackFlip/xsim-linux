@@ -50,6 +50,8 @@ def sample(root, prefix, proc=Path('/proc')):
     offset = server.stat().st_size if server.exists() else 0
     def tail():
         nonlocal offset
+        if (root/'server-log-level').read_text().strip() != 'debug':
+            return
         with (root/'server-filtered.log').open('w', buffering=1) as out:
             while not done.is_set():
                 if server.exists():
@@ -106,9 +108,16 @@ def sample(root, prefix, proc=Path('/proc')):
         (root/'pause-sampler-result.json').write_text(json.dumps(dict(unix=time.time(), pids=sorted(pids), final_offset=offset)))
 
 
+def configure_logging(root):
+    level = os.environ.get('XSIM_PASSIVE_SERVER_LOG_LEVEL', 'debug')
+    if level not in ('debug', 'warning'):
+        raise ValueError('unsupported passive server log level')
+    (Path(root)/'server-log-level').write_text(level+'\n')
+
+
 def run(root):
     root = Path(root)
-    (root/'server-log-level').write_text('debug\n')
+    configure_logging(root)
     args = ['docker', 'exec', '--user', 'root', 'xsim-display', 'python3', '-m', 'tools.display_notify_pause', 'sample', str(root), os.environ['XSIM_RENDER_PREFIX']]
     with (root/'pause-sampler.stdout').open('w') as out, (root/'pause-sampler.stderr').open('w') as err:
         child = subprocess.Popen(args, stdout=out, stderr=err)

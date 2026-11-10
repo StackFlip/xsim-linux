@@ -7,6 +7,12 @@ import sys
 import time
 
 
+def target(argv):
+    return any(s in argv for s in ('launchd_sim', 'simulator_trampoline', '/tank ', '/tank',
+        'containermanagerd', '/lsd', '/systemstatusd', '/SpringBoard.app/SpringBoard',
+        '/Preferences.app/Preferences'))
+
+
 def stat_fields(raw):
     f = raw.rsplit(')', 1)[1].split()
     status = int(f[49])
@@ -29,7 +35,7 @@ def sample(root, proc=Path('/proc')):
                     argv = (p/'cmdline').read_bytes().replace(b'\0', b' ').decode(errors='replace')
                     row = stat_fields((p/'stat').read_text())
                     key = (p.name, row['start_ticks'])
-                    if not (key in known or any(s in argv for s in ('launchd_sim', 'simulator_trampoline', '/tank ', '/tank', 'containermanagerd', '/lsd', '/systemstatusd'))):
+                    if not (key in known or target(argv)):
                         continue
                     known.add(key)
                     row.update(pid=int(p.name), argv=argv, unix=time.time())

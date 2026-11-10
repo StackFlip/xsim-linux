@@ -5,6 +5,12 @@ from tools.display_launchd_death import stat_fields, stop_after_tap
 
 
 class DeathStatTests(unittest.TestCase):
+    def test_ui_shutdown_targets(self):
+        from tools.display_launchd_death import target
+        self.assertTrue(target('/runtime/Applications/Preferences.app/Preferences'))
+        self.assertTrue(target('/runtime/System/Library/CoreServices/SpringBoard.app/SpringBoard'))
+        self.assertFalse(target('/usr/bin/python sampler.py'))
+
     def test_wait_signal_and_exit(self):
         for status, result in ((11, -11), (6 | 128, -6), (7 << 8, 7)):
             fields = ['0']*50

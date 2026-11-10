@@ -6,6 +6,14 @@ from tools.display_notify_pause import pause_rows, relevant, stop_reason, target
 
 
 class NotifyPauseTests(unittest.TestCase):
+    def test_warning_capture_does_not_request_debug(self):
+        from unittest.mock import patch
+        from tools.display_notify_pause import configure_logging
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict('os.environ', {'XSIM_PASSIVE_SERVER_LOG_LEVEL': 'warning'}):
+                configure_logging(directory)
+            self.assertEqual((Path(directory)/'server-log-level').read_text(), 'warning\n')
+
     def test_selection(self):
         self.assertTrue(target('/runtime/usr/sbin/notifyd'))
         self.assertFalse(target('/usr/bin/python observer.py'))
