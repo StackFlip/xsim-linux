@@ -254,3 +254,18 @@ forbids any container recreation now.
   children `isolation: worktree`. (2) Live host processes must be detached from
   the agent shell (594bf0d0); r17 attempt 1 died with its turn. (3) The user
   asked for every Codex child on `serviceTier: ultrafast`.
+
+## Coordinator log, evening 2026-11-10
+
+- Since the last entry: Settings renders (r20b, 758b1620); check 1 passed
+  (f3b8d6d8); General tap crashed in AttributeGraph from our vm_remap (r22,
+  17086fad); vm_remap fix packaging aborted launchd_sim (r23/r24, fixed
+  fec41438); shutdown fixes make all four services exit tracked-clean (r25);
+  10 s log pauses traced to timer-expiry worker starvation (4eb41189) and a
+  pending-call abort fixed (349838de); provider a8379c19 (e3c3c7d5) boots in r27.
+- The r22 live brief drew Codex's cyber filter after launch; its detached run
+  finished the capture. Record `.cache/evidence/filter-stops-20261110/r22-attempts.md`.
+- User, 2026-11-10 evening: Codex weekly usage is near its limit, with a reset
+  at 07:00 local. If Codex runs out before then, stop dispatching, let live
+  work finish and clean up, commit, and power the laptop off until 07:00. This
+  is a one-night instruction, not a standing order.
