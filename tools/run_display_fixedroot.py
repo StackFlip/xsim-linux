@@ -48,6 +48,12 @@ def check_private_markers(root):
     return receipt
 
 
+def request_stop(path):
+    """A container may have already created this marker as root."""
+    if not path.exists():
+        path.touch()
+
+
 def detach(root, argv=None):
     """Keep the controller and all its host children outside the agent session."""
     root = Path(root)
@@ -124,6 +130,10 @@ def launch(root):
                 reason=interaction.check(time.time())
                 if reason:break
             watch.check(time.time())
+            if os.environ.get('XSIM_NOTIFY_PAUSE') == '1' and not watch.home:
+                from tools.display_notify_pause import stop_reason
+                reason = stop_reason(root)
+                if reason:break
             if os.environ.get('XSIM_CLEAN_GATE') == '1' and not watch.home and time.time()-started >= 790:
                 from tools.display_clean_cadence import cadence
                 result=cadence(root/'ui-logs/com.apple.SpringBoard.stderr.log')
@@ -151,15 +161,15 @@ def launch(root):
             time.sleep(2)
     finally:
         (root/'stop-reason.json').write_text(json.dumps(dict(reason=reason,unix=time.time(),tap=tap)))
-        (root/'finish').touch()
-        (root/'notify-stop').touch()
+        request_stop(root/'finish')
+        request_stop(root/'notify-stop')
         if notify:notify.wait(timeout=40)
         if passive:passive.wait(timeout=30)
         if child:child.wait(timeout=240)
         final_args=['docker','exec','--user','root','xsim-display','cat',str(launchlog)]
         result=subprocess.run(final_args,capture_output=True,text=True)
         (root/'launchd-final-read.json').write_text(json.dumps(dict(command=final_args,exit_code=result.returncode,stdout=result.stdout,stderr=result.stderr,unix=time.time())))
-        (root/'census-stop').touch();census.wait(timeout=30)
+        request_stop(root/'census-stop');census.wait(timeout=30)
         xvfb.terminate();xvfb.wait(timeout=10)
         (root/'fixedroot-result.json').write_text(json.dumps(dict(exit_code=None if child is None else child.returncode,census_exit=census.returncode,xvfb_exit=xvfb.returncode,elapsed=time.time()-started,reason=reason,tap=tap),indent=2))
 
