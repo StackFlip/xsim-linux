@@ -163,3 +163,20 @@ adjustments. Receipt: `.cache/evidence/tidy-notes-20261110/preservation.json`.
 `tools/status.py` already reads only top-level progress notes and now reports
 three live Status blocks without a code change. No blocker or acceptance
 decision changed.
+
+Item 4: `xsim-bootstrap` was already stopped (exit 137 at
+2026-11-09T22:51:37Z) when inspected on November 10; there was no live PID
+namespace in which to remeasure the historical 61 zombies. `docker restart
+xsim-bootstrap` succeeded; the fresh namespace has zero zombies. Scoped
+recovery restored only bootstrap's read-only mounts, with no original Apple
+process or darlingserver launched. Exact commands, outcomes and census:
+`.cache/evidence/tidy-bootstrap-zombies-20261110/`.
+
+The requested `--init` edit remains open: `tools/recover_environment.sh`
+contains no container-creation command. Creation is implemented by
+`tools/recreate_container_mounts.py`, which currently preserves the old
+`HostConfig.Init` (null for bootstrap) and adds `--init` only when already true.
+Changing that creator and its config-diff expectations is outside this child's
+explicit file scope. A restart cannot alter `HostConfig.Init`; no placeholder
+creation code or unrelated container recreation was added. The one question is
+whether to extend scope to fix `--init` in the actual creator and its tests.
