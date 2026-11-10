@@ -63,3 +63,56 @@ def capture(root, name, label=None):
 
 if __name__ == '__main__':
     capture(*sys.argv[1:])
+
+
+class SettingsInteraction:
+    """Follow saved pixels; no debugger, synthetic app state, or repeated taps."""
+    def __init__(self, root, second_boot=False):
+        self.root = Path(root)
+        self.second_boot = second_boot
+        self.last = None
+        self.tap = None
+        self.general = None
+        self.changes = []
+
+    def consume(self, row, text, now):
+        words = set(text.casefold().split())
+        if self.second_boot:
+            return 'second-boot Settings first frame' if {'settings', 'general', 'accessibility'} <= words else None
+        if self.tap is None:
+            if {'settings', 'general', 'accessibility'} <= words:
+                capture(self.root, 'general-tap', 'General')
+                self.tap = now
+            return None
+        if {'general', 'about'} <= words and self.general is None:
+            capture(self.root, 'general-page')
+            self.general = now
+        if self.general is not None:
+            if not self.changes or self.changes[-1]['payload_sha256'] != row['payload_sha256']:
+                self.changes.append(dict(unix=now, **row))
+            if len(self.changes) > 1 and self.changes[-1]['unix'] - self.changes[0]['unix'] >= 60:
+                return 'General page and continued changing frames for 60 seconds'
+            if now-self.general >= 120:
+                return 'Settings General page stopped changing before a 60-second frame span'
+        elif now-self.tap >= 180:
+            return 'Settings General tap produced no General page within 180 seconds'
+        return None
+
+    def check(self, now):
+        path = self.root/'frames/manifest.jsonl'
+        if not path.exists():
+            return None
+        rows = path.read_text().splitlines()
+        if not rows:
+            return None
+        row = json.loads(rows[-1])
+        # Periodic captures retain timing even when pixels repeat.
+        if row['file'] == self.last:
+            return None
+        self.last = row['file']
+        result = command(self.root, 'settings-ocr-latest', ['tesseract', self.root/'frames'/row['file'], 'stdout'])
+        with (self.root/'settings-ocr.jsonl').open('a') as out:
+            out.write(json.dumps(dict(unix=now, frame=row, text=result.stdout))+'\n')
+        reason = self.consume(row, result.stdout, now)
+        (self.root/'settings-interaction.json').write_text(json.dumps(dict(tap=self.tap, general=self.general, changes=self.changes, reason=reason), indent=2))
+        return reason

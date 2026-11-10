@@ -80,6 +80,10 @@ def launch(root):
     child=None;tap=None;reason=None;watch=ClockStop(root)
     passive=None
     notify=None
+    interaction=None
+    if os.environ.get("XSIM_SETTINGS_INTERACT") == "1":
+        from tools.display_settings_interact import SettingsInteraction
+        interaction=SettingsInteraction(root, os.environ.get("XSIM_SETTINGS_SECOND_BOOT") == "1")
     general=None
     if os.environ.get("XSIM_GENERAL_FAULT") == "1":
         from tools.display_general_fault import GeneralFault
@@ -115,6 +119,9 @@ def launch(root):
                 if reason:break
             if general:
                 reason=general.check()
+                if reason:break
+            if interaction and tap:
+                reason=interaction.check(time.time())
                 if reason:break
             watch.check(time.time())
             if os.environ.get('XSIM_CLEAN_GATE') == '1' and not watch.home and time.time()-started >= 790:

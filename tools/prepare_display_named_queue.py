@@ -14,6 +14,10 @@ PIN=os.environ.get('XSIM_DISPLAY_KERNEL_PIN', '705d45a9030c32c9f6412170a0d3ff746
 def update_report(report, root, prefix, manifest):
     report=relocate_replay(report, [(base.PREFIX,prefix)])
     report['coherent_source_snapshot']=str(PROVIDER/'snapshot.json')
+    for name in ('libxsim_process.dylib', 'libxsim_process_sim.dylib', 'libxsim_remap.dylib'):
+        if name in manifest['files']:
+            target = str(root/'overlay/usr/lib/system/libxsim_process.dylib') if name.endswith('_sim.dylib') else '/usr/libexec/darling/usr/lib/system/'+name
+            report['files'][name] = dict(installed_path=target)
     for name,row in report['files'].items():
         row.update(source=str(PROVIDER/name),snapshot=str(PROVIDER/name),sha256=manifest['files'][name])
     return report
