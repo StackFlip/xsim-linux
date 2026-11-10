@@ -647,12 +647,28 @@ It always treats GUI completion as unproven.
 
 ## Acceptance evidence still needed
 
-1. **Open.** Apple's simulator processes load and initialize through the Linux
+1. **Passed (coordinator decision, 2026-11-10).** Apple's simulator processes load and initialize through the Linux
    compatibility layer with the required Mach, syscall and library behavior.
    Capture command lines, process identities and logs that distinguish genuine
    Apple runtime execution from host test programs.
+   Evidence: [acceptance pack](../.cache/evidence/acceptance-checks-1-2-20261110/report.md)
+   over the passive censuses of [r16](../.cache/evidence/display-settings-fixedroot-20261110-r16/report.md)
+   and [r20b](../.cache/evidence/display-settings-clean-20261110-r20b/report.md).
+   70 original lifetimes (launchd_sim, notifyd, runningboardd, backboardd,
+   SpringBoard, lsd, Preferences and the rest) with argv, image transitions and
+   start/exit intervals; 19 executable SHA-256s hashed through each process's
+   own root from the read-only FUSE mount of the runtime DMG; our adapters are
+   listed separately. Scope: 67 of 70 lifetimes are joined to a Darwin PID;
+   the three `launchd_sim_trampoline_tank` children have Linux identity and
+   image hash only. The whole-DMG hash is inherited, not rehashed in these runs.
+   Census sampling is 0.25 s, so a very short lifetime can be missed.
 2. **Open.** Runtime bootstrap starts the services required by SpringBoard and an iOS
    application. Verify their lifecycle, startup failures and clean shutdown.
+   2026-11-10: lifecycle and startup failures are recorded in the
+   [acceptance pack](../.cache/evidence/acceptance-checks-1-2-20261110/report.md);
+   not passed because `containermanagerd_system`, `containermanagerd`, `lsd`
+   and `systemstatusd` do not exit on launchd's SIGTERM and are killed after
+   10 s in every run.
 3. **Passed (coordinator decision, 2026-11-09, commit `2c5cf03c`).** The actual
    rendered iOS screen appears in a Linux GUI. Capture the window,
    its originating simulator process and the graphics transfer path.
