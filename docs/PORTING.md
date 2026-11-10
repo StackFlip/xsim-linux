@@ -20,12 +20,10 @@ Real Qt pointer taps now reach original SpringBoard and start app launches.
 The named-create HID queue (`hiddrop`), FrontBoard workqueue delivery
 (`bootstrapstall`) and Settings focal-role trampoline spawn (`role1spawn`)
 blockers were measured and cleared in r11, r13 and r14 respectively. The
-current goal path is acceptance check 4 → `xpcproxyexec`: runningboardd's
-Settings request reaches original xpcproxy_sim, whose `posix_spawn` of
-Preferences fails with 45; the proxy exits 78. No Settings UI appears. Dataless
-iopolicy 2 is the predicted refused attribute; kernel `cb54fdc0` is being
-measured in r15, with no result included here. See
-`.cache/evidence/display-springboard-launch-20261109-r14/report.md`.
+current goal path is acceptance check 4: on 2026-11-10 original Preferences
+(Settings) starts from a SpringBoard tap under a fixed runtime root and gets a
+foreground scene, but its scene content stays preparing and the frame is black. See
+`.cache/evidence/display-settings-fixedroot-20261110-r16/report.md`.
 Checks 1, 2 and 4 remain open; no new acceptance is decided.
 
 The futex workloop lock and warning rate-limiting reduce SpringBoard CPU from

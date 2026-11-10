@@ -1,10 +1,27 @@
 ## Status
-Blocker: Original xpcproxy_sim's posix_spawn of Settings now passes attribute admission (dataless policy 2 accepted) but returns ENOENT, because its persisted program path `.../display-recorder-composition-20261109-r8/overlay/Applications/Preferences` points into the r8 overlay, whose `Applications` is an empty mountpoint with no bind in second-boot runs.
-Evidence: .cache/evidence/display-springboard-launch-20261109-r15/report.md
-Next: Find from the decompile why runningboardd's job Program is `<r8 overlay>/Applications/Preferences` and not `.../Applications/Preferences.app/Preferences` (a bind at the r8 path alone leaves that file absent), then boot under a root path that matches the saved data and repeat the single Settings tap.
+Blocker: Original Preferences (Settings) now starts from a SpringBoard tap and gets a foreground scene, but its scene content stays "preparing" and the Qt frame is black when the run stops.
+Evidence: .cache/evidence/display-settings-fixedroot-20261110-r16/report.md
+Next: Decompile the scene-content commit path in original Preferences/UIKit and SpringBoard's "preparing" state, then find in one boot what Preferences waits for before its first scene-content commit.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: fixed runtime root; original Settings executes, scene stays preparing, 2026-11-10
+
+Original xpcproxy_sim now spawns Settings: launchd reports `Successfully spawned
+Preferences`, and runningboardd builds Program `.../Applications/Preferences.app/Preferences`.
+Every second boot now binds its current overlay at one fixed root (the persisted
+r8 path) before launchd starts, so saved data never points at an empty path.
+The static decompile showed both path defects had one cause: Foundation clears
+the directory bit when `stat` of the bundle fails, and the relative URL then
+drops `Preferences.app/` (`.cache/evidence/display-settings-path-decompile-20261110/report.md`).
+The saved LaunchServices store was correct and was not rebuilt.
+SpringBoard registers `com.apple.Preferences-default` as Foreground with content
+state preparing; the last frame before stop is black. A passive process census
+(20 original lifetimes with image SHA-256, argv, start and exit) rides along for
+checks 1 and 2. Evidence `.cache/evidence/display-settings-fixedroot-20261110-r16/report.md`
+(OpenAI gpt-6.1-sol; commit 78bc688e). Attempt 1 was lost to a stop-detector
+defect, fixed and tested before attempt 2. Check 4 remains open.
 
 ## Live: dataless-iopolicy kernel; Settings spawn reaches ENOENT on a persisted r8 overlay path, 2026-11-10
 
