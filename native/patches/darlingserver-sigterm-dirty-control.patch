@@ -1,0 +1,280 @@
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -1,3 +1,4 @@
++#include <process_signal.hpp>
+ /**
+  * This file is part of Darling.
+  *
+@@ -1269,17 +1270,11 @@
+ #include <proc_terminate_backend.h>
+ extern "C" int xsim_startup_audit(void*, uint32_t*, uint32_t*);
+ #include <poll.h>
+-extern "C" int xsim_terminate_task(dtape_task_t*, int (*)(void*), void*);
++extern "C" int xsim_terminate_task(dtape_task_t*, int, int (*)(void*, int), void*);
+ namespace {
+-int terminate_pidfd(void* context) {
++int terminate_pidfd(void* context, int signal) {
+     int fd = *static_cast<int*>(context);
+-    if (!syscall(SYS_pidfd_send_signal, fd, 15, nullptr, 0)) return 0;
+-    switch (errno) {
+-    case ESRCH: return -3;
+-    case EPERM: case EACCES: return -1;
+-    case ENOSYS: case EINVAL: return -45;
+-    default: return -5;
+-    }
++    return Xsim::sendProcessSignal(fd, signal, signal, [](int) {});
+ }
+ }
+ int DarlingServer::Process::terminateRegistered(void* context, int32_t pid,
+@@ -1327,8 +1322,14 @@
+     }
+     lifetime = target->_execWitness.checkLifetime();
+     if (lifetime) { close(fd); return lifetime == ESRCH ? -3 : -45; }
+-    result = xsim_terminate_task(target->_dtapeTask, terminate_pidfd, &fd);
++    std::unique_lock dirtyLock(target->_dirtyMutex);
++    result = xsim_terminate_task(target->_dtapeTask,
++        xsim_dirty_signal(&target->_dirtyState), terminate_pidfd, &fd);
++    if (result > 0) target->_dirtyState.terminated = 1;
+     close(fd);
++    dirtyLock.unlock();
++    callerLock.unlock(); targetLock.unlock();
++    if (result > 0) target->_notifyListeningKqchannels(NOTE_SIGNAL, result);
+     static Log log("proc-terminate");
+     log.info() << "caller " << caller->_pid << "/" << caller->_nspid
+         << " target " << target->_pid << "/" << target->_nspid
+@@ -1341,3 +1342,83 @@
+     catch (const std::bad_alloc&) { return -12; }
+     catch (...) { return -45; }
+ }
++
++#include <process_signal_numbers.h>
++int DarlingServer::Process::lifecycleRegistered(void* context, int32_t pid,
++        uint32_t operation, uint64_t argument, const struct xsim_credential_subject* subject) {
++    if (pid <= 0) return -22;
++    if (operation != 0x100 && (operation < 1 || operation > 4)) return -45;
++    if (operation == 0x100 && (argument > 31 ||
++        (argument && !xsim_linux_signal(argument)))) return -22;
++    auto caller = static_cast<Process*>(context);
++    if (!caller || !subject) return -3;
++    auto found = processRegistry().lookupEntryByNSID(pid);
++    if (!found) return -3;
++    auto target = *found;
++    const bool self = target.get() == caller;
++    std::shared_lock callerLock(caller->_rwlock, std::defer_lock);
++    std::shared_lock targetLock(target->_rwlock, std::defer_lock);
++    if (self) targetLock.lock();
++    else std::lock(callerLock, targetLock);
++    if (caller->_dead || target->_dead || caller->_pendingReplacement ||
++        target->_pendingReplacement || !target->_dtapeTask || !caller->_dtapeTask) return -3;
++    uint32_t actualPid=0, actualVersion=0;
++    if (xsim_startup_audit(caller->_dtapeTask, &actualPid, &actualVersion) ||
++        subject->pid != actualPid || subject->generation != actualVersion) return -3;
++    auto thread = Thread::currentThread();
++    if (!thread || thread->process().get() != caller || thread->nsid() != subject->thread_id) return -1;
++    struct xsim_credentials credentials{};
++    int result = dtape_task_credential_snapshot(target->_dtapeTask, &credentials);
++    if (result) return result;
++    if ((subject->subject.flags | credentials.flags) & XSIM_CRED_FORK_UNRESOLVED) return -45;
++    // No MAC-policy backend exists for a sandboxed subject or target.
++    if (!caller->_sandboxNone || !target->_sandboxNone) return -45;
++    if (operation == 1) {
++        if (!self && target->_parentProcess.lock().get() != caller &&
++            subject->subject.uid[XSIM_EFFECTIVE_ID]) return -1;
++    } else if (operation != 3) {
++        result = xsim_terminate_permission(pid, false, true, &subject->subject, &credentials);
++        if (result) return result;
++    }
++    int lifetime = caller->_execWitness.checkLifetime();
++    if (!lifetime) lifetime = target->_execWitness.checkLifetime();
++    if (lifetime) return lifetime == ESRCH ? -3 : -45;
++    std::unique_lock dirtyLock(target->_dirtyMutex);
++    auto candidate = target->_dirtyState;
++    int signal = 0;
++    if (operation == 0x100) signal = argument;
++    else {
++        result = xsim_dirty_control(&candidate, operation, (uint32_t)argument, self, &signal);
++        if (result < 0) return result;
++    }
++    // Signal zero still probes the Linux permission/lifetime backend.
++    if (signal || operation == 0x100) {
++        int fd = syscall(SYS_pidfd_open, target->_pid, 0);
++        if (fd < 0) return Xsim::signalErrno(errno);
++        lifetime = target->_execWitness.checkLifetime();
++        if (lifetime) { close(fd); return lifetime == ESRCH ? -3 : -45; }
++        const int sent = Xsim::sendProcessSignal(fd, signal,
++            xsim_linux_signal(signal), [](int) {});
++        close(fd);
++        if (sent) return sent;
++    }
++    if (operation != 0x100) target->_dirtyState = candidate;
++    dirtyLock.unlock();
++    if (callerLock.owns_lock()) callerLock.unlock();
++    targetLock.unlock();
++    // Publish before returning to userspace, outside process locks (kqchan's
++    // lock order forbids notification while holding _rwlock).
++    if (signal) target->_notifyListeningKqchannels(NOTE_SIGNAL, signal);
++    static Log log("proc-lifecycle");
++    log.info() << "caller " << actualPid << " target " << pid << " operation " << operation
++        << " argument " << argument << " flags " << candidate.flags
++        << " self_dirty " << candidate.self_dirty << " shutdown_dirty " << candidate.shutdown_dirty
++        << " terminating " << candidate.terminated << " signal " << signal << " result " << result;
++    return result;
++}
++extern "C" int xsim_registered_proc_lifecycle(void* context, int32_t pid,
++        uint32_t operation, uint64_t argument, const struct xsim_credential_subject* subject) {
++    try { return DarlingServer::Process::lifecycleRegistered(context, pid, operation, argument, subject); }
++    catch (const std::bad_alloc&) { return -12; }
++    catch (...) { return -45; }
++}
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -1,3 +1,4 @@
++#include <process_signal.hpp>
+ /**
+  * This file is part of Darling.
+  *
+@@ -992,7 +993,7 @@
+ 	return pendingSignal;
+ };
+ 
+-void DarlingServer::Thread::processSignal(int bsdSignalNumber, int linuxSignalNumber, int code, uintptr_t signalAddress, uintptr_t threadStateAddress, uintptr_t floatStateAddress) {
++void DarlingServer::Thread::processSignal(int bsdSignalNumber, int linuxSignalNumber, int senderPid, int code, uintptr_t signalAddress, uintptr_t threadStateAddress, uintptr_t floatStateAddress) {
+ 	loadStateFromUser(threadStateAddress, floatStateAddress);
+ 
+ 	{
+@@ -1001,10 +1002,10 @@
+ 		_processingSignal = true;
+ 	}
+ 
+-	// Notify process signal knotes before the client applies SIG_IGN. Unlike
+-	// Linux signalfd, a Darwin signal knote does not consume a thread's signal.
+-	// XNU excludes PSIG_THREAD, which corresponds to Linux SI_TKILL.
+-	if ((code == SI_USER || code == SI_QUEUE) && bsdSignalNumber > 0 && bsdSignalNumber < 32) {
++	// Server sends were published at generation, even if delivery was blocked
++	// or coalesced. External Linux senders retain the handler-time fallback.
++	// Thread-directed SI_TKILL is excluded as in XNU PSIG_THREAD.
++	if (Xsim::signalNeedsHandlerPublication(code, senderPid, getpid()) && bsdSignalNumber > 0 && bsdSignalNumber < 32) {
+ 		_process->_notifyListeningKqchannels(NOTE_SIGNAL, bsdSignalNumber);
+ 	}
+ 
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -815,7 +815,7 @@
+ 
+ 	if (auto thread = _thread.lock()) {
+ 		try {
+-			thread->processSignal(_body.bsd_signal_number, _body.linux_signal_number, _body.code, _body.signal_address, _body.thread_state, _body.float_state);
++			thread->processSignal(_body.bsd_signal_number, _body.linux_signal_number, _body.sender_pid, _body.code, _body.signal_address, _body.thread_state, _body.float_state);
+ 			newBSDSignal = thread->pendingSignal();
+ 		} catch (std::system_error e) {
+ 			code = -e.code().value();
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -25,6 +25,8 @@
+ #include <startup_binding.hpp>
+ #include <springboard_load_validity.hpp>
+ #include <xsim-credentials.h>
++#include <proc_dirty_state.h>
++#include <mutex>
+ #include <memory>
+ #include <atomic>
+ #include <vector>
+@@ -267,6 +269,12 @@
+         static int terminateRegistered(void*, int32_t, const struct xsim_credential_subject*);
+ 
+ 		void logToStream(Log::Stream& stream) const;
++        static int lifecycleRegistered(void*, int32_t, uint32_t, uint64_t,
++            const struct xsim_credential_subject*);
++    private:
++        std::mutex _dirtyMutex;
++        struct xsim_dirty_state _dirtyState{};
++
+ 	};
+ };
+ 
+--- a/internal-include/darlingserver/thread.hpp
++++ b/internal-include/darlingserver/thread.hpp
+@@ -235,7 +235,7 @@
+ 		 */
+ 		int setPendingSignal(int signal);
+ 
+-		void processSignal(int bsdSignalNumber, int linuxSignalNumber, int code, uintptr_t signalAddress, uintptr_t threadStateAddress, uintptr_t floatStateAddress);
++		void processSignal(int bsdSignalNumber, int linuxSignalNumber, int senderPid, int code, uintptr_t signalAddress, uintptr_t threadStateAddress, uintptr_t floatStateAddress);
+ 
+ 		void handleSignal(int signal);
+ 
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -2505,34 +2505,12 @@
+ 
+ /* Only the existing uniform, unthrottled task-policy model is admitted.
+  * XNU task_policy.c:1119-1140 removes exit throttles and sets terminated.
+- * Dirty tracking is not installed by this provider: the untracked route
+- * selects SIGTERM (kern_memorystatus.c:3775-3806). Suspended targets and
+- * policy effects requiring missing scheduling/I/O backends stay unsupported.
+- */
+-int xsim_terminate_task(dtape_task_t* dtask, int (*deliver)(void*), void* context) {
+-    task_t task = &dtask->xnu_task;
+-    task_lock(task);
+-    int result = -45;
+-    if (!task->active) result = -3;
+-    else if (!task->suspend_count && !task->user_stop_count &&
+-        !task->effective_policy.tep_darwinbg && !task->effective_policy.tep_lowpri_cpu &&
+-        !task->effective_policy.tep_io_tier && !task->effective_policy.tep_tal_engaged &&
+-        !task->effective_policy.tep_suppressed_cpu && !task->effective_policy.tep_qos_clamp &&
+-        !task->effective_policy.tep_qos_ceiling) {
+-        struct task_requested_policy old_requested = task->requested_policy;
+-        struct task_effective_policy old_effective = task->effective_policy;
+-        task->requested_policy.trp_terminated = 1;
+-        task->effective_policy.tep_terminated = 1;
+-        task->effective_policy.tep_role = TASK_UNSPECIFIED;
+-        result = deliver(context);
+-        if (result) {
+-            task->requested_policy = old_requested;
+-            task->effective_policy = old_effective;
+-        } else result = 15;
+-    }
+-    task_unlock(task);
+-    return result;
+-}
++ * Process owns dirty state and selects the termination signal
++ * (kern_memorystatus.c:3775-3807). Suspended targets and policy effects
++ * requiring missing scheduling/I/O backends stay unsupported.
++ */
++#include <proc_terminate_task.h>
++
+ extern int xsim_registered_proc_terminate(void*, int32_t, const struct xsim_credential_subject*);
+ kern_return_t xsim_proc_terminate(task_t task, int32_t pid, int32_t* result) {
+     if (!task || task != current_task()) return KERN_INVALID_ARGUMENT;
+@@ -2557,3 +2535,17 @@
+  task_unlock(&task->xnu_task);
+  return 0;
+ }
++
++extern int xsim_registered_proc_lifecycle(void*, int32_t, uint32_t, uint64_t,
++    const struct xsim_credential_subject*);
++kern_return_t xsim_proc_lifecycle(task_t task, int32_t pid, uint32_t operation,
++        uint64_t argument, int32_t* result) {
++    if (!task || task != current_task()) return KERN_INVALID_ARGUMENT;
++    dtape_task_t* caller = dtape_task_for_xnu_task(task);
++    dtape_thread_t* thread = dtape_thread_for_xnu_thread(current_thread());
++    struct xsim_credential_subject subject = {0};
++    *result = xsim_credential_subject_capture(caller, thread, &subject);
++    if (!*result) *result = xsim_registered_proc_lifecycle(caller->context,
++        pid, operation, argument, &subject);
++    return KERN_SUCCESS;
++}
+--- a/duct-tape/xnu/osfmk/mach/mach_eventlink.defs
++++ b/duct-tape/xnu/osfmk/mach/mach_eventlink.defs
+@@ -135,4 +135,11 @@
+         pid : int32_t;
+     out result : int32_t);
+ 
++routine xsim_proc_lifecycle(
++        task : task_t;
++        pid : int32_t;
++        operation : uint32_t;
++        argument : uint64_t;
++    out result : int32_t);
++
+  /* vim: set ft=c : */

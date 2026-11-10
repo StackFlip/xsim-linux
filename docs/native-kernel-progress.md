@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original Preferences spends startup in our injected file-signature verifier and has no FrontBoard handshake after 300 seconds in the display owner's recorded capture.
-Evidence: .cache/evidence/display-settings-handshake-20261110-r17b/report.md
-Next: Display should receive frozen blob-only registration provider 3c447d0b and measure whether Preferences reaches its FrontBoard handshake; AMFI trust and page-in hash enforcement remain absent.
+Blocker: Original lsd, containermanagerd_system, containermanagerd and systemstatusd survive launchd_sim's SIGTERM until its 10-second shutdown timeout in the recorded display run.
+Evidence: .cache/evidence/kernel-sigterm-shutdown-20261110/report.md
+Next: Coordinator should measure shutdown with the frozen signal-generation and dirty-control candidate; clean shutdown remains unverified.
 
 
 
@@ -13,6 +13,44 @@ Next: Display should receive frozen blob-only registration provider 3c447d0b and
 
 
 History before November 8: [archive](archive/native-kernel-progress-before-2026-11-08.md).
+
+## Offline: shutdown signal generation and dirty control, 2026-11-10
+
+Evidence `.cache/evidence/kernel-sigterm-dirty-control-20261110-r1/report.md`
+(OpenAI gpt-6.1-sol), based on the retained shutdown research. No original
+Apple process ran, no container/prefix changed, and nothing was installed.
+The Status block refers to the already measured shutdown; this preparation
+clears no blocker or acceptance gate.
+
+Positive registered-PID `kill`, `proc_terminate` and dirty clean-transition
+kills publish signal knotes at successful send, preserving Linux pending
+signals and masks. The real server sender PID suppresses duplicate handler
+publication after unblock; thread-directed signals stay excluded. Existing
+per-note counts and disabled retention remain. See read-only XNU
+`bsd/kern/kern_sig.c:2124-2135,2162-2183,3254-3351`.
+
+Process-owned dirty flags and independent self/shutdown activity now back
+TRACK/SET/GET/CLEAR. Tracked-clean termination sends/returns 9; dirty
+termination sends/returns 15, and a later clean transition sends 9. Delivery
+failure preserves previous state/policy. CLEAR removes launch/defer flags,
+not tracking; duplicate SET returns EALREADY. Credential, registered lifetime
+and unsupported-policy checks remain. See XNU
+`bsd/kern/proc_info.c:3347-3400,3423-3448` and
+`bsd/kern/kern_memorystatus.c:3578-3635,3672-3807`.
+
+Ten focused synthetic/regression tests pass, including actual child wait
+statuses, blocked pending SIGTERM, per-note counts/no duplicate on unblock,
+state round-trips and client wire validation. Host-built darlingserver and a
+small new project-owned client dylib pass; the exact predecessor server was
+reproduced first. Full discovery was skipped while the live display boot ran.
+
+Frozen candidate `/mnt/DATA/xsim-linux-cache/kernel-sigterm-dirty-control-20261110-r1/provider`,
+SHA `eca095f4f03f6c865f031eab0e18e7d973da0abda80031b06769a353d83a9a87`, atop `3c447d0b`; all 838
+files are hash-verified/read-only. Group/broadcast and external Linux signals
+retain handler-time publication; deferred flags have no new jetsam/idle-aging
+scheduler. Sandboxed/unbacked policy and suspended termination remain
+unsupported. The owner must still measure lsd's callback and prompt clean
+container-manager termination in the next planned boot.
 
 ## Offline: XNU blob-only signature registration; provider 3c447d0b, 2026-11-10
 
