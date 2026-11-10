@@ -18,6 +18,7 @@ FIXTURE = r'''
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -35,6 +36,8 @@ static void identity(unsigned char *p,uint32_t name,uint64_t tid) {
 static void handler(int s){(void)s;caught++;}
 __attribute__((noinline)) int wait_call(uint32_t op,void *addr,uint64_t value,uint32_t timeout) {
  (void)op;(void)timeout;atomic_store(&waiting,1);
+ /* Force a delay longer than the old owner's sleep before entering futex. */
+ usleep(750000);
  return syscall(SYS_futex,addr,128,value,0,0,0);
 }
 __attribute__((noinline)) int wake_call(uint32_t op,void *addr,uint64_t value) {
@@ -50,7 +53,17 @@ __attribute__((noinline)) int mach_call(void *data,uint32_t options,uint32_t sen
 static void *owner(void *unused) {
  (void)unused;identity(owner_tls,0x2803,2002);atomic_store(&ready,1);
  while(!atomic_load(&waiting))usleep(1000);
- usleep(500000);wake_call(0x1000002,lockword,0);
+ /* A debugger may stop us between wait_call entry and the kernel wait.
+    Publish exactly one wake only after the main thread is actually waiting. */
+ char path[128], state[128];
+ snprintf(path,sizeof(path),"/proc/self/task/%d/wchan",getpid());
+ for(;;){
+  FILE *f=fopen(path,"r");state[0]=0;
+  if(f){fgets(state,sizeof(state),f);fclose(f);}
+  if(strstr(state,"futex"))break;
+  usleep(1000);
+ }
+ wake_call(0x1000002,lockword,0);
  for(;;)usleep(10000);return 0;
 }
 int main(int argc,char **argv) {
@@ -58,7 +71,8 @@ int main(int argc,char **argv) {
  prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
  identity(main_tls,0x507,1001);pthread_t t;pthread_create(&t,0,owner,0);
  while(!atomic_load(&ready))usleep(1000);
- FILE *f=fopen(argv[1],"w");fprintf(f,"{\"pid\":%d,\"lock_address\":%llu}",getpid(),(unsigned long long)(uintptr_t)lockword);fclose(f);
+ char pending[4096];snprintf(pending,sizeof(pending),"%s.pending",argv[1]);
+ FILE *f=fopen(pending,"w");fprintf(f,"{\"pid\":%d,\"lock_address\":%llu}",getpid(),(unsigned long long)(uintptr_t)lockword);fclose(f);rename(pending,argv[1]);
  while(access(argv[2],F_OK))usleep(1000);
  raise(SIGRTMIN+1);__asm__ volatile("int3");
  *(uintptr_t*)(connection+8)=(uintptr_t)xpc;
@@ -77,7 +91,7 @@ class ContextLockObserverTests(unittest.TestCase):
         gdb = os.environ.get('XSIM_CONTEXT_GDB', os.environ.get('XSIM_BUSY_GDB', shutil.which('gdb')))
         if not gdb or not shutil.which('cc'):
             self.skipTest('GDB and C compiler required')
-        parent = Path(os.environ.get('XSIM_CONTEXT_TEST_ROOT', ROOT / '.cache/large'))
+        parent = Path(os.environ.get('XSIM_CONTEXT_TEST_ROOT', '/dev/shm'))
         with tempfile.TemporaryDirectory(dir=parent, prefix='ls-context-fixture-') as tmp:
             d = Path(tmp)
             (d/'fixture.c').write_text(FIXTURE)
