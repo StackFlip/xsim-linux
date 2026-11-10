@@ -1,10 +1,23 @@
 ## Status
-Blocker: The vm_remap fix (commit 4058971f, provider e823a27e) makes original launchd_sim and its trampoline tank abort with SIGABRT seconds after start, and on the provider without it SpringBoard's log calls again wait about 10 s each in `notify_check`, so neither reaches home.
-Evidence: .cache/evidence/display-launchd-death-20261110-r24/report.md
-Next: Find what in 4058971f makes launchd_sim abort and fix it; separately find why SpringBoard's timezone notify check intermittently takes 10 s (r19 and r24, not r20b–r22).
+Blocker: With launchd_sim fixed and the timer rearm fix in place, original SpringBoard's log calls still pause 9–12 s at a time, and SpringBoard does not reach home within 791 s, so Settings could not be tested.
+Evidence: .cache/evidence/display-settings-combined-20261110-r25/report.md
+Next: Capture what notifyd and SpringBoard's notify client wait on during one of these pauses (server debug log for their timers, semaphores and Mach receives, plus /proc thread samples), since the timer rearm race did not explain them.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: launchd_sim fixed and shutdown clean; 10 s log pauses remain, 2026-11-10
+
+Combined provider f18f8bed (shutdown fixes, vm_remap with its simulator helper,
+timer earliest-deadline rearm; c32540d0) on new prefix
+`display-combined-r25-prefix`. Original launchd_sim stayed up and host
+registration passed in 26.8 s. SpringBoard logged 17 pauses of 9–12 s and
+had not reached home at the 791 s deadline, so there was no Settings tap or
+second lifetime. At shutdown, containermanagerd_system, containermanagerd,
+lsd and systemstatusd were all killed at once as tracked clean (as XNU does);
+none needed the 10 s fallback. The timer rearm fix therefore did not remove
+the pauses. Evidence `.cache/evidence/display-settings-combined-20261110-r25/report.md`
+(OpenAI gpt-6.1-sol; commit 2cff8cd3).
 
 ## Live: bisect puts launchd_sim's abort on the vm_remap change; the 10 s notify waits return, 2026-11-10
 
