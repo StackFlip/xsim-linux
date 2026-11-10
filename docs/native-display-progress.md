@@ -1,10 +1,26 @@
 ## Status
-Blocker: Original Preferences (Settings) now starts from a SpringBoard tap and gets a foreground scene, but its scene content stays "preparing" and the Qt frame is black when the run stops.
-Evidence: .cache/evidence/display-settings-fixedroot-20261110-r16/report.md
-Next: Decompile the scene-content commit path in original Preferences/UIKit and SpringBoard's "preparing" state, then find in one boot what Preferences waits for before its first scene-content commit.
+Blocker: Original Preferences (Settings) does not reach its FrontBoard handshake with SpringBoard within 300 s of the tap, because our injected signature verifier (`native/codesign.c`) hashes its frameworks with 256-byte `pread` calls that mostly wait on page-cache reads (seen on MIL.framework).
+Evidence: .cache/evidence/display-settings-handshake-20261110-r17b/report.md
+Next: Make the verifier read whole pages or larger blocks with identical hash and error results, freeze it as a provider, and boot once to see whether Preferences reaches its handshake.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: Settings stalls in our signature verifier before its handshake, 2026-11-10
+
+SpringBoard's logs show no workspace handshake from Preferences, so its scene
+stays preparing (static decompile: `.cache/evidence/display-settings-scene-decompile-20261110/report.md`).
+Passive `/proc` sampling of Preferences for 167 s after exec found one thread,
+almost always in `sys_pread_nocancel` or a page-cache wait; one qualified stack
+snapshot placed it in `read_exact` → `read_from_darling` inside our injected
+verifier, reading 256 bytes at offset 0xb50000 of original `MIL.framework/MIL`.
+Reads advance, so this is slowness, not a deadlock. `native/codesign.c:121-131`
+hashes each page in 256-byte chunks for fcntl 83/97 (`F_ADDFILESIGS_FOR_DYLD_SIM`,
+`F_ADDFILESIGS_RETURN`, XNU `bsd/sys/fcntl.h:349,361`). Attempt 1 of this round
+(`.cache/evidence/display-settings-handshake-20261110-r17/report.md`) was lost
+when its agent turn was interrupted; the host side is now launched detached
+(commit 594bf0d0). Evidence `.cache/evidence/display-settings-handshake-20261110-r17b/report.md`
+(OpenAI gpt-6.1-sol; commits 2a9cf717, 594bf0d0).
 
 ## Live: fixed runtime root; original Settings executes, scene stays preparing, 2026-11-10
 
