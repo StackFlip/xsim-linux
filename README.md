@@ -1,74 +1,66 @@
 # xsim-linux
 
-An experimental port of Apple's iOS Simulator runtime to Linux. The target is
-direct process execution through Darwin compatibility, followed by a Linux
-display and input bridge. A macOS VM is outside the project scope.
+An experimental port of Apple's iOS Simulator runtime to Linux. Apple's own
+simulator processes (iOS 26.5, Intel x86_64) run directly as Linux processes
+through Darling and a patched darlingserver. SpringBoard's screen is shown in a
+Linux Qt window, and pointer input flows back. There is no macOS VM and no drawn
+imitation of the iOS screen. Apple's files are never modified.
 
-The [current blocker index](docs/metrics/current-blockers.md) is the authoritative
-short status. Original SpringBoard's LaunchServices context-lock owner waits for a
-mapdb reply. A separate fresh Preferences diagnostic finds an active unnamed
-in-transit receive right and backup forwarding during cleanup; carrier, receiver
-and reply remain unknown, with an inconclusive oracle and no runtime clear.
-The index links the frozen diagnostic's receiving README and its exact base and
-rollback requirements. SQLite WAL/cleanup waits have passed, display's original
-stateControl getter returns nonnull on its measured composition, and bootstrap's
-bounded six-job shutdown/relaunch passes. R46's SIGKILL cause remains unresolved.
-Recorded totals through October 26 are 69 new, 60 cleared, 9 remaining.
+## Status (2026-11-10)
 
-The Simulator is not booting yet. No SpringBoard screen or iOS app has been
-rendered, and all four acceptance checks remain false. Original launchd_sim and
-UI executables run as Linux processes. Earlier component measurements and older
-failure narratives remain in [the porting record](docs/PORTING.md); the current
-index identifies their superseded scopes.
+All four acceptance checks in [the porting record](docs/PORTING.md) are marked
+passed. They are coordinator decisions, not an independent sign-off:
 
-Separate original CALayer and HID diagnostics verify graphics and input
-components. Original remote CA contexts now complete rendering and export
-original full-size surfaces through SFB. Those component results do not
-establish a SpringBoard frame or an iOS application interaction. The current
-commands, process identities and evidence are in
-[bootstrap progress](docs/bootstrap-progress.md) and
-[display progress](docs/native-display-progress.md).
+1. **Original processes run on Linux.** 70 lifetimes of original launchd_sim,
+   SpringBoard, backboardd, lsd, Preferences and the rest are recorded with
+   command lines and image SHA-256s read from the read-only runtime image
+   ([evidence](.cache/evidence/acceptance-checks-1-2-20261110/report.md)).
+2. **Services start and shut down cleanly.** Startup and startup failures are
+   recorded. At shutdown every service exits at once, with no launchd timeout
+   fallback.
+3. **The real iOS screen appears in a Linux GUI.** Original SpringBoard's home
+   screen reaches the Qt window through CA commit, a software renderer,
+   IOSurface and SFB (2026-11-09).
+4. **Input drives a real app.** A Qt tap opens Apple's Settings app; a tap on
+   General shows the General page; after a shutdown, a second boot from saved
+   data opens Settings again
+   ([evidence](.cache/evidence/display-settings-progress-20261110-r28/report.md)).
 
-## Verified progress
+What this is not yet:
 
-- Selectively extract Xcode XIP and embedded resource packages with checksum
-  checks, hard links, symlinks, and cached archive indexes.
-- Xcode 26.6's Simulator and CoreSimulator executables have x86_64 slices.
-- The supplied iOS 26.5 universal DMG mounts read-only through `apfs-fuse`.
-  Its SpringBoard executable and iOS frameworks are accessible.
-- Darling runs Darwin command-line processes directly on this Linux host.
-- The original iOS command and launchd main-entry evidence is recorded in
-  [the bootstrap progress note](docs/bootstrap-progress.md).
-- The native loader adapter implements the covered-range and SHA-256 page
-  checks needed for `F_ADDFILESIGS_FOR_DYLD_SIM`. It passes against the supplied
-  Apple `dyld_sim` and rejects altered pages.
-- With that adapter, Apple's `dyld_sim` reaches iOS library loading and exposes
-  the runtime's missing host-kernel interfaces.
-- A source patch initializes Darling's event-link allocation zone. The real
-  kernel server now handles create, associate, disassociate and destroy requests
-  without the previous creation crash. A private MIG transport also verifies
-  signal and wait through the real XNU operations, including an observed count
-  of 1 and send-right cleanup.
-- Separate macOS and iOS Simulator adapters let Apple's actual loader pass the
-  event-link exports in a runtime overlay. Real scalar/vector Mach message
-  transport, voucher callback dispatch, work-interval metadata, pthread
-  callbacks and directory-relative FIFO/node operations now have native probes.
-  Scheduling features without a backend report unsupported results.
-- Apple's framebuffer API has sent a diagnostic surface into Linux Qt. An
-  unchanged original CALayer diagnostic also renders 256 pixels into an actual
-  Qt window, with every pixel checked. These component results establish no
-  SpringBoard screen or rendered iOS app.
-- The patched kernel server rebuilds from pinned official sources in an
-  independent Linux container, with source and build provenance recorded.
+- The Qt window runs on the display container's private Xvfb, not the desktop.
+- Boot to the home screen takes about 8.5 minutes.
+- App icons are grey placeholders (`iconservicesagent` crashes).
+- SpringBoard's logging still pauses about 9 s a few times per boot.
+- Only Settings has been exercised; one two-boot round passed, so stability is
+  unproven.
+- The signature adapter does not enforce Apple's trust policy (AMFI) or check
+  code pages on page-in.
 
-See [the current index](docs/metrics/current-blockers.md) for current work and
-[the porting record](docs/PORTING.md) for rebuild instructions, component ownership
-and the evidence required for GUI completion.
+Current work for each owner is in the `## Status` block of its progress note:
+[display](docs/native-display-progress.md),
+[kernel](docs/native-kernel-progress.md) and
+[bootstrap](docs/bootstrap-progress.md). Superseded notes are in
+[docs/archive](docs/archive/). `python3 tools/status.py` prints the current
+blockers.
 
-The signature adapter checks integrity. It does not implement Apple's
-certificate trust policy. The experimental patch applies only to Darling's
-x86_64 loader, validates the original function prologue, and writes a separate
-file. Apple runtime files remain unchanged.
+## How it works
+
+- The original iOS 26.5 runtime DMG mounts read-only through `apfs-fuse`.
+  Overlays hold symlinks to it plus our adapters.
+- Darling loads the Mach-O binaries; a patched darlingserver supplies the Mach
+  and BSD kernel behaviour, checked against XNU source (`xnu-12377.1.9`).
+  Operations without a backend return their truthful unsupported error.
+- Our `dyld_sim` signature adapter registers code signatures as XNU does:
+  it validates the signature blob and metadata hashes at registration and
+  returns the covered range; page hashes are deferred, as XNU defers them to
+  page-in.
+- Host services provide the framebuffer (SFB), IOSurface and HID; original
+  backboardd composites with a CoreAnimation software renderer, and a Qt
+  bridge shows frames and sends pointer events back as Indigo HID events.
+- Kernel changes reach the display owner only as frozen provider snapshots
+  (`snapshot.json` with every file's SHA-256). Each run records its commands,
+  image hashes and provider SHA under `.cache/evidence/`.
 
 ## Development
 
@@ -90,39 +82,12 @@ The native probe requires the development container and the runtime mount
 described below. It captures the real exit status and loader output; it does not
 claim that a successful command-line probe means a Simulator boot.
 
-To check the current staged bootstrap without launching it:
-
-```bash
-python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-ui-replay-v53/ui/configuration-numeric \
-  --provider-snapshot .cache/large/native-sync-ipc-provider-v53-accepted-r2 \
-  --host-snapshot .cache/large/bootstrap-managed-context-v31-v1 \
-  --display-provenance-snapshot .cache/large/display-provenance-host-v4 \
-  --evidence .cache/evidence/bootstrap-launch-plan
-```
-
-The evidence directory must be new. Preflight requires the matching live owned
-server. `plan.json` contains exact Qt, managed host, original bootstrap and
-cleanup commands. When starting an already installed bootstrap prefix, use
-`tools/start_bootstrap_native.py` with an owned large-cache evidence directory
-and persistent log. It validates the recorded frozen providers and read-only
-runtime mount, appends to the log, and checks that both server output descriptors
-refer to that regular file. An earlier restart inherited ephemeral output pipes
-and the server died from SIGPIPE during original startup. The helper never
-stops a container or installs providers. Current measurements and exact owned
-paths are in [bootstrap progress](docs/bootstrap-progress.md).
-
-`tools/replay_ui_snapshot.py <frozen-provider-directory> --execute` verifies
-the frozen provider, reuses the owned prefix when its production bytes match,
-and records the fixed six-job replay and spawn requests. Changed providers
-receive a new owned prefix. Replays use Qt's offscreen platform by default;
-`--show-window` opts into one diagnostic viewer. A diagnostic viewer is not
-evidence of an original iOS screen. The current baseline and retained observer
-failures and exact scope are recorded in [bootstrap progress](docs/bootstrap-progress.md).
-See [the four-check capture plan](docs/simulator-acceptance-capture.md). Original
-RunningBoard/distnoted main is verified separately. The bounded six-job lifecycle
-passes in r47. Broader service startup, original iOS screen and input still need
-acceptance evidence.
+The current display run is driven by `tools/run_display_fixedroot.py` and
+`tools/display_settings_interact.py`. The exact environments, commands and
+provider used by the passing round are in
+`.cache/evidence/display-settings-progress-20261110-r28/` (`environment-a.json`,
+`large/detached-launch.json`, `large/launch.json`). Each owner's prefix and
+provider are recorded in its progress note.
 
 `native/codesign.c` has no allocation, libc, or crypto-library dependencies, so
 it can run before libSystem initializes. `native/darling_fcntl.c` adapts it to
