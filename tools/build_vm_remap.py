@@ -1,4 +1,4 @@
-"""Build/freeze the fixed remap candidate; no containers, installation or Apple execution."""
+"""Build/freeze the combined fixed remap and timer candidate; no containers, installation or Apple execution."""
 import json
 import os
 from pathlib import Path
@@ -19,10 +19,14 @@ DATA = Path('/mnt/DATA/xsim-linux-cache')
 BASE = DATA / 'kernel-sigterm-dirty-control-20261110-r1'
 PARENT = BASE / 'provider'
 PIN = 'eca095f4f03f6c865f031eab0e18e7d973da0abda80031b06769a353d83a9a87'
-OUT = DATA / 'kernel-remap-startup-20261110-r1'
-EVIDENCE = ROOT / '.cache/evidence/kernel-remap-startup-20261110-r1'
+OUT = DATA / 'kernel-combined-20261110-r1'
+EVIDENCE = ROOT / '.cache/evidence/kernel-combined-20261110-r1'
 LIBRARY = '/usr/lib/system/libxsim_remap.dylib'
-INPUTS = ['native/patches/darlingserver-remap-fixed-overwrite.patch',
+TIMER_PATCH = 'native/patches/darlingserver-timer-rearm.patch'
+TIMER_FILES = ('duct-tape/src/timer.c', 'duct-tape/xnu/osfmk/kern/timer_call.c',
+               'duct-tape/xnu/osfmk/kern/timer_queue.h', 'src/server.cpp')
+INPUTS = ['native/patches/darlingserver-remap-fixed-overwrite.patch', TIMER_PATCH,
+          'tests/test_timer_rearm.py', 'tests/fixtures/timer_rearm_host.cpp',
           'native/vm_remap.h', 'native/remap_mmap.h', 'native/remap_mmap.c',
           'native/remap_linux.hpp', 'tools/build_vm_remap.py',
           'tests/test_vm_remap.py', 'tests/vm_remap_fixture.c']
@@ -161,6 +165,17 @@ def bind_client(original, destination):
                 changed_code_bytes=12, unchanged_other_code=True)
 
 
+def patch_source(source, *, verify=False):
+    """Apply or verify both fixes; the timer patch is rooted one level higher."""
+    for label, directory, patch in (
+        ('remap', source, INPUTS[0]), ('timer', source.parent, TIMER_PATCH),
+    ):
+        flags = ['--dry-run', '--reverse'] if verify else []
+        run(label + ('-patch-check' if verify else '-patch'),
+            ['patch', *flags, '--batch', '--fuzz=0', '-p1', '-d', str(directory),
+             '-i', str(ROOT / patch)])
+
+
 def build():
     parent = verify_snapshot(PARENT)
     if sha(PARENT / 'snapshot.json') != PIN:
@@ -184,8 +199,8 @@ def build():
     if not source.exists():
         shutil.copytree(BASE / 'source', OUT / 'source', symlinks=True)
         shutil.copytree(BASE / 'wrapper', OUT / 'wrapper', symlinks=True)
-        run('patch', ['patch', '--batch', '--fuzz=0', '-p1', '-d', str(source), '-i', str(ROOT / INPUTS[0])])
-    run('patch-check', ['patch', '--dry-run', '--reverse', '--batch', '--fuzz=0', '-p1', '-d', str(source), '-i', str(ROOT / INPUTS[0])])
+        patch_source(source)
+    patch_source(source, verify=True)
     for name in ('vm_remap.h', 'remap_linux.hpp'):
         shutil.copyfile(ROOT / 'native' / name, OUT / 'wrapper/native' / name)
     host = DATA / 'kernel-springboard-csidentity-20261109-r1/host-tools'
@@ -212,6 +227,8 @@ def build():
     binding = bind_client(PARENT / 'libsystem_kernel.dylib', OUT / 'libsystem_kernel.dylib')
     (OUT / 'build-receipt.json').write_text(json.dumps(dict(parent=str(PARENT), parent_sha256=PIN,
         baseline_server_equal=True, source_verified_against_frozen_archive=True, binding=binding,
+        timer_source_sha256={n: sha(source / n) for n in TIMER_FILES},
+        server_sha256=sha(OUT / 'darlingserver'),
         source_sha256={n: sha(ROOT / n) for n in INPUTS}, live_run=False, installed=False), indent=2) + '\n')
 
 
@@ -222,6 +239,10 @@ def freeze():
     receipt = json.loads((OUT / 'build-receipt.json').read_text())
     if receipt['source_sha256'] != {n: sha(ROOT / n) for n in INPUTS}:
         raise ValueError('source changed since build')
+    if receipt['timer_source_sha256'] != {n: sha(OUT / 'source/darlingserver' / n) for n in TIMER_FILES}:
+        raise ValueError('timer source changed since build')
+    if receipt['server_sha256'] != sha(OUT / 'darlingserver'):
+        raise ValueError('server changed since build')
     provider = OUT / 'provider'
     provider.mkdir()
     changed = ['darlingserver', 'libsystem_kernel.dylib', 'libxsim_remap.dylib', 'libxsim_remap_sim.dylib']
@@ -241,7 +262,7 @@ def freeze():
         archive.add(OUT / 'source', arcname='source')
         archive.add(OUT / 'wrapper', arcname='wrapper')
     handoff = json.loads((provider / 'handoff.json').read_text())
-    handoff.update(kind='Fixed remap with simulator helper; offline candidate', predecessor_snapshot_sha256=PIN, qualified_for_receiving=False)
+    handoff.update(kind='Fixed remap with simulator helper and timer rearm; offline candidate', predecessor_snapshot_sha256=PIN, qualified_for_receiving=False)
     handoff['host_install_mapping']['libxsim_remap.dylib'] = '/usr/libexec/darling' + LIBRARY
     handoff['overlay_install_mapping']['libxsim_remap_sim.dylib'] = LIBRARY.lstrip('/')
     # Host support libsystem_kernel is also loaded by dyld_sim; all its added
@@ -255,10 +276,11 @@ def freeze():
     (provider / 'handoff.json').write_text(json.dumps(handoff, indent=2) + '\n')
     meta = {k: v for k, v in parent.items() if k != 'files'}
     meta.update(parent_snapshot_sha256=PIN, model_id='gpt-6.1-sol', runtime_changed=changed,
-        kind='Fixed remap with simulator helper; offline candidate', installed=False, live_run=False,
+        kind='Fixed remap with simulator helper and timer rearm; offline candidate', installed=False, live_run=False,
         install_additional_host_files={**parent.get('install_additional_host_files', {}), 'libxsim_remap.dylib': '/usr/libexec/darling' + LIBRARY},
         source_base_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
-        source_sha256=receipt['source_sha256'], qualification='Host remap regression tests; no original Apple process run',
+        source_sha256=receipt['source_sha256'], timer_source_sha256=receipt['timer_source_sha256'],
+        qualification='Host remap and timer regression tests; no original Apple process run',
         files={str(p.relative_to(provider)): sha(p) for p in sorted(provider.rglob('*')) if p.is_file()})
     (provider / 'snapshot.json').write_text(json.dumps(meta, indent=2) + '\n')
     for path in [*provider.rglob('*'), provider]:

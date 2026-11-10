@@ -120,6 +120,28 @@ int main() {
             synthetic = fixture_source()[fixture_source().index('kern_return_t mach_vm_remap_external(vm_map_t'):]
             self.assertTrue(synthetic.startswith(actual))
 
+    def test_builder_applies_both_patches_to_shared_server_source(self):
+        from tools import build_vm_remap as builder
+        from unittest.mock import patch
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'darlingserver'
+            names = set(builder.TIMER_FILES) | {
+                'duct-tape/src/memory.c',
+                'duct-tape/include/darlingserver/duct-tape/hooks.h'}
+            for name in names:
+                dest = source / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(BASE / name, dest)
+            with patch.object(builder, 'EVIDENCE', Path(tmp) / 'evidence'):
+                builder.patch_source(source)
+                builder.patch_source(source, verify=True)
+            server = (source / 'src/server.cpp').read_text()
+            self.assertIn('xsim_remap', server)
+            self.assertIn('timer_queue_rearm_locked',
+                          (source / 'duct-tape/src/timer.c').read_text())
+            self.assertIn(builder.TIMER_PATCH, builder.INPUTS)
+
     def test_simulator_dependency_rejects_host_only_remap_helper(self):
         from tools.build_vm_remap import validate_simulator_dependencies, DATA
         # This is the failed launchd provider, with the real LC_LOAD_DYLIB

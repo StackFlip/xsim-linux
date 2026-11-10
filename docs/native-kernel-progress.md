@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim aborts during early dynamic loading with the fixed-remap provider, which omits its new helper from the simulator overlay; Settings General cannot be reached.
-Evidence: .cache/evidence/kernel-remap-startup-20261110-r1/report.md
-Next: Display owner should measure registration and Settings General using the frozen provider with the simulator remap helper; startup recovery and General rendering remain unverified.
+Blocker: Original launchd_sim's captured early dynamic-loading abort has no measured recovery with the combined remap and timer provider; Settings General remains unverified.
+Evidence: .cache/evidence/kernel-combined-20261110-r1/report.md
+Next: Display owner should measure host registration and Settings General with /mnt/DATA/xsim-linux-cache/kernel-combined-20261110-r1/provider, also observing notifyd timer waits.
 
 
 
@@ -13,6 +13,30 @@ Next: Display owner should measure registration and Settings General using the f
 
 
 History before November 8: [archive](archive/native-kernel-progress-before-2026-11-08.md).
+
+## Offline: combined remap and timer provider, 2026-11-10
+
+Evidence `.cache/evidence/kernel-combined-20261110-r1/report.md`
+(OpenAI gpt-6.1-sol). Rebuilt from main `8d3dfccc` plus the builder correction
+that applies both existing patches. Frozen candidate
+`/mnt/DATA/xsim-linux-cache/kernel-combined-20261110-r1/provider`, manifest
+SHA-256 `f18f8bed8021698191183d52803746f1a59a4ecbc33ffc80a211c9a14cd42e46`,
+contains 853 read-only payloads. No installation, container change, or original
+Apple execution occurred; no blocker clearance or acceptance change is claimed.
+
+The frozen simulator dependency walk passes all 21 edges, including
+`usr/lib/system/libxsim_remap.dylib` mapped to the platform-7 helper. The three
+timer C/header source hashes match the `ca8f932e` evidence exactly; reversing
+only the remap patch makes the shared `server.cpp` hash match too. The frozen
+server equals the newly linked output and exports `timer_queue_rearm_locked`.
+Against `0a289d0e`, only the server executable changes among runtime payloads;
+six payloads change, three source/test payloads are added, none are removed,
+and the manifest changes. The evidence lists every path. The 27 focused tests
+pass; one full discovery run passes 2,992 tests in 2,443.934 seconds, with
+41 skips and no failures or errors.
+
+One next question: Does original launchd_sim complete host registration with
+this combined frozen provider?
 
 ## Offline: atomic kernel timer queue rearm, 2026-11-10
 
