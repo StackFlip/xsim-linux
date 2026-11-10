@@ -84,7 +84,7 @@ class DisplayProtocolTests(unittest.TestCase):
         self.assertEqual(struct.unpack(">II", image[16:24]), (3, 2))
 
     def test_report_observes_completed_paint_for_received_pixels(self):
-        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1] / '.cache/large',
+        with tempfile.TemporaryDirectory(dir=(Path(__file__).resolve().parents[1] / '.cache/large').resolve(),
                                          prefix='qt-paint-test-') as folder:
             base = Path(folder)
             with (base / 'viewer.log').open('w+') as log:
