@@ -33,6 +33,21 @@ def execute():
     clock.execute()
 
 
+def check_private_markers(root):
+    """Refuse reused stop state before starting any observer or live process."""
+    root = Path(root).resolve()
+    names = ('finish', 'observer-stop', 'notify-stop', 'census-stop', 'candidate/stop',
+             'application-followup/observer-stop')
+    paths = [root / name for name in names]
+    stale = [str(path) for path in paths if path.exists() or path.is_symlink()]
+    receipt = dict(root=str(root), markers=[str(path) for path in paths],
+                   stale=stale, unix=time.time())
+    (root/'marker-preflight.json').write_text(json.dumps(receipt, indent=2))
+    if stale:
+        raise RuntimeError('stale stop markers: ' + ', '.join(stale))
+    return receipt
+
+
 def detach(root, argv=None):
     """Keep the controller and all its host children outside the agent session."""
     root = Path(root)
@@ -49,6 +64,7 @@ def detach(root, argv=None):
 def launch(root):
     from tools.measure_display_clockstop import ClockStop
     root=Path(root);started=time.time()
+    check_private_markers(root)
     if os.environ.get('XSIM_CLEAN_GATE') == '1':
         from tools.run_display_suite_gate import suite_processes
         ps = subprocess.run(['ps', '-eo', 'pid,ppid,lstart,args'], capture_output=True, text=True)

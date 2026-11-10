@@ -5,9 +5,22 @@ import json
 from pathlib import Path
 import tempfile
 from tools.display_process_census import executable_offset, Census
-from tools.run_display_fixedroot import symptom
+from tools.run_display_fixedroot import symptom, check_private_markers
 
 class FixedRootTests(unittest.TestCase):
+    def test_marker_preflight_refuses_stale_state_including_dangling_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(check_private_markers(root)['stale'], [])
+            (root/'notify-stop').symlink_to(root/'missing')
+            with self.assertRaisesRegex(RuntimeError, 'stale stop markers'):
+                check_private_markers(root)
+            (root/'notify-stop').unlink()
+            (root/'application-followup').mkdir()
+            (root/'application-followup/observer-stop').touch()
+            with self.assertRaisesRegex(RuntimeError, 'stale stop markers'):
+                check_private_markers(root)
+
     def test_macho_executable_and_dylib(self):
         head=b'\xcf\xfa\xed\xfe'+struct.pack('<III',0x1000007,3,2)
         self.assertEqual(executable_offset(io.BytesIO(head)),0)
