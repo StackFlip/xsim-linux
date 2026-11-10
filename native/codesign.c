@@ -97,6 +97,35 @@ static long read_exact(xsim_read_at read_at, void *context, void *buffer,
     return 0;
 }
 
+struct read_cache {
+    uint64_t offset;
+    unsigned size;
+};
+
+/* Read ahead only inside a validated range. Consume bytes in the original
+ * order: a bad early page must still beat a later truncated page/hash table.
+ * A short or failed speculative read falls back to the original request,
+ * retaining read_exact's short-read and errno handling at that boundary.
+ */
+static long read_cached(xsim_read_at read_at, void *context, void *buffer,
+                        unsigned size, uint64_t offset, uint64_t end,
+                        uint8_t *bytes, unsigned capacity, struct read_cache *cache) {
+    if (offset < cache->offset || offset - cache->offset > cache->size ||
+        size > cache->size - (unsigned)(offset - cache->offset)) {
+        unsigned request = end - offset > capacity ? capacity : (unsigned)(end - offset);
+        long n = read_at(context, bytes, (int)request, (int64_t)offset);
+        cache->offset = offset;
+        cache->size = n > 0 && (unsigned long)n <= request ? (unsigned)n : 0;
+        if (cache->size < size) {
+            cache->size = 0;
+            return read_exact(read_at, context, buffer, size, offset);
+        }
+    }
+    const uint8_t *source = bytes + (unsigned)(offset - cache->offset);
+    for (unsigned i = 0; i < size; ++i) ((uint8_t *)buffer)[i] = source[i];
+    return 0;
+}
+
 static long verify_directory(xsim_read_at read_at, void *context,
                              const struct xsim_file_signature *sig,
                              uint64_t blob, uint32_t offset, uint32_t blob_length,
@@ -118,6 +147,13 @@ static long verify_directory(xsim_read_at read_at, void *context,
         slots!=(limit+page_size-1)/page_size || hash_offset<64 || hash_offset>length ||
         (uint64_t)slots*32>length-hash_offset || (uint64_t)special_slots*32>hash_offset)
         return -XSIM_EINVAL;
+    /* 17 KiB of bounded read-ahead, independent of file size/page exponent.
+     * Keep the original consumption sizes for failure ordering and fallback.
+     */
+    uint8_t data_bytes[16 * 1024], hash_bytes[1024];
+    struct read_cache data_cache = {0, 0}, hash_cache = {0, 0};
+    uint64_t hash_start = blob + offset + hash_offset;
+    uint64_t hash_end = hash_start + (uint64_t)slots * 32;
     uint8_t buffer[256], expected[32], actual[32];
     for (uint32_t i=0; i<slots; ++i) {
         struct sha256 s;
@@ -126,12 +162,15 @@ static long verify_directory(xsim_read_at read_at, void *context,
         if (end>limit) end=limit;
         for (uint64_t cursor=start; cursor<end;) {
             unsigned size=(end-cursor)>sizeof(buffer) ? sizeof(buffer) : (unsigned)(end-cursor);
-            result=read_exact(read_at, context, buffer, size, (uint64_t)sig->file_start+cursor);
+            result=read_cached(read_at, context, buffer, size, (uint64_t)sig->file_start+cursor,
+                               (uint64_t)sig->file_start+limit,
+                               data_bytes, sizeof(data_bytes), &data_cache);
             if (result) return result;
             sha256_update(&s, buffer, size); cursor+=size;
         }
         sha256_finish(&s, actual);
-        result=read_exact(read_at, context, expected, 32, blob+offset+hash_offset+(uint64_t)i*32);
+        result=read_cached(read_at, context, expected, 32, hash_start+(uint64_t)i*32,
+                           hash_end, hash_bytes, sizeof(hash_bytes), &hash_cache);
         if (result) return result;
         unsigned different=0;
         for (unsigned j=0; j<32; ++j) different |= actual[j]^expected[j];

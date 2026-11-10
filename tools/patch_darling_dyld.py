@@ -24,7 +24,7 @@ def align(value, boundary=4096):
     return (value+boundary-1)//boundary*boundary
 
 
-def build_payload(directory, address, pread_address):
+def build_payload(directory, address, pread_address, codesign_source=None):
     directory.mkdir(parents=True, exist_ok=True)
     trampoline_address = address+0x10000
     flags = ["-O2", "-std=c11", "-Wall", "-Wextra", "-Werror", "-fPIC",
@@ -35,7 +35,8 @@ def build_payload(directory, address, pread_address):
                f"-DXSIM_PREAD_ADDRESS={pread_address}ULL",
                f"-DXSIM_TRAMPOLINE_ADDRESS={trampoline_address}ULL"]
     for name in ["codesign", "darling_fcntl"]:
-        subprocess.run(["cc", *flags, *defines, "-c", str(ROOT/f"native/{name}.c"),
+        source = codesign_source if name == "codesign" and codesign_source else ROOT/f"native/{name}.c"
+        subprocess.run(["cc", *flags, *defines, "-c", str(source),
                         "-o", str(directory/f"{name}.o")], check=True)
     script = directory/"payload.ld"
     script.write_text(f"""SECTIONS {{

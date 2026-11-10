@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original user-cfprefsd's getcwd stalls scanning cache directories because our simulator shim returns device 3 from fstat but device 85 from fstatat64 for the same filesystem.
-Evidence: .cache/evidence/native-kernel-cfprefsd-getcwd-20261102-r1/report.md
-Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89, retain original lsd access buffers/groups, and measure persistence and FrontBoard self shared-memory checks.
+Blocker: Original Preferences spends startup in our injected file-signature verifier and has no FrontBoard handshake after 300 seconds in the display owner's recorded capture.
+Evidence: .cache/evidence/display-settings-handshake-20261110-r17b/report.md
+Next: Display should receive the frozen batched-verifier provider 16648a8f and measure whether Preferences reaches its FrontBoard handshake.
 
 
 
@@ -13,6 +13,53 @@ Next: Bootstrap should independently receive frozen native-sandbox-posix-shm-v89
 
 
 History before November 8: [archive](archive/native-kernel-progress-before-2026-11-08.md).
+
+## Offline: batched signature reads preserve verification results; provider 16648a8f, 2026-11-10
+
+Evidence `.cache/evidence/kernel-codesign-read-ahead-20261110-r1/report.md`
+(OpenAI gpt-6.1-sol). This is static kernel work requested against the display
+owner's r17b measurement; the Status block points to that existing capture.
+No new live blocker, acceptance gate or metric is claimed. No Apple process
+was launched, no prefix was changed, and the provider was not installed.
+
+`native/codesign.c` now reads ahead in 16 KiB code spans and 1 KiB expected-hash
+batches. It retains the original page boundaries, SHA-256 computation,
+validation checks, error order and covered range. Failed/short speculative
+reads fall back to the original 256-byte/32-byte requests when needed, so an
+early bad hash still takes precedence over a later truncation or read error.
+The buffers total 17 KiB; the actual freestanding compiler reports an
+18,144-byte verifier frame, plus small caller/hash-helper frames. No heap,
+file-size-dependent allocation or new runtime dependency is introduced.
+
+The frozen old verifier from `99c446ef` and the new one agree on five signed
+Mach-O slices (Preferences, Foundation, UIKitCore, libxpc and MIL), synthetic
+malformed signatures, all byte truncations/corruptions of a multi-page small
+fixture, page exponents 1/6/8/9/12/14/20, short readers and injected read errors. MIL is
+read directly from the read-only universal runtime file because no thin MIL
+fixture exists; only its x86_64 slice is verified. It covers 12,899,920 bytes:
+53,544 reads become 890 (60.16× fewer, 98.34% reduction), with identical success
+and covered output. Thirteen focused verifier/provider tests pass.
+
+Read-only XNU `xnu-12377.1.9`, commit `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`:
+`bsd/kern/kern_descrip.c:3989-3995,4031-4038` sets the simulator policy and
+revalidates cached signatures; `:4072-4109` reads the signature blob and adds
+it; `:4126-4137` returns its end offset. `bsd/kern/ubc_subr.c:359-470,504-606`
+validates directory/blob structure; `:4795-4839` applies MAC signature policy
+and requires Apple platform signing for the simulator command;
+`:5868-5919` hashes and compares mapped pages, including partial final pages.
+XNU rounds its stored end offset to hash-page size at `:4050-4054`; this task
+preserves our existing exact `covered` result and integrity-only scope,
+including its pre-existing differences from XNU trust/format policy.
+
+Frozen provider
+`/mnt/DATA/xsim-linux-cache/kernel-codesign-read-ahead-20261110-r1/provider`,
+snapshot SHA `16648a8f72abb14f53ece75fc775f96b88d239cd0b8516c965bfebce1a3e467d`,
+parent `cb54fdc0e9a4888a0155c55a7eca398c846b4efa9b4578377fbdbf61a6089d75`.
+Only Darling's `dyld` runtime payload changes. The old injected payload is
+reproduced byte-for-byte before replacement; its trampoline and every byte
+outside the reserved adapter area remain identical. All 814 manifest files
+and directories are read-only and every payload hash is verified. Source,
+build-command receipts and the full inherited installation maps are retained.
 
 ## Offline: process dataless-materialization iopolicy backend; provider cb54fdc0, 2026-11-09
 
