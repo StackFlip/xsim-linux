@@ -136,12 +136,13 @@ def selected_backend_boundary(directory, client_pid, guest, send):
     another clock or assert ingress/queue ownership.
     """
     from tools.observe_filesystem_identity_receiver import backend_identity, publish_json_once, read_published_json
-    out=Path(directory);ready,raw=read_published_json(out/'backend-ready.json')
+    out=Path(directory)
+    if (out/'pre-send.json').exists():raise ValueError('selected backend boundary already used')
+    ready,raw=read_published_json(out/'backend-ready.json')
     if not ready.get('ready'):raise ValueError('selected backend not ready')
     server=backend_identity(ready['server']['pid'])
     if server!=ready['server']:raise ValueError('selected backend server identity changed')
     client=backend_identity(client_pid)
-    if (out/'pre-send.json').exists():raise ValueError('selected backend boundary already used')
     record=dict(server=server,client=client,guest=guest,send=send,unix=time.time(),
                 backend_ready_sha256=hashlib.sha256(raw).hexdigest(),
                 endpoints=Path('/proc/net/unix').read_text(),transaction_join=False)

@@ -183,6 +183,19 @@ class CompletePublicationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'already used'): selected_backend_boundary(path, 2, 47, {})
                 self.assertEqual(final.read_bytes(), raw)
 
+    def test_reused_boundary_refuses_after_process_exit(self):
+        from unittest.mock import patch
+        from tools.observe_filesystem_identity_bootstrap import selected_backend_boundary
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path/'pre-send.json').write_text('{}')
+            # Neither a readiness file nor live server/client is needed to
+            # reject a transaction whose single-use publication already exists.
+            with patch('tools.observe_filesystem_identity_receiver.backend_identity',
+                       side_effect=AssertionError('queried an exited process')):
+                with self.assertRaisesRegex(ValueError, 'already used'):
+                    selected_backend_boundary(path, 123, 777, {})
+
 def compile_fixture(command, *, source=None, binary=None, symbols=False):
     """Permit the runtime container to execute a host-built, source-pinned fixture."""
     import shutil
