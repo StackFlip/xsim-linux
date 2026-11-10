@@ -8,7 +8,7 @@ from tools.display_data_snapshots import command
 from tools.measure_display_render_present import relocate_replay
 
 BASE = Path('/mnt/DATA/xsim-linux-cache')
-OLD = BASE/'display-recorder-composition-20261109-r8'
+OLD = Path(os.environ.get('XSIM_SECOND_BOOT_SOURCE', str(BASE/'display-recorder-composition-20261109-r8')))
 ROOT = Path(os.environ.get('XSIM_RENDER_OUTPUT', str(BASE/'display-recorder-composition-20261109-r9')))
 PREFIX = BASE/'display-recorder-r8-prefix'
 
@@ -53,7 +53,7 @@ def data_inventory(root, old):
     return dict(files=rows, persisted_old_paths=persisted)
 
 
-FIXED_OVERLAY = OLD/'overlay'
+FIXED_OVERLAY = BASE/'display-recorder-composition-20261109-r8/overlay'
 
 
 def fix_overlay_root(root):

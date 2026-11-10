@@ -4,10 +4,22 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import os
+import subprocess
+import sys
 from tools.prepare_display_secondboot import relocate_generated, data_inventory, fix_overlay_root
 from tools.measure_display_mapdb import fixed_overlay_commands, BASE
 
 class SecondBootTests(unittest.TestCase):
+    def test_saved_shutdown_source_keeps_the_fixed_overlay(self):
+        result = subprocess.run([sys.executable, '-c',
+            'from tools.prepare_display_secondboot import OLD,FIXED_OVERLAY;'
+            'print(OLD);print(FIXED_OVERLAY)'],
+            env=dict(os.environ, XSIM_SECOND_BOOT_SOURCE='/saved/lifetime-a'),
+            capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.splitlines(), ['/saved/lifetime-a',
+            '/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r8/overlay'])
+
     def test_fixed_root_rewrites_only_generated_configuration(self):
         from tools.prepare_display_secondboot import FIXED_OVERLAY
         with tempfile.TemporaryDirectory() as d:
