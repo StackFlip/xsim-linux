@@ -14,6 +14,72 @@ Next: Display owner should measure host registration and Settings General with /
 
 History before November 8: [archive](archive/native-kernel-progress-before-2026-11-08.md).
 
+## Offline: serialize a new RPC behind a pending continuation, 2026-11-10
+
+SpringBoard's Darwin thread 1052 (Linux 85106, process 83286 / Darwin 77)
+sends a Mach-message RPC while its preceding timed semaphore wait has no
+reply. The dispatcher now retains both operations and lets the wait finish
+before starting the new RPC. This is a static component fix; no original
+process, container, prefix or provider was changed. Status, acceptance and
+metrics are unchanged.
+
+Evidence: `.cache/evidence/kernel-pending-continuation-20261110-r1/`, especially
+`thread-1052.log`, `pairing.json`, `baseline.json`, `fixed.json` and `build.json`.
+The input is display r26's complete 10,486,102-line server session under
+provider `f18f8bed8021698191183d52803746f1a59a4ecbc33ffc80a211c9a14cd42e46`.
+Its lines 10485480, 10485515 and 10486092 respectively record the previous
+wait's timeout reply at 1794337978.850857, the next `semaphore_timedwait` (#62)
+at .851844, and `mach_msg_overwrite` (#38) at .866942. There is no intervening
+reply, InterruptEnter, Sigprocess or S2C exchange for this thread. This is the
+only ordinary request overlapping an unreplied call in the complete session.
+It identifies the continuation-guard interleaving by elimination; the throw
+itself has no identity record or core. The client's reason for leaving its
+wait remains unknown.
+
+In the frozen source, generated `rpc.internal.h:3785-3786,4131-4136` routes
+#62 through `semaphore_timedwait_trap`; `sync_sema.c:938-976,789-796` arms
+`semaphore_wait_continue`, returning through `thread_syscall_return`.
+`duct-tape/src/thread.c:516-556` bridges that continuation into the C++
+microthread. The incoming #38 meets it at `src/thread.cpp:503-505`.
+The active operation is a semaphore wait, not a Mach receive or timer callback.
+The repeated 20 ms cadence is consistent with `native/workloop.c:926`, but no
+client PC or timeout argument was captured. The send-time signal-knote change
+from `ae8d794d` is not implicated by this thread's trace. Earlier r6 evidence
+and its November 9 kernel audit concern the distinct pending-slot-overwrite
+exception; they contain no thread/call identity and do not explain this throw.
+
+`native/patches/darlingserver-pending-continuation.patch` changes only
+`src/thread.cpp`: an owned suspended call takes precedence over an ordinary
+pending request, including when its continuation re-parks with a live stack.
+The existing wait gate still requires a real wake and preserves the actual
+result. On completion a fresh dispatch processes the retained request; this
+also covers a dispatch consumed while the previous worker was still running.
+InterruptEnter's existing save-and-preempt path remains ahead of this choice.
+No wait is canceled, reply synthesized, request discarded or general request
+queue added; existing pending-slot collision checks remain.
+
+XNU reference `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`:
+`osfmk/kern/sched_prim.c:3741-3817,3881-3905` resumes the saved continuation on
+a fresh stack, consuming it once; `:1634-1661` clears a registered wait with
+its real result and refuses interruption of `TH_UNINT`. Signals use
+`bsd/kern/kern_sig.c:2553-2560` and `osfmk/kern/thread_act.c:551-575` to abort
+an interruptible wait safely. Signal knotes publish at generation, before
+ignore handling (`bsd/kern/kern_sig.c:2124-2135`); publication itself is not
+permission to replace an unrelated saved continuation with a new syscall.
+
+The deterministic host datagram client compiles the production dispatcher,
+suspend/resume functions, duct-tape wait gate and semaphore-result converter
+with UBSan. Baseline reproduces the exact exception in two cases, premature
+stack replacement after re-parking, and a lost dispatch after early reply.
+All six fixed cases pass: timeout, interrupted wait, re-park, early reply,
+ordinary sequential calls and interrupt preemption. The full changed
+production translation unit compiles with the frozen build flags. Focused
+regressions add nine passes (15 focused tests total); no full discovery or live validation is
+claimed. The test's wake source is synthetic, not an original-process signal.
+
+One next question: Why did SpringBoard thread 1052 leave the semaphore RPC
+before its server reply, without an InterruptEnter or S2C exchange?
+
 ## Offline: combined remap and timer provider, 2026-11-10
 
 Evidence `.cache/evidence/kernel-combined-20261110-r1/report.md`
