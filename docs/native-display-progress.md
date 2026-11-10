@@ -1,10 +1,22 @@
 ## Status
-Blocker: On provider a8379c19 original SpringBoard logs five 9 s pauses (down from 17) and reaches home-screen controller initialization, but the controller's fixed 790 s home deadline, copied from r18, stops the boot before a home screen is recognized, so Settings General is still untested.
-Evidence: .cache/evidence/display-settings-r2-20261110-r27/report.md
-Next: Replace the fixed 790 s home deadline with a progress-based stop (keep going while SpringBoard's log advances, up to 30 min) and repeat the r25 plan on the same provider and prefix.
+Blocker: None on the acceptance path: all four checks in docs/PORTING.md passed on 2026-11-10; open side items are placeholder icons (iconservicesagent), remaining 9 s SpringBoard log pauses, and 500 s boots to home.
+Evidence: .cache/evidence/display-settings-progress-20261110-r28/report.md
+Next: Await the user's choice of post-acceptance work (icons, boot time, the remaining log pauses, a second app).
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: check 4 evidence complete; Settings General opens, second launch works, 2026-11-10
+
+Provider a8379c19, prefix `display-combined-r27-prefix`, with the controller's
+fixed 790 s home deadline replaced by a progress-based stop (db7f572c). Lifetime
+A: home at 513 s, Settings tap, General tap, OCR "General" and "About", frames
+changing over 109 s, clean shutdown (four services tracked-clean SIGKILL,
+SpringBoard and Preferences on SIGTERM). Lifetime B from A's saved data: home at
+505 s, Settings opens again. Acceptance checks 2 and 4 passed by coordinator
+decision in the same commit as this entry. Evidence
+`.cache/evidence/display-settings-progress-20261110-r28/report.md` (OpenAI
+gpt-6.1-sol; commit db7f572c).
 
 ## Live: fewer pauses on provider a8379c19; boot stopped by our home deadline, 2026-11-10
 

@@ -662,13 +662,21 @@ It always treats GUI completion as unproven.
    the three `launchd_sim_trampoline_tank` children have Linux identity and
    image hash only. The whole-DMG hash is inherited, not rehashed in these runs.
    Census sampling is 0.25 s, so a very short lifetime can be missed.
-2. **Open.** Runtime bootstrap starts the services required by SpringBoard and an iOS
+2. **Passed (coordinator decision, 2026-11-10).** Runtime bootstrap starts the services required by SpringBoard and an iOS
    application. Verify their lifecycle, startup failures and clean shutdown.
-   2026-11-10: lifecycle and startup failures are recorded in the
+   Evidence: lifecycle and startup failures in the
    [acceptance pack](../.cache/evidence/acceptance-checks-1-2-20261110/report.md);
-   not passed because `containermanagerd_system`, `containermanagerd`, `lsd`
-   and `systemstatusd` do not exit on launchd's SIGTERM and are killed after
-   10 s in every run.
+   clean shutdown in both lifetimes of [r28](../.cache/evidence/display-settings-progress-20261110-r28/report.md) (shutdown-a.json,
+   shutdown-b.json) on provider `a8379c19`: containermanagerd_system,
+   containermanagerd, lsd and systemstatusd are killed at once as tracked
+   clean, as XNU's dirty-state termination does, and SpringBoard and
+   Preferences exit on SIGTERM within 0.3 s; no 10 s fallback. Earlier runs
+   needed the fallback until the kernel's dirty tracking and send-time signal
+   events landed (merge `ae8d794d`). Scope: logs do not show each service's
+   dirty-state value directly; recorded startup failures remain (for example
+   iconservicesagent, so app icons are placeholders); AMFI trust checks and
+   page-in signature checks are not enforced by our signature adapter
+   (`.cache/evidence/kernel-codesign-xnu-semantics-20261110/report.md`).
 3. **Passed (coordinator decision, 2026-11-09, commit `2c5cf03c`).** The actual
    rendered iOS screen appears in a Linux GUI. Capture the window,
    its originating simulator process and the graphics transfer path.
@@ -682,9 +690,20 @@ It always treats GUI completion as unproven.
    `com.apple.iconservices` lookups fail. Presentations stop after 06:45 UTC
    with the clock frozen at 5:55; SpringBoard keeps committing until shutdown
    at 08:09. This pass does not establish continued rendering or input response.
-4. **Open.** Pointer or touch input changes that iOS screen. Open an actual iOS app,
+4. **Passed (coordinator decision, 2026-11-10).** Pointer or touch input changes that iOS screen. Open an actual iOS app,
    interact with it and record the result. Confirm that rendering continues
    and that another launch succeeds after shutdown.
+   Evidence: [r28 report](../.cache/evidence/display-settings-progress-20261110-r28/report.md) and the
+   [General page frame](../.cache/evidence/display-settings-progress-20261110-r28/large/frames/000061-42-periodic.window.png).
+   Lifetime A: original SpringBoard reaches home at 513 s; a Qt pointer tap
+   opens original Settings (Preferences, image SHA-256 `3503b3e6…6786`); a tap
+   on its General row shows the General page (OCR "General" and "About"), and
+   frames keep changing over 109 s after. Lifetime B boots from A's saved
+   shutdown data, reaches home at 505 s, and a tap opens Settings again.
+   Provider `a8379c19`, prefix `display-combined-r27-prefix`. Scope: the Qt
+   window is on the display container's private Xvfb; row icons are
+   placeholders; "continued rendering" is three distinct frames over 109 s,
+   not every frame; the back tap was not exercised.
 
 Keep the full goal active until these checks pass. Loader, kernel and display
 unit tests verify their own scope; they do not replace these runtime checks.
