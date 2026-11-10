@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original Settings faults in AttributeGraph while building its General view because the shared vm_remap loses the fixed destination and the rest of its four-MiB arena reservation.
-Evidence: .cache/evidence/kernel-remap-fixed-overwrite-20261110-r1/report.md
-Next: Display owner should measure the frozen fixed-remap and shutdown candidate on original Settings; General rendering and clean shutdown remain unverified.
+Blocker: Original launchd_sim aborts during early dynamic loading with the fixed-remap provider, which omits its new helper from the simulator overlay; Settings General cannot be reached.
+Evidence: .cache/evidence/kernel-remap-startup-20261110-r1/report.md
+Next: Display owner should measure registration and Settings General using the frozen provider with the simulator remap helper; startup recovery and General rendering remain unverified.
 
 
 
@@ -49,6 +49,44 @@ remaining objects. Full discovery was not run under the focused-only brief;
 vm_remap files and its packaging tool are untouched. The coordinator's next
 question is whether a merged frozen provider eliminates notifyd's ten-second
 co-expiry clusters and SpringBoard's repeated slow notify/log calls.
+
+## Offline: repair the remap helper's simulator packaging, 2026-11-10
+
+Evidence `.cache/evidence/kernel-remap-startup-20261110-r1/report.md`
+(OpenAI gpt-6.1-sol), following display r24's measured launchd_sim/tank SIGABRT
+on e823a27e and successful registration on eca095f4. No Apple run, container
+change, or installation occurred. The Status reflects that existing measured
+failure; this static preparation clears no blocker, acceptance gate or metric.
+
+4058971f added a strong libsystem_kernel dependency on libxsim_remap, but
+packaged only its macOS host image. The simulator overlay lacks that dependency;
+Apple dyld_sim cannot use the macOS fallback at a non-host-support path.
+The r24 final launchd sequence ends at successful task_self_trap before signal
+delivery, with no intervening VM RPC. The tank receives the group abort while
+waiting in mach_msg_overwrite. No changed VM result or exact live abort stack
+was captured. Decompiling original dyld_sim's loadDependents, prepare, halt,
+path search and platform checks identifies the corresponding dependency-failure
+path. Both process helpers are unchanged and the simulator one is mapped.
+XNU `osfmk/kern/ipc_tt.c:1261-1280` defines the successful task-port answer;
+`osfmk/vm/vm_user.c:956-993` and `osfmk/vm/vm_map.c:19774-19789,19900-19916`
+remain the remap contract, unchanged by this repair.
+
+The builder now supplies a platform-7 helper at the exact overlay dependency
+path, and checks transitive provider dylib paths, payload existence and platform
+tags before freezing. Nine focused tests pass, including the unchanged
+AttributeGraph fixed/overwrite sequence and rejection of the broken provider,
+a host-only fallback, wrong overlay paths and missing transitive dependencies.
+Full discovery ran 2,983 tests in 2,503.948 s with 41 skips and two missing
+historical-receipt errors. Restoring the cache links makes both affected tests
+pass on their focused rerun; no assertion failed. The raw sweep is not an
+all-green claim. Its first interrupted attempt and every receipt are retained.
+
+Frozen `/mnt/DATA/xsim-linux-cache/kernel-remap-startup-20261110-r1/provider`,
+SHA `0a289d0e093c00b484e5f41fd99288823158312278431ac1689095cc306c0657`,
+is built over eca095f4: 850 payloads plus snapshot.json are hash-verified and
+read-only. Native remap sources, patched host kernel, host remap helper and
+both process helpers match e823a27e; only the missing simulator helper and
+packaging are repaired. Original receiving remains unmeasured.
 
 ## Offline: fixed/overwrite shared and copy remap, 2026-11-10
 
