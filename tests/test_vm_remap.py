@@ -1,5 +1,7 @@
 """Run the real remap implementation against Linux mappings, without Apple code."""
 import os
+import copy
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -117,6 +119,77 @@ int main() {
             actual = memory[start:end]
             synthetic = fixture_source()[fixture_source().index('kern_return_t mach_vm_remap_external(vm_map_t'):]
             self.assertTrue(synthetic.startswith(actual))
+
+    def test_simulator_dependency_rejects_host_only_remap_helper(self):
+        from tools.build_vm_remap import validate_simulator_dependencies, DATA
+        # This is the failed launchd provider, with the real LC_LOAD_DYLIB
+        # added to the host kernel. dyld_sim loads that kernel too.
+        provider = DATA / 'kernel-remap-fixed-overwrite-20261110-r1/provider'
+        handoff = json.loads((provider / 'handoff.json').read_text())
+        with self.assertRaisesRegex(ValueError, 'overlay.*libxsim_remap'):
+            validate_simulator_dependencies(provider, handoff)
+
+        # Even if the file is present, a macOS-only helper is not one of
+        # dyld_sim's magic host support dylibs and cannot load as iOS Simulator.
+        handoff = copy.deepcopy(handoff)
+        handoff['overlay_install_mapping']['libxsim_remap.dylib'] = 'usr/lib/system/libxsim_remap.dylib'
+        with self.assertRaisesRegex(ValueError, 'platform.*libxsim_remap'):
+            validate_simulator_dependencies(provider, handoff)
+
+    def test_simulator_dependency_walk_checks_transitive_edges_and_files(self):
+        from tools.build_vm_remap import validate_simulator_dependencies, PARENT
+        import shutil
+        handoff = json.loads((PARENT / 'handoff.json').read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            provider = Path(tmp)
+            names = set(handoff['overlay_install_mapping']) | {'libsystem_kernel.dylib',
+                'libsystem_platform.dylib', 'libsystem_pthread.dylib'}
+            for name in names:
+                shutil.copyfile(PARENT / name, provider / name)
+            edges = validate_simulator_dependencies(provider, handoff)
+            self.assertTrue(any(edge['dependency'] == '/usr/lib/system/libxsim_process.dylib'
+                for edge in edges))
+            missing = handoff['overlay_install_mapping'].pop('libxsim_process_sim.dylib')
+            with self.assertRaisesRegex(ValueError, 'overlay.*libxsim_process'):
+                validate_simulator_dependencies(provider, handoff)
+            handoff['overlay_install_mapping']['libxsim_process_sim.dylib'] = missing
+            (provider / 'libxsim_process_sim.dylib').unlink()
+            with self.assertRaisesRegex(ValueError, 'missing.*libxsim_process'):
+                validate_simulator_dependencies(provider, handoff)
+
+    def test_remap_dependency_loads_from_exact_simulator_overlay_path(self):
+        from tools.build_vm_remap import validate_simulator_dependencies, DATA
+        from tools.patch_darling_kernel import set_platform
+        from xsim.macho import MachO
+        import shutil
+        old = DATA / 'kernel-remap-fixed-overwrite-20261110-r1/provider'
+        handoff = json.loads((old / 'handoff.json').read_text())
+        handoff['overlay_install_mapping']['libxsim_remap_sim.dylib'] = 'usr/lib/system/libxsim_remap.dylib'
+        with tempfile.TemporaryDirectory() as tmp:
+            provider = Path(tmp)
+            # Only project-owned images, including the real kernel's new
+            # transitive LC_LOAD_DYLIB. No Apple code runs in this test.
+            for path in old.glob('*.dylib'):
+                (provider / path.name).symlink_to(path)
+            helper = provider / 'libxsim_remap_sim.dylib'
+            shutil.copyfile(old / 'libxsim_remap.dylib', helper)
+            set_platform(helper, 7)
+            before = MachO.open(old / 'libxsim_remap.dylib')
+            after = MachO.open(helper)
+            self.assertEqual(before.symbols, after.symbols)
+            self.assertIn('_xsim_s2c_remap_mmap', after.symbols)
+            for segment in before.segments:
+                # Retagging our own image changes load commands only.
+                if segment.name != '__TEXT':
+                    self.assertEqual(before.data[segment.file_offset:segment.file_offset + segment.file_size],
+                        after.data[segment.file_offset:segment.file_offset + segment.file_size])
+            edges = validate_simulator_dependencies(provider, handoff)
+            self.assertIn(dict(source='libsystem_kernel.dylib',
+                dependency='/usr/lib/system/libxsim_remap.dylib',
+                payload='libxsim_remap_sim.dylib'), edges)
+            handoff['overlay_install_mapping']['libxsim_remap_sim.dylib'] = 'usr/lib/system/host/libxsim_remap.dylib'
+            with self.assertRaisesRegex(ValueError, 'overlay.*libxsim_remap'):
+                validate_simulator_dependencies(provider, handoff)
 
 
 if __name__ == '__main__':

@@ -11,7 +11,7 @@ import tarfile
 
 from tools.build_filesystem_identity import sha, verify_snapshot
 from tools.observe_native_getcwd import record
-from tools.patch_darling_kernel import uleb
+from tools.patch_darling_kernel import set_platform, uleb
 from xsim.macho import MachO
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,13 +19,67 @@ DATA = Path('/mnt/DATA/xsim-linux-cache')
 BASE = DATA / 'kernel-sigterm-dirty-control-20261110-r1'
 PARENT = BASE / 'provider'
 PIN = 'eca095f4f03f6c865f031eab0e18e7d973da0abda80031b06769a353d83a9a87'
-OUT = DATA / 'kernel-remap-fixed-overwrite-20261110-r1'
-EVIDENCE = ROOT / '.cache/evidence/kernel-remap-fixed-overwrite-20261110-r1'
+OUT = DATA / 'kernel-remap-startup-20261110-r1'
+EVIDENCE = ROOT / '.cache/evidence/kernel-remap-startup-20261110-r1'
 LIBRARY = '/usr/lib/system/libxsim_remap.dylib'
 INPUTS = ['native/patches/darlingserver-remap-fixed-overwrite.patch',
           'native/vm_remap.h', 'native/remap_mmap.h', 'native/remap_mmap.c',
           'native/remap_linux.hpp', 'tools/build_vm_remap.py',
           'tests/test_vm_remap.py', 'tests/vm_remap_fixture.c']
+
+
+def dylib_commands(image, kinds):
+    for kind, offset, size in image.commands:
+        if kind in kinds:
+            start = struct.unpack_from('<I', image.data, offset + 8)[0]
+            yield image.data[offset + start:offset + size].split(b'\0', 1)[0].decode()
+
+
+def validate_simulator_dependencies(provider, handoff):
+    """Check our dependency closure in dyld_sim's overlay namespace.
+
+    dyld_sim accepts three ordinary host support libraries, but their new
+    dependencies still need simulator images. Host installation alone is not
+    sufficient. Apple/runtime dependencies are outside this provider check.
+    See dyld-1378 UnsafeHeader.cpp:2222-2245 and DyldProcessConfig.cpp:2424-2447.
+    """
+    host_support = {f'/usr/lib/system/libsystem_{name}.dylib'
+                    for name in ('kernel', 'platform', 'pthread')}
+    overlay = {'/' + path: name for name, path in handoff['overlay_install_mapping'].items()}
+    host = {path.removeprefix('/usr/libexec/darling'): name
+            for name, path in handoff['host_install_mapping'].items()}
+    owned = set()
+    for path in provider.glob('*.dylib'):
+        owned.update(dylib_commands(MachO.open(path), {0xd}))
+    pending = list(overlay.values()) + [host[path] for path in sorted(host_support) if path in host]
+    seen, edges = set(), []
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        if not (provider / name).is_file():
+            raise ValueError('missing simulator provider payload: ' + name)
+        image = MachO.open(provider / name)
+        if name in overlay.values():
+            platforms = [struct.unpack_from('<I', image.data, offset + 8)[0]
+                         for kind, offset, _ in image.commands if kind == 0x32]
+            if platforms != [7]:
+                raise ValueError('wrong simulator platform for ' + name)
+        for dependency in dylib_commands(image, {0xc, 0x80000018, 0x8000001f, 0x80000023}):
+            if dependency in host_support:
+                target = host.get(dependency)
+            elif dependency in owned or dependency.startswith('/usr/lib/system/libxsim_'):
+                target = overlay.get(dependency)
+                if target is None:
+                    raise ValueError('missing simulator overlay dependency: ' + dependency)
+            else:
+                continue
+            if target is None:
+                raise ValueError('missing host support dependency: ' + dependency)
+            edges.append(dict(source=name, dependency=dependency, payload=target))
+            pending.append(target)
+    return sorted(edges, key=lambda edge: (edge['source'], edge['dependency']))
 
 
 def run(label, command, cwd=None, timeout=180):
@@ -151,6 +205,10 @@ def build():
         '-install_name', LIBRARY, '-L' + str(PARENT), '-lsystem_kernel',
         '-L/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system', '-ldyld',
         '-o', str(OUT / 'libxsim_remap.dylib'), str(OUT / 'remap_mmap.o')])
+    # The same Linux-only code runs in both loader contexts, but a macOS image
+    # is not loadable by dyld_sim unless it is on Apple's host-support list.
+    shutil.copyfile(OUT / 'libxsim_remap.dylib', OUT / 'libxsim_remap_sim.dylib')
+    set_platform(OUT / 'libxsim_remap_sim.dylib', 7)
     binding = bind_client(PARENT / 'libsystem_kernel.dylib', OUT / 'libsystem_kernel.dylib')
     (OUT / 'build-receipt.json').write_text(json.dumps(dict(parent=str(PARENT), parent_sha256=PIN,
         baseline_server_equal=True, source_verified_against_frozen_archive=True, binding=binding,
@@ -166,12 +224,14 @@ def freeze():
         raise ValueError('source changed since build')
     provider = OUT / 'provider'
     provider.mkdir()
-    changed = ['darlingserver', 'libsystem_kernel.dylib', 'libxsim_remap.dylib']
+    changed = ['darlingserver', 'libsystem_kernel.dylib', 'libxsim_remap.dylib', 'libxsim_remap_sim.dylib']
     for name in parent['files']:
         dest = provider / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile((OUT if name in changed else PARENT) / name, dest)
-    shutil.copyfile(OUT / changed[-1], provider / changed[-1])
+    for name in changed:
+        if name not in parent['files']:
+            shutil.copyfile(OUT / name, provider / name)
     for name in INPUTS:
         dest = provider / 'remap-source' / name
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -181,10 +241,13 @@ def freeze():
         archive.add(OUT / 'source', arcname='source')
         archive.add(OUT / 'wrapper', arcname='wrapper')
     handoff = json.loads((provider / 'handoff.json').read_text())
-    handoff.update(kind='Fixed shared/copy remap; offline candidate', predecessor_snapshot_sha256=PIN, qualified_for_receiving=False)
+    handoff.update(kind='Fixed remap with simulator helper; offline candidate', predecessor_snapshot_sha256=PIN, qualified_for_receiving=False)
     handoff['host_install_mapping']['libxsim_remap.dylib'] = '/usr/libexec/darling' + LIBRARY
-    # The helper handles Linux S2C calls only and is a dependency of the host
-    # libsystem_kernel, including when used by simulator-platform clients.
+    handoff['overlay_install_mapping']['libxsim_remap_sim.dylib'] = LIBRARY.lstrip('/')
+    # Host support libsystem_kernel is also loaded by dyld_sim; all its added
+    # dependencies must exist in the simulator namespace and have platform 7.
+    dependency_edges = validate_simulator_dependencies(provider, handoff)
+    (EVIDENCE / 'simulator-dependencies.json').write_text(json.dumps(dependency_edges, indent=2) + '\n')
     handoff['limits'] += ['No live Apple run or installation.',
         'Remap rejects mixed source VMAs, restricted max protection, shared COPY inheritance, large masks and VM tags.',
         'Source promotion retains the existing concurrent-writer and future-fork limitations; no general VM emulation claim.']
@@ -192,7 +255,7 @@ def freeze():
     (provider / 'handoff.json').write_text(json.dumps(handoff, indent=2) + '\n')
     meta = {k: v for k, v in parent.items() if k != 'files'}
     meta.update(parent_snapshot_sha256=PIN, model_id='gpt-6.1-sol', runtime_changed=changed,
-        kind='Fixed shared/copy remap; offline candidate', installed=False, live_run=False,
+        kind='Fixed remap with simulator helper; offline candidate', installed=False, live_run=False,
         install_additional_host_files={**parent.get('install_additional_host_files', {}), 'libxsim_remap.dylib': '/usr/libexec/darling' + LIBRARY},
         source_base_commit=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
         source_sha256=receipt['source_sha256'], qualification='Host remap regression tests; no original Apple process run',
