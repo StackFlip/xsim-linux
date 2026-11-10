@@ -281,7 +281,11 @@ class SelectedOpenStop:
 
     def emit(self,kind,**data):
         self.events.append(copy.deepcopy(dict(kind=kind,unix_ns=time.time_ns(),monotonic_ns=time.monotonic_ns(),**data)))
-        (self.out/'events.json').write_text(json.dumps(self.events,indent=2)+'\n')
+        # Readers rendezvous through this snapshot while the observer is live.
+        # A truncate/rewrite exposes empty or partial JSON under I/O pressure.
+        pending=self.out/'events.json.tmp'
+        pending.write_text(json.dumps(self.events,indent=2)+'\n')
+        pending.replace(self.out/'events.json')
 
     def wait(self,deadline):
         while time.monotonic()<deadline:

@@ -1,6 +1,5 @@
 """Real production strace route: normal signals, fork/exec and final fault."""
 import ctypes
-from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -29,6 +28,26 @@ class ExecPathControls(unittest.TestCase):
             self.assertEqual(record['targets'][0]['birth'],'original')
             control.live.clear()
             self.assertEqual(control.events[0]['tasks'][1]['birth'],'original')
+
+    def test_event_publication_keeps_previous_snapshot_during_write(self):
+        from unittest.mock import patch
+        from tools.observe_native_exec_path import SelectedOpenStop
+        with tempfile.TemporaryDirectory() as directory:
+            control=SelectedOpenStop([],Path(directory)/'trace',b'/selected')
+            control.emit('ready')
+            published=control.out/'events.json'
+            previous=published.read_text()
+            write_text=Path.write_text
+            def delayed_write(path, content, *args, **kwargs):
+                # Expose the truncate/write window without scheduler timing.
+                write_text(path,'')
+                self.assertEqual(published.read_text(),previous)
+                self.assertEqual(json.loads(published.read_text())[0]['kind'],'ready')
+                return write_text(path,content,*args,**kwargs)
+            with patch.object(Path,'write_text',delayed_write):
+                control.emit('detached',tasks=[])
+            self.assertEqual([e['kind'] for e in json.loads(published.read_text())],
+                ['ready','detached'])
 
     def test_prefix_mapped_provider_is_hashed_through_process_root(self):
         from tools.observe_native_exec_path import mapped_provider_files
@@ -312,7 +331,9 @@ class ChildOnlyControls(unittest.TestCase):
         import select,time
         from tools.observe_native_exec_path import DirectTrace
         from tools.run_native_fullpath_receiving import consume_child_selection
-        with nullcontext(tempfile.mkdtemp(prefix='child-only-',dir='/mnt/DATA/xsim-linux-cache')) as directory:
+        # Small authored fixtures belong on the host temp filesystem, away from
+        # live cache-disk I/O. Remove them after copying any requested evidence.
+        with tempfile.TemporaryDirectory(prefix='child-only-') as directory:
             d=Path(directory);visible=d/'visible';visible.write_bytes(b'authored bytes')
             path=visible if variant=='visible' else d/'absent'/'leaf'
             if variant=='symlink':
