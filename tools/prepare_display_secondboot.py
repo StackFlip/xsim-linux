@@ -53,6 +53,35 @@ def data_inventory(root, old):
     return dict(files=rows, persisted_old_paths=persisted)
 
 
+FIXED_OVERLAY = OLD/'overlay'
+
+
+def fix_overlay_root(root):
+    """Use one stable runtime root, preserving saved Apple data byte for byte."""
+    root = Path(root)
+    for dirname in ('configuration', 'ui-configuration'):
+        directory = root/dirname
+        for p in directory.rglob('*'):
+            if p.is_symlink() or not p.is_file():
+                continue
+            # Only authored configuration is rewritten, never overlay or data.
+            if p.suffix == '.plist':
+                def replace(value):
+                    if isinstance(value, dict): return {k: replace(v) for k,v in value.items()}
+                    if isinstance(value, list): return [replace(v) for v in value]
+                    if isinstance(value, str): return value.replace(str(root/'overlay'), str(FIXED_OVERLAY))
+                    return value
+                p.write_bytes(plistlib.dumps(replace(plistlib.loads(p.read_bytes())), sort_keys=False))
+            elif p.suffix in ('.json', '.sh'):
+                p.write_text(p.read_text().replace(str(root/'overlay'), str(FIXED_OVERLAY)))
+        path = directory/'manifest.json'
+        manifest = json.loads(path.read_text())
+        manifest.pop('persisted_applications_target', None)
+        manifest['fixed_overlay'] = dict(source=str(root/'overlay'), target=str(FIXED_OVERLAY))
+        manifest['generated_files'] = {n: hashlib.sha256((directory/n).read_bytes()).hexdigest() for n in manifest['generated_files']}
+        path.write_text(json.dumps(manifest, indent=2)+'\n')
+
+
 def main():
     ROOT.mkdir(exist_ok=True)
     def run(name, args):
@@ -63,6 +92,7 @@ def main():
     for name in ('overlay','configuration','ui-configuration'):
         run('clone-'+name, ['cp','-a','--reflink=always',OLD/name,ROOT/name])
     run('relocate-generated', ['python3','-c','from tools.prepare_display_secondboot import relocate_generated;from pathlib import Path;import sys;relocate_generated(*map(Path,sys.argv[1:]))',ROOT,OLD])
+    run('fixed-root', ['python3','-c','from tools.prepare_display_secondboot import fix_overlay_root;import sys;fix_overlay_root(sys.argv[1])',ROOT])
     for name in ('composition.json','receiving.json','installed-report.json'):
         data=relocate_replay(json.loads((OLD/name).read_text()),[(OLD,ROOT)])
         if name=='composition.json':data.update(prior=str(OLD),provider_set_changed=False,data_source=str(OLD/'data-snapshots/shutdown'))

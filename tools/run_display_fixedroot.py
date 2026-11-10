@@ -1,0 +1,91 @@
+"""One fixed-root lifetime, passive census and one private Qt Settings tap."""
+import json
+import os
+import re
+from pathlib import Path
+import subprocess
+import sys
+import time
+from tools.display_data_snapshots import command
+from tools.run_display_home_input import point,private_display
+
+
+def symptom(text):
+    """Only terminal launch evidence; importer diagnostics also occur on success."""
+    for line in text.splitlines():
+        if 'Preferences' not in line or 'during system shutdown' in line:continue
+        if ('job state = spawn failed' in line or 'exited due to' in line or
+            ('posix_spawn' in line and 'failed' in line) or
+            re.search(r'internal event: INIT, code = [1-9][0-9]*',line)):
+            return line
+    return None
+
+
+def execute():
+    from tools import run_display_minutetimer as clock
+    clock.execute()
+
+
+def launch(root):
+    from tools.measure_display_clockstop import ClockStop
+    root=Path(root);started=time.time()
+    env=dict(os.environ,XSIM_DISPLAY_KEEP_SERVING='1',XSIM_DISPLAY_SYSTEMSTATUS='1',XSIM_DISPLAY_FRAME_CAPTURE='1',XSIM_DISPLAY_HOST_PROVIDER='/mnt/DATA/xsim-linux-cache/display-sfb-lookup-20261109-r2/provider',XSIM_DISPLAY_DATA_SNAPSHOTS='1')
+    xvfb=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','480x800x24','-nolisten','tcp','-noreset'],stdout=subprocess.PIPE,stderr=(root/'private-xvfb.stderr').open('w'),text=True)
+    display=private_display(':'+xvfb.stdout.readline().strip());env['XSIM_DISPLAY_DESKTOP']=display
+    census=subprocess.Popen(['docker','exec','--user','root','xsim-display','python3','-m','tools.display_process_census',str(root)],stdout=(root/'census.stdout').open('w'),stderr=(root/'census.stderr').open('w'))
+    child=None;tap=None;reason=None;watch=ClockStop(root)
+    prefix=Path(os.environ['XSIM_RENDER_PREFIX'])
+    launchlog=prefix/'private/var/tmp/org.xsim.device.43b7326b-fa62-45de-8bdf-7836e1d245ca.launchd_sim/launchd.log'
+    baseline=subprocess.run(['docker','exec','--user','root','xsim-display','cat',str(launchlog)],capture_output=True).stdout
+    offset=len(baseline)
+    try:
+        deadline=time.monotonic()+30
+        while not (root/'census-ready').exists():
+            if census.poll() is not None or time.monotonic()>deadline:raise RuntimeError('census failed before launch')
+            time.sleep(.1)
+        args=[sys.executable,'-m','tools.run_display_fixedroot','execute']
+        child=subprocess.Popen(args,env=env,stdout=(root/'lifecycle.stdout').open('w'),stderr=(root/'lifecycle.stderr').open('w'))
+        command_env=dict(os.environ,DISPLAY=display)
+        (root/'launch.json').write_text(json.dumps(dict(command=args,environment={k:v for k,v in env.items() if k.startswith('XSIM_')},pid=child.pid,unix=started),indent=2))
+        while child.poll() is None:
+            # Preserve complete launchd diagnostics throughout startup and shutdown.
+            logs=list(root.glob('logs/*launchd*.log'))+list(root.glob('ui-logs/*runningboard*.log'))
+            logread=subprocess.run(['docker','exec','--user','root','xsim-display','cat',str(launchlog)],capture_output=True)
+            if len(logread.stdout)<offset:offset=0
+            (root/'launchd-live.log').write_bytes(logread.stdout)
+            text=logread.stdout[offset:].decode(errors='replace')+'\n'+'\n'.join(p.read_text(errors='replace') for p in logs)
+            if tap:
+                reason=symptom(text)
+                if reason:break
+            watch.check(time.time())
+            if watch.home and tap is None:
+                rows=[json.loads(l) for l in (root/'frames/manifest.jsonl').read_text().splitlines()]
+                frame=root/'frames'/rows[-1]['file'];geometry=point(frame,'Settings')
+                ids=command(root,'window-Settings',['xdotool','search','--name','^iOS runtime display'],env=command_env).stdout.split()
+                if len(ids)!=1:raise RuntimeError('ambiguous Qt window')
+                wid=ids[0]
+                command(root,'geometry-Settings',['xdotool','windowsize',wid,'480','800','windowmove',wid,'0','0'],env=command_env)
+                command(root,'move-Settings',['xdotool','mousemove','--window',wid,*map(str,geometry['point'])],env=command_env)
+                tap=time.time()
+                try:
+                    command(root,'down-Settings',['xdotool','mousedown','1'],env=command_env);time.sleep(.1)
+                finally:command(root,'up-Settings',['xdotool','mouseup','1'],env=command_env)
+                (root/'tap.json').write_text(json.dumps(dict(unix=tap,geometry=geometry,display=display,window=wid)))
+            if census.poll() is not None:raise RuntimeError('passive census exited')
+            if time.time()-started>2700 or tap and time.time()-tap>300:
+                reason='bounded observation deadline';break
+            time.sleep(2)
+    finally:
+        (root/'stop-reason.json').write_text(json.dumps(dict(reason=reason,unix=time.time(),tap=tap)))
+        (root/'finish').touch()
+        if child:child.wait(timeout=240)
+        final_args=['docker','exec','--user','root','xsim-display','cat',str(launchlog)]
+        result=subprocess.run(final_args,capture_output=True,text=True)
+        (root/'launchd-final-read.json').write_text(json.dumps(dict(command=final_args,exit_code=result.returncode,stdout=result.stdout,stderr=result.stderr,unix=time.time())))
+        (root/'census-stop').touch();census.wait(timeout=30)
+        xvfb.terminate();xvfb.wait(timeout=10)
+        (root/'fixedroot-result.json').write_text(json.dumps(dict(exit_code=None if child is None else child.returncode,census_exit=census.returncode,xvfb_exit=xvfb.returncode,elapsed=time.time()-started,reason=reason,tap=tap),indent=2))
+
+if __name__=='__main__':
+    if sys.argv[1]=='execute':execute()
+    else:launch(os.environ['XSIM_RENDER_OUTPUT'])

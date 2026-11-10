@@ -561,6 +561,17 @@ def applications_binding(config):
     return bind, configured
 
 
+def fixed_overlay_commands(config):
+    descriptor = json.loads((Path(config)/'manifest.json').read_text()).get('fixed_overlay')
+    if descriptor is None: return []
+    from tools.prepare_display_secondboot import FIXED_OVERLAY
+    source, target = Path(descriptor['source']), Path(descriptor['target'])
+    if target != FIXED_OVERLAY or '..' in source.parts or not source.is_relative_to(BASE) or source.name != 'overlay' or source == target:
+        raise ValueError('fixed overlay requires an owned composition and the single stable target')
+    return [['mount', '--no-canonicalize', '--bind', str(source), str(target)],
+            ['mount', '--no-canonicalize', '-o', 'remount,bind,ro', str(target)]]
+
+
 def execute(observer_command=None):
     from tools.run_display_host_services import Services
     ROOT.mkdir(exist_ok=True)
@@ -599,11 +610,14 @@ def execute(observer_command=None):
         for alias in ('host-runtime-mount','runtime26-mount'):
             mount=BASE/alias
             for i,args in enumerate([['mount','--no-canonicalize','--make-private',mount],['mount','--no-canonicalize','--bind','/ios-mount-root',mount],['mount','--no-canonicalize','-o','remount,bind,ro',mount]]):command('private-view-'+alias+'-'+str(i),ns+args)
+        for index,args in enumerate(fixed_overlay_commands(ROOT/'configuration')):
+            command('fixed-overlay-'+str(index), ns+args)
         if ENUMERATION_MODE:
             from tools.measure_bootstrap_applications_regular import bind_commands
             bind, configured_apps = applications_binding(ROOT/'configuration')
             for i,args in enumerate(bind_commands(pid,bind)):
                 command('applications-bind-'+str(i),D+args)
+            command('applications-mountinfo',D+['cat','/proc/'+str(pid)+'/mountinfo'])
             command('applications-prefix-stat',D+['python3','-c',
                 "import os,json,stat;from pathlib import Path;p=Path('/proc')/str("+str(pid)+")/'root'/"+repr(str(configured_apps).lstrip('/'))+"/'BarcodeScanner.app/Info.plist';s=p.lstat();assert stat.S_ISREG(s.st_mode);print(json.dumps(dict(path=str(p),mode=oct(s.st_mode),size=s.st_size,unix=__import__('time').time())))"])
         services=Services(ROOT,prefix=PREFIX);services.start()

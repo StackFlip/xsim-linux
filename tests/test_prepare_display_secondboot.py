@@ -4,9 +4,31 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from tools.prepare_display_secondboot import relocate_generated, data_inventory
+from tools.prepare_display_secondboot import relocate_generated, data_inventory, fix_overlay_root
+from tools.measure_display_mapdb import fixed_overlay_commands, BASE
 
 class SecondBootTests(unittest.TestCase):
+    def test_fixed_root_rewrites_only_generated_configuration(self):
+        from tools.prepare_display_secondboot import FIXED_OVERLAY
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for dirname in ('configuration','ui-configuration'):
+                p=root/dirname;p.mkdir()
+                (p/'environment.json').write_text(json.dumps({'root':str(root/'overlay')}))
+                (p/'manifest.json').write_text(json.dumps({'generated_files':{'environment.json':'before'}}))
+            fix_overlay_root(root)
+            self.assertEqual(json.loads((root/'configuration/environment.json').read_text())['root'],str(FIXED_OVERLAY))
+            m=json.loads((root/'configuration/manifest.json').read_text())
+            self.assertEqual(m['fixed_overlay'],{'source':str(root/'overlay'),'target':str(FIXED_OVERLAY)})
+            self.assertEqual(m['generated_files']['environment.json'],hashlib.sha256((root/'configuration/environment.json').read_bytes()).hexdigest())
+            with self.assertRaises(ValueError):fixed_overlay_commands(root/'configuration')
+            m['fixed_overlay']['source']=str(BASE/'new/overlay')
+            (root/'configuration/manifest.json').write_text(json.dumps(m))
+            self.assertEqual(len(fixed_overlay_commands(root/'configuration')),2)
+            m['fixed_overlay']['target']=str(BASE/'other/overlay')
+            (root/'configuration/manifest.json').write_text(json.dumps(m))
+            with self.assertRaises(ValueError):fixed_overlay_commands(root/'configuration')
+
     def test_generated_paths_only(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)/'new'; old=Path(d)/'old'

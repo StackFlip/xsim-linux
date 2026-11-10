@@ -1,0 +1,46 @@
+import io
+import struct
+import unittest
+import json
+from pathlib import Path
+import tempfile
+from tools.display_process_census import executable_offset, Census
+from tools.run_display_fixedroot import symptom
+
+class FixedRootTests(unittest.TestCase):
+    def test_macho_executable_and_dylib(self):
+        head=b'\xcf\xfa\xed\xfe'+struct.pack('<III',0x1000007,3,2)
+        self.assertEqual(executable_offset(io.BytesIO(head)),0)
+        self.assertIsNone(executable_offset(io.BytesIO(head[:-4]+struct.pack('<I',6))))
+        fat=b'\xca\xfe\xba\xbe'+struct.pack('>I',1)+struct.pack('>IIIII',0x1000007,3,28,len(head),0)+head
+        self.assertEqual(executable_offset(io.BytesIO(fat)),28)
+        self.assertIsNone(executable_offset(io.BytesIO(b'ELF')))
+    def test_stop_requires_preferences_failure(self):
+        self.assertIsNone(symptom('Preferences Program /Applications/Preferences'))
+        self.assertIsNone(symptom('Spotlight failed'))
+        self.assertIsNone(symptom('Preferences <Error>: Unknown key for plist importer (key: _ResourceCoalition type: string)'))
+        self.assertIsNone(symptom('Preferences internal event: INIT, code = 0'))
+        self.assertIsNone(symptom('Preferences exited due to SIGTERM during system shutdown'))
+        self.assertEqual(symptom('Preferences internal event: INIT, code = 111'),'Preferences internal event: INIT, code = 111')
+        self.assertEqual(symptom('Preferences job state = spawn failed'),'Preferences job state = spawn failed')
+
+    def test_census_exec_and_exit_are_distinct_from_birth(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);proc=root/'proc';proc.mkdir()
+            (proc/'stat').write_text('btime 1000\n')
+            p=proc/'12';(p/'root').mkdir(parents=True)
+            image=p/'root/original';image.write_bytes(b'\xcf\xfa\xed\xfe'+struct.pack('<III',0x1000007,3,2))
+            (p/'stat').write_text('12 (test process) S '+'0 '*18+'100 0')
+            (p/'maps').write_text('1000-2000 r-xp 0 0:0 0 /original\n')
+            (p/'cmdline').write_bytes(b'original\0argument\0')
+            census=Census(root/'events',proc);census.scan()
+            image.write_bytes(image.read_bytes()+b'exec')
+            census.scan()
+            (p/'maps').write_text('');census.scan()
+            self.assertEqual(len(census.live),1)
+            (p/'stat').write_text('12 (test process) Z '+'0 '*18+'100 0');census.scan()
+            rows=[json.loads(l) for l in (root/'events').read_text().splitlines()]
+            self.assertEqual([r['event'] for r in rows],['start-observed','exec-observed','exit-observed'])
+            self.assertEqual(rows[0]['argv'],['original','argument'])
+            self.assertIsNone(rows[-1]['wait_status'])
+            self.assertEqual(len(rows[-1]['exit_interval_unix']),2)
