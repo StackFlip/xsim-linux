@@ -1,10 +1,23 @@
 ## Status
-Blocker: After a tap on its General row, original Settings crashes in Apple's AttributeGraph (`AG::data::table::alloc_page+0x277`) writing past a 1 MiB arena into a no-access page, because our `vm_remap` ignores the fixed destination and overwrite flag that AttributeGraph uses to grow that arena.
-Evidence: .cache/evidence/display-settings-general-fault-20261110-r22/analysis.md
-Next: Make the kernel's shared `vm_remap` honor VM_FLAGS_FIXED and VM_FLAGS_OVERWRITE as XNU does, freeze it with the shutdown fixes, and boot once to see whether the General page renders.
+Blocker: On the provider with the vm_remap and shutdown fixes and a new prefix, Apple's liblaunch_sim returns 1102 when our host registrar registers `com.apple.CoreSimulator.host.bootstrap_port`, so launchd_sim never starts.
+Evidence: .cache/evidence/display-settings-general-20261110-r23/report.md
+Next: Decide from the decompile and a diff against r22 whether the provider change, the new prefix or the registrar causes 1102, fix it, then repeat the two-lifetime General/shutdown/second-launch plan.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: host bootstrap registration fails before launchd_sim, 2026-11-10
+
+Provider e823a27e (vm_remap fixed/overwrite on top of the shutdown fixes;
+merges ae8d794d, e1b17c16) on new prefix `display-remap-r23-prefix`. The first
+preparation failed in the Darling loader because the receiver omitted the new
+`libxsim_process.dylib`; fixed in c2ba1433. The corrected attempt reached
+original liblaunch_sim's host registration: find returned -308, register
+returned 1102, and the registrar exited 1 after 2.8 s. No original simulator
+process started, so neither the General page nor the shutdown behaviour of the
+four services was measured. Evidence
+`.cache/evidence/display-settings-general-20261110-r23/report.md` (OpenAI
+gpt-6.1-sol; commit c2ba1433).
 
 ## Live: the Settings crash is in AttributeGraph's arena growth, 2026-11-10
 
