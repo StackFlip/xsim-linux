@@ -42,7 +42,7 @@ def available():
 class PowerBridgeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='power-bridge-')
+        cls.temp = tempfile.TemporaryDirectory(dir=(ROOT / '.cache/large').resolve(), prefix='power-bridge-')
         cls.addClassCleanup(cls.temp.cleanup)
         cls.bridge = Path(cls.temp.name) / 'iokit_power_bridge'
         subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT / 'native'),

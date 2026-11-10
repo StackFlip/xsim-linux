@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd, containermanagerd_system, containermanagerd and systemstatusd survive launchd_sim's SIGTERM until its 10-second shutdown timeout in the recorded display run.
-Evidence: .cache/evidence/kernel-sigterm-shutdown-20261110/report.md
-Next: Coordinator should measure shutdown with the frozen signal-generation and dirty-control candidate; clean shutdown remains unverified.
+Blocker: Original Settings faults in AttributeGraph while building its General view because the shared vm_remap loses the fixed destination and the rest of its four-MiB arena reservation.
+Evidence: .cache/evidence/kernel-remap-fixed-overwrite-20261110-r1/report.md
+Next: Display owner should measure the frozen fixed-remap and shutdown candidate on original Settings; General rendering and clean shutdown remain unverified.
 
 
 
@@ -13,6 +13,45 @@ Next: Coordinator should measure shutdown with the frozen signal-generation and 
 
 
 History before November 8: [archive](archive/native-kernel-progress-before-2026-11-08.md).
+
+## Offline: fixed/overwrite shared and copy remap, 2026-11-10
+
+Evidence `.cache/evidence/kernel-remap-fixed-overwrite-20261110-r1/report.md`
+(OpenAI gpt-6.1-sol), following display's measured AttributeGraph fault at
+17086fad. No original Apple process ran, no container or prefix changed, and
+nothing was installed. The Status names that existing measured failure;
+this preparation clears no acceptance gate or metric.
+
+Both legacy remap paths now preserve the requested fixed destination,
+overwrite only the requested interval, return actual source protections,
+and maintain shared descriptor offsets across partial replacements. The
+copy path no longer forces executable permissions. Target inheritance is
+backed by Linux private/shared mappings and MADV_DONTFORK; NONE preparation
+precedes destructive replacement. Unsupported policy combinations fail
+explicitly. XNU `osfmk/vm/vm_user.c:956-993`,
+`osfmk/vm/vm_map.c:17790-17820,18491-18505,19774-19789,19900-19916`, and
+`:2547-2580` define the contract (read-only xnu-12377.1.9).
+
+Six focused host tests cover the real production functions: the baseline
+fails on the changed address; the candidate retains a 4 MiB reservation,
+shares its first MiB, writes across the boundary and at 0x122008, preserves
+partial-overwrite fragments, isolates copies and enforces target inheritance
+in fork children. The full sweep exposed an unchanged Qt test's long-worktree
+socket path and the same issue in the D-Bus power fixture; resolving the
+cache directories fixes both, and all four Qt plus seven power tests pass. The full process had already loaded the old fixture; its raw
+result is preserved separately: 2,974 tests / 41 skips in 2,398.185 s,
+one Qt failure and five D-Bus errors, all corrected by the focused reruns.
+No second full sweep or all-green full-sweep claim is made.
+
+Frozen candidate `/mnt/DATA/xsim-linux-cache/kernel-remap-fixed-overwrite-20261110-r1/provider`,
+SHA `e823a27e9461db736f5f2ad8b279a9778cfb47e68dd553f743f25b171d768882`, atop
+`eca095f4` (shutdown fixes, ae8d794d): 849 payload files, all hash-verified and
+read-only. The unchanged parent server was reproduced first. The new small
+Darling client helper preserves S2C wire sizes and changes only its checked
+mmap call site. Mixed source VMAs, limited max permissions and shared COPY
+inheritance remain unsupported; source-promotion concurrent-writer and
+future-fork limitations are pre-existing and remain. Original receiving is
+still the next measured question.
 
 ## Offline: shutdown signal generation and dirty control, 2026-11-10
 

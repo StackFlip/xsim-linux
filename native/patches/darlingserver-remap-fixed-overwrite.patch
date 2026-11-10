@@ -1,0 +1,348 @@
+--- a/duct-tape/src/memory.c
++++ b/duct-tape/src/memory.c
+@@ -1189,225 +1189,10 @@
+ 	return kr;
+ };
+ 
+-static kern_return_t mach_vm_remap_external_shared(vm_map_t target_map, mach_vm_offset_t* address, mach_vm_size_t size, mach_vm_offset_t mask, int flags, vm_map_t src_map, mach_vm_offset_t memory_address, vm_prot_t* cur_protection, vm_prot_t* max_protection, vm_inherit_t inheritance) {
+-	kern_return_t kr = KERN_SUCCESS;
+-	int memfd = -1;
+-	void* mapped_addr = NULL;
+-	dtape_memory_region_info_t region_info;
+-	int prot = 0;
+-	vm_map_address_t target_addr = 0;
+-	vm_prot_t vm_prot = VM_PROT_NONE;
+-	dtape_map_shared_descriptor_t* descriptor = NULL;
+-	dtape_map_shared_entry_t* src_shared_entry = NULL;
+-	dtape_map_shared_entry_t* target_shared_entry = NULL;
+-	dtape_map_shared_entry_t* src_existing_entries[8];
+-	size_t src_existing_entry_count = 0;
+-
+-	uintptr_t end_memaddr = mach_vm_round_page(memory_address + size);
+-	uintptr_t start_memaddr = mach_vm_trunc_page(memory_address);
+-	size_t map_size = end_memaddr - start_memaddr;
+-
+-	if (!dtape_hooks->task_get_memory_region_info(src_map->dtape_task->context, memory_address, &region_info)) {
+-		kr = KERN_FAILURE;
+-		goto out;
+-	}
+-
+-	if (region_info.protection & dtape_memory_protection_read) {
+-		prot |= PROT_READ;
+-		vm_prot |= VM_PROT_READ;
+-	}
+-	if (region_info.protection & dtape_memory_protection_write) {
+-		prot |= PROT_WRITE;
+-		vm_prot |= VM_PROT_WRITE;
+-	}
+-	if (region_info.protection & dtape_memory_protection_execute) {
+-		prot |= PROT_EXEC;
+-		vm_prot |= VM_PROT_EXECUTE;
+-	}
+-
+-	dtape_mutex_lock(&src_map->shared_entry_lock);
+-
+-	src_existing_entry_count = dtape_map_find_shared_entries_locked(src_map, start_memaddr, map_size, src_existing_entries, sizeof(src_existing_entries) / sizeof(*src_existing_entries));
+-
+-	if (src_existing_entry_count == 1 && src_existing_entries[0]->address == start_memaddr && src_existing_entries[0]->size >= map_size) {
+-		// special case for what LLDB does with dyld info
+-		dtape_map_shared_descriptor_retain(src_existing_entries[0]->descriptor);
+-		descriptor = src_existing_entries[0]->descriptor;
+-		dtape_mutex_unlock(&src_map->shared_entry_lock);
+-		goto src_setup_done;
+-	} else if (src_existing_entry_count != 0) {
+-		// TODO: handle this case gracefully
+-		dtape_stub_unsafe("Cannot complexly remap existing shared regions yet");
+-	}
+-
+-	dtape_mutex_unlock(&src_map->shared_entry_lock);
+-
+-	memfd = memfd_create("darling-remapped", MFD_CLOEXEC);
+-	if (memfd < 0) {
+-		kr = KERN_RESOURCE_SHORTAGE;
+-		goto out;
+-	}
+-
+-	if (ftruncate(memfd, map_size) < 0) {
+-		kr = KERN_RESOURCE_SHORTAGE;
+-		goto out;
+-	}
+-
+-	mapped_addr = mmap(NULL, map_size, PROT_READ | PROT_WRITE, MAP_SHARED, memfd, 0);
+-	if (mapped_addr == MAP_FAILED) {
+-		mapped_addr = NULL;
+-		kr = KERN_RESOURCE_SHORTAGE;
+-		goto out;
+-	}
+-
+-	descriptor = dtape_map_shared_descriptor_create(memfd, map_size);
+-	if (!descriptor) {
+-		kr = KERN_RESOURCE_SHORTAGE;
+-		goto out;
+-	}
+-	memfd = -1; // the descriptor now owns the memfd
+-
+-	// FIXME: there's a race here between us reading the memory from the source process into the memfd and
+-	//        when we actually replace the mapping in the source process with our shared version.
+-	//        in that short window, other threads in the source process may be modifying the region
+-	//        and any changes they make during that time will be lost when we replace it with our shared version.
+-	//
+-	//        even if we refactor this code to perform the memfd creation and setup within the source process,
+-	//        there would still be a race since we can't actually prevent other threads from accessing that memory.
+-
+-	kr = copyinmap(src_map, start_memaddr, mapped_addr, map_size);
+-	if (kr != KERN_SUCCESS) {
+-		goto out;
+-	}
+-
+-	if (dtape_hooks->task_map_file(src_map->dtape_task->context, descriptor->memfd, dtape_byte_count_to_page_count_round_up(map_size), prot, start_memaddr, 0, dtape_memory_flag_fixed | dtape_memory_flag_overwrite) != start_memaddr) {
+-		kr = KERN_FAILURE;
+-		goto out;
+-	}
+-
+-	src_shared_entry = dtape_map_shared_entry_create(start_memaddr, map_size, 0, descriptor);
+-	if (!src_shared_entry) {
+-		kr = KERN_RESOURCE_SHORTAGE;
+-		goto out;
+-	}
+-
+-	dtape_map_insert_shared_entry(src_map, src_shared_entry);
+-	src_shared_entry = NULL; // the map now owns the shared entry
+-
+-src_setup_done:
+-	target_addr = dtape_hooks->task_map_file(target_map->dtape_task->context, descriptor->memfd, dtape_byte_count_to_page_count_round_up(map_size), prot, 0, 0, dtape_memory_flag_none);
+-	if (!target_addr) {
+-		kr = KERN_FAILURE;
+-		goto out;
+-	}
+-
+-	target_shared_entry = dtape_map_shared_entry_create(target_addr, map_size, 0, descriptor);
+-	if (!target_shared_entry) {
+-		kr = KERN_RESOURCE_SHORTAGE;
+-		goto out;
+-	}
+-
+-	dtape_map_insert_shared_entry(target_map, target_shared_entry);
+-	target_shared_entry = NULL; // the map now owns the shared entry
+-
+-	*max_protection = VM_PROT_ALL;
+-	*cur_protection = vm_prot;
+-	*address = target_addr;
+-
+-	if (flags & VM_FLAGS_RETURN_DATA_ADDR) {
+-		*address += memory_address - start_memaddr;
+-	}
+-
+-out:
+-	if (mapped_addr) {
+-		if (munmap(mapped_addr, map_size) < 0) {
+-			dtape_log_error("failed to unmap memfd");
+-		}
+-	}
+-
+-	if (descriptor) {
+-		dtape_map_shared_descriptor_release(descriptor);
+-	}
+-
+-	if (src_shared_entry) {
+-		dtape_map_shared_entry_destroy(src_shared_entry);
+-	}
+-
+-	if (target_shared_entry) {
+-		dtape_map_shared_entry_destroy(target_shared_entry);
+-	}
+-
+-	if (memfd >= 0) {
+-		close(memfd);
+-	}
+-
+-	return kr;
+-};
+-
+-static kern_return_t mach_vm_remap_external_xsim_unlocked(vm_map_t target_map, mach_vm_offset_t* address, mach_vm_size_t size, mach_vm_offset_t mask, int flags, vm_map_t src_map, mach_vm_offset_t memory_address, boolean_t copy, vm_prot_t* cur_protection, vm_prot_t* max_protection, vm_inherit_t inheritance) {
+-	kern_return_t kr = KERN_SUCCESS;
+-	vm_map_copy_t mem_copy = NULL;
+-	vm_map_address_t addr = 0;
+-	bool dealloc = false;
+-
+-	if (!copy) {
+-		return mach_vm_remap_external_shared(target_map, address, size, mask, flags, src_map, memory_address, cur_protection, max_protection, inheritance);
+-	}
+-
+-	kr = vm_map_copyin(src_map, memory_address, size, FALSE, &mem_copy);
+-	if (kr != KERN_SUCCESS) {
+-		goto out;
+-	}
+-
+-	dtape_memory_flags_t memflags = 0;
+-	if (!(flags & VM_FLAGS_ANYWHERE)) {
+-		memflags |= dtape_memory_flag_fixed;
+-	}
+-	if (flags & VM_FLAGS_OVERWRITE) {
+-		memflags |= dtape_memory_flag_overwrite;
+-	}
+-
+-	int prot = PROT_READ | PROT_WRITE;
+-
+-	// TODO: properly determine when to make memory executable by looking at the protection of the source region;
+-	//       for now, we just always make it executable for compatibility with libobjc's trampolines
+-	prot |= PROT_EXEC;
+-
+-	addr = dtape_hooks->task_allocate_pages(target_map->dtape_task->context, dtape_byte_count_to_page_count_round_up(size), prot, (flags & VM_FLAGS_ANYWHERE) ? 0 : *address, memflags);
+-	if (!addr) {
+-		kr = KERN_RESOURCE_SHORTAGE;
+-		goto out;
+-	}
+-
+-	dealloc = true;
+-
+-	kr = vm_map_copy_overwrite(target_map, addr, mem_copy, mem_copy->size, TRUE);
+-	if (kr != KERN_SUCCESS) {
+-		goto out;
+-	}
+-
+-	dealloc = false;
+-
+-	// a successful copy-out consumes the copy
+-	mem_copy = NULL;
+-
+-	dtape_stub_safe("Determine correct protections for copied memory");
+-	*max_protection = VM_PROT_ALL;
+-	// LLDB doesn't like it when we tell it that memory is executable;
+-	// so don't tell it that it's executable, even if it is
+-	*cur_protection = VM_PROT_READ | VM_PROT_WRITE;
+-	*address = addr;
+-
+-out:
+-	if (mem_copy) {
+-		vm_map_copy_discard(mem_copy);
+-	}
+-	if (dealloc) {
+-		dtape_hooks->task_free_pages(target_map->dtape_task->context, addr, dtape_byte_count_to_page_count_round_up(size));
+-	}
+-	return kr;
+-};
++#include "vm_remap.h"
++
+ kern_return_t mach_vm_remap_external(vm_map_t target_map, mach_vm_offset_t* address, mach_vm_size_t size, mach_vm_offset_t mask, int flags, vm_map_t src_map, mach_vm_offset_t memory_address, boolean_t copy, vm_prot_t* cur_protection, vm_prot_t* max_protection, vm_inherit_t inheritance) {
++ if (!target_map || !src_map || !address || !cur_protection || !max_protection) return KERN_INVALID_ARGUMENT;
+  vm_map_t first = (uintptr_t)target_map < (uintptr_t)src_map ? target_map : src_map;
+  vm_map_t second = first == target_map ? src_map : target_map;
+  dtape_named_vm_lock(first);
+@@ -1422,9 +1207,6 @@
+ // Code copied from xnu/osfmk/vm/vm_user.c
+ kern_return_t mach_vm_remap_new_external(vm_map_t target_map, mach_vm_offset_t* address, mach_vm_size_t size, mach_vm_offset_t mask, int flags, mach_port_t src_tport, mach_vm_offset_t memory_address, boolean_t copy, vm_prot_t* cur_protection, vm_prot_t* max_protection, vm_inherit_t inheritance) {
+ 	vm_tag_t tag;
+-	vm_map_offset_t         map_addr;
+-	kern_return_t           kr;
+-	vm_map_t src_map;
+ 
+ 	flags |= VM_FLAGS_RETURN_DATA_ADDR;
+ 	VM_GET_FLAGS_ALIAS(flags, tag);
+@@ -1452,39 +1234,8 @@
+ 		return KERN_PROTECTION_FAILURE;
+ 	}
+ 
+-	if (copy || *max_protection == VM_PROT_READ || *max_protection == VM_PROT_NONE) {
+-		src_map = convert_port_to_map_read(src_tport);
+-	} else {
+-		src_map = convert_port_to_map(src_tport);
+-	}
+-
+-	if (src_map == VM_MAP_NULL) {
+-		return KERN_INVALID_ARGUMENT;
+-	}
+-
+-	map_addr = (vm_map_offset_t)*address;
+-	
+-	// I wasn't able to find an reimplementation of vm_map_remap in darlingserver,
+-	// so we will use mach_vm_remap_external for the time being.
+-	kr = mach_vm_remap_external(target_map,
+-	    &map_addr,
+-	    size,
+-	    mask,
+-	    flags,
+-	    src_map,
+-	    memory_address,
+-	    copy,
+-	    cur_protection,    /* IN/OUT */
+-	    max_protection,    /* IN/OUT */
+-	    inheritance);
+-
+-	*address = map_addr;
+-	vm_map_deallocate(src_map);
+-
+-	if (kr == KERN_SUCCESS) {
+-		ipc_port_release_send(src_tport);  /* consume on success */
+-	}
+-	return kr;
++	/* This API takes protection inputs, unlike legacy remap. */
++	return KERN_NOT_SUPPORTED;
+ };
+ 
+ kern_return_t mach_vm_wire_external(host_priv_t host_priv, vm_map_t map, mach_vm_offset_t start, mach_vm_size_t size, vm_prot_t access) {
+--- a/duct-tape/include/darlingserver/duct-tape/hooks.h
++++ b/duct-tape/include/darlingserver/duct-tape/hooks.h
+@@ -117,6 +117,9 @@
+ 	dtape_hook_task_context_dispose_f task_context_dispose;
+ 	dtape_hook_task_eternal_id_f task_eternal_id;
+ 	dtape_hook_task_linux_pid_f task_linux_pid;
++	/* Remap-only hooks: preserve errno and Linux may-permissions. */
++	int (*task_remap_info)(void*, uintptr_t, dtape_memory_region_info_t*, int*, int*);
++	int (*task_remap_file)(void*, int, size_t, int, uintptr_t, size_t, int, int, int, uintptr_t*);
+ 
+ #if DSERVER_EXTENDED_DEBUG
+ 	dtape_hook_task_register_name_f task_register_name;
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -40,6 +40,8 @@
+ #include <sys/wait.h>
+ 
+ #include <darlingserver/logging.hpp>
++
++#include "remap_linux.hpp"
+ 
+ static DarlingServer::Server* sharedInstancePointer = nullptr;
+ 
+@@ -322,6 +324,32 @@
+ 		return true;
+ 	};
+ 
++	static int dtape_hook_task_remap_info(void* context, uintptr_t address,
++            dtape_memory_region_info_t* region, int* maximum, int* inheritance) {
++        if (!dtape_hook_task_get_memory_region_info(context, address, region)) return 1;
++        auto process = static_cast<DarlingServer::Process*>(context);
++        std::ifstream stream("/proc/" + std::to_string(process->id()) + "/smaps");
++        return xsim_remap_smaps(stream, address, *maximum, *inheritance) ? 0 : 46;
++    }
++    static int dtape_hook_task_remap_file(void* context, int fd, size_t pages,
++            int protection, uintptr_t address, size_t offset, int flags,
++            int copy, int inheritance, uintptr_t* result) {
++        try {
++            if (copy && inheritance != 0) protection |= 0x20000000;
++            if (inheritance == 2) protection |= 0x40000000;
++            *result = static_cast<DarlingServer::Process*>(context)->mapFile(fd, pages,
++                protection, address, offset, flags & dtape_memory_flag_fixed,
++                flags & dtape_memory_flag_overwrite);
++            if ((flags & dtape_memory_flag_fixed) && *result != address) {
++                static_cast<DarlingServer::Process*>(context)->freePages(*result, pages);
++                return 3;
++            }
++            return 0;
++        } catch (const std::system_error& error) {
++            return xsim_remap_errno(error.code().value());
++        }
++    }
++
+ 	static uintptr_t dtape_hook_task_allocate_pages(void* task_context, size_t page_count, int protection, uintptr_t address_hint, dtape_memory_flags_t flags) {
+ 		try {
+ 			return static_cast<DarlingServer::Process*>(task_context)->allocatePages(page_count, protection, address_hint, flags & dtape_memory_flag_fixed, flags & dtape_memory_flag_overwrite);
+@@ -449,6 +477,8 @@
+ 		.task_context_dispose = dtape_hook_task_context_dispose,
+ 		.task_eternal_id = dtape_hook_task_eternal_id,
+ 		.task_linux_pid = dtape_hook_task_linux_pid,
++        .task_remap_info = dtape_hook_task_remap_info,
++        .task_remap_file = dtape_hook_task_remap_file,
+ 
+ #if DSERVER_EXTENDED_DEBUG
+ 		.task_register_name = dtape_hook_task_register_name,
