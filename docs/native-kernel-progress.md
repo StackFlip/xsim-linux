@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original Preferences spends startup in our injected file-signature verifier and has no FrontBoard handshake after 300 seconds in the display owner's recorded capture.
 Evidence: .cache/evidence/display-settings-handshake-20261110-r17b/report.md
-Next: Display should receive the frozen batched-verifier provider 16648a8f and measure whether Preferences reaches its FrontBoard handshake.
+Next: Display should receive frozen blob-only registration provider 3c447d0b and measure whether Preferences reaches its FrontBoard handshake; AMFI trust and page-in hash enforcement remain absent.
 
 
 
@@ -13,6 +13,67 @@ Next: Display should receive the frozen batched-verifier provider 16648a8f and m
 
 
 History before November 8: [archive](archive/native-kernel-progress-before-2026-11-08.md).
+
+## Offline: XNU blob-only signature registration; provider 3c447d0b, 2026-11-10
+
+Evidence `.cache/evidence/kernel-codesign-xnu-semantics-20261110/report.md`
+(OpenAI gpt-6.1-sol). Static work requested after display's r18 still found
+Preferences inside our eager verifier. No Apple process was launched, no
+container/prefix was touched, no provider was installed, and no full-suite
+sweep was started. The measured Blocker and acceptance gates are unchanged.
+
+XNU does not hash all code pages at registration. Read-only tag
+`xnu-12377.1.9`: `bsd/kern/kern_descrip.c:4072-4109` reads only the signature;
+`bsd/kern/ubc_subr.c:359-470,504-662` validates its structure and directories;
+`:4050-4070` rounds the 32-bit codeLimit to the signature's page size and
+computes the selected CodeDirectory's cdhash. `kern_descrip.c:4126-4137`
+returns that rounded extent in fs_file_start, relative to the slice.
+`ubc_subr.c:5868-5919` hashes actual code pages at page-in, reached from
+`osfmk/vm/vm_fault.c:8196-8205`. In dyld-1378,
+`dyld/dyldMain.cpp:348-365` and `dyld/DyldDelegates.cpp:644-675` require the
+returned extent to reach the signature offset before mapping/using the image.
+
+The adapter now reads only the signature, validates all indexes, selects the
+strongest of XNU's four supported hashes, computes the cdhash, validates
+auxiliary signed slots 8–11, and returns the rounded end offset. Structural
+errors use EBADEXEC (85); missing/corrupt auxiliary data uses EPERM (1); an
+oversized blob uses E2BIG (7). EOF zero-fill and read-error precedence follow
+the public x86_64 fcntl path. Buffers are bounded; the production payload has
+no undefined symbols and its largest frame is 16,800 bytes.
+
+**AMFI trust remains absent (pre-existing):** no CMS/certificate-chain,
+revocation, entitlement-policy or Apple-platform trust evaluation is
+implemented. XNU delegates that decision at `ubc_subr.c:4795-4810` and
+requires Apple-platform signing for command 83 at `:4833-4839`. The user
+explicitly approved retaining this gap. Parsing and computing cdhash is not
+proof that AMFI would accept it. XML/DER entitlement policy, vnode signature
+caching and revalidation are not claimed.
+
+**Deferred page hashes are not enforced by us:** the Linux mapping/page-in
+path has no validation hook. Removing eager hashing follows XNU's registration
+boundary, but does not implement XNU's later rejection of altered code pages.
+The mounted runtime is immutable during a call; the bounded rereader does not
+provide an atomic snapshot of concurrently modified input.
+
+Eighteen focused tests pass, including 2,438 comparisons against unchanged
+functions compiled from the pinned XNU source with independent OpenSSL digests.
+Preferences, Foundation, UIKitCore and libxpc match XNU's returned extent,
+cdhash and errors with **zero code-page reads**; synthetic malformed indexes,
+directories, scatter tables, strings, special slots, truncations and I/O
+errors are covered. No original Apple binary is executed by these host tests.
+
+The test child's first shared full sweep mixed its already-loaded old
+codesign tests with the new verifier and failed those expectations; its
+stable-source rerun remains pending. This is not a full-suite green claim.
+The requested 60-minute commit hold elapsed with no test-fix commits.
+
+Frozen candidate `/mnt/DATA/xsim-linux-cache/kernel-codesign-xnu-semantics-20261110-r2/provider`,
+snapshot SHA `3c447d0b0990021609ec4e1a897777e4efd16a7860d36c2d87509e1e9c1adacd`,
+parent `16648a8f72abb14f53ece75fc775f96b88d239cd0b8516c965bfebce1a3e467d`.
+All 824 files are hash-verified/read-only. Only Darling's injected dyld payload
+changes; the trampoline and bytes outside its reserved region are identical.
+Source and build receipts are frozen with it. Display's next measured run
+must establish whether this reaches Preferences' FrontBoard handshake.
 
 ## Offline: batched signature reads preserve verification results; provider 16648a8f, 2026-11-10
 

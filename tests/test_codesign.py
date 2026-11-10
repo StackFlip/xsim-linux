@@ -1,4 +1,4 @@
-"""Verify the loader's integrity check against independent hashlib fixtures."""
+"""Exercise the registration boundary, which must never read code pages."""
 
 import ctypes
 import hashlib
@@ -23,12 +23,12 @@ def signed_fixture(payload, prefix=b"slice-prefix", page_exponent=12):
     page = 1 << page_exponent
     hashes = b"".join(hashlib.sha256(payload[i:i+page]).digest()
                       for i in range(0, len(payload), page))
-    directory = bytearray(80 + len(hashes))
+    directory = bytearray(120 + len(hashes))
     struct.pack_into(">9I", directory, 0, 0xFADE0C02, len(directory), 0x20400,
-                     0, 80, 64, 0, len(hashes)//32, len(payload))
+                     0, 120, 108, 0, len(hashes)//32, len(payload))
     struct.pack_into("4B", directory, 36, 32, 2, 0, page_exponent)
-    directory[64:72] = b"fixture\0"
-    directory[80:] = hashes
+    directory[108:116] = b"fixture\0"
+    directory[120:] = hashes
     blob = struct.pack(">5I", 0xFADE0CC0, 20+len(directory), 1, 0, 20) + directory
     return prefix + payload + blob, Signature(len(prefix), len(payload), len(blob))
 
@@ -66,37 +66,59 @@ class CodesignTests(unittest.TestCase):
         return self.library.xsim_register_file_signature(read_at, None,
                                                          ctypes.byref(signature))
 
-    def test_independent_hashes_across_padding_and_page_boundaries(self):
+    def test_rounded_extent_across_page_boundaries(self):
         for size in [1, 55, 56, 63, 64, 65, 4095, 4096, 4097, 9000]:
             with self.subTest(size=size):
                 data, signature = signed_fixture(bytes(i % 251 for i in range(size)))
                 self.assertEqual(self.verify(data, signature, max_read=37), 0)
-                self.assertEqual(signature.file_start, size)
+                self.assertEqual(signature.file_start, (size + 4095) & ~4095)
 
-    def test_tampered_page_is_rejected_without_changing_slice_offset(self):
+    def test_tampered_page_is_deferred_to_page_in(self):
         data, signature = signed_fixture(b"Apple runtime page" * 400)
         damaged = bytearray(data)
         damaged[signature.file_start + 4097] ^= 1
-        original_start = signature.file_start
-        self.assertEqual(self.verify(damaged, signature), -80)
-        self.assertEqual(signature.file_start, original_start)
+        self.assertEqual(self.verify(damaged, signature), 0)
+        self.assertEqual(signature.file_start, (len(b"Apple runtime page" * 400) + 4095) & ~4095)
+
+    def test_unreadable_code_pages_are_not_touched_at_registration(self):
+        data, signature = signed_fixture(b'code' * 4096)
+        base = signature.file_start + signature.blob_start
+        reads = []
+
+        @READ
+        def reader(context, buffer, length, offset):
+            reads.append((offset, length))
+            if offset < base:
+                return -5
+            piece = data[offset:offset + length]
+            ctypes.memmove(buffer, piece, len(piece))
+            return len(piece)
+
+        self.assertEqual(self.library.xsim_register_file_signature(reader, None,
+                         ctypes.byref(signature)), 0)
+        self.assertTrue(reads)
+        self.assertTrue(all(base <= offset and offset + size <= len(data)
+                            for offset, size in reads))
 
     def test_truncated_or_out_of_bounds_directory_is_rejected(self):
         data, signature = signed_fixture(b"payload")
-        self.assertEqual(self.verify(data[:-1], signature), -22)
+        # vn_rdwr zero-fills a short file read; a missing page-hash byte is
+        # not compared until page-in, so registration accepts this blob.
+        self.assertEqual(self.verify(data[:-1], signature), 0)
+        data, signature = signed_fixture(b"payload")
         damaged = bytearray(data)
         struct.pack_into(">I", damaged, signature.file_start + signature.blob_start + 16,
                          signature.blob_size + 100)
-        self.assertEqual(self.verify(damaged, signature), -22)
+        self.assertEqual(self.verify(damaged, signature), -85)
 
-    def test_overflow_and_unsupported_hash_do_not_report_success(self):
+    def test_overflow_and_mismatched_hash_size_do_not_report_success(self):
         data, signature = signed_fixture(b"payload")
         signature.file_start = (1 << 63) - 1
         self.assertEqual(self.verify(data, signature), -22)
         data, signature = signed_fixture(b"payload")
         damaged = bytearray(data)
         damaged[signature.file_start + signature.blob_start + 20 + 37] = 1
-        self.assertEqual(self.verify(damaged, signature), -45)
+        self.assertEqual(self.verify(damaged, signature), -85)
 
 
 if __name__ == "__main__":

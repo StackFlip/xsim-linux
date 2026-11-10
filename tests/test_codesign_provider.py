@@ -1,7 +1,12 @@
 """The offline provider builder changes only the authenticated adapter slot."""
 import unittest
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 
 from tools.build_codesign_read_ahead import replace_verified_payload
+from tools.patch_darling_dyld import build_payload
 
 
 class CodesignProviderTests(unittest.TestCase):
@@ -33,6 +38,18 @@ class CodesignProviderTests(unittest.TestCase):
                                    (len(self.prefix), self.image, bytes(65537))]:
             with self.assertRaisesRegex(ValueError, 'outside'):
                 replace_verified_payload(image, offset, self.old, new)
+
+    def test_production_payload_is_freestanding_and_fits_reserved_region(self):
+        for command in ('cc', 'ld', 'nm', 'objcopy'):
+            if not shutil.which(command):
+                self.skipTest('production payload tool is unavailable: ' + command)
+        with tempfile.TemporaryDirectory() as directory:
+            payload, trampoline = build_payload(Path(directory), 0x2cc000, 0x100050)
+            self.assertTrue(payload)
+            self.assertLessEqual(len(payload), 65536)
+            self.assertEqual(trampoline, 0x2dc000)
+            self.assertEqual(subprocess.check_output(['nm', '-u',
+                str(Path(directory) / 'payload.elf')]), b'')
 
 
 if __name__ == '__main__':

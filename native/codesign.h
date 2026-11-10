@@ -13,9 +13,23 @@ struct xsim_file_signature {
     size_t blob_size;
 };
 
-/* Validate a SHA-256 CodeDirectory and return its covered range.
- * This checks file integrity, not Apple's certificate trust policy.
- * The original slice offset is replaced only after successful verification.
+struct xsim_signature_info {
+    uint64_t end_offset;
+    uint8_t cdhash[20];
+    uint8_t hash_type;
+};
+
+/* XNU's x86_64 blob-validation stage, with bounded reads of the signature only.
+ * Includes CodeDirectory hashing and auxiliary signed-blob checks, but NOT
+ * AMFI certificate/platform trust or page-in code-page hash enforcement.
+ * Inputs must be immutable during a call. Outputs change only on success.
+ */
+long xsim_validate_file_signature(xsim_read_at read_at, void *context,
+                                  const struct xsim_file_signature *signature,
+                                  struct xsim_signature_info *info);
+
+/* F_ADDFILESIGS_RETURN-style output: replace file_start with the selected
+ * CodeDirectory's 32-bit codeLimit rounded up to its hash-page size.
  */
 long xsim_register_file_signature(xsim_read_at read_at, void *context,
                                   struct xsim_file_signature *signature);
