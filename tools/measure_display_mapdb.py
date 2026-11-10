@@ -446,7 +446,7 @@ if f.exists():f.rename(a/'backend.log')
     command('archive-first-lifecycle',D+['python3','-c',code])
 
 
-def observe(configuration_factory=None, role_pairs=None, add_mapped_images=True):
+def observe(configuration_factory=None, role_pairs=None, add_mapped_images=True, stop_path=None):
     """Use R11's authenticated hardware observer, with unchanged mapdb sites."""
     from tools.observe_bootstrap_container_result import controlled_debugger
     from tools.run_display_ls_client import MainSpec, mapped_main_spec, authenticate
@@ -454,7 +454,7 @@ def observe(configuration_factory=None, role_pairs=None, add_mapped_images=True)
     import threading
     failures=[]
     ca='--ca' in sys.argv
-    stop=ROOT/('ca-stop' if ca else 'observer-stop')
+    stop=Path(stop_path) if stop_path is not None else ROOT/('ca-stop' if ca else 'observer-stop')
     ownership=owner.OwnedTree(ROOT/('observer-ownership-'+str(os.getpid())))
     def worker(role,relative):
         try:

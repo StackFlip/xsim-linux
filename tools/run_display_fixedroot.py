@@ -49,14 +49,27 @@ def detach(root, argv=None):
 def launch(root):
     from tools.measure_display_clockstop import ClockStop
     root=Path(root);started=time.time()
+    if os.environ.get('XSIM_CLEAN_GATE') == '1':
+        from tools.run_display_suite_gate import suite_processes
+        ps = subprocess.run(['ps', '-eo', 'pid,ppid,lstart,args'], capture_output=True, text=True)
+        active = suite_processes()
+        floor = subprocess.run([sys.executable, 'tools/disk_floor.py'], capture_output=True, text=True)
+        (root/'clean-launch-gate.json').write_text(json.dumps(dict(unix=time.time(), active=active, ps=dict(command=ps.args, exit_code=ps.returncode, stdout=ps.stdout, stderr=ps.stderr), disk=dict(command=floor.args, exit_code=floor.returncode, stdout=floor.stdout, stderr=floor.stderr)), indent=2))
+        if active or floor.returncode or ps.returncode:
+            raise RuntimeError('clean launch gate refused')
     env=dict(os.environ,XSIM_DISPLAY_KEEP_SERVING='1',XSIM_DISPLAY_SYSTEMSTATUS='1',XSIM_DISPLAY_FRAME_CAPTURE='1',XSIM_DISPLAY_HOST_PROVIDER='/mnt/DATA/xsim-linux-cache/display-sfb-lookup-20261109-r2/provider',XSIM_DISPLAY_DATA_SNAPSHOTS='1')
     xvfb=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','480x800x24','-nolisten','tcp','-noreset'],stdout=subprocess.PIPE,stderr=(root/'private-xvfb.stderr').open('w'),text=True)
     display=private_display(':'+xvfb.stdout.readline().strip());env['XSIM_DISPLAY_DESKTOP']=display
     census=subprocess.Popen(['docker','exec','--user','root','xsim-display','python3','-m','tools.display_process_census',str(root)],stdout=(root/'census.stdout').open('w'),stderr=(root/'census.stderr').open('w'))
     child=None;tap=None;reason=None;watch=ClockStop(root)
     passive=None
+    notify=None
     if os.environ.get("XSIM_PREFERENCES_WATCH") == "1":
         passive=subprocess.Popen(["docker","exec","--user","root","xsim-display","python3","-m","tools.display_preferences_watch",str(root)],stdout=(root/"preferences-watch.stdout").open("w"),stderr=(root/"preferences-watch.stderr").open("w"))
+    if os.environ.get('XSIM_NOTIFY_TIMING') == '1':
+        args=['docker','exec','--user','root','xsim-display','env', *[k+'='+v for k,v in os.environ.items() if k.startswith('XSIM_')], 'python3','-m','tools.display_notify_timing']
+        notify=subprocess.Popen(args, stdout=(root/'notify.stdout').open('w'), stderr=(root/'notify.stderr').open('w'))
+        (root/'notify-command.json').write_text(json.dumps(dict(command=args, unix=time.time())))
     prefix=Path(os.environ['XSIM_RENDER_PREFIX'])
     launchlog=prefix/'private/var/tmp/org.xsim.device.43b7326b-fa62-45de-8bdf-7836e1d245ca.launchd_sim/launchd.log'
     baseline=subprocess.run(['docker','exec','--user','root','xsim-display','cat',str(launchlog)],capture_output=True).stdout
@@ -81,6 +94,13 @@ def launch(root):
                 reason=symptom(text)
                 if reason:break
             watch.check(time.time())
+            if os.environ.get('XSIM_CLEAN_GATE') == '1' and not watch.home and time.time()-started >= 790:
+                from tools.display_clean_cadence import cadence
+                result=cadence(root/'ui-logs/com.apple.SpringBoard.stderr.log')
+                (root/'cadence-at-home-deadline.json').write_text(json.dumps(result, indent=2))
+                if result['reproduced']:
+                    reason='repeated 9–12 second SpringBoard log gaps without home by 790 seconds'
+                    break
             if watch.home and tap is None:
                 rows=[json.loads(l) for l in (root/'frames/manifest.jsonl').read_text().splitlines()]
                 frame=root/'frames'/rows[-1]['file'];geometry=point(frame,'Settings')
@@ -102,6 +122,8 @@ def launch(root):
     finally:
         (root/'stop-reason.json').write_text(json.dumps(dict(reason=reason,unix=time.time(),tap=tap)))
         (root/'finish').touch()
+        (root/'notify-stop').touch()
+        if notify:notify.wait(timeout=40)
         if passive:passive.wait(timeout=30)
         if child:child.wait(timeout=240)
         final_args=['docker','exec','--user','root','xsim-display','cat',str(launchlog)]

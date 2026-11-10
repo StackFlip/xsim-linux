@@ -66,7 +66,7 @@ def identities(path):
                 continue
             for image in row.get('images', {}):
                 name = image.rsplit('/', 1)[-1]
-                if name in ('Preferences', 'SpringBoard'):
+                if name in ('Preferences', 'SpringBoard', 'notifyd'):
                     found[name] = row
     return found
 
@@ -78,7 +78,7 @@ def main(root):
     with (root/'preferences-proc.jsonl').open('w') as out:
         while not (root/'finish').exists():
             targets = identities(root/'process-census.jsonl')
-            if 'Preferences' in targets:
+            if targets:
                 for name, target in targets.items():
                     now = time.time()
                     if now-last.get(name, 0) < (1 if name == 'Preferences' else 10):
