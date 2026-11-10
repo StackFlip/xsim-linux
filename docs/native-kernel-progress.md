@@ -14,6 +14,42 @@ Next: Display owner should measure the frozen fixed-remap and shutdown candidate
 
 History before November 8: [archive](archive/native-kernel-progress-before-2026-11-08.md).
 
+## Offline: atomic kernel timer queue rearm, 2026-11-10
+
+Evidence `.cache/evidence/kernel-timer-rearm-20261110-r1/report.md`
+(OpenAI gpt-6.1-sol), following display's intermittent notifyd research.
+The backend race is confirmed by deterministic host reproductions; its causal
+role in the original ten-second notify waits remains unmeasured. No original
+Apple process ran, no container/prefix changed, and no provider was frozen or
+installed. Status and acceptance gates remain for the coordinator.
+
+In the parent source, `duct-tape/src/timer.c:55-70` arms before insertion and
+force-arms an expiry result after `duct-tape/xnu/osfmk/kern/timer_call.c:997-1008`
+has unlocked the queue. Either path can replace a newer earlier deadline;
+`src/server.cpp:613-636` also leaves a consumed one-shot deadline cached.
+XNU `osfmk/i386/i386_timer.c:176-240,337-365` requires the earliest deadline
+to pull in the hardware timer. Its per-CPU interrupt exclusion is not supplied
+by the shared Linux timerfd lock. XNU waitq deadlines (`osfmk/kern/waitq.c:1363-1381`)
+and delayed thread calls (`osfmk/kern/thread_call.c:825-865,1323-1325`) use real
+timers with the requested deadline and allowed leeway.
+
+`native/patches/darlingserver-timer-rearm.patch` publishes the current hard
+queue minimum before releasing its queue lock, covering insertion, same-entry
+rearm, removal, cancellation and expiry. It removes both out-of-lock arm paths,
+clears the consumed fd cache, and skips redundant identical arms. Lock order
+stays entry → queue → timerfd; callbacks execute with entry/queue locks released,
+and the event loop releases its timerfd lock before scheduling expiry.
+The evidence inventories every arm/rearm/cancel path and its locks.
+
+All four baseline red controls fail as expected. All 17 focused tests pass,
+including eight new real-timerfd tests and 40 repeated 20 ms timers under four
+concurrent rearm/cancel workers (worst 20.232 ms). The complete production
+timer C/C++ files compile and darlingserver links using the parent build's
+remaining objects. Full discovery was not run under the focused-only brief;
+vm_remap files and its packaging tool are untouched. The coordinator's next
+question is whether a merged frozen provider eliminates notifyd's ten-second
+co-expiry clusters and SpringBoard's repeated slow notify/log calls.
+
 ## Offline: fixed/overwrite shared and copy remap, 2026-11-10
 
 Evidence `.cache/evidence/kernel-remap-fixed-overwrite-20261110-r1/report.md`
