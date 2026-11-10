@@ -35,7 +35,7 @@ container, server, or prefix.
 | display | `xsim-display` | SFB/IOSurface/HID host services, CA software renderer, Qt display and input bridge |
 | display auxiliary HID | `xsim-display-aux` | Private backboardd HID measurement, prefix, overlay, server, Qt/Indigo and power bridge |
 
-For auxiliary HID setup, capture or cleanup, read [the HID progress note](docs/display-hid-progress.md) for its private paths and lifecycle.
+For auxiliary HID setup, capture or cleanup, read [the HID progress note](docs/archive/display-hid-progress.md) for its private paths and lifecycle.
 
 The current prefix and overlay for each owner is recorded in that owner's
 progress note. Pass `DPREFIX` explicitly on every `darling` invocation; the
