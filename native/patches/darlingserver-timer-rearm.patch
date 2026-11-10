@@ -1,0 +1,103 @@
+--- a/darlingserver/duct-tape/src/timer.c
++++ b/darlingserver/duct-tape/src/timer.c
+@@ -53,21 +53,35 @@
+ };
+ 
+ void dtape_timer_fired(void) {
+-	uint64_t next_deadline = timer_queue_expire(&timer_queue, mach_absolute_time());
+-	dtape_hooks->timer_arm(next_deadline, true);
++	/* Expiry publishes the next deadline before releasing the queue lock. */
++	(void)timer_queue_expire(&timer_queue, mach_absolute_time());
+ };
+ 
+ void timer_call_nosync_cpu(int cpu, void (*fn)(void* arg), void* arg) {
+ 	fn(arg);
+ };
+ 
++void timer_queue_rearm_locked(mpqueue_head_t* queue) {
++	if (queue != &timer_queue) {
++		return;
++	}
++
++	/* The caller holds queue->lock_data through timerfd_settime. */
++	timer_call_t head = priority_queue_min(&queue->mpq_pqhead, struct timer_call, tc_pqlink);
++	dtape_hooks->timer_arm(head ? head->tc_pqlink.deadline : UINT64_MAX, true);
++};
++
+ mpqueue_head_t* timer_queue_assign(uint64_t deadline) {
+-	dtape_hooks->timer_arm(deadline, false);
++	/* Assignment precedes insertion; it must not publish an unqueued timer. */
++	(void)deadline;
+ 	return &timer_queue;
+ };
+ 
+ void timer_queue_cancel(mpqueue_head_t* queue, uint64_t deadline, uint64_t new_deadline) {
+-	dtape_hooks->timer_arm(new_deadline, true);
++	/* Queue unlock publishes the current minimum, including cancellation. */
++	(void)queue;
++	(void)deadline;
++	(void)new_deadline;
+ };
+ 
+ mpqueue_head_t* timer_queue_cpu(int cpu) {
+--- a/darlingserver/duct-tape/xnu/osfmk/kern/timer_call.c
++++ b/darlingserver/duct-tape/xnu/osfmk/kern/timer_call.c
+@@ -72,8 +72,16 @@
+ #define timer_queue_lock_spin(queue)                                    \
+ 	lck_mtx_lock_spin_always(&queue->lock_data)
+ 
++#ifdef __DARLING__
++/* Publish every insertion, rearm, dequeue and expiry before another writer. */
++#define timer_queue_unlock(queue) do {          \
++	timer_queue_rearm_locked(queue);        \
++	lck_mtx_unlock_always(&queue->lock_data); \
++} while (0)
++#else
+ #define timer_queue_unlock(queue)               \
+ 	lck_mtx_unlock_always(&queue->lock_data)
++#endif
+ 
+ /*
+  * The longterm timer object is a global structure holding all timers
+--- a/darlingserver/duct-tape/xnu/osfmk/kern/timer_queue.h
++++ b/darlingserver/duct-tape/xnu/osfmk/kern/timer_queue.h
+@@ -75,6 +75,11 @@
+ 	thread_t                arming_thread,
+ 	boolean_t               *rlimited);
+ extern boolean_t        timer_resort_threshold(uint64_t);
++
++#ifdef __DARLING__
++/* Publish the current queue minimum with its lock held; ignore non-host queues. */
++extern void timer_queue_rearm_locked(mpqueue_head_t *queue);
++#endif
+ 
+ /* Cancel an associated expiration deadline and specify new deadline */
+ extern void             timer_queue_cancel(
+--- a/darlingserver/src/server.cpp
++++ b/darlingserver/src/server.cpp
+@@ -109,11 +109,14 @@
+ 			return;
+ 		}
+ 
+-		server._currentTimerDeadline = deadline_ns;
++		if (server._currentTimerDeadline == deadline_ns) {
++			return;
++		}
+ 
+ 		if (timerfd_settime(server._timerFD, TFD_TIMER_ABSTIME, &newSpec, NULL) < 0) {
+ 			throw std::system_error(errno, std::generic_category(), "Failed to set timerfd expiration deadline");
+ 		}
++		server._currentTimerDeadline = deadline_ns;
+ 	};
+ 
+ 	static void dtape_hook_log(dtape_log_level_t level, const char* message) {
+@@ -628,6 +631,9 @@
+ 					continue;
+ 				}
+ 
++				// Reading consumed the one-shot expiration; no deadline is armed now.
++				_currentTimerDeadline = 0;
++
+ 				// we're done handling the timerfd;
+ 				// we don't need to lock anymore (and the following call might need to arm the timer again)
+ 				lock.unlock();
