@@ -9,7 +9,7 @@ The logd null-fileport startup crash is cleared by bootstrap's original capture
 `ec5463ed`; the raw syscall return was not captured. The current measured
 backboardd SIGSEGV remains undiagnosed. The private file-backed make-entry
 request remains unsupported with truthful error 46. See the newest section of
-[native kernel notes](native-kernel-progress.md) for the exact diagnostic probe,
+[native kernel notes](../native-kernel-progress.md) for the exact diagnostic probe,
 XNU contract and same-server evidence. No private-file backend is released.
 
 ## Original logd null fileport validation

@@ -150,3 +150,16 @@ has nothing nearer.
   cleanup only, no new dispatch.
 - No view-only mirror on the user's display; capture on the private Xvfb.
 - Every stop recorded in earlier coordination notes still holds.
+
+## Tidy-up results
+
+Item 1 completed: 40 superseded progress notes moved with `git mv` to
+`docs/archive/`; the three live notes retain their existing filenames
+`native-display-progress.md`, `native-kernel-progress.md`, and
+`bootstrap-progress.md`. History before November 8 was split out of all three
+and PORTING. Relative Markdown links were rebased; exact reconstruction against
+the parent commit preserves every original byte after reversing those link
+adjustments. Receipt: `.cache/evidence/tidy-notes-20261110/preservation.json`.
+`tools/status.py` already reads only top-level progress notes and now reports
+three live Status blocks without a code change. No blocker or acceptance
+decision changed.

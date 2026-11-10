@@ -88,7 +88,7 @@ public make-entry request and fixed/anywhere map requests return 46, preserve
 caller state and all 56,216 source bytes, and allow a subsequent real Mach RPC.
 All 88 repository tests and all 18 component regressions pass. BANK ends with
 111 values created, 111 released and zero live on that same server. This does not implement memory sharing. See
-[memory-entry notes](memory-entry-progress.md).
+[memory-entry notes](archive/memory-entry-progress.md).
 
 ## Historical boot-session UUID v23 installation
 
@@ -104,7 +104,7 @@ All1,426 read-only payloads verify. Only host/simulator adapters differ from
 v22d. The actual Linux boot UUID is shared by public/raw/numeric sysctl paths,
 with read-only, buffer/error and fork/exec controls passing against external
 kernel authority. All18 regressions pass on one server, BANK111/111/0 and88
-repository tests pass. Fresh five-watch spawn remains green. Original UUID query passage now passes in frozen bootstrap capture `9fcd5a6e`; see [UUID progress](bootsessionuuid-progress.md).
+repository tests pass. Fresh five-watch spawn remains green. Original UUID query passage now passes in frozen bootstrap capture `9fcd5a6e`; see [UUID progress](archive/bootsessionuuid-progress.md).
 
 Bootstrap independently proved the original v22d five-watch, Task4, main and
 logd check-in sequence in frozen capture558ec7f7. That is a bounded original
@@ -145,7 +145,7 @@ as XNU's `prioritize_launch=0` mode. All18 regression gates pass on the same
 server; BANK ends219 created/219 released/0live after a successful111-value
 retry. All86 repository tests pass. Original integration and the four Simulator
 acceptance checks remain open. Source, fault controls, failed attempts and
-build provenance are detailed in [WATCHPORTS progress](watchports-progress.md).
+build provenance are detailed in [WATCHPORTS progress](archive/watchports-progress.md).
 
 ## Historical v20d installation
 
@@ -164,7 +164,7 @@ Independent host context acquisition is blocked in a real Mach RPC before the
 original logd replay; integration and final acceptance remain pending. Ordinary spawn with port actions and
 unsupported action kinds/selectors return45. Raw external task setters and
 fork calls are outside wrapper admission. See
-[spawn port action notes](spawn-port-actions-progress.md).
+[spawn port action notes](archive/spawn-port-actions-progress.md).
 
 ## Current accepted v19d installation
 
@@ -191,7 +191,7 @@ Raw-adapter coverage under real Linux FSUID65534 proves metadata access without
 data-read permission and actual search denial. Public BSD wrapper RPC rejects
 actual UID/FSUID drops in this environment, so that result is not an
 unprivileged original-runtime claim. Guest credential metadata alone does not
-prove Linux VFS enforcement. See [full-path notes](fullpath-progress.md).
+prove Linux VFS enforcement. See [full-path notes](archive/fullpath-progress.md).
 No scheduler configuration changed. Earlier prefixes remain preserved; their
 servers were stopped before each changed provider set was installed in aux.
 

@@ -19,7 +19,7 @@ live in 2.205s. Saved continuity records retain server 3001/starttime 1461246 an
 executable SHA `7362ec50bc78514ac261b62f027a772beaa26e6f7f8d4d9fb25403e73ebddf04`.
 The saved final repository run passes 155 tests in 15.614s. Exact commands,
 outputs, source/build inputs, original Apple image and provider hashes are in
-the capture; [kernel notes](native-kernel-progress.md) record the current owned
+the capture; [kernel notes](../native-kernel-progress.md) record the current owned
 prefix and component scope.
 
 Channel API/handle-contract validation remains unrun because automated content
@@ -90,7 +90,7 @@ target executable mappings, then later terminal identities; it did not prove
 original UI main entry or GUI acceptance. Subsequent v32 replay measured all
 three original outer spawn returns as 0 and target mappings. Later captures
 identified an actual RunningBoard request queued at the original parent and
-that parent's Mach-channel read wait. [Bootstrap progress](bootstrap-progress.md)
+that parent's Mach-channel read wait. [Bootstrap progress](../bootstrap-progress.md)
 records the exact identities and limits. Original UI completion, Simulator boot,
 SpringBoard frame and all four GUI acceptance checks remain unverified.
 

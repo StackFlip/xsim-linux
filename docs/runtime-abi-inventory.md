@@ -106,7 +106,7 @@ time setters. Targeted disassembly proves that the installed
 `work_interval_instance_alloc` prints its stub message and returns null.
 Evidence is `.cache/evidence/runtime-abi-source/work-interval-alloc-disassembly.txt`.
 Adding only the missing complexity setter would leave those operations
-unimplemented. [work-interval-progress.md](work-interval-progress.md) records the
+unimplemented. [work-interval-progress.md](archive/work-interval-progress.md) records the
 new allocated metadata implementation, complete stub replacements and honest
 unsupported scheduling results. Apple's published work-interval wrapper and kernel control code
 are starting points, but the inspected published files do not contain a

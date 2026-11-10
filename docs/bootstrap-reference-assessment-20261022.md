@@ -58,7 +58,7 @@ are in `local-source-excerpts-final.txt` and `local-sources-final.json`:
   These are public helper semantics, not proof that Intel Sandbox call 12
   chooses those helpers. `bsd/sys/errno.h:211` identifies error 78 as ENOSYS.
 
-The earlier [captured cfprefsd result](bootstrap-progress.md#original-cfprefsds-captured-preference-writes-fail-at-sandbox-call-12)
+The earlier [captured cfprefsd result](archive/bootstrap-progress-before-2026-11-08.md#original-cfprefsds-captured-preference-writes-fail-at-sandbox-call-12)
 remains the Intel observation: original code sends fd 25 and mode `0x102` to
 Sandbox call 12 and receives raw -78. The separately owned, terminal kernel
 research is now a verified comparative pointer. Receiving capsule

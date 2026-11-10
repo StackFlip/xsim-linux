@@ -84,4 +84,4 @@ clear/free and start `-1` with errno `45`.
 Actual scheduling, thread-group accounting and performance feedback remain
 unimplemented. Actual Apple runtime loading and SpringBoard rendering also need
 separate evidence. The initial dependency inventory is in
-[runtime-abi-inventory.md](runtime-abi-inventory.md).
+[runtime-abi-inventory.md](../runtime-abi-inventory.md).

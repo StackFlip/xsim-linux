@@ -214,7 +214,7 @@ Attempt2's startup whole-DMG digest differs from its expected pin. Later host
 and stopped-container full readbacks match the pin; both attempts authenticate
 the original lsd and launchd_sim images. Root preserves the discrepant startup
 receipt and does not replace it with later evidence or claim a pin match.
-A [read-only integration audit](../.cache/evidence/coordinator-kernel-r58-review-20261101-r1/)
+A [read-only integration audit](../.cache/evidence/coordinator-kernel-r58-review-20261101-r1)
 checks the exact digest provenance, narrow executed-image result and recreated
 owner/legacy receipt scope before root checkpoints the five owned paths.
 The stopped duplicate full-suite run remains partial, not a green-suite claim.
@@ -320,7 +320,7 @@ limits are not repaired by the final23-test results.
 
 All nine exported source hashes recheck; only five granted paths change.
 Their separate staged commit is running. A new
-[read-only backing review](../.cache/evidence/coordinator-aux-r39-review-20261101-r1/)
+[read-only backing review](../.cache/evidence/coordinator-aux-r39-review-20261101-r1)
 checks the returned preparation and smallest actual mapped-backing/target
 namespace contract, without container access or weakened identity pins.
 

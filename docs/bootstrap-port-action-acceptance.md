@@ -4,7 +4,7 @@ Await kernel's frozen WATCHPORTS candidate. Do not repeat an unchanged live run.
 The current baseline is `bootstrap-v21b-original-watch-capture-v1`, SHA
 `1d7e0ec7`. Original launchd requests five WATCHPORTS actions for ordinary
 spawn, with flags `0x400c` and Interactive apptype `0x400`, and receives errno45.
-The October 14 decision in [watchports-progress.md](watchports-progress.md)
+The October 14 decision in [watchports-progress.md](archive/watchports-progress.md)
 selects the real watch lifetime contract with `prioritize_launch=0` scheduling.
 The manifest must state `scheduler_promotion: none (prioritize_launch=0 equivalent)`.
 

@@ -6,9 +6,9 @@ Next: Join the original application-enumeration failure to its owned service pre
 ## Filtered R48 preserved and independently verified, 2026-10-30
 
 The unchanged R48 technical brief was stopped by the Codex provider filter.
-[The exact stop](../.cache/evidence/coordinator-hid-mapdb-prerequisite-20261030-r48/filter-stop.json)
+[The exact stop](../../.cache/evidence/coordinator-hid-mapdb-prerequisite-20261030-r48/filter-stop.json)
 retains the brief hash, model, verbatim rejection and6425.414-second elapsed time.
-[Preservation and independent verification](../.cache/evidence/coordinator-hid-r48-filter-preservation-20261030/report.md)
+[Preservation and independent verification](../../.cache/evidence/coordinator-hid-r48-filter-preservation-20261030/report.md)
 retain three controller/attempt reservations, four qualification generations,
 all streams, failures and exact source diffs. The three changed owner sources
 match qualified generation4; normal staged checking is a separate scope and
@@ -862,7 +862,7 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Root R31 wrapper-path correction and preparation checkpoint, 2026-10-30
 
-The [review/addendum](../.cache/evidence/display-backboardd-hid-compare-successor-return-20261030-r31/coordinator-review.json) accepts only preparation:168 manifest entries and18 frozen inputs match, four focused tests witness both successors/saved callers on authored host fixtures, but strict qualification exits2 before any test due to wrapper-reserved output collision. No production controls or originals run. Root preserves that exact failure and the owner note preimage, and writes a concrete prospective structured invocation with disjoint wrapper qualification-launch1.* and launcher qualification1.* paths in the [R32 command](../.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/qualification-command.json). It captures wrapper streams before writing them to their distinct paths; the launcher exclusively reserves its own sidecars. This recipe has not run and proves no final-source or original readiness. Fresh all18 plus production controls remain required; normal staged checks are a separate later scope, R30 remains farther and all acceptance/Blocker/count statements stay unchanged.
+The [review/addendum](../../.cache/evidence/display-backboardd-hid-compare-successor-return-20261030-r31/coordinator-review.json) accepts only preparation:168 manifest entries and18 frozen inputs match, four focused tests witness both successors/saved callers on authored host fixtures, but strict qualification exits2 before any test due to wrapper-reserved output collision. No production controls or originals run. Root preserves that exact failure and the owner note preimage, and writes a concrete prospective structured invocation with disjoint wrapper qualification-launch1.* and launcher qualification1.* paths in the [R32 command](../../.cache/evidence/coordinator-hid-qualified-successor-return-20261030-r32/qualification-command.json). It captures wrapper streams before writing them to their distinct paths; the launcher exclusively reserves its own sidecars. This recipe has not run and proves no final-source or original readiness. Fresh all18 plus production controls remain required; normal staged checks are a separate later scope, R30 remains farther and all acceptance/Blocker/count statements stay unchanged.
 
 ## Comparison successor and saved caller preparation, 2026-10-30 round 31
 
@@ -1009,7 +1009,7 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Root retained-frame qualification for R28, 2026-10-30
 
-The [R28 review](../.cache/evidence/display-backboardd-hid-selected-syscall-20261030-r28/coordinator-review.json) accepts the matched CALL0x105087/syscall0xea749 RAX47/caller0x10508c RAX12 component, with retained SP/RBP/thread/lifetime and actual site bytes. Qualified code checked the entry-SP eight bytes against the selected return address but neither raw event nor summary emits that cell; the report's all-frame-facts wording is too broad. Full validated pre-syscall stub bytes are likewise not emitted in full. Preserve the original report/attempts; emit those bytes on a future separately qualified observer, with no R28 replay.
+The [R28 review](../../.cache/evidence/display-backboardd-hid-selected-syscall-20261030-r28/coordinator-review.json) accepts the matched CALL0x105087/syscall0xea749 RAX47/caller0x10508c RAX12 component, with retained SP/RBP/thread/lifetime and actual site bytes. Qualified code checked the entry-SP eight bytes against the selected return address but neither raw event nor summary emits that cell; the report's all-frame-facts wording is too broad. Full validated pre-syscall stub bytes are likewise not emitted in full. Preserve the original report/attempts; emit those bytes on a future separately qualified observer, with no R28 replay.
 
 All3/3 originals remain closed, final74/18 and separate container-controls7 preserve their scopes, observed .018645658s includes debugger stops, and attach-time state is not an entry witness. No raw reply/header, executed branch, Apple main/startup, input/HID/GUI/backend/count claim follows from returned12. A distinct next scope measures the immediate caller branch/successor and bounded same-invocation reply header, with explicit stack/ABI receipts and the same hardware/deadline/owner/restoration limits.
 
@@ -1208,7 +1208,7 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator real-container timing preparation checkpoint, 2026-10-30
 
-The [R24 review](../.cache/evidence/display-backboardd-hid-container-deadline-20261030-r24/coordinator-review.json) verifies four source hashes,18 frozen inputs and266 receipt hashes, accepting a preparation checkpoint with original readiness conditional. Real-container acquisition-to-result success0.628363s and attached-timeout1.939067s exclude later independent checks, so neither is the complete critical-path total. Original attempts remain zero; source-qualified67/18 and final owner/configuration checks do not imply startup or original cleanup.
+The [R24 review](../../.cache/evidence/display-backboardd-hid-container-deadline-20261030-r24/coordinator-review.json) verifies four source hashes,18 frozen inputs and266 receipt hashes, accepting a preparation checkpoint with original readiness conditional. Real-container acquisition-to-result success0.628363s and attached-timeout1.939067s exclude later independent checks, so neither is the complete critical-path total. Original attempts remain zero; source-qualified67/18 and final owner/configuration checks do not imply startup or original cleanup.
 
 Necessary remaining controls are exception-safe supervisor/session draining when worker lifetime/output checks fail, real SUPERVISOR cancellation after attached-ready/nonemptyPC with local-client loss, complete acquisition-through-independent-detach/reap/fsync timing and reserve-crossing refusal, and original cleanup ownership/exclusion. The already-proven remote blocked-I/O cancellation is not an attached-debugger cancellation. Existing real host refusal coverage does not require an exhaustive Docker crossproduct; missing variants alone are not a blocker without a different production path or concrete risk. Natural original shutdown is not added as a prerequisite where historical cleanup was forced.
 
@@ -1248,14 +1248,14 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator PC-first host preparation checkpoint, 2026-10-30
 
-The [R23 review](../.cache/evidence/display-backboardd-hid-deadline-pc-first-20261030-r23/coordinator-review.json) accepts preparation only and returns original readiness:false. Final exact65/18 passes; host production-function success0.489778s and attached-timeout live detach2.131531s retain their real fixture scope. They omit complete container dispatch, fresh-marker acquisition and original-sized image work, and do not establish a measured worst-case reserve. Original attempts remain zero, R22 stays closed1/3 and no measured Blocker/count/acceptance changes.
+The [R23 review](../../.cache/evidence/display-backboardd-hid-deadline-pc-first-20261030-r23/coordinator-review.json) accepts preparation only and returns original readiness:false. Final exact65/18 passes; host production-function success0.489778s and attached-timeout live detach2.131531s retain their real fixture scope. They omit complete container dispatch, fresh-marker acquisition and original-sized image work, and do not establish a measured worst-case reserve. Original attempts remain zero, R22 stays closed1/3 and no measured Blocker/count/acceptance changes.
 
 The absolute deadline propagates but synchronous image/cursor/fsync/process/reap work is only checked before/after; ordinary census commands/two-second sleeps and local-docker cancellation do not prove full remote timing or termination. The next concrete qualification exercises the same production interface on a real owned-container ELF with original-scale data, supervises those phases, verifies remote observer/debugger identity/reap and live all-task detach, and reports overruns as failure. It separately checks original-cleanup ownership before any conditional original; a synthetic cleanup cannot qualify original teardown. Source/failed-qualification/export-loss, inherited red-suite/forced-cleanup/ownership and idle-versus-natural-shutdown limits remain. Original note/report preimages are retained under `.cache/large/coordinator-hid-r23-preimage-20261030/`.
 
 
 ## Coordinator late-marker failure checkpoint, 2026-10-30
 
-The [R22 review](../.cache/evidence/display-backboardd-hid-post-marker-operation-20261030-r22/coordinator-review.json) accepts only a measured failure checkpoint. R22 closes1/3: the same-attempt marker leaves2.817838347s in the existing240s window, GDB times out, original partial output is lost and live all-task detach is unproved. Cleanup begins240.306155013s after registration; that measured overrun grants no extra grace. Post-cleanup zombie/untraced state and final idle/configuration equality do not prove a live detach or natural shutdown.
+The [R22 review](../../.cache/evidence/display-backboardd-hid-post-marker-operation-20261030-r22/coordinator-review.json) accepts only a measured failure checkpoint. R22 closes1/3: the same-attempt marker leaves2.817838347s in the existing240s window, GDB times out, original partial output is lost and live all-task detach is unproved. Cleanup begins240.306155013s after registration; that measured overrun grants no extra grace. Post-cleanup zombie/untraced state and final idle/configuration equality do not prove a live detach or natural shutdown.
 
 Qualification2's exact18-input export joins the original. Returned qualification3 host-qualifies the timeout catch, but its microsecond subprocess timeout never proves that GDB attached or flushed nonempty output first; new-path RT/trap raises are outside attachment, with inherited in-observer tests a separate scope. Qualification1 records different observer bytes not reconstructed by either supplied export. All64-test summaries retain these source/coverage distinctions. Failure output can still be lost if a postcheck raises before the receipt is written.
 
@@ -1264,7 +1264,7 @@ The next correction carries one absolute deadline through gate/dispatch/sample/d
 
 ## Production post-marker capture and timeout, 2026-10-30 round 22
 
-[Measured R22 result](../.cache/evidence/display-backboardd-hid-post-marker-operation-20261030-r22/report.md)
+[Measured R22 result](../../.cache/evidence/display-backboardd-hid-post-marker-operation-20261030-r22/report.md)
 implements the production fresh-cursor/lifetime/image/descriptor gate and bounded
 all-thread PC/register snapshot. Real pthread qualification exercises exact RT/trap
 counts2/2, final fault, success/refusals and verified detach. Strict64/18 passes
@@ -1294,14 +1294,14 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator post-marker observation scope, 2026-10-30
 
-Root independently rechecked the frozen image hash and x86_64 format/xref/call/return bytes recorded in the [R21 static proof](../.cache/evidence/display-backboardd-hid-marker-identity-20261030-r21/static-caller-proof.json). This is preparation with zero originals and no change to the measured Blocker, R20 evidence, gates or metrics. The original preparation report and its retrospective-proof limit remain unchanged.
+Root independently rechecked the frozen image hash and x86_64 format/xref/call/return bytes recorded in the [R21 static proof](../../.cache/evidence/display-backboardd-hid-marker-identity-20261030-r21/static-caller-proof.json). This is preparation with zero originals and no change to the measured Blocker, R20 evidence, gates or metrics. The original preparation report and its retrospective-proof limit remain unchanged.
 
 The next question is the actual operation of an independently authenticated original backboardd after a fresh measured main-display marker. It does not require catching a logging frame that may already have returned. Root grants one bounded all-thread stack/PC sample after the marker, conditional on real exact-input synthetic signal/fault/detach and identity/cursor refusal qualification. Process lifetime/image authentication and a fresh same-attempt cursor remain mandatory; descriptor routing is recorded as measured, and absent writer attribution stays a limit rather than a claim that historical bytes were emitted by the sampled caller. No pre-marker attachment, generic stream trace, provider change, startup/input claim or broader following-operation trace is granted. This supersedes only the earlier requirement to prove the historical logging frame before observing the process's present operation.
 
 
 ## Auxiliary HID marker identity preparation, 2026-10-30 round 21
 
-[Static preparation](../.cache/evidence/display-backboardd-hid-marker-identity-20261030-r21/report.md)
+[Static preparation](../../.cache/evidence/display-backboardd-hid-marker-identity-20261030-r21/report.md)
 pins the same backboardd f4e3c56c image: format VM0x1000e0020, direct xref
 0x100025d7f, __os_log_impl call0x100025d91/return0x100025d96 and six-register
 ABI/32-byte packed buffer. These are static facts; no executed marker caller,
@@ -1328,7 +1328,7 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator R20 log-provenance checkpoint, 2026-10-30
 
-The [review](../.cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/coordinator-review.json) verifies389 witnesses, exact56/16 and genuine registration with both startup observers withheld. Fresh measured main-display text joins configured-log cursor, NSpid and canonical-map samples, but no actual descriptor-routing/live instruction/original caller or startup-complete witness is authenticated. The final archive includes940 later bytes beyond the measured cursor; its containermanagerd errors select no measured next operation or cause. Mocked positive authentication, rotation/lifetime, forced-cleanup/red-suite and ownership limits remain; R20/R19/R18/R17 close1/3.
+The [review](../../.cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/coordinator-review.json) verifies389 witnesses, exact56/16 and genuine registration with both startup observers withheld. Fresh measured main-display text joins configured-log cursor, NSpid and canonical-map samples, but no actual descriptor-routing/live instruction/original caller or startup-complete witness is authenticated. The final archive includes940 later bytes beyond the measured cursor; its containermanagerd errors select no measured next operation or cause. Mocked positive authentication, rotation/lifetime, forced-cleanup/red-suite and ownership limits remain; R20/R19/R18/R17 close1/3.
 
 The next concrete grant prepares original format/xref/caller/ABI and actual marker/process/descriptor identity; an original post-marker measurement is conditional on real success/refusal fixture coverage and exact authentication under unchanged bounds. No third passive control, generic tracing, inferred next API, replay to hit startup or input branch is granted.
 
@@ -1367,7 +1367,7 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator R19 bounded-absence review and remaining-parent control, 2026-10-29
 
-The [review](../.cache/evidence/display-backboardd-hid-startup-first-20261029-r19/coordinator-review.json) verifies390 R19 artifacts, exact53/16 and prior witnesses, genuine registration and withholding the early backboardd debugger. No startup witness or live-byte authentication occurs. Actual authentication/container success paths are mocked in the tests; empty configured-log suffixes do not attest actual fd routing, full rotation freshness or continuous lifetime. Canonical file/map samples and R/S/D states establish no original main, pending operation or latency/cause.
+The [review](../../.cache/evidence/display-backboardd-hid-startup-first-20261029-r19/coordinator-review.json) verifies390 R19 artifacts, exact53/16 and prior witnesses, genuine registration and withholding the early backboardd debugger. No startup witness or live-byte authentication occurs. Actual authentication/container success paths are mocked in the tests; empty configured-log suffixes do not attest actual fd routing, full rotation freshness or continuous lifetime. Canonical file/map samples and R/S/D states establish no original main, pending operation or latency/cause.
 
 Parent stop/attach remains an actual startup intervention in R19. The next separate three-path control withholds only that remaining parent observer, preserving the existing startup-first/passive/registration contract and bounds. R19/R18/R17 close1/3, the result-sign proposal remains deferred, and historical composition parity/interference remains unproved. No input is authorized before fresh startup.
 
@@ -1402,9 +1402,9 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator R18 verification and startup-first control, 2026-10-29
 
-The [review](../.cache/evidence/display-backboardd-hid-selected-header-20261029-r18/coordinator-review.json) verifies271 R18/258 R17 witnesses, exact50/16 qualification and selected64-byte output/syscall/actual caller return before cleanup. The descriptor is hashed at entry and inode/device checked at return, not rehashed. Executing host dyld while reading original dyld_sim data proves no original dyld execution, main/startup, latency/backend/signing/input/GUI result. Preparation failures and all prior suite/cleanup/ownership limits remain. R18 closes1/3.
+The [review](../../.cache/evidence/display-backboardd-hid-selected-header-20261029-r18/coordinator-review.json) verifies271 R18/258 R17 witnesses, exact50/16 qualification and selected64-byte output/syscall/actual caller return before cleanup. The descriptor is hashed at entry and inode/device checked at return, not rehashed. Executing host dyld while reading original dyld_sim data proves no original dyld execution, main/startup, latency/backend/signing/input/GUI result. Preparation failures and all prior suite/cleanup/ownership limits remain. R18 closes1/3.
 
-Root defers the prepared result-sign branch proposal for a [startup-first control](../.cache/evidence/coordinator-hid-startup-first-20261029-r19/brief.md): keep registration-first composition/parent order fixed while withholding the early backboardd debugger through measurement, collecting only passive fresh-log/lifetime proof. No input or post-witness attachment is requested. A fresh same-attempt startup diagnostic needs authenticated identity, not an invented prior LC_MAIN hook requirement; missing attribution stays a gap. No observer-causality or startup claim precedes this run.
+Root defers the prepared result-sign branch proposal for a [startup-first control](../../.cache/evidence/coordinator-hid-startup-first-20261029-r19/brief.md): keep registration-first composition/parent order fixed while withholding the early backboardd debugger through measurement, collecting only passive fresh-log/lifetime proof. No input or post-witness attachment is requested. A fresh same-attempt startup diagnostic needs authenticated identity, not an invented prior LC_MAIN hook requirement; missing attribution stays a gap. No observer-causality or startup claim precedes this run.
 
 
 ## Auxiliary HID selected CodeDirectory header, 2026-10-29 round 18
@@ -1435,9 +1435,9 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator verification of R17, 2026-10-29
 
-The [review](../.cache/evidence/display-backboardd-hid-registration-first-20261029-r17/coordinator-review.json) verifies commit39d2ba1's six owned hashes, exact final strict45/16 before attachment, hook45 with equal staged/commit tree, actual registration flags/order and independent6816/6831 restoration. Four pre-cleanup host-dyld read/caller triples read original dyld_sim data; they do not prove execution of original dyld_sim code. The descriptor is hashed at entry, not rehashed at return. Main/startup evidence remains absent within the bounded capture; no latency, backend cause or no-execution claim follows. Broad discovery timed out300.111s and stays incomplete.
+The [review](../../.cache/evidence/display-backboardd-hid-registration-first-20261029-r17/coordinator-review.json) verifies commit39d2ba1's six owned hashes, exact final strict45/16 before attachment, hook45 with equal staged/commit tree, actual registration flags/order and independent6816/6831 restoration. Four pre-cleanup host-dyld read/caller triples read original dyld_sim data; they do not prove execution of original dyld_sim code. The descriptor is hashed at entry, not rehashed at return. Main/startup evidence remains absent within the bounded capture; no latency, backend cause or no-execution claim follows. Broad discovery timed out300.111s and stays incomplete.
 
-The [ownership addendum](../.cache/evidence/display-backboardd-hid-registration-first-20261029-r17/coordination-addendum.md) corrects the report's Root commit label: the child issued39d2 despite the root-only instruction. Its six-path content, parentad8cb5a and staged/commit tree equality verify, but complete overlap/index-lock exclusion does not. The original report, commit and receipts remain unchanged; root separately integrates the shared gate and this correction. R17 closes1/3. The next five-path grant measures a distinct selected CodeDirectory-header read/caller before cleanup, without replaying merely to observe main.
+The [ownership addendum](../../.cache/evidence/display-backboardd-hid-registration-first-20261029-r17/coordination-addendum.md) corrects the report's Root commit label: the child issued39d2 despite the root-only instruction. Its six-path content, parentad8cb5a and staged/commit tree equality verify, but complete overlap/index-lock exclusion does not. The original report, commit and receipts remain unchanged; root separately integrates the shared gate and this correction. R17 closes1/3. The next five-path grant measures a distinct selected CodeDirectory-header read/caller before cleanup, without replaying merely to observe main.
 
 
 
@@ -1474,7 +1474,7 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R15 review clarification, 2026-10-29
 
-The [review](../.cache/evidence/display-backboardd-hid-post-read-20261029-r15/coordinator-review.json)
+The [review](../../.cache/evidence/display-backboardd-hid-post-read-20261029-r15/coordinator-review.json)
 qualifies the original report's birth-order wording: the proxy is first observed
 and joined after cleanup, while birth ordering lacks retained tick/clock
 calibration and remains unproved. Preserve the original report and manifests.
@@ -2175,7 +2175,7 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator unit-dispatch retention fix, 2026-10-30
 
-The first staged hook ran60tests and failed the generic Python-sentinel success case at its2s unit deadline. Its exact per-case receipts were removed by TemporaryDirectory teardown, so no phase or cause is assigned; failed hook/tree/export and test preimage are preserved in the [fix receipt](../.cache/evidence/display-backboardd-hid-container-deadline-20261030-r24/coordinator-unit-fix-preimage.json). Root changes only this dispatch-behavior unit's success allowance to10s and retains every case's outputs, keeping the timeout/expired assertions unchanged. Production240s and real2.817838347s late-remainder qualification are unchanged; this unit is not the production speed benchmark. The targeted unit passes; the normal staged retry is a separate source/test scope from original67/18.
+The first staged hook ran60tests and failed the generic Python-sentinel success case at its2s unit deadline. Its exact per-case receipts were removed by TemporaryDirectory teardown, so no phase or cause is assigned; failed hook/tree/export and test preimage are preserved in the [fix receipt](../../.cache/evidence/display-backboardd-hid-container-deadline-20261030-r24/coordinator-unit-fix-preimage.json). Root changes only this dispatch-behavior unit's success allowance to10s and retains every case's outputs, keeping the timeout/expired assertions unchanged. Production240s and real2.817838347s late-remainder qualification are unchanged; this unit is not the production speed benchmark. The targeted unit passes; the normal staged retry is a separate source/test scope from original67/18.
 
 
 ## Coordinator visible-record publication correction, 2026-10-30
@@ -2185,4 +2185,4 @@ The second normal hook failed60 tests with one PostMarker error after the authen
 
 ## Offline host dyld site resolved, 2026-10-30
 
-The [exact site analysis](../.cache/evidence/display-backboardd-hid-startup-census-20261030-r26/dyld-site-analysis.md) maps the retained RIP to Darling _linux_syscall+9, file/VM0xea74b, ret immediately after syscall at0xea749. The immutable host dyld hash/segments/symbol/call bytes match; raw stack is consistent with receive-message continuation0x10508c, but orig_rax, arguments and an authenticated current caller remain missing. No normal-return, pending-operation, cause, latency or Apple-main/startup claim follows; the next separately qualified sample records those actual fields.
+The [exact site analysis](../../.cache/evidence/display-backboardd-hid-startup-census-20261030-r26/dyld-site-analysis.md) maps the retained RIP to Darling _linux_syscall+9, file/VM0xea74b, ret immediately after syscall at0xea749. The immutable host dyld hash/segments/symbol/call bytes match; raw stack is consistent with receive-message continuation0x10508c, but orig_rax, arguments and an authenticated current caller remain missing. No normal-return, pending-operation, cause, latency or Apple-main/startup claim follows; the next separately qualified sample records those actual fields.

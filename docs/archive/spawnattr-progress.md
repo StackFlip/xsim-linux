@@ -6,7 +6,7 @@ Next: Preserve the measured trace-free attribute behavior while the original sta
 The warm original capture `2cb9966b` on accepted provider `6aa07b00` verifies
 the logging-map correction and metadata callback passage. Its next observed
 startup failure is SIGILL, with the exact instruction still unknown. See
-[native kernel progress](native-kernel-progress.md) for the controlled logger
+[native kernel progress](../native-kernel-progress.md) for the controlled logger
 condition and evidence. This is one shared original blocker clearance, not
 an additional spawn-attribute gate.
 
@@ -20,7 +20,7 @@ HID mask 7, then completes fences and normal cleanup. The probe exits 0 in
 23.726 s. Server 47/start 715157 survives, and the next Mach request exits 0
 in 0.223 s. This closes the diagnostic regression; SpringBoard and Simulator
 GUI acceptance remain open. The original logging-map failure is recorded in
-[native kernel progress](native-kernel-progress.md).
+[native kernel progress](../native-kernel-progress.md).
 
 ## Removed stderr tracing after measured host startup failure
 
@@ -40,7 +40,7 @@ write to the same kind of broken pipe still dies by SIGPIPE. Genuine
 managed-context list now completes in 0.580 s, compared with the earlier
 63.056 s timeout. All 18 gates, BANK 111 created/released with zero live,
 exact OOL reception and 159 repository tests pass. See
-[native kernel progress](native-kernel-progress.md) for hashes, live prefix,
+[native kernel progress](../native-kernel-progress.md) for hashes, live prefix,
 server identity and evidence. No dataless filesystem backend or Simulator GUI
 is claimed by this correction.
 

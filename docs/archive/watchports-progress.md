@@ -17,7 +17,7 @@ Five finite original-libc exec repetitions pass, along with signal defaults,
 failed-exec ownership, fork isolation, all18 and BANK111/111/0 on server3742.
 The initial v26 EPERM remains unexplained. See the exact saved records in
 `.cache/evidence/native-task-special-v27/verification.json` and the current
-[native kernel handoff](kernel-handoff.md).
+[native kernel handoff](../kernel-handoff.md).
 
 This is an authority/lifetime result, not full daemon-interactive policy
 support. Accepted apptype0x400 currently lacks tracked donor/receiver and
