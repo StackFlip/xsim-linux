@@ -1,10 +1,20 @@
 ## Status
 Blocker: Original Preferences (Settings) does not reach its FrontBoard handshake with SpringBoard within 300 s of the tap, because our injected signature verifier (`native/codesign.c`) hashes its frameworks with 256-byte `pread` calls that mostly wait on page-cache reads (seen on MIL.framework).
 Evidence: .cache/evidence/display-settings-handshake-20261110-r17b/report.md
-Next: Make the verifier read whole pages or larger blocks with identical hash and error results, freeze it as a provider, and boot once to see whether Preferences reaches its handshake.
+Next: Check from XNU source whether F_ADDFILESIGS_FOR_DYLD_SIM/F_ADDFILESIGS_RETURN hash every code page at registration or only validate the signature blob (pages checked at page-in), and make our verifier match that; reads alone (60x fewer, r18) did not get Preferences to its handshake.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Note: 60x fewer verifier reads do not get Settings to its handshake, 2026-11-10
+
+Same symptom as r17 (not a new round). With provider 16648a8f (16 KiB verifier
+reads, commit 8c4b3bcb) on new prefix `display-readahead-r18-prefix`, original
+Preferences still has no FrontBoard handshake 300 s after the tap; its one
+startup thread is still verifying framework signatures and mostly waiting for
+filesystem pages. SpringBoard reaches home in 13m10s against 15m15s before.
+Evidence `.cache/evidence/display-settings-readahead-20261110-r18/report.md`
+(OpenAI gpt-6.1-sol; commit f8a0232a).
 
 ## Live: Settings stalls in our signature verifier before its handshake, 2026-11-10
 
