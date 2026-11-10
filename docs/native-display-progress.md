@@ -1,10 +1,26 @@
 ## Status
-Blocker: On the provider with the vm_remap and shutdown fixes and a new prefix, Apple's liblaunch_sim returns 1102 when our host registrar registers `com.apple.CoreSimulator.host.bootstrap_port`, so launchd_sim never starts.
-Evidence: .cache/evidence/display-settings-general-20261110-r23/report.md
-Next: Decide from the decompile and a diff against r22 whether the provider change, the new prefix or the registrar causes 1102, fix it, then repeat the two-lifetime General/shutdown/second-launch plan.
+Blocker: The vm_remap fix (commit 4058971f, provider e823a27e) makes original launchd_sim and its trampoline tank abort with SIGABRT seconds after start, and on the provider without it SpringBoard's log calls again wait about 10 s each in `notify_check`, so neither reaches home.
+Evidence: .cache/evidence/display-launchd-death-20261110-r24/report.md
+Next: Find what in 4058971f makes launchd_sim abort and fix it; separately find why SpringBoard's timezone notify check intermittently takes 10 s (r19 and r24, not r20b–r22).
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: bisect puts launchd_sim's abort on the vm_remap change; the 10 s notify waits return, 2026-11-10
+
+Two short lifetimes. On e823a27e (prefix `display-remap-r23-prefix`) original
+launchd_sim and its trampoline tank exit with wait status 134 (SIGABRT); the
+server log shows `sigexc_handler(6)` for both after their last call
+(task_self_trap); the code that raised the abort is not yet identified. On
+eca095f4 (shutdown fixes only, new prefix `display-shutdown-r24-prefix`) host
+registration succeeds in 12 s, but SpringBoard's log lines again arrive 9–12 s
+apart, as in r19, and the controller stopped at its home deadline after
+2426 s, with no home and no tap; no test run or hook was active at launch. At
+that shutdown, the user containermanagerd and lsd were SIGKILLed at once
+(tracked clean, as XNU does), containermanagerd_system still waited for the
+10 s fallback, and systemstatusd had not started. Evidence
+`.cache/evidence/display-launchd-death-20261110-r24/report.md` (OpenAI
+gpt-6.1-sol; commit 043824ae).
 
 ## Live: host bootstrap registration fails before launchd_sim, 2026-11-10
 
