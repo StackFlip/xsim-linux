@@ -5,7 +5,43 @@ import json
 from pathlib import Path
 import tempfile
 from tools.display_process_census import executable_offset, Census
-from tools.run_display_fixedroot import symptom, check_private_markers
+from tools.run_display_fixedroot import symptom, check_private_markers, HomeWait
+
+
+class HomeWaitTests(unittest.TestCase):
+    def test_advancing_log_waits_past_old_deadline_until_hard_cap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/'ui-logs').mkdir()
+            log = root/'ui-logs/com.apple.SpringBoard.stderr.log'
+            wait = HomeWait(root, 100)
+            for elapsed in range(0, 1800, 100):
+                with log.open('a') as stream:
+                    stream.write('SpringBoard advancing\n')
+                self.assertIsNone(wait.check(100+elapsed))
+            with log.open('a') as stream:
+                stream.write('Still advancing\n')
+            self.assertIn('1800 seconds', wait.check(1900))
+
+    def test_stalled_log_stops_at_300_seconds_since_last_progress(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/'ui-logs').mkdir()
+            log = root/'ui-logs/com.apple.SpringBoard.stderr.log'
+            wait = HomeWait(root, 0)
+            log.write_text('initial\n')
+            self.assertIsNone(wait.check(0))
+            log.write_text('initial\nprogress\n')
+            self.assertIsNone(wait.check(200))
+            self.assertIsNone(wait.check(499.9))
+            log.touch()  # Metadata changes alone are not progress.
+            self.assertIn('300 seconds', wait.check(500))
+
+    def test_missing_log_also_has_idle_deadline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            wait = HomeWait(directory, 0)
+            self.assertIsNone(wait.check(299.9))
+            self.assertIn('300 seconds', wait.check(300))
 
 class FixedRootTests(unittest.TestCase):
     def test_marker_preflight_refuses_stale_state_including_dangling_links(self):

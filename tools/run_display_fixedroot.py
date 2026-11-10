@@ -54,6 +54,35 @@ def request_stop(path):
         path.touch()
 
 
+class HomeWait:
+    """Bound home startup by SpringBoard log progress and a monotonic cap."""
+    def __init__(self, root, started):
+        self.root = Path(root)
+        self.started = self.advanced = started
+        self.signature = None
+
+    def check(self, now):
+        path = self.root/'ui-logs/com.apple.SpringBoard.stderr.log'
+        try:
+            stat = path.stat()
+            signature = (stat.st_ino, stat.st_size)
+        except FileNotFoundError:
+            signature = None
+        if signature is not None and signature != self.signature and signature[1]:
+            self.advanced = now
+        self.signature = signature
+        elapsed, idle = now-self.started, now-self.advanced
+        reason = None
+        if elapsed >= 1800:
+            reason = 'SpringBoard home not recognized within 1800 seconds'
+        elif idle >= 300:
+            reason = 'SpringBoard log has not advanced for 300 seconds without home'
+        (self.root/'home-wait.json').write_text(json.dumps(dict(
+            elapsed_seconds=elapsed, idle_seconds=idle, log_signature=signature,
+            reason=reason), indent=2))
+        return reason
+
+
 def detach(root, argv=None):
     """Keep the controller and all its host children outside the agent session."""
     root = Path(root)
@@ -70,6 +99,7 @@ def detach(root, argv=None):
 def launch(root):
     from tools.measure_display_clockstop import ClockStop
     root=Path(root);started=time.time()
+    home_wait=HomeWait(root, time.monotonic())
     check_private_markers(root)
     if os.environ.get('XSIM_CLEAN_GATE') == '1':
         from tools.run_display_suite_gate import suite_processes
@@ -134,13 +164,9 @@ def launch(root):
                 from tools.display_notify_pause import stop_reason
                 reason = stop_reason(root)
                 if reason:break
-            if os.environ.get('XSIM_CLEAN_GATE') == '1' and not watch.home and time.time()-started >= 790:
-                from tools.display_clean_cadence import cadence
-                result=cadence(root/'ui-logs/com.apple.SpringBoard.stderr.log')
-                (root/'cadence-at-home-deadline.json').write_text(json.dumps(result, indent=2))
-                if result['reproduced']:
-                    reason='repeated 9–12 second SpringBoard log gaps without home by 790 seconds'
-                    break
+            if not watch.home:
+                reason=home_wait.check(time.monotonic())
+                if reason:break
             if watch.home and tap is None:
                 rows=[json.loads(l) for l in (root/'frames/manifest.jsonl').read_text().splitlines()]
                 frame=root/'frames'/rows[-1]['file'];geometry=point(frame,'Settings')
