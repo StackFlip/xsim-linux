@@ -1,10 +1,21 @@
 ## Status
-Blocker: Original Settings (Preferences) now opens from a SpringBoard tap and renders its main list in the Qt window; no tap inside Settings, continued rendering after it, or second launch after shutdown has been measured yet (acceptance check 4), and its row icons are grey placeholders.
-Evidence: .cache/evidence/display-settings-clean-20261110-r20b/report.md
-Next: In one round, tap a row inside Settings (General) and record the screen change, then shut down cleanly, boot again from saved data and launch Settings a second time.
+Blocker: Original Settings (Preferences) crashes with SIGSEGV 19 s after a tap on its General row, so the General page never appears and Qt keeps showing the main list.
+Evidence: .cache/evidence/display-settings-interact-20261110-r21/report.md
+Next: Capture the faulting address, registers and backtrace of original Preferences after the General tap with a qualified observer, then decompile that function.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: Settings crashes after a tap on General, 2026-11-10
+
+Same provider and prefix as r20b. Settings opened again (handshake +118 s, scene
+ready +230 s, content in Qt +259 s after the home tap). A tap on the General row
+went through the Qt input socket and the Indigo Mach event path; 19.1 s later
+launchd logged original Preferences exiting on SIGSEGV. No General page was
+captured. Shutdown was recorded; the planned second boot was skipped under the
+first-failure rule. No fault address was captured. Evidence
+`.cache/evidence/display-settings-interact-20261110-r21/report.md` (OpenAI
+gpt-6.1-sol; commit e900d080).
 
 ## Live: original Settings renders in the Qt window, 2026-11-10
 
