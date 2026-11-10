@@ -25,3 +25,16 @@ class DeathStatTests(unittest.TestCase):
             (root/'tap.json').write_text('{}')
             stop_after_tap(root)
             self.assertTrue((root/'finish').exists())
+
+    def test_passive_sampler_honors_interval_and_private_stop(self):
+        import os
+        from unittest.mock import patch
+        from tools.display_launchd_death import sample
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as proc:
+            root = Path(directory)
+            def stop(interval):
+                self.assertEqual(interval, .5)
+                (root/'census-stop').touch()
+            with patch.dict(os.environ, XSIM_PROC_SAMPLE_INTERVAL='.5'), patch('tools.display_launchd_death.time.sleep', side_effect=stop):
+                sample(root, Path(proc))
+            self.assertTrue((root/'death-ready').exists())

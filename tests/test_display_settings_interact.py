@@ -51,3 +51,11 @@ class RemapReceivingTests(unittest.TestCase):
 
         self.assertEqual(result['files']['libxsim_process_sim.dylib']['installed_path'], '/output/overlay/usr/lib/system/libxsim_process.dylib')
         self.assertEqual(result['files']['libxsim_process.dylib']['sha256'], 'host')
+
+    def test_simulator_remap_helper_is_received_into_overlay(self):
+        from tools.prepare_display_named_queue import update_report
+        from pathlib import Path
+        result = update_report({'files': {}}, Path('/output'), Path('/prefix'),
+                               {'files': {'libxsim_remap_sim.dylib': 'sim'}})
+        self.assertEqual(result['files']['libxsim_remap_sim.dylib']['installed_path'],
+                         '/output/overlay/usr/lib/system/libxsim_remap.dylib')

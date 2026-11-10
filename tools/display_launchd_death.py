@@ -47,7 +47,7 @@ def sample(root, proc=Path('/proc')):
                     out.write(json.dumps(row)+'\n')
                 except (OSError, ValueError, IndexError):
                     continue
-            time.sleep(.02)
+            time.sleep(float(os.environ.get('XSIM_PROC_SAMPLE_INTERVAL', '.02')))
 
 
 def stop_after_tap(root):
