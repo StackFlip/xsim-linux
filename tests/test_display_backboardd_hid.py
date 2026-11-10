@@ -346,8 +346,12 @@ class PostMarker(unittest.TestCase):
     def test_real_multithread_gate_snapshot_refusals_signals_detach_fault(self):
         import tempfile,subprocess,hashlib,json,os,time,signal
         import observe_display_backboardd_hid as h
-        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24') as d:
-            p=Path(d);src=p/'fixture.c';exe=p/'fixture';log=p/'log';release=p/'release'
+        # Small synthetic streams participate in a real sub-three-second
+        # deadline; keep their writes off the busy runtime cache disk. The
+        # image retains the /mnt/DATA identity required by the fixture gate.
+        with tempfile.TemporaryDirectory(dir='/dev/shm', prefix='hid-post-marker-') as d, \
+             tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24', prefix='hid-fixture-image-') as images:
+            p=Path(d);src=Path(images)/'fixture.c';exe=Path(images)/'fixture';log=p/'log';release=p/'release'
             src.write_text(CONTAINER_FIXTURE)
             subprocess.run(['cc','-g','-O0','-pthread','-o',str(exe),str(src)],check=True,capture_output=True)
             log.write_text('backboardd[1] StartWindowServer: main display info: stale\n')
