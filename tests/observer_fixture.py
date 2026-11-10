@@ -1,9 +1,19 @@
 """Explicit command, path and wait-status contract for synthetic observers."""
 import os
 from pathlib import Path
+import resource
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def disable_fixture_core_reports():
+    """Keep natural signal exits without launching Linux's piped core handler.
+
+    Zero disables ordinary core files but not a core_pattern pipe. Linux uses
+    the one-byte limit to suppress that pipe as well. Ptrace remains enabled.
+    """
+    resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
 
 
 def uses_container():

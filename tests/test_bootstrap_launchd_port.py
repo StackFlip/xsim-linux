@@ -13,7 +13,6 @@ import json
 import os
 from pathlib import Path
 import re
-import resource
 import shutil
 import signal
 import struct
@@ -22,6 +21,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
+from observer_fixture import disable_fixture_core_reports
 
 from tools import observe_bootstrap_launchd_port as observer
 
@@ -312,7 +312,7 @@ class ObserverTests(unittest.TestCase):
         target_start = time.monotonic()
         proc = subprocess.Popen([str(self.binary), mode], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
+                                preexec_fn=disable_fixture_core_reports)
         result = None
         try:
             ready = proc.stdout.readline()

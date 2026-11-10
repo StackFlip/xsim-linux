@@ -9,7 +9,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import resource
 import signal
 import socket
 import struct
@@ -19,6 +18,7 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+from observer_fixture import disable_fixture_core_reports
 
 import test_bootstrap_startup_destination as server_fixture
 import test_bootstrap_launchd_port as launchd_fixture
@@ -163,12 +163,12 @@ class BridgeTests(unittest.TestCase):
         started = time.monotonic()
         launch = subprocess.Popen([str(launch_binary), 'service'], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
+            preexec_fn=disable_fixture_core_reports)
         self.assertEqual(launch.stdout.readline(), b'ready\n')
         (work/'holder').write_text(str(launch.pid))
         streams = [(out/name).open('wb') for name in ('server.stdout', 'server.stderr')]
         server = subprocess.Popen([str(self.binary), str(work), 'chain_bridge'], stdout=streams[0], stderr=streams[1],
-            preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))
+            preexec_fn=disable_fixture_core_reports)
         runner = None
         client = None
         try:

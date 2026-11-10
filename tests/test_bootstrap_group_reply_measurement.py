@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import shutil
 import signal
-import resource
 import threading
 import socket
 import subprocess
@@ -18,6 +17,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import Mock, patch
+from observer_fixture import disable_fixture_core_reports
 
 from tools import measure_bootstrap_group_reply as m
 
@@ -2474,12 +2474,12 @@ class CoordinatedLaunchdHostTests(unittest.TestCase):
         (work/'body').write_bytes(m.destination.BODY)
         launch_binary=launchd_fixture.ObserverTests.binary
         launch=subprocess.Popen([str(launch_binary),mode],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,preexec_fn=lambda:resource.setrlimit(resource.RLIMIT_CORE,(0,0)))
+            stderr=subprocess.PIPE,preexec_fn=disable_fixture_core_reports)
         self.assertEqual(launch.stdout.readline(),b'ready\n');(work/'holder').write_text(str(launch.pid))
         streams=[(out/name).open('wb') for name in ('server.stdout','server.stderr')]
         argv=[str(self.binary),str(work),'chain_bridge']
         server=subprocess.Popen(argv,stdout=streams[0],stderr=streams[1],
-            preexec_fn=lambda:resource.setrlimit(resource.RLIMIT_CORE,(0,0)))
+            preexec_fn=disable_fixture_core_reports)
         workers=[];started=time.monotonic();values={}
         try:
             self.wait_path(work/'ready')

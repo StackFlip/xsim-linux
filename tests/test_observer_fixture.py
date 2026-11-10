@@ -10,9 +10,24 @@ import subprocess
 import tempfile
 import time
 from unittest.mock import patch
-from observer_fixture import observer_prefix, observer_path, signal_status
+from observer_fixture import disable_fixture_core_reports, observer_prefix, observer_path, signal_status
 
 class ObserverFixtureSelectionTests(unittest.TestCase):
+    def test_fault_status_without_host_core_report(self):
+        pid = os.fork()
+        if pid == 0:
+            try:
+                disable_fixture_core_reports()
+                signal.signal(signal.SIGSEGV, signal.SIG_DFL)
+                os.kill(os.getpid(), signal.SIGSEGV)
+            finally:
+                os._exit(99)  # Never let a failing child resume discovery.
+        waited, status = os.waitpid(pid, 0)
+        self.assertEqual(waited, pid)
+        self.assertTrue(os.WIFSIGNALED(status))
+        self.assertEqual(os.WTERMSIG(status), signal.SIGSEGV)
+        self.assertFalse(os.WCOREDUMP(status))
+
     def test_real_host_env_signal_and_normal_exit_with_independent_waitpid(self):
         if not shutil.which('gdb'):
             self.skipTest('host route requires gdb')
