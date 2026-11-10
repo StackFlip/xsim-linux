@@ -34,6 +34,9 @@ def launch(root):
     display=private_display(':'+xvfb.stdout.readline().strip());env['XSIM_DISPLAY_DESKTOP']=display
     census=subprocess.Popen(['docker','exec','--user','root','xsim-display','python3','-m','tools.display_process_census',str(root)],stdout=(root/'census.stdout').open('w'),stderr=(root/'census.stderr').open('w'))
     child=None;tap=None;reason=None;watch=ClockStop(root)
+    passive=None
+    if os.environ.get("XSIM_PREFERENCES_WATCH") == "1":
+        passive=subprocess.Popen(["docker","exec","--user","root","xsim-display","python3","-m","tools.display_preferences_watch",str(root)],stdout=(root/"preferences-watch.stdout").open("w"),stderr=(root/"preferences-watch.stderr").open("w"))
     prefix=Path(os.environ['XSIM_RENDER_PREFIX'])
     launchlog=prefix/'private/var/tmp/org.xsim.device.43b7326b-fa62-45de-8bdf-7836e1d245ca.launchd_sim/launchd.log'
     baseline=subprocess.run(['docker','exec','--user','root','xsim-display','cat',str(launchlog)],capture_output=True).stdout
@@ -78,6 +81,7 @@ def launch(root):
     finally:
         (root/'stop-reason.json').write_text(json.dumps(dict(reason=reason,unix=time.time(),tap=tap)))
         (root/'finish').touch()
+        if passive:passive.wait(timeout=30)
         if child:child.wait(timeout=240)
         final_args=['docker','exec','--user','root','xsim-display','cat',str(launchlog)]
         result=subprocess.run(final_args,capture_output=True,text=True)
