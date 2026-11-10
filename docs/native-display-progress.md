@@ -1,10 +1,28 @@
 ## Status
-Blocker: On the provider whose signature check matches XNU, original SpringBoard no longer reaches home in 45 minutes: each log call waits about 10 s in `notify_check` (timezone check inside `localtime_r`) on a Mach reply, so Settings could not be tapped.
-Evidence: .cache/evidence/display-settings-blobsig-20261110-r19/report.md
-Next: Compare r18 and r19 logs for notifyd and the timezone notification, decompile `notify_check` around +0x350, and decide whether the provider change or the run's overlap with a test hook caused the 10 s waits.
+Blocker: Original Settings (Preferences) now opens from a SpringBoard tap and renders its main list in the Qt window; no tap inside Settings, continued rendering after it, or second launch after shutdown has been measured yet (acceptance check 4), and its row icons are grey placeholders.
+Evidence: .cache/evidence/display-settings-clean-20261110-r20b/report.md
+Next: In one round, tap a row inside Settings (General) and record the screen change, then shut down cleanly, boot again from saved data and launch Settings a second time.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## Live: original Settings renders in the Qt window, 2026-11-10
+
+On provider 3c447d0b (XNU-matching signature registration) and prefix
+`display-blobsig-r19-prefix`, with no test run or hook on the host, SpringBoard
+reached home in 530 s. One Settings tap: SpringBoard sent the scene create at
++121 s, original Preferences' FrontBoard handshake arrived at +122 s, the scene
+became ready at +214 s, and the first Settings content reached Qt at +239 s.
+The window shows the Settings title, Apple Account card and General,
+Accessibility and the other rows (`large/frames/000066-43-periodic.window.png`);
+row icons are grey placeholders. SpringBoard's timezone notify check stayed
+fast, so r19's 10 s log waits were specific to that run, which overlapped a
+test hook (static report `.cache/evidence/display-notify-check-20261110/report.md`).
+Attempt 1 of this round (`...-r20/report.md`) was stopped at 291 s by a shared
+stop marker, fixed in 727c6ca1. Evidence
+`.cache/evidence/display-settings-clean-20261110-r20b/report.md` (OpenAI
+gpt-6.1-sol; commits 727c6ca1, 1bd80ba1). Check 4 remains open: it also needs
+an interaction inside the app, continued rendering and a second launch.
 
 ## Live: SpringBoard's log calls wait 10 s each on the XNU-matching verifier, 2026-11-10
 

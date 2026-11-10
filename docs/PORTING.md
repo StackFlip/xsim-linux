@@ -20,10 +20,11 @@ Real Qt pointer taps now reach original SpringBoard and start app launches.
 The named-create HID queue (`hiddrop`), FrontBoard workqueue delivery
 (`bootstrapstall`) and Settings focal-role trampoline spawn (`role1spawn`)
 blockers were measured and cleared in r11, r13 and r14 respectively. The
-current goal path is acceptance check 4: on 2026-11-10 original Preferences
-(Settings) starts from a SpringBoard tap under a fixed runtime root and gets a
-foreground scene, but its scene content stays preparing and the frame is black. See
-`.cache/evidence/display-settings-fixedroot-20261110-r16/report.md`.
+current goal path is acceptance check 4: on 2026-11-10 original Settings
+(Preferences) opens from a SpringBoard tap and renders its main list in the Qt
+window (row icons are placeholders). An interaction inside the app, continued
+rendering and a second launch after shutdown are not yet measured. See
+`.cache/evidence/display-settings-clean-20261110-r20b/report.md`.
 Checks 1, 2 and 4 remain open; no new acceptance is decided.
 
 The futex workloop lock and warning rate-limiting reduce SpringBoard CPU from
