@@ -149,6 +149,7 @@ CONTEXT_SKIPS = frozenset({
     'container qualification requires explicit XSIM_OBSERVER_TEST_CONTAINER',
     'frozen server GDB type qualification requires explicit native container context',
     'fanotify actor PID qualification requires CAP_SYS_ADMIN; unprivileged fanotify reports PID 0',
+    'fanotify open-event qualification requires CAP_SYS_ADMIN',
 })
 
 
