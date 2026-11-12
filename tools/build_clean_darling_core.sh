@@ -28,6 +28,10 @@
 # folder, as in a clone where it was never initialised. Used to verify which
 # submodules the core component needs.
 # TARGET_I386=ON: diagnostic only; builds the i386 slices too (default OFF).
+# COMPONENTS=<list>: Darling components to configure instead of "core", separated
+# by ";" (Darling adds each one's dependencies). INSTALL_COMPONENTS=<names
+# separated by spaces>: install each named component into <output-dir>/stage/<name>,
+# as debian/rules does per package, instead of installing "core" into stage/.
 #
 # Output layout: <output-dir>/{build,stage,logs,receipt.json}[,source]
 set -euo pipefail
@@ -80,7 +84,7 @@ fi
 image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE")
 
 CMAKE_OPTIONS=(-G "Unix Makefiles" -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-               -DDEBIAN_PACKAGING=ON -DJSC_UNIFIED_BUILD=ON -DCOMPONENTS=core -DTARGET_i386=${TARGET_I386:-OFF}
+               -DDEBIAN_PACKAGING=ON -DJSC_UNIFIED_BUILD=ON "-DCOMPONENTS=${COMPONENTS:-core}" -DTARGET_i386=${TARGET_I386:-OFF}
                -DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
 
 # Sample disk use of the build and stage folders while the container runs.
@@ -114,8 +118,11 @@ status=ok
 run_phase configure "CFLAGS='' CXXFLAGS='' CPPFLAGS='' LDFLAGS='' cmake -S $SRC_IN -B $BUILD_IN $opts" \
   || status=configure-failed
 [ "$status" = ok ] && { run_phase build "make -j$JOBS" || status=build-failed; }
-[ "$status" = ok ] && { run_phase install "DESTDIR=/stage cmake -DCOMPONENT=core -P cmake_install.cmake" \
-  || status=install-failed; }
+install_script="DESTDIR=/stage cmake -DCOMPONENT=core -P cmake_install.cmake"
+if [ -n "${INSTALL_COMPONENTS:-}" ]; then
+  install_script="for c in $INSTALL_COMPONENTS; do DESTDIR=/stage/\$c cmake -DCOMPONENT=\$c -P cmake_install.cmake; done"
+fi
+[ "$status" = ok ] && { run_phase install "$install_script" || status=install-failed; }
 elapsed=$(( $(date +%s) - start ))
 kill $sampler 2>/dev/null || true
 wait $sampler 2>/dev/null || true
@@ -141,7 +148,7 @@ receipt = {
   "cmake_options": open(out + '/logs/cmake-options.txt').read().splitlines(),
   "environment": {"CFLAGS": "", "CXXFLAGS": "", "CPPFLAGS": "", "LDFLAGS": ""},
   "build_command": "make -j$JOBS",
-  "install_command": "DESTDIR=/stage cmake -DCOMPONENT=core -P cmake_install.cmake",
+  "install_command": """$install_script""",
   "container": "docker run --rm --network none, source mounted read-only at $SRC_IN, build dir $BUILD_IN",
   "official_paths": "${OFFICIAL_PATHS:-0}" == "1",
   "submodules_only": "${SUBMODULES_ONLY:-}" or None,
