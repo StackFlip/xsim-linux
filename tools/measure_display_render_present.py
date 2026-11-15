@@ -4,7 +4,6 @@ The provider set and device data are reused from the completed migration run.
 Only generated composition paths and output destinations change. Apple images
 remain read-only inputs; the observer uses authenticated hardware sites.
 """
-from tools.display_container import container_name
 import hashlib
 import json
 import os
@@ -18,6 +17,7 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.display_container import container_name
 from tools import measure_display_mapdb as lifecycle
 from tools import measure_bootstrap_springboard_mapdb as observer
 

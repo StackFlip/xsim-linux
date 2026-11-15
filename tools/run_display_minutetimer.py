@@ -1,5 +1,4 @@
 """Authenticated SpringBoard minute timer capture on the prepared r6 composition."""
-from tools.display_container import container_name
 import json
 import os
 from pathlib import Path
@@ -9,6 +8,7 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.display_container import container_name
 from tools import measure_display_render_present as display
 from tools import measure_display_threadpolicy as engine
 

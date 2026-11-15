@@ -1,5 +1,4 @@
 """Receive frozen lsd prerequisites and measure them in the display composition."""
-from tools.display_container import container_name
 import hashlib
 import json
 import os
@@ -11,6 +10,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.display_container import container_name
 from tools import run_display_owned_server as owner
 from tools import measure_bootstrap_springboard_mapdb as observer
 from tools.receive_bootstrap_stat_family import verify
