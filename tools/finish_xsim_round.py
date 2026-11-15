@@ -21,6 +21,9 @@ def command(name,argv):
 
 def main():
     # This driver is invoked only after the inventory lifecycle has settled.
+    active=subprocess.check_output(['docker','top','xsim-display','-eo','args'],text=True)
+    if any(word in active for word in ('darlingserver','run_display_owned_server','darling_file_observer')):
+        raise RuntimeError('refusing build/discovery while a display lifetime or observer runs')
     for n in (1,2):
         if command('build-'+str(n),['bash','tools/build_xsim.sh','/home/sal/dev/stackflip/darling',str(BASE/('build-'+str(n)))]):
             break
