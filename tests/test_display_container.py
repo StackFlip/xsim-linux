@@ -13,3 +13,7 @@ class ContainerTests(unittest.TestCase):
     def test_other_owner_rejected(self):
         with patch.dict(os.environ, XSIM_DISPLAY_CONTAINER='xsim-native'):
             with self.assertRaises(ValueError): container_name()
+    def test_container_selection_does_not_rename_viewer(self):
+        from pathlib import Path
+        text=Path('tools/run_display_host_services.py').read_text()
+        self.assertIn("self.kit/'xsim-display'",text)

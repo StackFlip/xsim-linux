@@ -13,6 +13,8 @@ class PayloadTests(unittest.TestCase):
                 (root/name).mkdir(parents=True)
             (root/'viewer/xsim-display').write_text('viewer')
             (root/'display/sfb-listener').write_text('listener')
+            for name in ('bootstrap-host-rendezvous','bootstrap-numeric-exec','bootstrap-runtime-launch'):
+                (root/'display'/name).write_text('helper')
             compose(root)
             kit=root/'host-kit'
             receipt=json.loads((kit/'snapshot.json').read_text())

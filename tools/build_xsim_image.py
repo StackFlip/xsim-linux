@@ -24,6 +24,7 @@ def build(output, tag):
     stop = logs/'load-stop'
     sampler = threading.Thread(target=lifetime_load.monitor, args=(logs/'load.jsonl', stop))
     sampler.start()
+    (output/'.dockerignore').write_text('darling/build\nlogs\nadapters\nviewer\ndisplay\ndisplay-sysroot\nhost\ncontroller\nhost-kit\nhelpers\n')
     argv = ['docker','build','--network=default','-f',str(ROOT/'runtime/CleanBoot.Dockerfile'),'-t',tag,str(output)]
     start = time.monotonic()
     result = dict(command=argv, source_receipt_sha256=sha(output/'receipt.json'), dockerfile_sha256=sha(ROOT/'runtime/CleanBoot.Dockerfile'))

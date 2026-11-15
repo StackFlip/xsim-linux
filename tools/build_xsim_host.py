@@ -9,6 +9,7 @@ def build(root):
     root=Path(root)
     output=root/'host';output.mkdir()
     evidence=root/'logs/host';evidence.mkdir()
+    b.VIBEDARLING=Path(__import__('json').loads((root/'darling/receipt.json').read_text())['checkout'])
     recorder=b.Recorder(evidence)
     original=recorder.run
     def run(command,*args,**kwargs):

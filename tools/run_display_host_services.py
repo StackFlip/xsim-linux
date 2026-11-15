@@ -148,7 +148,7 @@ class Services:
             assert number.isdecimal()
             desktop = ':'+number
         env=dict(os.environ,DISPLAY=desktop,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
-        command=[str(self.kit/container_name()),'--socket',str(self.frame),'--input-socket',str(self.input),'--report',str(self.out/'viewer-report.json')]
+        command=[str(self.kit/'xsim-display'),'--socket',str(self.frame),'--input-socket',str(self.input),'--report',str(self.out/'viewer-report.json')]
         (self.out/'viewer-command.json').write_text(json.dumps(dict(command=command,DISPLAY=env['DISPLAY'])))
         if os.environ.get('XSIM_DISPLAY_FRAME_CAPTURE') == '1':
             command = ['python3', str(owner.SOURCE_ROOT/'tools/capture_display_frames.py'), str(self.out), *command]

@@ -12,6 +12,10 @@ parser.add_argument('--evidence',type=Path,required=True)
 parser.add_argument('--stage',type=Path,required=True)
 parser.add_argument('--build',type=Path,required=True)
 args=parser.parse_args()
+# Consume headers from the pinned checkout used by this source build.
+source_checkout=Path(__import__('json').loads((args.build.parent/'receipt.json').read_text())['checkout'])
+b.SDK_INCLUDE=source_checkout/'Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include'
+b.HEADER_TREE=source_checkout
 root=args.output.resolve().parent;out=args.output.resolve();ev=args.evidence.resolve()
 if out.exists():raise SystemExit('output must be new')
 out.mkdir();ev.mkdir(parents=True,exist_ok=True)

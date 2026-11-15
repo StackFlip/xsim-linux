@@ -25,3 +25,8 @@ class BuildTests(unittest.TestCase):
         self.assertIn("root/'darling/stage'",text)
         self.assertIn("str(merged)) for x in argv",text)
         self.assertIn("(root/'adapters').glob('*.dylib')",text)
+
+    def test_adapter_headers_follow_build_receipt(self):
+        text=(build_xsim.ROOT/'tools/build_source_adapter.py').read_text()
+        self.assertIn("args.build.parent/'receipt.json'",text)
+        self.assertIn("b.HEADER_TREE=source_checkout",text)

@@ -1,0 +1,100 @@
+"""Prepare the clean boot tree, with all executable providers from one receipt."""
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+from tools.build_xsim import sha
+from tools.prepare_simulator_bootstrap import prepare, regenerate_exception_logging
+from tools.prepare_display_secondboot import fix_overlay_root, FIXED_OVERLAY
+
+BASE=Path('/mnt/DATA/xsim-linux-cache')
+RT=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
+PROFILE=BASE/'apple-system26/Library/Developer/CoreSimulator/Profiles/DeviceTypes/iPhone 17e.simdevicetype/Contents/Resources/profile.plist'
+CS=BASE/'apple-system26/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A'
+DATA=BASE/'display-settings-progress-20261110-r28-a/data-snapshots/shutdown'
+
+
+def prepare_tree(output, root):
+    output,root=Path(output),Path(root)
+    root.mkdir()
+    prefix=root/'prefix'
+    # A newly installed provider set gets a new prefix; initialise via its stock layout.
+    prefix.mkdir()
+    for name in ('device','ui-device'):
+        subprocess.run(['cp','-a','--reflink=always',DATA/name,root/name],check=True)
+    overlay=root/'overlay';overlay.mkdir()
+    def mirror(src,dst):
+        dst.mkdir(exist_ok=True)
+        for p in src.iterdir():
+            q=dst/p.name
+            if p.is_dir() and not p.is_symlink():mirror(p,q)
+            else:q.symlink_to('/Volumes/SystemRoot'+str(p))
+    mirror(RT,overlay)
+    provider=output/'provider'
+    manifest=json.loads((provider/'snapshot.json').read_text())
+    files={}
+    for name,digest in manifest['files'].items():
+        if name.endswith('_sim.dylib') or name=='libsystem_sim_kernel.dylib':
+            target=overlay/'usr/lib/system'/name.replace('_sim.dylib','.dylib') if name!='libsystem_sim_kernel.dylib' else overlay/'usr/lib/system'/name
+        else:
+            target=Path('/usr/bin/darlingserver') if name=='darlingserver' else Path('/usr/libexec/darling/usr/libexec/darling/mldr') if name=='mldr' else Path('/usr/libexec/darling/sbin/launchd') if name=='host-launchd' else Path('/usr/libexec/darling/usr/lib/dyld') if name=='dyld' else Path('/usr/libexec/darling/usr/lib/system')/name
+        assert sha(provider/name)==digest
+        target.unlink(missing_ok=True);shutil.copyfile(provider/name,target);target.chmod(0o555 if name in ('darlingserver','mldr','dyld','host-launchd') else 0o444)
+        files[name]=dict(snapshot=str(provider/name),source=str(provider/name),installed_path=str(target),sha256=digest)
+    bridge=output/'host-kit/bridge'
+    inject=':'.join('/Volumes/SystemRoot'+str(bridge/n) for n in ('XsimXPCShmemSim.dylib','XsimIOSurfaceHostSim.dylib','XsimHIDHostSim.dylib','XsimRuntimeHostInitSim.dylib','XsimCASoftwareSim.dylib'))
+    service=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd','com.apple.diagnosticd','com.apple.mobile.installd','com.apple.systemstatusd','com.apple.iconservices.iconservicesagent')
+    for dirname,data,labels in (('configuration','device',service),('ui-configuration','ui-device',('com.apple.runningboardd','com.apple.backboardd','com.apple.SpringBoard'))):
+        generated=prepare(RT,root/data,'/Volumes/SystemRoot'+str(overlay),str(prefix),'xsim-clean-boot','43b7326b-fa62-45de-8bdf-7836e1d245ca','ui','/home/sal',framebuffer_framework='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/PrivateFrameworks/SimFramebuffer.framework/SimFramebuffer'),hid_system_manager='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/Frameworks/SimulatorHID.framework'),device_type_profile=PROFILE,device_name='iPhone 17e',job_labels=labels,container_user='root',child_environment={'DYLD_INSERT_LIBRARIES':inject,'XSIM_RUNTIME_HOST_INIT':'0' if data=='device' else '1','XSIM_IOSURFACE_HOST_BRIDGE':'1','XSIM_CA_SOFTWARE_RENDERER':'1'})
+        config=root/dirname
+        regenerate_exception_logging(Path(generated['configuration']),config,str(prefix),'/Volumes/SystemRoot'+str(root/('logs' if data=='device' else 'ui-logs')),log_all_jobs=True,mirror_os_log=True)
+        for p in config.rglob('*'):
+            if p.suffix=='.plist' and p.is_file():
+                v=plistlib.loads(p.read_bytes())
+                def stable(v):
+                    if isinstance(v,dict):return {k:'/Volumes/SystemRoot'+str(BASE/'display-springboard-systemstatus-20261108-r1/overlay') if k=='SIMULATOR_ROOT' else stable(x) for k,x in v.items()}
+                    if isinstance(v,list):return [stable(x) for x in v]
+                    return v
+                v=stable(v)
+                if p.name=='parent-job.plist':
+                    v['ProgramArguments'].insert(0,'/Volumes/SystemRoot'+str(output/'helpers/bootstrap-numeric-exec'))
+                    v['EnvironmentVariables']['DYLD_INSERT_LIBRARIES']='/Volumes/SystemRoot'+str(output/'display/spawn/XsimBootstrapSpawn.dylib')
+                p.write_bytes(plistlib.dumps(v,sort_keys=False))
+        envp=config/'environment.json';env=json.loads(envp.read_text());env['SIMULATOR_ROOT']='/Volumes/SystemRoot'+str(BASE/'display-springboard-systemstatus-20261108-r1/overlay');envp.write_text(json.dumps(env,indent=2))
+        mpath=config/'manifest.json';m=json.loads(mpath.read_text())
+        m['runtime_applications']=dict(kind='read-only-directory-bind',options=['bind','ro'],source=str(RT/'Applications'),target=str(overlay/'Applications'))
+        m['launch_helper_snapshot']=dict(path=str(output/'helpers'),sha256=sha(output/'helpers/snapshot.json'))
+        m['generated_files']={n:sha(config/n) for n in m['generated_files']}
+        mpath.write_text(json.dumps(m,indent=2))
+    # Rebase bootstrap's Self environment as well as Child, and remove the
+    # generator's superseded nested configuration before the measured run.
+    for dirname in ('configuration','ui-configuration'):
+        config=root/dirname
+        bp=config/'launchd_bootstrap.plist';v=plistlib.loads(bp.read_bytes())
+        env=json.loads((config/'environment.json').read_text())
+        v['Bootstrap']['Self'].update(env)
+        bp.write_bytes(plistlib.dumps(v,sort_keys=False))
+        shutil.rmtree(root/('device' if dirname=='configuration' else 'ui-device')/'ui')
+    # These two jobs are explicitly shipped unchanged in this composition.
+    for label in ('com.apple.systemstatusd','com.apple.iconservices.iconservicesagent'):
+        p=root/'configuration/jobs'/(label+'.plist')
+        p.unlink()
+        p.symlink_to(os.path.relpath(RT/'System/Library/LaunchDaemons'/p.name,p.parent))
+    mpath=root/'configuration/manifest.json';m=json.loads(mpath.read_text())
+    m['generated_files']={n:sha(root/'configuration'/n) for n in m['generated_files']}
+    mpath.write_text(json.dumps(m,indent=2))
+    fix_overlay_root(root)
+    for n in ('logs','ui-logs'):(root/n).mkdir(exist_ok=True)
+    report=dict(files=files,overlay=str(overlay),prefix=str(prefix))
+    (root/'installed-report.json').write_text(json.dumps(report,indent=2))
+    (root/'receiving.json').write_text(json.dumps(dict(provider_sha256=sha(provider/'snapshot.json'))))
+    (root/'composition.json').write_text(json.dumps(dict(prefix=str(prefix),data_source=str(DATA))))
+    (root/'server-log-level').write_text('warning\n')
+    subprocess.run(['chown','-R','1000:1000',root],check=True)
+
+
+if __name__=='__main__':
+    import sys
+    prepare_tree(*sys.argv[1:])
