@@ -12,3 +12,8 @@ class ContainerCreateTests(unittest.TestCase):
             args=run.call_args.args[0]
             self.assertIn('type=bind,source=/image,target=/runtime-image.dmg,readonly',args)
             self.assertIn('xsim-clean-boot',args)
+
+    def test_image_preserves_runtime_alias(self):
+        from pathlib import Path
+        text = Path('runtime/CleanBoot.Dockerfile').read_text()
+        self.assertIn('ln -s ios-mount-root /ios-mount', text)

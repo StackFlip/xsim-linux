@@ -18,6 +18,7 @@ COPY darling/stage/cli_gui_common/ /
 COPY darling/stage/iokitd/ /
 COPY darling/stage/gui/ /
 COPY darling/stage/iosurface/ /
+RUN ln -s ios-mount-root /ios-mount
 RUN ldconfig && groupadd --non-unique --gid 1000 xsim \
     && useradd --non-unique --uid 1000 --gid xsim --create-home xsim
 USER xsim
