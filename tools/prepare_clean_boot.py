@@ -91,6 +91,9 @@ def prepare_tree(output, root):
         bp=config/'launchd_bootstrap.plist';v=plistlib.loads(bp.read_bytes())
         env=json.loads((config/'environment.json').read_text())
         v['Bootstrap']['Self'].update(env)
+        # launchd-wide defaults override per-job values. Each UI job selects
+        # initialization itself; the global value must not disable it.
+        v['Bootstrap']['Child'].pop('XSIM_RUNTIME_HOST_INIT', None)
         bp.write_bytes(plistlib.dumps(v,sort_keys=False))
         shutil.rmtree(root/('device' if dirname=='configuration' else 'ui-device')/'ui')
     # These two jobs are explicitly shipped unchanged in this composition.

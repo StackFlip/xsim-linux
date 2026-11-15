@@ -43,3 +43,9 @@ class PreparationTests(unittest.TestCase):
         self.assertIn("'DPREFIX='+str(prefix), 'darling', '--help'", text)
         self.assertIn('account = add_account(prefix)', text)
         self.assertLess(text.index("'darling', '--help'"), text.index('account = add_account(prefix)'))
+
+    def test_global_defaults_do_not_disable_ui_initializer(self):
+        import inspect
+        from tools import prepare_clean_boot
+        text=inspect.getsource(prepare_clean_boot.prepare_tree)
+        self.assertIn("v['Bootstrap']['Child'].pop('XSIM_RUNTIME_HOST_INIT', None)", text)
