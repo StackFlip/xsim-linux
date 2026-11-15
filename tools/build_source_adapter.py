@@ -16,6 +16,7 @@ args=parser.parse_args()
 source_checkout=Path(__import__('json').loads((args.build.parent/'receipt.json').read_text())['checkout'])
 b.SDK_INCLUDE=source_checkout/'Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include'
 b.HEADER_TREE=source_checkout
+legacy_rpc_defs=b.WQ/'header-tree/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/darling/emulation/linux_premigration/resources/dserver-rpc-defs.h'
 root=args.output.resolve().parent;out=args.output.resolve();ev=args.evidence.resolve()
 if out.exists():raise SystemExit('output must be new')
 out.mkdir();ev.mkdir(parents=True,exist_ok=True)
@@ -85,6 +86,7 @@ def convert(path):
   p.write_text(s);changes.append(str(p))
 def run(command,label=None,check=True,**kw):
  command=list(map(str,command))
+ command=[str(legacy_rpc_defs) if v==str(b.SDK_INCLUDE/'darling/emulation/linux_premigration/resources/dserver-rpc-defs.h') else v for v in command]
  if command[0]=='ld64.lld':
   command.insert(1,'-L'+str(out))
   command.insert(1,'-L'+str(args.build/'xsim-link-stubs'))
