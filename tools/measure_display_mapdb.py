@@ -633,6 +633,9 @@ def execute(observer_command=None):
         helper, numeric = launch_helpers(ROOT / 'configuration')
         library='/Volumes/SystemRoot'+str(ROOT/'overlay/usr/lib/system/host/liblaunch_sim.dylib')
         command('register-host',shell+['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',helper,'register-parent',library,env['XPC_SIMULATOR_LAUNCHD_NAME']],160)
+        if os.environ.get('XSIM_REGISTRATION_ONLY') == '1':
+            time.sleep(60)
+            return
         runtime_helper=BASE/'bootstrap-gate-publication-owner-20261027-r1/helper-frozen/bootstrap-runtime-launch'
         verify(runtime_helper.parent,sha(runtime_helper.parent/'snapshot.json'))
         request=shell+['env','-i','XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1',numeric,'/Volumes/SystemRoot'+str(runtime_helper),library,env['XPC_SIMULATOR_LAUNCHD_NAME'],env['HOME'],'/Volumes/SystemRoot'+str(ROOT/'import.stdout'),'/Volumes/SystemRoot'+str(ROOT/'import.stderr'),env['SIMULATOR_ROOT']+'/bin/launchctl','bootstrap','system','/Volumes/SystemRoot'+str(ROOT/'ui-configuration/jobs'),'--']+[k+'='+v for k,v in sorted(env.items())]
