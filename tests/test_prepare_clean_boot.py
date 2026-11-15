@@ -16,3 +16,22 @@ class PreparationTests(unittest.TestCase):
         from tools import prepare_clean_boot
         text=inspect.getsource(prepare_clean_boot.prepare_tree)
         self.assertNotIn('prefix.mkdir()',text)
+
+    def test_socket_path_limit_in_bytes(self):
+        from tools.prepare_clean_boot import validate_prefix, MAX_PREFIX_BYTES
+        self.assertEqual(MAX_PREFIX_BYTES, 65)
+        validate_prefix('/' + 'a' * (MAX_PREFIX_BYTES - 1))
+        with self.assertRaisesRegex(ValueError, 'limit is 65 bytes'):
+            validate_prefix('/' + 'a' * MAX_PREFIX_BYTES)
+        with self.assertRaises(ValueError):
+            validate_prefix('/' + 'é' * (MAX_PREFIX_BYTES // 2 + 1))
+
+    def test_long_path_refused_before_creating_tree(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as parent:
+            root = Path(parent) / ('a' * 80)
+            with patch('subprocess.run') as run:
+                with self.assertRaisesRegex(ValueError, 'launchd socket'):
+                    prepare_tree('/unused', root)
+                run.assert_not_called()
+            self.assertFalse(root.exists())

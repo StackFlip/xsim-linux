@@ -9,9 +9,10 @@ from tools import lifetime_load
 import threading
 
 
-def run(output, tree, evidence, short=False):
+def run(output, tree, evidence, short=False, diagnostic=False):
     output,tree,evidence=map(Path,(output,tree,evidence)); evidence.mkdir(parents=True)
-    env=dict(os.environ,PYTHONPATH=str(output/'controller'),PYTHONDONTWRITEBYTECODE='1',XSIM_BUILD_OUTPUT=str(output),XSIM_DISPLAY_CONTAINER='xsim-clean-boot',XSIM_RENDER_OUTPUT=str(tree),XSIM_RENDER_PREFIX=str(tree/'prefix'),XSIM_DISPLAY_HOST_PROVIDER=str(output/'display'),XSIM_FRAME_INTERVAL='10',XSIM_PREFERENCES_WATCH='1',XSIM_PREFERENCES_FOLLOW_HANDSHAKE='1',XSIM_CLEAN_GATE='0',XSIM_SETTINGS_INTERACT='1',XSIM_SETTINGS_SECOND_BOOT='1',XSIM_REGISTRATION_ONLY='1' if short else '0',XSIM_DISPLAY_KEEP_SERVING='1',XSIM_DISPLAY_SYSTEMSTATUS='1',XSIM_DISPLAY_FRAME_CAPTURE='1',XSIM_DISPLAY_DATA_SNAPSHOTS='1')
+    controller = Path(__file__).resolve().parents[1] if diagnostic else output/'controller'
+    env=dict(os.environ,PYTHONPATH=str(controller),PYTHONDONTWRITEBYTECODE='1',XSIM_BUILD_OUTPUT=str(output),XSIM_DISPLAY_CONTAINER='xsim-clean-boot',XSIM_RENDER_OUTPUT=str(tree),XSIM_RENDER_PREFIX=str(tree/'prefix'),XSIM_DISPLAY_HOST_PROVIDER=str(output/'display'),XSIM_FRAME_INTERVAL='10',XSIM_PREFERENCES_WATCH='1',XSIM_PREFERENCES_FOLLOW_HANDSHAKE='1',XSIM_CLEAN_GATE='0',XSIM_SETTINGS_INTERACT='1',XSIM_SETTINGS_SECOND_BOOT='1',XSIM_REGISTRATION_ONLY='1' if short else '0',XSIM_DISPLAY_KEEP_SERVING='1',XSIM_DISPLAY_SYSTEMSTATUS='1',XSIM_DISPLAY_FRAME_CAPTURE='1',XSIM_DISPLAY_DATA_SNAPSHOTS='1')
     subprocess.run([sys.executable,str(Path(__file__).resolve().parent/'disk_floor.py')],check=True)
     stop=evidence/'load-stop';sampler=threading.Thread(target=lifetime_load.monitor,args=(evidence/'load.jsonl',stop));sampler.start()
     observers=[];start=time.time();result={}
@@ -22,9 +23,9 @@ def run(output, tree, evidence, short=False):
         while not all((tree/('file-use-'+n)/'observer-ready').exists() for n,_,_ in observers):
             if time.monotonic()>deadline:raise RuntimeError('file observers not ready')
             time.sleep(.2)
-        argv=[sys.executable,'-B','-m','tools.run_display_fixedroot','launch']
+        argv=[sys.executable,'-B','-m','tools.run_provider_registration' if os.environ.get('XSIM_REGISTRATION_STACK') == '1' else 'tools.run_display_fixedroot','launch']
         with (evidence/'stdout').open('w') as out,(evidence/'stderr').open('w') as err:
-            p=subprocess.run(argv,env=env,cwd=output/'controller',stdout=out,stderr=err)
+            p=subprocess.run(argv,env=env,cwd=controller,stdout=out,stderr=err)
         result=dict(command=argv,environment={k:v for k,v in env.items() if k.startswith('XSIM_')},exit_code=p.returncode,elapsed_seconds=time.time()-start)
     finally:
         for n,_,_ in observers:
@@ -36,4 +37,4 @@ def run(output, tree, evidence, short=False):
         stop.touch();sampler.join();result['load']=json.loads((evidence/'load.jsonl.summary.json').read_text())
         (evidence/'result.json').write_text(json.dumps(result,indent=2))
 
-if __name__=='__main__':run(*sys.argv[1:4],short='--short' in sys.argv)
+if __name__=='__main__':run(*sys.argv[1:4],short='--short' in sys.argv,diagnostic='--diagnostic' in sys.argv)

@@ -1,4 +1,5 @@
 """Passive registration boundary capture for the paired provider experiment."""
+from tools.display_container import container_name
 import hashlib
 import json
 import os
@@ -62,13 +63,13 @@ def execute():
     original=clock.display.lifecycle.command
     def record(label,argv,timeout=120,check=True):
         if label!='register-host':return original(label,argv,timeout,check)
-        sampler=subprocess.Popen(['docker','exec','--user','root','-e','XSIM_REGISTRATION_STACK='+os.environ.get('XSIM_REGISTRATION_STACK','0'),'xsim-display','python3','-m','tools.run_provider_registration','sample',str(root)])
+        sampler=subprocess.Popen(['docker','exec','--user','root','-e','XSIM_REGISTRATION_STACK='+os.environ.get('XSIM_REGISTRATION_STACK','0'),container_name(),'python3','-m','tools.run_provider_registration','sample',str(root)])
         try:return original(label,argv,timeout,check)
         finally:
             (root/'registration-sample-stop').touch();sampler.wait(timeout=30)
-            command(root,'registration-audit',['docker','exec','--user','root','xsim-display','python3','tools/run_display_owned_server.py','audit',str(root/'installed-report.json')])
+            command(root,'registration-audit',['docker','exec','--user','root',container_name(),'python3','tools/run_display_owned_server.py','audit',str(root/'installed-report.json')])
             for name,source in [('server',prefix/'private/var/log/dserver.log'),('launchd',prefix/'private/var/tmp/org.xsim.device.43b7326b-fa62-45de-8bdf-7836e1d245ca.launchd_sim/launchd.log')]:
-                command(root,'registration-'+name,['docker','exec','--user','root','xsim-display','cat',str(source)])
+                command(root,'registration-'+name,['docker','exec','--user','root',container_name(),'cat',str(source)])
     clock.display.lifecycle.command=record
     clock.execute()
 

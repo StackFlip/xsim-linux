@@ -16,8 +16,24 @@ CS=BASE/'apple-system26/Library/Developer/PrivateFrameworks/CoreSimulator.framew
 DATA=BASE/'display-settings-progress-20261110-r28-a/data-snapshots/shutdown'
 
 
+# afunix.c currently expands /tmp through its symlink before choosing /v.
+# launchd/src/ipc.c uses launchd-%u.XXXXXX/sock; budget five PID digits.
+LAUNCHD_SOCKET_SUFFIX = '/private/tmp/launchd-99999.XXXXXX/sock'
+MAX_PREFIX_BYTES = 103 - len(LAUNCHD_SOCKET_SUFFIX.encode())
+
+
+def validate_prefix(prefix):
+    length = len(os.fsencode(Path(prefix).resolve()))
+    if length > MAX_PREFIX_BYTES:
+        raise ValueError(
+            f'prefix path is {length} bytes; limit is {MAX_PREFIX_BYTES} bytes '
+            f'for launchd socket {LAUNCHD_SOCKET_SUFFIX} (103-byte expanded limit)'
+        )
+
+
 def prepare_tree(output, root):
     output,root=Path(output),Path(root)
+    validate_prefix(root / "prefix")
     root.mkdir()
     prefix=root/'prefix'
     # A newly installed provider set gets a new prefix; initialise via its stock layout.
