@@ -2,10 +2,13 @@
 import hashlib
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess
 import sys
 import time
+
+_hashes={}
 
 def snapshot(proc=Path('/proc')):
     rows=[]
@@ -21,14 +24,22 @@ def snapshot(proc=Path('/proc')):
                 if len(parts)!=6 or not parts[5].startswith('/'):continue
                 name=parts[5];f=p/'root'/name.lstrip('/')
                 try:
-                    with f.open('rb') as stream:images[name]=hashlib.file_digest(stream,'sha256').hexdigest()
-                except OSError:images[name]=None
+                    st=f.stat();key=(st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns)
+                    if key not in _hashes:
+                        signal.alarm(2)
+                        try:
+                            with f.open('rb') as stream:_hashes[key]=hashlib.file_digest(stream,'sha256').hexdigest()
+                        finally:signal.alarm(0)
+                    images[name]=_hashes[key]
+                except (OSError,TimeoutError):images[name]=None
             rows.append(dict(pid=int(p.name),argv=argv,state=fields[0],start=fields[19],raw_exit_code=fields[49],maps=maps,images=images))
         except (OSError,IndexError):continue
     return rows
 
 def sample(root):
     root=Path(root)
+    def expired(signum,frame):raise TimeoutError('mapped file read deadline')
+    signal.signal(signal.SIGALRM,expired)
     captured=False
     with (root/'registration-processes.jsonl').open('w') as f:
         while not (root/'registration-sample-stop').exists():
