@@ -28,26 +28,6 @@ def run(attempt):
     previous = json.loads((ROOT/'.cache/evidence/clean-build/20261115-m1d-repeat-r1/prepare-lifetime-1.json').read_text())['command']
     previous[-1] = previous[-1].replace("A=R.parent/'repeat-prior-pass4'", "A=Path("+repr(str(output/'prior-tree'))+")")
     command('prepare', previous)
-    repair = """from pathlib import Path
-import json
-from tools.prepare_provider_boot_pair import sha
-root=Path('/mnt/DATA/xsim-linux-cache/clean-m1d-boot-20261115-r3/b')
-old='/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r8/overlay'
-new=str(root/'overlay')
-changed=[]
-for name in ('configuration','ui-configuration'):
- for p in (root/name).rglob('*'):
-  if p.is_file() and not p.is_symlink() and p.suffix in ('.json','.plist','.sh'):
-   text=p.read_text()
-   if old in text:
-    p.write_text(text.replace(old,new)); changed.append(str(p))
- manifest=root/name/'manifest.json'
- data=json.loads(manifest.read_text())
- data['generated_files']={n:sha(manifest.parent/n) for n in data['generated_files']}
- manifest.write_text(json.dumps(data,indent=2))
-print(json.dumps(changed))
-"""
-    command('repair-owned-overlay-references',['docker','exec','--user','root','xsim-display','python3','-c',repair])
     environment = os.environ.copy()
     environment.update(json.loads((ROOT/'.cache/evidence/clean-build/20261115-m1d-repeat-r1/baseline-launch.json').read_text())['environment'])
     processes = []
