@@ -28,14 +28,15 @@ pending_fault = False
 try:
     for text in ('set pagination off', 'set confirm off', 'set print thread-events off',
                  'handle all nostop noprint pass',
-                 'handle SIGTRAP SIGSEGV SIGBUS SIGILL stop print nopass'):
+                 'handle SIGTRAP SIGSEGV SIGBUS SIGILL stop print nopass',
+                 'handle SIGABRT stop print nopass' if config.get('await_abort') else 'handle SIGABRT nostop noprint pass'):
         gdb.execute(text, to_string=True)
     root = Path('/proc') / str(inferior.pid)
     stat = (root / 'stat').read_text()
     assert stat[stat.rindex(')') + 2:].split()[19] == config['starttime'], 'target changed'
     assert not (gdb.breakpoints() or []), 'observer must not insert breakpoints'
     state.update(pid=inferior.pid, initial_stat=stat, status=(root / 'status').read_text())
-    if config.get('fixture_go') or config.get('await_fault'):
+    if config.get('fixture_go') or config.get('await_fault') or config.get('await_abort'):
         if config.get('fixture_go'):
             Path(config['fixture_go']).touch()
         if config.get('ready'):
@@ -48,12 +49,13 @@ try:
             if signo == 5:
                 resume = 'signal SIGTRAP'
                 continue
-            assert signo == 11, signo
+            assert signo == (6 if config.get('await_abort') else 11), signo
             pending_fault = True
             break
     if pending_fault:
         state['siginfo'] = command('p $_siginfo')
-        state['fault_address'] = int(gdb.parse_and_eval('$_siginfo._sifields._sigfault.si_addr'))
+        if not config.get('await_abort'):
+            state['fault_address'] = int(gdb.parse_and_eval('$_siginfo._sifields._sigfault.si_addr'))
         state['fault_ptid'] = list(gdb.selected_thread().ptid)
         pc = int(gdb.parse_and_eval('$pc'))
         state['fault_pc'] = pc
@@ -101,7 +103,7 @@ finally:
     state['before_detach_unix_time'] = time.time()
     if inferior.pid:
         if pending_fault:
-            gdb.execute('handle SIGSEGV stop print pass', to_string=True)
+            gdb.execute('handle SIGABRT stop print pass' if config.get('await_abort') else 'handle SIGSEGV stop print pass', to_string=True)
         state['detach'] = command('detach')
     state['finished_unix_time'] = time.time()
     Path(config['output']).write_text(json.dumps(state, indent=2) + '\n')

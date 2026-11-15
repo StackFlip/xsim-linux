@@ -46,10 +46,10 @@ def sample(root):
             rows=snapshot()
             f.write(json.dumps(dict(unix=time.time(),processes=rows))+'\n');f.flush()
             if os.environ.get('XSIM_REGISTRATION_STACK')=='1' and not captured:
-                target=next((p for p in rows if p['argv'].startswith('launchd_sim ') and len(p['images'])>60),None)
+                target=next((p for p in rows if p['argv'].startswith('launchd_sim ') and len(p['images'])>10),None)
                 if target:
                     captured=True
-                    cfg=dict(starttime=target['start'],output=str(root/'launchd-stack.json'))
+                    cfg=dict(starttime=target['start'],output=str(root/'launchd-stack.json'),await_abort=True)
                     env=dict(os.environ,XSIM_STACK_CONFIG=json.dumps(cfg))
                     from tools.display_data_snapshots import command
                     command(root,'stack',['gdb','-q','-nx','-batch','-p',str(target['pid']),'-ex','source tools/live_stack_observer.py'],env=env,timeout=30)
