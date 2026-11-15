@@ -42,6 +42,7 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
     host_paths=collect(host,descendants(host,[int(host_seed)]))
     all_paths=[('container',p,k) for p,k in paths.items()]+[('host',p,k) for p,k in host_paths.items()]
     rows=[]
+    hash_cache={}
     package_files={}
     for listing in Path('/var/lib/dpkg/info').glob('*.list'):
         for entry in listing.read_text(errors='replace').splitlines():
@@ -82,7 +83,10 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
             try:
                 record['size']=live.stat().st_size
                 if record['category']!='generated':
-                    with live.open('rb') as stream: record['sha256']=hashlib.file_digest(stream,'sha256').hexdigest()
+                    identity=(live.stat().st_dev,live.stat().st_ino,live.stat().st_size,live.stat().st_mtime_ns)
+                    if identity not in hash_cache:
+                        with live.open('rb') as stream: hash_cache[identity]=hashlib.file_digest(stream,'sha256').hexdigest()
+                    record['sha256']=hash_cache[identity]
                 if live.is_symlink():record['note']+='; link='+os.readlink(live)
             except OSError as e:record['note']+='; '+str(e)
         else:record['note']+='; absent or not a regular file at analysis'
