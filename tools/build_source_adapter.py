@@ -34,13 +34,6 @@ for group in list(defines[1].values())+[defines[2],defines[3]]:
   mapping[key]=name
 mapping.update(special)
 mapping['XSIM_PROC_INFO_POINTER_DELTA']='sys_proc_info'
-def original_stub(path):
- text=path.read_text();name=json.loads(re.search(r'install-name: (.*)',text)[1]);symbols=[n.strip() for n in re.search(r'symbols: \[ (.*) \]',text)[1].split(',')]
- assembly=path.with_suffix('.S');obj=path.with_suffix('.o');lib=path.with_suffix('.dylib')
- assembly.write_text('.text\n'+''.join('.globl '+n+'\n'+n+':\n ud2\n' for n in symbols))
- rec.run(['clang-19','--target=x86_64-apple-macos11','-c',assembly,'-o',obj],'original-export-stub-compile')
- rec.run([str(args.build/'src/external/cctools-port/cctools/ld64/src/x86_64-apple-darwin20-ld'),'-dylib','-arch','x86_64','-macosx_version_min','11.0','-install_name',name,'-o',lib,obj],'original-export-stub-link')
- return lib
 real=rec.run
 changes=[]
 def convert(path):
@@ -89,17 +82,13 @@ def convert(path):
 def run(command,label=None,check=True,**kw):
  command=list(map(str,command))
  if command[0]=='ld64.lld':
-  if '-ldyld' in command:command.remove('-ldyld');command.insert(1,'-ldyld')
   command.insert(1,'-L'+str(out))
   command.insert(1,'-L'+str(args.build/'xsim-link-stubs'))
-  command[0]=str(args.build/'src/external/cctools-port/cctools/ld64/src/x86_64-apple-darwin20-ld')
-  i=command.index('-platform_version');command[i:i+4]=['-macosx_version_min','11.0']
-  command.insert(1,'-bind_at_load')
+  # Match the control's weak load plus re-export of the base adapter.
+  if label and label.startswith('kernel-link-'):
+   i=command.index('-reexport_library');command[i:i]=['-weak_library',command[i+1]]
   # Give base its final install name at link time.
   if label=='base-link':command[command.index('-install_name')+1]='/usr/lib/system/libxsim_kernel_base.dylib'
-  for i,item in enumerate(command):
-   if item.endswith('original-sim-kernel.tbd'):
-    command[i]=str(original_stub(Path(item)))
  if command[0]=='llvm-install-name-tool-19' and label=='base-id':
   return subprocess.CompletedProcess(command,0,b'',b'')
  if command[0].startswith('clang') and ('-c' in command or '-E' in command):
