@@ -59,3 +59,9 @@ class ServiceTests(unittest.TestCase):
             s=services.Services('/unused')
             self.assertLess(len(services.guest(s.frame).encode()),104)
             self.assertLess(len(services.guest(s.input).encode()),104)
+
+    def test_clean_output_uses_private_socket_names(self):
+        with patch.dict('os.environ',XSIM_BUILD_OUTPUT='/output'):
+            s=services.Services('/unused')
+            self.assertEqual(s.frame.name,'clean-m29f.sock')
+            self.assertEqual(s.input.name,'clean-m29i.sock')
