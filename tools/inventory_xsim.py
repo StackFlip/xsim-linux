@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import subprocess
+from tools.mapped_file_identity import mapped_file_identity
 from tools.darling_file_observer import load_events, package_index, classify, DARLING_ROOT
 
 
@@ -112,4 +113,15 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
     output.with_suffix('.summary.json').write_text(json.dumps(dict(counts=counts,host_selected=len(descendants(host,seeds))),indent=2))
 
 
-if __name__=='__main__':analyze(*sys.argv[1:])
+def inspect_process(pid):
+    proc = Path('/proc')/str(pid)
+    return [dict(path=fields[5], **mapped_file_identity(proc, fields))
+            for line in (proc/'maps').read_text().splitlines()
+            if len(fields := line.split(maxsplit=5)) == 6 and fields[5].startswith('/')]
+
+
+if __name__=='__main__':
+    if sys.argv[1] == '--inspect-process':
+        print(json.dumps(inspect_process(int(sys.argv[2])), indent=2))
+    else:
+        analyze(*sys.argv[1:])
