@@ -29,9 +29,20 @@ def snapshot(proc=Path('/proc')):
 
 def sample(root):
     root=Path(root)
+    captured=False
     with (root/'registration-processes.jsonl').open('w') as f:
         while not (root/'registration-sample-stop').exists():
-            f.write(json.dumps(dict(unix=time.time(),processes=snapshot()))+'\n');f.flush();time.sleep(.1)
+            rows=snapshot()
+            f.write(json.dumps(dict(unix=time.time(),processes=rows))+'\n');f.flush()
+            if os.environ.get('XSIM_REGISTRATION_STACK')=='1' and not captured:
+                target=next((p for p in rows if p['argv'].startswith('launchd_sim ') and len(p['images'])>60),None)
+                if target:
+                    captured=True
+                    cfg=dict(starttime=target['start'],output=str(root/'launchd-stack.json'))
+                    env=dict(os.environ,XSIM_STACK_CONFIG=json.dumps(cfg))
+                    from tools.display_data_snapshots import command
+                    command(root,'stack',['gdb','-q','-nx','-batch','-p',str(target['pid']),'-ex','source tools/live_stack_observer.py'],env=env,timeout=30)
+            time.sleep(.1)
 
 def execute():
     from tools import run_display_minutetimer as clock
