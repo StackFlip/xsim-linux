@@ -34,12 +34,16 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
     root,output=Path(root),Path(output)
     container=list(load_events(root/'container/events.jsonl'))
     host=list(load_events(root/'host/events.jsonl'))
+    if int(host_seed)==0:
+        launch=json.loads((root/'tree/launch.json').read_text())
+        seeds=[e['pid'] for e in host if e.get('ev')=='start' and 'tools.run_display_fixedroot' in ' '.join(e.get('argv') or []) and 'launch' in (e.get('argv') or [])]
+    else: seeds=[int(host_seed)]
     index, shipped=package_index(stock)
     mapping=json.loads((Path(provider)/'handoff.json').read_text())
     provider_paths={v:k for k,v in mapping['host_install_mapping'].items()}
     provider_paths.update({str(Path(prefix).parent/'overlay'/v):k for k,v in mapping['overlay_install_mapping'].items()})
     paths=collect(container)
-    host_paths=collect(host,descendants(host,[int(host_seed)]))
+    host_paths=collect(host,descendants(host,seeds))
     all_paths=[('container',p,k) for p,k in paths.items()]+[('host',p,k) for p,k in host_paths.items()]
     rows=[]
     hash_cache={}
@@ -82,7 +86,7 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
         if live.is_file():
             try:
                 record['size']=live.stat().st_size
-                if record['category']!='generated':
+                if record['category']!='generated' and live.stat().st_size <= 256*1024*1024:
                     identity=(live.stat().st_dev,live.stat().st_ino,live.stat().st_size,live.stat().st_mtime_ns)
                     if identity not in hash_cache:
                         with live.open('rb') as stream: hash_cache[identity]=hashlib.file_digest(stream,'sha256').hexdigest()
@@ -105,7 +109,7 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
     with output.open('w') as stream:
         writer=csv.DictWriter(stream,fieldnames=list(rows[0]),delimiter='\t');writer.writeheader();writer.writerows(rows)
     counts={c:sum(r['category']==c for r in rows) for c in {r['category'] for r in rows}}
-    output.with_suffix('.summary.json').write_text(json.dumps(dict(counts=counts,host_selected=len(descendants(host,[int(host_seed)]))),indent=2))
+    output.with_suffix('.summary.json').write_text(json.dumps(dict(counts=counts,host_selected=len(descendants(host,seeds))),indent=2))
 
 
 if __name__=='__main__':analyze(*sys.argv[1:])
