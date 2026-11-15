@@ -20678,5 +20678,9 @@
     "path": "/home/sal/dev/xsim-linux/.cache/large/runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/usr/lib/system/libsystem_sim_kernel.dylib",
     "sha256": "2bac7f99c83be29142ce410d34ffb168f880891a47feccc844c5386991c7d7fe",
     "reason": "Read-only original Apple image; ABI/export validation only, never copied into output."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/src/external/xnu/darling/src/libsystem_kernel/emulation/include/linux_premigration/resources/dserver-rpc-defs.h",
+    "sha256": "e45fe407800c44f7cae521cede9a02b5db190d56db2f439e4dd7dfd9792284d8"
   }
 ]
