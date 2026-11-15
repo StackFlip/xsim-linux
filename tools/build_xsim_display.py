@@ -42,6 +42,10 @@ def build(root):
         spawn['build'](__import__('tools.build_clean_clients',fromlist=['RUNTIME_ROOT']).RUNTIME_ROOT,out/'spawn')
     finally:
         subprocess.run=real_run
+    for helper in ('bootstrap_host_rendezvous', 'bootstrap_numeric_exec'):
+        obj = out/(helper+'.o')
+        subprocess.run(['clang-19','--target=x86_64-apple-macos11.0','-ffreestanding','-std=c11','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-c',str(ROOT/'native'/(helper+'.c')),'-o',str(obj)],check=True)
+        subprocess.run(['ld64.lld','-arch','x86_64','-platform_version','macos','11','11','-syslibroot',str(merged),'-L'+str(merged/'usr/lib'),'-lSystem',str(obj),'-o',str(out/helper.replace('_','-'))],check=True)
     subprocess.run(['clang-19','--target=x86_64-apple-macos11.0','-ffreestanding','-std=c11','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-I'+str(ROOT/'native'),'-c',str(ROOT/'native/bootstrap_runtime_launch.c'),'-o',str(out/'runtime-launch.o')],check=True)
     subprocess.run(['ld64.lld','-arch','x86_64','-platform_version','macos','11','11','-syslibroot',str(merged),'-L'+str(merged/'usr/lib'),'-lSystem',str(out/'runtime-launch.o'),'-o',str(out/'bootstrap-runtime-launch')],check=True)
 
