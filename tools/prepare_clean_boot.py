@@ -21,7 +21,7 @@ def prepare_tree(output, root):
     root.mkdir()
     prefix=root/'prefix'
     # A newly installed provider set gets a new prefix; initialise via its stock layout.
-    prefix.mkdir()
+    # Leave it absent so Darling runs setupPrefix and creates account databases.
     for name in ('device','ui-device'):
         subprocess.run(['cp','-a','--reflink=always',DATA/name,root/name],check=True)
     overlay=root/'overlay';overlay.mkdir()

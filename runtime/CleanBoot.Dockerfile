@@ -5,7 +5,7 @@ RUN cmake -S /src -B /build && cmake --build /build -j12 --target apfs-fuse
 
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    python3 procps strace gdb fuse3 libfuse2t64 libfuse3-3 libbz2-1.0 libicu74 \
+    python3 procps strace gdb xdg-user-dirs fuse3 libfuse2t64 libfuse3-3 libbz2-1.0 libicu74 \
     libc6-i386 libstdc++6 libglib2.0-0t64 libfontconfig1 libfreetype6 libx11-6 \
     libxext6 libxrandr2 libxcursor1 libxinerama1 libxi6 libgl1 libegl1 libpulse0 \
     libavcodec60 libavformat60 libavutil58 libswresample4 libudev1 libxml2 \

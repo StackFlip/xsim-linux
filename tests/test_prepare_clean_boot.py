@@ -10,3 +10,9 @@ class PreparationTests(unittest.TestCase):
             with patch('subprocess.run') as run:
                 with self.assertRaises(FileExistsError):prepare_tree('/unused',Path(root))
                 run.assert_not_called()
+
+    def test_prefix_is_initialized_by_darling(self):
+        import inspect
+        from tools import prepare_clean_boot
+        text=inspect.getsource(prepare_clean_boot.prepare_tree)
+        self.assertNotIn('prefix.mkdir()',text)
