@@ -16,3 +16,7 @@ class CleanBootTests(unittest.TestCase):
         source=Path('tools/run_provider_registration.py').read_text()
         self.assertNotIn("'xsim-display'", source)
         self.assertIn('container_name()', source)
+
+    def test_host_observer_hashes_process_view_mappings(self):
+        source=Path('tools/run_clean_boot.py').read_text()
+        self.assertIn("os.environ['XSIM_FILE_IDENTITIES']='1'", source)
