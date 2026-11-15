@@ -43,6 +43,7 @@ for name in ('configuration','ui-configuration'):
     p.write_text(text.replace(old,new)); changed.append(str(p))
  manifest=root/name/'manifest.json'
  data=json.loads(manifest.read_text())
+ data.pop('fixed_overlay',None)
  data['generated_files']={n:sha(manifest.parent/n) for n in data['generated_files']}
  manifest.write_text(json.dumps(data,indent=2))
 print(json.dumps(changed))
