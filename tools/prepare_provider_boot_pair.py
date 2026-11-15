@@ -4,6 +4,9 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
+import tarfile
+import io
 import sys
 from tools.display_data_snapshots import command
 from tools.prepare_display_secondboot import relocate_generated, fix_overlay_root
@@ -104,7 +107,11 @@ def prepare(provider):
     # Preserve the stock libc in A even after a B lifetime has installed its libc.
     stock = PAIR/'stock-libsystem_c.dylib'
     libc = Path('/usr/libexec/darling/usr/lib/system/libsystem_c.dylib')
-    if not stock.exists(): shutil.copy2(libc,stock)
+    if not stock.exists():
+        deb = Path('/home/sal/dev/xsim-linux/.cache/downloads/darling-debs/debs_20260609/darling-core_0.1.20260609~noble_amd64.deb')
+        archive = subprocess.check_output(['dpkg-deb','--fsys-tarfile',str(deb)])
+        with tarfile.open(fileobj=io.BytesIO(archive)) as package:
+            stock.write_bytes(package.extractfile('./usr/libexec/darling/usr/lib/system/libsystem_c.dylib').read())
     if 'libsystem_c.dylib' not in host: shutil.copy2(stock,libc)
     (root/'installed-report.json').write_text(json.dumps(report,indent=2))
     for name in ('receiving.json','composition.json'):
