@@ -49,3 +49,15 @@ class PthreadHookTests(unittest.TestCase):
         imports='\n'.join('pointer libsystem_kernel '+n for n in m.PTHREAD_IMPORTS)
         m.check_pthread_imports(imports)
         with self.assertRaises(ValueError):m.check_pthread_imports('')
+
+class SpawnAliasTests(unittest.TestCase):
+    def test_raw_helpers_enter_public_hooks(self):
+        from tools.check_source_hooks import check_spawn_aliases
+        symbols={}
+        for i,n in enumerate(('fork','getgid','getuid','setgid','setuid')):
+            symbols['_sys_'+n]=i*16
+            symbols['_xsim_raw_sys_'+n]=i*16
+            symbols['_xsim_original_sys_'+n]=100+i*16
+        check_spawn_aliases(symbols)
+        symbols['_xsim_raw_sys_fork']=symbols['_xsim_original_sys_fork']
+        with self.assertRaises(ValueError):check_spawn_aliases(symbols)

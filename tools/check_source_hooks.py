@@ -51,11 +51,22 @@ def check_pthread_imports(bindings):
             raise ValueError(f'pthread source hook missing adapter import: {symbol}')
 
 
+def check_spawn_aliases(symbols):
+    """Raw spawn helper addresses in A entered its patched public hooks."""
+    for name in ('fork','getgid','getuid','setgid','setuid'):
+        public = symbols['_sys_'+name]
+        if symbols['_xsim_raw_sys_'+name] != public:
+            raise ValueError(name+': spawn helper bypasses public adapter hook')
+        if symbols['_xsim_original_sys_'+name] == public:
+            raise ValueError(name+': original continuation aliases public hook')
+
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('image',type=Path);p.add_argument('manifest',type=Path);p.add_argument('output',type=Path);p.add_argument('--libc',type=Path);p.add_argument('--pthread',type=Path);a=p.parse_args()
     if a.pthread:check_pthread_imports(subprocess.check_output(['llvm-objdump-19','--macho','--bind','--lazy-bind',str(a.pthread)],text=True))
     if a.libc:check_libc_coalescing(subprocess.check_output(['llvm-objdump-19','--macho','--weak-bind',str(a.libc)],text=True))
     check_weak_entries(subprocess.check_output(['llvm-nm-19','-m',str(a.image)],text=True))
+    check_spawn_aliases(MachO.open(a.image).symbols)
     bindings=subprocess.check_output(['llvm-objdump-19','--macho','--bind',str(a.image)],text=True)
     a.output.with_suffix('.bind.txt').write_text(bindings)
     results=check(a.image,json.loads(a.manifest.read_text()),bindings)
