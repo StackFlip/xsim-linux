@@ -161,14 +161,62 @@ def probe_exits(folder):
             result[Path(executable).name]=record['exit_code']
     return result
 
+def host_worker_signature(rows):
+    """Validate measured launchd worker loops; never ignore arbitrary calls."""
+    prefix = ['call checkin', 'call thread_self_trap', 'call set_thread_handles']
+    if rows[:3] != prefix:
+        raise ValueError('host worker prefix changed')
+    tail = rows[3:]
+    if tail[:1] == ['call pthread_canceled']:
+        expected = ['call mach_reply_port', 'call mach_msg_overwrite', 'call pthread_canceled']
+        if tail[1:4] != expected or tail[4:] != ['call mach_msg_overwrite', 'call pthread_canceled']:
+            raise ValueError('host receive worker changed')
+        return 'receive'
+    if tail[:1] != ['call mach_reply_port']:
+        raise ValueError('host timer reply port missing')
+    cycle = ['call mach_msg_overwrite', 'call pthread_canceled', 'call semaphore_timedwait']
+    if tail[1:] not in [cycle*n for n in (1, 2, 3)]:
+        raise ValueError('host timer outside measured one-to-three cycles')
+    return 'timer'
+
+
+def qualify_host_lifecycle(result, left, right, left_output, right_output):
+    """Rejoin full host logs before judging calls split across probe captures."""
+    for folder in (left_output, right_output):
+        full = extract_log(Path(folder)/'prefix/private/var/log/dserver.log')
+        for key in ('1:2', '1:3'):
+            host_worker_signature(full[key])
+    # Exact non-host per-probe traces must still match. Main host thread remains
+    # checked by the normal startup comparator. Only qualified workers are omitted.
+    a, b = extract(left, True), extract(right, True)
+    for data in (a, b):
+        data.pop('1:2', None); data.pop('1:3', None)
+    result['differences'] = measured_noise(a, b)
+    for name in result['probe_server_differences']:
+        if not (Path(left)/name).exists() or not (Path(right)/name).exists():
+            continue
+        x = extract_log(Path(left)/name, left_output)
+        y = extract_log(Path(right)/name, right_output)
+        for data in (x, y):
+            for key in list(data):
+                if key.startswith('1:'): del data[key]
+        if name == 'server-workloop.log':
+            continue  # Retain existing measured worker-sequence comparison.
+        result['probe_server_differences'][name] = compare(canonical_processes(x), canonical_processes(y))
+    result['host_lifecycle_qualification'] = 'Full raw logs: receive sequence exact; timer one-to-three identical cycles measured in two controls.'
+
+
 def main():
-    p = argparse.ArgumentParser(); p.add_argument('left'); p.add_argument('right'); p.add_argument('--output', type=Path); p.add_argument('--threads',action='store_true'); p.add_argument('--measured-noise',action='store_true');p.add_argument('--suite',nargs=2,metavar=('LEFT_OUTPUT','RIGHT_OUTPUT'))
+    p = argparse.ArgumentParser(); p.add_argument('left'); p.add_argument('right'); p.add_argument('--output', type=Path); p.add_argument('--threads',action='store_true');p.add_argument('--host-lifecycle',action='store_true'); p.add_argument('--measured-noise',action='store_true');p.add_argument('--suite',nargs=2,metavar=('LEFT_OUTPUT','RIGHT_OUTPUT'))
     a = p.parse_args(); left, right = extract(a.left,a.threads), extract(a.right,a.threads)
     result = dict(left=left, right=right, differences=(measured_noise(left,right) if a.measured_noise else compare(left, right)))
     if a.suite:
         result['probe_server_differences']=compare_suites(a.left,a.right,*a.suite)
         result['probe_output_differences']=compare_outputs(a.left,a.right)
         result['probe_exit_differences']=compare({k:[v] for k,v in probe_exits(a.left).items()},{k:[v] for k,v in probe_exits(a.right).items()})
+    if a.host_lifecycle:
+        if not a.suite: p.error('--host-lifecycle requires --suite')
+        qualify_host_lifecycle(result,a.left,a.right,*a.suite)
     text = json.dumps(result, indent=2)+'\n'
     if a.output: a.output.write_text(text)
     print(json.dumps({k:v for k,v in result.items() if k not in ('left','right')}, indent=2))

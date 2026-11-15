@@ -62,3 +62,12 @@ class RegistrationComparisonTests(unittest.TestCase):
             for root,pid in ((a,123),(b,987)):
                 (root/'server-registration.log').write_text(f'[P:{pid}(36)] execve expand /launchd_sim -> /launchd_sim ret 0\nReceived call #1 (dserver_callnum_task_self_trap) from PID {pid} (36), TID {pid} (36)\n')
             self.assertFalse(compare_registration(a,b)['differences'])
+
+class HostLifecycleTests(unittest.TestCase):
+    def test_only_measured_timer_loops(self):
+        from tools.compare_source_provider import host_worker_signature
+        prefix=['call checkin','call thread_self_trap','call set_thread_handles','call mach_reply_port']
+        loop=['call mach_msg_overwrite','call pthread_canceled','call semaphore_timedwait']
+        for n in (1,2,3):self.assertEqual(host_worker_signature(prefix+loop*n),'timer')
+        for rows in (prefix, prefix+loop*4, prefix+['call sandbox']+loop):
+            with self.assertRaises(ValueError):host_worker_signature(rows)
