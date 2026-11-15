@@ -14,6 +14,7 @@ def collect(events, selected=None):
         path=event.get('path')
         if not path or not path.startswith('/') or event.get('ev') not in ('open','exec','map','mapx','exe','fd'):
             continue
+        if event.get('pid') == 0:continue
         if selected is not None and event.get('pid') not in selected:continue
         paths.setdefault(path,set()).add(event['ev'])
     return paths
@@ -32,7 +33,7 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
     root,output=Path(root),Path(output)
     container=list(load_events(root/'container/events.jsonl'))
     host=list(load_events(root/'host/events.jsonl'))
-    index=package_index(stock)
+    index, shipped=package_index(stock)
     mapping=json.loads((Path(provider)/'handoff.json').read_text())
     provider_paths={v:k for k,v in mapping['host_install_mapping'].items()}
     provider_paths.update({str(Path(prefix).parent/'overlay'/v):k for k,v in mapping['overlay_install_mapping'].items()})
@@ -47,7 +48,7 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
         record=dict(domain=domain,path=path,uses=','.join(sorted(kinds)),category='',package='',source='',recipe='',sha256='',size='',note='')
         if path.startswith(('/proc/','/sys/','/dev/')):
             record.update(category='generated',recipe='kernel virtual filesystem')
-        elif '/ios-mount' in path or '/RuntimeRoot/' in path or 'iOS 26.5.simruntime' in path:
+        elif '/ios-mount' in path or '/RuntimeRoot/' in path or 'iOS 26.5.simruntime' in path or '/apple-system26/' in path:
             record.update(category='Apple',recipe='read-only runtime image')
         elif path in provider_paths:
             record.update(category='provider',source=provider_paths[path],recipe='tools/build_xsim.sh')

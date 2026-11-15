@@ -63,6 +63,7 @@ def build(source, output):
         # Preserve the measured historical host-launchd recipe, including its
         # old PID ceiling, using newly built link libraries.
         run('host-launchd',[sys.executable,ROOT/'tools/build_xsim_host.py',output])
+        run('display',[sys.executable,ROOT/'tools/build_xsim_display.py',output])
         manifest=ROOT/'tools/xsim_source_bindings.json'
         system=core/'usr/libexec/darling/usr/lib/system'
         run('hooks',[sys.executable,ROOT/'tools/check_source_hooks.py',system/'libsystem_kernel.dylib',manifest,logs/'hooks.json','--libc',system/'libsystem_c.dylib','--pthread',system/'libsystem_pthread.dylib'])

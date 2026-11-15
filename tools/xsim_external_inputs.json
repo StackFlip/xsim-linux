@@ -20412,77 +20412,77 @@
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/float.h",
     "sha256": "59ad4c8a25f76de3d1ced7de20f25b24861fc76bab677c0f8e3b7e1595493e74",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/clock_priv.h",
     "sha256": "7d832c74a30183bdaa59530740d25a2ffde188814594c5549946e8056fbe5835",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/host_priv.h",
     "sha256": "2f14cfe293982a6c534a905ff98f219c19e13965dcdae1efd604446de3245a94",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/host_security.h",
     "sha256": "8906e3f6ff6e589a7acb0fc1783fc795d40f5d0e17bcd4164ccdb0dc56d285c7",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/lock_set.h",
     "sha256": "62bc6fb6c4804e551ef1413cf291e58fc717ce56507da3eb91ffe9109136ad58",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach_host.h",
     "sha256": "4e8230811f57e61e247aba72cef71eb9a64cb152a15b9a0a00d5343286a304b2",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach_port.h",
     "sha256": "772303bb09fbb763042d29d962ddff71a878bd3621d5fba6ebbb9e9af22162f8",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/processor.h",
     "sha256": "4a6de63d9508859651c2ce8b0fe1e108c4724139e40820fa342e9c82419a0b43",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/processor_set.h",
     "sha256": "b7dfe59d70e5e6b3cfdee683920459fd630d5f16c474e8b50b2a310b56411b6e",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/task.h",
     "sha256": "81c9c593d14972fd7ef1be9a2510cf7e8b2256057589d5c918a04e9fb560e449",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/thread_act.h",
     "sha256": "c6740a777c6b9b61d95fd287ce78fb0fb8a3959fbc4c33527a8e422e8b0c32e3",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_map.h",
     "sha256": "c97f9fd032e050917adb8264e6daab8e0554676f259a730a308bc3d0d5d7110f",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/os/availability.h",
     "sha256": "61e7766998b729c432a3a6a0da4892ae027c98b81d31c4044f9df2fde89715c1",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_posix_availability.h",
     "sha256": "452bff9ae32655a49b65802e29b21c67a546be1446553f908ef9850a694746bd",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_symbol_aliasing.h",
     "sha256": "ead22f184d3505851bda8ea7eed81091caeff0bd4875ff4cbbd5885c5068b53b",
-    "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   },
   {
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/basic-headers/Availability.h",
@@ -22178,5 +22178,1630 @@
     "path": "/mnt/DATA/xsim-linux-cache/vibedarling/src/sandbox/sandbox.h",
     "sha256": "c6340f295885b5eb74d067bd7d8ee40114b6892ee593bffcfaac5a5e11c2aa0e",
     "reason": "Historical client recipe input; retained until a source-equivalent replacement is measured."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/fileport.h",
+    "sha256": "969c6f38a33b2ae631f254fd9765bbd7893df7ad5d460aebcebaa9f9ac818fb0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types.h",
+    "sha256": "05c2492e48ffb3929b077b1d191b25495361c87773a761951f9b61b4602b2f3d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/cdefs.h",
+    "sha256": "7cae07541b40151d4df3bd6669c965afef3beeffe347d1249ae4de2e89395e5b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/machine/_types.h",
+    "sha256": "75a55a7a59ef2ab150de75b390fd48ddbbf56b5be021dca493b6879aef540641",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/_types.h",
+    "sha256": "9e4a0994f9cdc4a8b31b35fff917aa2491a8073590836453fb6f554165b3b32a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/TargetConditionals.h",
+    "sha256": "7a03e15fa2a028540d2b194b8bd23267fc59202d2236837c466bb67a287f7898",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/quarantine.h",
+    "sha256": "1583beff88841e72f5be7db59bd190271656f30a91c3e1cb4ce337e45a624c59",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sandbox.h",
+    "sha256": "c6340f295885b5eb74d067bd7d8ee40114b6892ee593bffcfaac5a5e11c2aa0e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/Availability.h",
+    "sha256": "d2a3af5f79c043d312e9964166357f0b240dc969ce27c8729617619b7053c502",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/AvailabilityInternal.h",
+    "sha256": "599bce24a7acaa61e9e074096919612564077ba9c20c5cdeb40648166fea8dc6",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/os/base.h",
+    "sha256": "1d7f3411b3bca1dbbc1c512139902836ebb5c66458a074ee7d60b7dc7b1415ed",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/types.h",
+    "sha256": "912530419f5ac6a3299f63e1d71c0d565d2116da649b70e6b334b1fd1c53363c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/appleapiopts.h",
+    "sha256": "efd9793f56c08917cf1ddf5108b78240ede88a5bbc8977d6fdaf1684b6b01c1c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/machine/types.h",
+    "sha256": "5f1a9c65436dae1601146c9f7552a7680865cbb5e5e82e04c4b54c531f28b8a6",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/types.h",
+    "sha256": "cde869dace28ee3adc6bb696e97b674ed63153f6a07d372e92543b2276dc5994",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_int8_t.h",
+    "sha256": "607f6beede0251eb801e763493df26fd45d46eb951e4ff9cac17f1ac951b8cc0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_int16_t.h",
+    "sha256": "e40d40ad59c6dc98577b2c7cfdba1121ebfee17b29e093cbd10b7936df496d8e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_int32_t.h",
+    "sha256": "77127195e57f1690402377ddd72e3dcda684ddf591346f08ef4772dddcbbc281",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_int64_t.h",
+    "sha256": "a2427b34e5e83996bd28d83cec920cf3b82a366af90e767234557bd11fa33a18",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_u_int8_t.h",
+    "sha256": "7505dbbdf3ecca2b8e585871ad81c0e67a3cb63c97c47abe73fe262e071a3ebb",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_u_int16_t.h",
+    "sha256": "9dabbd8280c28416a5ba115355678d2540588df1a7251bd9b4a13e30c309a71b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_u_int32_t.h",
+    "sha256": "196cba7a865c086bba457758d3b2605a4c1299c54a758366b7d420a585895f1d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_u_int64_t.h",
+    "sha256": "d096eee54a5acc2c3cd5cf71256d69198ada8f8d82cdb0a717bc8ed65650ad93",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_intptr_t.h",
+    "sha256": "7b45af46d5dc1c1790e726c0eb7c56be27e1245ee027521520a1fdc9ce300448",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_uintptr_t.h",
+    "sha256": "d06bd79cba8b4b51ce53211d14531820bf3456225073394ae5e7cc05482722de",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/machine/endian.h",
+    "sha256": "1cbf538814606875040cc87e33555f09f6c50e6d9ff003613ffa6ff825861ed9",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/endian.h",
+    "sha256": "d7dd8e566da511ae8e296b542551dbbb71f4ef590cc80a5f8cf1983f8bbd34a5",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_endian.h",
+    "sha256": "c671de48521b687ae3f7c6279ee8585d54123a04afd7e7862df27377a9348bc2",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/libkern/_OSByteOrder.h",
+    "sha256": "17e0812916668d7179e319a0bc52fb4f2d51d737d06bba4a122bcc1d56f4f69c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/libkern/i386/_OSByteOrder.h",
+    "sha256": "ba73efa9978366809f73cfe9a6ded5ce363aba499a5b24d8a43b5c258f3cb9bd",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_u_char.h",
+    "sha256": "50e11dbb6152079cdefd9eaf854e3182496130b651142e0fc08fcd1456802e81",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_u_short.h",
+    "sha256": "f78b1ac66a04e293df9a08ce2466401f50075a773c5f64000864b9d59ec4edc9",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_u_int.h",
+    "sha256": "85e9858c13fdc4fb614948fbcadec5f5973dbf6874b97464044a3b4e23486978",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_caddr_t.h",
+    "sha256": "8f3cb6951661925334f0d2b306842b710ba352110234a9f2d688cd79a9848f02",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_dev_t.h",
+    "sha256": "4ba3d19759544b9f7bf424d2a16a518ff586e31ed968d525440e678cfbb07a5d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_blkcnt_t.h",
+    "sha256": "3526cf25ca7734bf6bc945c9483727b8c1ab3fde5ad8fb23acad7489e231330d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_blksize_t.h",
+    "sha256": "4331ba446f9b5930e5da1dc065c97e258672ed0cbec5b3f0816c228fd0198955",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_gid_t.h",
+    "sha256": "e687ad58c03701c132a02ebf20699c8cacfd34c3a67271bd2a415a5a8e4a9ea7",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_in_addr_t.h",
+    "sha256": "8da608117e441ff6e6b108d35334d7cf4b346b838522f97bcc621d925e0ba7fe",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_in_port_t.h",
+    "sha256": "cf4b90c7af861346ee46c6b9e5d57cfe20bd62a03b1533ee9a369480ace0bac9",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_ino_t.h",
+    "sha256": "1e067108b372f2c81cfcad28413d6c0d2b9ef21d34fab740c3c8af059deadfea",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_ino64_t.h",
+    "sha256": "f143d5c0bfea65489ef89a866e96c9065d7ac28d62c0cec36f79d4dd7269fd13",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_key_t.h",
+    "sha256": "42e8a3f076c5892d7b8ca5594b15a989eb206df5834070bd2b89b1febb3e9913",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_mode_t.h",
+    "sha256": "7c4261bde41387fc23aefe5dee1e6298ae6b6f5592bca51947fdd9736e0640a6",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_nlink_t.h",
+    "sha256": "7cc46bfc5d0f4238c735ff28bb1a8dcefc26d1f0e52b7098a5c89e68bf87288a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_id_t.h",
+    "sha256": "fb7255c9872e2a805c206796326e21d47146e22c93c09752126d7166bdaba5e5",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_pid_t.h",
+    "sha256": "052a6dbbec8e30623c2d33dd373992f6c5d0c57c57ed4949d2b48c4ab0976487",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_off_t.h",
+    "sha256": "7b07626d71084f1b3220e045089f54fd30f4d736be9cd0449042c5fe411fc569",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_uid_t.h",
+    "sha256": "d2140a65a17943a857381757c0b73a920f35ade41dc9809437c168be457c276a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_clock_t.h",
+    "sha256": "e7be094e48f450875288ef68a59409e530dbe2d9449c78ff3d9ea9d654e0e857",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_size_t.h",
+    "sha256": "466586df6a9fa94dbd17fd65ec89aa8252f6784213508cffb8d5da18f5481842",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_ssize_t.h",
+    "sha256": "58eb3bdea24b27e6b5fb45e203e476faf2510b5c0aa81a0b45c17b528aa9c192",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_time_t.h",
+    "sha256": "c0a28cdc5c9c8cf99abea53556895bd8001a6cb13ae6ca9f366955500678b35a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_useconds_t.h",
+    "sha256": "37c49808a92cc4417181adb1530cc24ca11cc89f064c6c0494a1aff981f92870",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_suseconds_t.h",
+    "sha256": "d799ffc16cf29b6559b36d879fc7d5fec80ec3c39502eaef078ae9178eeaf275",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_rsize_t.h",
+    "sha256": "5756d7c08aed7b65fec529bc57eab103986e2340b77396d9db02c4fd89f4390a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_errno_t.h",
+    "sha256": "ca230b22b22becab1bb191bfe5a8dd4595ea0566f5c8cc9b299eca308ee5a271",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fd_def.h",
+    "sha256": "78f8810f1080b28e7857d2b068076ee00912b9a72dbecc470218049f39798579",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fd_setsize.h",
+    "sha256": "e3f939c5cb0ac33582de3266dc41e5064878d8151800900b9a91b152167ef6d9",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fd_set.h",
+    "sha256": "551f6071cb842a0988f529eb3e543abd36c15583ed6d5153b28556d8841b53b5",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fd_clr.h",
+    "sha256": "c6f6dbf7f22f218c13bf0714030e7455ac866ca35ad3fb8134c515c54acc0925",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fd_zero.h",
+    "sha256": "cc50d427d02466ac54ea805ff363905d861f42a427e34aaffb140992b2d79adf",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fd_isset.h",
+    "sha256": "ba75c556025875617bb0064f4e2164a5dae669c41c97801675eeb3e1c56db3e2",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fd_copy.h",
+    "sha256": "52769f18d0c4077216f44d4a4fffc53d621296e62855adde5d79cd79b50f5fd7",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fsblkcnt_t.h",
+    "sha256": "f986ed21599c2e0e1fc2efb8e014aae5a99e9f40d374a3e1af9b7c98ac9815cf",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fsfilcnt_t.h",
+    "sha256": "e56f6f9b9c48eb7c035d5241a611169cd130a6319a5d179522c818d9d3384cdb",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/stddef.h",
+    "sha256": "b3e62a046ddf28d09eedebe6eb9461cb7060e47cad2c69964b222c4eea10347e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stddef_header_macro.h",
+    "sha256": "4cf46e8fbb809df048eecbbd63686fa741da27afa8db4245bd1f61c1fb1611dc",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stddef_ptrdiff_t.h",
+    "sha256": "b4178a57f3711b7013cba747a72a2f178c29fa9364e77d75b2159754072ced43",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stddef_size_t.h",
+    "sha256": "d86ddc0238da09b385846ebef814ffc50a44e40cf85d4e3793f485952b7e73ad",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stddef_rsize_t.h",
+    "sha256": "132339d4f07e852bf2d879bc91c4ccdfcf08c581c7c97f6f3794510e0bdda7bd",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stddef_wchar_t.h",
+    "sha256": "1900d4998aef3698b06399ed686db0c21e26509b08638a25734fb97ae89b1001",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stddef_null.h",
+    "sha256": "b1d71b08563ab3d2c22a1e4f8ddf4d9a1111c89e9404b859a45c307e8ebc6c69",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stddef_max_align_t.h",
+    "sha256": "3c1e4de47f4f06b35e2c5890d670052e84f716760505ff51b022fc8b21a9400f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stddef_offsetof.h",
+    "sha256": "e5f0f4ff8ff5fc6a1cc8b535f5065f1728eadd2bf1e1401f021f803ec7b4222f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/stdint.h",
+    "sha256": "655616d8fcb2c92b38c039019685c658c2346b3dd0021aed4ea057b43f621247",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/stdbool.h",
+    "sha256": "48655faf4ebd4ca0af26a1ee8e3e16f8dc68385c9cd550ffb3629320681305b3",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/stdarg.h",
+    "sha256": "ce6e43d79dc89b50208ecf259b1ffd519f5a78cd3a2c7fcaac6386f376b89fef",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stdarg_header_macro.h",
+    "sha256": "7b3fbcc442af2508f36bb2dc98d9ad2b8a1f5c0f5333394fb2159c8bd5ecd5b8",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stdarg___gnuc_va_list.h",
+    "sha256": "feca975bfdfb254d17458a8e3d51f8ad6d9bdc9fd6287727f0f8b2fb81fcb0b0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stdarg_va_list.h",
+    "sha256": "81c3055f7033e26e7f53705653bc9d69b5202f25c2692e03b3a4f77ff44a7d76",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stdarg_va_arg.h",
+    "sha256": "db0cca3b7768cf07807553fb88ea74e00cba4503e08a5f5504989fb3cc3e4cf1",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stdarg___va_copy.h",
+    "sha256": "f0a8d3c963338173f2d57b2cbc209dde38c90536107b15eb0cf78166d4caee1f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/__stdarg_va_copy.h",
+    "sha256": "bb195f56cb08d4cee6a60bd9f62f34466e8ac4f89f6fed043b044cb2f7ead010",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_null.h",
+    "sha256": "cffc3b8490d81cca16d8c5ef697f440bc7146ea017e102665cdb099585db19d8",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/unistd.h",
+    "sha256": "44a0a84c24525422d808e9916c52b3d62154fb47babb573d6d92010d956d5871",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_posix_vdisable.h",
+    "sha256": "f32872a8af4cfb71be9ca5bcd356241badadceba195d55907129425bc239c222",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_seek_set.h",
+    "sha256": "8a8f6819bd2c5ee64de64e860bdfa07039929e09b3ebd5124550c3d7752d2e40",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/select.h",
+    "sha256": "5deb0ac0425e174b82c6a85fd7b460a15696054ca4de082cd6e0e4cd0e1b8672",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_timespec.h",
+    "sha256": "3314f260a6b3ce09c02df185ba2253577b2a268dac05d3cad55f76bb3e8019e8",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_timeval.h",
+    "sha256": "f723018fec267200e915777897515b5d7ed20901bcb294873f94b1d835f9ae45",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_sigset_t.h",
+    "sha256": "df99c73ecdbde1fcb3a4a22169871e036240452472b8ea70f287456d42593972",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_select.h",
+    "sha256": "23e013274b46f4eb46aae8492206ed2862ea6c998e28e793427f38a5e499bb6d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_uuid_t.h",
+    "sha256": "ba8364ff4aed847f5ca3259e27fc2d1920432d02e8e79c7ac57ec043f1dc2842",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/gethostuuid_private.h",
+    "sha256": "02e020490224233119592256e44743dc34da653d3860863ea5ce815940e0adeb",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/fcntl.h",
+    "sha256": "02d4a9cedd50f1914d4c661f56c7b718bc92420ca7a78ce5daaf9265d166356c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_o_sync.h",
+    "sha256": "76de975c1a6a1c621851079934547a628665d15049a451dc6c7e2ddec779f1b0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_o_dsync.h",
+    "sha256": "47e59afa1ca0d9beeb20835cbf44ea9d6dddc5bd12822ca35c5c0fc21dd45c49",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_s_ifmt.h",
+    "sha256": "95154f4d16869867b303c173ed569ab17957fedb98ce7140583df75bcca2bd9e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_filesec_t.h",
+    "sha256": "d5f38f0f50dad1020edf0594798912b34922397a1be0cd33e71e565cd46cf44e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/wait.h",
+    "sha256": "3a5896c72f9b60736234a05016da01cbc9bd62ddf9f4d00bf9a39f988c57c228",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/signal.h",
+    "sha256": "756fed2cab1ebcff529a90b6216629a4b14ebc58fda84acc314ecad458cd17b8",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/machine/signal.h",
+    "sha256": "6dd28c14233478818b97a56fac4e44aab850a571f7ab6763f4c389df74099aaa",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/signal.h",
+    "sha256": "905df7bd8a728e929282ac374b45bcc64138b2b51455346df355684fea26c656",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/machine/_mcontext.h",
+    "sha256": "1478fa97ff7f34093db61a64098beb6a018b5dcd7f174c5daf560a3b9ac381a5",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/_mcontext.h",
+    "sha256": "9875af404c1cda35380331f6a64f37f214bf09feaeeafaaac49e6870389fb136",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/_structs.h",
+    "sha256": "3df63b8d75651490d23b2705e4d4927ebaaca707c413ad17d696f2bd80a6b210",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/_structs.h",
+    "sha256": "59589fc0ff4929935ac3d17031ddb3f4513271f71e868cea272789a5c80d46ed",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_sigaltstack.h",
+    "sha256": "2bc87d34186fe6524fe89fa1e2d878462c6688134d03880b8bfa1486db297687",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_ucontext.h",
+    "sha256": "d67fecbd5fba1fc876b41b0a69ff080e3d47c9884f3ea4012f8a334ffda62681",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/resource.h",
+    "sha256": "55f0ff7850b48ac842a30b04dd54d2fb9b75ab18dba0bdb9cf18555c8d2dbb6e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_ct_rune_t.h",
+    "sha256": "17b8b91c92c4929111a4e854a38a04c3d07fe0da2a31f3692e1407db6a69de63",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_rune_t.h",
+    "sha256": "36cd7e6c6ce34e125b4c52f005262d38eba8ef8486c7cac7adedcc5d37cc3b49",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_wchar_t.h",
+    "sha256": "f6568627dba9171c53baef6908f69aa626add348d70bd84f8831062584970e93",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/port.h",
+    "sha256": "f6060011aab788aaf9c222c6a126410c0ccbbeff7b8acfc174ecb21d89b19e05",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/boolean.h",
+    "sha256": "c050da6ed29d186ac403c0ba187031aca3ac32da2b4e618e0d0c8ba1b7665523",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/boolean.h",
+    "sha256": "dab74b0ceadaf4dceec04f2869934bfb9e1fdeed01dd21d8da539b1350a6fdd4",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/boolean.h",
+    "sha256": "95fce00a5dc6dec9b6a83e07273b03537a9620440d4d6881a3d240d8ea38d8d3",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/vm_types.h",
+    "sha256": "37075055b80b683036351311caa127d9cf0e0c2bab1bd9f9d60f2c8becb65b96",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/vm_types.h",
+    "sha256": "bed4302008c294a0eea95d5fc8599bc6532657dc51d8606be19648d517798e0e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_mach_port_t.h",
+    "sha256": "8f178c4c396766f74c2cf8240af9ca420aef38b67bd0d6b7b1ec84c2c48dfc91",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/clock_types.h",
+    "sha256": "eadbcec07f37d0f7c07dc4c2f7c3a4c5c6949bcdd54c440b484e69dee55f25f0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/time_value.h",
+    "sha256": "b11b0606d2f5f44bd0fa1728928ff6dd301b42d67d5ab2c035a84be85f1f7b21",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/message.h",
+    "sha256": "38e3ae9360d1a85f39859676aaf5ec5008a23f07ad87f2ce0a9fc3ddf8ce4c08",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/kern_return.h",
+    "sha256": "539c870939ce569d24942511110af10fde8137a44d6badc57c212596ead95e5c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/kern_return.h",
+    "sha256": "3d55a6e320c0d49c6f1d5468e6c6b3f59f51f1c57de66480a2faa9f819d6fc01",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/kern_return.h",
+    "sha256": "0adc65267e63a78d9c9f93f031cca41306a1eb9725bee4cf97c24a0310d79406",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/bsm/audit.h",
+    "sha256": "27305a37bf8bf11c382391f776406078deef800e236625ba9ac3187d13933f79",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/param.h",
+    "sha256": "054975412e6c24bd225c9ae7b3f5599bbed98a06b36e6be3c350ab00b0c9d412",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/syslimits.h",
+    "sha256": "6cebe82961b51188ff024eabc7c1ea25ca2cd06529bbedc31141ed1c4bcfb178",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/machine/param.h",
+    "sha256": "11817705db9e9facae6d50a28d053b266773a517f98282b15e6f8e76bdf20f83",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/param.h",
+    "sha256": "61cb70e54eb5074daebaf15876f8bfce4ed6a9187c4c739779e67c86f9179bdf",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/_param.h",
+    "sha256": "61177c1d6ac9b5b32d8c2b7aaa7c5c15b7e00a4c83469cd36aba23a28a671a62",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/limits.h",
+    "sha256": "55620ec210ddaa6e6142b0e7df4e643a942bee4d35f7b0cac82f9268c605946f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/machine/limits.h",
+    "sha256": "e3fff005c3240335c74a8afb39cee4eb2f999c3800f53f140934c32b7b448383",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/limits.h",
+    "sha256": "ac623ffdf84b5feaa68251d85633b6d6db2318636540def485665691873ff70a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/_limits.h",
+    "sha256": "ab84641fc6a87d094a5a7e49e886e197f46de2a3f3befcf89c035640d2212f61",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_va_list.h",
+    "sha256": "031fd812933948912fee2a9fc5c9a7eead7d3276a25e01c5ffde1e59f3c9d707",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/stdio.h",
+    "sha256": "cce8995189945046bcd5b77f5e7f526977754ca30bbd99571327b33dbed05d7c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/mman.h",
+    "sha256": "cbe4fe5829f72dba57094c15b62d49e11af655a64fc5d9c33299aa0e19026893",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach.h",
+    "sha256": "63eae17bcda61e45faf1a5eeac8da06884989c8c50f1550a1d74c5ce1184fde5",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/std_types.h",
+    "sha256": "839d581eb7f1b8ac5d74ed9506fd11f49e287e0c2fb39ffc62f9139dffcdf3fb",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_types.h",
+    "sha256": "bbf2d5ec68a7ab30871cc06ab1a53746e9f540964fe0b85fe49ea9d55a2d4d72",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach_types.h",
+    "sha256": "e7aa551e90ca530f65aa61413b274fa9c1f51847a2258567ba51a8ba9655f168",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/host_info.h",
+    "sha256": "45903a1cb2b253134ae0482299955aeeab76d4bc3ad066c3e0a50e2c2f1eaf42",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_statistics.h",
+    "sha256": "acd0503b3ef2e05b8073975f8e2c5e303009f61d673e7fb017cfbc420a29d98e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine.h",
+    "sha256": "2c46b5dcef91a5948f7e398dd1dec48d59f28a1172c53356763627013a751dfa",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/host_notify.h",
+    "sha256": "31b3050a653a792d3f40294224d5edd5d0257611b48c34e123ee3296b7bf181a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/host_special_ports.h",
+    "sha256": "c7736fa1cce18b6e1816f43310d886f88ad90ba3ba64c67a8be2b1342b079ef7",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/memory_object_types.h",
+    "sha256": "00d04fc03a49930ddcc8b8eff6e95fde5f79b4ee7e9feb297c6e3c660b50e68d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_prot.h",
+    "sha256": "7b780bfcb804013b96c252909eedb610e6931f6d78c1ebd53e00b7be3aefe970",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_sync.h",
+    "sha256": "666d92238e97817a42ff7c2aeca7ec701eef133bf895661399dcaac266bd63d2",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/exception_types.h",
+    "sha256": "334cf36f1b1f4b6aa048109a3a5d396dada2d44ce218e8f037dd2e969c45b169",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/exception.h",
+    "sha256": "ece4a20215fa68600b7a048a28afebb7e725ae8add2c9a6ca13665e27cf13b97",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/exception.h",
+    "sha256": "65d8b8cd731c0850d89d352ce4d008527bfc7b93f8581638b9756286973d74fc",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/thread_status.h",
+    "sha256": "ebffe87f2b535072fb6d6da945fbcdd6da7e6eab26bcb5383807d34e0299162b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/thread_status.h",
+    "sha256": "1b192ecc9afbfb2318709e0cbb99dd404485367252df96a029147117af9d4118",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/thread_status.h",
+    "sha256": "71a60742b9e45a1d278e1cb00e2ccd82de3f8b3f679d3a9349731d64464c2cb5",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/fp_reg.h",
+    "sha256": "672581d368b14ac4d92dc689ff39772ea6b2ae4afc8101021af44930bf274a05",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/thread_state.h",
+    "sha256": "ad0b3339f3c26213745d94f69888b37e3097137e83f650cf0caf9a00998175d9",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/i386/eflags.h",
+    "sha256": "0bc3ec5f4d9a6746a863d5ed7fead2e13d27851da4fc57f26112be2b04d78b95",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/thread_state.h",
+    "sha256": "86596743bc828a94f9c464bda833a3b101d25084065051844920a69df88e90a2",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach_debug/ipc_info.h",
+    "sha256": "c0b057f67512ee0e87c3b93a8e2a1ba62a8cdcbba124622388dda53595aa2b09",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach_voucher_types.h",
+    "sha256": "c35ee4eee2f4d6e55cd69dbd2b511db52d4c0cca6273d51fc7081d7a32db785d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/processor_info.h",
+    "sha256": "0434221df293bdca71ca1c0c6caa7a1874e2379b5d89e99661274689d111b81a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/processor_info.h",
+    "sha256": "770067425204d5803471b220feb106a3dd59deab10d40f0e5257d7a514fe45c1",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/processor_info.h",
+    "sha256": "8d6fe657ad186e5f13f19d0d13eebdaebcf74003c0b7233b75540373c4d5b014",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/task_info.h",
+    "sha256": "956f522013501f78848e346142be3ca6a478ee23a63c1789b8144d4a26412794",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/policy.h",
+    "sha256": "a457c6acb170fab0e17c517959c01098c9625960e1d077d232a89a5b288595b8",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/task_inspect.h",
+    "sha256": "1ef837357c67b17b89122c7e621f38b0482a0199bf58b2c055d049c03e09697a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/task_policy.h",
+    "sha256": "c7eecf0838fdd5cd0f9c004e686cedbe4f242e21f550ddf104215cc693dc7529",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/task_special_ports.h",
+    "sha256": "bc137cd48167ebdd2836dd0d071819922ee69203e1a310e432b3d58c93747af2",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/thread_info.h",
+    "sha256": "0248ce5526e6239e2e6ee824b358a60f74dff68d81a5ff912aea72e15d54440b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/thread_policy.h",
+    "sha256": "602ed6f564a4b9811deb7ceff820847c15e64d748a82610557b68c3f6ea3684f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/thread_special_ports.h",
+    "sha256": "e1bede553979e7d79b9035c351d303a68f1d0384de5e8098929f07d04f34beb1",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_attributes.h",
+    "sha256": "b00af7534a5025e955c6dec28e8ab2085f652fc59d000f45cf1f9fbe39579222",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_inherit.h",
+    "sha256": "e17decc7bed87d828afbf77199b6263d12c1d5219f0f9c5b6600d81d6463d266",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_purgable.h",
+    "sha256": "d63a19a52f2e9cd3c0b7528111f3ee52609ea52b72f28158c92cddff79826c26",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_behavior.h",
+    "sha256": "19f9046991bafec8af9f23d4b3e850ff16e40e291bf1e3ac2f7b33e9e8105cc0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_region.h",
+    "sha256": "e137d05cf33d62a7303fd5a3f62c6963546fcffbc8fa4aeca65a4d06fa58667d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/vm_param.h",
+    "sha256": "d6682e8e4fe68e18fedcbcfef9558a577fccdd447fbe4e98b7c7e8f37700e3b7",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/vm_param.h",
+    "sha256": "609a17baf4fe797fdaaa488f179e551eed20311ee315b54435eb2314bc028c92",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/vm_page_size.h",
+    "sha256": "b438a06335ed21e1c2e6f543250516628d436c1fefc9d4a44f37177c8c94f4a4",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/kmod.h",
+    "sha256": "a8fcc1de6620c9484ff96f699d20d37e2b1504615f2acfc547e8f0d14198a2f7",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/dyld_kernel.h",
+    "sha256": "1fceeeca56348b1aad6e6c97d5b12c5616094459fad45676b0bd57cb603a9c83",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fsid_t.h",
+    "sha256": "63908a097cb2628d6d652317974e416a0df39e46b1a9a0ab0a10b83ea8948a2f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_fsobj_id_t.h",
+    "sha256": "f411229eb775e55326d5f3e1e00c822c97fff57e474e5f66574aa1572d67259f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach_interface.h",
+    "sha256": "3ddea53fdf7d718f403f7821480507d857d0a3f54c58b249c08c87af100df25b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/ndr.h",
+    "sha256": "2fe22ecac00808ca9c927748c58f51844fdb3b70f4d0f95cebe1e7fe15ff400c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/libkern/OSByteOrder.h",
+    "sha256": "d17d3304cb999d80a98165490aa38e0a550a8a3fa914b764e906dd68681bd3c9",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/libkern/i386/OSByteOrder.h",
+    "sha256": "9b92de53b00b766b6891c679bb74a18268e15b1dad1b299918357e5b6ae1a99d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_os_inline.h",
+    "sha256": "0b4aa055199f1aa01485a7951a191aed5e3c8377be334e9a9e928988d52d1409",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/notify.h",
+    "sha256": "27e62c4585f9b23413df9bf0ce50cf777d619e70d99a63f7132fedaed98b3343",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mig_errors.h",
+    "sha256": "5f9b82c31996cb2929d7bca5acb91ff5ffb1959e74da7e47deef1e25033a89c6",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mig.h",
+    "sha256": "cd146f39b2e497bad5dcf17ed94134df8794e9c89c2ce874f5ea6c68cdfcbd54",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mig_voucher_support.h",
+    "sha256": "5074df56c2a42d3bded0a34c284cc7c4672a484e9ca8ed2a3457aaf03398f1b8",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mig_strncpy_zerofill_support.h",
+    "sha256": "20937df811221e2b01bed456cd369a326606ff6f020f9346941f4a688a77118e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach_debug/mach_debug_types.h",
+    "sha256": "49f996b9b73bcf64895966b462cc5b0052ba0c45d7df51cb95444bde5c306d03",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach_debug/vm_info.h",
+    "sha256": "6fff640b0422da5f051f6373c053a4bc56b800e79fd58baaab50ad3b76fb8892",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach_debug/zone_info.h",
+    "sha256": "1f919b1ca0f8b4f6ea4f767701d50965c2a6d2b3e8bafca8f5ddb05f60c93cb1",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach_debug/page_info.h",
+    "sha256": "9c7143b9e06a8b94cc27d98374275699f930ba286e6cbe7193f65d06930d08e6",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach_debug/hash_info.h",
+    "sha256": "43856caea0a9d8c799083e6ff5f2f1806e18ea66fad8e657f83fa4df77e94078",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach_debug/lockgroup_info.h",
+    "sha256": "a009f5856efa59f9e6010447e4b9f38777ff2c624af23abb5dd028a35e99df2e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/semaphore.h",
+    "sha256": "7fed6106a3e3a677a617b1e2e35f083b97d3067b8c80146aa3e5d83bdc41190d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/sync_policy.h",
+    "sha256": "c79c44599b3ee630fa5229324c47f1044959a16debd6af910157cc720cabb88e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach_init.h",
+    "sha256": "e97ef94ebebfdb63764225956ca8d78068290c4206b4d09cc2f9ecbc577bedb5",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach_traps.h",
+    "sha256": "d2be0e3e7643e8657b7531b396993076d6503ef30a8d74d84302f24d4ac73bc4",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/thread_switch.h",
+    "sha256": "032428c0ae5b7db7781afd9808d888f8ef8e270750cef2c167c12aea9bd568e3",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/rpc.h",
+    "sha256": "7ef0e602958ad292eaf56cfeaa80f4487e049681c5eb3ca3e916ba212b94d1fd",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/machine/rpc.h",
+    "sha256": "e563b5673f1a721abeb9ce1087cae86871c091b6a0c10dba619f4d5a2174cc03",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/i386/rpc.h",
+    "sha256": "5ad49a3ff18c52a1880a7fbd3ff20f6a9b907af792c7884a45061255293b552f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach_error.h",
+    "sha256": "9a59bf63a1d9597cd3b9bf4ac66cb470b22503b4d3206b0e7c252df2b9df610d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/error.h",
+    "sha256": "bcd2f5cae90966151b31ba0eee9bff71038e0238c8c4d3b57770093fa8f57895",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/inttypes.h",
+    "sha256": "5433291db785860ede1e69d234a77f0536e004d4f9b2db916def7748432fe84d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/bsm/audit_record.h",
+    "sha256": "6f750375b92882eb90c240a6f3b5b2acf753f80655d24ee03546fbf549474777",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/time.h",
+    "sha256": "fddf8bfae64c35c2779802d2f1d9f62722bc5477e9ee99abc697c2e2a7d3fea0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_timeval64.h",
+    "sha256": "76ac085edf939eac51da6b4a605f42ac3b97e9ea69c6f4935a7c5b3c70721226",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/syslog.h",
+    "sha256": "58fa4c384555f3069a20644a31245bee42783cec0e795e97e29625f66ec02fb8",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/queue.h",
+    "sha256": "cc64e15ab2e5f2e0b70269305f3acf987c3f375f660af68d81cc012de2b7a2c6",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/errno.h",
+    "sha256": "c8a527ee020cee45bf69cd150b0c5743c148863d54bfa29e1193caa6af274f36",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_wint_t.h",
+    "sha256": "f6bb1d228df3635d191ee34fdd786fad6851f679ed9da7d6c48e12d3f437854e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/AvailabilityMacros.h",
+    "sha256": "0c59f231b464201205366e2cf8148c613f70f6d1bbd330d63db26197fec237ca",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/uuid/uuid.h",
+    "sha256": "44b15054890b872fdd904b05f00119c4817126edeec1f560f15b94b073a77f82",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/servers/bootstrap.h",
+    "sha256": "09df12bc837869eb13f5520407448d3d9a6037142dd1e6fdccdc9aa890c57fef",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/syscall.h",
+    "sha256": "ec5ff70b18cc675d7cc8490bdd04011f8cb9ae1cd7e84eb788744b0dccee287e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/exception.h",
+    "sha256": "fa255b1f80384749c86845648ce04c94a20f54575cbf5656b8cfe7c667f75f3d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/host_reboot.h",
+    "sha256": "2e80ff452e6b6e47c00c5e4389a35fc0e61f8a5c00b8bf5126e67c8dd24030bd",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/event.h",
+    "sha256": "91cd0489002974b88d7af4d8f1847b56fd504142038669e845c9d8cd14591269",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/stat.h",
+    "sha256": "a923375215c6fb07b340b6e452d0d08bec30736cd336c2ffc15c52e5a478e7d6",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/ucred.h",
+    "sha256": "e0ccfc5e238757fc803f9d0e614614133c2c678258f1b5a835860a32177fee3b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/un.h",
+    "sha256": "473980ac87f28a1ca263f3fc12c3fd45257fcb3674cd113a905fc824e0854d86",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_sa_family_t.h",
+    "sha256": "04be200df47f1cc3e10ec0a57ac563b8ecbd80c3d29e10e8ea5875145c4d53b7",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/reboot.h",
+    "sha256": "4e562639aa4d901b593c660315ed79eb15d0a772bed60cefcbbd2e32852fba88",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/sysctl.h",
+    "sha256": "e981ef622c1677238e445cc6b6b32558e8325e37e6e999931fa7ab7961ca3408",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/proc.h",
+    "sha256": "6d15aad1f6e72c8e8ade180a510ce0040f79a499755e282d62d9c0d5bbbb8217",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/lock.h",
+    "sha256": "4eb2746b76aa7872a31915b3e0abcda7ab5676dda8f68b20a3ebf6bc9bceab92",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/vm.h",
+    "sha256": "cdf9b052c7d82ccea3118fa36b1e9b6f9b131ef081392c177cdb66eb9ea35279",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/sockio.h",
+    "sha256": "6407f7cdd87cbf4fed38dc7dabf6f7c17ccd6826f5ad9ab5ab9f2b2f7c1ade27",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/ioccom.h",
+    "sha256": "b3284ebc39413010e71d77efbae1b5ec71d2cf0b3c9ae9f2095e7fe827976694",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/ioctl.h",
+    "sha256": "5ecf6e340fc981cda526ffd2621fe3c940cfc1eb049d0cc6f75984e3e152975c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/ttycom.h",
+    "sha256": "10983b12166f00df2b17ec6f7ff83ea6d5723c38bcdcecf23d6c0bacc3cbc10a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/filio.h",
+    "sha256": "26291b4acd52a706883c4b091b1e477b7e5bca14e81404b1ef18647bac25c9cf",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/mount.h",
+    "sha256": "957cc0398ec333004aad082247d8afdbb5ea7a2d4073f816fd711cac9f75f295",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/attr.h",
+    "sha256": "8232ad7b49b0531d56b6b62d5281df4514aab81caddca9b4beab8d7114dbf861",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/pipe.h",
+    "sha256": "d9284b353e5abc04c2a89577d44d40474a8d902ff83c2de8197cbe8818a63d2b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/ev.h",
+    "sha256": "c9f6a02362e1f75a3d4edadaa8a6fe398d4574a920895fb3926a5fc4f55516c7",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/socket.h",
+    "sha256": "0a319d2a5363f30e0a9c1f21b583491f80546493e9699f5c39c1391203a502e2",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/machine/_param.h",
+    "sha256": "23d74e8b3b3420d96345b78c6eb8818b11c0f3cfa6dbefccd8394a7dfc53d910",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/net/net_kev.h",
+    "sha256": "b8a4b6120443675bf01a71f1bb8a75abd4b91f31aaf3d8e3317e84a92be7545e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_socklen_t.h",
+    "sha256": "a747e7fd8c243c7bbbd2f2cfa4b05f56f905e1f013fb2ff230f07a1954fdbf07",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_iovec_t.h",
+    "sha256": "f60cfdd101322d759ce291978284113a4e5a3f867cabecdcc66318a59c0f3884",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/kern_memorystatus.h",
+    "sha256": "047204ff0b0130c811fa7bb0d5eaae6775368325da2c903445a2e01c76fac9c1",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/net/if.h",
+    "sha256": "d22700957a7fb8fcf474ab6de5875cef889c2398a67ce66bbf7495f1a94df2c3",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/net/if_var.h",
+    "sha256": "62c536f86f7731218673101dfa503bacd67a60ed2b879b6ef7a75bcce9093f92",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/net/route.h",
+    "sha256": "f96089bf453988fa95f8125eaaba5e56b7424f12c51c9a759dc968f319660808",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/_types/_timeval32.h",
+    "sha256": "5d80e8bf5f32db57d31158140f8bfe6b57f2720c89591d1bee3e0bb789a75026",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/net/if_dl.h",
+    "sha256": "838e3398fe03841d37b8ca1a04df2fe40170a2684908d9ff51ffbd5bbfbbb420",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/netinet/in.h",
+    "sha256": "79f56960f6a34dbe0decce12abaa85ebfe445d87b156b72ef6ba1d2c42d67627",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/netinet6/in6.h",
+    "sha256": "b3acd09a934e7d11843e6111b2c3df245c6e55103c93b21b40ba1e13c54ced1f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/netinet/in_var.h",
+    "sha256": "d5f644f749985aa2ccb6dc3f71939e8f4f52f3d8ecc02f44f8a9ecfadbcf24aa",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/kern_event.h",
+    "sha256": "1c329c73488414b815c5ec558f02e2d7a6f02bdc423eef5005fc40dcafa2ab83",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/sys_domain.h",
+    "sha256": "28254d72b105c9e57bb7029bfac6fe2936901d5cf81c9b9813ca0fe864a27dba",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/netinet6/in6_var.h",
+    "sha256": "abc85aa60c4a466a68415349c96115d714237d8122134b4c6ca91898a81db964",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/netinet6/scope6_var.h",
+    "sha256": "8ca48ff9890d89a79bb4bab6e7b70ef3fd4341a7d0245d8859b9a4896b62a73d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/net/ethernet.h",
+    "sha256": "e4003dedd51063905718d939836eb23697b4e75e1c88f4c4b58ffe7ea48617eb",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/netinet6/nd6.h",
+    "sha256": "a5f11f7e7804b3ac3d513893dc4bbe3cc5cdcac1e154dcfcda6c82d367f8db60",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/paths.h",
+    "sha256": "55cb5d0c1502ae72d424572598a53170edb1f2c062aa710f4ff5fe5aacbf9351",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/dlfcn.h",
+    "sha256": "b61727c949f75682ff81db00aa7414aa72dea1989ac9d06e5ad7a3393b8e639b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/dirent.h",
+    "sha256": "b423d39dfc553e6fb41f917ca32c10a467465a152a00ef1bafc67983113ee7a0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/framework-include/System/sys/spawn.h",
+    "sha256": "ec21960d173b9377c47c726b7b2f797042f4f079b5466238b39a88a0ca83d19e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/framework-include/System/sys/spawn_internal.h",
+    "sha256": "a6cd6f53401a374fa2637d866990556ff325502904b066edf56704119e193cd0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/spawn.h",
+    "sha256": "ec21960d173b9377c47c726b7b2f797042f4f079b5466238b39a88a0ca83d19e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/coalition.h",
+    "sha256": "ece7bb0911177fd14b9e2df21b618337691113ea1f4407110b5b1ccb5923260e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/os/overflow.h",
+    "sha256": "81280b4d4b846aec803c00a569127e0de22acd88039edbe9d677cc781ee92f8d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn.h",
+    "sha256": "4093c0a418ba4e2344bf5bca63d1000e820e223ad5d245fcc4be87dbb86b26b7",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/spawn_private.h",
+    "sha256": "35719e0cb51664f2caefae50fc6f228b7417853badea8dff6d67f1f0da0cf33f",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/usr/lib/llvm-19/lib/clang/19/include/stdalign.h",
+    "sha256": "889808f7d7c3cb9fd6b3fdc01ee21ed3771dbf478f2942a028d9686d9c61f662",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/os/base_private.h",
+    "sha256": "240724f230889c4bfd1c2fae833b84e6bf5e5fb2ac5f0af1c248c1edd60959ff",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/libproc.h",
+    "sha256": "f5cb4aa0a141649a28906f9d1f5b7da40122bc35c9414e6eb19dbc4064eb3455",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/proc_info.h",
+    "sha256": "7773ddaccec1956ab289ffa23ab9e4827d7e6f38d1513f1797b0e208502dd06a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/kern_control.h",
+    "sha256": "a6dafa808253f6b59c7b2bf30a393f4a4ccf9d9eb323b870214bdc647fd3b6d6",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/netinet/tcp.h",
+    "sha256": "5f7f796bf041210e3f3f7c3d5deae668d87ee6ffec753b665c507d96665774e7",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/libproc_internal.h",
+    "sha256": "696ad02062889d1bd3093625d66d8ca321390d1c628f6325b012dcf0e13c9b99",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/framework-include/System/sys/proc_info.h",
+    "sha256": "7773ddaccec1956ab289ffa23ab9e4827d7e6f38d1513f1797b0e208502dd06a",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/termios.h",
+    "sha256": "296b9c3459e120c331183bd6115e4e3f09c78c0a5baa55a62d9f3dfde13dcf83",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/ttydefaults.h",
+    "sha256": "d2ab60271dc08c35f748b815bbf34fc5cd40e9bcbd724f7c72c57ee2a228f3d9",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/mach/mach_time.h",
+    "sha256": "707178ae40a1273c9fa7813f89008d0a34c19a7cc7ef11fc9b5fde7a57b3385d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/kdebug.h",
+    "sha256": "03d9a42fb2173fb7d18f4dc7c0d5362a4c40d4fae95c5285af7fb911bf73d47e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/vibedarling/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include/sys/kdebug_private.h",
+    "sha256": "e141a23dd699a8d524f8f6a02a0fe13f4b602d7cc8e9ebf4ccc698b768a50912",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/libSystem.dylib",
+    "sha256": "f2caa3b1f39895d7b5c8853907ed73c9a93030b6460a3183318b5cb95b6caf32",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_sandbox.dylib",
+    "sha256": "2ae06d50c8bb8598e2235e65205519f5e5fe49edece304a5c640e0bbae5c2c43",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libquarantine.dylib",
+    "sha256": "d4540262e8a2aed64bd46d226704c77fd3a9aebc7e59ca4f0c9f513f8d9b9c86",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libremovefile.dylib",
+    "sha256": "9a329f89c5f005db5f9c2b66d40c8e01b29601fa8991cd35e4f51d33e6e86249",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libcopyfile.dylib",
+    "sha256": "b18eabeb2de640ddb11a0fdb75b18b1a3c62f440b92630297387a9d2bb510388",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_coreservices.dylib",
+    "sha256": "ab015a23c49c02a2fa8eed02d22dc2154a26ea264fe1ce8ff2af80a0a516bfa5",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_coretls.dylib",
+    "sha256": "ceac3cd0e73cd56330f9f3595451824510ad3f8b34d745227c03b1e8a7f29d38",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_malloc.dylib",
+    "sha256": "015d86c293a49247a047849dd5a9d3ff9080ef861436b0d6e838ab3406a6486e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_c.dylib",
+    "sha256": "b1a578ba173b705843e113f99348623f8923a57424ee2aac13c13617677ac6e3",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib",
+    "sha256": "7c4fb3bdf9093cca7e7e6d6533bf8f3595133b30480740fd29d47f199224f5c6",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_trace.dylib",
+    "sha256": "af1a0941ec2c2b93ff46c242e4bac2256026b49f9ed51902917cbcde9170db32",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libkeymgr.dylib",
+    "sha256": "9f82b612458086a4263ba90ed9c177e5317a4688cbb236707b73f0710f93bc20",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_m.dylib",
+    "sha256": "31e24d0cc68f720dea6993b8d53abc23b0792ebd79c0ed8aa8b062fa708a6ddf",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_info.dylib",
+    "sha256": "d81e0be993215907cf8e23c0b44d1178d4d6ea70bc4ace4139d8fe1d0ac72af3",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_notify.dylib",
+    "sha256": "eb7ff748f971fb397f707de248b3e7089bcb7edfb15b62180fc3fe07ced0b26b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libdispatch.dylib",
+    "sha256": "0b072fca6001452670a7c1946ad51930adfbef07a2077f403a7902fbd2980087",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/liblaunch.dylib",
+    "sha256": "b5cc4b46156d4c6c3f46658f828f81b3149d54ab3099c7c7a8053107d929917e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libcompiler_rt.dylib",
+    "sha256": "e3375b1a1acc1b1310cecdfd6a8aecb6140c5f84fe8e83dc2cb9df69fd99b70b",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libdyld.dylib",
+    "sha256": "0fb6eb43bc8a844b5566ea77b551b6863c7219815dc4f942cc4418ab7172c07d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libmacho.dylib",
+    "sha256": "36ada46b64a914873a03decebc91d3724fcaaef8a38b994267070fb0a375e3a9",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_pthread.dylib",
+    "sha256": "e316828ec94dfc937c8638376ae4250ca6210ed7606ee96db0c541fc1e9205f0",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_platform.dylib",
+    "sha256": "4d011e757f1ee1c75e55e5272506f083928f174ca42659fae71f5b5eed010d93",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_asl.dylib",
+    "sha256": "7f98aefac116af8b4b1131d9d96d8f1461f725c3d3cb94453d564dc0aa6a721c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_duct.dylib",
+    "sha256": "10750227da7970cb6e9f26caa67f7b061eede9a5451e0f3b1c503ca59b86df49",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_blocks.dylib",
+    "sha256": "05147e666055b92ddfaa772b5fb0d633e2a9fdfa36ecbe22d1f22707f26e2a02",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libxpc.dylib",
+    "sha256": "955cd32cb3cc5292506bc1200233b843d537d924fd48eda91e4f4155555d196d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libcorecrypto.dylib",
+    "sha256": "68ea08bc101e7cd1ef8278d715c83a0b08fdc0886c54e72caea7709996680248",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libcommonCrypto.dylib",
+    "sha256": "50a309ca5d3e097589a77c2167908294e4e51a87b37951d1940de3a9c8c9fb5e",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_dnssd.dylib",
+    "sha256": "76c29e45872d8a946e95cb54c4b6290f5269fe7facf9c46296a2da9d3a797bd4",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_networkextension.dylib",
+    "sha256": "d25a93ee0a71a3f3cd2da4c6d291716ecaa63ef31afe02c883cf155313fbf51d",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libunwind.dylib",
+    "sha256": "8a31d61e28b841d578597156edaa6247633200ebf5fd78c91ee298f1e419d918",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_darwin.dylib",
+    "sha256": "2e26a21d0e19fa53a6db6043450d07bad2de0508e0409d219bfd3f57558ea8a9",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libcache.dylib",
+    "sha256": "bb20010b3c49db9c8c28fe1651f0125277a84529882fff4f961668d380c05d1c",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/system/libsystem_configuration.dylib",
+    "sha256": "13241e5c77898440f618026c41b223c776c2ad766a51a5664b65537ce80a4493",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/darling-root/usr/libexec/darling/usr/lib/libbsm.dylib",
+    "sha256": "d30eb6178efdcd25b6974dcadff70a257c608627272b1557226f905b54efc6e5",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/mnt/DATA/xsim-linux-cache/native-aux-server-build/bootstrap/migcom",
+    "sha256": "542301f47d48b02bef5778817d5100960c7b74abe77fe66fa366cae481478937",
+    "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
   }
 ]
