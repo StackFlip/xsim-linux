@@ -128,6 +128,12 @@ class ProcSampler:
                 except OSError:
                     argv = None
                 state = self.live[key] = dict(seen=set(), first=t0, argv=argv)
+                try:
+                    ppid = int((p / 'stat').read_text().rsplit(')', 1)[1].split()[1])
+                    cgroup = (p / 'cgroup').read_text()
+                except (OSError, IndexError, ValueError):
+                    ppid, cgroup = None, None
+                self.w.emit(dict(src='proc', ev='ancestry', t=t0, pid=pid, start=key[1], ppid=ppid, cgroup=cgroup))
                 self.w.emit(dict(src='proc', ev='start', t=t0, pid=pid, start=key[1], argv=argv))
             state['last'] = t0
             found = []
@@ -197,6 +203,7 @@ class FanotifyReader:
         self.mounts = {}
         self.counts = dict(events=0, overflow=0, nofd=0, readlink_errors=0, own=0)
         self.stop = False
+        self.actors = set()
 
     def resolve_mount(self, mnt, pid, now):
         """Find a mount id in the opener's namespace (or any namespace); a mount
@@ -248,6 +255,15 @@ class FanotifyReader:
                 if pid == self.own:
                     self.counts['own'] += 1
                     continue
+                if pid not in self.actors:
+                    self.actors.add(pid)
+                    try:
+                        actor = Path('/proc') / str(pid)
+                        argv = actor.joinpath('cmdline').read_bytes().replace(b'\0', b' ').decode(errors='replace')
+                        ppid = int(actor.joinpath('stat').read_text().rsplit(')', 1)[1].split()[1])
+                        self.w.emit(dict(src='fan', ev='actor', t=now, pid=pid, ppid=ppid, argv=argv, cgroup=actor.joinpath('cgroup').read_text()))
+                    except (OSError, IndexError, ValueError):
+                        self.w.emit(dict(src='fan', ev='actor-unavailable', t=now, pid=pid))
                 kind = 'exec' if mask & FAN_OPEN_EXEC else 'open'
                 key = (pid, kind, path, mnt)
                 if key in self.seen:
