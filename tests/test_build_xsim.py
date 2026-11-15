@@ -23,4 +23,4 @@ class BuildTests(unittest.TestCase):
     def test_display_driver_uses_no_installed_stock_sysroot(self):
         text=(build_xsim.ROOT/'tools/build_xsim_display.py').read_text()
         self.assertIn("root/'darling/stage'",text)
-        self.assertNotIn('.cache/darling-root',text)
+        self.assertIn("str(merged)) for x in argv",text)

@@ -26,6 +26,18 @@ def build(root):
     run('build_runtime_host_init.py','--output',out/'host-init')
     run('build_native_xpc_shmem.py','--output',out/'shmem','--sysroot',merged,'--simulator-root',__import__('tools.build_clean_clients',fromlist=['RUNTIME_ROOT']).RUNTIME_ROOT,'--darwin-output','/Volumes/SystemRoot'+str(out/'shmem'))
     run('build_iokit_power_bridge.py','--output',out/'power')
+    # Reuse the source recipe while replacing its legacy stock link sysroot.
+    import runpy
+    spawn=runpy.run_path(str(ROOT/'tools/build_bootstrap_spawn.py'))
+    real_run=subprocess.run
+    def spawn_run(argv,**kwargs):
+        argv=[str(x).replace(str(ROOT/'.cache/darling-root/usr/libexec/darling'),str(merged)) for x in argv]
+        return real_run(argv,**kwargs)
+    try:
+        subprocess.run=spawn_run
+        spawn['build'](__import__('tools.build_clean_clients',fromlist=['RUNTIME_ROOT']).RUNTIME_ROOT,out/'spawn')
+    finally:
+        subprocess.run=real_run
     subprocess.run(['clang-19','--target=x86_64-apple-macos11.0','-ffreestanding','-std=c11','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-I'+str(ROOT/'native'),'-c',str(ROOT/'native/bootstrap_runtime_launch.c'),'-o',str(out/'runtime-launch.o')],check=True)
     subprocess.run(['ld64.lld','-arch','x86_64','-platform_version','macos','11','11','-syslibroot',str(merged),'-L'+str(merged/'usr/lib'),'-lSystem',str(out/'runtime-launch.o'),'-o',str(out/'bootstrap-runtime-launch')],check=True)
 
