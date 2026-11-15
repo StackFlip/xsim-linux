@@ -35,3 +35,11 @@ class PreparationTests(unittest.TestCase):
                     prepare_tree('/unused', root)
                 run.assert_not_called()
             self.assertFalse(root.exists())
+
+    def test_service_account_prepared_before_launch(self):
+        import inspect
+        from tools import prepare_clean_boot
+        text=inspect.getsource(prepare_clean_boot.prepare_tree)
+        self.assertIn("'DPREFIX='+str(prefix), 'darling', '--help'", text)
+        self.assertIn('account = add_account(prefix)', text)
+        self.assertLess(text.index("'darling', '--help'"), text.index('account = add_account(prefix)'))

@@ -108,6 +108,11 @@ def prepare_tree(output, root):
     (root/'receiving.json').write_text(json.dumps(dict(provider_sha256=sha(provider/'snapshot.json'))))
     (root/'composition.json').write_text(json.dumps(dict(prefix=str(prefix),data_source=str(DATA))))
     (root/'server-log-level').write_text('warning\n')
+    # --help initializes account files through Darling without starting its server.
+    subprocess.run(['env', 'DPREFIX='+str(prefix), 'darling', '--help'], check=True)
+    from tools.clean_prefix_accounts import add_account
+    account = add_account(prefix)
+    (root/'host-account.json').write_text(json.dumps(account, indent=2))
     subprocess.run(['chown','-R','1000:1000',root],check=True)
 
 
