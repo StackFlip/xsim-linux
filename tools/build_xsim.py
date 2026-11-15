@@ -75,6 +75,7 @@ def build(source, output):
         files={p.name:sha(p) for p in provider.iterdir()}
         (provider/'snapshot.json').write_text(json.dumps(dict(files=files,runtime_apple_files_modified=False,qualification='source hooks only; lifetime not run on this output'),indent=2)+'\n')
         for p in provider.iterdir():p.chmod(0o444)
+        provider.chmod(0o555)
         receipt['status']='ok'
     except BaseException as exc:
         receipt['status']='failed';receipt['error']=repr(exc)
