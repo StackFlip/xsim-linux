@@ -9,6 +9,38 @@ from tools.display_preferences_watch import identities, PREDICATES
 import re
 
 
+class ProcessFault:
+    """Capture one named original process fault from the passive census."""
+    def __init__(self, root, name):
+        self.root, self.name, self.observer = Path(root), name, None
+
+    def check(self):
+        output = self.root/'process-fault-snapshot.json'
+        if output.exists():
+            value=json.loads(output.read_text())
+            return self.name+' fault captured' if value.get('outcome')=='captured' else None
+        if self.observer is not None:
+            if self.observer.poll() is not None:
+                raise RuntimeError('process fault observer exited without a snapshot')
+            return None
+        census=self.root/'process-census.jsonl'
+        if not census.exists():return None
+        for line in reversed(census.read_text().splitlines()):
+            row=json.loads(line)
+            if row.get('event')!='exec-observed':continue
+            if not any(Path(p).name==self.name for p in row.get('images',{})):continue
+            config=dict(starttime=str(row['start_ticks']),await_fault=True,
+                        output=str(output),ready=str(self.root/'process-observer-ready'))
+            args=['docker','exec','--user','root','--env','XSIM_STACK_CONFIG='+json.dumps(config),
+                  'xsim-display','gdb','-q','-nx','-batch','-p',str(row['pid']),
+                  '-x','/workspace/tools/live_stack_observer.py']
+            self.observer=subprocess.Popen(args,stdout=(self.root/'process-observer.stdout').open('w'),
+                                           stderr=(self.root/'process-observer.stderr').open('w'))
+            (self.root/'process-observer-launch.json').write_text(json.dumps(dict(command=args,target=row)))
+            break
+        return None
+
+
 class GeneralFault:
     def __init__(self, root):
         self.root = Path(root)

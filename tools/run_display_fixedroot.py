@@ -120,6 +120,10 @@ def launch(root):
     if os.environ.get("XSIM_SETTINGS_INTERACT") == "1":
         from tools.display_settings_interact import SettingsInteraction
         interaction=SettingsInteraction(root, os.environ.get("XSIM_SETTINGS_SECOND_BOOT") == "1")
+    process_fault=None
+    if os.environ.get('XSIM_PROCESS_FAULT'):
+        from tools.display_general_fault import ProcessFault
+        process_fault=ProcessFault(root,os.environ['XSIM_PROCESS_FAULT'])
     general=None
     if os.environ.get("XSIM_GENERAL_FAULT") == "1":
         from tools.display_general_fault import GeneralFault
@@ -152,6 +156,9 @@ def launch(root):
             text=logread.stdout[offset:].decode(errors='replace')+'\n'+'\n'.join(p.read_text(errors='replace') for p in logs)
             if tap:
                 reason=symptom(text)
+                if reason:break
+            if process_fault:
+                reason=process_fault.check()
                 if reason:break
             if general:
                 reason=general.check()
