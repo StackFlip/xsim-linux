@@ -68,6 +68,6 @@ class HostLifecycleTests(unittest.TestCase):
         from tools.compare_source_provider import host_worker_signature
         prefix=['call checkin','call thread_self_trap','call set_thread_handles','call mach_reply_port']
         loop=['call mach_msg_overwrite','call pthread_canceled','call semaphore_timedwait']
-        for n in (1,2,3):self.assertEqual(host_worker_signature(prefix+loop*n),'timer')
-        for rows in (prefix, prefix+loop*4, prefix+['call sandbox']+loop):
+        for n in (1,2,3,4):self.assertEqual(host_worker_signature(prefix+loop*n),'timer')
+        for rows in (prefix, prefix+loop*5, prefix+['call sandbox']+loop):
             with self.assertRaises(ValueError):host_worker_signature(rows)

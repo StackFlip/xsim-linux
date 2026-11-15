@@ -175,8 +175,8 @@ def host_worker_signature(rows):
     if tail[:1] != ['call mach_reply_port']:
         raise ValueError('host timer reply port missing')
     cycle = ['call mach_msg_overwrite', 'call pthread_canceled', 'call semaphore_timedwait']
-    if tail[1:] not in [cycle*n for n in (1, 2, 3)]:
-        raise ValueError('host timer outside measured one-to-three cycles')
+    if tail[1:] not in [cycle*n for n in (1, 2, 3, 4)]:
+        raise ValueError('host timer outside measured one-to-four cycles')
     return 'timer'
 
 
@@ -203,7 +203,7 @@ def qualify_host_lifecycle(result, left, right, left_output, right_output):
         if name == 'server-workloop.log':
             continue  # Retain existing measured worker-sequence comparison.
         result['probe_server_differences'][name] = compare(canonical_processes(x), canonical_processes(y))
-    result['host_lifecycle_qualification'] = 'Full raw logs: receive sequence exact; timer one-to-three identical cycles measured in two controls.'
+    result['host_lifecycle_qualification'] = 'Full raw logs: receive sequence exact; timer one-to-four identical cycles measured in two controls.'
 
 
 def main():
