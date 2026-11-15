@@ -6,6 +6,22 @@ from tools.mapped_file_identity import mapped_file_identity
 
 
 class MappingIdentityTests(unittest.TestCase):
+    def test_mapping_handle_accepts_btrfs_device_difference(self):
+        with tempfile.TemporaryDirectory() as d:
+            proc = Path(d)/'proc'
+            mapped = proc/'map_files'/'1-2'
+            mapped.parent.mkdir(parents=True)
+            mapped.write_bytes(b'mapped bytes')
+            stat = mapped.stat()
+            fields = ['1-2', 'r-xp', '0', '00:43', str(stat.st_ino), '/missing-library']
+            result = mapped_file_identity(proc, fields)
+            self.assertEqual(result['identity_source'], str(mapped))
+            self.assertEqual(result['opened_device'], stat.st_dev)
+            self.assertEqual(result['mapped_device'], os.makedev(0, 0x43))
+            self.assertIn('sha256', result)
+            fields[4] = str(stat.st_ino + 1)
+            self.assertIn('identity_error', mapped_file_identity(proc, fields))
+
     def test_alias_hash_comes_from_process_view(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
