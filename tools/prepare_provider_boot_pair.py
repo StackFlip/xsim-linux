@@ -55,6 +55,7 @@ def prepare(provider):
     if root.exists():
         raise FileExistsError(root)
     root.mkdir(parents=True)
+    os.chown(root,1000,1000)
     prefix = root/'prefix'
     manifest = json.loads((provider/'snapshot.json').read_text())
     for name, expected in manifest['files'].items():

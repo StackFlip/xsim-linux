@@ -12,6 +12,10 @@ class PairPreparationTests(unittest.TestCase):
             rows=p.inventory(root)
             self.assertEqual(rows['apple'],{'link':'/missing/read-only-image'})
             self.assertEqual(rows['adapter']['sha256'],p.sha(root/'adapter'))
+    def test_root_is_owned_before_capture_outputs(self):
+        source=Path(p.__file__).read_text()
+        self.assertLess(source.index("os.chown(root,1000,1000)"),source.index("prefix = root/"))
+
     def test_mapping_from_handoff(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
