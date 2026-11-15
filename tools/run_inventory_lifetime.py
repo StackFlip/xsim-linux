@@ -57,7 +57,6 @@ def run(attempt):
                 p.terminate(); rc=p.wait(timeout=30)
             stream.close()
             (evidence/(name+'-exit.json')).write_text(json.dumps(dict(command=argv,exit_code=rc)))
-        command('server-log',['docker','exec','--user','root','xsim-display','cat',str(TREE/'prefix/var/log/dserver.log')]) if False else None
         command('retain-tree',['docker','exec','--user','root','xsim-display','cp','-a','--reflink=always',str(TREE),str(output/'tree')])
         command('retain-server-logs',['docker','exec','--user','root','xsim-display','sh','-c',f'find {TREE}/prefix -name dserver.log -exec cp {{}} {output}/dserver.log \\;'])
         command('read-permissions',['docker','exec','--user','root','xsim-display','chmod','-R','a+rX',str(output/'host'),str(output/'container')])

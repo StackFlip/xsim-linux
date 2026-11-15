@@ -98,7 +98,7 @@ run_phase() {  # name, shell script
   local name=$1 script=$2 t0 rc
   t0=$(date +%s)
   set +e
-  docker run --rm --network none --user "$(id -u):$(id -g)" \
+  docker run --rm ${XSIM_BUILD_CONTAINER_PREFIX:+--name "${XSIM_BUILD_CONTAINER_PREFIX}-${name}"} --network none --user "$(id -u):$(id -g)" \
     --mount "type=bind,source=$mount_src,target=$SRC_IN,readonly" \
     --mount "type=bind,source=$out/build,target=$BUILD_IN" \
     --mount "type=bind,source=$out/stage,target=/stage" \
