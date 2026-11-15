@@ -1,4 +1,5 @@
 """Receive frozen lsd prerequisites and measure them in the display composition."""
+from tools.display_container import container_name
 import hashlib
 import json
 import os
@@ -19,7 +20,7 @@ ROOT = BASE/'display-lsd-mapdb-served-20261102-r1'
 PREFIX = BASE/'display-mapdb-v84-prefix'
 REPO = Path(__file__).resolve().parents[1]
 RT = Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
-D = ['docker','exec','--user','root','xsim-display']
+D = ['docker','exec','--user','root',container_name()]
 V84 = BASE/'native-sandbox-file-read-v84/snapshot-r2'
 VPIN = '1c4859bba3ae1e97c1cc732b5d490380258a6f2d8ae006a6745cc7e06b20e734'
 STAT = BASE/'native-stat-family-device-v1/snapshot'
@@ -193,7 +194,7 @@ def generate():
     original=json.loads((old/'manifest.json').read_text())
     env=json.loads((old/'environment.json').read_text())
     command('clone-data',['cp','-a','--reflink=always',old.parent/'device',ROOT/'device'])
-    generated=prepare(RT,ROOT/'device','/Volumes/SystemRoot'+str(ROOT/'overlay'),str(PREFIX),'xsim-display',original['device_udid'],'ui',env['SIMULATOR_HOST_HOME'],job_labels=tuple(x for x in SERVICE_LABELS if x != "com.apple.mobile.installd"),
+    generated=prepare(RT,ROOT/'device','/Volumes/SystemRoot'+str(ROOT/'overlay'),str(PREFIX),container_name(),original['device_udid'],'ui',env['SIMULATOR_HOST_HOME'],job_labels=tuple(x for x in SERVICE_LABELS if x != "com.apple.mobile.installd"),
         framebuffer_framework=env['SIMULATOR_FRAMEBUFFER_FRAMEWORK'],hid_system_manager=env['SIMULATOR_HID_SYSTEM_MANAGER'],
         device_type_profile=Path(env['SIMULATOR_CAPABILITIES'].removeprefix('/Volumes/SystemRoot')).with_name('profile.plist'),
         device_name=env['SIMULATOR_DEVICE_NAME'],container_user='root',child_environment={**{k:env[k] for k in ('DYLD_INSERT_LIBRARIES','XSIM_RUNTIME_HOST_INIT','XSIM_IOSURFACE_HOST_BRIDGE','XSIM_CA_SOFTWARE_RENDERER')},'XSIM_RUNTIME_HOST_INIT':'0'})
@@ -526,7 +527,7 @@ def restore_accepted_providers(report, accepted):
         if 'installed_path' not in installed or name in ('libxsim_kernel_sim.dylib', 'libsystem_sim_kernel.dylib'):
             continue
         command('restore-' + name, ['docker', 'cp', row['snapshot'],
-                'xsim-display:' + installed['installed_path']])
+                container_name()+':' + installed['installed_path']])
         if name in ('darlingserver', 'mldr', 'host-launchd', 'dyld'):
             command('restore-mode-' + name, D + ['chmod', '555', installed['installed_path']])
 
@@ -592,11 +593,11 @@ def execute(observer_command=None):
     try:
         for n,row in report['files'].items():
             if 'installed_path' not in row or n in ('libxsim_kernel_sim.dylib','libsystem_sim_kernel.dylib','libxsim_kernel_base_sim.dylib'):continue
-            command('install-'+n,['docker','cp',row['snapshot'],'xsim-display:'+row['installed_path']])
+            command('install-'+n,['docker','cp',row['snapshot'],container_name()+':'+row['installed_path']])
             if n in ('darlingserver', 'mldr', 'host-launchd', 'dyld'):
                 command('install-mode-'+n, D + ['chmod', '555', row['installed_path']])
         command('disk-floor-server',['python3',REPO/'tools/disk_floor.py'])
-        command('start-server',['docker','exec','--privileged','--user','root','-d','xsim-display','python3',REPO/'tools/run_display_owned_server.py','serve',ROOT,'candidate',PREFIX])
+        command('start-server',['docker','exec','--privileged','--user','root','-d',container_name(),'python3',REPO/'tools/run_display_owned_server.py','serve',ROOT,'candidate',PREFIX])
         deadline=time.monotonic()+60
         while not (ROOT/'candidate/startup-completed').exists():
             if time.monotonic()>deadline:raise RuntimeError('server startup timeout')
@@ -636,7 +637,7 @@ def execute(observer_command=None):
         if os.environ.get('XSIM_REGISTRATION_ONLY') == '1':
             time.sleep(60)
             return
-        runtime_helper=BASE/'bootstrap-gate-publication-owner-20261027-r1/helper-frozen/bootstrap-runtime-launch'
+        runtime_helper=Path(os.environ['XSIM_BUILD_OUTPUT'])/'display/bootstrap-runtime-launch' if os.environ.get('XSIM_BUILD_OUTPUT') else BASE/'bootstrap-gate-publication-owner-20261027-r1/helper-frozen/bootstrap-runtime-launch'
         verify(runtime_helper.parent,sha(runtime_helper.parent/'snapshot.json'))
         request=shell+['env','-i','XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1',numeric,'/Volumes/SystemRoot'+str(runtime_helper),library,env['XPC_SIMULATOR_LAUNCHD_NAME'],env['HOME'],'/Volumes/SystemRoot'+str(ROOT/'import.stdout'),'/Volumes/SystemRoot'+str(ROOT/'import.stderr'),env['SIMULATOR_ROOT']+'/bin/launchctl','bootstrap','system','/Volumes/SystemRoot'+str(ROOT/'ui-configuration/jobs'),'--']+[k+'='+v for k,v in sorted(env.items())]
         command('import-ui',request,180,check=False)
@@ -675,8 +676,9 @@ def execute(observer_command=None):
             while not(ROOT/'candidate/final.json').exists():
                 if time.monotonic()>deadline:raise RuntimeError('candidate not reaped')
                 time.sleep(.1)
-        restore_accepted_providers(report, json.loads((BASE/'display-ofd-r7-provider/snapshot.json').read_text()))
-        command('closing-audit',D+['python3',REPO/'tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json'])
+        if not os.environ.get('XSIM_BUILD_OUTPUT'):
+            restore_accepted_providers(report, json.loads((BASE/'display-ofd-r7-provider/snapshot.json').read_text()))
+        command('closing-audit',D+['python3',REPO/'tools/run_display_owned_server.py','audit',ROOT/'installed-report.json' if os.environ.get('XSIM_BUILD_OUTPUT') else BASE/'display-ofd-r7-provider/snapshot.json'])
         bridge=json.loads((ROOT/'bridge-identity.json').read_text());assert owner.identity(bridge['pid'])['birth']==bridge['birth'];os.kill(bridge['pid'],15)
 
 

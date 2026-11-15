@@ -1,4 +1,5 @@
 """Own the real frozen display receivers in the authenticated host user context."""
+from tools.display_container import container_name
 import hashlib
 import json
 import os
@@ -20,6 +21,8 @@ PADDING_ADDON = owner.BASE/'display-sfb-iosurface-padding-addon-v2'
 # A replay may select another authenticated frozen display payload.
 if os.environ.get('XSIM_DISPLAY_HOST_PROVIDER'):
     LISTENER_SNAPSHOT = PADDING_ADDON = Path(os.environ['XSIM_DISPLAY_HOST_PROVIDER'])
+if os.environ.get('XSIM_BUILD_OUTPUT'):
+    KIT = Path(os.environ['XSIM_BUILD_OUTPUT'])/'host-kit'
 MODE_CONFIGURATION = PADDING_ADDON/'host-mode-configuration.json'
 
 def guest(path):
@@ -110,7 +113,7 @@ class Services:
         self.frame=owner.BASE/'display-m29f.sock'
         self.input=owner.BASE/'display-m29i.sock'
         self.prefix=Path(prefix) if prefix is not None else owner.BASE/'display-l10-prefix'
-        self.d=['docker','exec','--user','root','--env','DPREFIX='+str(self.prefix),'xsim-display','darling','shell']
+        self.d=['docker','exec','--user','root','--env','DPREFIX='+str(self.prefix),container_name(),'darling','shell']
         self.kit=KIT/'bridge'
         self.sequence=0
 
@@ -145,7 +148,7 @@ class Services:
             assert number.isdecimal()
             desktop = ':'+number
         env=dict(os.environ,DISPLAY=desktop,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
-        command=[str(self.kit/'xsim-display'),'--socket',str(self.frame),'--input-socket',str(self.input),'--report',str(self.out/'viewer-report.json')]
+        command=[str(self.kit/container_name()),'--socket',str(self.frame),'--input-socket',str(self.input),'--report',str(self.out/'viewer-report.json')]
         (self.out/'viewer-command.json').write_text(json.dumps(dict(command=command,DISPLAY=env['DISPLAY'])))
         if os.environ.get('XSIM_DISPLAY_FRAME_CAPTURE') == '1':
             command = ['python3', str(owner.SOURCE_ROOT/'tools/capture_display_frames.py'), str(self.out), *command]
@@ -178,7 +181,7 @@ class Services:
             except RuntimeError as error:
                 self.readiness_errors.append(dict(service=name,error=repr(error)))
             finally:
-                owner.record('receiver-'+name,['docker','exec','--user','root','--env','PYTHONPATH='+str(owner.SOURCE_ROOT),'xsim-display','python3','-B','-c','import json;from tools.run_display_host_services import receiver_inventory;print(json.dumps(receiver_inventory(),indent=2))'])
+                owner.record('receiver-'+name,['docker','exec','--user','root','--env','PYTHONPATH='+str(owner.SOURCE_ROOT),container_name(),'python3','-B','-c','import json;from tools.run_display_host_services import receiver_inventory;print(json.dumps(receiver_inventory(),indent=2))'])
         self.command('managed-job-list',[guest(self.kit/'launchctl-context'),'list'])
         (self.out/'managed-ready.json').write_text(json.dumps(dict(jobs=self.jobs,prefix=str(self.prefix),readiness_errors=self.readiness_errors,passed=not self.readiness_errors)))
 

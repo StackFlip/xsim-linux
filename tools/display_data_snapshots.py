@@ -1,4 +1,5 @@
 """Receipts for desktop capture qualification and retained display device data."""
+from tools.display_container import container_name
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,7 @@ def snapshot(root, phase):
         raise FileExistsError(target)
     # Live data is copied without changing its owner or contents. Migration copy
     # is a file-by-file reflink, not an atomic btrfs subvolume snapshot.
-    prefix = [] if Path('/.dockerenv').exists() else ['docker','exec','--user','root','xsim-display']
+    prefix = [] if Path('/.dockerenv').exists() else ['docker','exec','--user','root',container_name()]
     command(root, 'snapshot-mkdir-'+phase, prefix+['mkdir','-p',target])
     for name in ('device', 'ui-device'):
         command(root, 'snapshot-'+phase+'-'+name, prefix+['cp','-a','--reflink=always',root/name,target/name])

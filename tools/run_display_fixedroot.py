@@ -1,4 +1,5 @@
 """One fixed-root lifetime, passive census and one private Qt Settings tap."""
+from tools.display_container import container_name
 import json
 import os
 import re
@@ -109,10 +110,10 @@ def launch(root):
         (root/'clean-launch-gate.json').write_text(json.dumps(dict(unix=time.time(), active=active, ps=dict(command=ps.args, exit_code=ps.returncode, stdout=ps.stdout, stderr=ps.stderr), disk=dict(command=floor.args, exit_code=floor.returncode, stdout=floor.stdout, stderr=floor.stderr)), indent=2))
         if active or floor.returncode or ps.returncode:
             raise RuntimeError('clean launch gate refused')
-    env=dict(os.environ,XSIM_DISPLAY_KEEP_SERVING='1',XSIM_DISPLAY_SYSTEMSTATUS='1',XSIM_DISPLAY_FRAME_CAPTURE='1',XSIM_DISPLAY_HOST_PROVIDER='/mnt/DATA/xsim-linux-cache/display-sfb-lookup-20261109-r2/provider',XSIM_DISPLAY_DATA_SNAPSHOTS='1')
+    env=dict(os.environ,XSIM_DISPLAY_KEEP_SERVING='1',XSIM_DISPLAY_SYSTEMSTATUS='1',XSIM_DISPLAY_FRAME_CAPTURE='1',XSIM_DISPLAY_HOST_PROVIDER=os.environ.get('XSIM_DISPLAY_HOST_PROVIDER','/mnt/DATA/xsim-linux-cache/display-sfb-lookup-20261109-r2/provider'),XSIM_DISPLAY_DATA_SNAPSHOTS='1')
     xvfb=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','480x800x24','-nolisten','tcp','-noreset'],stdout=subprocess.PIPE,stderr=(root/'private-xvfb.stderr').open('w'),text=True)
     display=private_display(':'+xvfb.stdout.readline().strip());env['XSIM_DISPLAY_DESKTOP']=display
-    census=subprocess.Popen(['docker','exec','--user','root','xsim-display','python3','-m','tools.display_process_census',str(root)],stdout=(root/'census.stdout').open('w'),stderr=(root/'census.stderr').open('w'))
+    census=subprocess.Popen(['docker','exec','--user','root',container_name(),'python3','-m','tools.display_process_census',str(root)],stdout=(root/'census.stdout').open('w'),stderr=(root/'census.stderr').open('w'))
     child=None;tap=None;reason=None;watch=ClockStop(root)
     passive=None
     notify=None
@@ -129,14 +130,14 @@ def launch(root):
         from tools.display_general_fault import GeneralFault
         general=GeneralFault(root)
     if os.environ.get("XSIM_PREFERENCES_WATCH") == "1":
-        passive=subprocess.Popen(["docker","exec","--user","root","xsim-display","python3","-m","tools.display_preferences_watch",str(root)],stdout=(root/"preferences-watch.stdout").open("w"),stderr=(root/"preferences-watch.stderr").open("w"))
+        passive=subprocess.Popen(["docker","exec","--user","root",container_name(),"python3","-m","tools.display_preferences_watch",str(root)],stdout=(root/"preferences-watch.stdout").open("w"),stderr=(root/"preferences-watch.stderr").open("w"))
     if os.environ.get('XSIM_NOTIFY_TIMING') == '1':
-        args=['docker','exec','--user','root','xsim-display','env', *[k+'='+v for k,v in os.environ.items() if k.startswith('XSIM_')], 'python3','-m','tools.display_notify_timing']
+        args=['docker','exec','--user','root',container_name(),'env', *[k+'='+v for k,v in os.environ.items() if k.startswith('XSIM_')], 'python3','-m','tools.display_notify_timing']
         notify=subprocess.Popen(args, stdout=(root/'notify.stdout').open('w'), stderr=(root/'notify.stderr').open('w'))
         (root/'notify-command.json').write_text(json.dumps(dict(command=args, unix=time.time())))
     prefix=Path(os.environ['XSIM_RENDER_PREFIX'])
     launchlog=prefix/'private/var/tmp/org.xsim.device.43b7326b-fa62-45de-8bdf-7836e1d245ca.launchd_sim/launchd.log'
-    baseline=subprocess.run(['docker','exec','--user','root','xsim-display','cat',str(launchlog)],capture_output=True).stdout
+    baseline=subprocess.run(['docker','exec','--user','root',container_name(),'cat',str(launchlog)],capture_output=True).stdout
     offset=len(baseline)
     try:
         deadline=time.monotonic()+30
@@ -150,7 +151,7 @@ def launch(root):
         while child.poll() is None:
             # Preserve complete launchd diagnostics throughout startup and shutdown.
             logs=list(root.glob('logs/*launchd*.log'))+list(root.glob('ui-logs/*runningboard*.log'))
-            logread=subprocess.run(['docker','exec','--user','root','xsim-display','cat',str(launchlog)],capture_output=True)
+            logread=subprocess.run(['docker','exec','--user','root',container_name(),'cat',str(launchlog)],capture_output=True)
             if len(logread.stdout)<offset:offset=0
             (root/'launchd-live.log').write_bytes(logread.stdout)
             text=logread.stdout[offset:].decode(errors='replace')+'\n'+'\n'.join(p.read_text(errors='replace') for p in logs)
@@ -199,7 +200,7 @@ def launch(root):
         if notify:notify.wait(timeout=40)
         if passive:passive.wait(timeout=30)
         if child:child.wait(timeout=240)
-        final_args=['docker','exec','--user','root','xsim-display','cat',str(launchlog)]
+        final_args=['docker','exec','--user','root',container_name(),'cat',str(launchlog)]
         result=subprocess.run(final_args,capture_output=True,text=True)
         (root/'launchd-final-read.json').write_text(json.dumps(dict(command=final_args,exit_code=result.returncode,stdout=result.stdout,stderr=result.stderr,unix=time.time())))
         request_stop(root/'census-stop');census.wait(timeout=30)

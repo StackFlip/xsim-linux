@@ -344,7 +344,7 @@ def host_prepare(reuse=False):
     host_witness()
 
 def host_start_bridge():
-    bridge=BASE/'evidence/display-post-getter-20261026-r6/power/iokit_power_bridge'
+    bridge=Path(os.environ['XSIM_BUILD_OUTPUT'])/'display/power/iokit_power_bridge' if os.environ.get('XSIM_BUILD_OUTPUT') else BASE/'evidence/display-post-getter-20261026-r6/power/iokit_power_bridge'
     proc=subprocess.Popen([str(bridge),'--socket',str(OUTPUT/'power.sock'),'--log',str(OUTPUT/'bridge.jsonl'),'--owner','display'],stdout=(OUTPUT/'bridge.stdout').open('wb'),stderr=(OUTPUT/'bridge.stderr').open('wb'),start_new_session=True)
     (OUTPUT/'bridge-identity.json').write_text(json.dumps(identity(proc.pid),indent=2))
     for _ in range(100):

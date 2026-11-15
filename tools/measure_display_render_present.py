@@ -4,6 +4,7 @@ The provider set and device data are reused from the completed migration run.
 Only generated composition paths and output destinations change. Apple images
 remain read-only inputs; the observer uses authenticated hardware sites.
 """
+from tools.display_container import container_name
 import hashlib
 import json
 import os
@@ -118,7 +119,7 @@ def select_lifecycle():
     if os.environ.get('XSIM_DISPLAY_SYSTEMSTATUS') == '1':
         lifecycle.ORIGINAL_SERVICE_LABELS = ('com.apple.systemstatusd',)
         lifecycle.SERVICE_LABELS += lifecycle.ORIGINAL_SERVICE_LABELS
-    lifecycle.D = ['docker', 'exec', '--user', 'root', 'xsim-display']
+    lifecycle.D = ['docker', 'exec', '--user', 'root', container_name()]
     lifecycle.D += ['env', *(['XSIM_DISPLAY_KEEP_SERVING=1'] if os.environ.get('XSIM_DISPLAY_KEEP_SERVING') == '1' else []), 'XSIM_RENDER_OUTPUT=' + str(ROOT),
         'XSIM_RENDER_PREFIX=' + str(PREFIX)]
 

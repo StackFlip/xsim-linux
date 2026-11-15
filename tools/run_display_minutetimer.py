@@ -1,4 +1,5 @@
 """Authenticated SpringBoard minute timer capture on the prepared r6 composition."""
+from tools.display_container import container_name
 import json
 import os
 from pathlib import Path
@@ -69,8 +70,8 @@ def validate():
 def execute():
     select_composition()
     def validate_in_container():
-        subprocess.run(['docker','exec','--user','root','xsim-display','env',
-            'XSIM_DISPLAY_SYSTEMSTATUS=1','XSIM_RENDER_OUTPUT='+str(ROOT),
+        subprocess.run(['docker','exec','--user','root',container_name(),'env',
+            'XSIM_DISPLAY_SYSTEMSTATUS=1','XSIM_BUILD_OUTPUT='+os.environ.get('XSIM_BUILD_OUTPUT',''),'XSIM_DISPLAY_CONTAINER='+container_name(),'XSIM_RENDER_OUTPUT='+str(ROOT),
             'XSIM_RENDER_PREFIX='+str(PREFIX),'python3',str(Path(__file__).resolve()),'validate'],check=True)
     recorded = display.lifecycle.command
     def command(label, argv, timeout=120, check=True):
@@ -117,7 +118,7 @@ def launch():
     cmd = ['setsid','nohup',sys.executable,str(Path(__file__).resolve()),'execute']
     child = subprocess.Popen(cmd, env=env, stdout=(root/'lifecycle.stdout').open('wb'), stderr=(root/'lifecycle.stderr').open('wb'))
     display.save(root/'launch.json', dict(command=cmd, environment={k:v for k,v in env.items() if k.startswith('XSIM_')}, pid=child.pid, unix=started))
-    cmd = ['setsid','nohup','docker','exec','--user','root','xsim-display','env','XSIM_DISPLAY_KEEP_SERVING=1','XSIM_RENDER_OUTPUT='+str(root/'application-followup'),'XSIM_RENDER_PREFIX='+str(PREFIX),'python3',str(Path(__file__).resolve()),'observe']
+    cmd = ['setsid','nohup','docker','exec','--user','root',container_name(),'env','XSIM_DISPLAY_KEEP_SERVING=1','XSIM_RENDER_OUTPUT='+str(root/'application-followup'),'XSIM_RENDER_PREFIX='+str(PREFIX),'python3',str(Path(__file__).resolve()),'observe']
     watcher = subprocess.Popen(cmd, stdout=(root/'followup.stdout').open('wb'), stderr=(root/'followup.stderr').open('wb'))
     display.save(root/'followup-launch.json',dict(command=cmd,pid=watcher.pid,unix=time.time()))
     clock = ClockStop(root)

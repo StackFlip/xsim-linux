@@ -66,6 +66,7 @@ def build(source, output):
         run('display',[sys.executable,ROOT/'tools/build_xsim_display.py',output])
         manifest=ROOT/'tools/xsim_source_bindings.json'
         system=core/'usr/libexec/darling/usr/lib/system'
+        run('payload',[sys.executable,'-m','tools.build_xsim_payload',output])
         run('hooks',[sys.executable,ROOT/'tools/check_source_hooks.py',system/'libsystem_kernel.dylib',manifest,logs/'hooks.json','--libc',system/'libsystem_c.dylib','--pthread',system/'libsystem_pthread.dylib'])
         provider=output/'provider';provider.mkdir()
         mapping=json.loads((ROOT/'tools/xsim_provider_mapping.json').read_text())
