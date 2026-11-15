@@ -9,7 +9,7 @@ def checked_name(name):
     return name
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--only-probes');p.add_argument('--probe-timeout',type=int,default=30);p.add_argument('--probe-suite',type=Path);p.add_argument('--name',default='xsim-clean-source-m1-qualified');p.add_argument('--stage',type=Path,required=True);p.add_argument('--adapters',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--evidence',type=Path,required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--only-probes');p.add_argument('--no-startup-debugger',action='store_true');p.add_argument('--probe-timeout',type=int,default=30);p.add_argument('--probe-suite',type=Path);p.add_argument('--name',default='xsim-clean-source-m1-qualified');p.add_argument('--stage',type=Path,required=True);p.add_argument('--adapters',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--evidence',type=Path,required=True);a=p.parse_args()
     a.output.mkdir(parents=True,exist_ok=True);a.evidence.mkdir(parents=True,exist_ok=True)
     name=checked_name(a.name);records=[]
     provenance={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in [a.stage/'usr/bin/darlingserver',*list((a.stage/'usr/libexec/darling/usr/lib/system').glob('libsystem_*.dylib')),*list(a.adapters.glob('*.dylib')),a.adapters/'snapshot.json'] if p.is_file()}
@@ -44,9 +44,10 @@ def main():
             r=subprocess.run(['docker','exec',name,'pgrep','mldr'],capture_output=True,text=True)
             for pid in r.stdout.split():
                 run(['docker','exec','--user','root',name,'gdb','-q','-batch','-ex','set pagination off','-ex','thread apply all bt 20','-ex','info proc mappings','-ex','info registers','-ex','x/256gx $rsp','-ex','x/12i $pc','-ex','detach','-p',pid],'gdb-'+pid,20)
-        worker=threading.Thread(target=capture);worker.start()
+        worker=threading.Thread(target=capture)
+        if not a.no_startup_debugger:worker.start()
         result=run(['docker','exec','-e','DSERVER_LOG_STDERR=1','-e','DSERVER_LOG_LEVEL=debug','-e','DPREFIX='+str(prefix),name,'sh','-c','trap "" PIPE; exec "$@"','probe-start','timeout','--kill-after=10','120','darling','shell','/Volumes/SystemRoot'+str(target)],'slice-a',150)
-        worker.join()
+        if not a.no_startup_debugger:worker.join()
         server=run(['docker','exec',name,'pgrep','-x','darlingserver'],'server-pid').stdout.decode().strip()
         if server:
             direct=run(['docker','exec','--user','root',name,'timeout','--kill-after=3',str(a.probe_timeout),'nsenter','-t',server,'-m','/mnt/DATA/xsim-linux-cache/clean-source-conversion-20261112-r1/source_probe_launcher','env','__mldr_sockpath='+str(prefix/'.darlingserver.sock'),'__mldr_DYLD_ROOT_PATH=/usr/libexec/darling','/usr/libexec/darling/usr/libexec/darling/mldr','/usr/libexec/darling/usr/libexec/darling/vchroot',str(prefix),'/usr/bin/env','/Volumes/SystemRoot'+str(target)],'direct-slice-a',40)
