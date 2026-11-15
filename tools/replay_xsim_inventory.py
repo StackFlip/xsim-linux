@@ -49,7 +49,7 @@ def main(capture, output):
         listings=subprocess.check_output((['docker','exec','xsim-display'] if domain=='container' else [])+['python3','-c',"import pathlib,json;print(json.dumps({p.name[:-5]:p.read_text().splitlines() for p in pathlib.Path('/var/lib/dpkg/info').glob('*.list')}))"],text=True)
         packages={p:k for k,paths in json.loads(listings).items() for p in paths}
         for e in events:
-            path=e.get('path','')
+            path=e.get('path') or ''
             if e['ev'] not in ('open','exec','map','mapx','exe','fd') or not path.startswith('/') or not e.get('pid'):continue
             if selected is not None and e['pid'] not in selected:continue
             path=canonical(path,e,mounts,root_dev)
