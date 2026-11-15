@@ -23803,5 +23803,25 @@
     "path": "/mnt/DATA/xsim-linux-cache/native-aux-server-build/bootstrap/migcom",
     "sha256": "542301f47d48b02bef5778817d5100960c7b74abe77fe66fa366cae481478937",
     "reason": "Historical host-launchd source/header or link input; recipe verifies the original provenance."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/large/runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/usr/lib/system/libxpc.dylib",
+    "sha256": "e039e79b5d2ab833472a0c0b091117b83c8ce30104e83dc2e3d17dbbe4d3a313",
+    "reason": "Read-only original Apple image; ABI/export validation only, never copied into output."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/large/runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/IOSurface.framework/IOSurface",
+    "sha256": "19228dac00eb4674bf34878a672c67c62fd1dd5f0e316df877ec3108b1db4127",
+    "reason": "Read-only original Apple image; ABI/export validation only, never copied into output."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/large/runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
+    "sha256": "548b9d4ae89c727c43d76d24d3c902fa502545d449984ba66d6534f7eab9561b",
+    "reason": "Read-only original Apple image; ABI/export validation only, never copied into output."
+  },
+  {
+    "path": "/home/sal/dev/xsim-linux/.cache/large/runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/usr/lib/system/libsystem_sim_kernel.dylib",
+    "sha256": "2bac7f99c83be29142ce410d34ffb168f880891a47feccc844c5386991c7d7fe",
+    "reason": "Read-only original Apple image; ABI/export validation only, never copied into output."
   }
 ]
