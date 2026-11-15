@@ -1,0 +1,81 @@
+"""Classify passive lifetime file events; retain missing/transient evidence."""
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+from tools.darling_file_observer import load_events, package_index, classify, DARLING_ROOT
+
+
+def collect(events, selected=None):
+    paths={}
+    for event in events:
+        path=event.get('path')
+        if not path or not path.startswith('/') or event.get('ev') not in ('open','exec','map','mapx','exe','fd'):
+            continue
+        if selected is not None and event.get('pid') not in selected:continue
+        paths.setdefault(path,set()).add(event['ev'])
+    return paths
+
+
+def descendants(events, seeds):
+    parents={e['pid']:e.get('ppid') for e in events if e.get('ev') in ('actor','ancestry')}
+    result=set(seeds)
+    while True:
+        new={pid for pid,parent in parents.items() if parent in result}-result
+        if not new:return result
+        result.update(new)
+
+
+def analyze(root, prefix, stock, stage, provider, output, host_seed):
+    root,output=Path(root),Path(output)
+    container=list(load_events(root/'container/events.jsonl'))
+    host=list(load_events(root/'host/events.jsonl'))
+    index=package_index(stock)
+    mapping=json.loads((Path(provider)/'handoff.json').read_text())
+    provider_paths={v:k for k,v in mapping['host_install_mapping'].items()}
+    provider_paths.update({str(Path(prefix).parent/'overlay'/v):k for k,v in mapping['overlay_install_mapping'].items()})
+    paths=collect(container)
+    host_paths=collect(host,descendants(host,[int(host_seed)]))
+    all_paths=[('container',p,k) for p,k in paths.items()]+[('host',p,k) for p,k in host_paths.items()]
+    rows=[]
+    for domain,path,kinds in sorted(all_paths):
+        live=Path(path) if domain=='host' else Path('/proc/1/root')/path.lstrip('/')
+        # This analyzer runs inside the display container; host files share the canonical bind paths.
+        if domain=='container':live=Path(path)
+        record=dict(domain=domain,path=path,uses=','.join(sorted(kinds)),category='',package='',source='',recipe='',sha256='',size='',note='')
+        if path.startswith(('/proc/','/sys/','/dev/')):
+            record.update(category='generated',recipe='kernel virtual filesystem')
+        elif '/ios-mount' in path or '/RuntimeRoot/' in path or 'iOS 26.5.simruntime' in path:
+            record.update(category='Apple',recipe='read-only runtime image')
+        elif path in provider_paths:
+            record.update(category='provider',source=provider_paths[path],recipe='tools/build_xsim.sh')
+        else:
+            kind, canonical=classify(path,prefix,index)
+            if canonical in provider_paths:
+                record.update(category='provider',source=provider_paths[canonical],recipe='tools/build_xsim.sh')
+            elif kind=='darling':
+                record.update(category='Darling',package=','.join(index[canonical]),source=canonical,recipe='tools/build_clean_darling_core.sh')
+                rel=canonical.lstrip('/')
+                record['note']='source build path present' if any((p/rel).exists() for p in Path(stage).iterdir()) else 'source build path absent'
+            elif path.startswith(('/mnt/DATA/','/home/sal/dev/xsim-linux/','/workspace/')):
+                record.update(category='ours',note='recipe attribution pending')
+            else:
+                record.update(category='third-party',note='package attribution pending')
+        if live.is_file():
+            try:
+                record['size']=live.stat().st_size
+                if record['category']!='generated':
+                    with live.open('rb') as stream: record['sha256']=hashlib.file_digest(stream,'sha256').hexdigest()
+                if live.is_symlink():record['note']+='; link='+os.readlink(live)
+            except OSError as e:record['note']+='; '+str(e)
+        else:record['note']+='; absent or not a regular file at analysis'
+        rows.append(record)
+    with output.open('w') as stream:
+        writer=csv.DictWriter(stream,fieldnames=list(rows[0]),delimiter='\t');writer.writeheader();writer.writerows(rows)
+    counts={c:sum(r['category']==c for r in rows) for c in {r['category'] for r in rows}}
+    output.with_suffix('.summary.json').write_text(json.dumps(dict(counts=counts,host_selected=len(descendants(host,[int(host_seed)]))),indent=2))
+
+
+if __name__=='__main__':analyze(*sys.argv[1:])

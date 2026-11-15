@@ -1,0 +1,94 @@
+"""Offline composition of the source provider and installed Darling packages."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools import lifetime_load
+
+
+def sha(path):
+    with Path(path).open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def clean(path):
+    result = subprocess.check_output(['git','-C',str(path),'status','--porcelain','--ignore-submodules=none'], text=True)
+    if result:
+        raise ValueError('dirty checkout: '+str(path))
+    return subprocess.check_output(['git','-C',str(path),'rev-parse','HEAD'], text=True).strip()
+
+
+def build(source, output):
+    source, output = Path(source).resolve(), Path(output).resolve()
+    pins = {'lab_commit': clean(ROOT), 'darling_commit': clean(source)}
+    if output.exists():
+        raise FileExistsError('refusing reused output: '+str(output))
+    lock = json.loads((ROOT/'tools/xsim_external_inputs.json').read_text())
+    for row in lock:
+        if sha(row['path']) != row['sha256']:
+            raise ValueError('external input changed: '+row['path'])
+    subprocess.run([sys.executable, str(ROOT/'tools/disk_floor.py')], check=True)
+    output.mkdir(parents=True)
+    logs = output/'logs'; logs.mkdir()
+    receipt = dict(inputs=pins, still_external=lock, steps=[], outputs={}, status='running')
+    receipt['submodules'] = subprocess.check_output(['git','-C',str(source),'submodule','status','--recursive'], text=True).splitlines()
+    receipt['builder_image_id'] = subprocess.check_output(['docker','image','inspect','--format','{{.Id}}','xsim-darling-builder:24.04'],text=True).strip()
+    receipt['toolchain'] = {name: subprocess.check_output([name,'--version'], text=True, stderr=subprocess.STDOUT).splitlines()[0]
+                            for name in ('clang-19','ld64.lld','cc','ld','objcopy','llvm-objcopy-19','bwrap')}
+    started = time.monotonic()
+    stop = logs/'load-stop'
+    sampler = threading.Thread(target=lifetime_load.monitor,args=(logs/'load.jsonl',stop))
+    sampler.start()
+    def save():
+        (output/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
+    def run(name, argv, env=None):
+        start=time.monotonic()
+        with (logs/(name+'.stdout')).open('w') as out, (logs/(name+'.stderr')).open('w') as err:
+            p=subprocess.run(list(map(str,argv)),cwd=ROOT,env=env,stdout=out,stderr=err)
+        receipt['steps'].append(dict(name=name,command=list(map(str,argv)),exit_code=p.returncode,elapsed_seconds=time.monotonic()-start))
+        save(); p.check_returncode()
+    try:
+        env=dict(os.environ, OFFICIAL_PATHS='1', COMPONENTS='cli,gui', INSTALL_COMPONENTS='core system cli cli_gui_common iokitd gui iosurface', JOBS=os.environ.get('JOBS','12'))
+        run('darling',['bash',ROOT/'tools/build_clean_darling_core.sh',source,output/'darling'],env)
+        core=output/'darling/stage/core'
+        run('adapters',[sys.executable,ROOT/'tools/build_source_adapter.py','--output',output/'adapters','--evidence',logs/'adapters','--stage',core,'--build',output/'darling/build'])
+        # Preserve the measured historical host-launchd recipe, including its
+        # old PID ceiling, using newly built link libraries.
+        run('host-launchd',[sys.executable,ROOT/'tools/build_xsim_host.py',output])
+        manifest=ROOT/'tools/xsim_source_bindings.json'
+        system=core/'usr/libexec/darling/usr/lib/system'
+        run('hooks',[sys.executable,ROOT/'tools/check_source_hooks.py',system/'libsystem_kernel.dylib',manifest,logs/'hooks.json','--libc',system/'libsystem_c.dylib','--pthread',system/'libsystem_pthread.dylib'])
+        provider=output/'provider';provider.mkdir()
+        mapping=json.loads((ROOT/'tools/xsim_provider_mapping.json').read_text())
+        for name,path in mapping.items():
+            shutil.copyfile(output/path,provider/name)
+        files={p.name:sha(p) for p in provider.iterdir()}
+        (provider/'snapshot.json').write_text(json.dumps(dict(files=files,runtime_apple_files_modified=False,qualification='source hooks only; lifetime not run on this output'),indent=2)+'\n')
+        for p in provider.iterdir():p.chmod(0o444)
+        receipt['status']='ok'
+    except BaseException as exc:
+        receipt['status']='failed';receipt['error']=repr(exc)
+        raise
+    finally:
+        stop.touch();sampler.join()
+        receipt['elapsed_seconds']=time.monotonic()-started
+        receipt['load']=json.loads((logs/'load.jsonl.summary.json').read_text())
+        # Build intermediates are also outputs; symlink targets are explicit.
+        for p in output.rglob('*'):
+            if p == output/'receipt.json':continue
+            if p.is_symlink():receipt['outputs'][str(p.relative_to(output))]={'symlink':os.readlink(p)}
+            elif p.is_file():receipt['outputs'][str(p.relative_to(output))]={'sha256':sha(p),'size':p.stat().st_size}
+        save()
+
+
+if __name__=='__main__':
+    if len(sys.argv)!=3:raise SystemExit('usage: build_xsim.sh DARLING_CHECKOUT NEW_OUTPUT')
+    build(*sys.argv[1:])

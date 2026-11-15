@@ -1,0 +1,21 @@
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from tools import build_xsim
+
+
+class BuildTests(unittest.TestCase):
+    def test_clean_refuses_dirty_checkout(self):
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(['git','init','-q',root],check=True)
+            Path(root,'untracked').write_text('x')
+            with self.assertRaisesRegex(ValueError,'dirty checkout'):
+                build_xsim.clean(Path(root))
+
+    def test_provider_contains_nineteen_unique_outputs(self):
+        mapping=json.loads((build_xsim.ROOT/'tools/xsim_provider_mapping.json').read_text())
+        self.assertEqual(len(mapping),19)
+        self.assertEqual(len(set(mapping.values())),19)
+        self.assertIn('host/host-launchd',mapping.values())

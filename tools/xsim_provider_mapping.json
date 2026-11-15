@@ -1,0 +1,21 @@
+{
+  "darlingserver": "darling/stage/core/usr/bin/darlingserver",
+  "dyld": "darling/stage/core/usr/libexec/darling/usr/lib/dyld",
+  "host-launchd": "host/host-launchd",
+  "libsystem_kernel.dylib": "darling/stage/core/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib",
+  "libsystem_platform.dylib": "darling/stage/core/usr/libexec/darling/usr/lib/system/libsystem_platform.dylib",
+  "libsystem_pthread.dylib": "darling/stage/core/usr/libexec/darling/usr/lib/system/libsystem_pthread.dylib",
+  "libxsim_kernel.dylib": "adapters/libxsim_kernel.dylib",
+  "libxsim_kernel_base.dylib": "adapters/libxsim_kernel_base.dylib",
+  "mldr": "darling/stage/core/usr/libexec/darling/usr/libexec/darling/mldr",
+  "libxsim_process.dylib": "adapters/libxsim_process.dylib",
+  "libxsim_mk_timer.dylib": "adapters/libxsim_mk_timer.dylib",
+  "libxsim_remap.dylib": "adapters/libxsim_remap.dylib",
+  "libsystem_c.dylib": "darling/stage/core/usr/libexec/darling/usr/lib/system/libsystem_c.dylib",
+  "libsystem_sim_kernel.dylib": "adapters/libsystem_sim_kernel.dylib",
+  "libxsim_kernel_base_sim.dylib": "adapters/libxsim_kernel_base_sim.dylib",
+  "libxsim_kernel_sim.dylib": "adapters/libxsim_kernel_sim.dylib",
+  "libxsim_process_sim.dylib": "adapters/libxsim_process_sim.dylib",
+  "libxsim_mk_timer_sim.dylib": "adapters/libxsim_mk_timer_sim.dylib",
+  "libxsim_remap_sim.dylib": "adapters/libxsim_remap_sim.dylib"
+}

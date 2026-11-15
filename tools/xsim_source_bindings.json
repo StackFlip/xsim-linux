@@ -1,0 +1,695 @@
+[
+  {
+    "row": 1,
+    "kind": "redirect",
+    "entry": "_mach_make_memory_entry_64",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_mach_make_memory_entry_64"
+  },
+  {
+    "row": 2,
+    "kind": "redirect",
+    "entry": "_mach_generate_activity_id",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_mach_generate_activity_id"
+  },
+  {
+    "row": 3,
+    "kind": "redirect",
+    "entry": "_host_create_mach_voucher_trap",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_host_create_mach_voucher_trap"
+  },
+  {
+    "row": 4,
+    "kind": "redirect",
+    "entry": "_getiopolicy_np",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_getiopolicy_np"
+  },
+  {
+    "row": 5,
+    "kind": "redirect",
+    "entry": "_work_interval_instance_alloc",
+    "library": "libxsim_kernel",
+    "symbol": "_work_interval_instance_alloc"
+  },
+  {
+    "row": 6,
+    "kind": "redirect",
+    "entry": "_work_interval_instance_clear",
+    "library": "libxsim_kernel",
+    "symbol": "_work_interval_instance_clear"
+  },
+  {
+    "row": 7,
+    "kind": "redirect",
+    "entry": "_work_interval_instance_finish",
+    "library": "libxsim_kernel",
+    "symbol": "_work_interval_instance_finish"
+  },
+  {
+    "row": 8,
+    "kind": "redirect",
+    "entry": "_work_interval_instance_free",
+    "library": "libxsim_kernel",
+    "symbol": "_work_interval_instance_free"
+  },
+  {
+    "row": 9,
+    "kind": "redirect",
+    "entry": "_work_interval_instance_set_deadline",
+    "library": "libxsim_kernel",
+    "symbol": "_work_interval_instance_set_deadline"
+  },
+  {
+    "row": 10,
+    "kind": "redirect",
+    "entry": "_work_interval_instance_set_finish",
+    "library": "libxsim_kernel",
+    "symbol": "_work_interval_instance_set_finish"
+  },
+  {
+    "row": 11,
+    "kind": "redirect",
+    "entry": "_work_interval_instance_set_start",
+    "library": "libxsim_kernel",
+    "symbol": "_work_interval_instance_set_start"
+  },
+  {
+    "row": 12,
+    "kind": "redirect",
+    "entry": "_work_interval_instance_start",
+    "library": "libxsim_kernel",
+    "symbol": "_work_interval_instance_start"
+  },
+  {
+    "row": 13,
+    "kind": "redirect",
+    "entry": "_work_interval_instance_update",
+    "library": "libxsim_kernel",
+    "symbol": "_work_interval_instance_update"
+  },
+  {
+    "row": 14,
+    "kind": "redirect",
+    "entry": "_mach_eventlink_signal",
+    "library": "libxsim_kernel",
+    "symbol": "_mach_eventlink_signal"
+  },
+  {
+    "row": 15,
+    "kind": "redirect",
+    "entry": "_mach_eventlink_wait_until",
+    "library": "libxsim_kernel",
+    "symbol": "_mach_eventlink_wait_until"
+  },
+  {
+    "row": 16,
+    "kind": "redirect",
+    "entry": "_mach_eventlink_signal_wait_until",
+    "library": "libxsim_kernel",
+    "symbol": "_mach_eventlink_signal_wait_until"
+  },
+  {
+    "row": 17,
+    "kind": "redirect",
+    "entry": "_mach_vm_deallocate",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_mach_vm_deallocate"
+  },
+  {
+    "row": 18,
+    "kind": "redirect",
+    "entry": "_mach_vm_protect",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_mach_vm_protect"
+  },
+  {
+    "row": 19,
+    "kind": "redirect",
+    "entry": "_mach_vm_map",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_mach_vm_map"
+  },
+  {
+    "row": 20,
+    "kind": "redirect",
+    "entry": "_mach_vm_purgable_control",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_mach_vm_purgable_control"
+  },
+  {
+    "row": 21,
+    "kind": "redirect",
+    "entry": "___ulock_wait",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_ulock_wait"
+  },
+  {
+    "row": 22,
+    "kind": "redirect",
+    "entry": "___ulock_wake",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_ulock_wake"
+  },
+  {
+    "row": 23,
+    "kind": "redirect",
+    "entry": "___libkernel_init",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_libkernel_init"
+  },
+  {
+    "row": 24,
+    "kind": "redirect",
+    "entry": "_os_unfair_lock_unlock",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_os_unfair_lock_unlock"
+  },
+  {
+    "row": 25,
+    "kind": "redirect",
+    "entry": "_os_unfair_lock_lock",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_os_unfair_lock_lock"
+  },
+  {
+    "row": 26,
+    "kind": "redirect",
+    "entry": "_kevent_impl",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_kevent_impl"
+  },
+  {
+    "row": 27,
+    "kind": "redirect",
+    "entry": "_kevent64_impl",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_kevent64_impl"
+  },
+  {
+    "row": 28,
+    "kind": "redirect",
+    "entry": "_sys_kevent_qos",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_kevent_qos"
+  },
+  {
+    "row": 29,
+    "kind": "redirect",
+    "entry": "_kqueue_impl",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_kqueue_impl"
+  },
+  {
+    "row": 30,
+    "kind": "redirect",
+    "entry": "_sys_csops",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_csops"
+  },
+  {
+    "row": 31,
+    "kind": "redirect",
+    "entry": "_sys_csops_audittoken",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_csops_audittoken"
+  },
+  {
+    "row": 32,
+    "kind": "redirect",
+    "entry": "_sys_proc_info",
+    "library": "libxsim_process",
+    "symbol": "_xsim_process_info"
+  },
+  {
+    "row": 33,
+    "kind": "redirect",
+    "entry": "_sys_mmap",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_mmap"
+  },
+  {
+    "row": 34,
+    "kind": "redirect",
+    "entry": "_sys_munmap",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_munmap"
+  },
+  {
+    "row": 35,
+    "kind": "redirect",
+    "entry": "_sys_mprotect",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_mprotect"
+  },
+  {
+    "row": 36,
+    "kind": "redirect",
+    "entry": "_sys_fork",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_credential_sys_fork"
+  },
+  {
+    "row": 37,
+    "kind": "redirect",
+    "entry": "_sys_setpriority",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setpriority"
+  },
+  {
+    "row": 38,
+    "kind": "redirect",
+    "entry": "_sys_kill",
+    "library": "libxsim_process",
+    "symbol": "_xsim_process_kill"
+  },
+  {
+    "row": 39,
+    "kind": "redirect",
+    "entry": "_kqueue_close",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_kqueue_close"
+  },
+  {
+    "row": 40,
+    "kind": "redirect",
+    "entry": "_kqueue_closed_fd",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_workqueue_closed_fd"
+  },
+  {
+    "row": 41,
+    "kind": "redirect",
+    "entry": "_kqueue_dup",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_kqueue_dup"
+  },
+  {
+    "row": 42,
+    "kind": "redirect",
+    "entry": "_sys_getegid",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getegid"
+  },
+  {
+    "row": 43,
+    "kind": "redirect",
+    "entry": "_sys_geteuid",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_geteuid"
+  },
+  {
+    "row": 44,
+    "kind": "redirect",
+    "entry": "_sys_getgid",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getgid"
+  },
+  {
+    "row": 45,
+    "kind": "redirect",
+    "entry": "_sys_getuid",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getuid"
+  },
+  {
+    "row": 46,
+    "kind": "redirect",
+    "entry": "_sys_setegid",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setegid"
+  },
+  {
+    "row": 47,
+    "kind": "redirect",
+    "entry": "_sys_seteuid",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_seteuid"
+  },
+  {
+    "row": 48,
+    "kind": "redirect",
+    "entry": "_sys_setgid",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setgid"
+  },
+  {
+    "row": 49,
+    "kind": "redirect",
+    "entry": "_sys_setuid",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setuid"
+  },
+  {
+    "row": 50,
+    "kind": "syscall table",
+    "entry": "BSD syscall [23]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setuid"
+  },
+  {
+    "row": 51,
+    "kind": "syscall table",
+    "entry": "BSD syscall [24]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getuid"
+  },
+  {
+    "row": 52,
+    "kind": "syscall table",
+    "entry": "BSD syscall [25]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_geteuid"
+  },
+  {
+    "row": 53,
+    "kind": "syscall table",
+    "entry": "BSD syscall [27]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_recvmsg"
+  },
+  {
+    "row": 54,
+    "kind": "syscall table",
+    "entry": "BSD syscall [28]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_sendmsg"
+  },
+  {
+    "row": 55,
+    "kind": "syscall table",
+    "entry": "BSD syscall [29]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_recvfrom"
+  },
+  {
+    "row": 56,
+    "kind": "syscall table",
+    "entry": "BSD syscall [30]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_accept"
+  },
+  {
+    "row": 57,
+    "kind": "syscall table",
+    "entry": "BSD syscall [31]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getpeername"
+  },
+  {
+    "row": 58,
+    "kind": "syscall table",
+    "entry": "BSD syscall [32]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getsockname"
+  },
+  {
+    "row": 59,
+    "kind": "syscall table",
+    "entry": "BSD syscall [37]",
+    "library": "libxsim_process",
+    "symbol": "_xsim_process_kill"
+  },
+  {
+    "row": 60,
+    "kind": "syscall table",
+    "entry": "BSD syscall [43]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getegid"
+  },
+  {
+    "row": 61,
+    "kind": "syscall table",
+    "entry": "BSD syscall [47]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getgid"
+  },
+  {
+    "row": 62,
+    "kind": "syscall table",
+    "entry": "BSD syscall [79]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getgroups"
+  },
+  {
+    "row": 63,
+    "kind": "syscall table",
+    "entry": "BSD syscall [80]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setgroups"
+  },
+  {
+    "row": 64,
+    "kind": "syscall table",
+    "entry": "BSD syscall [96]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setpriority"
+  },
+  {
+    "row": 65,
+    "kind": "syscall table",
+    "entry": "BSD syscall [98]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_connect"
+  },
+  {
+    "row": 66,
+    "kind": "syscall table",
+    "entry": "BSD syscall [104]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_bind"
+  },
+  {
+    "row": 67,
+    "kind": "syscall table",
+    "entry": "BSD syscall [126]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setreuid"
+  },
+  {
+    "row": 68,
+    "kind": "syscall table",
+    "entry": "BSD syscall [127]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setregid"
+  },
+  {
+    "row": 69,
+    "kind": "syscall table",
+    "entry": "BSD syscall [133]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_sendto"
+  },
+  {
+    "row": 70,
+    "kind": "syscall table",
+    "entry": "BSD syscall [169]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_csops"
+  },
+  {
+    "row": 71,
+    "kind": "syscall table",
+    "entry": "BSD syscall [170]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_csops_audittoken"
+  },
+  {
+    "row": 72,
+    "kind": "syscall table",
+    "entry": "BSD syscall [181]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setgid"
+  },
+  {
+    "row": 73,
+    "kind": "syscall table",
+    "entry": "BSD syscall [182]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_setegid"
+  },
+  {
+    "row": 74,
+    "kind": "syscall table",
+    "entry": "BSD syscall [183]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_seteuid"
+  },
+  {
+    "row": 75,
+    "kind": "syscall table",
+    "entry": "BSD syscall [202]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sysctl_bootargs"
+  },
+  {
+    "row": 76,
+    "kind": "syscall table",
+    "entry": "BSD syscall [220]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getattrlist"
+  },
+  {
+    "row": 77,
+    "kind": "syscall table",
+    "entry": "BSD syscall [243]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_initgroups"
+  },
+  {
+    "row": 78,
+    "kind": "syscall table",
+    "entry": "BSD syscall [244]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_posix_spawn"
+  },
+  {
+    "row": 79,
+    "kind": "syscall table",
+    "entry": "BSD syscall [274]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sysctlbyname_bootargs"
+  },
+  {
+    "row": 80,
+    "kind": "syscall table",
+    "entry": "BSD syscall [284]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_access_extended"
+  },
+  {
+    "row": 81,
+    "kind": "syscall table",
+    "entry": "BSD syscall [285]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_settid"
+  },
+  {
+    "row": 82,
+    "kind": "syscall table",
+    "entry": "BSD syscall [286]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_gettid"
+  },
+  {
+    "row": 83,
+    "kind": "syscall table",
+    "entry": "BSD syscall [322]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_iopolicysys"
+  },
+  {
+    "row": 84,
+    "kind": "syscall table",
+    "entry": "BSD syscall [336]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_proc_info"
+  },
+  {
+    "row": 85,
+    "kind": "syscall table",
+    "entry": "BSD syscall [360]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_bsdthread_create"
+  },
+  {
+    "row": 86,
+    "kind": "syscall table",
+    "entry": "BSD syscall [375]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_kevent_id"
+  },
+  {
+    "row": 87,
+    "kind": "syscall table",
+    "entry": "BSD syscall [381]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_sandbox_ms"
+  },
+  {
+    "row": 88,
+    "kind": "syscall table",
+    "entry": "BSD syscall [401]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_recvmsg_nocancel"
+  },
+  {
+    "row": 89,
+    "kind": "syscall table",
+    "entry": "BSD syscall [402]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_sendmsg_nocancel"
+  },
+  {
+    "row": 90,
+    "kind": "syscall table",
+    "entry": "BSD syscall [403]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_recvfrom_nocancel"
+  },
+  {
+    "row": 91,
+    "kind": "syscall table",
+    "entry": "BSD syscall [404]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_accept_nocancel"
+  },
+  {
+    "row": 92,
+    "kind": "syscall table",
+    "entry": "BSD syscall [409]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_connect_nocancel"
+  },
+  {
+    "row": 93,
+    "kind": "syscall table",
+    "entry": "BSD syscall [413]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_sendto_nocancel"
+  },
+  {
+    "row": 94,
+    "kind": "syscall table",
+    "entry": "BSD syscall [430]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_fileport_makeport"
+  },
+  {
+    "row": 95,
+    "kind": "syscall table",
+    "entry": "BSD syscall [431]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_fileport_makefd"
+  },
+  {
+    "row": 96,
+    "kind": "syscall table",
+    "entry": "BSD syscall [476]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_getattrlistat"
+  },
+  {
+    "row": 97,
+    "kind": "syscall table",
+    "entry": "BSD syscall [488]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_renameatx_np"
+  },
+  {
+    "row": 98,
+    "kind": "syscall table",
+    "entry": "BSD syscall [530]",
+    "library": "libxsim_kernel",
+    "symbol": "_xsim_sys_kqueue_workloop_ctl"
+  },
+  {
+    "row": 99,
+    "kind": "mach trap table",
+    "entry": "Mach trap 95 (mk_timer_arm_leeway)",
+    "library": "libxsim_mk_timer",
+    "symbol": "_xsim_mk_timer_arm_leeway"
+  }
+]
