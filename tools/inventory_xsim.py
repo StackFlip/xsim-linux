@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import subprocess
 from tools.darling_file_observer import load_events, package_index, classify, DARLING_ROOT
 
 
@@ -41,14 +42,26 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
     host_paths=collect(host,descendants(host,[int(host_seed)]))
     all_paths=[('container',p,k) for p,k in paths.items()]+[('host',p,k) for p,k in host_paths.items()]
     rows=[]
+    package_files={}
+    for listing in Path('/var/lib/dpkg/info').glob('*.list'):
+        for entry in listing.read_text(errors='replace').splitlines():
+            package_files.setdefault(entry,listing.name[:-5])
+    package_versions={}
+    result=subprocess.run(['dpkg-query','-W','-f=${binary:Package}\t${Version}\n'],capture_output=True,text=True,check=True)
+    for line in result.stdout.splitlines():
+        name,version=line.split('\t',1);package_versions[name]=version
     for domain,path,kinds in sorted(all_paths):
         live=Path(path) if domain=='host' else Path('/proc/1/root')/path.lstrip('/')
         # This analyzer runs inside the display container; host files share the canonical bind paths.
         if domain=='container':live=Path(path)
+        if path.startswith('/Volumes/SystemRoot/'):
+            live=Path(path.removeprefix('/Volumes/SystemRoot'))
+        try: resolved=str(live.resolve())
+        except OSError: resolved=path
         record=dict(domain=domain,path=path,uses=','.join(sorted(kinds)),category='',package='',source='',recipe='',sha256='',size='',note='')
         if path.startswith(('/proc/','/sys/','/dev/')):
             record.update(category='generated',recipe='kernel virtual filesystem')
-        elif '/ios-mount' in path or '/RuntimeRoot/' in path or 'iOS 26.5.simruntime' in path or '/apple-system26/' in path:
+        elif '/ios-mount' in path or '/RuntimeRoot/' in path or 'iOS 26.5.simruntime' in path or '/apple-system26/' in path or '/ios-mount' in resolved or '/apple-system26/' in resolved:
             record.update(category='Apple',recipe='read-only runtime image')
         elif path in provider_paths:
             record.update(category='provider',source=provider_paths[path],recipe='tools/build_xsim.sh')
@@ -63,7 +76,8 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
             elif path.startswith(('/mnt/DATA/','/home/sal/dev/xsim-linux/','/workspace/')):
                 record.update(category='ours',note='recipe attribution pending')
             else:
-                record.update(category='third-party',note='package attribution pending')
+                package=package_files.get(str(live)) or package_files.get(resolved)
+                record.update(category='third-party',package=package or '',source=package_versions.get(package,''),note='installed distribution package' if package else 'no package or recipe identified')
         if live.is_file():
             try:
                 record['size']=live.stat().st_size
@@ -73,6 +87,17 @@ def analyze(root, prefix, stock, stage, provider, output, host_seed):
             except OSError as e:record['note']+='; '+str(e)
         else:record['note']+='; absent or not a regular file at analysis'
         rows.append(record)
+    packages={}
+    retained=[]
+    for row in rows:
+        if row['category']=='third-party' and row['package']:
+            key=(row['domain'],row['package'])
+            if key not in packages:
+                summary=dict(row);summary.update(path='package:'+row['package'],sha256='',size='',note='Observed files listed in inventory-files.tsv');packages[key]=summary
+        else:retained.append(row)
+    with output.with_name('inventory-files.tsv').open('w') as stream:
+        writer=csv.DictWriter(stream,fieldnames=list(rows[0]),delimiter='\t');writer.writeheader();writer.writerows(rows)
+    rows=retained+list(packages.values())
     with output.open('w') as stream:
         writer=csv.DictWriter(stream,fieldnames=list(rows[0]),delimiter='\t');writer.writeheader();writer.writerows(rows)
     counts={c:sum(r['category']==c for r in rows) for c in {r['category'] for r in rows}}

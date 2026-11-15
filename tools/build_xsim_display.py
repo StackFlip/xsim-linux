@@ -26,6 +26,8 @@ def build(root):
     run('build_runtime_host_init.py','--output',out/'host-init')
     run('build_native_xpc_shmem.py','--output',out/'shmem','--sysroot',merged,'--simulator-root',__import__('tools.build_clean_clients',fromlist=['RUNTIME_ROOT']).RUNTIME_ROOT,'--darwin-output','/Volumes/SystemRoot'+str(out/'shmem'))
     run('build_iokit_power_bridge.py','--output',out/'power')
+    subprocess.run(['clang-19','--target=x86_64-apple-macos11.0','-ffreestanding','-std=c11','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-I'+str(ROOT/'native'),'-c',str(ROOT/'native/bootstrap_runtime_launch.c'),'-o',str(out/'runtime-launch.o')],check=True)
+    subprocess.run(['ld64.lld','-arch','x86_64','-platform_version','macos','11','11','-syslibroot',str(merged),'-L'+str(merged/'usr/lib'),'-lSystem',str(out/'runtime-launch.o'),'-o',str(out/'bootstrap-runtime-launch')],check=True)
 
 
 if __name__=='__main__':build(sys.argv[1])
