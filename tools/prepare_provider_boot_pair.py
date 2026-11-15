@@ -123,4 +123,18 @@ def prepare(provider):
         if p.is_file() and not p.is_symlink(): os.chown(p,1000,1000)
     print(root)
 
-if __name__ == '__main__': prepare(sys.argv[1])
+def activate(root):
+    """Restore this tree's host provider before the lifecycle entry audit."""
+    root = Path(root)
+    report = json.loads((root/'installed-report.json').read_text())
+    for name, row in report['files'].items():
+        if row['installed_path'].startswith('/usr/'):
+            command(root,'activate-'+name,['cp','--remove-destination',row['snapshot'],row['installed_path']])
+            if name in ('darlingserver','dyld','host-launchd','mldr'):
+                Path(row['installed_path']).chmod(0o555)
+    if 'libsystem_c.dylib' not in report['files']:
+        command(root,'activate-stock-libc',['cp','--remove-destination',PAIR/'stock-libsystem_c.dylib','/usr/libexec/darling/usr/lib/system/libsystem_c.dylib'])
+
+if __name__ == '__main__':
+    if sys.argv[1] == '--activate': activate(sys.argv[2])
+    else: prepare(sys.argv[1])
