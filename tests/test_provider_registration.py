@@ -14,3 +14,7 @@ class PassiveRegistrationTests(unittest.TestCase):
             row=snapshot(Path(tmp))[0]
             self.assertEqual((row['state'],row['raw_exit_code']),('Z','134'))
             self.assertEqual(len(row['images']['/lib/provider']),64)
+
+    def test_stack_enable_is_forwarded_to_container(self):
+        source=Path('tools/run_provider_registration.py').read_text()
+        self.assertIn("'-e','XSIM_REGISTRATION_STACK='+os.environ.get('XSIM_REGISTRATION_STACK','0')",source)
