@@ -108,6 +108,7 @@ class ProcSampler:
         self.live = {}
         self.scans = 0
         self.scan_seconds = []
+        self.hash_cache = {}
 
     def scan(self):
         t0 = time.time()
@@ -160,7 +161,17 @@ class ProcSampler:
                 if (kind, path) in state['seen']:
                     continue
                 state['seen'].add((kind, path))
-                self.w.emit(dict(src='proc', ev=kind, t=t0, pid=pid, start=key[1], path=path))
+                identity = {}
+                if kind in ('map', 'mapx') and os.environ.get('XSIM_FILE_IDENTITIES') == '1':
+                    from tools.mapped_file_identity import mapped_file_identity
+                    try:
+                        fields = next(line.split(maxsplit=5) for line in (p/'maps').read_text().splitlines() if len(line.split(maxsplit=5))==6 and line.split(maxsplit=5)[5].removesuffix(' (deleted)')==path)
+                        cache_key=(key, fields[3],fields[4],path)
+                        if cache_key not in self.hash_cache:
+                            self.hash_cache[cache_key]=mapped_file_identity(p,fields)
+                        identity=self.hash_cache[cache_key]
+                    except (OSError,StopIteration):identity={'identity_error':'mapping vanished before hash'}
+                self.w.emit(dict(src='proc', ev=kind, t=t0, pid=pid, start=key[1], path=path, **identity))
             # argv can change after exec without a new start time.
             try:
                 argv = [a.decode(errors='replace') for a in (p / 'cmdline').read_bytes().split(b'\0') if a]

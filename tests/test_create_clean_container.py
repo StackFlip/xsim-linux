@@ -1,0 +1,14 @@
+import unittest
+from unittest.mock import patch,Mock
+import tempfile
+from tools.create_clean_container import create
+
+class ContainerCreateTests(unittest.TestCase):
+    def test_reference_readonly_mount_preserved(self):
+        import json
+        spec=[{'Mounts':[{'Source':'/image','Destination':'/runtime-image.dmg','RW':False}]}]
+        with tempfile.TemporaryDirectory() as d, patch('subprocess.check_output',return_value=json.dumps(spec).encode()),patch('subprocess.run',return_value=Mock(returncode=0,stdout='id',stderr='')) as run:
+            create('clean-image',d)
+            args=run.call_args.args[0]
+            self.assertIn('type=bind,source=/image,target=/runtime-image.dmg,readonly',args)
+            self.assertIn('xsim-clean-boot',args)

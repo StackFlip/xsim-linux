@@ -174,3 +174,17 @@ class FanotifyTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class IdentityTests(unittest.TestCase):
+    def test_opt_in_mapping_hash_uses_process_view(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            target=Path(d)/'mapped';target.write_bytes(b'x'*4096)
+            with target.open('rb') as stream, mmap.mmap(stream.fileno(),0,prot=mmap.PROT_READ) as mapped:
+                c=Collect()
+                with patch.dict(os.environ,XSIM_FILE_IDENTITIES='1'):
+                    sampler=obs.ProcSampler(c,skip=[int(p.name) for p in Path('/proc').iterdir() if p.name.isdigit() and int(p.name)!=os.getpid()]);sampler.scan()
+                rows=[r for r in c.rows if r.get('path')==str(target) and r.get('ev') in ('map','mapx') and r['pid']==os.getpid()]
+                self.assertTrue(rows)
+                self.assertEqual(rows[0]['sha256'],obs.sha256(target))
+                self.assertEqual(rows[0]['mapped_inode'],target.stat().st_ino)

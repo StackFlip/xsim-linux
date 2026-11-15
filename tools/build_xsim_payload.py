@@ -1,5 +1,6 @@
 """Compose frozen host payload metadata from the new build's artifacts."""
 import json
+import os
 import shutil
 from pathlib import Path
 from tools.build_xsim import sha
@@ -8,10 +9,19 @@ from tools.build_xsim import sha
 def compose(root):
     root = Path(root)
     display = root/'display'
+    import subprocess
+    source=Path('/mnt/DATA/xsim-linux-cache/apfs-fuse')
+    pin=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
+    if pin!='66b86bd525e8cb90f9012543be89b1f092b75cf3':raise ValueError('apfs-fuse pin changed')
+    if subprocess.check_output(['git','-C',str(source),'status','--porcelain','--ignore-submodules=none']):raise ValueError('dirty apfs-fuse source')
+    dest=root/'apfs-source';dest.mkdir()
+    paths=subprocess.check_output(['git','-C',str(source),'ls-files','--recurse-submodules','-z']).split(b'\0')
+    for name in paths:
+        if not name:continue
+        name=os.fsdecode(name);target=dest/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source/name,target)
+    (root/'apfs-source-pin.json').write_text(json.dumps(dict(commit=pin,submodules=subprocess.check_output(['git','-C',str(source),'submodule','status'],text=True))))
     shutil.copytree(Path(__file__).resolve().parents[1]/'tools',root/'controller/tools',ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(Path(__file__).resolve().parents[1]/'xsim',root/'controller/xsim',ignore=shutil.ignore_patterns('__pycache__'))
-    # Render and runtime audit tools use the same historical evidence constants
-    # only when explicitly requested, not to supply executable payloads.
     # The host kit layout is kept for the controller's existing service contract.
     kit = root/'host-kit'; bridge=kit/'bridge'; bridge.mkdir(parents=True)
     for p in display.iterdir():
