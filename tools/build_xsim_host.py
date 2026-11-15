@@ -14,6 +14,8 @@ def build(root):
     original=recorder.run
     def run(command,*args,**kwargs):
         command=list(command)
+        if str(command[0]).startswith('clang'):
+            command.insert(1,'-DPLATFORM_MacOSX=1')
         if str(command[0])=='ld64.lld':
             command[command.index('-syslibroot')+1]=root/'darling/stage/core/usr/libexec/darling'
             command.insert(1,'-L'+str(root/'adapters'))
