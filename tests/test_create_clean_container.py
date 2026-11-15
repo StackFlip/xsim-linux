@@ -17,3 +17,9 @@ class ContainerCreateTests(unittest.TestCase):
         from pathlib import Path
         text = Path('runtime/CleanBoot.Dockerfile').read_text()
         self.assertIn('ln -s ios-mount-root /ios-mount', text)
+
+    def test_image_supplies_private_temporary_directory(self):
+        from pathlib import Path
+        text = Path('runtime/CleanBoot.Dockerfile').read_text()
+        self.assertIn('mkdir -p /usr/libexec/darling/private/var/tmp', text)
+        self.assertIn('chmod 1777 /usr/libexec/darling/private/var/tmp', text)
