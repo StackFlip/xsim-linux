@@ -608,6 +608,10 @@ def execute(observer_command=None):
         # Server namespace is owned by this prefix; never alter the shared mount.
         command('private-view-auth',D+['python3','-c',"import os,sys;from pathlib import Path;p=Path('/proc')/sys.argv[1];assert os.readlink(p/'ns/mnt')!=os.readlink('/proc/self/ns/mnt');assert sys.argv[2].encode() in (p/'cmdline').read_bytes()",str(pid),str(PREFIX)])
         ns=D+['nsenter','-t',str(pid),'-m','--']
+        if os.environ.get('XSIM_BUILD_OUTPUT'):
+            from tools.build_validation_payload import bind_commands
+            for index, args in enumerate(bind_commands(os.environ['XSIM_BUILD_OUTPUT'])):
+                command('validator-bind-'+str(index), ns+args)
         for alias in ('host-runtime-mount','runtime26-mount'):
             mount=BASE/alias
             for i,args in enumerate([['mount','--no-canonicalize','--make-private',mount],['mount','--no-canonicalize','--bind','/ios-mount-root',mount],['mount','--no-canonicalize','-o','remount,bind,ro',mount]]):command('private-view-'+alias+'-'+str(i),ns+args)

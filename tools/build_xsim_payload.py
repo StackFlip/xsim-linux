@@ -8,6 +8,8 @@ from tools.build_xsim import sha
 
 def compose(root):
     root = Path(root)
+    from tools.build_validation_payload import build
+    build(root)
     display = root/'display'
     import subprocess
     source=Path('/mnt/DATA/xsim-linux-cache/apfs-fuse')
