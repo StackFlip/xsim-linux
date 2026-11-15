@@ -50,6 +50,18 @@ def execute():
     clock.display.lifecycle.command=record
     clock.execute()
 
+def launch():
+    from tools import run_display_fixedroot as controller
+    original = subprocess.Popen
+    def popen(args, *a, **kw):
+        if args == [sys.executable,'-m','tools.run_display_fixedroot','execute']:
+            args = [sys.executable,'-m','tools.run_provider_registration','execute']
+        return original(args,*a,**kw)
+    subprocess.Popen = popen
+    try: controller.launch(os.environ['XSIM_RENDER_OUTPUT'])
+    finally: subprocess.Popen = original
+
 if __name__=='__main__':
     if sys.argv[1]=='sample':sample(sys.argv[2])
+    elif sys.argv[1]=='launch':launch()
     else:execute()
