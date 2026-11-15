@@ -174,3 +174,34 @@ def main():
     print(json.dumps({k:v for k,v in result.items() if k not in ('left','right')}, indent=2))
     return bool(result['differences'] or any(result.get('probe_server_differences',{}).values()) or result.get('probe_output_differences') or result.get('probe_exit_differences'))
 if __name__ == '__main__': raise SystemExit(main())
+
+
+def compare_registration(left, right):
+    """Align named registration processes; retain raw lines and per-thread order."""
+    def read(root):
+        root=Path(root);text=(root/'server-registration.log').read_text()
+        calls={};epochs={};result={}
+        for number,line in enumerate(text.splitlines(),1):
+            match=CALL.search(line)
+            if not match:continue
+            pid=match[2];tid=match[4]
+            calls.setdefault(pid,{}).setdefault(tid,[]).append(dict(call=match[1],line=number,text=line))
+        for line in text.splitlines():
+            if 'execve expand' not in line:continue
+            match=re.search(r'\[P:(\d+)\(',line)
+            if not match:continue
+            pid=match[1]
+            if 'launchd_sim_trampoline' in line:epochs[pid]='trampoline'
+            elif '/launchd_sim ' in line:epochs[pid]='launchd_sim'
+            elif '/bootstrap-host-rendezvous ' in line:epochs[pid]='registrar'
+        for pid,role in epochs.items():
+            threads=calls.get(pid,{})
+            for index,(tid,rows) in enumerate(threads.items()):
+                result[role+':'+str(index)]=rows
+        return result
+    a,b=read(left),read(right);diff={}
+    for key in a.keys()|b.keys():
+        x,y=a.get(key,[]),b.get(key,[])
+        i=next((i for i in range(min(len(x),len(y))) if x[i]['call']!=y[i]['call']),min(len(x),len(y)))
+        if i<max(len(x),len(y)):diff[key]=dict(index=i,left=x[i:i+5],right=y[i:i+5],left_count=len(x),right_count=len(y))
+    return dict(left=a,right=b,differences=diff)

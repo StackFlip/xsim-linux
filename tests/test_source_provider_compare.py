@@ -52,3 +52,13 @@ class CompletedSuiteTests(unittest.TestCase):
             (root/'commands.json').write_text(json.dumps([{'command':['loader','/usr/bin/env','/probe'],'exit_code':124}]))
             self.assertEqual(probe_exits(root),{'probe':124})
             self.assertTrue(compare({'probe':[0]},{'probe':[124]}))
+
+class RegistrationComparisonTests(unittest.TestCase):
+    def test_aligns_processes_with_different_linux_pids(self):
+        import tempfile
+        from tools.compare_source_provider import compare_registration
+        with tempfile.TemporaryDirectory() as tmp:
+            a,b=Path(tmp)/'a',Path(tmp)/'b';a.mkdir();b.mkdir()
+            for root,pid in ((a,123),(b,987)):
+                (root/'server-registration.log').write_text(f'[P:{pid}(36)] execve expand /launchd_sim -> /launchd_sim ret 0\nReceived call #1 (dserver_callnum_task_self_trap) from PID {pid} (36), TID {pid} (36)\n')
+            self.assertFalse(compare_registration(a,b)['differences'])
