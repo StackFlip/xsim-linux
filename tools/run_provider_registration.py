@@ -11,7 +11,7 @@ import time
 
 _hashes={}
 
-def snapshot(proc=Path('/proc')):
+def snapshot(proc=Path('/proc'), hash_files=True):
     rows=[]
     for p in proc.glob('[0-9]*'):
         try:
@@ -24,6 +24,9 @@ def snapshot(proc=Path('/proc')):
                 parts=line.split(maxsplit=5)
                 if len(parts)!=6 or not parts[5].startswith('/'):continue
                 name=parts[5];f=p/'root'/name.lstrip('/')
+                if not hash_files:
+                    images[name]=None
+                    continue
                 try:
                     st=f.stat();key=(st.st_dev,st.st_ino,st.st_size,st.st_mtime_ns)
                     if key not in _hashes:
@@ -44,7 +47,7 @@ def sample(root):
     captured=False
     with (root/'registration-processes.jsonl').open('w') as f:
         while not (root/'registration-sample-stop').exists():
-            rows=snapshot()
+            rows=snapshot(hash_files=os.environ.get('XSIM_REGISTRATION_STACK') != '1')
             f.write(json.dumps(dict(unix=time.time(),processes=rows))+'\n');f.flush()
             if os.environ.get('XSIM_REGISTRATION_STACK')=='1' and not captured:
                 target=next((p for p in rows if p['argv'].startswith('launchd_sim ') and len(p['images'])>10),None)

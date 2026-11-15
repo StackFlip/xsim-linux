@@ -18,3 +18,7 @@ class PassiveRegistrationTests(unittest.TestCase):
     def test_stack_enable_is_forwarded_to_container(self):
         source=Path('tools/run_provider_registration.py').read_text()
         self.assertIn("'-e','XSIM_REGISTRATION_STACK='+os.environ.get('XSIM_REGISTRATION_STACK','0')",source)
+
+    def test_stack_discovery_does_not_wait_for_file_hashes(self):
+        source=Path('tools/run_provider_registration.py').read_text()
+        self.assertIn("snapshot(hash_files=os.environ.get('XSIM_REGISTRATION_STACK') != '1')", source)
