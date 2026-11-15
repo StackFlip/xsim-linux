@@ -24,3 +24,4 @@ class BuildTests(unittest.TestCase):
         text=(build_xsim.ROOT/'tools/build_xsim_display.py').read_text()
         self.assertIn("root/'darling/stage'",text)
         self.assertIn("str(merged)) for x in argv",text)
+        self.assertIn("(root/'adapters').glob('*.dylib')",text)

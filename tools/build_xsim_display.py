@@ -16,6 +16,9 @@ def build(root):
         source=package/'usr/libexec/darling'
         if source.exists():
             shutil.copytree(source,merged,dirs_exist_ok=True,symlinks=True)
+    # Source-hook libraries re-export these adapters; resolve them from this build.
+    for adapter in (root/'adapters').glob('*.dylib'):
+        shutil.copy2(adapter,merged/'usr/lib/system'/adapter.name)
     env=dict(os.environ,PYTHONPATH=str(ROOT/'tools')+os.pathsep+str(ROOT))
     def run(script,*args):
         subprocess.run([sys.executable,str(ROOT/'tools'/script),*map(str,args)],cwd=ROOT/'tools',env=env,check=True)
