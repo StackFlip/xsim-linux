@@ -177,28 +177,35 @@ if __name__ == '__main__': raise SystemExit(main())
 
 
 def compare_registration(left, right):
-    """Align named registration processes; retain raw lines and per-thread order."""
+    """Compare calls after each named executable transition, preserving raw lines."""
     def read(root):
-        root=Path(root);text=(root/'server-registration.log').read_text()
-        calls={};epochs={};result={}
+        text=(Path(root)/'server-registration.log').read_text()
+        roles={};threads={};result={}
         for number,line in enumerate(text.splitlines(),1):
+            if 'execve expand' in line:
+                match=re.search(r'\[P:(\d+)\(',line)
+                if match:
+                    pid=match[1]
+                    if 'launchd_sim_trampoline' in line:roles[pid]='trampoline'
+                    elif '/launchd_sim ' in line:roles[pid]='launchd_sim'
+                    elif '/bootstrap-host-rendezvous ' in line:roles[pid]='registrar'
+                    else:roles.pop(pid,None)
             match=CALL.search(line)
-            if not match:continue
-            pid=match[2];tid=match[4]
-            calls.setdefault(pid,{}).setdefault(tid,[]).append(dict(call=match[1],line=number,text=line))
-        for line in text.splitlines():
-            if 'execve expand' not in line:continue
-            match=re.search(r'\[P:(\d+)\(',line)
-            if not match:continue
-            pid=match[1]
-            if 'launchd_sim_trampoline' in line:epochs[pid]='trampoline'
-            elif '/launchd_sim ' in line:epochs[pid]='launchd_sim'
-            elif '/bootstrap-host-rendezvous ' in line:epochs[pid]='registrar'
-        for pid,role in epochs.items():
-            threads=calls.get(pid,{})
-            for index,(tid,rows) in enumerate(threads.items()):
-                result[role+':'+str(index)]=rows
-        return result
+            if not match or match[2] not in roles:continue
+            pid,tid=match[2],match[4];role=roles[pid]
+            # The parent trampoline execs launchd; the tank remains a separate instance.
+            instance=role+':'+pid
+            tmap=threads.setdefault(instance,{})
+            tmap.setdefault(tid,len(tmap))
+            key=instance+':'+str(tmap[tid])
+            result.setdefault(key,[]).append(dict(call=match[1],line=number,text=line))
+        canonical={};counts={};instances={}
+        for key,rows in result.items():
+            role,pid,thread=key.split(':');instance=role+':'+pid
+            if instance not in instances:
+                instances[instance]=counts.get(role,0);counts[role]=instances[instance]+1
+            canonical[role+':'+str(instances[instance])+':'+thread]=rows
+        return canonical
     a,b=read(left),read(right);diff={}
     for key in a.keys()|b.keys():
         x,y=a.get(key,[]),b.get(key,[])

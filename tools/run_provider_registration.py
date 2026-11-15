@@ -62,7 +62,7 @@ def execute():
     original=clock.display.lifecycle.command
     def record(label,argv,timeout=120,check=True):
         if label!='register-host':return original(label,argv,timeout,check)
-        sampler=subprocess.Popen(['docker','exec','--user','root','xsim-display','python3','-m','tools.run_provider_registration','sample',str(root)])
+        sampler=subprocess.Popen(['docker','exec','--user','root','-e','XSIM_REGISTRATION_STACK='+os.environ.get('XSIM_REGISTRATION_STACK','0'),'xsim-display','python3','-m','tools.run_provider_registration','sample',str(root)])
         try:return original(label,argv,timeout,check)
         finally:
             (root/'registration-sample-stop').touch();sampler.wait(timeout=30)
