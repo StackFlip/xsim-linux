@@ -77,6 +77,9 @@ def execute():
     def command(label, argv, timeout=120, check=True):
         if label == 'entry':
             argv = [*argv[:-1], ROOT/'installed-report.json']
+        if label.startswith('install-') and argv[:2] == ['docker', 'cp']:
+            destination = str(argv[3]).split(':', 1)[1]
+            argv = ['docker', 'exec', '--user', 'root', container_name(), 'cp', str(argv[2]), destination]
         return recorded(label, argv, timeout, check)
     display.lifecycle.command = command
     display.lifecycle.validate_composition = validate_in_container
