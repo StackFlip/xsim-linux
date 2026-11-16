@@ -12,6 +12,8 @@ class ValidationPayloadTests(unittest.TestCase):
             freeze(s,root/'out',pin)
             self.assertEqual(sha(root/'out/tool'),sha(s/'tool'))
             self.assertEqual((root/'out/tool').stat().st_mode&0o777,0o555)
+            self.assertEqual((root/'out').stat().st_mode&0o777,0o555)
+            (root/'out').chmod(0o755)
             (s/'tool').write_bytes(b'bad')
             with self.assertRaisesRegex(ValueError,'file changed'):freeze(s,root/'bad',pin)
 

@@ -26,6 +26,9 @@ def freeze(source, destination, expected):
         target=destination/name;target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(source/name,target)
         target.chmod(0o555 if (source/name).stat().st_mode & 0o111 else 0o444)
+    for directory in [*destination.rglob('*'), destination]:
+        if directory.is_dir():
+            directory.chmod(0o555)
     return dict(source=str(source),target=str(destination),snapshot_sha256=expected,files=len(manifest['files']))
 
 
