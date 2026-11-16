@@ -48,9 +48,15 @@ def lane(label):
         time.sleep(50)
 
 
-def run(name,variant):
+def run(name,variant,resume=False):
     root=BASE/'pf1'/name
-    if root.exists():raise ValueError('fresh attempt tree required')
+    if root.exists() and not resume:raise ValueError('fresh attempt tree required')
+    if not resume:
+        prepare(name,variant,root)
+    launch(name,variant,root)
+
+
+def prepare(name,variant,root):
     lane(name+' preparation')
     command(name+'-floor', [sys.executable,'tools/disk_floor.py'])
     command(name+'-remove',['docker','rm','xsim-clean-boot'],check=False)
@@ -70,6 +76,10 @@ def run(name,variant):
             if socket.exists() or socket.is_symlink():socket.unlink()
     finally:
         os.environ.clear();os.environ.update(with_env)
+
+
+def launch(name,variant,root):
+    env=environment(root)
     lane(name+' lifetime')
     command(name+'-floor-launch',[sys.executable,'tools/disk_floor.py'])
     tops=command(name+'-top',['docker','top','xsim-clean-boot','-eo','pid,args']).stdout
@@ -98,4 +108,4 @@ def run(name,variant):
     note(f'{name} completed: {result}; CPU sampler exit{observer.returncode}.')
 
 
-if __name__=='__main__':run(*sys.argv[1:])
+if __name__=='__main__':run(sys.argv[1],sys.argv[2],resume='--resume-prepared' in sys.argv[3:])
