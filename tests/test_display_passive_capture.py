@@ -31,7 +31,7 @@ class DisplayPassiveCaptureTests(unittest.TestCase):
     def test_live_trace_observes_synthetic_rt_trap_fault_and_sender(self):
         # A host with writable tracefs needs no container. Otherwise use a
         # disposable fixture, never a live owner's container or Darling prefix.
-        with tempfile.TemporaryDirectory(prefix='display-signal-qualification-') as directory:
+        with tempfile.TemporaryDirectory(prefix='display-signal-qualification-',dir='/tmp') as directory:
             root = Path(directory)
             command = [sys.executable, str(Path(wrapper.__file__).resolve()), 'trace', str(root)]
             docker = None

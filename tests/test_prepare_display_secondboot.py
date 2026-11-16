@@ -22,7 +22,7 @@ class SecondBootTests(unittest.TestCase):
 
     def test_fixed_root_rewrites_only_generated_configuration(self):
         from tools.prepare_display_secondboot import FIXED_OVERLAY
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(dir='/tmp') as d:
             root=Path(d)
             for dirname in ('configuration','ui-configuration'):
                 p=root/dirname;p.mkdir()

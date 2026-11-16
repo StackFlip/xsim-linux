@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 class StoreReplyProbeTests(unittest.TestCase):
     def test_build_and_install_refuse_existing_paths_before_mutation(self):
-        with tempfile.TemporaryDirectory() as name:
+        with tempfile.TemporaryDirectory(dir='/tmp') as name:
             output = Path(name) / 'new'
             with self.assertRaises(ValueError): builder.prepare(output)
             self.assertFalse(output.exists())
