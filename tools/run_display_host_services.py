@@ -107,6 +107,14 @@ def receiver_inventory():
         except (FileNotFoundError,ProcessLookupError): continue
     return rows
 
+def rebase_host_kit(value, kit):
+    import re
+    value=value.replace('/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-ui-bridge-handoff-v1', guest(kit))
+    if os.environ.get('XSIM_BUILD_OUTPUT'):
+        value=re.sub(r'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/[^:\s]*/host-kit/bridge', lambda _: guest(kit), value)
+    return value
+
+
 class Services:
     def __init__(self, output, prefix=None):
         self.out=Path(output); self.jobs=[]; self.processes=[]; self.sockets_owned=False; self.readiness_errors=[]
@@ -162,12 +170,8 @@ class Services:
         selected=['iosurface-remote-server','sfb-listener','indigo-input-bridge']
         for name in selected:
             spec=next(s for s in manifest['host_processes_in_order'] if s['name']==name)
-            old='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-ui-bridge-handoff-v1'
             def rebase(value):
-                value = value.replace(old,guest(self.kit))
-                if os.environ.get('XSIM_BUILD_OUTPUT'):
-                    import re
-                    value = re.sub(r'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/[^:\s]*/host-kit/bridge', lambda _: guest(self.kit), value)
+                value = rebase_host_kit(value, self.kit)
                 return value.replace('<darwin frame socket>',guest(self.frame)).replace('<darwin input socket>',guest(self.input))
             environment={k:rebase(v) for k,v in spec['environment'].items()}
             args=[rebase(v) for v in spec['arguments']]

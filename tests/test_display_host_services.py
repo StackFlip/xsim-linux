@@ -65,3 +65,10 @@ class ServiceTests(unittest.TestCase):
             s=services.Services('/unused')
             self.assertEqual(s.frame.name,'clean-m29f.sock')
             self.assertEqual(s.input.name,'clean-m29i.sock')
+
+    def test_copied_host_manifest_paths_rebase(self):
+        source='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/ip2/b3/host-kit/bridge/XsimUlock.dylib:/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/ip2/b3/host-kit/bridge/XsimLog.dylib'
+        target=Path('/mnt/DATA/xsim-linux-cache/fs1/x2/old/host-kit/bridge')
+        with patch.dict('os.environ',XSIM_BUILD_OUTPUT='/output'):
+            result=services.rebase_host_kit(source,target)
+        self.assertEqual(result,services.guest(target)+'/XsimUlock.dylib:'+services.guest(target)+'/XsimLog.dylib')
