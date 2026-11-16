@@ -111,3 +111,14 @@ class CaptureStopTests(unittest.TestCase):
     def test_five_boundaries(self):
         self.assertIsNone(clock.capture_stop([], 0, 61, 300, 5))
         self.assertEqual(clock.capture_stop([], 0, 61, 360, 5), 'minute-boundaries-after-home')
+
+class PrivateInstallTests(unittest.TestCase):
+    def test_install_copy_runs_in_container(self):
+        from types import SimpleNamespace
+        calls=[]
+        def execute():
+            clock.display.lifecycle.command('install-provider', ['docker','cp','/source','xsim-clean-fs-r2:/dest'])
+        lifecycle=SimpleNamespace(command=lambda *args:calls.append(args))
+        with patch.object(clock,'select_composition'), patch.object(clock.display,'execute_passive',side_effect=execute), patch.object(clock.display,'lifecycle',lifecycle), patch.dict(os.environ,{'XSIM_DISPLAY_CONTAINER':'xsim-clean-fs-r2'}):
+            clock.execute()
+        self.assertEqual(calls[0][1],['docker','exec','--user','root','xsim-clean-fs-r2','cp','/source','/dest'])
