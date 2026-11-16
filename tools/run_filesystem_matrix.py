@@ -61,10 +61,10 @@ def prepare(fs, kind):
     for row in rows:row['target']=str(output/'validators'/Path(row['target']).name)
     bindings.write_text(json.dumps(rows,indent=2))
     system=root/'system'
-    container(label+'-system',['sh','-c',f'mkdir -p {system}; if [ ! -d {system}/darling ]; then cp -a --reflink=auto /usr/libexec/darling {system}/darling; cp -a /usr/bin/darling {system}/darling-client; cp -a /usr/bin/darlingserver {system}/darlingserver; fi; mount --bind {system}/darling /usr/libexec/darling; mount --bind {system}/darling-client /usr/bin/darling; mount --bind {system}/darlingserver /usr/bin/darlingserver'])
+    container(label+'-system',['sh','-c',f'mkdir -p {system}; if [ ! -d {system}/darling ]; then cp -a --reflink=auto /usr/libexec/darling {system}/darling; cp -a /usr/bin {system}/bin; fi; mount --bind {system}/darling /usr/libexec/darling; mount --bind {system}/bin /usr/bin'])
     tree=root/('t'+kind)
-    if not tree.exists():
-        container(label+'-prepare',['sh','-c',f'cd {output}/controller && python3 -B -m tools.prepare_clean_boot {output} {tree}'])
+    if not (tree/'installed-report.json').exists():
+        container(label+'-prepare',['sh','-c',f'cd {output}/controller && python3 -B -m tools.prepare_clean_boot {output} {tree} --resume'])
     return output,tree
 
 def run_one(fs,kind):

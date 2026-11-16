@@ -49,3 +49,15 @@ class PreparationTests(unittest.TestCase):
         from tools import prepare_clean_boot
         text=inspect.getsource(prepare_clean_boot.prepare_tree)
         self.assertIn("v['Bootstrap']['Child'].pop('XSIM_RUNTIME_HOST_INIT', None)", text)
+
+    def test_resume_rejects_changed_overlay_link(self):
+        import tempfile
+        from tools import prepare_clean_boot as subject
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'tree';root.mkdir();runtime=Path(tmp)/'runtime';runtime.mkdir()
+            (runtime/'image').write_text('apple')
+            for name in ('device','ui-device','overlay'):(root/name).mkdir()
+            (root/'overlay/image').symlink_to('/wrong')
+            with patch.object(subject,'RT',runtime):
+                with self.assertRaisesRegex(ValueError,'overlay link differs'):
+                    subject.prepare_tree('/unused',root,resume=True)
