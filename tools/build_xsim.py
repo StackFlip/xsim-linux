@@ -59,6 +59,18 @@ def build(source, output):
         env=dict(os.environ, XSIM_BUILD_CONTAINER_PREFIX='xsim-clean-'+str(os.getpid()), OFFICIAL_PATHS='0', COMPONENTS='cli,gui', INSTALL_COMPONENTS='core system cli cli_gui_common iokitd gui iosurface', JOBS=os.environ.get('JOBS','12'))
         run('darling',['bash',ROOT/'tools/build_clean_darling_core.sh',source,output/'darling'],env)
         core=output/'darling/stage/core'
+        loader=output/'darling/build/src/startup/mldr/mldr'
+        installed_loader=core/'usr/libexec/darling/usr/libexec/darling/mldr'
+        digest=sha(loader)
+        if sha(installed_loader) != digest:
+            raise ValueError('install changed the pinned loader bytes')
+        pin=output/'darling/build/src/startup/mldr/startup-loader-pin.h'
+        if pin.read_text().strip() != '#define XSIM_STARTUP_LOADER_SHA256 "'+digest+'"':
+            raise ValueError('server pin differs from installed loader')
+        receipt['startup_loader']={'sha256':digest,'built':str(loader),'installed':str(installed_loader),
+                                   'installed_mode':oct(installed_loader.stat().st_mode & 0o777)}
+        save()
+
         run('adapters',[sys.executable,ROOT/'tools/build_source_adapter.py','--output',output/'adapters','--evidence',logs/'adapters','--stage',core,'--build',output/'darling/build'])
         # Preserve the measured historical host-launchd recipe, including its
         # old PID ceiling, using newly built link libraries.
