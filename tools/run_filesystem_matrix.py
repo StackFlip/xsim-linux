@@ -67,6 +67,10 @@ def prepare(fs, kind):
         container(label+'-prepare',['sh','-c',f'cd {output}/controller && python3 -B -m tools.prepare_clean_boot {output} {tree} --resume'])
     return output,tree
 
+def live_servers(text):
+    rows = [line.split(None,3) for line in text.splitlines()[1:]]
+    return [line for line in rows if len(line)>=3 and line[2]=='darlingserver' and not line[1].startswith('Z')]
+
 def run_one(fs,kind):
     label=fs+'-'+kind
     output,tree=prepare(fs,kind)
@@ -74,8 +78,8 @@ def run_one(fs,kind):
         names=record(label+'-rebase-list',['docker','ps','--filter','name=xsim-rebase-','--format','{{.Names}}'])['stdout'].splitlines()
         active=[]
         for name in names:
-            rows=record(label+'-rebase-'+name,['docker','top',name,'-eo','pid,stat,args'])['stdout'].splitlines()[1:]
-            active += [s for s in rows if 'darlingserver' in s and not s.split()[1].startswith('Z')]
+            rows=record(label+'-rebase-'+name,['docker','top',name,'-eo','pid,stat,comm,args'])['stdout'].splitlines()[1:]
+            active += live_servers('PID STAT COMMAND COMMAND\n'+'\n'.join(rows))
         if not active:break
         with (E/'report.md').open('a') as f:f.write('\nWaiting for rebase live server: '+repr(active)+'\n')
         time.sleep(30)
