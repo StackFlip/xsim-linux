@@ -164,7 +164,11 @@ class Services:
             spec=next(s for s in manifest['host_processes_in_order'] if s['name']==name)
             old='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-ui-bridge-handoff-v1'
             def rebase(value):
-                return value.replace(old,guest(self.kit)).replace('<darwin frame socket>',guest(self.frame)).replace('<darwin input socket>',guest(self.input))
+                value = value.replace(old,guest(self.kit))
+                if os.environ.get('XSIM_BUILD_OUTPUT'):
+                    import re
+                    value = re.sub(r'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/[^:\s]*/host-kit/bridge', lambda _: guest(self.kit), value)
+                return value.replace('<darwin frame socket>',guest(self.frame)).replace('<darwin input socket>',guest(self.input))
             environment={k:rebase(v) for k,v in spec['environment'].items()}
             args=[rebase(v) for v in spec['arguments']]
             args,environment=host_arguments(name,args,environment)
