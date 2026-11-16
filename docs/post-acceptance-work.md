@@ -70,3 +70,9 @@ mandatory T3 device tool reports iOS unavailable and has no device binding for
 this Linux port. No acceptance, runtime portability or original-process flags
 answer is claimed. Evidence and build/final-validation status:
 `.cache/evidence/robustness/20261116-filesystems-r1/report.md`.
+
+Final validation: host discovery passed 3,110 tests with 42 skips and no failures
+or errors (1,959.531 s). Clean build `/mnt/DATA/xsim-linux-cache/fs1/b1` passed
+all six stages; image `xsim-clean-fs:20261116-b1` was built. Private containers
+are stopped and loop mounts/devices detached. The required unchanged/rebuilt
+GUI lifetimes remain unperformed for the device-tool limitation above.
