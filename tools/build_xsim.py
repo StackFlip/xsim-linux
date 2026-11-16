@@ -64,7 +64,7 @@ def build(source, output):
         digest=sha(loader)
         if sha(installed_loader) != digest:
             raise ValueError('install changed the pinned loader bytes')
-        pin=output/'darling/build/src/startup/mldr/startup-loader-pin.h'
+        pin=output/'darling/build/xsim-loader-hash.h'
         if pin.read_text().strip() != '#define XSIM_STARTUP_LOADER_SHA256 "'+digest+'"':
             raise ValueError('server pin differs from installed loader')
         receipt['startup_loader']={'sha256':digest,'built':str(loader),'installed':str(installed_loader),
