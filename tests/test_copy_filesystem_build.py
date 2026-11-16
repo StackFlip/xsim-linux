@@ -12,7 +12,7 @@ class BuildCopyTests(unittest.TestCase):
             for p,value in ((old,b'old'),(new,b'new')):
                 p.mkdir();(p/'file').write_bytes(value);(p/'link').symlink_to('file')
                 (p/'receipt.json').write_text(json.dumps({'outputs':{'file':{'sha256':hashlib.sha256(value).hexdigest()},'link':{'symlink':'file'}}}))
-            r=copy_build(old,new,out)
+            r=copy_build(old,new,out,hardlink=True)
             self.assertEqual((out/'link').read_bytes(),b'new')
             self.assertEqual((old/'file').read_bytes(),b'old')
             self.assertEqual(r['changed'],['file'])
