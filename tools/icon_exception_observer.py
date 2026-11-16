@@ -31,15 +31,15 @@ def read_object(memory, address):
             # CFString storage: low flag bit 0 = eight bit, 0x10 = inline.
             flags = u32(p+8)
             row['cf_flags'] = hex(flags)
-            if flags & 0x10:
-                length = u64(p+16)
-                data = p+24
-                if flags & 4:
-                    length = memory(p+16, 1)[0]; data = p+17
-            else:
-                data, length = u64(p+16), u64(p+24)
-            if 0 <= length <= 2048 and data:
-                row['string_candidate'] = memory(data, length*(2 if flags & 0x10 == 0 and flags & 0x100 else 1)).decode('utf8', errors='replace')
+            inline = not flags & 0x60
+            has_length_byte = flags & 5 == 4
+            data = p+16 if inline else u64(p+16)
+            length = memory(data,1)[0] if has_length_byte else u64(p+16 if inline else p+24)
+            if not has_length_byte and inline: data += 8
+            if has_length_byte: data += 1
+            if 0 < length <= 2048 and data:
+                wide = bool(flags & 0x10)
+                row['string_candidate'] = memory(data, length*(2 if wide else 1)).decode('utf-16-le' if wide else 'utf8', errors='replace')
             ivars = u64(ro+48)
             row['ivars'] = []
             if ivars:

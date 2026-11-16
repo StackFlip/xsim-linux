@@ -13,6 +13,23 @@ from observer_fixture import observer_prefix, observer_path, signal_status
 
 
 class IconExceptionObserverTests(unittest.TestCase):
+    def test_cfstring_storage(self):
+        import struct
+        raw=bytearray(512)
+        def memory(p,n): return bytes(raw[p:p+n])
+        struct.pack_into('<Q',raw,64,128)
+        struct.pack_into('<Q',raw,160,192)
+        struct.pack_into('<Q',raw,200,256)
+        struct.pack_into('<Q',raw,280,320)
+        raw[320:328]=b'StringX\0'
+        struct.pack_into('<I',raw,72,0x78c)
+        raw[80:85]=b'\x03abc\0'
+        self.assertEqual(read_object(memory,64)['string_candidate'],'abc')
+        struct.pack_into('<I',raw,72,0x7c8)
+        struct.pack_into('<QQ',raw,80,400,3)
+        raw[400:403]=b'xyz'
+        self.assertEqual(read_object(memory,64)['string_candidate'],'xyz')
+
     def test_mapping_file_offset(self):
         self.assertEqual(breakpoint_address('100000-130000 r-xp 00004000 00:00 1 /r/libobjc.A.dylib'),0x128d5c)
         self.assertIsNone(breakpoint_address('100000-130000 r-xp 00004000 00:00 1 /r/other'))
