@@ -63,5 +63,11 @@ class ServiceTests(unittest.TestCase):
     def test_clean_output_uses_private_socket_names(self):
         with patch.dict('os.environ',XSIM_BUILD_OUTPUT='/output'):
             s=services.Services('/unused')
-            self.assertEqual(s.frame.name,'clean-m29f.sock')
-            self.assertEqual(s.input.name,'clean-m29i.sock')
+            self.assertEqual(s.frame,Path('/unused/display-m29f.sock'))
+            self.assertEqual(s.input,Path('/unused/display-m29i.sock'))
+            other=services.Services('/other')
+            self.assertNotEqual(s.frame,other.frame)
+            self.assertNotEqual(s.input,other.input)
+            short=services.Services('/mnt/DATA/xsim-linux-cache/rb2/c2')
+            self.assertLess(len(services.guest(short.frame).encode()),104)
+            self.assertLess(len(services.guest(short.input).encode()),104)
