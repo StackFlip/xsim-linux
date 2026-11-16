@@ -80,7 +80,7 @@ def convert(path):
    a=s.index('__attribute__((naked)) static void original_init');z=s.index('\nvoid xsim_libkernel_init',a)
    s=s[:a]+'extern void xsim_original___libkernel_init(const struct xsim_kernel_functions *, const char *const *, const char *const *, const void *);\n#define original_init xsim_original___libkernel_init\n'+s[z:]
   used=[n for n in set(mapping.values()) if re.search(r'\b'+re.escape(n)+r'\b',s) and not re.search(r'\b'+re.escape(n)+r'\b',before)]
-  s='\n'.join('extern void '+n+'(void);' for n in used)+'\n'+s
+  if used:s='\n'.join('extern void '+n+'(void);' for n in used)+'\n'+s
   # Guards now test explicit symbol build marker rather than offset presence.
   for key in mapping:
    if not key.startswith('XSIM_AF_'):s=s.replace(key,'XSIM_SOURCE_BINDINGS')
@@ -93,6 +93,8 @@ def run(command,label=None,check=True,**kw):
   command.insert(1,'-L'+str(out))
   command.insert(1,'-L'+str(args.build/'xsim-link-stubs'))
   # Match the control's weak load plus re-export of the base adapter.
+  if label == 'mk-timer-link':
+   command.insert(1,str(args.stage/'usr/libexec/darling/usr/lib/system/libdyld.dylib'))
   if label and label.startswith('kernel-link-'):
    i=command.index('-reexport_library');command[i:i]=['-weak_library',command[i+1]]
   # Give base its final install name at link time.
