@@ -87,7 +87,7 @@ def launch(name,variant,root):
     digest=command(name+'-helper-binary',['docker','exec','--user','root','xsim-clean-boot','sha256sum','/usr/local/bin/apfs-fuse']).stdout.split()[0]
     (EVIDENCE/(name+'-pressure-before.txt')).write_text(Path('/proc/pressure/io').read_text())
     stop=EVIDENCE/(name+'-cpu-stop')
-    observer=subprocess.Popen(['docker','run','--rm','--name','xsim-clean-helper-observer','--pid=host','--cap-add','SYS_PTRACE','--security-opt','apparmor=unconfined','--user','root','--mount','type=bind,source='+str(Path(__file__).resolve().parents[1])+',target=/workspace','--mount','type=bind,source='+str(BASE)+',target='+str(BASE),'--workdir','/workspace','xsim-pf1:'+variant,'python3','-m','tools.observe_helper_cpu',str(pid),str(EVIDENCE/(name+'-cpu.jsonl')),str(stop),digest],stdout=(EVIDENCE/(name+'-cpu.stdout')).open('w'),stderr=(EVIDENCE/(name+'-cpu.stderr')).open('w'))
+    observer=subprocess.Popen(['docker','run','--rm','--name','xsim-clean-helper-observer','--pid=host','--cap-add','SYS_PTRACE','--security-opt','apparmor=unconfined','--user','root','--mount','type=bind,source='+str(Path(__file__).resolve().parents[1])+',target='+str(Path(__file__).resolve().parents[1]),'--mount','type=bind,source='+str(BASE)+',target='+str(BASE),'--workdir',str(Path(__file__).resolve().parents[1]),'xsim-pf1:'+variant,'python3','-m','tools.observe_helper_cpu',str(pid),str(EVIDENCE/(name+'-cpu.jsonl')),str(stop),digest],stdout=(EVIDENCE/(name+'-cpu.stdout')).open('w'),stderr=(EVIDENCE/(name+'-cpu.stderr')).open('w'))
     deadline=time.monotonic()+10
     while not (EVIDENCE/(name+'-cpu.jsonl.identity.json')).exists():
         if observer.poll() is not None or time.monotonic()>deadline:raise RuntimeError('sampler failed readiness')
