@@ -56,7 +56,7 @@ def build(source, output):
         receipt['steps'].append(dict(name=name,command=list(map(str,argv)),exit_code=p.returncode,elapsed_seconds=time.monotonic()-start))
         save(); p.check_returncode()
     try:
-        env=dict(os.environ, XSIM_BUILD_CONTAINER_PREFIX='xsim-clean-'+str(os.getpid()), OFFICIAL_PATHS='0', COMPONENTS='cli,gui', INSTALL_COMPONENTS='core system cli cli_gui_common iokitd gui iosurface', JOBS=os.environ.get('JOBS','12'))
+        env=dict(os.environ, XSIM_BUILD_CONTAINER_PREFIX=os.environ.get('XSIM_BUILD_CONTAINER_PREFIX','xsim-clean-'+str(os.getpid())), OFFICIAL_PATHS='0', COMPONENTS='cli,gui', INSTALL_COMPONENTS='core system cli cli_gui_common iokitd gui iosurface', JOBS=os.environ.get('JOBS','12'))
         run('darling',['bash',ROOT/'tools/build_clean_darling_core.sh',source,output/'darling'],env)
         core=output/'darling/stage/core'
         loader=output/'darling/build/src/startup/mldr/mldr'

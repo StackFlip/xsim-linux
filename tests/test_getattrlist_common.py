@@ -165,6 +165,38 @@ class GetattrlistCommonTests(unittest.TestCase):
             self.lib.fixture_flags_override(0,0,0)
             os.close(fd)
 
+    def test_real_nodump_and_xattr_guard(self):
+        import fcntl
+        path=self.base/'real-flags'
+        path.write_bytes(b'flags')
+        fd=os.open(path,os.O_RDONLY)
+        original=bytearray(8)
+        try:
+            try:
+                fcntl.ioctl(fd,0x80086601,original,True)
+            except OSError as exc:
+                if exc.errno in (errno.ENOTTY,errno.EOPNOTSUPP):
+                    self.skipTest('filesystem has no settable inode flags')
+                raise
+            modified=(int.from_bytes(original,'little')|0x40).to_bytes(8,'little')
+            fcntl.ioctl(fd,0x40086602,modified)
+            answer=C.c_uint32(0xa5)
+            self.assertEqual(self.lib.fixture_flags(fd,C.byref(answer)),0)
+            self.assertEqual(answer.value&1,1)
+            os.setxattr(fd,'user.xsim-flags-guard',b'x')
+            answer.value=0xa5
+            self.assertEqual(self.lib.fixture_flags(fd,C.byref(answer)),1)
+            self.assertEqual(answer.value,0xa5)
+            os.removexattr(fd,'user.xsim-flags-guard')
+        finally:
+            if int.from_bytes(original,'little'):
+                fcntl.ioctl(fd,0x40086602,original)
+            else:
+                try:fcntl.ioctl(fd,0x40086602,bytes(8))
+                except OSError:pass
+            os.close(fd)
+            path.unlink()
+
     def test_captured_request_directory_and_mount(self):
         self.check_record(self.base/'directory')
         self.check_record('/')
