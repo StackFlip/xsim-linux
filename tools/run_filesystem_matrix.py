@@ -54,7 +54,7 @@ def prepare(fs, kind):
     else:
         (E/(label+'-verify.json')).write_text(json.dumps(verify(output),indent=2))
     # Explicit controller portability fixes; provider bytes are untouched.
-    for name in ('prepare_clean_boot.py','display_data_snapshots.py'):
+    for name in ('prepare_clean_boot.py','display_data_snapshots.py','run_display_minutetimer.py'):
         record(label+'-controller-'+name,['cp',Path(__file__).parent/name,output/'controller/tools'/name])
     bindings=output/'validators/bindings.json'
     rows=json.loads(bindings.read_text())
