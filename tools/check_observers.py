@@ -19,7 +19,7 @@ import tarfile
 import tempfile
 import unittest
 
-BASE = Path('/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1')
+BASE = Path(os.environ.get('XSIM_CHECK_WORKDIR', '/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1'))
 CORE = {'test_parent_startup_observer', 'test_bootstrap_shutdown_tail',
         'test_qualified_observer_launcher', 'test_observer_readiness', 'test_observer_hook'}
 MAINTENANCE = {'tools/launch_qualified_observer.py', 'tools/observer_readiness.py',

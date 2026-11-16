@@ -310,7 +310,7 @@ def serve(output,label,prefix):
 
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
-BASE = Path('/mnt/DATA/xsim-linux-cache')
+BASE = Path(os.environ.get('XSIM_FILESYSTEM_ROOT', '/mnt/DATA/xsim-linux-cache'))
 OUTPUT = BASE/'display-ls-client-init-scope-20261028-r1'
 PRIOR = BASE/'display-liblaunch-spawn-contract-20261027-r1'
 def record(name, argv, timeout=90):

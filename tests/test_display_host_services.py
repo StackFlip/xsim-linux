@@ -72,3 +72,7 @@ class ServiceTests(unittest.TestCase):
         with patch.dict('os.environ',XSIM_BUILD_OUTPUT='/output'):
             result=services.rebase_host_kit(source,target)
         self.assertEqual(result,services.guest(target)+'/XsimUlock.dylib:'+services.guest(target)+'/XsimLog.dylib')
+
+    def test_listener_rpath_library_uses_selected_provider(self):
+        args,env=services.host_arguments('sfb-listener',['listener'],dict(DYLD_FRAMEWORK_PATH='/framework'))
+        self.assertEqual(env['DYLD_LIBRARY_PATH'],services.guest(services.PADDING_ADDON))

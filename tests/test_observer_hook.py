@@ -23,7 +23,7 @@ class ObserverHookTests(unittest.TestCase):
             with tarfile.open(fileobj=archive, mode='w') as tar:
                 link = tarfile.TarInfo('.cache/evidence/sample/large')
                 link.type = tarfile.SYMTYPE
-                link.linkname = str(checker.BASE / 'evidence-payload')
+                link.linkname = str(Path('/mnt/DATA/xsim-linux-cache/evidence-payload'))
                 tar.addfile(link)
                 file = tarfile.TarInfo('tools/sample.py')
                 file.size = 4
@@ -32,7 +32,7 @@ class ObserverHookTests(unittest.TestCase):
             with tarfile.open(fileobj=archive) as tar:
                 checker.extract_staged_archive(tar, root)
             self.assertEqual((root/'tools/sample.py').read_text(), 'pass')
-            self.assertEqual((root/'.cache/evidence/sample/large').readlink(), checker.BASE/'evidence-payload')
+            self.assertEqual((root/'.cache/evidence/sample/large').readlink(), Path('/mnt/DATA/xsim-linux-cache/evidence-payload'))
 
     def test_source_absolute_link_still_refused(self):
         import io

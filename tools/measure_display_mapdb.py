@@ -15,7 +15,7 @@ from tools import run_display_owned_server as owner
 from tools import measure_bootstrap_springboard_mapdb as observer
 from tools.receive_bootstrap_stat_family import verify
 
-BASE = Path('/mnt/DATA/xsim-linux-cache')
+BASE = Path(os.environ.get('XSIM_FILESYSTEM_ROOT', '/mnt/DATA/xsim-linux-cache'))
 ROOT = BASE/'display-lsd-mapdb-served-20261102-r1'
 PREFIX = BASE/'display-mapdb-v84-prefix'
 REPO = Path(__file__).resolve().parents[1]

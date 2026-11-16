@@ -77,6 +77,7 @@ def host_arguments(name, arguments, environment):
     """
     args=list(arguments); env=dict(environment)
     env['DYLD_FRAMEWORK_PATH']=guest(PADDING_ADDON)+':'+env['DYLD_FRAMEWORK_PATH']
+    env['DYLD_LIBRARY_PATH']=guest(PADDING_ADDON)
     if name=='iosurface-remote-server':
         args[0]=guest(PADDING_ADDON/name)
         overrides=json.loads((PADDING_ADDON/'addon.json').read_text())['host_environment'][name]
