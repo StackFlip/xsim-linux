@@ -19,7 +19,10 @@ class LiveStackObserverTests(unittest.TestCase):
     def test_attach_signals_abort_all_threads_and_detach(self):
         self.qualify(True)
 
-    def qualify(self, abort):
+    def test_attach_signals_illegal_instruction_all_threads_and_detach(self):
+        self.qualify(False, illegal=True)
+
+    def qualify(self, abort, illegal=False):
         root = Path(__file__).resolve().parents[1]
         base = Path(os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE', root / '.cache/large')).resolve()
         saved = Path(tempfile.mkdtemp(prefix='live-stack-', dir=base))
@@ -44,7 +47,7 @@ int main(int argc, char **argv) {
  raise(SIGRTMIN+1); __asm__ volatile("int3");
  printf("handled=%d\n",handled); fault();
 }
-'''.replace('*(volatile int *)0 = 1;', 'raise(SIGABRT);' if abort else '*(volatile int *)0 = 1;'))
+'''.replace('*(volatile int *)0 = 1;', 'raise(SIGABRT);' if abort else '__asm__ volatile("ud2");' if illegal else '*(volatile int *)0 = 1;'))
         build = ['gcc', '-static', '-pthread', '-g', '-O0', '-fno-omit-frame-pointer',
                  '-o', str(binary), str(source)]
         compiled = subprocess.run(build, capture_output=True, text=True, timeout=20)
@@ -77,8 +80,9 @@ int main(int argc, char **argv) {
             snapshot = json.loads(output.read_text())
             self.assertEqual(snapshot['outcome'], 'captured', snapshot)
             self.assertTrue((saved/'observer-ready').exists())
-            self.assertEqual(snapshot['signals'], [5, 6 if abort else 11])
-            if not abort: self.assertEqual(snapshot['fault_address'], 0)
+            self.assertEqual(snapshot['signals'], [5, 6 if abort else 4 if illegal else 11])
+            if not abort and not illegal: self.assertEqual(snapshot['fault_address'], 0)
+            if illegal: self.assertEqual(snapshot['fault_address'], snapshot['fault_pc'])
             self.assertGreater(snapshot['fault_pc'], 0)
             self.assertEqual(len(bytes.fromhex(snapshot['instruction_hex'])), 32)
             self.assertIn('si_addr', snapshot['siginfo'])
@@ -87,7 +91,7 @@ int main(int argc, char **argv) {
             self.assertTrue(any('fault' in row['backtrace'] for row in snapshot['threads']))
             self.assertIn('detached', snapshot['detach'].lower())
             process.wait(timeout=5)
-            self.assertEqual(process.returncode, signal_status(signal.SIGABRT if abort else signal.SIGSEGV))
+            self.assertEqual(process.returncode, signal_status(signal.SIGABRT if abort else signal.SIGILL if illegal else signal.SIGSEGV))
             self.assertIn('handled=2', (saved/'fixture.stdout').read_text())
             (saved/'qualification.json').write_text(json.dumps(dict(passed=True, **record), indent=2)+'\n')
             print('STACK_QUALIFICATION ' + str(saved), flush=True)

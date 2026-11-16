@@ -49,7 +49,8 @@ try:
             if signo == 5:
                 resume = 'signal SIGTRAP'
                 continue
-            assert signo == (6 if config.get('await_abort') else 11), signo
+            assert signo in ((6,) if config.get('await_abort') else (4, 7, 11)), signo
+            state['fault_signal'] = signo
             pending_fault = True
             break
     if pending_fault:
@@ -103,7 +104,8 @@ finally:
     state['before_detach_unix_time'] = time.time()
     if inferior.pid:
         if pending_fault:
-            gdb.execute('handle SIGABRT stop print pass' if config.get('await_abort') else 'handle SIGSEGV stop print pass', to_string=True)
+            signal_name = {4: 'SIGILL', 6: 'SIGABRT', 7: 'SIGBUS', 11: 'SIGSEGV'}[state['fault_signal']]
+            gdb.execute('handle ' + signal_name + ' stop print pass', to_string=True)
         state['detach'] = command('detach')
     state['finished_unix_time'] = time.time()
     Path(config['output']).write_text(json.dumps(state, indent=2) + '\n')
