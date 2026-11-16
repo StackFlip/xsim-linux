@@ -20,14 +20,14 @@ _Static_assert(sizeof(struct reply)==40,"unique-info MIG reply");
 #endif
 long xsim_sys_proc_info(uint32_t call,int32_t pid,uint32_t flavor,uint64_t arg,void *buffer,int32_t size)
 {
-    if(call!=7&&(call!=2||(flavor!=13&&(flavor!=17||pid!=getpid())))){
+    if(call!=7&&(call!=2||(flavor!=30&&flavor!=13&&(flavor!=17||pid!=getpid())))){
         long (*original)(uint32_t,int32_t,uint32_t,uint64_t,void *,int32_t)=
             (void *)((uintptr_t)(void *)__linux_syscall+(intptr_t)XSIM_PROC_INFO_POINTER_DELTA);
         return original(call,pid,flavor,arg,buffer,size);
     }
     union{struct request request;struct terminate_request terminate;struct reply reply;unsigned char bytes[128];} message={0};
     uint32_t reply=mig_get_reply_port();
-    int32_t routine=call==7?716211:(flavor==13?716208:716206);
+    int32_t routine=call==7?716211:(flavor==30?716213:(flavor==13?716208:716206));
     uint32_t request_size=call==7?sizeof(struct terminate_request):sizeof(struct request);
     message.request.header=(struct header){19|(21<<8),request_size,mach_task_self_,reply,0,routine};
     message.request.ndr[4]=1;message.request.pid=pid;

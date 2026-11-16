@@ -367,8 +367,6 @@ def build_base(out, ctx, rec, defines):
         source = src / (name + '.c')
         if name == 'filesystem':
             source = ctx['inputs'] / ('repo-%s/native/filesystem.c' % FILESYSTEM_COMMIT)
-        if name == 'proc_info':
-            source = ctx['inputs'] / ('repo-%s/native/proc_info.c' % PROC_INFO_COMMIT)
         rec.compile(['clang-19', *BASE_FLAGS, *extra.get(name, []), *include, '-c', source,
                      '-o', objects / (name + '.o')], 'base-' + name)
     # Recorded by tools/build_proc_info_platform_trace.py: keep the retained entry.
