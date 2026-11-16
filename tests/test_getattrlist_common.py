@@ -20,7 +20,7 @@ class Attrs(C.Structure):
 class GetattrlistCommonTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.work = tempfile.TemporaryDirectory(dir=ROOT/'.cache/large')
+        cls.work = tempfile.TemporaryDirectory()
         cls.base = Path(cls.work.name).resolve()
         binary = cls.base/'fixture.so'
         p = subprocess.run(['cc', '-shared', '-fPIC', '-std=c11', '-O2', '-Wall',
@@ -75,17 +75,22 @@ class GetattrlistCommonTests(unittest.TestCase):
             if mask & linuxbit:
                 common |= applebit
         directory = st.st_mode & 0o170000 == 0o040000
-        # The new narrow backend can establish a real zero flags value on
-        # ordinary btrfs files/directories. Symlinks remain unavailable.
+        # Query the generic Linux flags interface, independent of filesystem.
         backed_flags = False
-        flagsfs=C.create_string_buffer(120)
-        self.assertEqual(self.libc.statfs(C.c_char_p(os.fsencode(path)),C.byref(flagsfs)),0)
-        if struct.unpack_from('<Q',flagsfs.raw)[0]==0x9123683e and st.st_mode & 0o170000 in (0o040000,0o100000):
+        expected_flags = 0
+        if st.st_mode & 0o170000 in (0o040000,0o100000):
             import fcntl
             fd=os.open(path,os.O_RDONLY|os.O_NONBLOCK)
             try:
-                rawflags=bytearray(8);fcntl.ioctl(fd,0x80086601,rawflags,True)
-                backed_flags=not (int.from_bytes(rawflags,'little')&~0x80000) and not os.listxattr(fd)
+                rawflags=bytearray(8)
+                try:
+                    fcntl.ioctl(fd,0x80086601,rawflags,True)
+                except OSError as exc:
+                    if exc.errno not in (errno.ENOTTY, errno.EOPNOTSUPP):
+                        raise
+                value=int.from_bytes(rawflags,'little')
+                expected_flags=(0x20000 if value&0x10 else 0)|(0x40000 if value&0x20 else 0)|(1 if value&0x40 else 0)
+                backed_flags=not os.listxattr(fd)
             except OSError:pass
             finally:os.close(fd)
         if backed_flags:common|=0x40000
@@ -120,7 +125,7 @@ class GetattrlistCommonTests(unittest.TestCase):
                 self.assertEqual(struct.unpack_from('<I', out, cursor)[0], value)
                 cursor += 4
         if common & 0x40000:
-            self.assertEqual(struct.unpack_from('<I',out,cursor)[0],0);cursor+=4
+            self.assertEqual(struct.unpack_from('<I',out,cursor)[0],expected_flags);cursor+=4
         if modern and mask & 0x100:
             self.assertEqual(struct.unpack_from('<Q',out,cursor)[0], st.st_ino)
             cursor += 8
@@ -142,6 +147,23 @@ class GetattrlistCommonTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<I',out)[0], total)
         self.assertEqual(out[total:930], b'\xa5'*(930-total))
         return out, total
+
+    def test_flags_translation_and_truthful_errors(self):
+        self.lib.fixture_flags_override.argtypes = [C.c_int, C.c_long, C.c_long]
+        fd=os.open(self.base/'file',os.O_RDONLY)
+        try:
+            for raw, error, rc, expected in [(0,0,0,0),(0x10,0,0,0x20000),
+                    (0x20,0,0,0x40000),(0x40,0,0,1),(0x80070,0,0,0x60001),
+                    (0x10000004,0,0,0),(0,-errno.ENOTTY,0,0),
+                    (0,-errno.EOPNOTSUPP,0,0),(0,-errno.EIO,-errno.EIO,0xa5)]:
+                with self.subTest(raw=raw,error=error):
+                    self.lib.fixture_flags_override(1,raw,error)
+                    answer=C.c_uint32(0xa5)
+                    self.assertEqual(self.lib.fixture_flags(fd,C.byref(answer)),rc)
+                    self.assertEqual(answer.value,expected)
+        finally:
+            self.lib.fixture_flags_override(0,0,0)
+            os.close(fd)
 
     def test_captured_request_directory_and_mount(self):
         self.check_record(self.base/'directory')

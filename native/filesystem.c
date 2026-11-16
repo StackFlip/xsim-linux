@@ -286,37 +286,40 @@ static void attr_fdpath(int fd,char path[48])
     while(count)path[n++]=digits[--count];
     path[n]=0;
 }
-/* A deliberately narrow FLAGS backend, matching the existing owned btrfs
- * metadata contract (sandbox-call12.hpp). A successful ioctl plus no xattrs
- * establishes zero only for an ordinary btrfs inode with no policy flags.
- * Other flags/filesystems remain unavailable, never translated speculatively.
- * Reopen the held descriptor, not the guest pathname; compare metadata twice. */
+/* Generic inode flags. XNU kpi_vfs.c:2923-2924 defaults an unsupported
+ * va_flags to zero. Only ENOTTY/EOPNOTSUPP mean no flag interface; other
+ * errors remain errors. Keep the held-object, xattr and stability checks. */
+static int attr_read_flags(int fd,uint64_t *flags)
+{
+    int rc=__linux_syscall(16,fd,0x80086601UL,(long)flags,0,0,0);
+    if(rc==-25 || rc==-95) {*flags=0;return 0;}
+    return rc;
+}
 static int attr_flags(int fd,const struct attr_linux_statx *before,uint32_t *flags)
 {
     if((before->mask&0x7ff)!=0x7ff)return 1;
     unsigned type=before->mode&0170000;
     if(type!=0040000 && type!=0100000)return 1;
-    uint64_t fs[15]={0};int rc=__linux_syscall(138,fd,(long)fs,0,0,0,0);
-    if(rc<0)return rc;
-    if(fs[0]!=0x9123683eU)return 1;
+    int rc;
     char path[48];attr_fdpath(fd,path);
     int held=__linux_syscall(257,-100,(long)path,0x80800,0,0,0);
     if(held<0)return held;
     struct attr_linux_statx after={0};uint64_t first=0,second=0;
     rc=__linux_syscall(332,held,(long)"",0x1100,0x1fff,(long)&after,0);
     if(rc>=0 && !attr_same(before,&after))rc=-116;
-    if(rc>=0)rc=__linux_syscall(16,held,0x80086601UL,(long)&first,0,0,0);
+    if(rc>=0)rc=attr_read_flags(held,&first);
     if(rc>=0)rc=__linux_syscall(196,held,0,0,0,0,0);
     if(rc>0)rc=1; /* Unmodeled xattrs: unavailable, not a zero answer. */
     else if(rc==0) {
-        rc=__linux_syscall(16,held,0x80086601UL,(long)&second,0,0,0);
+        rc=attr_read_flags(held,&second);
         if(rc>=0 && first!=second)rc=-11;
         if(rc>=0)rc=__linux_syscall(332,fd,(long)"",0x1100,0x1fff,(long)&after,0);
         if(rc>=0 && !attr_same(before,&after))rc=-116;
-        if(rc>=0)rc=(first&~0x80000ULL)?1:0; /* EXTENTS is allocation metadata. */
+        /* Translate only shared semantics. Allocation/compression hints and
+         * other Linux-only flags do not describe BSD flags. */
     }
     __linux_syscall(3,held,0,0,0,0,0);
-    if(rc==0)*flags=0;
+    if(rc==0)*flags=((first&0x10)?0x20000:0)|((first&0x20)?0x40000:0)|((first&0x40)?1:0);
     return rc;
 }
 /* STATX_ATTR_MOUNT_ROOT is a descriptor fact. Before publishing a negative,
