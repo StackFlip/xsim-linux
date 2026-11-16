@@ -74,11 +74,10 @@ def run(name,variant):
     command(name+'-floor-launch',[sys.executable,'tools/disk_floor.py'])
     tops=command(name+'-top',['docker','top','xsim-clean-boot','-eo','pid,args']).stdout
     pid=int(next(l.split()[0] for l in tops.splitlines() if 'apfs-fuse -o' in l))
-    from tools.build_xsim import sha
-    digest=sha(Path('/proc')/str(pid)/'exe')
+    digest=command(name+'-helper-binary',['docker','exec','--user','root','xsim-clean-boot','sha256sum','/usr/local/bin/apfs-fuse']).stdout.split()[0]
     (EVIDENCE/(name+'-pressure-before.txt')).write_text(Path('/proc/pressure/io').read_text())
     stop=EVIDENCE/(name+'-cpu-stop')
-    observer=subprocess.Popen([sys.executable,'-m','tools.observe_helper_cpu',str(pid),str(EVIDENCE/(name+'-cpu.jsonl')),str(stop),digest],stdout=(EVIDENCE/(name+'-cpu.stdout')).open('w'),stderr=(EVIDENCE/(name+'-cpu.stderr')).open('w'))
+    observer=subprocess.Popen(['docker','run','--rm','--name','xsim-clean-helper-observer','--pid=host','--cap-add','SYS_PTRACE','--security-opt','apparmor=unconfined','--user','root','--mount','type=bind,source='+str(Path(__file__).resolve().parents[1])+',target=/workspace','--mount','type=bind,source='+str(BASE)+',target='+str(BASE),'--workdir','/workspace','xsim-pf1:'+variant,'python3','-m','tools.observe_helper_cpu',str(pid),str(EVIDENCE/(name+'-cpu.jsonl')),str(stop),digest],stdout=(EVIDENCE/(name+'-cpu.stdout')).open('w'),stderr=(EVIDENCE/(name+'-cpu.stderr')).open('w'))
     deadline=time.monotonic()+10
     while not (EVIDENCE/(name+'-cpu.jsonl.identity.json')).exists():
         if observer.poll() is not None or time.monotonic()>deadline:raise RuntimeError('sampler failed readiness')
