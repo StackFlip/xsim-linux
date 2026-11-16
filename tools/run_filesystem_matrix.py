@@ -80,6 +80,7 @@ def run_one(fs,kind):
         with (E/'report.md').open('a') as f:f.write('\nWaiting for rebase live server: '+repr(active)+'\n')
         time.sleep(30)
     record(label+'-disk',[sys.executable,'/home/sal/dev/xsim-linux/tools/disk_floor.py'])
+    (E/(label+'-pins.json')).write_text(json.dumps(dict(provider_sha256=hashlib.sha256((output/'provider/snapshot.json').read_bytes()).hexdigest(),build_receipt_sha256=hashlib.sha256((output/'receipt.json').read_bytes()).hexdigest()),indent=2))
     env=dict(os.environ, PYTHONPATH=str(output/'controller'), PYTHONDONTWRITEBYTECODE='1',
         XSIM_BUILD_OUTPUT=str(output),XSIM_DISPLAY_CONTAINER=CONTAINER,XSIM_RENDER_OUTPUT=str(tree),
         XSIM_RENDER_PREFIX=str(tree/'prefix'),XSIM_DISPLAY_HOST_PROVIDER=str(output/'display'),
