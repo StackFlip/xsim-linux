@@ -2,17 +2,15 @@
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from tools.build_xsim import sha
 
 
-def compose(root):
-    root = Path(root)
-    from tools.build_validation_payload import build
-    build(root)
-    display = root/'display'
-    import subprocess
-    source=Path('/mnt/DATA/xsim-linux-cache/apfs-fuse')
+def export_apfs_source(root, keep_cache=True, source="/mnt/DATA/xsim-linux-cache/apfs-fuse"):
+    """Export the pinned, clean reader and apply patches only to the export."""
+    root=Path(root)
+    source=Path(source)
     pin=subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()
     if pin!='66b86bd525e8cb90f9012543be89b1f092b75cf3':raise ValueError('apfs-fuse pin changed')
     if subprocess.check_output(['git','-C',str(source),'status','--porcelain','--ignore-submodules=none']):raise ValueError('dirty apfs-fuse source')
@@ -21,7 +19,22 @@ def compose(root):
     for name in paths:
         if not name:continue
         name=os.fsdecode(name);target=dest/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source/name,target)
-    (root/'apfs-source-pin.json').write_text(json.dumps(dict(commit=pin,submodules=subprocess.check_output(['git','-C',str(source),'submodule','status'],text=True))))
+    patches=[]
+    if keep_cache:
+        patch=Path(__file__).resolve().parents[1]/'patches/apfs-fuse/keep-cache.patch'
+        subprocess.run(['patch','--batch','--fuzz=0','-p1','-i',str(patch)],cwd=dest,check=True)
+        patches.append(dict(path='patches/apfs-fuse/keep-cache.patch',sha256=sha(patch)))
+    (root/'apfs-source-pin.json').write_text(json.dumps(dict(commit=pin,patches=patches,
+        keep_cache=keep_cache,submodules=subprocess.check_output(['git','-C',str(source),'submodule','status'],text=True)),indent=2))
+    return dest
+
+
+def compose(root, keep_cache=True):
+    root = Path(root)
+    from tools.build_validation_payload import build
+    build(root)
+    display = root/'display'
+    export_apfs_source(root, keep_cache=keep_cache)
     shutil.copytree(Path(__file__).resolve().parents[1]/'tools',root/'controller/tools',ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(Path(__file__).resolve().parents[1]/'xsim',root/'controller/xsim',ignore=shutil.ignore_patterns('__pycache__'))
     # The host kit layout is kept for the controller's existing service contract.
@@ -66,5 +79,9 @@ def compose(root):
 
 
 if __name__=='__main__':
-    import sys
-    compose(sys.argv[1])
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('output')
+    parser.add_argument('--unpatched-apfs',action='store_true',help='Build the unpatched control reader')
+    args=parser.parse_args()
+    compose(args.output,keep_cache=not args.unpatched_apfs)
