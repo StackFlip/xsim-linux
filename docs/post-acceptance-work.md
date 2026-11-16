@@ -71,8 +71,18 @@ this Linux port. No acceptance, runtime portability or original-process flags
 answer is claimed. Evidence and build/final-validation status:
 `.cache/evidence/robustness/20261116-filesystems-r1/report.md`.
 
-Final validation: host discovery passed 3,110 tests with 42 skips and no failures
-or errors (1,959.531 s). Clean build `/mnt/DATA/xsim-linux-cache/fs1/b1` passed
-all six stages; image `xsim-clean-fs:20261116-b1` was built. Private containers
-are stopped and loop mounts/devices detached. The required unchanged/rebuilt
-GUI lifetimes remain unperformed for the device-tool limitation above.
+Real-partition measurements on 2026-11-16 used verified copies of `fs1/b1`
+on the internal ext4 SSD and external xfs SSD, two corrected attempts each.
+Ext4 reached home in 624.861 and 562.467 seconds; xfs reached home in
+553.566 seconds in one attempt and lost SpringBoard to SIGSEGV before home
+in the other. All three home runs delivered a Qt Settings tap, then Preferences
+exited with SIGSEGV before its list was recognized. Registration took
+10.034–10.886 seconds. All four corrected attempts reaped their owned
+processes without missing the server cleanup deadline. Initial setup failures
+included a missing validator root certificate; restoring its unchanged bytes
+removed the lsd crash loop. No ExecWitness errno 95 appeared on ext4 or xfs.
+These runs establish neither a complete Settings lifetime nor a speedup:
+disk, filesystem, installed-tool placement and host load differ from the
+btrfs hard-disk baseline. Detailed attempts, pressure counters, crash counts,
+validation and cleanup are recorded in
+`.cache/evidence/robustness/20261116-filesystems-r3/report.md`.
