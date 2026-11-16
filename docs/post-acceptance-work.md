@@ -45,3 +45,28 @@ Make an ext4 loopback image (`truncate -s 1G img; mkfs.ext4 img; mount -o loop`)
 and run `python3 -m unittest discover -s tests` with `TMPDIR` on it. One
 filesystem other than btrfs is enough to catch leftover btrfs assumptions.
 Optionally repeat on xfs.
+
+
+### Measured portability work — 2026-11-16
+
+The flags adapter now uses the generic inode ioctl on every filesystem and
+maps immutable, append-only and nodump. Unsupported flag interfaces return
+zero, following XNU `bsd/vfs/kpi_vfs.c:2923–2924`; other errors, xattr refusal,
+and object/stability checks remain. Cache-bind inventory aliases no longer
+require btrfs. Tests now explicitly select outside-cache paths when that is
+the property under test, instead of assuming `TMPDIR` is outside the cache.
+
+Real attribute probes passed on btrfs, ext4, xfs and tmpfs. Full ext4/xfs
+discovery exposed stale nodump and temporary-path assumptions, corrected in
+this round; corrected affected suites passed 58 tests on each filesystem.
+Namespace tests fail in the private container but pass on the host. The
+ext4-only context-lock timeout also passed its host rerun. Complete initial
+runs were not green: ext4 3107 tests/9 failures/1 error/42 skips; xfs 3110
+tests/9 failures/42 skips. Counts differ because added tests were loaded
+while the two runs were active. No full post-fix ext4/xfs pass is claimed.
+
+GUI lifetimes on unchanged or rebuilt outputs remain unmeasured: the session's
+mandatory T3 device tool reports iOS unavailable and has no device binding for
+this Linux port. No acceptance, runtime portability or original-process flags
+answer is claimed. Evidence and build/final-validation status:
+`.cache/evidence/robustness/20261116-filesystems-r1/report.md`.
