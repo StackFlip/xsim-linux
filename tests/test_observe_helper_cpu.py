@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from tools.sample_helper_cpu import sample, monitor
+from tools.observe_helper_cpu import sample, monitor
 
 
 class HelperCPUTests(unittest.TestCase):
