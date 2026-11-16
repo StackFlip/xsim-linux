@@ -74,8 +74,8 @@ def run_one(fs,kind):
         names=record(label+'-rebase-list',['docker','ps','--filter','name=xsim-rebase-','--format','{{.Names}}'])['stdout'].splitlines()
         active=[]
         for name in names:
-            rows=record(label+'-rebase-'+name,['docker','top',name,'-eo','stat,args'])['stdout'].splitlines()[1:]
-            active += [s for s in rows if 'darlingserver' in s and not s.lstrip().startswith('Z')]
+            rows=record(label+'-rebase-'+name,['docker','top',name,'-eo','pid,stat,args'])['stdout'].splitlines()[1:]
+            active += [s for s in rows if 'darlingserver' in s and not s.split()[1].startswith('Z')]
         if not active:break
         with (E/'report.md').open('a') as f:f.write('\nWaiting for rebase live server: '+repr(active)+'\n')
         time.sleep(30)
