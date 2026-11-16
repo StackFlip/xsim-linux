@@ -102,7 +102,7 @@ run_phase() {  # name, shell script
     --mount "type=bind,source=$mount_src,target=$SRC_IN,readonly" \
     --mount "type=bind,source=$out/build,target=$BUILD_IN" \
     --mount "type=bind,source=$out/stage,target=/stage" \
-    -e HOME=$BUILD_IN/.home -w "$BUILD_IN" "$IMAGE" bash -euo pipefail -c "$script" \
+    -e HOME=$BUILD_IN/.home -w "$BUILD_IN" "$IMAGE" nice -n 19 bash -euo pipefail -c "$script" \
     > "$out/logs/$name.log" 2>&1
   rc=$?
   set -e
