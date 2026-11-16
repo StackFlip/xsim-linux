@@ -27,6 +27,7 @@ def copy_build(previous, source, destination, *, hardlink=False):
         else:
             shutil.copy2(source/name,target)
         changed.append(name)
+    (destination/'receipt.json').unlink(missing_ok=True)
     shutil.copy2(source/'receipt.json',destination/'receipt.json')
     return dict(changed=changed,verification=verify(destination))
 

@@ -15,5 +15,6 @@ class BuildCopyTests(unittest.TestCase):
             r=copy_build(old,new,out,hardlink=True)
             self.assertEqual((out/'link').read_bytes(),b'new')
             self.assertEqual((old/'file').read_bytes(),b'old')
+            self.assertEqual(json.loads((old/'receipt.json').read_text())['outputs']['file']['sha256'],hashlib.sha256(b'old').hexdigest())
             self.assertEqual(r['changed'],['file'])
             with self.assertRaises(FileExistsError):copy_build(old,new,out)
