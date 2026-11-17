@@ -119,8 +119,9 @@ def rebase_host_kit(value, kit):
 class Services:
     def __init__(self, output, prefix=None):
         self.out=Path(output); self.jobs=[]; self.processes=[]; self.sockets_owned=False; self.readiness_errors=[]
-        self.frame=owner.BASE/('clean-m29f.sock' if os.environ.get('XSIM_BUILD_OUTPUT') else 'display-m29f.sock')
-        self.input=owner.BASE/('clean-m29i.sock' if os.environ.get('XSIM_BUILD_OUTPUT') else 'display-m29i.sock')
+        socket_root=self.out.resolve() if os.environ.get('XSIM_BUILD_OUTPUT') else owner.BASE
+        self.frame=socket_root/'display-m29f.sock'
+        self.input=socket_root/'display-m29i.sock'
         self.prefix=Path(prefix) if prefix is not None else owner.BASE/'display-l10-prefix'
         self.d=['docker','exec','--user','root','--env','DPREFIX='+str(self.prefix),container_name(),'darling','shell']
         self.kit=KIT/'bridge'

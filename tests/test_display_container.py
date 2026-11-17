@@ -10,6 +10,9 @@ class ContainerTests(unittest.TestCase):
     def test_private(self):
         with patch.dict(os.environ, XSIM_DISPLAY_CONTAINER='xsim-clean-boot'):
             self.assertEqual(container_name(), 'xsim-clean-boot')
+    def test_private_rebase(self):
+        with patch.dict(os.environ, XSIM_DISPLAY_CONTAINER='xsim-rebase-ext'):
+            self.assertEqual(container_name(), 'xsim-rebase-ext')
     def test_other_owner_rejected(self):
         with patch.dict(os.environ, XSIM_DISPLAY_CONTAINER='xsim-native'):
             with self.assertRaises(ValueError): container_name()

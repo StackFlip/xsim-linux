@@ -44,6 +44,15 @@ class HomeWaitTests(unittest.TestCase):
             self.assertIn('300 seconds', wait.check(300))
 
 class FixedRootTests(unittest.TestCase):
+    def test_settings_label_before_icon_retries_without_tapping(self):
+        from unittest.mock import patch
+        from tools import run_display_fixedroot as task
+        with patch.object(task, 'point', side_effect=ValueError('no contiguous icon pixels')):
+            self.assertIsNone(task.pending_settings_point('frame.png'))
+        expected = {'point': [367, 372]}
+        with patch.object(task, 'point', return_value=expected):
+            self.assertEqual(task.pending_settings_point('frame.png'), expected)
+
     def test_marker_preflight_refuses_stale_state_including_dangling_links(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

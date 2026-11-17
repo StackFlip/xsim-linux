@@ -518,7 +518,7 @@ def build_small(out, ctx, rec, defines):
                                                                 text=True).splitlines() if l.strip()]
         aliases = {}
         for name in names:
-            if name in ('___linux_syscall', '_dserver_rpc_mk_timer_arm_leeway'):
+            if name in ('___linux_syscall', '_dserver_rpc_mk_timer_arm_leeway', '_xsim_s2c_mmap'):
                 continue
             aliases[name[1:]] = 'xsim_timer_raw_' + name[1:]
             helpers[aliases[name[1:]]] = image.symbols[name] - image.symbols['___linux_syscall']

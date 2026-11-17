@@ -1,3 +1,4 @@
+#include "xsim_rpc_ids.h"
 /* Public original libc CS_OPS_STATUS against an actual separately held task.
  * The probe is deliberately unclassified; a receipt allows it to query only.
  */
@@ -129,7 +130,7 @@ int main(int argc,char **argv,char **env,char **apple) {
     printf("public_plain_image=%s address=%p public_audit_image=%s address=%p\n",plain.path,(void*)csops,auditedImage.path,(void*)csops_audittoken);fflush(0);
     uint32_t out=0xa5a5a5a5;
     printf("status_fd_window_before=1\n");fflush(0);usleep(3000000);
-    struct status_call nullAudit={.header={87,getpid(),getpid(),2},.target=target,.output=(uintptr_t)&out,.size=4,.audited=1};
+    struct status_call nullAudit={.header={XSIM_RPC_CSOPS_STATUS,getpid(),getpid(),2},.target=target,.output=(uintptr_t)&out,.size=4,.audited=1};
     raw("audit_null_direct",&nullAudit,sizeof(nullAudit),-1,-22);
     check("cross_public",target,0,&out,4,0,0,0,0x24000000);
     out=0xa5a5a5a5;check("cross_audit",target,0,&out,4,token,1,0,0x24000000);
@@ -145,7 +146,7 @@ int main(int argc,char **argv,char **env,char **apple) {
     out=0xa5a5a5a5;check("unclassified_self",0,0,&out,4,0,0,45,0);
     int fd=(int)linux_call(2,"/proc/self/exe",0,0);if(fd<0)return 6;
     for(unsigned i=0;i<12;i++) {
-        struct status_call call={.header={87,getpid(),getpid(),2},.target=target,.output=(uintptr_t)&out,.size=4,.audit=(uintptr_t)token,.audited=1};
+        struct status_call call={.header={XSIM_RPC_CSOPS_STATUS,getpid(),getpid(),2},.target=target,.output=(uintptr_t)&out,.size=4,.audit=(uintptr_t)token,.audited=1};
         out=0xa5a5a5a5;
         if(i%4==0){call.header.pid=call.header.tid=target;raw("foreign_header",&call,sizeof(call),-1,-3);}
         if(i%4==1){call.header.tid=0x7fffffff;raw("unknown_thread",&call,sizeof(call),-1,-3);}

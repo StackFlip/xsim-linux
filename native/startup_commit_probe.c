@@ -1,3 +1,4 @@
+#include "xsim_rpc_ids.h"
 /* Actual postguest RPC refusal controls through mldr's unchanged applep ABI. */
 #include <stdint.h>
 #include <stddef.h>
@@ -48,7 +49,7 @@ int main(int argc,char **argv,char **env,char **apple){
     printf("startup_fd_window_before=1\n");fflush(0);usleep(3000000);
     unsigned failures=0;
     for(unsigned i=0;i<12;i++){
-        struct rpc_call call={.header={86,getpid(),getpid(),2},.image=0,.size=4096,.address=0x100000000};
+        struct rpc_call call={.header={XSIM_RPC_MAIN_IMAGE_COMMIT,getpid(),getpid(),2},.image=0,.size=4096,.address=0x100000000};
         if(i%3==1)call.header.pid=call.header.tid=1; /* foreign header, actual SCM owner stays self */
         if(i%3==2)call.header.tid=0x7fffffff; /* unknown hint never creates/attaches a Thread */
         struct linux_iovec data={&call,i%3==2?sizeof(struct rpc_header):sizeof(call)};
@@ -62,7 +63,7 @@ int main(int argc,char **argv,char **env,char **apple){
         struct linux_msghdr incoming={.iov=&data,.iov_length=1};
         long received=ready==1?linux_call(47,socket,&incoming,0):-1;
         int expected=i%3==0?-114:-1; /* EALREADY or authenticated malformed EPERM */
-        int pass=sent==expected_send&&received==sizeof(reply)&&reply.number==86&&reply.closed==1&&
+        int pass=sent==expected_send&&received==sizeof(reply)&&reply.number==XSIM_RPC_MAIN_IMAGE_COMMIT&&reply.closed==1&&
             reply.code==expected&&!reply.epoch&&!reply.pid&&!reply.version;
         printf("late_round=%u send=%ld receive=%ld status=%d closed=%u epoch=%llu pass=%d\n",i,sent,received,reply.code,reply.closed,(unsigned long long)reply.epoch,pass);fflush(0);
         if(!pass)failures++;

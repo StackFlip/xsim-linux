@@ -63,8 +63,14 @@ class ServiceTests(unittest.TestCase):
     def test_clean_output_uses_private_socket_names(self):
         with patch.dict('os.environ',XSIM_BUILD_OUTPUT='/output'):
             s=services.Services('/unused')
-            self.assertEqual(s.frame.name,'clean-m29f.sock')
-            self.assertEqual(s.input.name,'clean-m29i.sock')
+            self.assertEqual(s.frame,Path('/unused/display-m29f.sock'))
+            self.assertEqual(s.input,Path('/unused/display-m29i.sock'))
+            other=services.Services('/other')
+            self.assertNotEqual(s.frame,other.frame)
+            self.assertNotEqual(s.input,other.input)
+            short=services.Services('/mnt/DATA/xsim-linux-cache/v1/r1')
+            self.assertLess(len(services.guest(short.frame).encode()),104)
+            self.assertLess(len(services.guest(short.input).encode()),104)
 
     def test_copied_host_manifest_paths_rebase(self):
         source='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/ip2/b3/host-kit/bridge/XsimUlock.dylib:/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/ip2/b3/host-kit/bridge/XsimLog.dylib'
