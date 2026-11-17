@@ -12,7 +12,7 @@ common.EVIDENCE=EVIDENCE
 
 def helper(name):
     return ['docker','run','--rm','--name',name,'--pid=host','--cgroupns=host',
-            '--user','root','--cap-add','PERFMON','--cap-add','SYS_PTRACE','--cap-add','SYS_ADMIN',
+            '--user','root','--cap-add','IPC_LOCK','--cap-add','SYSLOG','--cap-add','PERFMON','--cap-add','SYS_PTRACE','--cap-add','SYS_ADMIN',
             '--security-opt','seccomp=unconfined','--security-opt','apparmor=unconfined',
             '-v',f'{REPO}:{REPO}','-v','/tmp:/tmp','-v','/sys/fs/cgroup:/sys/fs/cgroup:ro',
             '-v','/usr/bin/perf:/host-perf:ro','-v','/lib/x86_64-linux-gnu:/perf-libs:ro',
@@ -35,10 +35,11 @@ def qualify():
             running.append(name)
         target=group(running[0]); outside=group(running[1])
         targetpid=json.loads(subprocess.check_output(['docker','inspect',running[0]]))[0]['State']['Pid']
+        data='/tmp/xsim-synthetic-'+str(time.time_ns())+'.data'
         stop=EVIDENCE/'synthetic-stop'
         if stop.exists():stop.unlink()
         log=(EVIDENCE/'synthetic-perf.log').open('w')
-        cmd=helper('xsim-perf-qualifier')+['python3','-m','tools.observe_container_perf',target,'/tmp/xsim-synthetic-perf.data',str(stop),'--perf',str(REPO/'tools/perf_host.sh')]
+        cmd=helper('xsim-perf-qualifier')+['python3','-m','tools.observe_container_perf',target,data,str(stop),'--perf',str(REPO/'tools/perf_host.sh')]
         child=subprocess.Popen(cmd,stdout=log,stderr=log)
         sampler_log=(EVIDENCE/'synthetic-sampler.log').open('w')
         sampler=subprocess.Popen(helper('xsim-perf-sampler')+['python3','-m','tools.observe_container_cpu',target,str(EVIDENCE/'synthetic-cpu.jsonl'),str(stop)],stdout=sampler_log,stderr=sampler_log)
@@ -49,11 +50,11 @@ def qualify():
             raise RuntimeError('synthetic sampler scope/thread test failed')
         common.note(f'Synthetic perf exit {code}; command {cmd}')
         if code:raise RuntimeError('synthetic perf failed')
-        script=common.command('synthetic-script',helper('xsim-perf-report')+[str(REPO/'tools/perf_host.sh'),'script','-i','/tmp/xsim-synthetic-perf.data','--symfs',f'/proc/{targetpid}/root','-F','pid,tid,comm,sym,dso']).stdout
+        script=common.command('synthetic-script',helper('xsim-perf-report')+[str(REPO/'tools/perf_host.sh'),'script','--no-inline','-i',data,'--symfs',f'/proc/{targetpid}/root','-F','pid,tid,comm,time,event,ip,sym,dso']).stdout
         targetpid=json.loads(subprocess.check_output(['docker','inspect',running[0]]))[0]['State']['Pid']
         outsidepid=json.loads(subprocess.check_output(['docker','inspect',running[1]]))[0]['State']['Pid']
         # Sample headers have two decimal IDs; callchain continuation lines do not.
-        ids={int(line.split()[1]) for line in script.splitlines() if len(line.split())>2 and line.split()[1].isdigit()}
+        ids={int(line.split()[1].split('/')[0]) for line in script.splitlines() if len(line.split())>2 and line.split()[1].split('/')[0].isdigit()}
         if 'measured_busy' not in script or str(outsidepid) in script or ids != {targetpid}:
             raise RuntimeError(f'isolation/symbol check failed: ids={ids}, target={targetpid}, outside={outsidepid}')
         (EVIDENCE/'synthetic-qualified.json').write_text(json.dumps(dict(command=cmd,target=target,outside=outside,target_pid=targetpid,outside_pid=outsidepid,sample_pids=sorted(ids),named_function=True,exit_code=code),indent=2))

@@ -46,7 +46,7 @@ def run(name, profile=False):
     common.command(name+'-final-top',['docker','top','xsim-clean-boot'])
     # Reduce while target filesystem is still accessible for ELF symbols.
     if profile:
-        common.command(name+'-perf-script',helper('xsim-pf2-reduce')+[str(REPO/'tools/perf_host.sh'),'script','-i','/tmp/xsim-'+name+'-perf.data','--ns','--symfs',f'/proc/{initpid}/root','-F','comm,pid,tid,time,event,ip,sym,dso'])
+        common.command(name+'-perf-script',helper('xsim-pf2-reduce')+[str(REPO/'tools/perf_host.sh'),'script','--no-inline','-i','/tmp/xsim-'+name+'-perf.data','--ns','--symfs',f'/proc/{initpid}/root','-F','comm,pid,tid,time,event,ip,sym,dso'])
     common.command(name+'-stop',['docker','stop','-t','30','xsim-clean-boot'])
     result=json.loads((root/'fixedroot-result.json').read_text())
     (EVIDENCE/(name+'-result.json')).write_text(json.dumps(result,indent=2))
