@@ -1,5 +1,6 @@
 """Offline join of scheduler waits to captured process identities and home bounds."""
 from collections import Counter
+from bisect import bisect_left
 from datetime import datetime
 import json
 from pathlib import Path
@@ -68,9 +69,18 @@ def analyze(root, evidence, trace):
     text = ''.join(selected)
     data = reduce(text, start, end)
     stackmap = stacks(text)
-    stackindex = {(tid, round(ns/1e9, 5)): v for (tid, ns), v in stackmap.items()}
+    stacktimes = {}
+    for tid, ns in stackmap:
+        stacktimes.setdefault(tid, []).append(ns)
+    for times in stacktimes.values():
+        times.sort()
     for w in data['waits']:
-        w.update(stackindex.get((w['tid'], round(w['end'],5)), {}))
+        times = stacktimes.get(w['tid'], [])
+        at = bisect_left(times, int(w['end']*1e9))
+        nearby = times[max(0,at-1):at+2]
+        key = min(nearby, key=lambda n: abs(n-w['end']*1e9), default=0)
+        if key and abs(key-w['end']*1e9)<1000000:
+            w.update(stackmap[(w['tid'], key)])
         w['thread'] = identities.get(w['tid'], {})
         w['waker'] = identities.get(w['waker_tid'], {})
         w['start_seconds'] = w['start']-start

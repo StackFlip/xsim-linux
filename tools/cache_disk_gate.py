@@ -40,7 +40,11 @@ def record(before, after, output, label, group=None):
     row = dict(label=label, before=before, after=after, busy_fraction=fraction(before, after),
                system_pressure=Path('/proc/pressure/io').read_text())
     if group:
-        row['container_pressure'] = Path('/sys/fs/cgroup' + group + '/io.pressure').read_text()
+        try:
+            row['container_pressure'] = Path('/sys/fs/cgroup' + group + '/io.pressure').read_text()
+        except FileNotFoundError:
+            row['container_pressure'] = None
+            row['container_pressure_status'] = 'cgroup removed after shutdown'
     with Path(output).open('a') as stream:
         stream.write(json.dumps(row) + '\n')
     return row
