@@ -10,5 +10,5 @@ class ReduceBootWaitsTests(unittest.TestCase):
         self.assertEqual(r['waits'][0]['seconds'],3)
 
     def test_exit_not_sleep_and_unobserved_not_fabricated(self):
-        r=reduce('I 1000000000 10\nE 2000000000 10',0,4)
+        r=reduce('I 1000000000 10\nE 2000000000 10\nO 2100000000 10 16',0,4)
         self.assertEqual(r['threads'][10],dict(running=1,exited=2))

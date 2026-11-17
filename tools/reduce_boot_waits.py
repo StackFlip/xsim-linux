@@ -15,7 +15,7 @@ def reduce(text, start, end):
             except (ValueError, IndexError):
                 continue
     events.sort(key=lambda x:x[0])
-    states = {}; totals = defaultdict(lambda:defaultdict(float)); waits=[]; pending={}
+    exited=set(); states = {}; totals = defaultdict(lambda:defaultdict(float)); waits=[]; pending={}
     def advance(tid, time, state):
         if tid in states:
             since, old = states[tid]
@@ -25,6 +25,8 @@ def reduce(text, start, end):
     for time,row in events:
         if time>end:break
         tid=int(row[2]);kind=row[0]
+        if tid in exited:
+            continue
         if kind=='O':
             state=int(row[3]);advance(tid,time,'runnable' if state in (0,256) else 'asleep')
             if state not in (0,256):pending[tid]=(time,state)
@@ -35,7 +37,8 @@ def reduce(text, start, end):
                 since,state=pending.pop(tid)
                 if time>start:
                     waits.append(dict(tid=tid,start=max(since,start),end=time,seconds=time-max(since,start),state=state,waker_tid=int(row[3]),waker_comm=row[4]))
-        elif kind=='E':advance(tid,time,'exited')
+        elif kind=='E':
+            advance(tid,time,'exited'); exited.add(tid)
         elif kind=='C' and time>=start:
             calls.append(dict(tid=tid,end=time,syscall=int(row[3]),result=int(row[4]),seconds=int(row[5])/1e9))
     for tid in states:advance(tid,end,states[tid][1])
