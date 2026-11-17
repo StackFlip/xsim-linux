@@ -60,8 +60,10 @@ def analyze(name):
                 if proc in targets and r['tid']==r['pid']:
                     row=dict(id=idx,process=proc,pid=r['pid'],tid=r['tid'],call=call,queue_ns=q,service_ns=service,suspended_ns=suspend,kind_mask=r['kind_mask'],delivery_ns=delivery,incomplete=not bool(r['sent']),admitted_second=(r['admitted']-lo)/1e9)
                     rank=(q or 0)+(service or 0)+suspend+(delivery or 0)
-                    heapq.heappush(tops[phase],(rank,idx,row))
-                    if len(tops[phase])>50:heapq.heappop(tops[phase])
+                    key=phase+':'+proc
+                    top=tops.setdefault(key,[])
+                    heapq.heappush(top,(rank,idx,row))
+                    if len(top)>50:heapq.heappop(top)
             if r['started'] and r['queued'] and not r['suspended_ns'] and r['queued']-r['started']>100_000_000:
                 long_worker.append(dict(call=call,pid=r['pid'],process=proc,start_ns=r['started'],duration_ns=r['queued']-r['started']))
     result=dict(times=times,phases_ns=phases,identities=identities,header=dict(start=start,end=end,count=count,overflow=overflow,dropped=dropped),by_phase=summary,interval_bounds=intervals,slowest_main={p:[v[2] for v in sorted(t,reverse=True)] for p,t in tops.items()},long_unsuspended_calls=sorted(long_worker,key=lambda r:r['duration_ns'],reverse=True)[:50],limits='Admission cohorts, full call durations (may cross phase boundary); concurrent thread sums are not wall time. Masks combine all suspension kinds per call; no per-suspension durations, peer names or wakers. PID census may miss short-lived processes. Unmanaged TID=0 unknown. Service includes runnable scheduler delay. Wait before server admission absent.')
