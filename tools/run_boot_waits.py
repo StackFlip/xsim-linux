@@ -27,9 +27,9 @@ def run(name="r1", traced=True):
         raise ValueError('fresh root required')
     names = subprocess.check_output(['docker', 'ps', '-a', '--format', '{{.Names}}'], text=True).splitlines()
     if CONTAINER in names:
-        owned = json.loads((EVIDENCE/'r1-create.json').read_text())['stdout'].strip()
+        owned = {json.loads(receipt.read_text())['stdout'].strip() for receipt in EVIDENCE.glob('*-create.json')} 
         state = json.loads(subprocess.check_output(['docker','inspect',CONTAINER]))[0]
-        if state['Id'] != owned or state['State']['Running']:
+        if state['Id'] not in owned or state['State']['Running']:
             raise ValueError('existing container is not this round stopped container')
         common.command(name+'-remove', ['docker','rm',CONTAINER])
     disk.gate(EVIDENCE/'disk-busy.jsonl', 'before-preparation')
