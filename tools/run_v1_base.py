@@ -44,6 +44,12 @@ def classify(result, ready, fatal, empty):
     return 'fail'
 
 
+def sampler_command():
+    args = helper('xsim-v1-cpu')
+    args[-1:-1] = ['-v', str(REPO) + ':' + str(REPO)]
+    return args
+
+
 def run(name):
     common.EVIDENCE = EVIDENCE
     root = BASE / name
@@ -78,7 +84,7 @@ def run(name):
         cache_disk_gate.gate(EVIDENCE / 'disk-gates.jsonl', name + '-launch')
         command('floor-launch', [sys.executable, 'tools/disk_floor.py'])
         scope = group(CONTAINER)
-        args = helper('xsim-v1-cpu') + ['python3', '-m', 'tools.observe_container_cpu', scope, str(EVIDENCE / (name + '-cpu.jsonl')), str(stop)]
+        args = sampler_command() + ['python3', '-m', 'tools.observe_container_cpu', scope, str(EVIDENCE / (name + '-cpu.jsonl')), str(stop)]
         common.note(name + ' sampler command ' + repr(args))
         log = (EVIDENCE / (name + '-cpu.log')).open('w')
         observer = subprocess.Popen(args, stdout=log, stderr=log)
