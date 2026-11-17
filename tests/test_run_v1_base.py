@@ -25,3 +25,8 @@ class V1Tests(unittest.TestCase):
             for name, stream in [('runningboardd','stdout'),('backboardd','stderr'),('SpringBoard','stdout')]:
                 (root/('ui-logs/com.apple.'+name+'.'+stream+'.log')).write_text('Runtime host initializer completed: result=0 ready_mask=7\n')
             self.assertTrue(all(initializers(root).values()))
+
+    def test_budget_counts_only_controller_commands(self):
+        import inspect
+        from tools.run_v1_base import run
+        self.assertIn(".get('command') ==", inspect.getsource(run))

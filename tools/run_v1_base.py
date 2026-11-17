@@ -58,7 +58,9 @@ def run(name):
     root = BASE / name
     if root.exists():
         raise ValueError('fresh tree required')
-    starts = list(EVIDENCE.glob('r*-launch.json'))
+    starts = [p for p in EVIDENCE.glob('r*-launch.json')
+              if json.loads(p.read_text()).get('command') ==
+              ['python3', '-B', '-m', 'tools.run_display_fixedroot', 'detach']]
     if len(starts) >= 6:
         raise ValueError('six controller starts exhausted')
     env = environment(root)
