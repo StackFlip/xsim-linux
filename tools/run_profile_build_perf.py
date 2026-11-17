@@ -38,7 +38,7 @@ def main():
     driver.ROOT.mkdir(exist_ok=True)
     bundle = driver.ROOT/'bundle-ab'
     if not bundle.exists():
-        bundle.symlink_to(BASE/'pf3/bundle-ab', target_is_directory=True)
+        shutil.copytree(BASE/'pf3/bundle-ab', bundle, symlinks=False)
     if not (EVIDENCE/'synthetic-qualified.json').exists():
         shutil.copyfile(EVIDENCE.parent/'20261117-server-hash-r3/synthetic-qualified.json', EVIDENCE/'synthetic-qualified.json')
     if driver.controller_starts() >= 6:
