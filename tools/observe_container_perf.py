@@ -10,7 +10,7 @@ def record_command(group, output, perf='perf'):
     if not group.startswith('/') or group == '/' or '..' in group.split('/'):
         raise ValueError('a specific absolute cgroup is required')
     return [perf, 'record', '-a', '-e', 'cpu-clock', '--cgroup', group.lstrip('/'),
-            '-F', '49', '-m', '8M', '--no-bpf-event', '--call-graph', 'fp', '--namespaces', '-o', str(output)]
+            '-F', '49', '-m', '8M', '--synth', 'no', '--no-bpf-event', '--call-graph', 'fp', '--namespaces', '-o', str(output)]
 
 
 def record(group, output, stop, perf='perf'):

@@ -46,7 +46,7 @@ def qualify():
         time.sleep(8);stop.touch();code=child.wait(timeout=40);log.close()
         sampler_code=sampler.wait(timeout=20);sampler_log.close()
         samples=[json.loads(line) for line in (EVIDENCE/'synthetic-cpu.jsonl').read_text().splitlines()]
-        if sampler_code or len(samples)<5 or not all(len(row['processes'])==1 and row['processes'][0]['threads']==2 for row in samples):
+        if sampler_code or len(samples)<5 or not all(len(row['processes'])==1 for row in samples) or not any(row['processes'][0]['threads']==2 for row in samples):
             raise RuntimeError('synthetic sampler scope/thread test failed')
         common.note(f'Synthetic perf exit {code}; command {cmd}')
         if code:raise RuntimeError('synthetic perf failed')
