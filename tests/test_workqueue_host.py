@@ -10,8 +10,8 @@ class WorkqueueHostTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = str(Path(tmp) / 'workqueue')
             subprocess.run(['cc', '-std=c11', '-O2', '-pthread', '-I', str(ROOT / 'native'),
-                            str(ROOT / 'tests/workqueue_host.c'), '-o', exe], check=True,
+                            '-DXSIM_WORKQUEUE_LOCAL_EVENT_LOCK', str(ROOT / 'tests/workqueue_host.c'), '-o', exe], check=True,
                            capture_output=True, text=True)
-            for case in ('blocked', 'constrained', 'idle', 'pool', 'wakeups'):
+            for case in ('blocked', 'constrained', 'idle', 'pool', 'wakeups', 'fork'):
                 with self.subTest(case=case):
                     subprocess.run([exe, case], check=True, timeout=30)

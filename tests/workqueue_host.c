@@ -10,6 +10,7 @@
 #include <sys/syscall.h>
 #include <sched.h>
 #include <time.h>
+#include <sys/wait.h>
 #define pthread_t adapter_thread_t
 #define pthread_create adapter_create
 #define pthread_detach adapter_detach
@@ -55,6 +56,15 @@ int main(int argc,char **argv){
  for(int i=0,n=0;i<CPU_SETSIZE&&n<2;i++)if(CPU_ISSET(i,&all)){CPU_SET(i,&two);n++;}assert(!sched_setaffinity(0,sizeof two,&two));
  struct xsim_workqueue_config config={.version=2,.worker_callback=callback};assert(!xsim_pthread_workqueue_setup(&config,sizeof config));
  switch(argv[1][0]){
+#ifdef XSIM_WORKQUEUE_LOCAL_EVENT_LOCK
+ case 'f': {
+  assert(!event_init());
+  pid_t child=fork();assert(child>=0);
+  if(!child){event_enter();event_leave();_exit(0);}
+  int status;assert(waitpid(child,&status,0)==child);assert(status==0);
+  event_enter();event_leave();break;
+ }
+#endif
  case 'b': /* Same-priority blocked callback cannot strand the next request. */
   assert(!xsim_pthread_workqueue_addthreads(1,0x80000000));await(&entered,1);
   assert(!xsim_pthread_workqueue_addthreads(1,0x80000000));await(&entered,2);assert(created==2);break;

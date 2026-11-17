@@ -64,9 +64,36 @@ static int base_nice;
  * event64 cannot represent, only after a successful backend change. */
 struct event_request { struct event_request *next;uint64_t ident;int16_t filter;int qos; };
 static struct event_request *event_requests;
+/* Private serialization: this object is never returned to Apple code or IPC.
+ * Register after named-loop handlers, so prepare takes event before loop locks.
+ * Parent keeps its lock; child drops the copied lock (no other threads survive).
+ * Inherited default-queue descriptors still follow the engine's fork policy. */
+#ifdef XSIM_WORKQUEUE_LOCAL_EVENT_LOCK
+static xsim_local_mutex event_mutex=XSIM_LOCAL_MUTEX_INIT;
+static int event_lock;
+static void event_enter(void) { xsim_local_lock(&event_mutex); }
+static void event_leave(void) { xsim_local_unlock(&event_mutex); }
+static void event_fork_prepare(void) { if(event_lock)event_enter(); }
+static void event_fork_parent(void) { if(event_lock)event_leave(); }
+static void event_fork_child(void) { xsim_local_reset(&event_mutex); }
+extern int pthread_atfork(void (*)(void),void (*)(void),void (*)(void));
+static int event_fork_registered;
+static int event_init(void) {
+    if(!event_fork_registered) {
+        int error=pthread_atfork(event_fork_prepare,event_fork_parent,event_fork_child);
+        if(error)return error;
+        event_fork_registered=1;
+    }
+    event_lock=1;return 0;
+}
+static void event_destroy(void) { event_lock=0;xsim_local_reset(&event_mutex); }
+#else
 static uint32_t event_lock;
 static void event_enter(void) { if(semaphore_wait(event_lock))__builtin_trap(); }
 static void event_leave(void) { if(semaphore_signal(event_lock))__builtin_trap(); }
+static int event_init(void) { return semaphore_create(mach_task_self_,&event_lock,0,1)?12:0; }
+static void event_destroy(void) { if(event_lock)semaphore_destroy(mach_task_self_,event_lock);event_lock=0; }
+#endif
 static struct event_request **event_find(uint64_t ident,int16_t filter)
 {
     struct event_request **entry=&event_requests;
@@ -238,7 +265,7 @@ int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *candidate,s
     }
     if (configuration.kevent_callback) {
         struct worker_start start={0};
-        int result=semaphore_create(mach_task_self_,&event_lock,0,1)?12:0;
+        int result=event_init();
         if(!result && semaphore_create(mach_task_self_,&start.ready,0,0))result=12;
         pthread_t thread;
         if(!result)result=xsim_workqueue_pthread_create(&thread,event_manager,&start);
@@ -249,8 +276,8 @@ int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *candidate,s
         }
         if(start.ready)semaphore_destroy(mach_task_self_,start.ready);
         if(result) {
-            if(event_lock)semaphore_destroy(mach_task_self_,event_lock);
-            event_lock=0;atomic_store(&ready,0);close(default_queue);default_queue=-1;unlock();return result;
+            event_destroy();
+            atomic_store(&ready,0);close(default_queue);default_queue=-1;unlock();return result;
         }
     }
     atomic_store_explicit(&ready,1,memory_order_release);
