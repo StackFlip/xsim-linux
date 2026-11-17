@@ -1,0 +1,39 @@
+"""Run authored host probes in a newly owned, private container and prefix."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from tools import workloop_wait_round as r, cache_disk_gate
+from tools import run_image_cache_lifetime as common
+
+def run(variant,attempt=""):
+    label=variant+attempt
+    common.EVIDENCE=r.EVIDENCE
+    root=r.OUT/('component-'+label);root.mkdir()
+    bundle=r.CONTROL if variant=='control' else r.OUT/variant/'bundle'
+    name='xsim-workloop-r8-component-'+label
+    def command(label,c,**kw):return common.command('component-'+label+'-'+label,c,**kw)
+    cache_disk_gate.gate(r.EVIDENCE/'disk-gates.jsonl','component-'+variant)
+    command('floor',[sys.executable,'tools/disk_floor.py'])
+    spec=json.loads(subprocess.check_output(['docker','inspect','xsim-display']))[0]
+    args=['docker','create','--name',name,'--cap-add','SYS_ADMIN','--cap-add','SYS_PTRACE','--device','/dev/fuse','--security-opt','seccomp=unconfined','--security-opt','apparmor=unconfined']
+    for m in spec['Mounts']:args+=['--mount','type=bind,source='+m['Source']+',target='+m['Destination']+('' if m['RW'] else ',readonly')]
+    command('create',args+['--workdir','/workspace','xsim-v1:base-r1'])
+    command('start',['docker','start',name])
+    try:
+        provider=bundle/'provider';manifest=json.loads((provider/'snapshot.json').read_text())
+        for f in manifest['files']:
+            if f.endswith('_sim.dylib') or f=='libsystem_sim_kernel.dylib':continue
+            target='/usr/bin/darlingserver' if f=='darlingserver' else '/usr/libexec/darling/usr/libexec/darling/mldr' if f=='mldr' else '/usr/libexec/darling/sbin/launchd' if f=='host-launchd' else '/usr/libexec/darling/usr/lib/dyld' if f=='dyld' else '/usr/libexec/darling/usr/lib/system/'+f
+            command('install-'+f,['docker','cp',str(provider/f),name+':'+target])
+        prefix=root/'prefix'
+        command('startup',['docker','exec','-e','DPREFIX='+str(prefix),name,'timeout','--kill-after=2','6','darling','shell','/usr/bin/true'],check=False)
+        raw=command('server-pids',['docker','exec',name,'pgrep','-x','darlingserver'])
+        pid=raw.stdout.strip().splitlines()[0]
+        if not pid.isdigit():raise RuntimeError('expected one private server')
+        command('launcher-build',['cc',str(r.ROOT/'tools/source_probe_launcher.c'),'-o',str(root/'launcher')])
+        for probe in ('workloop','workloop_latency'):
+            command(probe,['docker','exec','--user','root',name,'timeout','--kill-after=3','30','nsenter','-t',pid,'-m',str(root/'launcher'),'env','__mldr_sockpath='+str(prefix/'.darlingserver.sock'),'__mldr_DYLD_ROOT_PATH=/usr/libexec/darling','/usr/libexec/darling/usr/libexec/darling/mldr','/usr/libexec/darling/usr/libexec/darling/vchroot',str(prefix),'/usr/bin/env','/Volumes/SystemRoot'+str(r.OUT/'probes'/probe),'/usr/lib/system/libxsim_kernel_base.dylib'])
+    finally:command('stop',['docker','stop','-t','10',name],check=False)
+if __name__=='__main__':run(sys.argv[1],sys.argv[2] if len(sys.argv)>2 else '')

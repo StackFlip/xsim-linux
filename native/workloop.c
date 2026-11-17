@@ -4,6 +4,7 @@
  * operations fail explicitly. See docs/workloop-progress.md for its scope. */
 #include "workloop.h"
 #include "local_mutex.h"
+#include "workloop_event_wait.h"
 #include "xsim-credentials.h"
 #include "workloop_priority.h"
 #include "workloop_sync_ipc_refusal.h"
@@ -52,6 +53,9 @@ struct note {int used,signalled,waiting,vanish_requested,detached,disabled,defer
 struct loop {
     uint64_t id;int descriptor,error,stopping,active,request_pending;
     uint32_t wake,owner,servicer;unsigned int references,callbacks;
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+    struct xsim_event_wait event_wait;
+#endif
     int ctl_retained,sched_priority;
     struct note notes[CAPACITY];
     struct xsim_kevent_qos pending[EVENTS];int count;
@@ -88,6 +92,9 @@ _Static_assert(sizeof(struct ctl_params)==36,"XNU ctl layout");
 /* Intrusive registry: allocation, lookup and removal hold state_lock.
  * Entries never move while managers, callbacks or syscall users retain them. */
 static struct loop *loops;
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+static _Atomic unsigned long unannounced_work;
+#endif
 static xsim_local_mutex state_lock=XSIM_LOCAL_MUTEX_INIT;
 static xsim_workloop_callback callback;
 static int base_nice;
@@ -117,6 +124,14 @@ int xsim_workloop_get_mach_data(uint64_t *address,uint64_t *length)
     if(!owner || owner!=pthread_self())return 0;
     *address=data_address;*length=data_length;return 1;
 }
+static int wake_loop(struct loop *loop)
+{
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+    return xsim_event_post(&loop->event_wait);
+#else
+    return semaphore_signal(loop->wake);
+#endif
+}
 static void lock(void){xsim_local_lock(&state_lock);}
 static void unlock(void){xsim_local_unlock(&state_lock);}
 /* Named queues are per-process. Lock before the real kqueue barrier; child
@@ -126,7 +141,11 @@ void xsim_workloop_fork_prepare(void){lock();}
 void xsim_workloop_fork_parent(void){unlock();}
 void xsim_workloop_fork_child(void)
 {
-    while(loops){struct loop *next=loops->next;free(loops);loops=next;}
+    while(loops){struct loop *next=loops->next;
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+        xsim_event_wait_close(&loops->event_wait);
+#endif
+        free(loops);loops=next;}
     atomic_store_explicit(&data_thread,0,memory_order_relaxed);
     /* Only the forking thread survives; the manager creator did not, nor did
      * any parked manager or worker. Their semaphores belong to the parent. */
@@ -220,7 +239,7 @@ void xsim_workloop_closed_fd(int fd)
             else *note=(struct note){0};
             changed=1;
         }
-        if(changed && semaphore_signal(loop->wake))loop->error=5;
+        if(changed && wake_loop(loop))loop->error=5;
     }
     unlock();
 }
@@ -428,7 +447,7 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
     }
 #endif
     if((event->fflags&END_OWNER) && new_owner==current)loop->owner=0;
-    if(error)return error==70 && (event->fflags&IGNORE_STALE)?0:error;
+    if(error){if(event->fflags&END_OWNER)wake_loop(loop);return error==70 && (event->fflags&IGNORE_STALE)?0:error;}
     if(!note && (event->flags&DELETE))return 0; /* EV_ADD|EV_DELETE */
     if(!note) {
         note=empty_note(loop);if(!note)return 12;
@@ -441,7 +460,7 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
         if(note->waiting){note->signalled=1;semaphore_signal(note->wake);note->event.flags|=DELETE;}
         else {if(note->wake)semaphore_destroy(mach_task_self_,note->wake);*note=(struct note){0};}
         if(command==REQUEST)loop->request_pending=0;
-        return 0;
+        wake_loop(loop);return 0;
     }
     uint32_t old_commands=note->event.fflags&0xfU;
     int old_qos=note->event.qos;
@@ -465,7 +484,7 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
             note->waiting=1;*blocked=note;
         }
     }
-    if(semaphore_signal(loop->wake)){loop->error=5;return 5;}
+    if(wake_loop(loop)){loop->error=5;return 5;}
     return 0;
 }
 static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
@@ -502,7 +521,7 @@ static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
             if(result<0)return *__error();
             if(result && (receipt.flags&ERROR) && receipt.data)return (int)receipt.data;
             note->detached=1;note->disabled=0;
-            semaphore_signal(loop->wake);return 0;
+            wake_loop(loop);return 0;
         }
     }
     if(note && note->detached) {
@@ -512,7 +531,7 @@ static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
         }
         if(event->flags&DISABLE)note->disabled=1;
         else if(event->flags&ENABLE)note->disabled=0;
-        semaphore_signal(loop->wake);return 0;
+        wake_loop(loop);return 0;
     }
     if(!note) {
         /* The linked engine keys live notes by ident/filter. Distinct live
@@ -536,7 +555,7 @@ static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
         if(event->flags&DISABLE)note->disabled=1;
         else if(event->flags&ENABLE)note->disabled=0;
     }
-    semaphore_signal(loop->wake);return 0;
+    wake_loop(loop);return 0;
 }
 static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity,
                    uint64_t address,uint64_t *residual)
@@ -761,7 +780,7 @@ static void *deliver(void *context)
             if(result>EVENTS-job->loop->count)job->error=12;
             else {
                 for(int i=0;i<result;i++)job->loop->pending[job->loop->count++]=receipts[i];
-                if(semaphore_signal(job->loop->wake))job->error=5;
+                if(wake_loop(job->loop))job->error=5;
             }
             unlock();
         }
@@ -793,7 +812,13 @@ static void free_loop(struct loop *loop)
     if(loop->sync_ipc_registered && sync_backend(5,loop->id,0,0,0))__builtin_trap();
 #endif
     for(int i=0;i<CAPACITY;i++)if(loop->notes[i].wake)semaphore_destroy(mach_task_self_,loop->notes[i].wake);
-    close(loop->descriptor);semaphore_destroy(mach_task_self_,loop->wake);free(loop);
+    close(loop->descriptor);
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+    xsim_event_wait_close(&loop->event_wait);
+#else
+    semaphore_destroy(mach_task_self_,loop->wake);
+#endif
+    free(loop);
 }
 /* A terminal backend failure remains observable while a control retain or
  * a real user is outstanding. Once all are gone, no manager can service notes;
@@ -916,6 +941,9 @@ static void *manager(void *context)
 {
     struct servicer *self=context;
     struct loop *loop=self->loop;
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+    int retained_readiness=0;
+#endif
     lock();
     loop->lineage.manager_tid=__linux_syscall(186,0,0,0,0,0,0);
     loop->lineage.manager_nice=self->nice=20-__linux_syscall(140,0,0,0,0,0,0);
@@ -923,7 +951,11 @@ static void *manager(void *context)
     for(;;) {
         /* Poll interval bounds syscall-to-worker wake latency even if a
          * registration's readiness arises after the semaphore wake. */
+        #ifdef XSIM_WORKLOOP_EVENT_WAIT
+        int wait=xsim_event_wait(&loop->event_wait,1000);
+#else
         int wait=semaphore_timedwait(loop->wake,((uint64_t)20000000)<<32);
+#endif
         if(wait && wait!=49){lock();loop->error=5;unlock();break;}
         if(self->worker_live && monotonic_ns()-self->idle_since>=IDLE_WINDOW_NS)retire_worker(self);
         lock();
@@ -932,6 +964,9 @@ static void *manager(void *context)
             unlink_loop_locked(loop);
             release_locked(loop);free_loop(loop);unlock();
             loop=park(self);
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+            retained_readiness=0;
+#endif
             if(!loop){free_servicer(self);return 0;}
             continue;
         }
@@ -940,6 +975,10 @@ static void *manager(void *context)
          * in the engine until ownership ends; never retain pointers into a
          * manager's temporary Mach receive arena across owner lifetimes. */
         if(loop->owner){unlock();continue;}
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+        if(wait==49 && retained_readiness){unlock();continue;}
+        retained_readiness=0;
+#endif
         for(int i=0;i<loop->count;i++)job.events[job.count++]=loop->pending[i];
         loop->count=0;
         if(job.count)job.priority=(uint32_t)job.events[0].qos;
@@ -957,9 +996,19 @@ static void *manager(void *context)
         if(!job.priority && count)job.priority=(uint32_t)job.events[job.count].qos;
         job.count+=count;
         if(!job.count){unlock();continue;}
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+        if(wait==49)_simple_dprintf(2,"xsim_workloop_unannounced_work count=%lu loop=%llu\n",
+            atomic_fetch_add(&unannounced_work,1)+1,(unsigned long long)loop->id);
+        /* A full batch can leave already-announced notifications queued. */
+        if(job.count==EVENTS && wake_loop(loop)){loop->error=5;unlock();break;}
+#endif
         if(!job.priority)job.priority=_pthread_qos_class_encode(0x15,0,0);
         job.nice=priority_nice(job.priority);
         if(job.nice<0){loop->error=34;unlock();break;}
+        #ifdef XSIM_WORKLOOP_EVENT_WAIT
+        for(int i=0;i<job.count;i++)
+            if(job.events[i].filter!=WORKLOOP_FILTER && (job.events[i].filter!=-8 || job.events[i].fflags==0x10004004U))retained_readiness=1;
+#endif
         loop->active=1;unlock();
         if(semaphore_create(mach_task_self_,&job.started,0,0)){lock();loop->error=12;loop->active=0;unlock();break;}
         int result=run_job(self,&job);
@@ -1064,12 +1113,22 @@ static struct loop *allocate_loop_locked(uint64_t id,int retained,int priority,i
     struct loop *loop=calloc(1,sizeof(*loop));if(!loop){*error=12;return 0;}
     loop->id=id;loop->descriptor=kqueue();
     if(loop->descriptor<0){int allocation_error=*__error();free(loop);*error=allocation_error;return 0;}
+    #ifdef XSIM_WORKLOOP_EVENT_WAIT
+    if(xsim_event_wait_init(&loop->event_wait,loop->descriptor)){close(loop->descriptor);free(loop);*error=12;return 0;}
+#else
     if(semaphore_create(mach_task_self_,&loop->wake,0,0)){close(loop->descriptor);free(loop);*error=12;return 0;}
+#endif
     loop->next=loops;loops=loop;loop->references=1+(retained?1:0);loop->ctl_retained=retained;loop->sched_priority=priority;
     loop->lineage.id=id;loop->lineage.requester_tid=__linux_syscall(186,0,0,0,0,0,0);
     loop->lineage.requester_nice=20-__linux_syscall(140,0,0,0,0,0,0);
     int result=create_manager_locked(loop);
-    if(result){unlink_loop_locked(loop);close(loop->descriptor);semaphore_destroy(mach_task_self_,loop->wake);free(loop);*error=result;return 0;}
+    if(result){unlink_loop_locked(loop);close(loop->descriptor);
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+    xsim_event_wait_close(&loop->event_wait);
+#else
+    semaphore_destroy(mach_task_self_,loop->wake);
+#endif
+    free(loop);*error=result;return 0;}
     *error=0;return loop;
 }
 int xsim_workloop_setup(xsim_workloop_callback function,int inherited_nice)
@@ -1078,7 +1137,11 @@ int xsim_workloop_setup(xsim_workloop_callback function,int inherited_nice)
     int error=register_fork_handlers();if(error)return error;
     lock();if(callback){unlock();return 16;}
     error=start_creator_locked(inherited_nice);
-    if(!error){callback=function;base_nice=inherited_nice;}
+    if(!error){callback=function;base_nice=inherited_nice;
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+        _simple_dprintf(2,"xsim_workloop_unannounced_work count=0 initialized=1\n");
+#endif
+    }
     unlock();return error;
 }
 /* ctl create owns a separate lifetime reference. Destroy releases it;
@@ -1121,12 +1184,12 @@ long xsim_sys_kqueue_workloop_ctl(unsigned long command,unsigned long options,
         if(!note_count(loop) && !loop->count && !loop->owner && !loop->active && loop->references==1) {
             loop->stopping=1;
             unlink_loop_locked(loop);
-            semaphore_signal(loop->wake);unlock();
+            wake_loop(loop);unlock();
             for(;;){lock();if(!loop->references)break;unlock();
                 struct timespec delay={0,1000000};extern int nanosleep(const struct timespec *,void *);nanosleep(&delay,0);}
             unlock();free_loop(loop);return 0;
         }
-        semaphore_signal(loop->wake);unlock();return 0;
+        wake_loop(loop);unlock();return 0;
     }
     return -45;
 }
@@ -1212,7 +1275,7 @@ int xsim_workloop_destroy(uint64_t id)
     if(loop->servicer==pthread_mach_thread_np(pthread_self())){unlock();return 11;}
     for(int i=0;i<CAPACITY;i++)if(loop->notes[i].waiting){unlock();return 16;}
     if(loop->ctl_retained){loop->ctl_retained=0;release_locked(loop);}
-    loop->stopping=1;semaphore_signal(loop->wake);unlock();
+    loop->stopping=1;wake_loop(loop);unlock();
     /* Manager holds one reference; callers and synchronous waiters hold their
      * own. Explicit teardown waits without holding the shared state lock. */
     for(;;){lock();if(!loop->references)break;unlock();

@@ -3,7 +3,7 @@
 import argparse, hashlib, json, subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-SOURCES={'kqueue_public':[], 'workloop':['XSIM_WORKLOOP_INSTALLED'], 'spawnattr':['XSIM_SPAWNATTR_HOST'], 'credential_lifecycle':[], 'afunix_dgram':[], 'afunix_path':[], 'fileport':[], 'csops_identity':[], 'source_extra':[], 'proc_identity':[], 'bootargs':['XSIM_BOOTARGS_INSTALLED'], 'filesystem':[]}
+SOURCES={'workloop_latency':[], 'kqueue_public':[], 'workloop':['XSIM_WORKLOOP_INSTALLED'], 'spawnattr':['XSIM_SPAWNATTR_HOST'], 'credential_lifecycle':[], 'afunix_dgram':[], 'afunix_path':[], 'fileport':[], 'csops_identity':[], 'source_extra':[], 'proc_identity':[], 'bootargs':['XSIM_BOOTARGS_INSTALLED'], 'filesystem':[]}
 def build(out):
     out.mkdir(parents=True,exist_ok=True);results={}
     for name,defines in SOURCES.items():

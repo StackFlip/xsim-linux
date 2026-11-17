@@ -1,6 +1,7 @@
 """Exercise dynamic registry identity, retirement and real allocation failure."""
 from pathlib import Path
 import subprocess
+import os
 import tempfile
 import unittest
 from tests.test_workloop_lifecycle import ROOT, FLAGS
@@ -10,7 +11,7 @@ class WorkloopRegistryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large') as tmp:
             tmp=Path(tmp)
             subprocess.run(['clang-19','-std=c11','-ffreestanding',*FLAGS,
-                '-DXSIM_SYNC_IPC_VALIDATION','-DXSIM_SYNC_IPC_BACKEND',
+                *os.environ.get('XSIM_WORKLOOP_TEST_FLAGS','').split(), '-DXSIM_SYNC_IPC_VALIDATION','-DXSIM_SYNC_IPC_BACKEND',
                 '-Dcalloc=xsim_fixture_calloc','-c',str(ROOT/'native/workloop.c'),
                 '-o',str(tmp/'workloop.o')],check=True)
             subprocess.run(['clang-19','-std=gnu11',*FLAGS,

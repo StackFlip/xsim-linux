@@ -4,6 +4,8 @@
  * Linux. Each scenario prints one line; any failed check exits nonzero. */
 #define _GNU_SOURCE
 #include <dirent.h>
+#include <sys/epoll.h>
+#include <sys/eventfd.h>
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
@@ -114,25 +116,29 @@ void *dlsym(void *handle, const char *name)
 /* A minimal engine: EVFILT_USER notes per queue, fired by the test. */
 struct kev { uint64_t ident; int16_t filter; uint16_t flags; uint32_t fflags; int64_t data; uint64_t udata, ext[2]; };
 enum { KQS = 256, KNOTES = 8 };
-static struct { int used; struct { int used, pending; struct kev ev; } notes[KNOTES]; } kqs[KQS];
+static struct { int used, fd, wake; struct { int used, pending; struct kev ev; } notes[KNOTES]; } kqs[KQS];
 static pthread_mutex_t kq_lock = PTHREAD_MUTEX_INITIALIZER;
 int xsim_kqueue_impl(void)
 {
     pthread_mutex_lock(&kq_lock);
     for (int i = 0; i < KQS; i++) if (!kqs[i].used) {
         memset(&kqs[i], 0, sizeof(kqs[i])); kqs[i].used = 1;
-        pthread_mutex_unlock(&kq_lock); return 1000 + i;
+        kqs[i].fd=epoll_create1(EPOLL_CLOEXEC); kqs[i].wake=eventfd(0,EFD_NONBLOCK|EFD_CLOEXEC);
+        struct epoll_event ev={.events=EPOLLIN};
+        if(kqs[i].fd<0 || kqs[i].wake<0 || epoll_ctl(kqs[i].fd,EPOLL_CTL_ADD,kqs[i].wake,&ev))abort();
+        pthread_mutex_unlock(&kq_lock); return kqs[i].fd;
     }
     pthread_mutex_unlock(&kq_lock); errno = EMFILE; return -1;
 }
-int xsim_kqueue_close(int fd) { pthread_mutex_lock(&kq_lock); kqs[fd - 1000].used = 0; pthread_mutex_unlock(&kq_lock); return 0; }
+static int queue_index(int fd) {for(int i=0;i<KQS;i++)if(kqs[i].used && kqs[i].fd==fd)return i;abort();}
+int xsim_kqueue_close(int fd) { pthread_mutex_lock(&kq_lock); int i=queue_index(fd);close(kqs[i].wake);close(fd);kqs[i].used = 0; pthread_mutex_unlock(&kq_lock); return 0; }
 void xsim_kqueue_closed_fd(int fd) { (void)fd; }
 int xsim_kevent64_impl(int fd, const struct kev *changes, int nchanges, struct kev *events, int nevents,
                        unsigned int flags, const void *timeout)
 {
     (void)flags; (void)timeout;
     pthread_mutex_lock(&kq_lock);
-    __typeof__(&kqs[0]) kq = &kqs[fd - 1000];
+    __typeof__(&kqs[0]) kq = &kqs[queue_index(fd)];
     for (int i = 0; i < nchanges; i++) {
         int slot = -1;
         for (int j = 0; j < KNOTES; j++)
@@ -145,7 +151,7 @@ int xsim_kevent64_impl(int fd, const struct kev *changes, int nchanges, struct k
     if (!nchanges && nevents)
         for (int j = 0; j < KNOTES && !count; j++)
             if (kq->notes[j].used && kq->notes[j].pending) {
-                kq->notes[j].pending = 0; events[0] = kq->notes[j].ev; events[0].flags = 0x25; count = 1;
+                kq->notes[j].pending = 0; uint64_t credit; (void)read(kq->wake,&credit,8); events[0] = kq->notes[j].ev; events[0].flags = 0x25; count = 1;
             }
     pthread_mutex_unlock(&kq_lock);
     return count;
@@ -156,8 +162,9 @@ static void fire(uint64_t id, uint64_t ident)
     if (xsim_workloop_inspect(id, &snapshot)) { printf("fire: no loop %llx\n", (unsigned long long)id); exit(90); }
     pthread_mutex_lock(&kq_lock);
     for (int j = 0; j < KNOTES; j++)
-        if (kqs[snapshot.descriptor - 1000].notes[j].used && kqs[snapshot.descriptor - 1000].notes[j].ev.ident == ident)
-            kqs[snapshot.descriptor - 1000].notes[j].pending = 1;
+        if (kqs[queue_index(snapshot.descriptor)].notes[j].used && kqs[queue_index(snapshot.descriptor)].notes[j].ev.ident == ident)
+            kqs[queue_index(snapshot.descriptor)].notes[j].pending = 1;
+    uint64_t credit=1; if(write(kqs[queue_index(snapshot.descriptor)].wake,&credit,8)!=8)abort();
     pthread_mutex_unlock(&kq_lock);
 }
 

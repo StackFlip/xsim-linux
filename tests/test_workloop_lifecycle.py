@@ -7,6 +7,7 @@ SPI; threads, nice values, signal masks, fork and clocks are real Linux.
 """
 from pathlib import Path
 import subprocess
+import os
 import tempfile
 import unittest
 
@@ -18,7 +19,7 @@ class WorkloopLifecycleTests(unittest.TestCase):
     def test_reuse_retirement_nice_mask_fork_and_park_limit(self):
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large') as tmp:
             tmp = Path(tmp)
-            subprocess.run(['clang-19', '-std=c11', '-ffreestanding', *FLAGS, '-DXSIM_SYNC_IPC_VALIDATION',
+            subprocess.run(['clang-19', '-std=c11', '-ffreestanding', *FLAGS, *os.environ.get('XSIM_WORKLOOP_TEST_FLAGS','').split(), '-DXSIM_SYNC_IPC_VALIDATION',
                             '-DXSIM_SYNC_IPC_BACKEND', '-c', str(ROOT / 'native/workloop.c'),
                             '-o', str(tmp / 'workloop.o')], check=True)
             subprocess.run(['clang-19', '-std=gnu11', *FLAGS, '-c', str(ROOT / 'tests/workloop_lifecycle_fixture.c'),

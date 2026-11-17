@@ -39,7 +39,7 @@ def run(name,enabled):
     common.EVIDENCE=EVIDENCE
     root=BASE/name
     assert not root.exists()
-    assert controller_starts(EVIDENCE)<5
+    assert controller_starts(EVIDENCE)<int(os.environ.get('XSIM_TIMING_START_LIMIT','5'))
     env=base.environment(root)
     env.update(XSIM_BUILD_OUTPUT=str(BUNDLE),XSIM_DISPLAY_CONTAINER=CONTAINER,XSIM_DISPLAY_HOST_PROVIDER=str(BUNDLE/'display'),PYTHONPATH=str(BUNDLE/'controller'))
     env.pop('XSIM_CALL_TIMING',None)
@@ -62,7 +62,7 @@ def run(name,enabled):
         command('prepare',['docker','exec','--user','root','-e','XSIM_DISPLAY_CONTAINER='+CONTAINER,'--workdir',str(BUNDLE/'controller'),CONTAINER,'python3','-B','-m','tools.prepare_clean_boot',str(BUNDLE),str(root)])
         cache_disk_gate.gate(EVIDENCE/'disk-gates.jsonl',name+'-launch')
         command('floor-launch',[sys.executable,'tools/disk_floor.py'])
-        argv=[sys.executable,str(Path(__file__).resolve()),'controller',str(root),str(int(enabled))]
+        argv=[sys.executable,os.environ.get('XSIM_TIMING_WRAPPER',str(Path(__file__).resolve())),'controller',str(root),str(int(enabled))]
         before=cache_disk_gate.reading()
         log=(root/'controller.log').open('w')
         child=subprocess.Popen(argv,env=env,cwd=BUNDLE/'controller',stdout=log,stderr=log)
