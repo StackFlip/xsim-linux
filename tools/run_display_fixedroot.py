@@ -97,6 +97,14 @@ def detach(root, argv=None):
     return child.pid
 
 
+def pending_settings_point(frame):
+    """A home label can arrive one frame before its icon pixels."""
+    try:
+        return point(frame, 'Settings')
+    except ValueError:
+        return None
+
+
 def launch(root):
     from tools.measure_display_clockstop import ClockStop
     root=Path(root);started=time.time()
@@ -177,7 +185,12 @@ def launch(root):
                 if reason:break
             if watch.home and tap is None:
                 rows=[json.loads(l) for l in (root/'frames/manifest.jsonl').read_text().splitlines()]
-                frame=root/'frames'/rows[-1]['file'];geometry=point(frame,'Settings')
+                frame=root/'frames'/rows[-1]['file'];geometry=pending_settings_point(frame)
+                if geometry is None:
+                    if time.time()-started > 2700:
+                        reason='Settings icon not ready within observation deadline';break
+                    time.sleep(2)
+                    continue
                 ids=command(root,'window-Settings',['xdotool','search','--name','^iOS runtime display'],env=command_env).stdout.split()
                 if len(ids)!=1:raise RuntimeError('ambiguous Qt window')
                 wid=ids[0]
