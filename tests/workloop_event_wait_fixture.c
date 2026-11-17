@@ -8,6 +8,7 @@
 #include <sys/eventfd.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <time.h>
 #include "workloop_event_wait.h"
 int __linux_syscall(int n,long a,long b,long c,long d,long e,long f)
 {long r=syscall(n,a,b,c,d,e,f);return r<0?-errno:r;}
@@ -30,6 +31,16 @@ int main(void)
     assert(!xsim_event_post(&waitset));assert(!xsim_event_wait(&waitset,100));
     assert(epoll_wait(q,&ev,1,0)==1);assert(xsim_event_wait(&waitset,10)==49);puts("owner_and_level_no_spin=1 timeout=1");
     assert(write(fd2,&one,8)==8);assert(!xsim_event_wait(&waitset,100));puts("new_note_alongside_unread_level=1");
+    struct timespec before,after;
+    clock_gettime(CLOCK_MONOTONIC,&before);
+    assert(xsim_event_backoff(&waitset,20)==49);
+    clock_gettime(CLOCK_MONOTONIC,&after);
+    long elapsed=(after.tv_sec-before.tv_sec)*1000000000L+after.tv_nsec-before.tv_nsec;
+    assert(elapsed>=19000000L);puts("backoff_ignores_readiness=1");
+    assert(!xsim_event_post(&waitset));assert(!xsim_event_backoff(&waitset,100));
+    assert(!pthread_create(&t,0,producer,(void*)1));
+    assert(!xsim_event_backoff(&waitset,1000));pthread_join(t,0);
+    puts("backoff_wake_and_interruption=1");
     pthread_t producers[16];
     for(int i=0;i<16;i++)assert(!pthread_create(&producers[i],0,producer,0));
     for(int i=0;i<16;i++)pthread_join(producers[i],0);

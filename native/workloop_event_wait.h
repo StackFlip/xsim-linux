@@ -2,9 +2,7 @@
 #define XSIM_WORKLOOP_EVENT_WAIT_H
 #include <stdint.h>
 extern int __linux_syscall(int,long,long,long,long,long,long);
-/* Experimental opt-in: the oversized Mach message no-spin component gate
- * fails because protocol acknowledgements generate new socket edges for the
- * same message. Do not enable in release builds; see round-8 evidence.
+/* Opt-in: manager no-progress detection paces repeated protocol notifications.
  * Linux ABI, not Darwin's poll/epoll declarations. An edge on the nested
  * epoll descriptor announces new readiness without repeatedly announcing a
  * level note which its callback intentionally leaves unread. */
@@ -47,5 +45,18 @@ static inline int xsim_event_wait(struct xsim_event_wait *w,int timeout_ms)
         if(n!=8 && n!=-11)return 5;
     }
     return 0;
+}
+/* A no-progress wait ignores queue readiness, but a registration/rearm/stop
+ * wake interrupts it. Match the polling adapter's 20 ms cadence. */
+static inline int xsim_event_backoff(struct xsim_event_wait *w,int timeout_ms)
+{
+    struct {int fd;short events,revents;} fd={w->wake,1,0};
+    int r;
+    do r=__linux_syscall(7,(long)&fd,1,timeout_ms,0,0,0);while(r==-4);
+    if(r<0)return 5;
+    if(!r)return 49;
+    uint64_t value;int n;
+    do n=__linux_syscall(0,w->wake,(long)&value,8,0,0,0);while(n==-4);
+    return n==8 || n==-11?0:5;
 }
 #endif
