@@ -14,6 +14,13 @@ def run(name, profile=False):
     root=common.BASE/'pf2'/name
     if root.exists():raise ValueError('fresh attempt tree required')
     if profile and not (EVIDENCE/'synthetic-qualified.json').exists():raise ValueError('qualification required')
+    # A failed previous lifetime may still be in uninterruptible filesystem
+    # cleanup. Never race Docker removal/recreation against it.
+    while True:
+        state=subprocess.run(['docker','inspect','--format','{{.State.Running}}','xsim-clean-boot'],capture_output=True,text=True)
+        if state.returncode or state.stdout.strip() != 'true':break
+        common.note(name+' waiting for owned container cleanup; '+Path('/proc/pressure/io').read_text().splitlines()[1])
+        time.sleep(40)
     root.parent.mkdir(parents=True,exist_ok=True)
     common.prepare(name,'patched',root)
     env=common.environment(root)
