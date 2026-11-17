@@ -14,6 +14,7 @@ def run(name, profile=False):
     root=common.BASE/'pf2'/name
     if root.exists():raise ValueError('fresh attempt tree required')
     if profile and not (EVIDENCE/'synthetic-qualified.json').exists():raise ValueError('qualification required')
+    root.parent.mkdir(parents=True,exist_ok=True)
     common.prepare(name,'patched',root)
     env=common.environment(root)
     common.lane(name+' lifetime')
