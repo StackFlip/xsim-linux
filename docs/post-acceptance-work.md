@@ -45,3 +45,44 @@ Make an ext4 loopback image (`truncate -s 1G img; mkfs.ext4 img; mount -o loop`)
 and run `python3 -m unittest discover -s tests` with `TMPDIR` on it. One
 filesystem other than btrfs is enough to catch leftover btrfs assumptions.
 Optionally repeat on xfs.
+
+
+### Measured portability work — 2026-11-16
+
+The flags adapter now uses the generic inode ioctl on every filesystem and
+maps immutable, append-only and nodump. Unsupported flag interfaces return
+zero, following XNU `bsd/vfs/kpi_vfs.c:2923–2924`; other errors, xattr refusal,
+and object/stability checks remain. Cache-bind inventory aliases no longer
+require btrfs. Tests now explicitly select outside-cache paths when that is
+the property under test, instead of assuming `TMPDIR` is outside the cache.
+
+Real attribute probes passed on btrfs, ext4, xfs and tmpfs. Full ext4/xfs
+discovery exposed stale nodump and temporary-path assumptions, corrected in
+this round; corrected affected suites passed 58 tests on each filesystem.
+Namespace tests fail in the private container but pass on the host. The
+ext4-only context-lock timeout also passed its host rerun. Complete initial
+runs were not green: ext4 3107 tests/9 failures/1 error/42 skips; xfs 3110
+tests/9 failures/42 skips. Counts differ because added tests were loaded
+while the two runs were active. No full post-fix ext4/xfs pass is claimed.
+
+GUI lifetimes on unchanged or rebuilt outputs remain unmeasured: the session's
+mandatory T3 device tool reports iOS unavailable and has no device binding for
+this Linux port. No acceptance, runtime portability or original-process flags
+answer is claimed. Evidence and build/final-validation status:
+`.cache/evidence/robustness/20261116-filesystems-r1/report.md`.
+
+Real-partition measurements on 2026-11-16 used verified copies of `fs1/b1`
+on the internal ext4 SSD and external xfs SSD, two corrected attempts each.
+Ext4 reached home in 624.861 and 562.467 seconds; xfs reached home in
+553.566 seconds in one attempt and lost SpringBoard to SIGSEGV before home
+in the other. All three home runs delivered a Qt Settings tap, then Preferences
+exited with SIGSEGV before its list was recognized. Registration took
+10.034–10.886 seconds. All four corrected attempts reaped their owned
+processes without missing the server cleanup deadline. Initial setup failures
+included a missing validator root certificate; restoring its unchanged bytes
+removed the lsd crash loop. No ExecWitness errno 95 appeared on ext4 or xfs.
+These runs establish neither a complete Settings lifetime nor a speedup:
+disk, filesystem, installed-tool placement and host load differ from the
+btrfs hard-disk baseline. Detailed attempts, pressure counters, crash counts,
+validation and cleanup are recorded in
+`.cache/evidence/robustness/20261116-filesystems-r3/report.md`.

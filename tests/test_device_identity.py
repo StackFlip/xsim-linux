@@ -151,7 +151,9 @@ class DeviceIdentityTests(unittest.TestCase):
         try:
             modified=bytearray((int.from_bytes(original,'little')|0x40).to_bytes(8,'little'))
             fcntl.ioctl(fd,0x40086602,modified)
-            rc,b=self.call(d,0xa004000d,0x25,822,4);self.assertEqual(rc,0);self.assertFalse(struct.unpack_from('<I',b,4)[0]&0x40000)
+            rc,b=self.call(d,0xa004000d,0x25,822,4);self.assertEqual(rc,0)
+            self.assertTrue(struct.unpack_from('<I',b,4)[0]&0x40000)
+            self.assertEqual(struct.unpack_from('<I',b,44)[0],1)
         finally:fcntl.ioctl(fd,0x40086602,original);os.close(fd)
         for operation in [16,138,196,332]:
             self.lib.fixture_fail(operation,5)

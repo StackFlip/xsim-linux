@@ -68,6 +68,17 @@ class ServiceTests(unittest.TestCase):
             other=services.Services('/other')
             self.assertNotEqual(s.frame,other.frame)
             self.assertNotEqual(s.input,other.input)
-            short=services.Services('/mnt/DATA/xsim-linux-cache/rb2/c2')
+            short=services.Services('/mnt/DATA/xsim-linux-cache/v1/r1')
             self.assertLess(len(services.guest(short.frame).encode()),104)
             self.assertLess(len(services.guest(short.input).encode()),104)
+
+    def test_copied_host_manifest_paths_rebase(self):
+        source='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/ip2/b3/host-kit/bridge/XsimUlock.dylib:/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/ip2/b3/host-kit/bridge/XsimLog.dylib'
+        target=Path('/mnt/DATA/xsim-linux-cache/fs1/x2/old/host-kit/bridge')
+        with patch.dict('os.environ',XSIM_BUILD_OUTPUT='/output'):
+            result=services.rebase_host_kit(source,target)
+        self.assertEqual(result,services.guest(target)+'/XsimUlock.dylib:'+services.guest(target)+'/XsimLog.dylib')
+
+    def test_listener_rpath_library_uses_selected_provider(self):
+        args,env=services.host_arguments('sfb-listener',['listener'],dict(DYLD_FRAMEWORK_PATH='/framework'))
+        self.assertEqual(env['DYLD_LIBRARY_PATH'],services.guest(services.PADDING_ADDON))

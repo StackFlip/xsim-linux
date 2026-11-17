@@ -21,7 +21,7 @@ def canonical(path, event, mounts, root_dev):
     info=mounts.get(event.get('mnt'),{})
     if info.get('internal') and event.get('dev')==root_dev:
         path=DARLING_ROOT+path
-    elif info.get('fstype')=='btrfs' and info.get('root','').startswith('/xsim-linux-cache'):
+    elif info.get('root','').startswith('/xsim-linux-cache'):
         mount=info['mount_point']
         if path==mount or path.startswith(mount+'/'):
             path='/mnt/DATA'+info['root']+path[len(mount):]

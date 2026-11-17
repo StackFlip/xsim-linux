@@ -47,7 +47,7 @@ class SandboxPosixShmTests(unittest.TestCase):
             self.assertTrue(program.is_file())
 
     def test_builder_refuses_outside_cache_before_creating_output(self):
-        with tempfile.TemporaryDirectory() as name:
+        with tempfile.TemporaryDirectory(dir='/tmp') as name:
             output=Path(name)/'new'
             with self.assertRaises(ValueError):builder.prepare(output)
             self.assertFalse(output.exists())

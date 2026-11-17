@@ -31,22 +31,27 @@ def validate_prefix(prefix):
         )
 
 
-def prepare_tree(output, root):
+def prepare_tree(output, root, resume=False):
     output,root=Path(output),Path(root)
     validate_prefix(root / "prefix")
-    root.mkdir()
+    root.mkdir(exist_ok=resume)
     prefix=root/'prefix'
     # A newly installed provider set gets a new prefix; initialise via its stock layout.
     # Leave it absent so Darling runs setupPrefix and creates account databases.
     for name in ('device','ui-device'):
-        subprocess.run(['cp','-a','--reflink=always',DATA/name,root/name],check=True)
-    overlay=root/'overlay';overlay.mkdir()
+        if not (resume and (root/name).is_dir()):
+            subprocess.run(['cp','-a','--reflink=auto',DATA/name,root/name],check=True)
+    overlay=root/'overlay';overlay.mkdir(exist_ok=resume)
     def mirror(src,dst):
         dst.mkdir(exist_ok=True)
         for p in src.iterdir():
             q=dst/p.name
             if p.is_dir() and not p.is_symlink():mirror(p,q)
-            else:q.symlink_to('/Volumes/SystemRoot'+str(p))
+            else:
+                target='/Volumes/SystemRoot'+str(p)
+                if resume and q.is_symlink():
+                    if str(q.readlink()) != target:raise ValueError('overlay link differs: '+str(q))
+                else:q.symlink_to(target)
     mirror(RT,overlay)
     provider=output/'provider'
     manifest=json.loads((provider/'snapshot.json').read_text())
@@ -63,7 +68,7 @@ def prepare_tree(output, root):
     inject=':'.join('/Volumes/SystemRoot'+str(bridge/n) for n in ('XsimXPCShmemSim.dylib','XsimIOSurfaceHostSim.dylib','XsimHIDHostSim.dylib','XsimRuntimeHostInitSim.dylib','XsimCASoftwareSim.dylib'))
     service=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd','com.apple.diagnosticd','com.apple.mobile.installd','com.apple.systemstatusd','com.apple.iconservices.iconservicesagent')
     for dirname,data,labels in (('configuration','device',service),('ui-configuration','ui-device',('com.apple.runningboardd','com.apple.backboardd','com.apple.SpringBoard'))):
-        generated=prepare(RT,root/data,'/Volumes/SystemRoot'+str(overlay),str(prefix),'xsim-clean-boot','43b7326b-fa62-45de-8bdf-7836e1d245ca','ui','/home/sal',framebuffer_framework='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/PrivateFrameworks/SimFramebuffer.framework/SimFramebuffer'),hid_system_manager='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/Frameworks/SimulatorHID.framework'),device_type_profile=PROFILE,device_name='iPhone 17e',job_labels=labels,container_user='root',child_environment={'DYLD_INSERT_LIBRARIES':inject,'XSIM_RUNTIME_HOST_INIT':'0' if data=='device' else '1','XSIM_IOSURFACE_HOST_BRIDGE':'1','XSIM_CA_SOFTWARE_RENDERER':'1'})
+        generated=prepare(RT,root/data,'/Volumes/SystemRoot'+str(overlay),str(prefix),os.environ.get('XSIM_DISPLAY_CONTAINER', 'xsim-clean-boot'),'43b7326b-fa62-45de-8bdf-7836e1d245ca','ui','/home/sal',framebuffer_framework='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/PrivateFrameworks/SimFramebuffer.framework/SimFramebuffer'),hid_system_manager='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/Frameworks/SimulatorHID.framework'),device_type_profile=PROFILE,device_name='iPhone 17e',job_labels=labels,container_user='root',child_environment={'DYLD_INSERT_LIBRARIES':inject,'XSIM_RUNTIME_HOST_INIT':'0' if data=='device' else '1','XSIM_IOSURFACE_HOST_BRIDGE':'1','XSIM_CA_SOFTWARE_RENDERER':'1'})
         config=root/dirname
         regenerate_exception_logging(Path(generated['configuration']),config,str(prefix),'/Volumes/SystemRoot'+str(root/('logs' if data=='device' else 'ui-logs')),log_all_jobs=True,mirror_os_log=True)
         for p in config.rglob('*'):
@@ -121,4 +126,4 @@ def prepare_tree(output, root):
 
 if __name__=='__main__':
     import sys
-    prepare_tree(*sys.argv[1:])
+    prepare_tree(*sys.argv[1:3], resume='--resume' in sys.argv[3:])

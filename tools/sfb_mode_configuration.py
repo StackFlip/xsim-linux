@@ -2,13 +2,18 @@
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import plistlib
 
 
 def load_mode_configuration(path):
     mode = json.loads(Path(path).read_text())
-    profile_bytes = Path(mode['device_profile']).read_bytes()
+    profile = Path(mode['device_profile'])
+    cache = Path('/mnt/DATA/xsim-linux-cache')
+    if os.environ.get('XSIM_FILESYSTEM_ROOT') and profile.is_relative_to(cache):
+        profile = Path(os.environ['XSIM_FILESYSTEM_ROOT']) / profile.relative_to(cache)
+    profile_bytes = profile.read_bytes()
     if hashlib.sha256(profile_bytes).hexdigest() != mode['device_profile_sha256']:
         raise ValueError('Selected original device profile hash changed')
     profile = plistlib.loads(profile_bytes)

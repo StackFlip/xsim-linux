@@ -1,6 +1,7 @@
 """Exercise bounded offline decompilation without executing the imported image."""
 
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -33,12 +34,17 @@ class DecompileSymbolRangesTest(unittest.TestCase):
                          if line.split()[-1] == "specimen")
             start, size = int(entry[0], 16), int(entry[1], 16)
             digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+            # Ghidra rejects dot-prefixed components in project paths. Expose
+            # this same directory through a numeric descriptor path; artifacts
+            # still reside on the filesystem selected by TMPDIR.
+            project_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+            self.addCleanup(os.close, project_fd)
             result = subprocess.run(
-                [ghidra, str(root), "analysis", "-import", str(binary),
+                [ghidra, f"/proc/self/fd/{project_fd}", "analysis", "-import", str(binary),
                  "-noanalysis", "-readOnly", "-deleteProject", "-scriptPath",
                  str(repo / "tools"), "-postScript", "DecompileSymbolRanges.java",
                  f"0x{start:x}:0x{start + size - 1:x}"],
-                text=True, capture_output=True, timeout=180,
+                text=True, capture_output=True, timeout=180, pass_fds=(project_fd,),
             )
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode, 0, output)

@@ -77,6 +77,7 @@ def host_arguments(name, arguments, environment):
     """
     args=list(arguments); env=dict(environment)
     env['DYLD_FRAMEWORK_PATH']=guest(PADDING_ADDON)+':'+env['DYLD_FRAMEWORK_PATH']
+    env['DYLD_LIBRARY_PATH']=guest(PADDING_ADDON)
     if name=='iosurface-remote-server':
         args[0]=guest(PADDING_ADDON/name)
         overrides=json.loads((PADDING_ADDON/'addon.json').read_text())['host_environment'][name]
@@ -106,6 +107,14 @@ def receiver_inventory():
                 image_sha256=hashlib.sha256(image.read_bytes()).hexdigest(),image_inode=inode,image_mappings=matching))
         except (FileNotFoundError,ProcessLookupError): continue
     return rows
+
+def rebase_host_kit(value, kit):
+    import re
+    value=value.replace('/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-ui-bridge-handoff-v1', guest(kit))
+    if os.environ.get('XSIM_BUILD_OUTPUT'):
+        value=re.sub(r'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/[^:\s]*/host-kit/bridge', lambda _: guest(kit), value)
+    return value
+
 
 class Services:
     def __init__(self, output, prefix=None):
@@ -163,9 +172,9 @@ class Services:
         selected=['iosurface-remote-server','sfb-listener','indigo-input-bridge']
         for name in selected:
             spec=next(s for s in manifest['host_processes_in_order'] if s['name']==name)
-            old='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-ui-bridge-handoff-v1'
             def rebase(value):
-                return value.replace(old,guest(self.kit)).replace('<darwin frame socket>',guest(self.frame)).replace('<darwin input socket>',guest(self.input))
+                value = rebase_host_kit(value, self.kit)
+                return value.replace('<darwin frame socket>',guest(self.frame)).replace('<darwin input socket>',guest(self.input))
             environment={k:rebase(v) for k,v in spec['environment'].items()}
             args=[rebase(v) for v in spec['arguments']]
             args,environment=host_arguments(name,args,environment)

@@ -87,6 +87,11 @@ CMAKE_OPTIONS=(-G "Unix Makefiles" -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_POSITION_
                -DDEBIAN_PACKAGING=ON -DJSC_UNIFIED_BUILD=ON "-DCOMPONENTS=${COMPONENTS:-core}" -DTARGET_i386=${TARGET_I386:-OFF}
                -DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
 
+# Explicit experimental flags preserve assertions and the default build type.
+if [ "${XSIM_OPTIMIZE:-0}" = 1 ]; then
+  CMAKE_OPTIONS+=(-DCMAKE_C_FLAGS=-O2 -DCMAKE_CXX_FLAGS=-O2 -DCMAKE_OBJC_FLAGS=-O2 -DCMAKE_OBJCXX_FLAGS=-O2)
+fi
+
 # Sample disk use of the build and stage folders while the container runs.
 ( while sleep 60; do du -sk "$out/build" "$out/stage" 2>/dev/null | awk '{s+=$1} END {print s}'; done ) \
   > "$out/logs/du-samples.txt" &

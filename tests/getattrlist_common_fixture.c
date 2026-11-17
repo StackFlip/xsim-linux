@@ -8,7 +8,15 @@
 #include <sys/syscall.h>
 static unsigned clear_statx_mask;
 static int close_before_statx;
+static int flags_override, flags_calls;
+static long flags_value, flags_error;
 static int raw(int n,long a,long b,long c,long d,long e,long f) {
+    if(n==16 && b==0x80086601UL && flags_override) {
+        flags_calls++;
+        if(flags_error)return (int)flags_error;
+        *(uint64_t *)c=(uint64_t)flags_value;
+        return 0;
+    }
     if(n==332 && close_before_statx)close((int)a);
     long r=syscall(n,a,b,c,d,e,f);
     if(n==332 && r==0)*(uint32_t *)e &= ~clear_statx_mask;
@@ -83,3 +91,12 @@ void fixture_root(const char *value){root=value;}
 void fixture_clear_statx_mask(unsigned mask){clear_statx_mask=mask;}
 
 void fixture_close_before_statx(int value){close_before_statx=value;}
+
+void fixture_flags_override(int enabled,long value,long error) {
+    flags_override=enabled;flags_value=value;flags_error=error;flags_calls=0;
+}
+int fixture_flags(int fd,uint32_t *flags) {
+    struct attr_linux_statx st={0};
+    int rc=raw(332,fd,(long)"",0x1100,0x1fff,(long)&st,0);
+    return rc<0?rc:attr_flags(fd,&st,flags);
+}

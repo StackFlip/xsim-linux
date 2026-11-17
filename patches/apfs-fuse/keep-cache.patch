@@ -1,0 +1,12 @@
+--- a/apfsfuse/ApfsFuse.cpp	2026-10-12 12:29:22.903405969 +0300
++++ b/apfsfuse/ApfsFuse.cpp	2026-11-17 00:11:47.280559543 +0200
+@@ -444,6 +444,9 @@
+ 		}
+ 
+ 		fi->fh = reinterpret_cast<uint64_t>(f);
++		// The image is mounted read-only and never changes: file data cached
++		// by the kernel stays valid across opens.
++		fi->keep_cache = 1;
+ 
+ 		fuse_reply_open(req, fi);
+ 	}
