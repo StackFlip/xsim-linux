@@ -14,6 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('name')
     parser.add_argument('--profile', action='store_true')
+    parser.add_argument('--optimized', action='store_true')
     parser.add_argument('--prepare-only', action='store_true')
     parser.add_argument('--private-preparation', action='store_true')
     args = parser.parse_args()
@@ -33,11 +34,20 @@ def main():
             print('Private mounts and services prepared; stopped before load-parent')
         return
     driver.ROOT = BASE/'pf4'
-    driver.common.BUILD = driver.ROOT/'controlbuild'
+    driver.common.BUILD = driver.ROOT/('b2' if args.optimized else 'controlbuild')
+    if args.optimized:
+        original_environment = driver.common.environment
+        def environment(root):
+            return {**original_environment(root),
+                    'XSIM_BUILD_OUTPUT': str(driver.common.BUILD),
+                    'XSIM_DISPLAY_HOST_PROVIDER': str(driver.common.BUILD/'display'),
+                    'PYTHONPATH': str(driver.common.BUILD/'controller')}
+        driver.common.environment = environment
     driver.EVIDENCE = EVIDENCE
     driver.ROOT.mkdir(exist_ok=True)
-    bundle = driver.ROOT/'bundle-ab'
-    if not bundle.exists():
+    variant = 'opt' if args.optimized else 'ab'
+    bundle = driver.ROOT/('bundle-'+variant)
+    if not bundle.exists() and not args.optimized:
         shutil.copytree(BASE/'pf3/bundle-ab', bundle, symlinks=False)
     if not (EVIDENCE/'synthetic-qualified.json').exists():
         shutil.copyfile(EVIDENCE.parent/'20261117-server-hash-r3/synthetic-qualified.json', EVIDENCE/'synthetic-qualified.json')
@@ -60,7 +70,11 @@ def main():
         finally:
             driver.common.command(args.name+'-stop', ['docker', 'stop', '-t', '30', 'xsim-clean-boot'])
     else:
-        driver.run(args.name, 'ab', profile=args.profile)
+        if args.optimized:
+            provider = driver.ROOT/'provider-opt'
+            if not provider.exists():
+                shutil.copytree(driver.common.BUILD/'provider', provider)
+        driver.run(args.name, variant, profile=args.profile)
 
 
 if __name__ == '__main__':
