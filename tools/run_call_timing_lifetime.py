@@ -1,6 +1,7 @@
 """Run v1 lifetimes with a timing flush before the packaged shutdown."""
 import json, os, struct, subprocess, sys, time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools import run_v1_base as base, run_image_cache_lifetime as common, cache_disk_gate
 from tools.build_call_timing_server import BASE, EVIDENCE
 REPO=Path('/home/sal/dev/xsim-linux')
