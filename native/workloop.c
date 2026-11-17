@@ -447,7 +447,7 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
             (loop->notes[i].event.fflags&0x8000000fU)==0x80000000U)return 45;
     }
 #endif
-    if((event->fflags&END_OWNER) && new_owner==current)loop->owner=0;
+    if((event->fflags&END_OWNER) && new_owner==current){loop->owner=0;wake_loop(loop);}
     if(error){if(event->fflags&END_OWNER)wake_loop(loop);return error==70 && (event->fflags&IGNORE_STALE)?0:error;}
     if(!note && (event->flags&DELETE))return 0; /* EV_ADD|EV_DELETE */
     if(!note) {

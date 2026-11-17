@@ -162,6 +162,13 @@ int main(int argc,char **argv)
     if(change(key_a,&request,&receipt)||semaphore_timedwait(done,2)||atomic_load(&requests_a)!=2)return 38;
     if(xsim_workloop_inspect(key_a,&owner)||owner.owner)return 39;
     printf("real_owner_port=%u blocks_callback=1 end_ownership_delivers=1\n",main_thread);
+    /* Releasing ownership through an absent ADD|DELETE note must wake the
+     * manager too; this path returns before the ordinary change epilogue. */
+    request.fflags=0x91;
+    if(change(key_a,&request,&receipt))return 45;
+    struct xsim_kevent_qos absent={.ident=0xbeef,.filter=-17,.flags=3,.fflags=0x28};
+    if(change(key_a,&absent,&receipt) || semaphore_timedwait(done,250000000ULL<<32) || atomic_load(&requests_a)!=3)return 46;
+    printf("absent_delete_end_owner_wakes=1\n");
     struct xsim_kevent_qos event={.ident=pair[0],.filter=-1,.flags=1|0x20,.qos=(int)priority,.udata=0x51};
     if(change(key_a,&event,&receipt))return 9;
     if(write(pair[1],"P",1)!=1)return 10;
@@ -195,7 +202,7 @@ int main(int argc,char **argv)
     if(xsim_workloop_inspect(key_a,&a)||xsim_workloop_inspect(key_b,&b))return 19;
     printf("keyed_descriptors=%d,%d requests=%d,%d pipe=%d mach=%d callbacks=%u,%u errors=%d,%d failure=%d\n",
        a.descriptor,b.descriptor,atomic_load(&requests_a),atomic_load(&requests_b),atomic_load(&pipes),atomic_load(&messages),a.callbacks,b.callbacks,a.error,b.error,atomic_load(&failures));
-    if(a.descriptor==b.descriptor||a.error||b.error||atomic_load(&failures)||atomic_load(&requests_a)!=2||atomic_load(&requests_b)!=1||atomic_load(&pipes)!=1||atomic_load(&messages)!=1)return 20;
+    if(a.descriptor==b.descriptor||a.error||b.error||atomic_load(&failures)||atomic_load(&requests_a)!=3||atomic_load(&requests_b)!=1||atomic_load(&pipes)!=1||atomic_load(&messages)!=1)return 20;
     const uint64_t disposable_key=0xabcdef001236;
     event=(struct xsim_kevent_qos){.ident=pair[0],.filter=-1,.flags=1|0x20,.qos=(int)priority,.udata=0x53};
     struct xsim_workloop_snapshot disposable;

@@ -16,3 +16,9 @@ class RoundBuildTests(unittest.TestCase):
             self.assertEqual(c[c.index('-c')+1],str(r.ROOT/'native/workloop.c'))
             self.assertEqual(c[c.index('-o')+1],str(root/'out/workloop.o'))
             self.assertEqual(json.loads((p/'019-base-workloop.json').read_text())['command'],original)
+
+    def test_owned_container_is_accepted_by_frozen_controller(self):
+        from tools.display_container import container_name
+        r.configure('a2')
+        with patch.dict('os.environ', {'XSIM_DISPLAY_CONTAINER': r.runner.CONTAINER}):
+            self.assertEqual(container_name(), 'xsim-rebase-r8')

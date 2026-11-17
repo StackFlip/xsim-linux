@@ -50,7 +50,7 @@ def build(name,defines):
     common.note(name+' built and frozen; only two base adapter files differ from timing control.')
 
 def configure(variant):
-    runner.BASE=OUT;runner.EVIDENCE=EVIDENCE;runner.BUNDLE=OUT/variant/'bundle';runner.CONTAINER='xsim-workloop-r8'
+    runner.BASE=OUT;runner.EVIDENCE=EVIDENCE;runner.BUNDLE=OUT/variant/'bundle';runner.CONTAINER='xsim-rebase-r8'
 
 if __name__=='__main__':
     action=sys.argv[1]
