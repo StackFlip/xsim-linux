@@ -12,13 +12,13 @@ EVIDENCE=Path('/home/sal/dev/xsim-linux/.cache/evidence/performance/20261117-cal
 def build():
     common.EVIDENCE=EVIDENCE
     BASE.mkdir(exist_ok=True)
-    out=BASE/'objects';out.mkdir()
+    out=BASE/'objects2';out.mkdir()
     cache_disk_gate.gate(EVIDENCE/'disk-gates.jsonl','build')
     def docker(cwd,args):
         return ['docker','run','--rm','--name','xsim-r7b-build','--network','none','--user',f'{os.getuid()}:{os.getgid()}',
           '-v',str(BASE.parent/'rb1/darling')+':/src/darling:ro',
           '-v',str(SOURCE)+':/src/darling/src/external/darlingserver:ro',
-          '-v',str(BASE.parent/'rb1/darlingserver/duct-tape/xnu')+':/src/darling/src/external/darlingserver/duct-tape/xnu:ro',
+          '-v',str(SOURCE/'duct-tape/xnu')+':/src/darling/src/external/darlingserver/duct-tape/xnu:ro',
           '-v',str(BUILD)+':/build:ro','-v',str(out)+':/perf','-w',cwd,'xsim-darling-builder:24.04',*args]
     rows=[r for r in json.loads((BUILD/'compile_commands.json').read_text()) if r.get('output','').startswith('src/external/darlingserver/CMakeFiles/darlingserver.dir/') or r['file'].endswith('/duct-tape/src/thread.c')]
     assert len(rows)==18
@@ -34,7 +34,7 @@ def build():
     freeze(out)
 
 def freeze(out):
-    bundle=BASE/'bundle';bundle.mkdir(exist_ok=True)
+    bundle=BASE/'bundle2';bundle.mkdir(exist_ok=True)
     for name in ('controller','display','host-kit','helpers','validators'):
         if not (bundle/name).exists():
             shutil.copytree(OLD/name,bundle/name,symlinks=False)
@@ -53,4 +53,4 @@ def freeze(out):
 if __name__=='__main__':
     import sys
     common.EVIDENCE=EVIDENCE
-    freeze(BASE/'objects') if '--freeze-only' in sys.argv else build()
+    freeze(BASE/'objects2') if '--freeze-only' in sys.argv else build()
