@@ -6,7 +6,7 @@ from tools import run_v1_base as base, run_image_cache_lifetime as common, cache
 from tools.build_call_timing_server import BASE, EVIDENCE
 REPO=Path('/home/sal/dev/xsim-linux')
 CONTAINER='xsim-rebase-r7b'
-BUNDLE=BASE/'bundle2'
+BUNDLE=BASE/'bundle3'
 
 def complete(path):
     if not path.exists() or path.stat().st_size<72:return False
