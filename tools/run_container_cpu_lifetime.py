@@ -19,6 +19,7 @@ def run(name, profile=False):
     common.lane(name+' lifetime')
     common.command(name+'-floor-launch',[sys.executable,'tools/disk_floor.py'])
     scope=group('xsim-clean-boot')
+    initpid=json.loads(subprocess.check_output(['docker','inspect','xsim-clean-boot']))[0]['State']['Pid']
     stop=EVIDENCE/(name+'-stop-observers')
     children=[]
     for kind,module,out in [('cpu','tools.observe_container_cpu',str(EVIDENCE/(name+'-cpu.jsonl')))]+([('perf','tools.observe_container_perf','/tmp/xsim-'+name+'-perf.data')] if profile else []):
@@ -45,7 +46,7 @@ def run(name, profile=False):
     common.command(name+'-final-top',['docker','top','xsim-clean-boot'])
     # Reduce while target filesystem is still accessible for ELF symbols.
     if profile:
-        common.command(name+'-perf-script',helper('xsim-pf2-reduce')+[str(REPO/'tools/perf_host.sh'),'script','-i','/tmp/xsim-'+name+'-perf.data','--ns','-F','comm,pid,tid,time,event,ip,sym,dso'])
+        common.command(name+'-perf-script',helper('xsim-pf2-reduce')+[str(REPO/'tools/perf_host.sh'),'script','-i','/tmp/xsim-'+name+'-perf.data','--ns','--symfs',f'/proc/{initpid}/root','-F','comm,pid,tid,time,event,ip,sym,dso'])
     common.command(name+'-stop',['docker','stop','-t','30','xsim-clean-boot'])
     result=json.loads((root/'fixedroot-result.json').read_text())
     (EVIDENCE/(name+'-result.json')).write_text(json.dumps(result,indent=2))

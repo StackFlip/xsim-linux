@@ -34,14 +34,22 @@ def qualify():
             common.command(name,['docker','run','-d','--rm','--name',name,'-v','/tmp/xsim-perf-busy:/busy:ro','xsim-pf1:patched','/busy'])
             running.append(name)
         target=group(running[0]); outside=group(running[1])
+        targetpid=json.loads(subprocess.check_output(['docker','inspect',running[0]]))[0]['State']['Pid']
         stop=EVIDENCE/'synthetic-stop'
+        if stop.exists():stop.unlink()
         log=(EVIDENCE/'synthetic-perf.log').open('w')
         cmd=helper('xsim-perf-qualifier')+['python3','-m','tools.observe_container_perf',target,'/tmp/xsim-synthetic-perf.data',str(stop),'--perf',str(REPO/'tools/perf_host.sh')]
         child=subprocess.Popen(cmd,stdout=log,stderr=log)
+        sampler_log=(EVIDENCE/'synthetic-sampler.log').open('w')
+        sampler=subprocess.Popen(helper('xsim-perf-sampler')+['python3','-m','tools.observe_container_cpu',target,str(EVIDENCE/'synthetic-cpu.jsonl'),str(stop)],stdout=sampler_log,stderr=sampler_log)
         time.sleep(8);stop.touch();code=child.wait(timeout=40);log.close()
+        sampler_code=sampler.wait(timeout=20);sampler_log.close()
+        samples=[json.loads(line) for line in (EVIDENCE/'synthetic-cpu.jsonl').read_text().splitlines()]
+        if sampler_code or len(samples)<5 or not all(len(row['processes'])==1 and row['processes'][0]['threads']==2 for row in samples):
+            raise RuntimeError('synthetic sampler scope/thread test failed')
         common.note(f'Synthetic perf exit {code}; command {cmd}')
         if code:raise RuntimeError('synthetic perf failed')
-        script=common.command('synthetic-script',helper('xsim-perf-report')+[str(REPO/'tools/perf_host.sh'),'script','-i','/tmp/xsim-synthetic-perf.data','-F','pid,tid,comm,sym,dso']).stdout
+        script=common.command('synthetic-script',helper('xsim-perf-report')+[str(REPO/'tools/perf_host.sh'),'script','-i','/tmp/xsim-synthetic-perf.data','--symfs',f'/proc/{targetpid}/root','-F','pid,tid,comm,sym,dso']).stdout
         targetpid=json.loads(subprocess.check_output(['docker','inspect',running[0]]))[0]['State']['Pid']
         outsidepid=json.loads(subprocess.check_output(['docker','inspect',running[1]]))[0]['State']['Pid']
         # Sample headers have two decimal IDs; callchain continuation lines do not.
