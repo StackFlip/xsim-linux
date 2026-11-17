@@ -1,0 +1,77 @@
+"""Measurement-only round-six lifetime, using the round-five frozen bundle."""
+import json
+from pathlib import Path
+import subprocess
+import time
+from tools import run_image_cache_lifetime as common
+from tools.run_server_hash_perf import pressure_ready, home_recognized
+from tools.qualify_container_perf import group
+from tools.qualify_boot_waits import helper, EVIDENCE
+
+BASE = Path('/mnt/DATA/xsim-linux-cache')
+ROOT = BASE/'pf6/r1'
+CONTAINER = 'xsim-clean-pf6'
+
+
+def run():
+    common.EVIDENCE = EVIDENCE
+    # Do not inspect or operate on another owner's containers.
+    common.lane = lambda label: common.note(label + ': pressure check only; other owners untouched')
+    common.BUILD = BASE/'pf5/bundle-ab'
+    if not (EVIDENCE/'synthetic-qualified.json').exists():
+        raise ValueError('qualification required')
+    if ROOT.exists():
+        raise ValueError('fresh root required')
+    names = subprocess.check_output(['docker', 'ps', '-a', '--format', '{{.Names}}'], text=True).splitlines()
+    if CONTAINER in names:
+        raise ValueError('existing clean container requires ownership audit')
+    while float(dict(v.split('=') for v in Path('/proc/pressure/io').read_text().splitlines()[1].split()[1:])['avg60']) >= 40:
+        common.note('Waiting for prior >60 pressure to fall below 40')
+        time.sleep(20)
+    pressure_ready()
+    ROOT.parent.mkdir(exist_ok=True)
+    spec = json.loads((EVIDENCE.parent/'20261117-server-thread-r5/r2-container/container-create.json').read_text())
+    argv = [CONTAINER if a == 'xsim-clean-boot' else a for a in spec['command']]
+    common.command('r1-create', argv)
+    common.command('r1-start', ['docker','start',CONTAINER])
+    common.command('r1-mount', ['docker','exec','--user','root',CONTAINER,'sh','-c','mkdir -p /ios-mount-root; /usr/local/bin/apfs-fuse -o ro,allow_other /runtime-image.dmg /ios-mount-root'])
+    common.command('r1-prepare', ['docker','exec','--user','root','-e','XSIM_DISPLAY_CONTAINER='+CONTAINER,'--workdir','/workspace',CONTAINER,'python3','-B','-m','tools.prepare_clean_boot',str(common.BUILD),str(ROOT)])
+    pressure_ready()
+    common.command('r1-floor-launch', ['python3', 'tools/disk_floor.py'])
+    scope = group(CONTAINER)
+    stop = EVIDENCE/'r1-stop'
+    trace = '/tmp/xsim-pf6-r1.trace'
+    children = []
+    try:
+        for label, args in [('trace', ['tools.observe_boot_waits', scope, trace, str(stop)]),
+                            ('cpu', ['tools.observe_container_cpu', scope, str(EVIDENCE/'r1-cpu.jsonl'), str(stop)])]:
+            cmd = helper('xsim-pf6-'+label) + ['python3', '-m'] + args
+            common.note(f'Launching {cmd}')
+            log = (EVIDENCE/f'r1-{label}.stderr').open('w')
+            children.append((subprocess.Popen(cmd, stderr=log, stdout=log), log))
+        deadline = time.monotonic()+40
+        while not Path(trace).exists() or 'READY' not in Path(trace).read_text():
+            if time.monotonic()>deadline or any(p.poll() is not None for p,_ in children):
+                raise RuntimeError('observer readiness failed')
+            time.sleep(.2)
+        common.command('r1-launch', ['python3', '-B', '-m', 'tools.run_display_fixedroot', 'detach'], env={**common.environment(ROOT), 'XSIM_DISPLAY_CONTAINER': CONTAINER}, cwd=BASE/'pf4/controlbuild/controller')
+        tracing = True
+        while not (ROOT/'fixedroot-result.json').exists():
+            time.sleep(10)
+            common.note('r1 running; '+Path('/proc/pressure/io').read_text().splitlines()[1])
+            home = ROOT/'home-recognition.jsonl'
+            if tracing and home.exists() and home_recognized(home.read_text()):
+                stop.touch(); tracing=False
+                common.note('Home recognition seen; stopping trace/sampler')
+            if tracing and any(p.poll() is not None for p,_ in children):
+                raise RuntimeError('observer failed')
+        common.note('Controller result '+(ROOT/'fixedroot-result.json').read_text())
+    finally:
+        stop.touch()
+        for child, log in children:
+            child.wait(timeout=40); log.close()
+        common.command('r1-stop', ['docker', 'stop', '-t', '30', CONTAINER], check=False)
+
+
+if __name__ == '__main__':
+    run()
