@@ -1,0 +1,11 @@
+import unittest
+from unittest.mock import patch
+from tools import build_token_server as b,run_token_lifetime as r
+class ToolTests(unittest.TestCase):
+ def test_invalid_build(self):
+  with self.assertRaises(ValueError):b.build('wide')
+ def test_invalid_run(self):
+  with self.assertRaises(ValueError):r.run('r1','wide')
+ def test_other_owner(self):
+  with patch.object(r.subprocess,'check_output',side_effect=['xsim-other\nxsim-clean-token-r1\n','COMMAND\ndarlingserver\n']):
+   self.assertEqual(r.other_live(),['xsim-other'])
