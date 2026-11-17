@@ -114,6 +114,10 @@ def select(paths, files):
                 pending.extend(graph.get(item, ()))
         if closure & observers and closure & paths:
             selected.add(Path(path).stem)
+    # The bounded in-server recorder is qualified through its host harness.
+    if paths & {"tools/reduce_call_timing.py", "tools/compile_timing_server.py",
+                "tests/test_call_timing.py"}:
+        selected.add("test_call_timing")
     if paths & MAINTENANCE or any(Path(p).stem in CORE for p in paths):
         selected.update(n for n in CORE if 'tests/' + n + '.py' in files)
     return sorted(selected)
