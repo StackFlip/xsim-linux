@@ -8,18 +8,18 @@ from tools import workloop_wait_round as r, cache_disk_gate
 from tools import run_image_cache_lifetime as common
 
 def run(variant,attempt=""):
-    label=variant+attempt
+    run_label=variant+attempt
     common.EVIDENCE=r.EVIDENCE
-    root=r.OUT/('component-'+label);root.mkdir()
+    root=r.OUT/('component-'+run_label);reuse=root.exists();root.mkdir(exist_ok=True)
     bundle=r.CONTROL if variant=='control' else r.OUT/variant/'bundle'
-    name='xsim-workloop-r8-component-'+label
-    def command(label,c,**kw):return common.command('component-'+label+'-'+label,c,**kw)
+    name='xsim-workloop-r8-component-'+run_label
+    def command(label,c,**kw):return common.command('component-'+run_label+'-'+label,c,**kw)
     cache_disk_gate.gate(r.EVIDENCE/'disk-gates.jsonl','component-'+variant)
     command('floor',[sys.executable,'tools/disk_floor.py'])
     spec=json.loads(subprocess.check_output(['docker','inspect','xsim-display']))[0]
     args=['docker','create','--name',name,'--cap-add','SYS_ADMIN','--cap-add','SYS_PTRACE','--device','/dev/fuse','--security-opt','seccomp=unconfined','--security-opt','apparmor=unconfined']
     for m in spec['Mounts']:args+=['--mount','type=bind,source='+m['Source']+',target='+m['Destination']+('' if m['RW'] else ',readonly')]
-    command('create',args+['--workdir','/workspace','xsim-v1:base-r1'])
+    if not reuse:command('create',args+['--workdir','/workspace','xsim-v1:base-r1'])
     command('start',['docker','start',name])
     try:
         provider=bundle/'provider';manifest=json.loads((provider/'snapshot.json').read_text())
@@ -27,10 +27,14 @@ def run(variant,attempt=""):
             if f.endswith('_sim.dylib') or f=='libsystem_sim_kernel.dylib':continue
             target='/usr/bin/darlingserver' if f=='darlingserver' else '/usr/libexec/darling/usr/libexec/darling/mldr' if f=='mldr' else '/usr/libexec/darling/sbin/launchd' if f=='host-launchd' else '/usr/libexec/darling/usr/lib/dyld' if f=='dyld' else '/usr/libexec/darling/usr/lib/system/'+f
             command('install-'+f,['docker','cp',str(provider/f),name+':'+target])
+            command('mode-'+f,['docker','exec','--user','root',name,'chmod','555' if f in ('darlingserver','mldr','dyld','host-launchd') else '444',target])
         prefix=root/'prefix'
         command('startup',['docker','exec','-e','DPREFIX='+str(prefix),name,'timeout','--kill-after=2','6','darling','shell','/usr/bin/true'],check=False)
         raw=command('server-pids',['docker','exec',name,'pgrep','-x','darlingserver'])
-        pid=raw.stdout.strip().splitlines()[0]
+        rows=command('server-states',['docker','exec',name,'ps','-eo','pid,stat,comm']).stdout.splitlines()
+        live=[r.split()[0] for r in rows if len(r.split())==3 and r.split()[2]=='darlingserver' and not r.split()[1].startswith('Z')]
+        if len(live)!=1:raise RuntimeError('expected one live private server: '+repr(live))
+        pid=live[0]
         if not pid.isdigit():raise RuntimeError('expected one private server')
         command('launcher-build',['cc',str(r.ROOT/'tools/source_probe_launcher.c'),'-o',str(root/'launcher')])
         for probe in ('workloop','workloop_latency'):

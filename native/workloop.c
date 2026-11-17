@@ -5,6 +5,7 @@
 #include "workloop.h"
 #include "local_mutex.h"
 #include "workloop_event_wait.h"
+#include "workloop_handoff.h"
 #include "xsim-credentials.h"
 #include "workloop_priority.h"
 #include "workloop_sync_ipc_refusal.h"
@@ -66,7 +67,7 @@ struct loop {
 #endif
     struct loop *next; /* registry link; state_lock */
 };
-struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice,target_nice,nice_result,start_nice;uint32_t started;int reused,fresh_nice,declined;unsigned char data[32768];};
+struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice,target_nice,nice_result,start_nice;xsim_handoff started;int reused,fresh_nice,declined;unsigned char data[32768];};
 /* XNU parks a workqueue thread when its callback returns and binds the next
  * thread request to an idle thread before creating one
  * (bsd/pthread/pthread_workqueue.c:3001-3029,3600-3700,3871-3960). An idle
@@ -80,7 +81,7 @@ enum {IDLE_MANAGERS=4};
 struct servicer {
     struct servicer *next;      /* idle list; state_lock */
     struct loop *loop;          /* set by the thread that assigns it; state_lock */
-    uint32_t assign,work,done;  /* created on first use */
+    xsim_handoff assign,work,done;  /* created on first use */
     int creator_tid,creator_nice,nice;
     pthread_t worker;int worker_live;
     struct callback_job *job;   /* NULL tells a parked worker to exit */
@@ -99,7 +100,7 @@ static xsim_local_mutex state_lock=XSIM_LOCAL_MUTEX_INIT;
 static xsim_workloop_callback callback;
 static int base_nice;
 /* Manager creator; see create_manager_locked(). */
-static uint32_t creator_request,creator_done;
+static xsim_handoff creator_request,creator_done;
 static struct servicer *creator_servicer;
 static int creator_result,creator_running;
 static struct servicer *idle_servicers;
@@ -674,7 +675,7 @@ static int preflight_schedule(int priority)
 static void *decline(struct callback_job *job)
 {
     job->declined=1;
-    if(semaphore_signal(job->started))__builtin_trap();
+    if(xsim_handoff_post(&job->started))__builtin_trap();
     return 0;
 }
 static void *deliver(void *context)
@@ -729,7 +730,7 @@ static void *deliver(void *context)
         l->worker_nice=20-__linux_syscall(140,0,0,0,0,0,0);++l->workers;
     }
     unlock();
-    if(semaphore_signal(job->started))__builtin_trap();
+    if(xsim_handoff_post(&job->started))__builtin_trap();
     if(job->error)goto done;
     /* Match pinned pthread.c:2397-2405 for real outside-QoS workers. */
     unsigned long priority=outside?_pthread_qos_class_encode(0x15,0,0x04000000):job->priority;
@@ -837,12 +838,6 @@ static uint64_t monotonic_ns(void)
     if(__linux_syscall(228,1,(long)&now,0,0,0,0))__builtin_trap();
     return (uint64_t)now.sec*1000000000ULL+(uint64_t)now.nsec;
 }
-static int wait_semaphore(uint32_t semaphore)
-{
-    int result;
-    do result=semaphore_wait(semaphore);while(result==14); /* KERN_ABORTED */
-    return result;
-}
 /* Every job after the first starts with the signal mask this thread was
  * created with, as a new worker inherits it from the manager. XNU resets a
  * returning workqueue thread's mask too (pthread_workqueue.c:3620-3628). */
@@ -852,7 +847,7 @@ static void *worker(void *context)
     int pid=__linux_syscall(39,0,0,0,0,0,0);uint64_t mask=0;
     if(__linux_syscall(14,0,0,(long)&mask,8,0,0))__builtin_trap();
     for(;;) {
-        if(wait_semaphore(s->work))__builtin_trap();
+        if(xsim_handoff_wait(&s->work))__builtin_trap();
         struct callback_job *job=s->job;
         if(!job)return 0;
         deliver(job);
@@ -860,14 +855,14 @@ static void *worker(void *context)
          * It returns as before, touching neither its manager nor the job. */
         if(__linux_syscall(39,0,0,0,0,0,0)!=pid)return 0;
         if(__linux_syscall(14,2,(long)&mask,0,8,0,0))__builtin_trap();
-        if(semaphore_signal(s->done))__builtin_trap();
+        if(xsim_handoff_post(&s->done))__builtin_trap();
     }
 }
 static void retire_worker(struct servicer *s)
 {
     if(!s->worker_live)return;
     s->job=0;
-    if(semaphore_signal(s->work) || pthread_join(s->worker,0))__builtin_trap();
+    if(xsim_handoff_post(&s->work) || pthread_join(s->worker,0))__builtin_trap();
     s->worker_live=0;
 }
 /* Returns after the callback has returned, as the former per-job create and
@@ -877,16 +872,16 @@ static int run_job(struct servicer *s,struct callback_job *job)
     for(;;) {
         job->reused=s->worker_live;
         if(!s->worker_live) {
-            if(!s->work && semaphore_create(mach_task_self_,&s->work,0,0))return 12;
-            if(!s->done && semaphore_create(mach_task_self_,&s->done,0,0))return 12;
+            if(!s->work.initialized && xsim_handoff_init(&s->work))return 12;
+            if(!s->done.initialized && xsim_handoff_init(&s->done))return 12;
             int result=xsim_workqueue_pthread_create(&s->worker,worker,s);
             if(result)return result;
             s->worker_live=1;
         }
         job->fresh_nice=s->nice;job->declined=0;s->job=job;
-        if(semaphore_signal(s->work))__builtin_trap();
-        if(semaphore_wait(job->started))job->error=5;
-        if(wait_semaphore(s->done))__builtin_trap();
+        if(xsim_handoff_post(&s->work))__builtin_trap();
+        if(xsim_handoff_timed(&job->started,0,0))job->error=5;
+        if(xsim_handoff_wait(&s->done))__builtin_trap();
         if(!job->declined)break;
         retire_worker(s);
     }
@@ -896,16 +891,16 @@ static int run_job(struct servicer *s,struct callback_job *job)
 static void free_servicer(struct servicer *s)
 {
     retire_worker(s);
-    if(s->work)semaphore_destroy(mach_task_self_,s->work);
-    if(s->done)semaphore_destroy(mach_task_self_,s->done);
-    if(s->assign)semaphore_destroy(mach_task_self_,s->assign);
+    if(s->work.initialized)xsim_handoff_destroy(&s->work);
+    if(s->done.initialized)xsim_handoff_destroy(&s->done);
+    if(s->assign.initialized)xsim_handoff_destroy(&s->assign);
     free(s);
 }
 /* After its loop was retired idle, a manager and its parked worker wait one
  * idle window for create_manager_locked() to assign the next new loop. */
 static struct loop *park(struct servicer *s)
 {
-    if(!s->assign && semaphore_create(mach_task_self_,&s->assign,0,0))return 0;
+    if(!s->assign.initialized && xsim_handoff_init(&s->assign))return 0;
     lock();
     if(idle_servicer_count>=IDLE_MANAGERS){unlock();return 0;}
     s->loop=0;s->next=idle_servicers;idle_servicers=s;++idle_servicer_count;
@@ -916,7 +911,7 @@ static struct loop *park(struct servicer *s)
         int waited=49; /* KERN_OPERATION_TIMED_OUT */
         if(elapsed<IDLE_WINDOW_NS) {
             uint64_t left=IDLE_WINDOW_NS-elapsed;
-            waited=semaphore_timedwait(s->assign,(left/1000000000ULL)|((left%1000000000ULL)<<32));
+            waited=xsim_handoff_timed(&s->assign,(left/1000000000ULL)|((left%1000000000ULL)<<32),1);
         }
         lock();
         if(s->loop) {
@@ -926,7 +921,7 @@ static struct loop *park(struct servicer *s)
             loop->lineage.manager_tid=__linux_syscall(186,0,0,0,0,0,0);
             loop->lineage.manager_nice=s->nice;
             unlock();
-            if(waited && wait_semaphore(s->assign))__builtin_trap();
+            if(waited && xsim_handoff_wait(&s->assign))__builtin_trap();
             return loop;
         }
         if(waited && waited!=14) {
@@ -1010,9 +1005,9 @@ static void *manager(void *context)
             if(job.events[i].filter!=WORKLOOP_FILTER && (job.events[i].filter!=-8 || job.events[i].fflags==0x10004004U))retained_readiness=1;
 #endif
         loop->active=1;unlock();
-        if(semaphore_create(mach_task_self_,&job.started,0,0)){lock();loop->error=12;loop->active=0;unlock();break;}
+        if(xsim_handoff_init(&job.started)){lock();loop->error=12;loop->active=0;unlock();break;}
         int result=run_job(self,&job);
-        semaphore_destroy(mach_task_self_,job.started);
+        xsim_handoff_destroy(&job.started);
         lock();loop->active=0;loop->servicer=0;++loop->callbacks;
 #ifdef XSIM_SYNC_IPC_BACKEND
         loop->servicer_tid=0;
@@ -1034,17 +1029,17 @@ static void *manager(void *context)
  * at its creator's nice and cannot lower it without CAP_SYS_NICE. So every
  * manager, and through it every worker, is created by one thread held at
  * base_nice since setup, not by the thread that first names the loop. */
-struct creator_start {uint32_t ready;int nice,error;};
+struct creator_start {xsim_handoff ready;int nice,error;};
 static void *creator(void *context)
 {
     struct creator_start *start=context;
     int result=__linux_syscall(141,0,0,start->nice,0,0,0);
     start->error=result<0?-result:0;
     int error=start->error;
-    if(semaphore_signal(start->ready))__builtin_trap();
+    if(xsim_handoff_post(&start->ready))__builtin_trap();
     if(error)return 0;
     for(;;) {
-        int waited=semaphore_wait(creator_request);
+        int waited=xsim_handoff_wait(&creator_request);
         if(waited==14)continue; /* KERN_ABORTED */
         if(waited)__builtin_trap();
         /* The requester holds state_lock and waits on creator_done. */
@@ -1053,26 +1048,26 @@ static void *creator(void *context)
         loop->lineage.creator_nice=s->creator_nice=20-__linux_syscall(140,0,0,0,0,0,0);
         pthread_t thread;creator_result=xsim_workqueue_pthread_create(&thread,manager,s);
         if(!creator_result)pthread_detach(thread);
-        if(semaphore_signal(creator_done))__builtin_trap();
+        if(xsim_handoff_post(&creator_done))__builtin_trap();
     }
 }
 static int start_creator_locked(int nice)
 {
     struct creator_start start={.nice=nice};pthread_t thread;
-    if(semaphore_create(mach_task_self_,&creator_request,0,0))return 12;
-    int result=semaphore_create(mach_task_self_,&creator_done,0,0)?12:0;
-    if(!result && semaphore_create(mach_task_self_,&start.ready,0,0))result=12;
+    if(xsim_handoff_init(&creator_request))return 12;
+    int result=xsim_handoff_init(&creator_done)?12:0;
+    if(!result && xsim_handoff_init(&start.ready))result=12;
     if(!result)result=xsim_workqueue_pthread_create(&thread,creator,&start);
     if(!result) {
         pthread_detach(thread);
-        if(semaphore_wait(start.ready))__builtin_trap();
+        if(xsim_handoff_timed(&start.ready,0,0))__builtin_trap();
         result=start.error;
     }
-    if(start.ready)semaphore_destroy(mach_task_self_,start.ready);
+    if(start.ready.initialized)xsim_handoff_destroy(&start.ready);
     if(result) {
-        semaphore_destroy(mach_task_self_,creator_request);
-        if(creator_done)semaphore_destroy(mach_task_self_,creator_done);
-        creator_request=creator_done=0;return result;
+        xsim_handoff_destroy(&creator_request);
+        if(creator_done.initialized)xsim_handoff_destroy(&creator_done);
+        creator_request=(xsim_handoff){0};creator_done=(xsim_handoff){0};return result;
     }
     creator_running=1;return 0;
 }
@@ -1083,7 +1078,7 @@ static int create_manager_locked(struct loop *loop)
         /* An idle manager has its creator's nice and lineage. */
         idle_servicers=s->next;--idle_servicer_count;s->next=0;s->loop=loop;
         loop->lineage.creator_tid=s->creator_tid;loop->lineage.creator_nice=s->creator_nice;
-        if(semaphore_signal(s->assign))__builtin_trap();
+        if(xsim_handoff_post(&s->assign))__builtin_trap();
         return 0;
     }
     s=calloc(1,sizeof(*s));if(!s)return 12;
@@ -1099,9 +1094,9 @@ static int create_manager_locked(struct loop *loop)
         return result;
     }
     creator_servicer=s;
-    if(semaphore_signal(creator_request)){free(s);return 5;}
+    if(xsim_handoff_post(&creator_request)){free(s);return 5;}
     for(;;) {
-        int waited=semaphore_wait(creator_done);
+        int waited=xsim_handoff_wait(&creator_done);
         if(!waited)break;
         if(waited!=14)__builtin_trap(); /* the creator may still use loop */
     }
