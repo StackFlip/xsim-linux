@@ -14,3 +14,12 @@ class RoundTenTests(unittest.TestCase):
         source=(r.r.ROOT/'tools/run_workloop_components.py').read_text()
         self.assertIn("probe,*probe_args=probe_spec.split(':')",source)
         self.assertIn("*probe_args]",source)
+
+    def test_schedule_runs_only_qualified_c_and_stops_on_a_failure(self):
+        from tools import summarize_workloop_round as summary, run_workloop_round_lifetimes as gate
+        with patch.object(r.r.runner,'run') as run, patch.object(summary,'summarize',return_value={}), patch.object(gate,'problems',return_value=[]), patch.object(r.common,'note'):
+            r.measure()
+        self.assertEqual(run.call_args_list,[(("bc-first",True),),(("bc-second",True),)])
+        with patch.object(r.r.runner,'run') as run, patch.object(summary,'summarize',return_value={}), patch.object(gate,'problems',return_value=['failure']), patch.object(r.common,'note'):
+            with self.assertRaises(RuntimeError):r.measure()
+        self.assertEqual(run.call_count,1)

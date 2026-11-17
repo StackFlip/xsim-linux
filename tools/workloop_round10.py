@@ -59,9 +59,26 @@ def probes():
         tbd=out/f'{name}.tbd';tbd.write_text('--- !tapi-tbd\ntbd-version: 4\ntargets: [ x86_64-macos ]\ninstall-name: /usr/lib/libSystem.B.dylib\nexports:\n  - targets: [ x86_64-macos ]\n    symbols: [ '+', '.join(symbols)+' ]\n...\n')
         common.command(name+'-link',['ld64.lld','-arch','x86_64','-platform_version','macos','11.0','11.0',tbd,obj,'-o',out/name])
 
+
+def measure():
+    # A failed its normal-message latency gate; only the independent C proceeds.
+    from tools.summarize_workloop_round import summarize
+    from tools.run_workloop_round_lifetimes import problems
+    os.environ['XSIM_TIMING_WRAPPER']=str(Path(__file__).resolve())
+    os.environ['XSIM_TIMING_START_LIMIT']='7'
+    os.environ['XSIM_R10_VARIANT']='bc'
+    configure('bc')
+    for name in ('bc-first','bc-second'):
+        r.runner.run(name,True)
+        result=summarize(name)
+        issues=problems(result)
+        common.note(name+' summary '+json.dumps(dict(times=result.get('times'),issues=issues)))
+        if issues:raise RuntimeError('Stop C: '+repr(issues))
+
 if __name__=='__main__':
     action=sys.argv[1]
-    if action=='build':build(sys.argv[2],len(sys.argv)>3)
+    if action=='measure':measure()
+    elif action=='build':build(sys.argv[2],len(sys.argv)>3)
     elif action=='probes':probes()
     elif action=='component':
         os.environ['XSIM_COMPONENT_PREFIX']='xsim-workloop-r10-component-'
