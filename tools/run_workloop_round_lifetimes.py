@@ -7,7 +7,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools import workloop_wait_round as r
 from tools.summarize_workloop_round import summarize
 from tools import run_image_cache_lifetime as common
-JOBS=(('a3','a-first',True),('a3','a-second',True),('ab2','ab-first',True),('ab2','ab-second',True),('ab2','ab-off',False))
+# A stopped on the oversized-message no-spin gate; measure B independently.
+JOBS=(('b1','b-first',True),('b1','b-second',True),('b1','b-off',False))
 
 def problems(s):
     issues=[]

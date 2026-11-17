@@ -1,5 +1,6 @@
 """Run authored host probes in a newly owned, private container and prefix."""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -13,7 +14,7 @@ def run(variant,attempt=""):
     root=r.OUT/('component-'+run_label);reuse=root.exists();root.mkdir(exist_ok=True)
     bundle=r.CONTROL if variant=='control' else r.OUT/variant/'bundle'
     name='xsim-workloop-r8-component-'+run_label
-    def command(label,c,**kw):return common.command('component-'+run_label+'-'+label,c,**kw)
+    def command(label,c,**kw):return common.command('component-'+run_label+('-oversize' if os.environ.get('XSIM_OVERSIZE_ONLY') else '')+'-'+label,c,**kw)
     cache_disk_gate.gate(r.EVIDENCE/'disk-gates.jsonl','component-'+variant)
     command('floor',[sys.executable,'tools/disk_floor.py'])
     spec=json.loads(subprocess.check_output(['docker','inspect','xsim-display']))[0]
@@ -37,7 +38,7 @@ def run(variant,attempt=""):
         pid=live[0]
         if not pid.isdigit():raise RuntimeError('expected one private server')
         command('launcher-build',['cc',str(r.ROOT/'tools/source_probe_launcher.c'),'-o',str(root/'launcher')])
-        for probe in ('workloop','workloop_latency'):
+        for probe in (('workloop_oversize',) if os.environ.get('XSIM_OVERSIZE_ONLY') else ('workloop','workloop_latency')):
             command(probe,['docker','exec','--user','root',name,'timeout','--kill-after=3','30','nsenter','-t',pid,'-m',str(root/'launcher'),'env','__mldr_sockpath='+str(prefix/'.darlingserver.sock'),'__mldr_DYLD_ROOT_PATH=/usr/libexec/darling','/usr/libexec/darling/usr/libexec/darling/mldr','/usr/libexec/darling/usr/libexec/darling/vchroot',str(prefix),'/usr/bin/env','/Volumes/SystemRoot'+str(r.OUT/'probes'/probe),'/usr/lib/system/libxsim_kernel_base.dylib'])
     finally:command('stop',['docker','stop','-t','10',name],check=False)
 if __name__=='__main__':run(sys.argv[1],sys.argv[2] if len(sys.argv)>2 else '')

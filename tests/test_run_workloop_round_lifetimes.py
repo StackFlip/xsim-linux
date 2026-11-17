@@ -9,5 +9,5 @@ class ScheduleTests(unittest.TestCase):
         s=self.valid();s['fatal_lines']=[{'line':'SpringBoard exited due to SIGILL'}];self.assertTrue(problems(s))
         s['fatal_lines']=[{'line':'iconservicesagent exited due to SIGSEGV'}];self.assertEqual(problems(s),[])
     def test_staged_measurement_order(self):
-        self.assertEqual([x[0] for x in JOBS],['a3','a3','ab2','ab2','ab2'])
-        self.assertEqual([x[2] for x in JOBS],[True,True,True,True,False])
+        self.assertEqual([x[0] for x in JOBS],['b1','b1','b1'])
+        self.assertEqual([x[2] for x in JOBS],[True,True,False])

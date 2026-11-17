@@ -2,7 +2,10 @@
 #define XSIM_WORKLOOP_EVENT_WAIT_H
 #include <stdint.h>
 extern int __linux_syscall(int,long,long,long,long,long,long);
-/* Linux ABI, not Darwin's poll/epoll declarations. An edge on the nested
+/* Experimental opt-in: the oversized Mach message no-spin component gate
+ * fails because protocol acknowledgements generate new socket edges for the
+ * same message. Do not enable in release builds; see round-8 evidence.
+ * Linux ABI, not Darwin's poll/epoll declarations. An edge on the nested
  * epoll descriptor announces new readiness without repeatedly announcing a
  * level note which its callback intentionally leaves unread. */
 struct xsim_epoll_event {uint32_t events;uint64_t data;} __attribute__((packed));

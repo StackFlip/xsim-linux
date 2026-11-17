@@ -447,8 +447,12 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
             (loop->notes[i].event.fflags&0x8000000fU)==0x80000000U)return 45;
     }
 #endif
-    if((event->fflags&END_OWNER) && new_owner==current){loop->owner=0;wake_loop(loop);}
-    if(error){if(event->fflags&END_OWNER)wake_loop(loop);return error==70 && (event->fflags&IGNORE_STALE)?0:error;}
+    if((event->fflags&END_OWNER) && new_owner==current){loop->owner=0;
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+        wake_loop(loop);
+#endif
+    }
+    if(error)return error==70 && (event->fflags&IGNORE_STALE)?0:error;
     if(!note && (event->flags&DELETE))return 0; /* EV_ADD|EV_DELETE */
     if(!note) {
         note=empty_note(loop);if(!note)return 12;
@@ -461,7 +465,10 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
         if(note->waiting){note->signalled=1;semaphore_signal(note->wake);note->event.flags|=DELETE;}
         else {if(note->wake)semaphore_destroy(mach_task_self_,note->wake);*note=(struct note){0};}
         if(command==REQUEST)loop->request_pending=0;
-        wake_loop(loop);return 0;
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+        wake_loop(loop);
+#endif
+        return 0;
     }
     uint32_t old_commands=note->event.fflags&0xfU;
     int old_qos=note->event.qos;
