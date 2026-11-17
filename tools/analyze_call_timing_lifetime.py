@@ -17,10 +17,11 @@ def boundaries(root):
 
 def analyze(name):
     root=BASE/name; times=boundaries(root);census=events(root/'process-census.jsonl')
-    identities={r['pid']:Path(next(iter(r['images']))).name for r in census if r.get('event')=='start-observed' and r.get('images')}
+    identities={r['pid']:Path(next(iter(r['images']))).name for r in census if r.get('event') in ('start-observed','exec-observed') and r.get('images')}
     launch=json.loads((EVIDENCE/(name+'-launch.json')).read_text());offset=launch['unix']-launch['monotonic']
     ns=lambda t:round((t-offset)*1e9)
     phases={'home':(ns(times['birth']),ns(times['home'])),'settings':(ns(times['tap']),ns(times['settings']))}
+    unconstructed=collections.Counter()
     summary={p:{} for p in phases};intervals={p:{} for p in phases};tops={p:[] for p in phases};long_worker=[]
     calls=call_names(BUILD/'src/external/darlingserver/include/darlingserver/rpc.h')
     def overlap(a,b,lo,hi):return max(0,min(b,hi)-max(a,lo)) if a and b else 0
@@ -28,6 +29,7 @@ def analyze(name):
         h=struct.unpack('<9Q',f.read(72));_,_,_,start,pid,count,overflow,dropped,end=h
         for idx in range(count):
             r=dict(zip(FIELDS,struct.unpack('<13Q',f.read(104))))
+            if not r['constructed']:unconstructed[(r['pid'],r['number'])]+=1
             proc=identities.get(r['pid'],'unknown');call=calls.get(r['number'],str(r['number']))
             for phase,(lo,hi) in phases.items():
                 finish=r['sent'] or end
@@ -66,7 +68,7 @@ def analyze(name):
                     if len(top)>50:heapq.heappop(top)
             if r['started'] and r['queued'] and not r['suspended_ns'] and r['queued']-r['started']>100_000_000:
                 long_worker.append(dict(call=call,pid=r['pid'],process=proc,start_ns=r['started'],duration_ns=r['queued']-r['started']))
-    result=dict(times=times,phases_ns=phases,identities=identities,header=dict(start=start,end=end,count=count,overflow=overflow,dropped=dropped),by_phase=summary,interval_bounds=intervals,slowest_main={p:[v[2] for v in sorted(t,reverse=True)] for p,t in tops.items()},long_unsuspended_calls=sorted(long_worker,key=lambda r:r['duration_ns'],reverse=True)[:50],limits='Admission cohorts, full call durations (may cross phase boundary); concurrent thread sums are not wall time. Masks combine all suspension kinds per call; no per-suspension durations, peer names or wakers. PID census may miss short-lived processes. Unmanaged TID=0 unknown. Service includes runnable scheduler delay. Wait before server admission absent.')
+    result=dict(times=times,phases_ns=phases,identities=identities,header=dict(start=start,end=end,count=count,overflow=overflow,dropped=dropped),unconstructed=[dict(pid=k[0],call=calls.get(k[1],str(k[1])),count=v) for k,v in unconstructed.most_common()],by_phase=summary,interval_bounds=intervals,slowest_main={p:[v[2] for v in sorted(t,reverse=True)] for p,t in tops.items()},long_unsuspended_calls=sorted(long_worker,key=lambda r:r['duration_ns'],reverse=True)[:50],limits='Admission cohorts, full call durations (may cross phase boundary); concurrent thread sums are not wall time. Masks combine all suspension kinds per call; no per-suspension durations, peer names or wakers. PID census may miss short-lived processes. Unmanaged TID=0 unknown. Service includes runnable scheduler delay. Wait before server admission absent.')
     (EVIDENCE/(name+'-phases.json')).write_text(json.dumps(result,indent=2))
     return result
 if __name__=='__main__':
