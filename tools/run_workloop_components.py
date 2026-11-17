@@ -13,7 +13,7 @@ def run(variant,attempt=""):
     common.EVIDENCE=r.EVIDENCE
     root=r.OUT/('component-'+run_label);reuse=root.exists();root.mkdir(exist_ok=True)
     bundle=r.CONTROL if variant=='control' else r.OUT/variant/'bundle'
-    name='xsim-workloop-r8-component-'+run_label
+    name=os.environ.get('XSIM_COMPONENT_PREFIX','xsim-workloop-r8-component-')+run_label
     def command(label,c,**kw):return common.command('component-'+run_label+('-oversize' if os.environ.get('XSIM_OVERSIZE_ONLY') else '')+'-'+label,c,**kw)
     cache_disk_gate.gate(r.EVIDENCE/'disk-gates.jsonl','component-'+variant)
     command('floor',[sys.executable,'tools/disk_floor.py'])
@@ -38,7 +38,8 @@ def run(variant,attempt=""):
         pid=live[0]
         if not pid.isdigit():raise RuntimeError('expected one private server')
         command('launcher-build',['cc',str(r.ROOT/'tools/source_probe_launcher.c'),'-o',str(root/'launcher')])
-        for probe in (('workloop_oversize',) if os.environ.get('XSIM_OVERSIZE_ONLY') else ('workloop','workloop_latency')):
-            command(probe,['docker','exec','--user','root',name,'timeout','--kill-after=3','30','nsenter','-t',pid,'-m',str(root/'launcher'),'env','__mldr_sockpath='+str(prefix/'.darlingserver.sock'),'__mldr_DYLD_ROOT_PATH=/usr/libexec/darling','/usr/libexec/darling/usr/libexec/darling/mldr','/usr/libexec/darling/usr/libexec/darling/vchroot',str(prefix),'/usr/bin/env','/Volumes/SystemRoot'+str(r.OUT/'probes'/probe),'/usr/lib/system/libxsim_kernel_base.dylib'])
+        for probe_spec in (tuple(os.environ['XSIM_COMPONENT_PROBES'].split(',')) if os.environ.get('XSIM_COMPONENT_PROBES') else ('workloop_oversize',) if os.environ.get('XSIM_OVERSIZE_ONLY') else ('workloop','workloop_latency')):
+            probe,*probe_args=probe_spec.split(':')
+            command(probe_spec.replace(':','-'),['docker','exec','--user','root',name,'timeout','--kill-after=3','30','nsenter','-t',pid,'-m',str(root/'launcher'),'env','__mldr_sockpath='+str(prefix/'.darlingserver.sock'),'__mldr_DYLD_ROOT_PATH=/usr/libexec/darling','/usr/libexec/darling/usr/libexec/darling/mldr','/usr/libexec/darling/usr/libexec/darling/vchroot',str(prefix),'/usr/bin/env','/Volumes/SystemRoot'+str(r.OUT/'probes'/probe),'/usr/lib/system/libxsim_kernel_base.dylib',*probe_args])
     finally:command('stop',['docker','stop','-t','10',name],check=False)
 if __name__=='__main__':run(sys.argv[1],sys.argv[2] if len(sys.argv)>2 else '')
