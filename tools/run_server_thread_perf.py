@@ -18,8 +18,7 @@ def main():
         builder.ROOT=ROOT;builder.EVIDENCE=EVIDENCE
         builder.build('ab')
         bundle=ROOT/'bundle-ab'
-        shutil.copytree(BASE/'pf3/bundle-ab',bundle,symlinks=False)
-        shutil.rmtree(bundle/'provider')
+        shutil.copytree(BASE/'pf3/bundle-ab',bundle,symlinks=False,ignore=shutil.ignore_patterns('provider'))
         shutil.copytree(ROOT/'provider-ab',bundle/'provider')
         return
     driver.ROOT=ROOT
