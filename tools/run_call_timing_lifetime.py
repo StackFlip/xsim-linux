@@ -31,11 +31,15 @@ def controller(root,enabled):
     ctl.request_stop=stop
     ctl.launch(root)
 
+def controller_starts(evidence):
+    return sum('controller' in json.loads(p.read_text()).get('command',[])
+               for p in evidence.glob('*-launch.json'))
+
 def run(name,enabled):
     common.EVIDENCE=EVIDENCE
     root=BASE/name
     assert not root.exists()
-    assert len(list(EVIDENCE.glob('*-launch.json')))<5
+    assert controller_starts(EVIDENCE)<5
     env=base.environment(root)
     env.update(XSIM_BUILD_OUTPUT=str(BUNDLE),XSIM_DISPLAY_CONTAINER=CONTAINER,XSIM_DISPLAY_HOST_PROVIDER=str(BUNDLE/'display'),PYTHONPATH=str(BUNDLE/'controller'))
     env.pop('XSIM_CALL_TIMING',None)

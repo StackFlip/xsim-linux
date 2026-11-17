@@ -20,3 +20,12 @@ class TimingLifetimeTests(unittest.TestCase):
             env=dict(os.environ,PYTHONPATH=td)
             result=subprocess.run([sys.executable,'-c','import runpy; runpy.run_path('+repr(str(script))+')'],cwd=td,env=env,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_budget_excludes_disk_floor_receipt(self):
+        import json
+        from tools.run_call_timing_lifetime import controller_starts
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)
+            (p/'a-launch.json').write_text(json.dumps({'command':['python','wrapper','controller','a']}))
+            (p/'a-floor-launch.json').write_text(json.dumps({'command':['python','tools/disk_floor.py']}))
+            self.assertEqual(controller_starts(p),1)
