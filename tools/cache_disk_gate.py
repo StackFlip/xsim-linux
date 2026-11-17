@@ -6,9 +6,13 @@ import time
 
 
 def device():
-    source = subprocess.check_output(['findmnt', '-n', '-o', 'MAJ:MIN', '--target', '/mnt/DATA'], text=True).strip()
-    major, minor = map(int, source.split(':'))
-    return major, minor
+    # Btrfs exposes an anonymous st_dev; resolve its actual block source.
+    sources = subprocess.check_output(['findmnt', '-n', '-o', 'SOURCE', '--target', '/mnt/DATA'], text=True).splitlines()
+    source = next(s.strip().split('[')[0] for s in reversed(sources) if s.strip().startswith('/dev/'))
+    parent = subprocess.check_output(['lsblk', '-n', '-o', 'PKNAME', source], text=True).strip()
+    block = '/dev/' + parent if parent else source
+    number = subprocess.check_output(['lsblk', '-dn', '-o', 'MAJ:MIN', block], text=True).strip()
+    return tuple(map(int, number.split(':')))
 
 
 def busy_ms(text, dev):

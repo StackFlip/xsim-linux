@@ -1,5 +1,6 @@
 import unittest
-from tools.cache_disk_gate import busy_ms, fraction
+from tools.cache_disk_gate import busy_ms, fraction, device
+from unittest.mock import patch
 
 
 class CacheDiskGateTests(unittest.TestCase):
@@ -8,6 +9,10 @@ class CacheDiskGateTests(unittest.TestCase):
         self.assertEqual(busy_ms(text, (8, 16)), 250)
         with self.assertRaises(ValueError):
             busy_ms(text, (8, 32))
+
+    def test_btrfs_source_and_parent_disk(self):
+        with patch('tools.cache_disk_gate.subprocess.check_output', side_effect=['systemd-1\n/dev/sdb1\n', 'sdb\n', '8:16\n']):
+            self.assertEqual(device(), (8, 16))
 
     def test_fraction(self):
         a = dict(device=(8, 16), monotonic=5, busy_ms=100)
