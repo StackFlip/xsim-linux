@@ -573,6 +573,16 @@ def fixed_overlay_commands(config):
             ['mount', '--no-canonicalize', '-o', 'remount,bind,ro', str(target)]]
 
 
+def runtime_alias_commands(mount):
+    # A host alias can be an ordinary directory after its host FUSE mount exits.
+    # Propagation changes require a mountpoint; establish one inside the already
+    # authenticated server namespace before changing it. No host mount changes.
+    return [['mount', '--no-canonicalize', '--bind', mount, mount],
+            ['mount', '--no-canonicalize', '--make-private', mount],
+            ['mount', '--no-canonicalize', '--bind', '/ios-mount-root', mount],
+            ['mount', '--no-canonicalize', '-o', 'remount,bind,ro', mount]]
+
+
 def execute(observer_command=None):
     from tools.run_display_host_services import Services
     ROOT.mkdir(exist_ok=True)
@@ -614,7 +624,8 @@ def execute(observer_command=None):
                 command('validator-bind-'+str(index), ns+args)
         for alias in ('host-runtime-mount','runtime26-mount'):
             mount=BASE/alias
-            for i,args in enumerate([['mount','--no-canonicalize','--make-private',mount],['mount','--no-canonicalize','--bind','/ios-mount-root',mount],['mount','--no-canonicalize','-o','remount,bind,ro',mount]]):command('private-view-'+alias+'-'+str(i),ns+args)
+            for i,args in enumerate(runtime_alias_commands(mount)):
+                command('private-view-'+alias+'-'+str(i),ns+args)
         for index,args in enumerate(fixed_overlay_commands(ROOT/'configuration')):
             command('fixed-overlay-'+str(index), ns+args)
         if ENUMERATION_MODE:
