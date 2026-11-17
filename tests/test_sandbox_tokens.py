@@ -9,6 +9,9 @@ PROGRAM=r'''
 #include <cassert>
 #include <thread>
 #include <atomic>
+#include <sys/mman.h>
+#include <sys/uio.h>
+#include <unistd.h>
 using namespace XsimTokens;
 int main(){
  Identity a{1,1,1,10,1},b{2,1,2,20,1},c{3,1,3,20,2};
@@ -45,6 +48,26 @@ int main(){
  assert(wire.klass==11 && wire.path==22 && wire.output==33 && wire.pid==20 && wire.version==1);
  ConsumeWire consume{11,87,33};assert(consume.output==33 && consume.length==87);
  ReleaseWire drop{h,0,0};assert(drop.handle==h && drop.reserved1==0);
+ assert(s.issue(a,b,true,"unknown","/path",0x30000,1,true,save)==-13);
+ assert(s.issue(a,b,true,"com.apple.sandbox.system-group","/path",2,1,true,save)==-13);
+ Service freeToken;std::string freeWire;
+ assert(freeToken.issue(a,{},false,"com.apple.sandbox.system-group","/path",0,1,true,[&](auto& v){freeWire=v;return true;})==0);
+ assert(freeToken.consume(b,freeWire,2,[&](auto v){h=v;return true;})==0);
+ assert(freeToken.consume(c,freeWire,2,[](auto){return true;})==-13);
+ auto* memory=static_cast<char*>(mmap(nullptr,8192,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
+ assert(memory!=MAP_FAILED);memset(memory,0x5a,4096);assert(mprotect(memory+4096,4096,PROT_NONE)==0);
+ Service buffers(1,1);
+ auto writeAt=[&](char* dest,const std::string& value){
+  if(!outputShape(reinterpret_cast<uintptr_t>(dest),value.size()+1))return false;
+  iovec local{const_cast<char*>(value.c_str()),value.size()+1},remote{dest,value.size()+1};
+  return process_vm_writev(getpid(),&local,1,&remote,1,0)==ssize_t(value.size()+1);
+ };
+ assert(buffers.issue(a,b,true,"com.apple.sandbox.system-group","/path",0x30000,1,true,[&](auto& v){return writeAt(memory+4080,v);})==-14);
+ for(int i=4080;i<4096;i++)assert(memory[i]==0x5a); // no partial publication
+ assert(buffers.issue(a,b,true,"com.apple.sandbox.system-group","/path",0x30000,1,true,[&](auto& v){return writeAt(memory+4096,v);})==-14);
+ assert(buffers.issue(a,b,true,"com.apple.sandbox.system-group","/path",0x30000,1,true,[&](auto& v){return writeAt(memory,v);})==0);
+ munmap(memory,8192);
+
 }
 '''
 class TokenTests(unittest.TestCase):

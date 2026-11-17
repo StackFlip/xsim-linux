@@ -15,7 +15,7 @@ def other_live():
  return found
 
 def run(name,variant):
- if variant not in ('shadow2','candidate') or not name.startswith('r') or not name[1:].isdigit():raise ValueError('rN shadow|candidate')
+ if variant not in ('shadow2','candidate','candidate2') or not name.startswith('r') or not name[1:].isdigit():raise ValueError('rN shadow|candidate')
  if len(list(build.EVIDENCE.glob('r*-launch.json')))>=5:raise ValueError('five starts exhausted')
  base.EVIDENCE=build.EVIDENCE;base.BASE=build.ROOT;base.BUILD=build.ROOT/('b-'+variant);base.CONTAINER=CONTAINER
  base.common.EVIDENCE=build.EVIDENCE

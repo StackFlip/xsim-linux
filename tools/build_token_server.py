@@ -13,7 +13,7 @@ PARENT=Path('/mnt/DATA/xsim-linux-cache/v1s/b-candidate4')
 CATALOG=Path('/mnt/DATA/xsim-linux-cache/v1s/catalog')
 EVIDENCE=Path(__file__).resolve().parents[1]/'.cache/evidence/robustness/20261117-sandbox-token-service-r1'
 def build(variant):
- if variant not in ('shadow','shadow2','candidate'):raise ValueError(variant)
+ if variant not in ('shadow','shadow2','candidate','candidate2'):raise ValueError(variant)
  common.EVIDENCE=EVIDENCE
  ROOT.mkdir(exist_ok=True);out=ROOT/('objects-'+variant)
  reuse=ROOT/('objects-shadow' if variant=='shadow2' else 'objects-shadow2')
@@ -29,12 +29,12 @@ def build(variant):
    '--mount',f'type=bind,source={build},target=/build,readonly',
    '--mount',f'type=bind,source={out},target=/out','-w',cwd,'xsim-darling-builder:24.04',*args]
  for i,row in enumerate(rows):
-  if variant!='shadow' and i!=4:continue
+  if variant!='shadow' and i not in ((4,9) if variant=='candidate2' else (4,)):continue
   args=shlex.split(row['command']);rel=row['output'].split('src/external/darlingserver/')[1]
   (out/rel).parent.mkdir(parents=True,exist_ok=True);args[args.index('-o')+1]='/out/'+rel
   args += ['-DXSIM_CATALOG_PATH="'+str(CATALOG/'server.tsv')+'"','-DXSIM_CATALOG_SHA="'+sha(CATALOG/'server.tsv')+'"',
    '-DXSIM_CATALOG_PUBLISH_IMAGE="e4dc8a607cc4f214216a22b858a059922747b322002037dda706df3d1eb9c876"']
-  if variant=='candidate':args+=['-DXSIM_TOKEN_PUBLISH=1']
+  if variant.startswith('candidate'):args+=['-DXSIM_TOKEN_PUBLISH=1']
   common.command(variant+'-compile-'+str(i),docker(row['directory'],args))
  args=shlex.split((build/'src/external/darlingserver/CMakeFiles/darlingserver.dir/link.txt').read_text())
  args=[a.replace('duct-tape/libdarlingserver_duct_tape.a','/build/src/external/darlingserver/duct-tape/libdarlingserver_duct_tape.a').replace('../../libsimple-linux/liblibsimple_darlingserver.a','/build/src/libsimple-linux/liblibsimple_darlingserver.a') for a in args]
