@@ -4,7 +4,7 @@ from pathlib import Path
 from tools import run_v1_base as base, run_image_cache_lifetime as common, cache_disk_gate
 from tools.build_call_timing_server import BASE, EVIDENCE
 REPO=Path('/home/sal/dev/xsim-linux')
-CONTAINER='xsim-r7b-boot'
+CONTAINER='xsim-rebase-r7b'
 BUNDLE=BASE/'bundle'
 
 def complete(path):

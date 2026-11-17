@@ -31,9 +31,13 @@ def build():
     args=shlex.split((BUILD/'src/external/darlingserver/CMakeFiles/darlingserver.dir/link.txt').read_text())
     args=[a.replace('duct-tape/libdarlingserver_duct_tape.a','/perf/duct.a').replace('../../libsimple-linux/liblibsimple_darlingserver.a','/build/src/libsimple-linux/liblibsimple_darlingserver.a') for a in args]
     common.command('link',docker('/perf',args))
-    bundle=BASE/'bundle';bundle.mkdir()
-    for name in ('controller','display','host-kit','helpers','host','validators'):
-        shutil.copytree(OLD/name,bundle/name,symlinks=False)
+    freeze(out)
+
+def freeze(out):
+    bundle=BASE/'bundle';bundle.mkdir(exist_ok=True)
+    for name in ('controller','display','host-kit','helpers','validators'):
+        if not (bundle/name).exists():
+            shutil.copytree(OLD/name,bundle/name,symlinks=False)
     provider=bundle/'provider';shutil.copytree(OLD/'provider',provider)
     (provider/'darlingserver').chmod(0o755);shutil.copyfile(out/'darlingserver',provider/'darlingserver')
     original=json.loads((OLD/'provider/snapshot.json').read_text())
@@ -46,4 +50,7 @@ def build():
     (bundle/'snapshot.json').write_text(json.dumps({'files':manifest},indent=2))
     for p in [*bundle.rglob('*'),bundle]:p.chmod(p.stat().st_mode & ~0o222)
     common.note('Build and real-copy frozen bundle complete; only provider darlingserver differs. Provider SHA '+sha(provider/'snapshot.json')+'; bundle SHA '+sha(bundle/'snapshot.json'))
-if __name__=='__main__':build()
+if __name__=='__main__':
+    import sys
+    common.EVIDENCE=EVIDENCE
+    freeze(BASE/'objects') if '--freeze-only' in sys.argv else build()
