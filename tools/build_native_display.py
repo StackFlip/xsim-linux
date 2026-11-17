@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 
@@ -81,7 +82,8 @@ def build(output: Path, sysroot: Path, viewer_build: Path,
             "-o", str(output / name), str(output / (entry + ".o")),
             str(output / "iosurface_export.o"), str(output / "bootstrap_legacy.o"),
             str(output / "bootstrap_host.o")], check=True)
-    subprocess.run(["cmake", "-S", str(source), "-B", str(viewer_build), "-G", "Ninja"], check=True)
+    subprocess.run(["cmake", "-S", str(source), "-B", str(viewer_build), "-G", "Ninja",
+                    *(["-DCMAKE_C_FLAGS=-O2", "-DCMAKE_CXX_FLAGS=-O2"] if os.environ.get("XSIM_OPTIMIZE") == "1" else [])], check=True)
     subprocess.run(["cmake", "--build", str(viewer_build)], check=True)
 
 

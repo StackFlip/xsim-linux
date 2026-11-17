@@ -1,4 +1,5 @@
 """Rebuild the measured host launchd against this invocation's new libraries."""
+import os
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -16,6 +17,9 @@ def build(root):
         command=list(command)
         if str(command[0]).startswith('clang'):
             command.insert(1,'-DPLATFORM_MacOSX=1')
+            if os.environ.get('XSIM_OPTIMIZE') == '1' and '-c' in command:
+                command = [arg for arg in command if arg != '-O0']
+                command.append('-O2')
         if str(command[0])=='ld64.lld':
             command[command.index('-syslibroot')+1]=root/'darling/stage/core/usr/libexec/darling'
             command.insert(1,'-L'+str(root/'adapters'))

@@ -1,4 +1,5 @@
 """Offline composition of the source provider and installed Darling packages."""
+import argparse
 import hashlib
 import json
 import os
@@ -26,7 +27,7 @@ def clean(path):
     return subprocess.check_output(['git','-C',str(path),'rev-parse','HEAD'], text=True).strip()
 
 
-def build(source, output):
+def build(source, output, optimize=False):
     source, output = Path(source).resolve(), Path(output).resolve()
     pins = {'lab_commit': clean(ROOT), 'darling_commit': clean(source)}
     if output.exists():
@@ -38,7 +39,7 @@ def build(source, output):
     subprocess.run([sys.executable, str(ROOT/'tools/disk_floor.py')], check=True)
     output.mkdir(parents=True)
     logs = output/'logs'; logs.mkdir()
-    receipt = dict(inputs=pins, still_external=lock, steps=[], outputs={}, status='running')
+    receipt = dict(inputs=pins, still_external=lock, steps=[], outputs={}, status='running', optimize=optimize, optimization_flags=['-O2'] if optimize else [])
     receipt['submodules'] = subprocess.check_output(['git','-C',str(source),'submodule','status','--recursive'], text=True).splitlines()
     receipt['builder_image_id'] = subprocess.check_output(['docker','image','inspect','--format','{{.Id}}','xsim-darling-builder:24.04'],text=True).strip()
     receipt['toolchain'] = {name: subprocess.check_output([name,'--version'], text=True, stderr=subprocess.STDOUT).splitlines()[0]
@@ -56,7 +57,7 @@ def build(source, output):
         receipt['steps'].append(dict(name=name,command=list(map(str,argv)),exit_code=p.returncode,elapsed_seconds=time.monotonic()-start))
         save(); p.check_returncode()
     try:
-        env=dict(os.environ, XSIM_BUILD_CONTAINER_PREFIX=os.environ.get('XSIM_BUILD_CONTAINER_PREFIX','xsim-clean-'+str(os.getpid())), OFFICIAL_PATHS='0', COMPONENTS='cli,gui', INSTALL_COMPONENTS='core system cli cli_gui_common iokitd gui iosurface', JOBS=os.environ.get('JOBS','12'))
+        env=dict(os.environ, XSIM_BUILD_CONTAINER_PREFIX=os.environ.get('XSIM_BUILD_CONTAINER_PREFIX','xsim-clean-'+str(os.getpid())), OFFICIAL_PATHS='0', COMPONENTS='cli,gui', INSTALL_COMPONENTS='core system cli cli_gui_common iokitd gui iosurface', JOBS=os.environ.get('JOBS','12'), XSIM_OPTIMIZE='1' if optimize else '0')
         run('darling',['bash',ROOT/'tools/build_clean_darling_core.sh',source,output/'darling'],env)
         core=output/'darling/stage/core'
         loader=output/'darling/build/src/startup/mldr/mldr'
@@ -71,11 +72,11 @@ def build(source, output):
                                    'installed_mode':oct(installed_loader.stat().st_mode & 0o777)}
         save()
 
-        run('adapters',[sys.executable,ROOT/'tools/build_source_adapter.py','--output',output/'adapters','--evidence',logs/'adapters','--stage',core,'--build',output/'darling/build'])
+        run('adapters',[sys.executable,ROOT/'tools/build_source_adapter.py','--output',output/'adapters','--evidence',logs/'adapters','--stage',core,'--build',output/'darling/build'],env)
         # Preserve the measured historical host-launchd recipe, including its
         # old PID ceiling, using newly built link libraries.
-        run('host-launchd',[sys.executable,ROOT/'tools/build_xsim_host.py',output])
-        run('display',[sys.executable,ROOT/'tools/build_xsim_display.py',output])
+        run('host-launchd',[sys.executable,ROOT/'tools/build_xsim_host.py',output],env)
+        run('display',[sys.executable,ROOT/'tools/build_xsim_display.py',output],env)
         manifest=ROOT/'tools/xsim_source_bindings.json'
         system=core/'usr/libexec/darling/usr/lib/system'
         run('payload',[sys.executable,'-m','tools.build_xsim_payload',output])
@@ -104,6 +105,14 @@ def build(source, output):
         save()
 
 
+def arguments(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source')
+    parser.add_argument('output')
+    parser.add_argument('--optimize', action='store_true', help='Experiment: add -O2 without disabling assertions')
+    return parser.parse_args(argv)
+
+
 if __name__=='__main__':
-    if len(sys.argv)!=3:raise SystemExit('usage: build_xsim.sh DARLING_CHECKOUT NEW_OUTPUT')
-    build(*sys.argv[1:])
+    args = arguments()
+    build(args.source, args.output, args.optimize)
