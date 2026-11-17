@@ -35,7 +35,10 @@ def run(name,variant):
         # Controller assets keep their known-good paths; prepare uses this bundle.
         for part in ('helpers','host-kit','display'):
             shutil.copytree(common.BUILD/part,bundle/part,symlinks=False)
-        (bundle/'provider').symlink_to(ROOT/('provider-'+variant),target_is_directory=True)
+        shutil.copytree(ROOT/('provider-'+variant),bundle/'provider',symlinks=False)
+    if (bundle/'provider').is_symlink():
+        (bundle/'provider').unlink()
+        shutil.copytree(ROOT/('provider-'+variant),bundle/'provider',symlinks=False)
     if not (bundle/'controller').exists():
         (bundle/'controller').symlink_to(common.BUILD/'controller',target_is_directory=True)
     original=common.BUILD
