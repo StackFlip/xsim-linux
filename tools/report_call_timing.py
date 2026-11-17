@@ -20,9 +20,9 @@ def export(name):
     d=json.loads((EVIDENCE/(name+'-phases.json')).read_text())
     raw=json.loads((EVIDENCE/('call-timing-'+name+'.json')).read_text())
     with (EVIDENCE/(name+'-slowest-main.csv')).open('w') as f:
-        w=csv.writer(f);w.writerow(['phase_process','rank','call','queue_s','service_s','suspended_s','kinds','delivery_s','incomplete','ended_by'])
+        w=csv.writer(f);w.writerow(['phase_process','rank','call','queue_s','service_s','suspended_s','kinds','delivery_s','incomplete','ended_by','service_lower_s','service_upper_s','suspended_lower_s','suspended_upper_s','crosses_phase'])
         for k,rows in d['slowest_main'].items():
-            for i,r in enumerate(rows):w.writerow([k,i+1,r['call'],*[None if r[n] is None else r[n]/1e9 for n in ('queue_ns','service_ns','suspended_ns')],kind(r['kind_mask']),None if r['delivery_ns'] is None else r['delivery_ns']/1e9,r['incomplete'],'not recorded'])
+            for i,r in enumerate(rows):w.writerow([k,i+1,r['call'],*[None if r[n] is None else r[n]/1e9 for n in ('queue_ns','service_ns','suspended_ns')],kind(r['kind_mask']),None if r['delivery_ns'] is None else r['delivery_ns']/1e9,r['incomplete'],'not recorded',*[v/1e9 for v in r.get('service_bounds_ns',[r['service_ns'] or 0]*2)],*[v/1e9 for v in r.get('suspended_bounds_ns',[r['suspended_ns']]*2)],r.get('crosses_phase',False)])
     summary={}
     for phase,procs in d['interval_bounds'].items():
         summary[phase]=[]
