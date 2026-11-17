@@ -283,7 +283,7 @@ def embedded_info_source(image, thin, slice_offset, sections, segments,
                 code_page_hashes_verified=False, cms_authenticated=False)
 
 
-def image_components(image, checks, *, representation=REPRESENTATION):
+def image_components(image, checks, *, representation=REPRESENTATION, bundle_components=None):
     """Parse the standalone-file contract. No path or bundle selector is inferred."""
     require(representation == REPRESENTATION, 'unsupported_representation', True)
     checks['representation'] = dict(kind=representation, selection='explicit_file_only_contract',
@@ -362,6 +362,9 @@ def image_components(image, checks, *, representation=REPRESENTATION):
             require(end<=code_limit, 'unsigned_loaded_segment')
     check_segment_associations(segments)
     info_source = embedded_info_source(image, thin, offset, section_rows, segments, position, code_limit)
+    if bundle_components is not None:
+        require(set(bundle_components) <= {1, 3}, 'unsupported_bundle_component', True)
+        require(info_source is None, 'ambiguous_bundle_info')
     checks['segments']=segments
     require(88 <= hash_offset-special*32 and hash_offset+pages*32 == len(cd), 'codedirectory_hash_bounds')
     require(88 <= ident < hash_offset-special*32 and b'\0' in cd[ident:hash_offset-special*32], 'codedirectory_identifier')
@@ -385,6 +388,11 @@ def image_components(image, checks, *, representation=REPRESENTATION):
         expected = cd[hash_offset-slot*32:hash_offset-(slot-1)*32]
         blob = blobs.get(slot)
         source = info_source if slot == 1 else None
+        if bundle_components is not None and slot in bundle_components:
+            source = dict(source_kind='external_bundle_component', slot=slot,
+                          sha256=digest(bundle_components[slot]), size=len(bundle_components[slot]),
+                          cms_authenticated=False)
+            checks['metadata_sources'].append(source)
         if source is not None:
             actual = bytes.fromhex(source['sha256'])
         else:
@@ -408,6 +416,10 @@ def image_components(image, checks, *, representation=REPRESENTATION):
     checks['slice'] = dict(offset=offset, size=size, cputype=cpu, cpusubtype=sub, sha256=digest(thin))
     checks['codedirectory'] = dict(sha256=digest(cd), code_limit=code_limit, hash_algorithm='SHA256', code_slots=pages, special_slots=special, claimed_flags=claimed, platform_byte=platform_byte, claims_used_for_classification=False)
     checks['embedded_blobs'] = {str(kind):digest(blob) for kind,blob in blobs.items()}
+    if bundle_components is not None:
+        checks['representation']['kind'] = 'bundle-components'
+    checks['catalog_payload'] = dict(directory=base64.b64encode(cd).decode(),
+        blobs={str(k):base64.b64encode(v).decode() for k,v in blobs.items() if k in (2,5,7)})
     return cd, blobs[65536][8:]
 
 
