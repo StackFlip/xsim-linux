@@ -17,3 +17,12 @@ class ContainerCPUTests(unittest.TestCase):
         fields[0]='S';fields[11]='250';fields[12]='75';fields[19]='1234';fields[17]='3'
         row=stat('42 (a b) c) '+' '.join(fields))
         self.assertEqual((row['comm'],row['utime'],row['stime'],row['threads']),('a b) c',250,75,3))
+
+    def test_scan_retains_task_identity_and_cpu(self):
+        group=Path('/proc/self/cgroup').read_text().strip().split(':',2)[2]
+        rows,_=scan(group)
+        me=next(row for row in rows if row['pid']==os.getpid())
+        task=next(t for t in me['tasks'] if t['pid']==os.getpid())
+        self.assertEqual(task['start_ticks'],me['start_ticks'])
+        self.assertGreaterEqual(task['utime'],0)
+        self.assertGreaterEqual(task['stime'],0)

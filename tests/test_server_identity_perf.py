@@ -1,0 +1,28 @@
+"""Compile the actual Message implementation and check cached wire credentials."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+SOURCE=Path('/mnt/DATA/xsim-linux-cache/pf3/server')
+
+class ServerIdentityTests(unittest.TestCase):
+    @unittest.skipUnless(SOURCE.exists(), 'performance worktree unavailable')
+    def test_credentials_and_explicit_overrides(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/'test.cpp').write_text('''
+#include <darlingserver/message.hpp>
+#include <unistd.h>
+#include <cassert>
+int main() {
+ for (int i=0;i<200;++i) {
+  DarlingServer::Message m;
+  assert(m.pid()==getpid() && m.uid()==getuid() && m.gid()==getgid());
+  m.setPID(123); m.setUID(456); m.setGID(789);
+  assert(m.pid()==123 && m.uid()==456 && m.gid()==789);
+ }
+}
+''')
+            subprocess.run(['g++','-std=c++17','-O2','-I'+str(SOURCE/'internal-include'),str(SOURCE/'src/message.cpp'),str(root/'test.cpp'),'-o',str(root/'test')],check=True,capture_output=True)
+            subprocess.run([str(root/'test')],check=True)
