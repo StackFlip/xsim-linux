@@ -9,7 +9,7 @@ import time
 def record_command(group, output, perf='perf'):
     if not group.startswith('/') or group == '/' or '..' in group.split('/'):
         raise ValueError('a specific absolute cgroup is required')
-    return [perf, 'record', '-a', '--cgroup', group.lstrip('/'), '-e', 'cpu-clock',
+    return [perf, 'record', '-a', '-e', 'cpu-clock', '--cgroup', group.lstrip('/'),
             '-F', '49', '--call-graph', 'fp', '--namespaces', '-o', str(output)]
 
 

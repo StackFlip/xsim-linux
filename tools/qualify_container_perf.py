@@ -12,7 +12,7 @@ common.EVIDENCE=EVIDENCE
 
 def helper(name):
     return ['docker','run','--rm','--name',name,'--pid=host','--cgroupns=host',
-            '--cap-add','PERFMON','--cap-add','SYS_PTRACE','--cap-add','SYS_ADMIN',
+            '--user','root','--cap-add','PERFMON','--cap-add','SYS_PTRACE','--cap-add','SYS_ADMIN',
             '--security-opt','seccomp=unconfined','--security-opt','apparmor=unconfined',
             '-v',f'{REPO}:{REPO}','-v','/tmp:/tmp','-v','/sys/fs/cgroup:/sys/fs/cgroup:ro',
             '-v','/usr/bin/perf:/host-perf:ro','-v','/lib/x86_64-linux-gnu:/perf-libs:ro',
