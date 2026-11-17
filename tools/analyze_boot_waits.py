@@ -49,8 +49,7 @@ def analyze(root, evidence, trace):
     clock = json.loads(Path(str(trace)+'.clock.json').read_text())
     offset = clock['unix'] - clock['monotonic_ns']/1e9
     start, end = launch['start_unix']-offset, home['frame']['saved_unix']-offset
-    targets = {tid for tid, info in identities.items() if info['main'] and info['process'] in ('SpringBoard','backboardd','launchd_sim','darlingserver')}
-    targets.update(tid for tid, info in identities.items() if info['process']=='darlingserver')
+    targets = {tid for tid, info in identities.items() if info['main'] and info['process'] in ('SpringBoard','backboardd','launchd_sim')}
     selected = []
     include_stack = False
     with trace.open() as stream:
@@ -96,7 +95,7 @@ if __name__=='__main__':
     import sys
     data=analyze(*sys.argv[1:])
     for tid, info in data['identities'].items():
-        if info['main'] and info['process'] in ('SpringBoard','backboardd','launchd_sim','darlingserver'):
+        if info['main'] and info['process'] in ('SpringBoard','backboardd','launchd_sim'):
             print(tid, info, data['threads'].get(tid,{}))
     print('home_seconds', data['home_seconds'])
     for w in data['top_main_waits']:
