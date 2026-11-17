@@ -17,3 +17,16 @@ class ServerHashPerfTests(unittest.TestCase):
         with tempfile.NamedTemporaryFile() as f:
             f.write(b'test');f.flush()
             self.assertEqual(build.sha(run.Path(f.name)),hashlib.sha256(b'test').hexdigest())
+
+    def test_counts_controllers_not_disk_checks(self):
+        import tempfile, json
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d, patch.object(run, 'EVIDENCE', Path(d)):
+            for name, command in [('a-launch', ['python3', '-B', '-m', 'tools.run_display_fixedroot', 'detach']), ('a-floor-launch', ['python3', 'tools/disk_floor.py'])]:
+                (Path(d)/(name+'.json')).write_text(json.dumps({'command':command}))
+            self.assertEqual(run.controller_starts(), 1)
+
+    def test_home_stops_profile_only_when_recognized(self):
+        self.assertFalse(run.home_recognized('{partial'))
+        self.assertFalse(run.home_recognized('{"stdout":"Settings"}'))
+        self.assertTrue(run.home_recognized('{"stdout":"Settings Calendar Photos"}'))
