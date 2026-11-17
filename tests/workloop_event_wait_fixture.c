@@ -30,7 +30,9 @@ int main(void)
     assert(!xsim_event_post(&waitset));assert(!xsim_event_wait(&waitset,100));
     assert(epoll_wait(q,&ev,1,0)==1);assert(xsim_event_wait(&waitset,10)==49);puts("owner_and_level_no_spin=1 timeout=1");
     assert(write(fd2,&one,8)==8);assert(!xsim_event_wait(&waitset,100));puts("new_note_alongside_unread_level=1");
-    for(int i=0;i<16;i++)assert(!pthread_create(&t,0,producer,0)),pthread_join(t,0);
+    pthread_t producers[16];
+    for(int i=0;i<16;i++)assert(!pthread_create(&producers[i],0,producer,0));
+    for(int i=0;i<16;i++)pthread_join(producers[i],0);
     assert(!xsim_event_wait(&waitset,100));assert(xsim_event_wait(&waitset,1)==49);puts("many_producers=16");
     xsim_event_wait_close(&waitset);close(fd2);close(fd);close(q);
 }
