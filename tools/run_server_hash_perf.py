@@ -36,6 +36,8 @@ def run(name,variant):
         for part in ('helpers','host-kit','display'):
             shutil.copytree(common.BUILD/part,bundle/part,symlinks=False)
         (bundle/'provider').symlink_to(ROOT/('provider-'+variant),target_is_directory=True)
+    if not (bundle/'controller').exists():
+        (bundle/'controller').symlink_to(common.BUILD/'controller',target_is_directory=True)
     original=common.BUILD
     common.BUILD=bundle
     try:common.prepare(name,'patched',root)
