@@ -23,3 +23,15 @@ Newer upstream source: read-only rb1/darlingserver upstream/main300b7e6 (2026-11
 2026-11-17T04:37:50Z: r1 sampler command ['docker', 'run', '--rm', '--name', 'xsim-pf3-cpu', '--pid=host', '--cgroupns=host', '--user', 'root', '--cap-add', 'IPC_LOCK', '--cap-add', 'SYSLOG', '--cap-add', 'PERFMON', '--cap-add', 'SYS_PTRACE', '--cap-add', 'SYS_ADMIN', '--security-opt', 'seccomp=unconfined', '--security-opt', 'apparmor=unconfined', '-v', '/home/sal/dev/xsim-linux:/home/sal/dev/xsim-linux', '-v', '/tmp:/tmp', '-v', '/sys/fs/cgroup:/sys/fs/cgroup:ro', '-v', '/usr/bin/perf:/host-perf:ro', '-v', '/lib/x86_64-linux-gnu:/perf-libs:ro', '-w', '/home/sal/dev/xsim-linux', 'xsim-pf1:patched', 'python3', '-m', 'tools.observe_container_cpu', '/system.slice/docker-09e3107acc8f88617f6c1d4be5db51384b999166236c6d54ef6a7ee7afb339e7.scope', '/home/sal/dev/xsim-linux/.cache/evidence/performance/20261117-server-thread-r5/r1-cpu.jsonl', '/home/sal/dev/xsim-linux/.cache/evidence/performance/20261117-server-thread-r5/r1-stop-observers']
 
 2026-11-17T04:37:59Z: r1-launch: exit 0, elapsed 5.485s; receipt r1-launch.json.
+
+## Final paired comparison
+
+|Run|Home s|Tap→list s|Server CPU-s|Main CPU-s|Worker CPU-s|Main >=90% seconds|
+|---|---:|---:|---:|---:|---:|---:|
+|ab1|215.219|78.295|242.725|149.455|93.262|87.000|
+|ab2|193.626|87.237|246.343|151.043|95.311|96.873|
+|r1|166.996|78.141|180.388|96.178|84.210|0.000|
+|r2|166.251|67.687|181.016|96.434|84.592|0.000|
+
+Means: home 204.423→166.624 (-18.49%); server 244.534→180.702 (-26.10%); main 150.249→96.306 (-35.90%); settings 82.766→72.914 (-11.90%).
+Both lifetimes recognitions passed; all3 ready_mask=7 lines present. No new unexpected fatal process;11 iconservicesagent fatal lines each. Two starts total, no retry. Comparison measures both changes together; cannot assign separate wall-time benefit to memcmp. CPU reduction strongly matches removal of repeated credentials. Different host IO histories limit wall-time causality; baseline pair varies21.593s. No acceptance decision or Blocker change.
