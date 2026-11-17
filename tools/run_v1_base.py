@@ -28,8 +28,11 @@ def environment(root):
 def initializers(root):
     rows = {}
     for name in ('runningboardd', 'backboardd', 'SpringBoard'):
-        path = root / ('ui-logs/com.apple.' + name + '.stderr.log')
-        lines = path.read_text(errors='replace').splitlines() if path.exists() else []
+        lines = []
+        for stream in ('stdout', 'stderr'):
+            path = root / ('ui-logs/com.apple.' + name + '.' + stream + '.log')
+            if path.exists():
+                lines.extend(path.read_text(errors='replace').splitlines())
         rows[name] = [line for line in lines if 'ready_mask=7' in line]
     return rows
 

@@ -1,6 +1,7 @@
 import unittest
+import tempfile
 from pathlib import Path
-from tools.run_v1_base import classify, environment, sampler_command
+from tools.run_v1_base import classify, environment, sampler_command, initializers
 
 class V1Tests(unittest.TestCase):
     def test_result_requires_all_initializers_and_no_fatal(self):
@@ -16,3 +17,11 @@ class V1Tests(unittest.TestCase):
 
     def test_sampler_mounts_evidence_repository(self):
         self.assertIn("/home/sal/dev/xsim-linux:/home/sal/dev/xsim-linux", sampler_command())
+
+    def test_initializers_accept_stdout_and_stderr(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root/'ui-logs').mkdir()
+            for name, stream in [('runningboardd','stdout'),('backboardd','stderr'),('SpringBoard','stdout')]:
+                (root/('ui-logs/com.apple.'+name+'.'+stream+'.log')).write_text('Runtime host initializer completed: result=0 ready_mask=7\n')
+            self.assertTrue(all(initializers(root).values()))
