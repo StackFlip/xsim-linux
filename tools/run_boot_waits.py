@@ -4,7 +4,8 @@ from pathlib import Path
 import subprocess
 import time
 from tools import run_image_cache_lifetime as common
-from tools.run_server_hash_perf import pressure_ready, home_recognized
+from tools.run_server_hash_perf import home_recognized
+from tools import cache_disk_gate as disk
 from tools.qualify_container_perf import group
 from tools.qualify_boot_waits import helper, EVIDENCE
 
@@ -25,10 +26,7 @@ def run():
     names = subprocess.check_output(['docker', 'ps', '-a', '--format', '{{.Names}}'], text=True).splitlines()
     if CONTAINER in names:
         raise ValueError('existing clean container requires ownership audit')
-    while float(dict(v.split('=') for v in Path('/proc/pressure/io').read_text().splitlines()[1].split()[1:])['avg60']) >= 40:
-        common.note('Waiting for prior >60 pressure to fall below 40')
-        time.sleep(20)
-    pressure_ready()
+    disk.gate(EVIDENCE/'disk-busy.jsonl', 'before-preparation')
     ROOT.parent.mkdir(exist_ok=True)
     spec = json.loads((EVIDENCE.parent/'20261117-server-thread-r5/r2-container/container-create.json').read_text())
     argv = [CONTAINER if a == 'xsim-clean-boot' else a for a in spec['command']]
@@ -36,7 +34,7 @@ def run():
     common.command('r1-start', ['docker','start',CONTAINER])
     common.command('r1-mount', ['docker','exec','--user','root',CONTAINER,'sh','-c','mkdir -p /ios-mount-root; /usr/local/bin/apfs-fuse -o ro,allow_other /runtime-image.dmg /ios-mount-root'])
     common.command('r1-prepare', ['docker','exec','--user','root','-e','XSIM_DISPLAY_CONTAINER='+CONTAINER,'--workdir','/workspace',CONTAINER,'python3','-B','-m','tools.prepare_clean_boot',str(common.BUILD),str(ROOT)])
-    pressure_ready()
+    disk.gate(EVIDENCE/'disk-busy.jsonl', 'before-lifetime', group(CONTAINER))
     common.command('r1-floor-launch', ['python3', 'tools/disk_floor.py'])
     scope = group(CONTAINER)
     stop = EVIDENCE/'r1-stop'
@@ -56,8 +54,15 @@ def run():
             time.sleep(.2)
         common.command('r1-launch', ['python3', '-B', '-m', 'tools.run_display_fixedroot', 'detach'], env={**common.environment(ROOT), 'XSIM_DISPLAY_CONTAINER': CONTAINER}, cwd=BASE/'pf4/controlbuild/controller')
         tracing = True
+        disk_before = disk.reading()
+        last_disk = time.monotonic()
         while not (ROOT/'fixedroot-result.json').exists():
             time.sleep(10)
+            if time.monotonic() - last_disk >= 20:
+                disk_after = disk.reading(disk_before['device'])
+                disk.record(disk_before, disk_after, EVIDENCE/'disk-busy.jsonl', 'during', scope)
+                disk_before = disk_after
+                last_disk = time.monotonic()
             common.note('r1 running; '+Path('/proc/pressure/io').read_text().splitlines()[1])
             home = ROOT/'home-recognition.jsonl'
             if tracing and home.exists() and home_recognized(home.read_text()):
@@ -70,6 +75,7 @@ def run():
         stop.touch()
         for child, log in children:
             child.wait(timeout=40); log.close()
+        disk.gate(EVIDENCE/'disk-busy.jsonl', 'after-lifetime', scope)
         common.command('r1-stop', ['docker', 'stop', '-t', '30', CONTAINER], check=False)
 
 
