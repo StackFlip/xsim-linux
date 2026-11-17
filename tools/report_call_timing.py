@@ -9,8 +9,9 @@ def kind(mask):
     names=[]
     if bits & ((1<<2)|(1<<3)):names.append('message receive')
     if bits & (1<<6):names.append('semaphore')
+    if bits & ((1<<4)|(1<<5)):names.append('message send')
     if bits & sum(1<<i for i in (1,7,8,9,10,11,12,13,14,16)):names.append('lock/condition')
-    if bits & ~sum(1<<i for i in (1,2,3,6,7,8,9,10,11,12,13,14,16)):names.append('other')
+    if bits & ~sum(1<<i for i in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,16)):names.append('other')
     if not names:names=['unknown']
     if mask & (1<<32):names.append('finite timer')
     return '+'.join(names)
@@ -27,7 +28,7 @@ def export(name):
         summary[phase]=[]
         for pid,r in procs.items():
             if r['process']=='unknown':continue
-            summary[phase].append(dict(pid=pid,process=r['process'],queue_s=r['queue_ns']/1e9,service_s=[r['service_lower_ns']/1e9,r['service_upper_ns']/1e9],suspended_s=[r['suspended_lower_ns']/1e9,r['suspended_upper_ns']/1e9],delivery_s=r['delivery_ns']/1e9,kinds={kind(int(k)):[x/1e9 for x in v] for k,v in r['kind_bounds'].items()}))
+            summary[phase].append(dict(pid=pid,process=r['process'],queue_s=r['queue_ns']/1e9,service_s=[r['service_lower_ns']/1e9,r['service_upper_ns']/1e9],suspended_s=[r['suspended_lower_ns']/1e9,r['suspended_upper_ns']/1e9],delivery_s=r['delivery_ns']/1e9,open_delivery_s=r.get('open_delivery_ns',0)/1e9,kinds={kind(int(k)):[x/1e9 for x in v] for k,v in r['kind_bounds'].items()}))
         summary[phase].sort(key=lambda r:r['queue_s']+r['service_s'][1]+r['delivery_s'],reverse=True)
     known=[r for r in raw['backlog']]
     (EVIDENCE/(name+'-backlog.json')).write_text(json.dumps(dict(series=known,constructed_call_series=d.get('constructed_call_backlog'),warning='Raw admissions-not-started includes never-constructed vchroot_path records with no PID; these cannot be called a live queue. B later admissions absent after arena cutoff.'),indent=2))

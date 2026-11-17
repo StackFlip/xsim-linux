@@ -5,3 +5,6 @@ class KindTests(unittest.TestCase):
         self.assertEqual(kind((1<<2)|(1<<6)|(1<<32)),'message receive+semaphore+finite timer')
         self.assertEqual(kind(1),'unknown')
         self.assertEqual(kind(1<<11),'lock/condition')
+
+    def test_send_wait_is_not_labeled_receive(self):
+        self.assertEqual(kind(1<<4),'message send')

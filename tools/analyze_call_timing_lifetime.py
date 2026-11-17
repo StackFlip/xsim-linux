@@ -22,7 +22,7 @@ def analyze(name):
     ns=lambda t:round((t-offset)*1e9)
     phases={'home':(ns(times['birth']),ns(times['home'])),'settings':(ns(times['tap']),ns(times['settings']))}
     unconstructed=collections.Counter()
-    summary={p:{} for p in phases};intervals={p:{} for p in phases};tops={p:[] for p in phases};long_worker=[]
+    summary={p:{} for p in phases};intervals={p:{} for p in phases};main_intervals={p:{} for p in phases};tops={p:[] for p in phases};long_worker=[]
     calls=call_names(BUILD/'src/external/darlingserver/include/darlingserver/rpc.h')
     def overlap(a,b,lo,hi):return max(0,min(b,hi)-max(a,lo)) if a and b else 0
     with (root/'call-timing.bin').open('rb') as f:
@@ -42,7 +42,7 @@ def analyze(name):
             for phase,(lo,hi) in phases.items():
                 finish=r['sent'] or end
                 if r['admitted'] < hi and finish > lo:
-                    g=intervals[phase].setdefault(str(r['pid']),dict(process=proc,queue_ns=0,service_lower_ns=0,service_upper_ns=0,suspended_lower_ns=0,suspended_upper_ns=0,delivery_ns=0,spanning_calls=0,kind_bounds={}))
+                    g=intervals[phase].setdefault(str(r['pid']),dict(process=proc,queue_ns=0,service_lower_ns=0,service_upper_ns=0,suspended_lower_ns=0,suspended_upper_ns=0,delivery_ns=0,open_delivery_ns=0,spanning_calls=0,kind_bounds={}))
                     g['queue_ns']+=overlap(r['admitted'],r['started'] or end,lo,hi)
                     service_end=r['queued'] or end
                     duration=max(0,service_end-r['started']) if r['started'] else 0
@@ -51,9 +51,18 @@ def analyze(name):
                     low=max(0,suspended-(duration-inside));high=min(suspended,inside)
                     g['suspended_lower_ns']+=low;g['suspended_upper_ns']+=high
                     g['service_lower_ns']+=max(0,inside-high);g['service_upper_ns']+=max(0,inside-low)
-                    g['delivery_ns']+=overlap(r['queued'],r['sent'] or end,lo,hi)
+                    g['delivery_ns']+=overlap(r['queued'],r['sent'],lo,hi)
+                    if not r['sent']:g['open_delivery_ns']+=overlap(r['queued'],end,lo,hi)
                     g['spanning_calls']+=int(r['admitted']<lo or finish>hi)
                     k=g['kind_bounds'].setdefault(str(r['kind_mask']),[0,0]);k[0]+=low;k[1]+=high
+                    if r['tid']==r['pid']:
+                        m=main_intervals[phase].setdefault(str(r['pid']),dict(process=proc,queue_ns=0,service_lower_ns=0,service_upper_ns=0,suspended_lower_ns=0,suspended_upper_ns=0,delivery_ns=0,open_delivery_ns=0,kind_bounds={}))
+                        m['queue_ns']+=overlap(r['admitted'],r['started'] or end,lo,hi)
+                        m['service_lower_ns']+=max(0,inside-high);m['service_upper_ns']+=max(0,inside-low)
+                        m['suspended_lower_ns']+=low;m['suspended_upper_ns']+=high
+                        m['delivery_ns']+=overlap(r['queued'],r['sent'],lo,hi)
+                        if not r['sent']:m['open_delivery_ns']+=overlap(r['queued'],end,lo,hi)
+                        k=m['kind_bounds'].setdefault(str(r['kind_mask']),[0,0]);k[0]+=low;k[1]+=high
                 if not lo<=r['admitted']<hi:continue
                 q=(r['started']-r['admitted']) if r['started'] else None
                 suspend=r['suspended_ns']+(max(0,end-r['parked_at']) if r['parked_at'] else 0)
@@ -80,7 +89,7 @@ def analyze(name):
     for second in range(size):
         main+=dm[second];worker+=dw[second]
         backlog.append(dict(second=second,main=main,worker=worker,total=main+worker))
-    result=dict(constructed_call_backlog=backlog,times=times,phases_ns=phases,identities=identities,header=dict(start=start,end=end,count=count,overflow=overflow,dropped=dropped),unconstructed=[dict(pid=k[0],call=calls.get(k[1],str(k[1])),count=v) for k,v in unconstructed.most_common()],by_phase=summary,interval_bounds=intervals,slowest_main={p:[v[2] for v in sorted(t,reverse=True)] for p,t in tops.items()},long_unsuspended_calls=sorted(long_worker,key=lambda r:r['duration_ns'],reverse=True)[:50],limits='Admission cohorts, full call durations (may cross phase boundary); concurrent thread sums are not wall time. Masks combine all suspension kinds per call; no per-suspension durations, peer names or wakers. PID census may miss short-lived processes. Unmanaged TID=0 unknown. Service includes runnable scheduler delay. Wait before server admission absent.')
+    result=dict(constructed_call_backlog=backlog,times=times,phases_ns=phases,identities=identities,header=dict(start=start,end=end,count=count,overflow=overflow,dropped=dropped),unconstructed=[dict(pid=k[0],call=calls.get(k[1],str(k[1])),count=v) for k,v in unconstructed.most_common()],by_phase=summary,interval_bounds=intervals,main_interval_bounds=main_intervals,slowest_main={p:[v[2] for v in sorted(t,reverse=True)] for p,t in tops.items()},long_unsuspended_calls=sorted(long_worker,key=lambda r:r['duration_ns'],reverse=True)[:50],limits='Admission cohorts, full call durations (may cross phase boundary); concurrent thread sums are not wall time. Masks combine all suspension kinds per call; no per-suspension durations, peer names or wakers. PID census may miss short-lived processes. Unmanaged TID=0 unknown. Service includes runnable scheduler delay. Wait before server admission absent.')
     (EVIDENCE/(name+'-phases.json')).write_text(json.dumps(result,indent=2))
     return result
 if __name__=='__main__':
