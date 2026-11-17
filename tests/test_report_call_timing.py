@@ -8,3 +8,7 @@ class KindTests(unittest.TestCase):
 
     def test_send_wait_is_not_labeled_receive(self):
         self.assertEqual(kind(1<<4),'message send')
+
+    def test_masks_that_share_a_label_accumulate(self):
+        from tools.report_call_timing import grouped_kinds
+        self.assertEqual(grouped_kinds({'64':[1e9,2e9],'65':[3e9,4e9]}),{'semaphore':[4.0,6.0]})

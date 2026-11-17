@@ -16,6 +16,13 @@ def kind(mask):
     if mask & (1<<32):names.append('finite timer')
     return '+'.join(names)
 
+def grouped_kinds(values):
+    result={}
+    for mask,bounds in values.items():
+        target=result.setdefault(kind(int(mask)),[0.0,0.0])
+        for i,v in enumerate(bounds):target[i]+=v/1e9
+    return result
+
 def export(name):
     d=json.loads((EVIDENCE/(name+'-phases.json')).read_text())
     raw=json.loads((EVIDENCE/('call-timing-'+name+'.json')).read_text())
@@ -28,7 +35,7 @@ def export(name):
         summary[phase]=[]
         for pid,r in procs.items():
             if r['process']=='unknown':continue
-            summary[phase].append(dict(pid=pid,process=r['process'],queue_s=r['queue_ns']/1e9,service_s=[r['service_lower_ns']/1e9,r['service_upper_ns']/1e9],suspended_s=[r['suspended_lower_ns']/1e9,r['suspended_upper_ns']/1e9],delivery_s=r['delivery_ns']/1e9,open_delivery_s=r.get('open_delivery_ns',0)/1e9,kinds={kind(int(k)):[x/1e9 for x in v] for k,v in r['kind_bounds'].items()}))
+            summary[phase].append(dict(pid=pid,process=r['process'],queue_s=r['queue_ns']/1e9,service_s=[r['service_lower_ns']/1e9,r['service_upper_ns']/1e9],suspended_s=[r['suspended_lower_ns']/1e9,r['suspended_upper_ns']/1e9],delivery_s=r['delivery_ns']/1e9,open_delivery_s=r.get('open_delivery_ns',0)/1e9,kinds=grouped_kinds(r['kind_bounds'])))
         summary[phase].sort(key=lambda r:r['queue_s']+r['service_s'][1]+r['delivery_s'],reverse=True)
     known=[r for r in raw['backlog']]
     (EVIDENCE/(name+'-backlog.json')).write_text(json.dumps(dict(series=known,constructed_call_series=d.get('constructed_call_backlog'),warning='Raw admissions-not-started includes never-constructed vchroot_path records with no PID; these cannot be called a live queue. B later admissions absent after arena cutoff.'),indent=2))
