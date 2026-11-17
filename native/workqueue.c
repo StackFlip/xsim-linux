@@ -64,7 +64,9 @@ static int base_nice;
  * event64 cannot represent, only after a successful backend change. */
 struct event_request { struct event_request *next;uint64_t ident;int16_t filter;int qos; };
 static struct event_request *event_requests;
-/* Private serialization: this object is never returned to Apple code or IPC.
+/* Experimental: round-10 original launchd bootstrap did not reach the UI.
+ * Leave this build switch disabled pending spawn-path and fairness qualification.
+ * Private serialization: this object is never returned to Apple code or IPC.
  * Register after named-loop handlers, so prepare takes event before loop locks.
  * Parent keeps its lock; child drops the copied lock (no other threads survive).
  * Inherited default-queue descriptors still follow the engine's fork policy. */

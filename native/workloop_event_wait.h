@@ -2,7 +2,9 @@
 #define XSIM_WORKLOOP_EVENT_WAIT_H
 #include <stdint.h>
 extern int __linux_syscall(int,long,long,long,long,long,long);
-/* Opt-in: manager no-progress detection paces repeated protocol notifications.
+/* Experimental: round-10 metadata-only backoff fails normal-message latency.
+ * Leave XSIM_WORKLOOP_EVENT_WAIT disabled; equal metadata can be new messages.
+ * Opt-in: manager no-progress detection paces repeated protocol notifications.
  * Linux ABI, not Darwin's poll/epoll declarations. An edge on the nested
  * epoll descriptor announces new readiness without repeatedly announcing a
  * level note which its callback intentionally leaves unread. */
