@@ -31,12 +31,14 @@ static void handler(int s) {handled++;}
 static void segv(int s) {static const char m[]="segv-handled\n"; write(1,m,sizeof m-1); signal(SIGSEGV,SIG_DFL);}
 __attribute__((noinline)) void fixture_throw(void *obj) {asm volatile("" : : "r"(obj));}
 __attribute__((noinline)) void fixture_fault(void) {*(volatile int *)0x10=1;}
+static char probe_buffer[64];
+__attribute__((noinline)) long fixture_probe(void *p, long n) {asm volatile("" : : "r"(p), "r"(n)); return n+1;}
 int main(int argc,char **argv) {
  prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
  signal(SIGRTMIN+1,handler); signal(SIGTRAP,handler); signal(SIGSEGV,segv);
  FILE *f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
  while(access(argv[2],F_OK)) usleep(10000);
- raise(SIGRTMIN+1); asm volatile("int3"); fixture_throw(0);
+ raise(SIGRTMIN+1); asm volatile("int3"); fixture_probe(probe_buffer,77); fixture_throw(0);
  printf("handled=%d\n",handled);fflush(stdout);
  fixture_fault();
  return 0;
@@ -69,6 +71,18 @@ class UnitTests(unittest.TestCase):
             return maps[pid]
         self.assertEqual(launch.pick(set(), rows, read)[0]['pid'], 4)
         self.assertIsNone(launch.pick({(4, '8')}, rows, read))
+        probe = [dict(name='p', module='/libxpc.dylib', vm=0x10)]
+        self.assertIsNone(launch.pick(set(), rows, read, probe))   # module not mapped
+        maps[4] += '\n200000-210000 r-xp 00004000 00:00 1 /r/usr/lib/system/libxpc.dylib'
+        row, address, resolved = launch.pick(set(), rows, read, probe)
+        self.assertEqual((row['pid'], resolved[0]['address'], resolved[0]['name']), (4, 0x200010, 'p'))
+
+    def test_module_address(self):
+        maps = ('100000-101000 r--p 00000000 00:00 1 /r/libxpc.dylib\n'
+                '101000-130000 r-xp 00005000 00:00 1 /r/libxpc.dylib')
+        self.assertEqual(launch.module_address(maps, '/libxpc.dylib', 0x18c86), 0x101000 + 0x18c86 + 0x4000 - 0x5000)
+        self.assertIsNone(launch.module_address(maps, '/libxpc.dylib', 0x40000))
+        self.assertEqual(len(launch.PROBES), 4)
 
 
 class SyntheticAttachTests(unittest.TestCase):
@@ -101,6 +115,8 @@ class SyntheticAttachTests(unittest.TestCase):
                         '-o', str(binary), str(source)], check=True)
         nm = subprocess.check_output(['nm', str(binary)], text=True)
         addr = int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' fixture_throw')), 16)
+        probe_at = int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' fixture_probe')), 16)
+        buffer = int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' probe_buffer')), 16)
         fault = int(next(l.split()[0] for l in nm.splitlines() if l.endswith(' fixture_fault')), 16)
         prefix = prefix_for()
         with (saved / 'stdout').open('w') as out:
@@ -113,7 +129,9 @@ class SyntheticAttachTests(unittest.TestCase):
             pid = ready.read_text()
             stat = subprocess.check_output(prefix + ['cat', '/proc/%s/stat' % pid], text=True)
             cfg = dict(starttime=stat[stat.rindex(')') + 2:].split()[19], breakpoint=addr,
-                       fixture_go=str(go), output=str(saved / 'capture.json'), max_events=12)
+                       fixture_go=str(go), output=str(saved / 'capture.json'), max_events=12,
+                       probes=[dict(name='entry', address=probe_at, map_register='rdi',
+                                    qwords={'return_address': '$rsp'})])
             argv = prefix_for({'XSIM_CRASH_CONFIG': json.dumps(cfg)}) + \
                 ['gdb', '-q', '-nx', '-batch', '-p', pid, '-x', script]
             result = subprocess.run(argv, capture_output=True, text=True, timeout=40)
@@ -124,6 +142,11 @@ class SyntheticAttachTests(unittest.TestCase):
             kinds = [e['kind'] for e in data['events']]
             self.assertEqual(kinds, ['throw', 'SIGSEGV', 'SIGSEGV'], data.get('error'))
             self.assertEqual(data['passed_traps'], 1)
+            hits = data['probe_hits']
+            self.assertEqual([h['name'] for h in hits], ['entry'])
+            self.assertEqual((hits[0]['registers']['rdi'], hits[0]['registers']['rsi']), (buffer, 77))
+            self.assertTrue(hits[0]['mapping']['path'].endswith('/fixture') and 'w' in hits[0]['mapping']['perms'])
+            self.assertTrue(isinstance(hits[0]['return_address'], int) and hits[0]['return_address'] > 0x400000)
             for event in data['events'][1:]:
                 self.assertEqual(event['signal']['addr'], 0x10)
                 self.assertEqual(event['signal']['code'], 1)   # SEGV_MAPERR

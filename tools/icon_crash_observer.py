@@ -115,6 +115,11 @@ def observe():
             cmd(text)
         if cfg.get('breakpoint'):
             bp = gdb.Breakpoint('*' + str(cfg['breakpoint']))
+        # Value probes: software breakpoints that only read registers and
+        # memory at fixed instructions, then continue. Disabled after a bound.
+        probes = {p['address']: p for p in cfg.get('probes', [])}
+        probe_bps = [gdb.Breakpoint('*' + str(a)) for a in probes]
+        result['probe_hits'] = []
         save()
         if cfg.get('fixture_go'):
             Path(cfg['fixture_go']).touch()
@@ -124,6 +129,27 @@ def observe():
             if not inf.pid or not inf.is_valid() or inf.pid == 0:
                 break
             pc = value('$pc')
+            if pc in probes:
+                probe = probes[pc]
+                hit = dict(name=probe['name'], unix=time.time(), thread=list(gdb.selected_thread().ptid),
+                           registers={r: value('$' + r) for r in ('rax', 'rdi', 'rsi', 'rdx', 'rcx', 'r8',
+                                                                  'r12', 'r13', 'r14', 'r15', 'rbx', 'rsp', 'rbp')})
+                memory = lambda p, n: bytes(inf.read_memory(p, n))
+                for label, expr in probe.get('qwords', {}).items():
+                    try:
+                        hit[label] = struct.unpack('<Q', memory(value(expr), 8))[0]
+                    except Exception as error:
+                        hit[label] = 'error: ' + str(error)
+                if probe.get('map_register'):
+                    maps = Path('/proc/%d/maps' % inf.pid).read_text()
+                    hit['mapping'] = mapping_of(maps, hit['registers'][probe['map_register']])
+                result['probe_hits'].append(hit)
+                if len(result['probe_hits']) >= cfg.get('max_probe_hits', 60):
+                    for item in probe_bps:
+                        item.enabled = False
+                save()
+                resume = 'continue'
+                continue
             if bp is not None and pc == cfg['breakpoint']:
                 event, memory, regs = snapshot('throw')
                 event['object'] = read_object(memory, regs['rdi'])
@@ -148,9 +174,9 @@ def observe():
         result['end'] = 'observer-error'
         result['error'] = repr(error)
     finally:
-        if bp is not None:
+        for item in ([bp] if bp is not None else []) + list(locals().get('probe_bps', [])):
             try:
-                bp.delete()
+                item.delete()
             except Exception:
                 pass
         if inf.pid:

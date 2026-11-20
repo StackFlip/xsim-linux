@@ -14,7 +14,8 @@ def other_live():
    if any(line.split() and line.split()[-1] in ('darlingserver','launchd','launchd_sim') for line in text.splitlines()):found.append(name)
  return found
 
-OBSERVER=build.ROOT/'observer'
+# r3 used the frozen copy in 'observer'; later lifetimes use 'observer2' (probes).
+OBSERVER=build.ROOT/'observer2'
 def crash_observer(name,count=3):
  """Frozen icon crash observer (tools/icon_crash_*.py, qualified by
  tests/test_icon_crash_observer.py) run as root inside the owned container."""
@@ -36,7 +37,7 @@ def run(name,variant,observe=False):
  original=base.common.command
  observer={}
  def command(label,args,**kwargs):
-  if label.endswith('-launch'):
+  if label==name+'-launch':
    wait()
    original(name+'-memory',['free','-b'])
    original(name+'-other-containers',['docker','ps'])
