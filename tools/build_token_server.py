@@ -14,15 +14,18 @@ CATALOG=Path('/mnt/DATA/xsim-linux-cache/v1s/catalog')
 # Absolute: the race worktree has no .cache of its own.
 EVIDENCE=Path('/home/sal/dev/xsim-linux/.cache/evidence/robustness/20261120-token-service-race/claude')
 VARIANTS=('shadow','candidate','candidate2')
+NAME='xsim-token-build-claude'
 # candidate2 = candidate plus duct-tape memory.c (memory-entry share mask) compiled
 # from the same server worktree and linked ahead of the duct-tape archive.
 DUCT_TAPE=('memory.c',)
-def build(variant):
+def build(variant,tag=None):
+ # tag names the output directories (objects-<tag>, b-<tag>); default the variant.
+ tag=tag or variant
  # Both variants compile all 17 server objects: headers shared by several
  # translation units change, so no object is reused across variants.
  if variant not in VARIANTS:raise ValueError(variant)
  common.EVIDENCE=EVIDENCE
- ROOT.mkdir(exist_ok=True);out=ROOT/('objects-'+variant)
+ ROOT.mkdir(exist_ok=True);out=ROOT/('objects-'+tag)
  out.mkdir()
  build=BASE/'darling/build'
  rows=[r for r in json.loads((build/'compile_commands.json').read_text()) if r.get('output','').startswith('src/external/darlingserver/CMakeFiles/darlingserver.dir/')]
@@ -33,7 +36,7 @@ def build(variant):
    and r['file'].rsplit('/',1)[1] in DUCT_TAPE]
   assert len(rows)==17+len(DUCT_TAPE)
  def docker(cwd,args):
-  return ['docker','run','--rm','--name','xsim-token-build-claude','--network','none','--user',f'{os.getuid()}:{os.getgid()}',
+  return ['docker','run','--rm','--name',NAME,'--network','none','--user',f'{os.getuid()}:{os.getgid()}',
    '--mount','type=bind,source=/mnt/DATA/xsim-linux-cache/rb1/darling,target=/src/darling,readonly',
    '--mount',f'type=bind,source={SOURCE},target=/src/darling/src/external/darlingserver,readonly',
    '--mount',f'type=bind,source={build},target=/build,readonly',
@@ -44,7 +47,7 @@ def build(variant):
   args += ['-DXSIM_CATALOG_PATH="'+str(CATALOG/'server.tsv')+'"','-DXSIM_CATALOG_SHA="'+sha(CATALOG/'server.tsv')+'"',
    '-DXSIM_CATALOG_PUBLISH_IMAGE="e4dc8a607cc4f214216a22b858a059922747b322002037dda706df3d1eb9c876"']
   if variant.startswith('candidate') and '/duct-tape/' not in '/'+rel:args+=['-DXSIM_TOKEN_PUBLISH=1']
-  common.command(variant+'-compile-'+str(i),docker(row['directory'],args))
+  common.command(tag+'-compile-'+str(i),docker(row['directory'],args))
  args=shlex.split((build/'src/external/darlingserver/CMakeFiles/darlingserver.dir/link.txt').read_text())
  extra=['/out/'+r['output'].split('src/external/darlingserver/')[1] for r in rows[17:]]
  if extra:
@@ -53,8 +56,8 @@ def build(variant):
   at=next(i for i,a in enumerate(args) if a.endswith('duct-tape/libdarlingserver_duct_tape.a'))
   args=args[:at]+extra+args[at:]
  args=[a.replace('duct-tape/libdarlingserver_duct_tape.a','/build/src/external/darlingserver/duct-tape/libdarlingserver_duct_tape.a').replace('../../libsimple-linux/liblibsimple_darlingserver.a','/build/src/libsimple-linux/liblibsimple_darlingserver.a') for a in args]
- common.command(variant+'-link',docker('/out',args))
- bundle=ROOT/('b-'+variant);bundle.mkdir()
+ common.command(tag+'-link',docker('/out',args))
+ bundle=ROOT/('b-'+tag);bundle.mkdir()
  for p in PARENT.iterdir():
   if p.name=='provider':continue
   if p.name=='helpers':shutil.copytree(p,bundle/p.name)
@@ -68,7 +71,7 @@ def build(variant):
  assert [n for n in files if files[n]!=manifest['files'][n]]==['darlingserver']
  (dest/'snapshot.json').write_text(json.dumps({**manifest,'files':files,'parent_snapshot_sha256':sha(PARENT/'provider/snapshot.json')},indent=2)+'\n')
  for p in [*dest.rglob('*'),dest]:p.chmod(p.stat().st_mode&~0o222)
- common.note(variant+' frozen '+sha(dest/'snapshot.json'))
+ common.note(tag+' frozen '+sha(dest/'snapshot.json'))
 if __name__=='__main__':
  import sys
  build(sys.argv[1])
