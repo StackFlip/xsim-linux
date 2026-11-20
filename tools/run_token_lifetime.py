@@ -1,5 +1,6 @@
 """Owned token-service lifetimes with preflight and five-start limit."""
 import json
+import re
 import subprocess
 import sys
 import time
@@ -23,9 +24,14 @@ def crash_observer(name,count=3):
  return out,['docker','exec','--user','root','--env','PYTHONPATH='+str(OBSERVER),CONTAINER,
   'python3','-B',str(OBSERVER/'tools/icon_crash_launch_observer.py'),str(out),str(count)]
 
+def starts(evidence=None):
+ # Only rN-launch.json is a controller start; rN-floor-launch.json is the
+ # disk-floor receipt taken just before it and must not count.
+ return sorted(p.name for p in (evidence or build.EVIDENCE).glob('r*-launch.json') if re.fullmatch(r'r\d+-launch\.json',p.name))
+
 def run(name,variant,observe=False):
  if variant not in build.VARIANTS or not name.startswith('r') or not name[1:].isdigit():raise ValueError('rN shadow|candidate')
- if len(list(build.EVIDENCE.glob('r*-launch.json')))>=5:raise ValueError('five starts exhausted')
+ if len(starts())>=5:raise ValueError('five starts exhausted')
  base.EVIDENCE=build.EVIDENCE;base.BASE=build.ROOT;base.BUILD=build.ROOT/('b-'+variant);base.CONTAINER=CONTAINER
  base.common.EVIDENCE=build.EVIDENCE
  def wait():
