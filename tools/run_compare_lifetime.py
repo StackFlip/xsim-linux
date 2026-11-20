@@ -92,5 +92,28 @@ def run(name, build):
     return record
 
 
+def pairs(args):
+    """'r2:B r3:C' -> [('r2', 'B'), ('r3', 'C')], validated before any start."""
+    result = [tuple(a.split(':')) for a in args]
+    for item in result:
+        if len(item) != 2 or item[1] not in BUILDS or not item[0].startswith('r') or not item[0][1:].isdigit():
+            raise ValueError('rN:A|B|C ' + repr(item))
+    return result
+
+
+def sequence(args):
+    """Lifetimes in order, each reduced before the next; stop on a runner error."""
+    from tools import icon_slots, reduce_compare_lifetime as reduce
+    for name, build in pairs(args):
+        run(name, build)
+        reduce.reduce(bundles.ROOT / name, name, bundles.EVIDENCE)
+        frames = sorted((bundles.EVIDENCE / (name + '-frames')).glob('home+*.png'))
+        (bundles.EVIDENCE / (name + '-icon-slots.json')).write_text(json.dumps([icon_slots.compare(p) for p in frames], indent=2))
+        bundles.note(f'{name} build {build}: reduced')
+
+
 if __name__ == '__main__':
-    run(sys.argv[1], sys.argv[2])
+    if sys.argv[1] == 'sequence':
+        sequence(sys.argv[2:])
+    else:
+        run(sys.argv[1], sys.argv[2])

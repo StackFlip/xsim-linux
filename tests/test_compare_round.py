@@ -18,6 +18,12 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run.run('x1', 'A')
 
+    def test_pairs(self):
+        self.assertEqual(run.pairs(['r2:B', 'r3:C']), [('r2', 'B'), ('r3', 'C')])
+        for bad in (['r2:D'], ['r2'], ['x2:A']):
+            with self.assertRaises(ValueError):
+                run.pairs(bad)
+
     def test_other_live(self):
         tops = {'xsim-other': 'PID COMMAND\n1 darlingserver\n', 'xsim-idle': 'PID COMMAND\n1 sleep\n'}
         with patch.object(run.subprocess, 'check_output', side_effect=lambda argv, text: tops[argv[2]]):
