@@ -14,7 +14,15 @@ def other_live():
    if any(line.split() and line.split()[-1] in ('darlingserver','launchd','launchd_sim') for line in text.splitlines()):found.append(name)
  return found
 
-def run(name,variant):
+OBSERVER=build.ROOT/'observer'
+def crash_observer(name,count=3):
+ """Frozen icon crash observer (tools/icon_crash_*.py, qualified by
+ tests/test_icon_crash_observer.py) run as root inside the owned container."""
+ out=build.ROOT/(name+'-crash')
+ return out,['docker','exec','--user','root','--env','PYTHONPATH='+str(OBSERVER),CONTAINER,
+  'python3','-B',str(OBSERVER/'tools/icon_crash_launch_observer.py'),str(out),str(count)]
+
+def run(name,variant,observe=False):
  if variant not in build.VARIANTS or not name.startswith('r') or not name[1:].isdigit():raise ValueError('rN shadow|candidate')
  if len(list(build.EVIDENCE.glob('r*-launch.json')))>=5:raise ValueError('five starts exhausted')
  base.EVIDENCE=build.EVIDENCE;base.BASE=build.ROOT;base.BUILD=build.ROOT/('b-'+variant);base.CONTAINER=CONTAINER
@@ -26,16 +34,31 @@ def run(name,variant):
    base.common.note('waiting for other owners '+repr(names));time.sleep(20)
  wait()
  original=base.common.command
+ observer={}
  def command(label,args,**kwargs):
   if label.endswith('-launch'):
    wait()
    original(name+'-memory',['free','-b'])
    original(name+'-other-containers',['docker','ps'])
    original(name+'-final-floor',[sys.executable,'tools/disk_floor.py'])
+   if observe:
+    out,argv=crash_observer(name)
+    observer['out']=out
+    observer['log']=(build.EVIDENCE/(name+'-crash-observer.log')).open('w')
+    observer['proc']=subprocess.Popen(argv,stdout=observer['log'],stderr=subprocess.STDOUT)
+    base.common.note(name+' crash observer started: '+repr(argv))
+  if label.endswith('-final-top') and observer:
+   proc=observer.pop('proc')
+   subprocess.run(['docker','exec','--user','root',CONTAINER,'touch',str(observer['out']/'stop')],check=False)
+   try:status=proc.wait(timeout=120)
+   except subprocess.TimeoutExpired:
+    proc.terminate();status=proc.wait(timeout=30)
+   observer['log'].close()
+   base.common.note(name+' crash observer exit '+str(status))
   return original(label,args,**kwargs)
  base.common.command=command
  def sampler():
   args=base.helper('xsim-token-cpu-claude');args[-1:-1]=['-v',str(base.REPO)+':'+str(base.REPO)];return args
  base.sampler_command=sampler
  return base.run(name)
-if __name__=='__main__':run(sys.argv[1],sys.argv[2])
+if __name__=='__main__':run(sys.argv[1],sys.argv[2],observe=sys.argv[3:]==['crash'])
