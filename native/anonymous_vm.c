@@ -98,13 +98,14 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
          * and refuses private mappings of SHARE entries.
          */
         if((copy!=0&&copy!=1)||inheritance!=VM_INHERIT_NONE)return K_NOT_SUPPORTED;
-        /* libxpc's large DATA reader requests private RW with both MASK
-         * bits. The server admits this exact pair only for an RW COPY
-         * entry, so the locally recorded ceiling is the actual RW ceiling.
-         * Other mask shapes still lack a ceiling-query contract. */
+        /* libxpc maps both large DATA (copy=1) and xpc_shmem (copy=0) with
+         * paired VM_PROT_IS_MASK protections (0x43/0x43). When cur==max with
+         * VM_PROT_IS_MASK, XNU vm_map.c:4176-4181 resolves both to the same
+         * masked protection, so the actual VMA protection mapped by the server
+         * equals the ceiling. Other mask shapes still lack a ceiling query. */
+        int masked_equal=(current==maximum)&&((current&0x40)!=0);
         int recorded_maximum=maximum;
-        if(current==0x43&&maximum==0x43&&copy)recorded_maximum=3;
-        else if((current|maximum)&0x40)return K_NOT_SUPPORTED;
+        if(!masked_equal&&((current|maximum)&0x40))return K_NOT_SUPPORTED;
         if(!size||size>INT64_MAX-PAGE)return K_NOT_SUPPORTED;
         uint64_t rounded=0,mapped=0,hint=0;
         if(!copy_memory(&hint,(uintptr_t)address,sizeof(hint),0))return K_INVALID_ADDRESS;
@@ -119,6 +120,17 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
         if(result){objects[slot]=(struct object){0};unlock(token);return result;}
         uint64_t base=mapped&~(uint64_t)(PAGE-1);
         rounded=(size+(mapped-base)+PAGE-1)&~(uint64_t)(PAGE-1);
+        if(masked_equal){
+            struct share_region region;
+            if(!share_region_at(base,&region)||region.address>base||region.end<base+rounded){
+                uintptr_t entry=(uintptr_t)__linux_syscall+XSIM_VM_DEALLOCATE_MIG_DELTA;
+                int (*deallocate)(uint32_t,uint64_t,uint64_t)=(void *)entry;
+                int cleanup=deallocate(task,base,rounded);
+                objects[slot]=(struct object){0};
+                unlock(token);return cleanup?cleanup:K_NOT_SUPPORTED;
+            }
+            recorded_maximum=region.protection;
+        }
         int advice=__linux_syscall(SYS_MADVISE,(long)base,(long)rounded,MADV_DONTFORK,0,0,0);
         int copied=!advice&&copy_memory(&mapped,(uintptr_t)address,sizeof(mapped),1);
         if(!copied){
