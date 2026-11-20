@@ -75,42 +75,28 @@ def build_kernel_adapters(tag: str) -> dict[str, Path]:
     work = CACHE_ROOT / f'adapters-{tag}'
     if work.exists():
         raise ValueError(f'adapter work exists: {work}')
-    base_work = work / 'kernel-base'
-    objects = base_work / 'objects'
-    shutil.copytree(BASE / 'adapters/work/kernel-base/objects', objects)
+    work.mkdir(parents=True)
+    cmd_dir = BASE / 'logs/adapters/commands'
 
-    system = BASE / 'adapters/inputs/stock/usr/libexec/darling'
-    fork_headers = BASE / 'adapters/inputs/fork-headers'
-    _, extra, _, _ = clients.image_defines(system)
+    # Replay the exact recorded v1/b1 compile command for anonymous_vm.c
+    anon_json = sorted(cmd_dir.glob('*base-anonymous_vm.json'))
+    assert len(anon_json) == 1, f'expected 1 base-anonymous_vm.json, got {anon_json}'
+    anon_cmd = json.loads(anon_json[0].read_text())['command']
+    anon_obj = work / 'anonymous_vm.o'
+    anon_cmd[anon_cmd.index('-c') + 1] = str(ROOT / 'native/anonymous_vm.c')
+    anon_cmd[anon_cmd.index('-o') + 1] = str(anon_obj)
+    common.command(f'{tag}-compile-anonymous-vm', anon_cmd)
 
-    # Recompile only anonymous_vm.c from this worktree
-    cmd = [
-        'clang-19', *clients.BASE_FLAGS, *extra['anonymous_vm'],
-        '-I', str(fork_headers),
-        '-c', str(ROOT / 'native/anonymous_vm.c'),
-        '-o', str(objects / 'anonymous_vm.o'),
-    ]
-    common.command(f'{tag}-compile-anonymous-vm', cmd)
-
-    linked = base_work / 'linked.dylib'
-    common.command(
-        f'{tag}-link-kernel-base',
-        [
-            'ld64.lld', '-dylib', '-arch', 'x86_64', '-platform_version', 'macos', '11.0', '11.0',
-            '-syslibroot', str(system),
-            '-L' + str(system / 'usr/lib/system'), '-L' + str(system / 'usr/lib'),
-            '-lsystem_kernel', '-ldyld', '-lsystem_c', '-lsystem_malloc',
-            '-lsystem_pthread', '-lsystem_platform',
-            '-current_version', '1.0', '-compatibility_version', '1.0',
-            '-install_name', '/usr/lib/system/libxsim_kernel.dylib',
-            '-o', str(linked),
-            *[str(objects / (n + '.o')) for n in clients.BASE_OBJECTS],
-        ],
-    )
-    common.command(
-        f'{tag}-id-kernel-base',
-        ['llvm-install-name-tool-19', '-id', '/usr/lib/system/libxsim_kernel_base.dylib', str(linked)],
-    )
+    # Replay the exact recorded v1/b1 base-link command, swapping only anonymous_vm.o and -o
+    base_json = sorted(cmd_dir.glob('*base-link.json'))
+    assert len(base_json) == 1, f'expected 1 base-link.json, got {base_json}'
+    base_cmd = json.loads(base_json[0].read_text())['command']
+    orig_anon_obj = str(BASE / 'adapters/work/kernel-base/objects/anonymous_vm.o')
+    assert orig_anon_obj in base_cmd, 'original anonymous_vm.o not in base-link command'
+    linked = work / 'linked.dylib'
+    base_cmd = [str(anon_obj) if a == orig_anon_obj else a for a in base_cmd]
+    base_cmd[base_cmd.index('-o') + 1] = str(linked)
+    common.command(f'{tag}-link-kernel-base', base_cmd)
 
     out_base = work / 'libxsim_kernel_base.dylib'
     out_base_sim = work / 'libxsim_kernel_base_sim.dylib'
@@ -118,8 +104,6 @@ def build_kernel_adapters(tag: str) -> dict[str, Path]:
     shutil.copyfile(linked, out_base_sim)
     clients.set_platform(out_base_sim, 7)
 
-    # Relink libxsim_kernel.dylib and libxsim_kernel_sim.dylib against updated base
-    kwork = BASE / 'adapters/work/kernel'
     platform1 = work / 'libxsim_kernel_base_sim-platform1.dylib'
     shutil.copyfile(out_base_sim, platform1)
     clients.set_platform(platform1, 1)
@@ -128,29 +112,25 @@ def build_kernel_adapters(tag: str) -> dict[str, Path]:
         'libxsim_kernel_base.dylib': out_base,
         'libxsim_kernel_base_sim.dylib': out_base_sim,
     }
-    for variant, base_lib, interpose in (
-        ('libxsim_kernel.dylib', out_base, 'interpose-host'),
-        ('libxsim_kernel_sim.dylib', platform1, 'interpose-sim'),
+    for variant, orig_base, new_base in (
+        (
+            'libxsim_kernel.dylib',
+            str(BASE / 'adapters/libxsim_kernel_base.dylib'),
+            str(out_base),
+        ),
+        (
+            'libxsim_kernel_sim.dylib',
+            str(BASE / 'adapters/work/kernel/libxsim_kernel_base_sim-platform1.dylib'),
+            str(platform1),
+        ),
     ):
+        k_json = sorted(cmd_dir.glob(f'*kernel-link-{variant}.json'))
+        assert len(k_json) == 1, f'expected 1 kernel-link-{variant}.json, got {k_json}'
+        k_cmd = json.loads(k_json[0].read_text())['command']
         dest = work / variant
-        common.command(
-            f'{tag}-link-{variant}',
-            [
-                'ld64.lld', '-dylib', '-arch', 'x86_64', '-platform_version', 'macos', '11.0', '11.0',
-                '-syslibroot', str(system),
-                '-L' + str(system / 'usr/lib/system'), '-L' + str(system / 'usr/lib'),
-                '-lsystem_kernel', '-lsystem_c', '-lsystem_platform', '-lsystem_malloc', '-ldyld',
-                '-reexport_library', str(base_lib),
-                '-install_name', '/usr/lib/system/libxsim_kernel.dylib',
-                '-o', str(dest),
-                str(kwork / 'rpc/watchports_rpc.o'),
-                str(kwork / 'rpc/helpers.o'),
-                str(kwork / 'filesystem.o'),
-                str(kwork / 'filesystem_identity.o'),
-                str(kwork / 'filesystem_private_dispatch.o'),
-                str(kwork / f'{interpose}.o'),
-            ],
-        )
+        k_cmd = [new_base if a == orig_base else a for a in k_cmd]
+        k_cmd[k_cmd.index('-o') + 1] = str(dest)
+        common.command(f'{tag}-link-{variant}', k_cmd)
         outputs[variant] = dest
     clients.set_platform(outputs['libxsim_kernel_sim.dylib'], 7)
     return outputs
