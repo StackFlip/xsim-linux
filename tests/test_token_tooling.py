@@ -7,5 +7,5 @@ class ToolTests(unittest.TestCase):
  def test_invalid_run(self):
   with self.assertRaises(ValueError):r.run('r1','wide')
  def test_other_owner(self):
-  with patch.object(r.subprocess,'check_output',side_effect=['xsim-other\nxsim-clean-token-r1\n','COMMAND\ndarlingserver\n']):
+  with patch.object(r.subprocess,'check_output',side_effect=['xsim-other\nxsim-clean-token-claude\n','COMMAND\ndarlingserver\n']):
    self.assertEqual(r.other_live(),['xsim-other'])

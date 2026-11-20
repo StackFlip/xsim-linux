@@ -67,7 +67,19 @@ int main(){
  assert(buffers.issue(a,b,true,"com.apple.sandbox.system-group","/path",0x30000,1,true,[&](auto& v){return writeAt(memory+4096,v);})==-14);
  assert(buffers.issue(a,b,true,"com.apple.sandbox.system-group","/path",0x30000,1,true,[&](auto& v){return writeAt(memory,v);})==0);
  munmap(memory,8192);
-
+ // Measured classes: system-container is issued like system-group; the
+ // measured but unnamed classes stay refused as unsupported authority.
+ Service classes;std::string container;
+ assert(classes.issue(a,b,true,"com.apple.sandbox.system-container","/c",0x30000,1,true,[&](auto& v){container=v;return true;})==0);
+ Seen seen;
+ assert(classes.consume(b,container,2,[](auto){return true;},&seen)==0);
+ assert(seen.klass=="com.apple.sandbox.system-container" && seen.path=="/c" && seen.handle>0 && seen.targeted);
+ Seen dropped;assert(classes.release(b,seen.handle,&dropped)==0 && dropped.handle==seen.handle && dropped.klass==seen.klass);
+ Seen unknown;assert(classes.release(b,0,&unknown)==-22 && unknown.handle==0 && unknown.klass.empty());
+ assert(classes.issue(a,b,true,"com.apple.sandbox.container","/c",0x30000,1,true,save)==-13);
+ assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0,1,true,save)==-13);
+ assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0x42,1,true,save)==-13);
+ Seen forged;assert(classes.consume(b,container+"0",2,[](auto){return true;},&forged)==-22 && forged.klass.empty() && forged.handle==0);
 }
 '''
 class TokenTests(unittest.TestCase):
@@ -104,12 +116,44 @@ int main(int argc,char** argv){
    subprocess.run(['c++','-std=c++17','-Wall','-Wextra','-Werror','-I',str(ROOT/'native'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
    subprocess.run([str(p/'test'),d],check=True)
 
+class XattrTests(unittest.TestCase):
+ def test_size_only_answer_is_not_the_list(self):
+  source=r'''
+#include "sandbox_token_path.hpp"
+#include <cassert>
+#include <sys/xattr.h>
+int main(int argc,char** argv){
+ assert(argc==2);
+ // overlayfs: a size-only query counts hidden private names (measured 44 on
+ // the container root) while the buffered list is empty.
+ auto overlay=[](int,char*,size_t size)->ssize_t{return size?0:44;};
+ assert(XsimTokens::visibleXattrs(0,overlay)==0);
+ auto visible=[](int,char*,size_t size)->ssize_t{return size?9:9;};
+ assert(XsimTokens::visibleXattrs(0,visible)==1);
+ size_t calls=0;
+ auto growing=[&](int,char*,size_t size)->ssize_t{++calls;if(size<4096){errno=ERANGE;return -1;}return 5;};
+ assert(XsimTokens::visibleXattrs(0,growing)==1 && calls==3);
+ auto huge=[](int,char*,size_t)->ssize_t{errno=ERANGE;return -1;};
+ assert(XsimTokens::visibleXattrs(0,huge)==-1);
+ auto broken=[](int,char*,size_t)->ssize_t{errno=EIO;return -1;};
+ assert(XsimTokens::visibleXattrs(0,broken)==-1);
+ int fd=open(argv[1],O_RDONLY|O_DIRECTORY);assert(fd>=0);
+ assert(XsimTokens::visibleXattrs(fd)==0);
+ if(fsetxattr(fd,"user.xsim","1",1,0)==0)assert(XsimTokens::visibleXattrs(fd)==1);
+ close(fd);
+}
+'''
+  with tempfile.TemporaryDirectory() as d:
+   p=pathlib.Path(d);(p/'test.cpp').write_text(source);(p/'dir').mkdir()
+   subprocess.run(['c++','-std=c++17','-Wall','-Wextra','-Werror','-I',str(ROOT/'native'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
+   subprocess.run([str(p/'test'),str(p/'dir')],check=True)
+
 class CompatibilityTests(unittest.TestCase):
  def test_existing_query_dispatch_is_unchanged(self):
   # The entire old implementation after our new dispatch is byte-identical.
   import hashlib
   parent=pathlib.Path('/mnt/DATA/xsim-linux-cache/rb1/server-sig/src/sandbox.cpp').read_text()
-  current=pathlib.Path('/mnt/DATA/xsim-linux-cache/rb1/server-sbx/src/sandbox.cpp').read_text()
+  current=pathlib.Path('/mnt/DATA/xsim-linux-cache/rb1/server-sbx-claude/src/sandbox.cpp').read_text()
   marker='  if(!code && (policy!="Sandbox" || _body.request!=2))code=-78;'
   self.assertEqual(hashlib.sha256(parent[parent.index(marker):].encode()).digest(),
                    hashlib.sha256(current[current.index(marker):].encode()).digest())

@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 from tools import build_token_server as build, run_v1_base as base
-CONTAINER='xsim-clean-token-r1'
+CONTAINER='xsim-clean-token-claude'
 def other_live():
  names=subprocess.check_output(['docker','ps','--format','{{.Names}}'],text=True).splitlines()
  found=[]
@@ -15,7 +15,7 @@ def other_live():
  return found
 
 def run(name,variant):
- if variant not in ('shadow2','candidate','candidate2') or not name.startswith('r') or not name[1:].isdigit():raise ValueError('rN shadow|candidate')
+ if variant not in build.VARIANTS or not name.startswith('r') or not name[1:].isdigit():raise ValueError('rN shadow|candidate')
  if len(list(build.EVIDENCE.glob('r*-launch.json')))>=5:raise ValueError('five starts exhausted')
  base.EVIDENCE=build.EVIDENCE;base.BASE=build.ROOT;base.BUILD=build.ROOT/('b-'+variant);base.CONTAINER=CONTAINER
  base.common.EVIDENCE=build.EVIDENCE
@@ -35,7 +35,7 @@ def run(name,variant):
   return original(label,args,**kwargs)
  base.common.command=command
  def sampler():
-  args=base.helper('xsim-token-cpu');args[-1:-1]=['-v',str(base.REPO)+':'+str(base.REPO)];return args
+  args=base.helper('xsim-token-cpu-claude');args[-1:-1]=['-v',str(base.REPO)+':'+str(base.REPO)];return args
  base.sampler_command=sampler
  return base.run(name)
 if __name__=='__main__':run(sys.argv[1],sys.argv[2])

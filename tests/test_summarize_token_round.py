@@ -9,3 +9,8 @@ class SummaryTests(unittest.TestCase):
   self.assertEqual(result[0]['flags'],0x30000)
   self.assertEqual(result[1]['class'],'')
   self.assertEqual(result[1]['predicted'],-22)
+  self.assertIsNone(result[0]['authority'])
+ def test_authority_and_handle(self):
+  text='[1794916455.362389](sandbox-token, Warning) XSIM_TOKEN call=7 pid=226 birth=49 generation=2 class=com.apple.sandbox.system-group path=/p flags=0 target=0:0 predicted=0 publish=1 authority=-1 handle=17'
+  row=rows(text)[0]
+  self.assertEqual((row['authority'],row['handle'],row['unix']),(-1,17,1794916455.362389))
