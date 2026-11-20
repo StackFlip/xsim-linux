@@ -9,12 +9,15 @@ def rows(text):
  result=[]
  for line in text.splitlines():
   if 'XSIM_TOKEN call=' not in line:continue
-  match=re.search(r'XSIM_TOKEN call=(\d+) pid=(\d+) birth=(\d+) generation=(\d+) class=(.*?) path=(.*?) flags=(\d+) target=(\d+):(\d+) predicted=(-?\d+) publish=([01])',line)
+  match=re.search(r'XSIM_TOKEN call=(\d+) pid=(\d+) birth=(\d+) generation=(\d+) class=(.*?) path=(.*?) flags=(\d+) target=(\d+):(\d+) predicted=(-?\d+) publish=([01])(?: authority=(-?\d+) handle=(\d+))?',line)
   if match:
-   fields=['call','pid','birth','generation','class','path','flags','target_pid','target_version','predicted','publish']
+   fields=['call','pid','birth','generation','class','path','flags','target_pid','target_version','predicted','publish','authority','handle']
    row=dict(zip(fields,match.groups()))
+   # Round-one builds logged neither authority nor handle.
    for key in fields:
-    if key not in ('class','path'):row[key]=int(row[key])
+    if key not in ('class','path') and row[key] is not None:row[key]=int(row[key])
+   stamp=re.match(r'\[(\d+\.\d+)\]',line)
+   row['unix']=float(stamp.group(1)) if stamp else None
    result.append(row)
  return result
 
