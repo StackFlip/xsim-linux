@@ -43,6 +43,14 @@ Output spanning a page is conservatively refused; failed output publishes no
 record/reference. A consumed reference can still be released after token expiry.
 These are compatibility semantics, not measured parity with Apple's internals.
 
+## Measured (2026-11-20, one control and one candidate)
+
+With answers published, containermanagerd_system's system-group tokens reached every
+icon agent and each consume returned an owned handle; lsd consumed its
+system-container token and logged it. The icon agent still crashes after consuming
+and icons stay placeholders, so the token was not that gate. Evidence:
+`.cache/evidence/robustness/20261120-token-service-race/claude/report.md`.
+
 ## What is enforced
 
 Nothing. The service keeps token records and handles so the original callers
