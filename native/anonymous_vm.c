@@ -17,6 +17,12 @@
 #include "sandbox.h"
 #endif
 extern long __linux_syscall(long,long,long,long,long,long,long);
+#ifdef XSIM_SOURCE_BINDINGS
+extern void xsim_raw__kernelrpc_mach_vm_deallocate(void);
+#define XSIM_VM_DEALLOCATE_ENTRY ((uintptr_t)&xsim_raw__kernelrpc_mach_vm_deallocate)
+#else
+#define XSIM_VM_DEALLOCATE_ENTRY ((uintptr_t)__linux_syscall+XSIM_VM_DEALLOCATE_MIG_DELTA)
+#endif
 extern uint32_t mach_task_self_;
 extern int xsim_original_mach_vm_map(uint32_t,uint64_t *,uint64_t,uint64_t,int,uint32_t,uint64_t,int,int,int,int);
 extern int xsim_original_mach_make_memory_entry_64(uint32_t,uint64_t *,uint64_t,int,uint32_t *,uint32_t);
@@ -123,7 +129,7 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
         if(masked_equal){
             struct share_region region;
             if(!share_region_at(base,&region)||region.address>base||region.end<base+rounded){
-                uintptr_t entry=(uintptr_t)__linux_syscall+XSIM_VM_DEALLOCATE_MIG_DELTA;
+                uintptr_t entry=XSIM_VM_DEALLOCATE_ENTRY;
                 int (*deallocate)(uint32_t,uint64_t,uint64_t)=(void *)entry;
                 int cleanup=deallocate(task,base,rounded);
                 objects[slot]=(struct object){0};
@@ -134,7 +140,7 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
         int advice=__linux_syscall(SYS_MADVISE,(long)base,(long)rounded,MADV_DONTFORK,0,0,0);
         int copied=!advice&&copy_memory(&mapped,(uintptr_t)address,sizeof(mapped),1);
         if(!copied){
-            uintptr_t entry=(uintptr_t)__linux_syscall+XSIM_VM_DEALLOCATE_MIG_DELTA;
+            uintptr_t entry=XSIM_VM_DEALLOCATE_ENTRY;
             int (*deallocate)(uint32_t,uint64_t,uint64_t)=(void *)entry;
             int cleanup=deallocate(task,base,rounded);
             copy_memory(&hint,(uintptr_t)address,sizeof(hint),1);
@@ -270,7 +276,7 @@ int xsim_mach_vm_deallocate(uint32_t task,uint64_t address,uint64_t size)
            ((size+PAGE-1)&~(uint64_t)(PAGE-1))!=objects[i].size){unlock(token);return K_NOT_SUPPORTED;}
         int result;
         if(objects[i].named){
-            uintptr_t entry=(uintptr_t)__linux_syscall+XSIM_VM_DEALLOCATE_MIG_DELTA;
+            uintptr_t entry=XSIM_VM_DEALLOCATE_ENTRY;
             int (*deallocate)(uint32_t,uint64_t,uint64_t)=(void *)entry;
             result=deallocate(task,address,objects[i].size);
         }else result=__linux_syscall(11,(long)address,(long)objects[i].size,0,0,0,0)?K_INVALID_ADDRESS:0;
@@ -292,7 +298,7 @@ long xsim_sys_munmap(void *address,size_t size)
     struct lock_token token=lock();
     if(partial_named_overlap((uintptr_t)address,size)){unlock(token);return -45;}
     for(int i=0;i<COUNT;i++)if(objects[i].named&&overlaps((uintptr_t)address,size,&objects[i])){
-        uintptr_t entry=(uintptr_t)__linux_syscall+XSIM_VM_DEALLOCATE_MIG_DELTA;
+        uintptr_t entry=XSIM_VM_DEALLOCATE_ENTRY;
         int (*deallocate)(uint32_t,uint64_t,uint64_t)=(void *)entry;
         int result=deallocate(mach_task_self_,(uintptr_t)address,size);
         if(!result)forget((uintptr_t)address,size);

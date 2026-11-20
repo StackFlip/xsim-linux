@@ -83,6 +83,8 @@ def build_kernel_adapters(tag: str) -> dict[str, Path]:
     assert len(anon_json) == 1, f'expected 1 base-anonymous_vm.json, got {anon_json}'
     anon_cmd = json.loads(anon_json[0].read_text())['command']
     anon_obj = work / 'anonymous_vm.o'
+    if '-MF' in anon_cmd:
+        anon_cmd[anon_cmd.index('-MF') + 1] = str(work / 'anonymous_vm.o.d')
     anon_cmd[anon_cmd.index('-c') + 1] = str(ROOT / 'native/anonymous_vm.c')
     anon_cmd[anon_cmd.index('-o') + 1] = str(anon_obj)
     common.command(f'{tag}-compile-anonymous-vm', anon_cmd)
