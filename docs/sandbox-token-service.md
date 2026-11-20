@@ -5,14 +5,30 @@ and 7 (release) with server-owned records. It does not enforce a filesystem
 sandbox. Existing no-profile queries continue to report their existing state;
 no entitlements or Apple authorization results are invented.
 
+## Issuing rule (temporary)
+
 An issuer needs a current verified executable record in the signature catalog.
-Only measured `com.apple.sandbox.system-group` is initially supported. The
-issuer must have read/traverse access using its own Linux filesystem IDs and
-groups. The initial conservative path walker refuses symlinks, ACLs and other
-unmodeled metadata. Unknown classes, flags and authority return EACCES (13),
-unmodeled path checks EOPNOTSUPP (45), and capacity exhaustion ENOMEM (12).
-This issuing rule is temporary: authenticated entitlement serving must supply
-class-specific authority before replacing it with an entitlement-based rule.
+Only classes measured being requested in a boot are supported:
+`com.apple.sandbox.system-group` (containermanagerd_system for the icon cache
+group, targeted at each icon agent) and `com.apple.sandbox.system-container`
+(containermanagerd_system for lsd's data container). Also measured but not
+supported, so refused: `com.apple.sandbox.container` (user containermanagerd)
+and `com.apple.app-sandbox.read` (icon agent, Settings).
+
+The issuer must have read/traverse access to the path using its own Linux
+filesystem IDs and groups, not the server's. The conservative path walker
+refuses symlinks, `..`, ACLs and any other visible extended attribute. It reads
+the attribute list itself: a size-only query is an upper bound and on overlayfs
+counts hidden private names (the container root reports 44 bytes with an empty
+list), which refused every request in the first shadow run. Unknown classes,
+flags and authority return EACCES (13), unmodeled path checks EOPNOTSUPP (45),
+and capacity exhaustion ENOMEM (12).
+
+This rule is temporary. When authenticated entitlements are served, an
+entitlement-based rule replaces it: the issuer's signed entitlements must
+grant the class (and, for containers, the identifier) before issuance. That
+needs entitlement query serving with the at-load identity binding, which does
+not exist yet; the place for it is the `authority` argument of `issue`.
 
 Tokens have a random service epoch and 256-bit random secret, expire after ten
 minutes, and fit the original client's 2048-byte copy limit. Targeted requests
@@ -27,9 +43,20 @@ Output spanning a page is conservatively refused; failed output publishes no
 record/reference. A consumed reference can still be released after token expiry.
 These are compatibility semantics, not measured parity with Apple's internals.
 
+## What is enforced
+
+Nothing. The service keeps token records and handles so the original callers
+see real issue/consume/release results. No file operation is checked against
+a consumed token, no process is reported as sandboxed, no entitlement is
+invented, and the `invalid` sentinel is never returned for ordinary requests.
+
 ## Open decisions
 
-The product's sandbox contract is not decided: unconfined compatibility versus
-enforcement remains an owner decision. This service makes no product promise.
+- The product's sandbox contract is not decided: unconfined compatibility or
+  enforcement remains an owner decision. This service makes no product promise.
+- Whether the two measured unsupported classes should be issued.
 
-Round evidence: `.cache/evidence/robustness/20261117-sandbox-token-service-r1/`.
+Round evidence: `.cache/evidence/robustness/20261117-sandbox-token-service-r1/`
+(round 1, shadow r1) and
+`.cache/evidence/robustness/20261120-token-service-race/claude/` (shadow
+reduction, path-walk fix, frozen control and candidate).
