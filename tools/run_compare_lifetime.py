@@ -106,10 +106,13 @@ def sequence(args):
     from tools import icon_slots, reduce_compare_lifetime as reduce
     for name, build in pairs(args):
         run(name, build)
-        reduce.reduce(bundles.ROOT / name, name, bundles.EVIDENCE)
-        frames = sorted((bundles.EVIDENCE / (name + '-frames')).glob('home+*.png'))
-        (bundles.EVIDENCE / (name + '-icon-slots.json')).write_text(json.dumps([icon_slots.compare(p) for p in frames], indent=2))
-        bundles.note(f'{name} build {build}: reduced')
+        try:
+            reduce.reduce(bundles.ROOT / name, name, bundles.EVIDENCE)
+            frames = sorted((bundles.EVIDENCE / (name + '-frames')).glob('home+*.png'))
+            (bundles.EVIDENCE / (name + '-icon-slots.json')).write_text(json.dumps([icon_slots.compare(p) for p in frames], indent=2))
+            bundles.note(f'{name} build {build}: reduced')
+        except Exception as error:  # a tree without home still lets the next lifetime run
+            bundles.note(f'{name} build {build}: reduction failed: {error!r}')
 
 
 if __name__ == '__main__':
