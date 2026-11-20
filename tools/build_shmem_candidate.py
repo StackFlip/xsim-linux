@@ -79,7 +79,7 @@ def build_kernel_adapters(tag: str) -> dict[str, Path]:
     objects = base_work / 'objects'
     shutil.copytree(BASE / 'adapters/work/kernel-base/objects', objects)
 
-    system = BASE / 'adapters/inputs/stock'
+    system = BASE / 'adapters/inputs/stock/usr/libexec/darling'
     fork_headers = BASE / 'adapters/inputs/fork-headers'
     _, extra, _, _ = clients.image_defines(system)
 
