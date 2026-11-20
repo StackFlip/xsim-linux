@@ -51,6 +51,16 @@ system-container token and logged it. The icon agent still crashes after consumi
 and icons stay placeholders, so the token was not that gate. Evidence:
 `.cache/evidence/robustness/20261120-token-service-race/claude/report.md`.
 
+Round 3 (2026-11-20, six plain lifetimes, two each of Claude's share-mask server,
+Neon's server and adapter, and the combination): no `_xpc_retain(NULL)` fault in
+any build. Home artwork appeared in two runs (Photos and Reminders with
+Claude's build, Photos with the combination) and in no run of Neon's build. In
+all six, the runs with artwork were the two where SpringBoard finished
+high-priority icon pre-caching within 6 s of home recognition. The builds differ
+in what IconFoundation reports on SpringBoard's side: header read failures
+without the receiving-side mapping mask, "layer data size zero" with it.
+Evidence: `.cache/evidence/robustness/20261120-token-service-race/compare-claude/report.md`.
+
 ## What is enforced
 
 Nothing. The service keeps token records and handles so the original callers
