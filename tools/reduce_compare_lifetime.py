@@ -116,7 +116,12 @@ def ready_lines(root):
 def reduce(root, name, evidence):
     root, evidence = Path(root), Path(evidence)
     launch = json.loads((root / 'launch.json').read_text())['unix'] if (root / 'launch.json').exists() else None
-    result = json.loads((root / 'fixedroot-result.json').read_text())
+    # A controller killed during its shutdown leaves no fixedroot-result.json;
+    # then the stop decision (stop-reason.json) is the only end-of-run record.
+    path = root / 'fixedroot-result.json'
+    stop = json.loads((root / 'stop-reason.json').read_text()) if (root / 'stop-reason.json').exists() else {}
+    result = json.loads(path.read_text()) if path.exists() else dict(
+        missing='fixedroot-result.json', reason=stop.get('reason'), stop_unix=stop.get('unix'))
     tap = json.loads((root / 'tap.json').read_text())['unix'] if (root / 'tap.json').exists() else None
     home = [json.loads(l) for l in (root / 'home-recognition.jsonl').read_text().splitlines()]
     recognized = home[-1]
@@ -137,7 +142,8 @@ def reduce(root, name, evidence):
         home_frame_after_launch=None if launch is None else recognized['frame']['received_unix'] - launch,
         tap_after_home_recognition=None if tap is None else tap - recognized['unix'],
         tap_to_settings_frame=settings and settings['tap_to_frame'],
-        whole_run=result.get('elapsed'))
+        whole_run=result.get('elapsed'),
+        launch_to_stop_decision=None if launch is None or not stop.get('unix') else stop['unix'] - launch)
     record = dict(name=name, root=str(root), result=result, launch_unix=launch, tap_unix=tap,
                   home_recognition=dict(unix=recognized['unix'], frame=recognized['frame']['file']),
                   dwell=dwell, times=times, frames=kept, ready_mask_7=ready_lines(root),

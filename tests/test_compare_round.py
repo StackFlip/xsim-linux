@@ -88,6 +88,18 @@ class ReduceTests(unittest.TestCase):
             self.assertAlmostEqual(record['times']['home_recognized_after_launch'], 101.5)
             self.assertEqual(len(record['ready_mask_7']['SpringBoard']), 1)
             self.assertTrue(Path(out, 'r9-reduction.json').exists())
+            self.assertAlmostEqual(record['times']['launch_to_stop_decision'], 380.0)
+
+    def test_reduce_without_controller_result(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = self.tree(d)
+            (root / 'fixedroot-result.json').unlink()
+            out = Path(d, 'evidence')
+            out.mkdir()
+            record = reduce.reduce(root, 'r9', out)
+            self.assertEqual(record['result']['missing'], 'fixedroot-result.json')
+            self.assertIsNone(record['times']['whole_run'])
+            self.assertAlmostEqual(record['times']['launch_to_stop_decision'], 380.0)
 
 
 if __name__ == '__main__':
