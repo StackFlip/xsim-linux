@@ -13,7 +13,10 @@ PARENT=Path('/mnt/DATA/xsim-linux-cache/v1s/b-candidate4')
 CATALOG=Path('/mnt/DATA/xsim-linux-cache/v1s/catalog')
 # Absolute: the race worktree has no .cache of its own.
 EVIDENCE=Path('/home/sal/dev/xsim-linux/.cache/evidence/robustness/20261120-token-service-race/claude')
-VARIANTS=('shadow','candidate')
+VARIANTS=('shadow','candidate','candidate2')
+# candidate2 = candidate plus duct-tape memory.c (memory-entry share mask) compiled
+# from the same server worktree and linked ahead of the duct-tape archive.
+DUCT_TAPE=('memory.c',)
 def build(variant):
  # Both variants compile all 17 server objects: headers shared by several
  # translation units change, so no object is reused across variants.
@@ -24,6 +27,11 @@ def build(variant):
  build=BASE/'darling/build'
  rows=[r for r in json.loads((build/'compile_commands.json').read_text()) if r.get('output','').startswith('src/external/darlingserver/CMakeFiles/darlingserver.dir/')]
  assert len(rows)==17
+ if variant=='candidate2':
+  rows=rows+[r for r in json.loads((build/'compile_commands.json').read_text())
+   if r.get('output','').startswith('src/external/darlingserver/duct-tape/CMakeFiles/darlingserver_duct_tape.dir/src/')
+   and r['file'].rsplit('/',1)[1] in DUCT_TAPE]
+  assert len(rows)==17+len(DUCT_TAPE)
  def docker(cwd,args):
   return ['docker','run','--rm','--name','xsim-token-build-claude','--network','none','--user',f'{os.getuid()}:{os.getgid()}',
    '--mount','type=bind,source=/mnt/DATA/xsim-linux-cache/rb1/darling,target=/src/darling,readonly',
@@ -35,9 +43,15 @@ def build(variant):
   (out/rel).parent.mkdir(parents=True,exist_ok=True);args[args.index('-o')+1]='/out/'+rel
   args += ['-DXSIM_CATALOG_PATH="'+str(CATALOG/'server.tsv')+'"','-DXSIM_CATALOG_SHA="'+sha(CATALOG/'server.tsv')+'"',
    '-DXSIM_CATALOG_PUBLISH_IMAGE="e4dc8a607cc4f214216a22b858a059922747b322002037dda706df3d1eb9c876"']
-  if variant.startswith('candidate'):args+=['-DXSIM_TOKEN_PUBLISH=1']
+  if variant.startswith('candidate') and '/duct-tape/' not in '/'+rel:args+=['-DXSIM_TOKEN_PUBLISH=1']
   common.command(variant+'-compile-'+str(i),docker(row['directory'],args))
  args=shlex.split((build/'src/external/darlingserver/CMakeFiles/darlingserver.dir/link.txt').read_text())
+ extra=['/out/'+r['output'].split('src/external/darlingserver/')[1] for r in rows[17:]]
+ if extra:
+  # Objects before the archive define every symbol of their source file, so
+  # the archive's own member for that file is never pulled.
+  at=next(i for i,a in enumerate(args) if a.endswith('duct-tape/libdarlingserver_duct_tape.a'))
+  args=args[:at]+extra+args[at:]
  args=[a.replace('duct-tape/libdarlingserver_duct_tape.a','/build/src/external/darlingserver/duct-tape/libdarlingserver_duct_tape.a').replace('../../libsimple-linux/liblibsimple_darlingserver.a','/build/src/libsimple-linux/liblibsimple_darlingserver.a') for a in args]
  common.command(variant+'-link',docker('/out',args))
  bundle=ROOT/('b-'+variant);bundle.mkdir()
