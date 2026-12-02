@@ -248,6 +248,44 @@ static review changes an owner Blocker or supplies acceptance evidence.
   identified Apple-derived components retain APSL2.0 and separate Apple assets
   are outside those licenses. No dependency between these two repos was found.
 
+### Darwin-on-Linux and Metal-on-Vulkan references (added 2026-12-02)
+
+All four local checkouts below are read-only reference clones under `/home/sal/repo/`;
+never pull or modify them, and treat them as design/implementation references
+rather than provider build inputs until explicitly adopted.
+
+- **metal2vulkan:** `/home/sal/repo/steelbrain/metal2vulkan`, clean `master` at
+  `d8735b75f08b42544c610bf86999dafd00c3c54d` (2026-12-02), dual-licensed
+  GPL-2.0-or-later OR LGPL-3.0-or-later. Rust workspace (`metal2vulkan-air`
+  metallib/AIR bitcode frontend, `metal2vulkan` AIR-to-SPIR-V pipeline compiler
+  with typed refusals and bounded compile budgets, and `metal2vulkan-runtime`
+  implementing the Metal API on Vulkan via `ash`). Directly relevant to
+  `docs/metal-plan.md` Steps 3–4 (translating Metal AIR shaders to SPIR-V and
+  replaying Metal commands on Vulkan/lavapipe in our Rust host service).
+- **xnulinux:** `/home/sal/repo/AFK-surf/xnulinux`, clean `main` at
+  `ecdf8e571222681b34f1846cc4d654159073dece` (2026-12-03), multi-licensed by
+  directory (`LICENSES/`; `gpu/xnu-cpu-metal/` and `gpu/xnu-m2v-remote/` are
+  GPL-2.0-or-later). Hosts arm64 XNU as a Linux kernel module (`xnu.ko` +
+  `fki.ko`), so its kernel architecture differs from our x86_64 userspace
+  Darling path, but `gpu/xnu-cpu-metal/src/xnu-m2v-bridge/` (166-function C
+  bridge to `metal2vulkan`) and `gpu/xnu-m2v-remote/` (`server.c`, `proto.h`,
+  `client.c`, running `libxnu_m2v.so` on Linux x86_64 Vulkan) provide a working
+  reference for remote/host Metal-to-Vulkan replay and buffer/texture sync.
+- **brackish:** `/home/sal/repo/LilithSemi/brackish`, clean `main` at
+  `6172e63282db4d47549fc486fba0ae9d7b8a0f13` (2026-12-01), Apache-2.0. Zig
+  runtime for Darwin userland on Linux (AArch64 and x86_64) with Mach-O loading,
+  commpage/startup stack setup, Wayland virtual desktop (`src/desktop.zig`,
+  `docs/wayland.md`), PipeWire-to-CoreAudio, Asahi/lavapipe GPU passthrough
+  (`docs/graphics.md`), and Nix-built Darwin derivations. Useful reference for
+  clean unprivileged Darwin startup, Wayland/desktop presentation, audio
+  bridging, and Nix packaging.
+- **PureDarwin:** `/home/sal/repo/PureDarwin/PureDarwin`, clean `main` at
+  `5d15668e65d0f3acf5dcd0cad5492a7a1a525505` (2026-12-01), multi-licensed
+  (`LICENSES/`, `NOTICE`). Open-source Darwin userland, Cocoa frameworks,
+  Wayland desktop (`Argon`), and Nix flakes (`flake.nix`, `build.nix`,
+  `image.nix`) for x86_64 and arm64. Useful reference for open-source Darwin
+  userland components and Nix-based image assembly.
+
 ## REA (MCP front end for the decompilers)
 
 `rea` 6.8.0 (`~/.bun/bin/rea`, `https://github.com/morluto/rea`) is
