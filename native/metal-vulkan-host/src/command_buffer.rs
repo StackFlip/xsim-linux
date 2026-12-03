@@ -1348,8 +1348,10 @@ fn execute_blit_command(
         }
         318 => {
             require_len(pay, 20, cmd_id)?;
-            let src_tex = lookup_texture(proc, read_u32_le(pay, 0), "blit318.sourceTexture")?;
-            let dst_tex = lookup_texture(proc, read_u32_le(pay, 4), "blit318.destinationTexture")?;
+            let src_tex_ref = read_u32_le(pay, 0);
+            let dst_tex_ref = read_u32_le(pay, 4);
+            let src_tex = lookup_texture(proc, src_tex_ref, "blit318.sourceTexture")?;
+            let dst_tex = lookup_texture(proc, dst_tex_ref, "blit318.destinationTexture")?;
             let src_slice = u32::from(read_u16_le(pay, 8));
             let src_level = u32::from(read_u16_le(pay, 10));
             let dst_slice = u32::from(read_u16_le(pay, 12));
@@ -1394,6 +1396,7 @@ fn execute_blit_command(
                     .map_err(|e| format!("cmd 318 copy_from_texture failed: {e}"))?;
                 }
             }
+            report.gpu_written_textures.push(dst_tex_ref);
         }
         other => {
             return Err(format!("unsupported blit command {other}"));

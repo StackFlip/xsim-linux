@@ -4077,6 +4077,32 @@ mod tests {
         assert!(res_view.gpu_written_textures.contains(&view_ref));
         assert!(res_view.gpu_written_textures.contains(&base_ref));
 
+        // 3. Blit cmd 318 (copyFromTextureToTextureWithNumSliceLevel) must also mark dst (and parent) GPU-written.
+        let (dst2_base_ref, _, _) = host
+            .new_texture(pref, &bgra_priv, true)
+            .expect("BGRA8Unorm IOSurface blit318 base");
+        let (dst2_view_ref, _, _) = host
+            .new_texture_view(pref, dst2_base_ref, 80)
+            .expect("BGRA8Unorm IOSurface blit318 view");
+        let mut blit318_cmd = Vec::new();
+        blit318_cmd.extend_from_slice(&318u32.to_le_bytes());
+        blit318_cmd.extend_from_slice(&28u32.to_le_bytes());
+        blit318_cmd.extend_from_slice(&view_ref.to_le_bytes());
+        blit318_cmd.extend_from_slice(&dst2_view_ref.to_le_bytes());
+        blit318_cmd.extend_from_slice(&0u16.to_le_bytes()); // src slice
+        blit318_cmd.extend_from_slice(&0u16.to_le_bytes()); // src level
+        blit318_cmd.extend_from_slice(&0u16.to_le_bytes()); // dst slice
+        blit318_cmd.extend_from_slice(&0u16.to_le_bytes()); // dst level
+        blit318_cmd.extend_from_slice(&1u16.to_le_bytes()); // slice count
+        blit318_cmd.extend_from_slice(&1u16.to_le_bytes()); // level count
+        let seg_blit318 = build_test_segment_block(2, 0, 0, &blit318_cmd);
+        let res_blit318 = host
+            .submit_command_buffer(pref, queue_ref, 3, 1, &pack_test_segments(&[seg_blit318]))
+            .expect("blit 318 copy to IOSurface view");
+        assert_eq!(res_blit318.status, 4);
+        assert!(res_blit318.gpu_written_textures.contains(&dst2_view_ref));
+        assert!(res_blit318.gpu_written_textures.contains(&dst2_base_ref));
+
         assert!(host.release_process(pref));
         assert!(host.shutdown());
     }

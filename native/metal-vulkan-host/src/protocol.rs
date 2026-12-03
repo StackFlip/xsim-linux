@@ -26,7 +26,7 @@ pub const OP_TEXTURE_ALIGNMENT: u32 = 17;
 pub const FLAG_HAS_SHMEM_FD: u32 = 1;
 pub const FLAG_INLINE_BYTES: u32 = 2;
 
-pub const MAX_INLINE_BYTES: u32 = 16 * 1024 * 1024;
+pub const MAX_INLINE_BYTES: u32 = 64 * 1024 * 1024;
 pub const MAX_RESP_PAYLOAD: usize = MAX_INLINE_BYTES as usize;
 pub const MAX_ERR_MSG_BYTES: usize = 4096;
 
@@ -607,12 +607,12 @@ mod tests {
     }
 
     #[test]
-    fn unix_stream_large_resp_payload_up_to_16_mib() {
+    fn unix_stream_large_resp_payload_up_to_64_mib() {
         let (mut tx, mut rx) = UnixStream::pair().expect("pair");
         let payload = vec![0xab_u8; MAX_RESP_PAYLOAD];
         let writer = std::thread::spawn(move || {
             let resp = MvhResp::ok_payload(7, 9, payload.len() as u32);
-            send_resp(&mut rx, &resp, &payload).expect("send 16 MiB response");
+            send_resp(&mut rx, &resp, &payload).expect("send 64 MiB response");
         });
 
         let mut hdr = [0u8; RESP_SIZE];
@@ -625,7 +625,7 @@ mod tests {
         assert_eq!(resp.payload_len as usize, MAX_RESP_PAYLOAD);
 
         let mut got = vec![0u8; MAX_RESP_PAYLOAD];
-        tx.read_exact(&mut got).expect("read 16 MiB resp payload");
+        tx.read_exact(&mut got).expect("read 64 MiB resp payload");
         assert!(got.iter().all(|&b| b == 0xab));
         writer.join().expect("writer join");
 
