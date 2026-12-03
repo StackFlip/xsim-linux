@@ -23,6 +23,8 @@ DEFAULT_STEP2_BUILD = CACHE_BASE / "metal-step2-build"
 DEFAULT_TREE = CACHE_BASE / "metal-boot-r1"
 DEFAULT_CONTAINER = "xsim-clean-metal-step2"
 DEFAULT_M2V_CLI = CACHE_BASE / "m2v-target/debug/metal2vulkan"
+DEFAULT_VULKAN_HOST_BIN = CACHE_BASE / "m2v-target/debug/metal-vulkan-host"
+DEFAULT_M2V_CACHE_DIR = CACHE_BASE / "m2v-pipeline-cache"
 DEFAULT_EVIDENCE = (
     Path(__file__).resolve().parent.parent
     / ".cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/phase2"
@@ -48,6 +50,23 @@ _BLOB_RE = re.compile(
     r"^metal-sim-server blob seq=(\d+) messageType=(\d+) tag=([^\s]+) bytes=(\d+)(?: (.*))?$"
 )
 _REPLY_RE = re.compile(r"^metal-sim-server reply seq=(\d+) (.*)$")
+_DELETE_RE = re.compile(
+    r"^metal-sim-server delete seq=(\d+)(?: peer=(\d+) processRef=(\d+))? "
+    r"op=(\d+)(?: total_size=(\d+))? ref=(\d+)\s*$"
+)
+_BUFFER_REF_RE = re.compile(r"\bbufferRef=(\d+)\b")
+_QUEUE_REF_RE = re.compile(r"\bcommandQueueRef=(\d+)\b")
+
+
+def validate_guest_socket_path(sock_path: Path) -> str:
+    """Validate that the guest /Volumes/SystemRoot AF_UNIX path fits in Darling sun_path (104B)."""
+    guest = "/Volumes/SystemRoot" + str(Path(sock_path))
+    byte_len = len(guest.encode("utf-8"))
+    if byte_len >= 104:
+        raise ValueError(
+            f"Guest AF_UNIX socket path must be < 104 UTF-8 bytes (got {byte_len}): {guest}"
+        )
+    return guest
 
 
 def sha256_file(path: Path) -> str:
@@ -113,6 +132,9 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
     shmems: list[dict] = []
     blobs: list[dict] = []
     replies: list[dict] = []
+    deletes: list[dict] = []
+    vulkan_buffer_refs: list[int] = []
+    vulkan_queue_refs: list[int] = []
     ready_line: str | None = None
 
     for raw in log_text.splitlines():
@@ -183,11 +205,34 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
                 }
             )
             continue
+        m = _DELETE_RE.match(line)
+        if m:
+            item = {
+                "seq": int(m.group(1)),
+                "op": int(m.group(4)),
+                "ref": int(m.group(6)),
+            }
+            if m.group(2) is not None:
+                item["peer"] = int(m.group(2))
+            if m.group(3) is not None:
+                item["processRef"] = int(m.group(3))
+            if m.group(5) is not None:
+                item["total_size"] = int(m.group(5))
+            deletes.append(item)
+            continue
         m = _REPLY_RE.match(line)
         if m:
-            replies.append({"seq": int(m.group(1)), "detail": m.group(2)})
+            detail = m.group(2)
+            replies.append({"seq": int(m.group(1)), "detail": detail})
+            bm = _BUFFER_REF_RE.search(detail)
+            if bm:
+                vulkan_buffer_refs.append(int(bm.group(1)))
+            qm = _QUEUE_REF_RE.search(detail)
+            if qm:
+                vulkan_queue_refs.append(int(qm.group(1)))
 
     dump_files: list[dict] = []
+    serializer_op_counts: dict[str, int] = {}
     if dump_dir is not None and Path(dump_dir).is_dir():
         for path in sorted(Path(dump_dir).iterdir()):
             if not path.is_file():
@@ -204,6 +249,8 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
                 op, total_size = struct.unpack_from("<2I", raw_bytes, 0)
                 item["serializer_op"] = op
                 item["serializer_total_size"] = total_size
+                op_key = str(op)
+                serializer_op_counts[op_key] = serializer_op_counts.get(op_key, 0) + 1
             dump_files.append(item)
 
     return {
@@ -217,6 +264,10 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
         "shmems": shmems,
         "blobs": blobs,
         "replies": replies,
+        "deletes": deletes,
+        "vulkan_buffer_refs": vulkan_buffer_refs,
+        "vulkan_queue_refs": vulkan_queue_refs,
+        "serializer_op_counts": serializer_op_counts,
         "dump_files": dump_files,
     }
 
@@ -289,6 +340,7 @@ def _collect_phase2_evidence(
     evidence_dir.mkdir(parents=True, exist_ok=True)
     for name in (
         "metal-sim-server.log",
+        "metal-vulkan-host.log",
         "installed-report.json",
         "managed-ready.json",
         "managed-cleanup.json",
@@ -448,6 +500,55 @@ def _monitor_metal_server(
         (tree / "finish").touch()
 
 
+def _start_vulkan_host(
+    vulkan_host_bin: Path,
+    sock_path: Path,
+    cache_dir: Path,
+    log_path: Path,
+) -> tuple[subprocess.Popen, object]:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    if sock_path.exists():
+        sock_path.unlink()
+    log_file = log_path.open("w", encoding="utf-8")
+    env = {
+        **os.environ,
+        "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/lvp_icd.json",
+        "LP_NUM_THREADS": "1",
+    }
+    proc = subprocess.Popen(
+        [
+            str(vulkan_host_bin),
+            "--socket",
+            str(sock_path),
+            "--cache-dir",
+            str(cache_dir),
+        ],
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
+        env=env,
+    )
+    return proc, log_file
+
+
+def _wait_vulkan_host_ready(
+    proc: subprocess.Popen,
+    log_path: Path,
+    timeout_seconds: float = 20.0,
+) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            tail = log_path.read_text(errors="replace")[-2000:] if log_path.exists() else ""
+            raise RuntimeError(
+                f"metal-vulkan-host exited early with code {proc.returncode}: {tail}"
+            )
+        if log_path.exists() and "metal-vulkan-host ready " in log_path.read_text(errors="replace"):
+            return
+        time.sleep(0.1)
+    tail = log_path.read_text(errors="replace")[-2000:] if log_path.exists() else ""
+    raise TimeoutError(f"Timed out after {timeout_seconds:.0f}s waiting for metal-vulkan-host ready: {tail}")
+
+
 def run_boot_trace(
     tree: Path = DEFAULT_TREE,
     build: Path = DEFAULT_BUILD,
@@ -458,12 +559,26 @@ def run_boot_trace(
     settle_seconds: float = 45.0,
     max_seconds: float = 600.0,
     clean: bool = False,
+    enable_vulkan_host: bool = False,
+    vulkan_host_bin: Path = DEFAULT_VULKAN_HOST_BIN,
+    m2v_cache_dir: Path = DEFAULT_M2V_CACHE_DIR,
+    metal_version: int = 3,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
     controller = build / "controller"
     step2_build = Path(step2_build)
     evidence_dir = Path(evidence_dir)
+    vulkan_host_bin = Path(vulkan_host_bin)
+    m2v_cache_dir = Path(m2v_cache_dir)
+
+    sock_path: Path | None = None
+    guest_sock: str | None = None
+    if enable_vulkan_host:
+        if not vulkan_host_bin.is_file():
+            raise FileNotFoundError(f"Missing metal-vulkan-host binary: {vulkan_host_bin}")
+        sock_path = tree / "mvh.sock"
+        guest_sock = validate_guest_socket_path(sock_path)
 
     subprocess.run(
         [sys.executable, str(Path(__file__).resolve().parent / "disk_floor.py")],
@@ -565,6 +680,10 @@ def run_boot_trace(
             "--dump-dir",
             guest(dumps_dir),
         ]
+        if enable_vulkan_host and guest_sock is not None:
+            metal_args.extend(["--vulkan-socket", guest_sock, "--version", str(metal_version)])
+        elif metal_version != 3:
+            metal_args.extend(["--version", str(metal_version)])
         cmd = self.d + [
             guest(self.kit / "launchctl-context"),
             "submit",
@@ -602,15 +721,37 @@ def run_boot_trace(
     )
     started = time.time()
     exec_error = None
-    monitor.start()
+    vulkan_proc = None
+    vulkan_log_file = None
+    monitor_started = False
     try:
+        if enable_vulkan_host and sock_path is not None:
+            vulkan_log_path = tree / "metal-vulkan-host.log"
+            vulkan_proc, vulkan_log_file = _start_vulkan_host(
+                vulkan_host_bin, sock_path, m2v_cache_dir, vulkan_log_path
+            )
+            _wait_vulkan_host_ready(vulkan_proc, vulkan_log_path, timeout_seconds=20.0)
+        monitor.start()
+        monitor_started = True
         minutetimer.execute()
     except BaseException as exc:
         exec_error = repr(exc)
         raise
     finally:
+        host_services.Services.start = orig_start
         stop_event.set()
-        monitor.join(timeout=15)
+        if monitor_started:
+            monitor.join(timeout=15)
+        if vulkan_proc is not None:
+            if vulkan_proc.poll() is None:
+                vulkan_proc.terminate()
+                try:
+                    vulkan_proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    vulkan_proc.kill()
+                    vulkan_proc.wait(timeout=5)
+        if vulkan_log_file is not None:
+            vulkan_log_file.close()
         summary = _collect_phase2_evidence(tree, evidence_dir, container=container)
         meta = {
             "container": container,
@@ -619,6 +760,10 @@ def run_boot_trace(
             "step2_build": str(step2_build),
             "target_prog": target_prog,
             "service_name": METAL_SERVICE_NAME,
+            "enable_vulkan_host": enable_vulkan_host,
+            "vulkan_host_bin": str(vulkan_host_bin) if enable_vulkan_host else None,
+            "guest_vulkan_socket": guest_sock,
+            "metal_version": metal_version,
             "prepare_stdout": prep.stdout,
             "patch": patch_info,
             "elapsed_seconds": time.time() - started,
@@ -640,6 +785,9 @@ def main() -> None:
     parser.add_argument("--settle-seconds", type=float, default=45.0)
     parser.add_argument("--max-seconds", type=float, default=600.0)
     parser.add_argument("--clean", action="store_true")
+    parser.add_argument("--enable-vulkan-host", action="store_true")
+    parser.add_argument("--vulkan-host-bin", type=Path, default=DEFAULT_VULKAN_HOST_BIN)
+    parser.add_argument("--metal-version", type=int, default=3)
     args = parser.parse_args()
 
     summary = run_boot_trace(
@@ -652,6 +800,9 @@ def main() -> None:
         settle_seconds=args.settle_seconds,
         max_seconds=args.max_seconds,
         clean=args.clean,
+        enable_vulkan_host=args.enable_vulkan_host,
+        vulkan_host_bin=args.vulkan_host_bin,
+        metal_version=args.metal_version,
     )
     print(json.dumps(summary, indent=2))
 

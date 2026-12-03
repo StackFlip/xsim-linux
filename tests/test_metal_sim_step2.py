@@ -21,6 +21,7 @@ from tools.run_metal_boot_trace import (
     _copy_if_exists,
     patch_boot_config_for_metal,
     summarize_metal_server_log,
+    validate_guest_socket_path,
 )
 from xsim.macho import MachO
 
@@ -150,6 +151,11 @@ class MetalSimStep2BuildTests(unittest.TestCase):
             self.assertIn(("__DATA", "__interpose"), load_sections(bridge_macho))
             self.assertIn("_xsim_metal_host_use_parent_port", bridge_macho.symbols)
             self.assertIn("native/display/metal_host_trampoline.S", manifest["sources"])
+            self.assertIn("native/display/metal_vulkan_ipc.h", manifest["sources"])
+            self.assertEqual(
+                sha256(ROOT / "native/display/metal_vulkan_ipc.h"),
+                manifest["sources"]["native/display/metal_vulkan_ipc.h"],
+            )
             disasm = subprocess.run(
                 ["llvm-objdump", "-d", str(bridge_path)],
                 capture_output=True,
@@ -269,6 +275,91 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             cmd = next(d for d in summary["dump_files"] if "command" in d["name"])
             self.assertEqual(cmd["serializer_op"], 14)
             self.assertEqual(cmd["serializer_total_size"], 64)
+            self.assertEqual(summary["serializer_op_counts"], {"14": 1})
+            self.assertEqual(summary["deletes"], [])
+            self.assertEqual(summary["vulkan_buffer_refs"], [])
+            self.assertEqual(summary["vulkan_queue_refs"], [])
+
+    def test_validate_guest_socket_path_enforces_darwin_sun_path_limit(self):
+        prefix = "/Volumes/SystemRoot"
+        max_ok_host = "/" + "a" * (103 - len(prefix) - 1)
+        exact_103 = validate_guest_socket_path(Path(max_ok_host))
+        self.assertEqual(len(exact_103.encode("utf-8")), 103)
+        self.assertEqual(
+            validate_guest_socket_path(Path("/mnt/DATA/xsim-linux-cache/metal-boot-r1/mvh.sock")),
+            "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/metal-boot-r1/mvh.sock",
+        )
+
+        exact_104_host = "/" + "a" * (104 - len(prefix) - 1)
+        with self.assertRaises(ValueError):
+            validate_guest_socket_path(Path(exact_104_host))
+
+        utf8_over_host = "/" + "é" * 50
+        with self.assertRaises(ValueError):
+            validate_guest_socket_path(Path(utf8_over_host))
+
+    def test_summarize_metal_server_log_parses_vulkan_replies_deletes_and_op_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dump_dir = Path(tmp) / "dumps"
+            dump_dir.mkdir()
+            (dump_dir / "msg-000004-t12-command.bin").write_bytes(
+                struct.pack("<2I", 37, 12) + b"\x00" * 4
+            )
+            (dump_dir / "msg-000008-t12-command.bin").write_bytes(
+                struct.pack("<2I", 14, 32) + b"\x00" * 24
+            )
+            (dump_dir / "msg-000009-t12-command.bin").write_bytes(
+                struct.pack("<2I", 14, 48) + b"\x00" * 40
+            )
+            (dump_dir / "msg-000010-t14-command.bin").write_bytes(
+                struct.pack("<3I", 1000, 12, 11)
+            )
+
+            log = "\n".join(
+                [
+                    "metal-sim-server vulkan_connected socket=/Volumes/SystemRoot/tmp/mvh.sock",
+                    "metal-sim-server ready service=com.apple.metal.simulator.iconservicesagent",
+                    "metal-sim-server peer_connected peer=1 client_pid=42",
+                    "metal-sim-server recv seq=1 peer=1 client_pid=42 has_messageType=1 messageType=0 connectionType=0 in_processRef=0 in_version=1",
+                    "metal-sim-server reply seq=1 handshake connType=0 processRef=1 version=3 registryID=0x100000001 hostFeatureProfile=0",
+                    "metal-sim-server recv seq=2 peer=1 client_pid=42 has_messageType=1 messageType=1 connectionType=0 in_processRef=0 in_version=0",
+                    "metal-sim-server shmem seq=2 key=sharedMem port=999 declared_len=4096 mapped_bytes=4096 addr=0x1000 errno=0 head=deadbeef",
+                    "metal-sim-server map_files seq=2 path=/Volumes/SystemRoot/proc/self/map_files/1000-2000 fd=5 errno=0",
+                    "metal-sim-server reply seq=2 messageType=1 bufferRef=11 shmem_mode=map_files_fd",
+                    "metal-sim-server recv seq=3 peer=1 client_pid=42 has_messageType=1 messageType=1 connectionType=0 in_processRef=0 in_version=0",
+                    "metal-sim-server reply seq=3 messageType=1 bufferRef=12 shmem_mode=inline",
+                    "metal-sim-server recv seq=4 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                    "metal-sim-server reply seq=4 messageType=12 op=37 replyData=32",
+                    "metal-sim-server recv seq=5 peer=1 client_pid=42 has_messageType=1 messageType=7 connectionType=0 in_processRef=0 in_version=0",
+                    "metal-sim-server reply seq=5 messageType=7 commandQueueRef=21",
+                    "metal-sim-server recv seq=6 peer=1 client_pid=42 has_messageType=1 messageType=14 connectionType=0 in_processRef=0 in_version=0",
+                    "metal-sim-server delete seq=6 peer=1 processRef=1 op=1000 total_size=12 ref=11",
+                    "metal-sim-server delete seq=7 op=1008 ref=21",
+                ]
+            )
+            summary = summarize_metal_server_log(log, dump_dir)
+            self.assertTrue(summary["ready"])
+            self.assertEqual(summary["total_messages"], 6)
+            self.assertEqual(summary["vulkan_buffer_refs"], [11, 12])
+            self.assertEqual(summary["vulkan_queue_refs"], [21])
+            self.assertEqual(
+                summary["deletes"],
+                [
+                    {
+                        "seq": 6,
+                        "op": 1000,
+                        "ref": 11,
+                        "peer": 1,
+                        "processRef": 1,
+                        "total_size": 12,
+                    },
+                    {"seq": 7, "op": 1008, "ref": 21},
+                ],
+            )
+            self.assertEqual(
+                summary["serializer_op_counts"],
+                {"37": 1, "14": 2, "1000": 1},
+            )
 
     def test_copy_if_exists_handles_permission_error_and_falls_back_to_container(self):
         with tempfile.TemporaryDirectory() as tmp:
