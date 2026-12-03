@@ -74,6 +74,43 @@ _Static_assert(sizeof(struct SurfaceStorage) == 48, "preserve shared surface hea
 _Static_assert(__builtin_offsetof(struct SurfaceStorage, allocation_bytes) == 44,
                "allocation size uses only reserved header padding");
 
+static inline unsigned xsim_surface_format_bpe(uint32_t format)
+{
+    switch (format) {
+    case 0x4c303038u: /* 'L008' */
+    case 0x41303038u: /* 'A008' */
+        return 1u;
+    case 0x4c353535u: /* 'L555' */
+    case 0x4c353635u: /* 'L565' */
+    case 0x34343434u: /* '4444' */
+    case 0x32433038u: /* '2C08' */
+    case 0x4c413038u: /* 'LA08' */
+    case 0x4c413838u: /* 'LA88' */
+    case 0x4c303136u: /* 'L016' */
+    case 0x4c303068u: /* 'L00h' */
+        return 2u;
+    case 0x42475241u: /* 'BGRA' */
+    case 0x52474241u: /* 'RGBA' */
+    case 0x5231306bu: /* 'R10k' */
+    case 0x6c313072u: /* 'l10r' */
+    case 0x32433068u: /* '2C0h' */
+    case 0x32433136u: /* '2C16' */
+    case 0x4c303066u: /* 'L00f' */
+    case 0x77333072u: /* 'w30r' */
+        return 4u;
+    case 0x52476841u: /* 'RGhA' */
+    case 0x52476861u: /* 'RGha' */
+    case 0x6c363472u: /* 'l64r' */
+    case 0x77343061u: /* 'w40a' */
+        return 8u;
+    case 0x52476641u: /* 'RGfA' */
+    case 0x52476661u: /* 'RGfa' */
+        return 16u;
+    default:
+        return 0u;
+    }
+}
+
 struct MachHeader { uint32_t bits, size, remote, local, voucher; int32_t id; };
 struct LookupRequest { struct MachHeader header; uint32_t magic, version; };
 struct LookupReply { struct MachHeader header; uint32_t magic, length; char name[100]; };
@@ -135,12 +172,12 @@ static int storage_valid(const struct SurfaceStorage *storage)
 {
     uint64_t pixelBytes = (uint64_t)storage->stride * storage->height;
     uint64_t allocationBytes = storage->allocation_bytes ? storage->allocation_bytes : pixelBytes;
+    unsigned bpe = xsim_surface_format_bpe(storage->format);
     return storage->magic == XSIM_SURFACE_MAGIC && storage->version == 1 &&
         storage->width && storage->height &&
         storage->width <= XSIM_FRAME_MAX_DIMENSION &&
         storage->height <= XSIM_FRAME_MAX_DIMENSION &&
-        (uint64_t)storage->stride >= (uint64_t)storage->width * 4 &&
-        (storage->format == XSIM_FRAME_BGRA || storage->format == XSIM_FRAME_RGBA) &&
+        bpe != 0 && (uint64_t)storage->stride >= (uint64_t)storage->width * bpe &&
         allocationBytes >= pixelBytes && allocationBytes <= XSIM_FRAME_MAX_BYTES &&
         storage->mapping_bytes >= XSIM_SURFACE_PAGE + allocationBytes &&
         storage->mapping_bytes <= XSIM_FRAME_MAX_BYTES + XSIM_SURFACE_PAGE &&
@@ -260,27 +297,31 @@ failed:;
 {
     self = [super init];
     if (!self || !properties) { [self release]; return 0; }
-    uint32_t width = 0, height = 0, stride = 0, element = 4, format = XSIM_FRAME_BGRA;
+    uint32_t width = 0, height = 0, stride = 0, format = XSIM_FRAME_BGRA;
     uint32_t elementWidth = 1, elementHeight = 1, allocSize = 0;
     if (!number(properties, kIOSurfaceWidth, &width, 1) ||
         !number(properties, kIOSurfaceHeight, &height, 1) ||
         !number(properties, kIOSurfaceBytesPerRow, &stride, 0) ||
-        !number(properties, kIOSurfaceBytesPerElement, &element, 0) ||
         !number(properties, kIOSurfacePixelFormat, &format, 0) ||
         !number(properties, @"IOSurfaceElementWidth", &elementWidth, 0) ||
         !number(properties, @"IOSurfaceElementHeight", &elementHeight, 0) ||
-        !number(properties, kIOSurfaceAllocSize, &allocSize, 0) ||
+        !number(properties, kIOSurfaceAllocSize, &allocSize, 0)) {
+        [self release]; return 0;
+    }
+    unsigned expectedElement = xsim_surface_format_bpe(format);
+    uint32_t element = expectedElement;
+    if (!number(properties, kIOSurfaceBytesPerElement, &element, 0) ||
         CFDictionaryGetValue(properties, @"IOSurfacePlaneInfo") ||
         CFDictionaryGetValue(properties, @"IOSurfaceClientAddress") ||
         !width || !height || width > XSIM_FRAME_MAX_DIMENSION ||
-        height > XSIM_FRAME_MAX_DIMENSION || element != 4 || elementWidth != 1 || elementHeight != 1 ||
-        (format != XSIM_FRAME_BGRA && format != XSIM_FRAME_RGBA)) {
+        height > XSIM_FRAME_MAX_DIMENSION || !expectedElement || element != expectedElement ||
+        elementWidth != 1 || elementHeight != 1) {
         [self release]; return 0;
     }
-    if (!stride) stride = (width * 4 + 63) & ~63u;
+    if (!stride) stride = (width * element + 63u) & ~63u;
     uint64_t bytes = (uint64_t)stride * height;
     uint64_t allocationBytes = allocSize ? allocSize : bytes;
-    if (stride < width * 4 || bytes > XSIM_FRAME_MAX_BYTES || allocationBytes < bytes ||
+    if ((uint64_t)stride < (uint64_t)width * element || bytes > XSIM_FRAME_MAX_BYTES || allocationBytes < bytes ||
         allocationBytes > XSIM_FRAME_MAX_BYTES) {
         [self release]; return 0;
     }
@@ -322,7 +363,7 @@ failed:;
 - (unsigned long)width { return _storage->width; }
 - (unsigned long)height { return _storage->height; }
 - (unsigned long)bytesPerRow { return _storage->stride; }
-- (unsigned long)bytesPerElement { return 4; }
+- (unsigned long)bytesPerElement { return xsim_surface_format_bpe(_storage->format); }
 - (uint32_t)pixelFormat { return _storage->format; }
 - (void *)baseAddress { return (unsigned char *)_storage + XSIM_SURFACE_PAGE; }
 - (int)lockWithOptions:(uint32_t)options seed:(uint32_t *)seed

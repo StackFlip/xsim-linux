@@ -12,7 +12,7 @@ extern uint32_t IOSurfaceCreateMachPort(const void *);
 extern uint32_t IOSurfaceGetID(const void *), IOSurfaceGetSeed(const void *);
 extern uint32_t IOSurfaceGetPixelFormat(const void *);
 extern unsigned long IOSurfaceGetWidth(const void *), IOSurfaceGetHeight(const void *);
-extern unsigned long IOSurfaceGetBytesPerRow(const void *), IOSurfaceGetAllocSize(const void *);
+extern unsigned long IOSurfaceGetBytesPerRow(const void *), IOSurfaceGetBytesPerElement(const void *), IOSurfaceGetAllocSize(const void *);
 extern int IOSurfaceLock(const void *, uint32_t, uint32_t *);
 extern int IOSurfaceUnlock(const void *, uint32_t, uint32_t *);
 extern const void *IOCFUnserializeBinary(const char *, unsigned long, const void *, unsigned long, const void **);
@@ -263,7 +263,7 @@ static void state(xpc_object_t reply, struct Allocation *a)
     value[5] = (uint32_t)IOSurfaceGetBytesPerRow(a->surface);
     value[6] = memory.pixel_offset;
     value[7] = IOSurfaceGetPixelFormat(a->surface);
-    value[10] = 4; value[11] = 1; value[12] = 1;
+    value[10] = (uint32_t)IOSurfaceGetBytesPerElement(a->surface); value[11] = 1; value[12] = 1;
     value[13] = IOSurfaceGetSeed(a->surface);
     xpc_dictionary_set_data(reply, "SurfaceState", value, sizeof(value));
 }

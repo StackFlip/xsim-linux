@@ -147,3 +147,57 @@ int main(void) {
             c=Path(d)/'probe.c';c.write_text(harness);exe=Path(d)/'probe'
             subprocess.run(['cc',str(c),'-o',str(exe)],check=True,capture_output=True)
             subprocess.run([str(exe)],check=True,capture_output=True)
+
+    def test_storage_valid_renderbox_packed_formats(self):
+        source = (ROOT / 'native/display/iosurface_cpu.m').read_text()
+        structs = source[source.index('struct SurfaceStorage {'):source.index('static void *serve_surface')]
+        valid = source[source.index('static int storage_valid('):source.index('/* LOOKUP_DIAGNOSTICS_BEGIN')]
+        harness = r'''
+#include <stdint.h>
+#include <assert.h>
+#define XSIM_SURFACE_MAGIC 0x53535358u
+#define XSIM_SURFACE_PAGE 4096u
+#define XSIM_FRAME_MAX_DIMENSION 16384u
+#define XSIM_FRAME_MAX_BYTES (128u * 1024u * 1024u)
+''' + structs + valid + r'''
+int main(void) {
+    assert(xsim_surface_format_bpe(0x52476841u) == 8u);  /* 'RGhA' */
+    assert(xsim_surface_format_bpe(0x5231306bu) == 4u);  /* 'R10k' */
+    assert(xsim_surface_format_bpe(0x4c303038u) == 1u);  /* 'L008' */
+    assert(xsim_surface_format_bpe(0x52476641u) == 16u); /* 'RGfA' */
+    assert(xsim_surface_format_bpe(0xdeadbeefu) == 0u);
+
+    struct SurfaceStorage rgha = {
+        XSIM_SURFACE_MAGIC, 1, 192, 192, 192 * 8, 0x52476841u,
+        4096u + 294912u, 1, 0, 0, 294912u
+    };
+    assert(storage_valid(&rgha) == 1);
+
+    struct SurfaceStorage rgha_short = rgha;
+    rgha_short.stride = 192 * 4;
+    assert(storage_valid(&rgha_short) == 0);
+
+    struct SurfaceStorage r10k = {
+        XSIM_SURFACE_MAGIC, 1, 194, 194, 832, 0x5231306bu,
+        4096u + 163840u, 2, 0, 0, 161408u
+    };
+    assert(storage_valid(&r10k) == 1);
+
+    struct SurfaceStorage l008 = {
+        XSIM_SURFACE_MAGIC, 1, 64, 64, 64, 0x4c303038u,
+        8192u, 3, 0, 0, 4096u
+    };
+    assert(storage_valid(&l008) == 1);
+
+    struct SurfaceStorage bad_fmt = l008;
+    bad_fmt.format = 0x58585858u;
+    assert(storage_valid(&bad_fmt) == 0);
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as d:
+            c = Path(d) / 'fmt_probe.c'
+            exe = Path(d) / 'fmt_probe'
+            c.write_text(harness)
+            subprocess.run(['cc', '-std=c11', str(c), '-o', str(exe)], check=True, capture_output=True)
+            subprocess.run([str(exe)], check=True, capture_output=True)
