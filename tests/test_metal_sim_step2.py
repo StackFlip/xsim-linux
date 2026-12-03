@@ -18,8 +18,10 @@ sys.path.insert(0, str(ROOT))
 
 from tools.build_metal_sim_step2 import DEFAULT_DISPLAY_BASE, DEFAULT_SYSROOT, sha256
 from tools.run_metal_boot_trace import (
+    DEFAULT_VK_ICD,
     _collect_phase2_evidence,
     _copy_if_exists,
+    build_vulkan_host_env,
     capture_icons_cache_inventory,
     patch_boot_config_for_metal,
     resolve_trace_targeting,
@@ -916,6 +918,42 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
                 ui_manifest["generated_files"]["jobs/com.apple.backboardd.plist"],
                 hashlib.sha256(bb_plist_path.read_bytes()).hexdigest(),
             )
+
+    def test_build_vulkan_host_env_selects_icd_and_lp_threads(self):
+        lvp_default = build_vulkan_host_env(base_env={"PATH": "/usr/bin"})
+        self.assertEqual(lvp_default["VK_ICD_FILENAMES"], DEFAULT_VK_ICD)
+        self.assertEqual(lvp_default["LP_NUM_THREADS"], "1")
+
+        lvp_quad = build_vulkan_host_env(
+            vk_icd=DEFAULT_VK_ICD, lp_threads=4, base_env={"PATH": "/usr/bin"}
+        )
+        self.assertEqual(lvp_quad["VK_ICD_FILENAMES"], DEFAULT_VK_ICD)
+        self.assertEqual(lvp_quad["LP_NUM_THREADS"], "4")
+
+        nvidia_env = build_vulkan_host_env(
+            vk_icd="/usr/share/vulkan/icd.d/nvidia_icd.json",
+            base_env={"PATH": "/usr/bin", "LP_NUM_THREADS": "1"},
+        )
+        self.assertEqual(
+            nvidia_env["VK_ICD_FILENAMES"], "/usr/share/vulkan/icd.d/nvidia_icd.json"
+        )
+        self.assertNotIn("LP_NUM_THREADS", nvidia_env)
+
+    def test_collect_phase2_evidence_without_dumps_clears_stale_dumps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "tree"
+            ev = root / "ev"
+            (tree / "ui-logs").mkdir(parents=True)
+            (ev / "metal-dumps").mkdir(parents=True)
+            (ev / "metal-dumps" / "stale.bin").write_bytes(b"old")
+            (tree / "metal-sim-server.log").write_text(
+                "metal-sim-server ready service=com.apple.metal.simulator\n"
+            )
+            summary = _collect_phase2_evidence(tree, ev)
+            self.assertEqual(summary["dump_files"], [])
+            self.assertEqual(summary["function_ir_translations"], [])
+            self.assertFalse((ev / "metal-dumps").exists())
 
 
 if __name__ == "__main__":

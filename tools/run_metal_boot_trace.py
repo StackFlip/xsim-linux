@@ -30,6 +30,7 @@ DEFAULT_M2V_PROFILE = Path(
 )
 DEFAULT_VULKAN_HOST_BIN = CACHE_BASE / "m2v-target/debug/metal-vulkan-host"
 DEFAULT_M2V_CACHE_DIR = CACHE_BASE / "m2v-pipeline-cache"
+DEFAULT_VK_ICD = "/usr/share/vulkan/icd.d/lvp_icd.json"
 DEFAULT_EVIDENCE = (
     Path(__file__).resolve().parent.parent
     / ".cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/phase2"
@@ -764,9 +765,9 @@ def _collect_phase2_evidence(
 
     dumps_src = tree / "metal-dumps"
     dumps_dst = evidence_dir / "metal-dumps"
+    if dumps_dst.exists():
+        shutil.rmtree(dumps_dst)
     if dumps_src.is_dir():
-        if dumps_dst.exists():
-            shutil.rmtree(dumps_dst)
         shutil.copytree(dumps_src, dumps_dst)
 
     frames_src = tree / "frames"
@@ -915,21 +916,36 @@ def _monitor_metal_server(
         (tree / "finish").touch()
 
 
+def build_vulkan_host_env(
+    vk_icd: str = DEFAULT_VK_ICD,
+    lp_threads: int | None = None,
+    base_env: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Build host environment variables for launching metal-vulkan-host with the selected ICD."""
+    env = dict(os.environ if base_env is None else base_env)
+    env["VK_ICD_FILENAMES"] = vk_icd
+    if lp_threads is not None:
+        env["LP_NUM_THREADS"] = str(lp_threads)
+    elif "lvp_icd" in vk_icd:
+        env["LP_NUM_THREADS"] = "1"
+    else:
+        env.pop("LP_NUM_THREADS", None)
+    return env
+
+
 def _start_vulkan_host(
     vulkan_host_bin: Path,
     sock_path: Path,
     cache_dir: Path,
     log_path: Path,
+    vk_icd: str = DEFAULT_VK_ICD,
+    lp_threads: int | None = None,
 ) -> tuple[subprocess.Popen, object]:
     cache_dir.mkdir(parents=True, exist_ok=True)
     if sock_path.exists():
         sock_path.unlink()
     log_file = log_path.open("w", encoding="utf-8")
-    env = {
-        **os.environ,
-        "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/lvp_icd.json",
-        "LP_NUM_THREADS": "1",
-    }
+    env = build_vulkan_host_env(vk_icd=vk_icd, lp_threads=lp_threads)
     proc = subprocess.Popen(
         [
             str(vulkan_host_bin),
@@ -998,6 +1014,9 @@ def run_boot_trace(
     metal_version: int = 3,
     enable_backboardd_metal: bool = False,
     service_name: str | None = None,
+    vk_icd: str = DEFAULT_VK_ICD,
+    lp_threads: int | None = None,
+    enable_dumps: bool = True,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -1106,8 +1125,6 @@ def run_boot_trace(
 
     def wrapped_start(self):
         orig_start(self)
-        dumps_dir = Path(self.out) / "metal-dumps"
-        dumps_dir.mkdir(parents=True, exist_ok=True)
         log = Path(self.out) / "metal-sim-server.log"
         guest = host_services.guest
         metal_env = [
@@ -1130,9 +1147,11 @@ def run_boot_trace(
             guest(step2_build / "metal-sim-server"),
             "--service",
             resolved_service,
-            "--dump-dir",
-            guest(dumps_dir),
         ]
+        if enable_dumps:
+            dumps_dir = Path(self.out) / "metal-dumps"
+            dumps_dir.mkdir(parents=True, exist_ok=True)
+            metal_args.extend(["--dump-dir", guest(dumps_dir)])
         if enable_vulkan_host and guest_sock is not None:
             metal_args.extend(["--vulkan-socket", guest_sock, "--version", str(metal_version)])
         elif metal_version != 3:
@@ -1191,7 +1210,12 @@ def run_boot_trace(
         if enable_vulkan_host and sock_path is not None:
             vulkan_log_path = tree / "metal-vulkan-host.log"
             vulkan_proc, vulkan_log_file = _start_vulkan_host(
-                vulkan_host_bin, sock_path, m2v_cache_dir, vulkan_log_path
+                vulkan_host_bin,
+                sock_path,
+                m2v_cache_dir,
+                vulkan_log_path,
+                vk_icd=vk_icd,
+                lp_threads=lp_threads,
             )
             _wait_vulkan_host_ready(vulkan_proc, vulkan_log_path, timeout_seconds=20.0)
         monitor.start()
@@ -1229,6 +1253,9 @@ def run_boot_trace(
             "enable_backboardd_metal": enable_backboardd_metal,
             "enable_vulkan_host": enable_vulkan_host,
             "vulkan_host_bin": str(vulkan_host_bin) if enable_vulkan_host else None,
+            "vk_icd": vk_icd,
+            "lp_threads": lp_threads,
+            "enable_dumps": enable_dumps,
             "guest_vulkan_socket": guest_sock,
             "metal_version": metal_version,
             "prepare_stdout": prep.stdout,
@@ -1257,6 +1284,9 @@ def main() -> None:
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--enable-vulkan-host", action="store_true")
     parser.add_argument("--vulkan-host-bin", type=Path, default=DEFAULT_VULKAN_HOST_BIN)
+    parser.add_argument("--vk-icd", default=DEFAULT_VK_ICD)
+    parser.add_argument("--lp-threads", type=int, default=None)
+    parser.add_argument("--no-dumps", action="store_false", dest="enable_dumps")
     parser.add_argument("--metal-version", type=int, default=3)
     args = parser.parse_args()
 
@@ -1275,6 +1305,9 @@ def main() -> None:
         metal_version=args.metal_version,
         enable_backboardd_metal=args.enable_backboardd_metal,
         service_name=args.service_name,
+        vk_icd=args.vk_icd,
+        lp_threads=args.lp_threads,
+        enable_dumps=args.enable_dumps,
     )
     print(json.dumps(summary, indent=2))
 
