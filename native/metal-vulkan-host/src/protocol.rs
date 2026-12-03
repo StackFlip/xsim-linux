@@ -11,12 +11,19 @@ pub const OP_NEW_BUFFER: u32 = 3;
 pub const OP_NEW_COMMAND_QUEUE: u32 = 4;
 pub const OP_DELETE_OBJECT: u32 = 5;
 pub const OP_COMPUTE_INFO: u32 = 6;
+pub const OP_NEW_TEXTURE: u32 = 7;
+pub const OP_NEW_SAMPLER: u32 = 8;
+pub const OP_NEW_DEPTH_STENCIL: u32 = 9;
+pub const OP_NEW_FUNCTION: u32 = 10;
+pub const OP_REPLACE_REGION: u32 = 11;
+pub const OP_GET_BYTES: u32 = 12;
 
 pub const FLAG_HAS_SHMEM_FD: u32 = 1;
 pub const FLAG_INLINE_BYTES: u32 = 2;
 
 pub const MAX_INLINE_BYTES: u32 = 16 * 1024 * 1024;
-pub const MAX_RESP_PAYLOAD: usize = 4096;
+pub const MAX_RESP_PAYLOAD: usize = MAX_INLINE_BYTES as usize;
+pub const MAX_ERR_MSG_BYTES: usize = 4096;
 
 pub const REQ_SIZE: usize = 48;
 pub const RESP_SIZE: usize = 32;
@@ -104,7 +111,7 @@ impl MvhResp {
     }
 
     pub fn err(status: u32, msg: &str) -> (Self, Vec<u8>) {
-        let payload = truncate_utf8(msg, MAX_RESP_PAYLOAD).to_vec();
+        let payload = truncate_utf8(msg, MAX_ERR_MSG_BYTES).to_vec();
         let resp = Self {
             magic: MVH_MAGIC,
             status: if status == 0 { 1 } else { status },
@@ -582,8 +589,46 @@ mod tests {
 
         let (err_resp, err_payload) = MvhResp::err(7, &"é".repeat(3000));
         assert_eq!(err_resp.status, 7);
-        assert!(err_payload.len() <= MAX_RESP_PAYLOAD);
+        assert_eq!(err_payload.len(), MAX_ERR_MSG_BYTES);
         assert!(std::str::from_utf8(&err_payload).is_ok());
+
+        // Check odd byte boundary truncation: 1 ASCII + 2500 two-byte chars -> 4095 bytes.
+        let mut msg = String::from("a");
+        msg.push_str(&"é".repeat(2500));
+        let (err_resp, err_payload) = MvhResp::err(0, &msg);
+        assert_eq!(err_resp.status, 1);
+        assert_eq!(err_payload.len(), MAX_ERR_MSG_BYTES - 1);
+        assert!(std::str::from_utf8(&err_payload).is_ok());
+    }
+
+    #[test]
+    fn unix_stream_large_resp_payload_up_to_16_mib() {
+        let (mut tx, mut rx) = UnixStream::pair().expect("pair");
+        let payload = vec![0xab_u8; MAX_RESP_PAYLOAD];
+        let writer = std::thread::spawn(move || {
+            let resp = MvhResp::ok_payload(7, 9, payload.len() as u32);
+            send_resp(&mut rx, &resp, &payload).expect("send 16 MiB response");
+        });
+
+        let mut hdr = [0u8; RESP_SIZE];
+        tx.read_exact(&mut hdr).expect("read large resp header");
+        let resp = MvhResp::decode(&hdr);
+        assert_eq!(resp.magic, MVH_MAGIC);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 7);
+        assert_eq!(resp.value1, 9);
+        assert_eq!(resp.payload_len as usize, MAX_RESP_PAYLOAD);
+
+        let mut got = vec![0u8; MAX_RESP_PAYLOAD];
+        tx.read_exact(&mut got).expect("read 16 MiB resp payload");
+        assert!(got.iter().all(|&b| b == 0xab));
+        writer.join().expect("writer join");
+
+        let (_tx2, mut rx2) = UnixStream::pair().expect("pair");
+        let oversized = vec![0u8; MAX_RESP_PAYLOAD + 1];
+        let resp = MvhResp::ok_payload(1, 0, 0);
+        let err = send_resp(&mut rx2, &resp, &oversized).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
     }
 
     #[test]

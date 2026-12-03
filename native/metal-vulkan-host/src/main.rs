@@ -18,8 +18,9 @@ use std::time::Duration;
 use backend::VulkanHost;
 use protocol::{
     recv_req, send_resp, MvhResp, FLAG_HAS_SHMEM_FD, FLAG_INLINE_BYTES, OP_COMPUTE_INFO,
-    OP_DELETE_OBJECT, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE, OP_NEW_PROCESS, OP_PING,
-    OP_RELEASE_PROCESS,
+    OP_DELETE_OBJECT, OP_GET_BYTES, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE, OP_NEW_DEPTH_STENCIL,
+    OP_NEW_FUNCTION, OP_NEW_PROCESS, OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_PING, OP_RELEASE_PROCESS,
+    OP_REPLACE_REGION,
 };
 
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
@@ -145,6 +146,14 @@ fn bind_socket(socket_path: &Path) -> Result<UnixListener, String> {
     Ok(listener)
 }
 
+fn err_resp(req: &protocol::MvhReq, msg: &str) -> (MvhResp, Vec<u8>) {
+    log_line(&format!(
+        "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
+        req.op, req.process_ref
+    ));
+    MvhResp::err(1, msg)
+}
+
 fn dispatch_request(
     host: &Arc<Mutex<VulkanHost>>,
     req: &protocol::MvhReq,
@@ -179,28 +188,13 @@ fn dispatch_request(
         }
         OP_NEW_BUFFER => {
             if (req.flags & FLAG_HAS_SHMEM_FD) != 0 && (req.flags & FLAG_INLINE_BYTES) != 0 {
-                let msg = "cannot specify both FLAG_HAS_SHMEM_FD and FLAG_INLINE_BYTES";
-                log_line(&format!(
-                    "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
-                    req.op, req.process_ref
-                ));
-                return MvhResp::err(1, msg);
+                return err_resp(req, "cannot specify both FLAG_HAS_SHMEM_FD and FLAG_INLINE_BYTES");
             }
             if (req.flags & FLAG_INLINE_BYTES) == 0 && !payload.is_empty() {
-                let msg = "inline payload sent without FLAG_INLINE_BYTES";
-                log_line(&format!(
-                    "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
-                    req.op, req.process_ref
-                ));
-                return MvhResp::err(1, msg);
+                return err_resp(req, "inline payload sent without FLAG_INLINE_BYTES");
             }
             if (req.flags & FLAG_INLINE_BYTES) != 0 && payload.is_empty() {
-                let msg = "FLAG_INLINE_BYTES set with empty payload";
-                log_line(&format!(
-                    "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
-                    req.op, req.process_ref
-                ));
-                return MvhResp::err(1, msg);
+                return err_resp(req, "FLAG_INLINE_BYTES set with empty payload");
             }
             match guard.new_buffer(req.process_ref, req.arg0, req.arg1, req.arg2, fd, payload) {
                 Ok((ref_id, mode)) => {
@@ -210,51 +204,29 @@ fn dispatch_request(
                     ));
                     (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
                 }
-                Err(msg) => {
-                    log_line(&format!(
-                        "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
-                        req.op, req.process_ref
-                    ));
-                    MvhResp::err(1, &msg)
-                }
+                Err(msg) => err_resp(req, &msg),
             }
         }
-        OP_NEW_COMMAND_QUEUE => {
-            match guard.new_command_queue(req.process_ref, req.arg0) {
-                Ok(ref_id) => {
-                    log_line(&format!(
-                        "metal-vulkan-host new_command_queue process_ref={} ref={ref_id} count={}",
-                        req.process_ref, req.arg0
-                    ));
-                    (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
-                }
-                Err(msg) => {
-                    log_line(&format!(
-                        "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
-                        req.op, req.process_ref
-                    ));
-                    MvhResp::err(1, &msg)
-                }
+        OP_NEW_COMMAND_QUEUE => match guard.new_command_queue(req.process_ref, req.arg0) {
+            Ok(ref_id) => {
+                log_line(&format!(
+                    "metal-vulkan-host new_command_queue process_ref={} ref={ref_id} count={}",
+                    req.process_ref, req.arg0
+                ));
+                (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
             }
-        }
-        OP_DELETE_OBJECT => {
-            match guard.delete_object(req.process_ref, req.arg0, req.arg1) {
-                Ok(removed) => {
-                    log_line(&format!(
-                        "metal-vulkan-host delete_object process_ref={} op={} obj={} removed={removed}",
-                        req.process_ref, req.arg0, req.arg1
-                    ));
-                    (MvhResp::ok(u64::from(removed), 0), Vec::new())
-                }
-                Err(msg) => {
-                    log_line(&format!(
-                        "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
-                        req.op, req.process_ref
-                    ));
-                    MvhResp::err(1, &msg)
-                }
+            Err(msg) => err_resp(req, &msg),
+        },
+        OP_DELETE_OBJECT => match guard.delete_object(req.process_ref, req.arg0, req.arg1) {
+            Ok(removed) => {
+                log_line(&format!(
+                    "metal-vulkan-host delete_object process_ref={} op={} obj={} removed={removed}",
+                    req.process_ref, req.arg0, req.arg1
+                ));
+                (MvhResp::ok(u64::from(removed), 0), Vec::new())
             }
-        }
+            Err(msg) => err_resp(req, &msg),
+        },
         OP_COMPUTE_INFO => {
             let info = guard.compute_info();
             let [w, h, d] = guard.max_compute_workgroup_size();
@@ -264,14 +236,80 @@ fn dispatch_request(
             ));
             (MvhResp::ok_payload(0, 0, info.len() as u32), info.to_vec())
         }
-        other => {
-            let msg = format!("unsupported op {other}");
-            log_line(&format!(
-                "metal-vulkan-host err op={other} process_ref={} msg=\"{msg}\"",
-                req.process_ref
-            ));
-            MvhResp::err(1, &msg)
-        }
+        OP_NEW_TEXTURE => match guard.new_texture(req.process_ref, payload) {
+            Ok((ref_id, desc, assigned_idx)) => {
+                log_line(&format!(
+                    "metal-vulkan-host new_texture process_ref={} ref={ref_id} idx={assigned_idx:?} pf={:?} {}x{}x{} usage=0x{:x}",
+                    req.process_ref,
+                    desc.pixel_format,
+                    desc.width,
+                    desc.height,
+                    desc.depth,
+                    desc.usage.as_raw()
+                ));
+                (
+                    MvhResp::ok(u64::from(ref_id), u64::from(assigned_idx.unwrap_or(0))),
+                    Vec::new(),
+                )
+            }
+            Err(msg) => err_resp(req, &msg),
+        },
+        OP_NEW_SAMPLER => match guard.new_sampler(req.process_ref, payload) {
+            Ok((ref_id, idx)) => {
+                log_line(&format!(
+                    "metal-vulkan-host new_sampler process_ref={} ref={ref_id} idx={idx}",
+                    req.process_ref
+                ));
+                (MvhResp::ok(u64::from(ref_id), u64::from(idx)), Vec::new())
+            }
+            Err(msg) => err_resp(req, &msg),
+        },
+        OP_NEW_DEPTH_STENCIL => match guard.new_depth_stencil(req.process_ref, payload) {
+            Ok(ref_id) => {
+                log_line(&format!(
+                    "metal-vulkan-host new_depth_stencil process_ref={} ref={ref_id}",
+                    req.process_ref
+                ));
+                (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
+            }
+            Err(msg) => err_resp(req, &msg),
+        },
+        OP_NEW_FUNCTION => match guard.new_function(req.process_ref, payload) {
+            Ok((ref_id, name, stage)) => {
+                log_line(&format!(
+                    "metal-vulkan-host new_function process_ref={} ref={ref_id} name=\"{name}\" stage={stage:?} bytes={}",
+                    req.process_ref,
+                    payload.len()
+                ));
+                (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
+            }
+            Err(msg) => err_resp(req, &msg),
+        },
+        OP_REPLACE_REGION => match guard.replace_region(req.process_ref, payload) {
+            Ok((tex_ref, written)) => {
+                log_line(&format!(
+                    "metal-vulkan-host replace_region process_ref={} tex_ref={tex_ref} bytes={written}",
+                    req.process_ref
+                ));
+                (MvhResp::ok(u64::from(tex_ref), written as u64), Vec::new())
+            }
+            Err(msg) => err_resp(req, &msg),
+        },
+        OP_GET_BYTES => match guard.get_bytes(req.process_ref, payload, req.arg0) {
+            Ok((tex_ref, buf)) => {
+                log_line(&format!(
+                    "metal-vulkan-host get_bytes process_ref={} tex_ref={tex_ref} bytes={}",
+                    req.process_ref,
+                    buf.len()
+                ));
+                (
+                    MvhResp::ok_payload(u64::from(tex_ref), 0, buf.len() as u32),
+                    buf,
+                )
+            }
+            Err(msg) => err_resp(req, &msg),
+        },
+        other => err_resp(req, &format!("unsupported op {other}")),
     }
 }
 
@@ -567,6 +605,305 @@ mod tests {
             payload_len: 0,
         };
         send_req_with_fds(&client_stream, &rel_proc, &[], &[]).expect("send release");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+
+        drop(client_stream);
+        worker.join().expect("worker join");
+
+        let host = Arc::try_unwrap(host)
+            .ok()
+            .expect("single arc")
+            .into_inner()
+            .unwrap();
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn ipc_client_textures_samplers_ds_fn_bytes_roundtrip() {
+        use crate::backend::{build_test_metallib, build_texture_region_cmd};
+        use crate::protocol::{
+            OP_DELETE_OBJECT, OP_GET_BYTES, OP_NEW_DEPTH_STENCIL, OP_NEW_FUNCTION,
+            OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_RELEASE_PROCESS, OP_REPLACE_REGION,
+        };
+
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let host = Arc::new(Mutex::new(
+            VulkanHost::open(None).expect("VulkanHost::open"),
+        ));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (server_stream, mut client_stream) = UnixStream::pair().expect("pair");
+
+        let host_srv = Arc::clone(&host);
+        let shutdown_srv = Arc::clone(&shutdown);
+        let worker = thread::spawn(move || handle_client(server_stream, host_srv, &shutdown_srv));
+
+        let req = |op: u32, process_ref: u64, arg0: u64, arg1: u64, payload_len: u32| MvhReq {
+            magic: MVH_MAGIC,
+            op,
+            process_ref,
+            arg0,
+            arg1,
+            arg2: 0,
+            flags: 0,
+            payload_len,
+        };
+
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_PROCESS, 0, 0, 0, 0),
+            &[],
+            &[],
+        )
+        .expect("send new_process");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        let pref = resp.value0;
+        assert_ne!(pref, 0);
+
+        // 1. Color texture (RGBA8Unorm, 4x4, ShaderRead | RenderTarget, Shared)
+        let mut color_desc = [0u8; 32];
+        color_desc[0..4].copy_from_slice(&((70u32 << 16) | (0x5u32 << 8) | 2u32).to_le_bytes());
+        color_desc[4..8].copy_from_slice(&4u32.to_le_bytes());
+        color_desc[8..12].copy_from_slice(&4u32.to_le_bytes());
+        color_desc[12..16].copy_from_slice(&1u32.to_le_bytes());
+        color_desc[16..18].copy_from_slice(&1u16.to_le_bytes());
+        color_desc[18..20].copy_from_slice(&1u16.to_le_bytes());
+        color_desc[20..22].copy_from_slice(&1u16.to_le_bytes());
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_TEXTURE, pref, 0, 0, color_desc.len() as u32),
+            &[],
+            &color_desc,
+        )
+        .expect("send color OP_NEW_TEXTURE");
+        let (resp, payload) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0, "color new_texture failed: {:?}", String::from_utf8_lossy(&payload));
+        assert!(resp.value0 > 0);
+        assert!(resp.value1 >= 1);
+        let tex_ref = resp.value0 as u32;
+
+        // 2. Depth-only texture (Depth32Float, 4x4, RenderTarget, Private) -> index None (0)
+        let mut depth_desc = [0u8; 32];
+        depth_desc[0..4].copy_from_slice(&((252u32 << 16) | (0x4u32 << 8) | 2u32).to_le_bytes());
+        depth_desc[4..8].copy_from_slice(&4u32.to_le_bytes());
+        depth_desc[8..12].copy_from_slice(&4u32.to_le_bytes());
+        depth_desc[12..16].copy_from_slice(&1u32.to_le_bytes());
+        depth_desc[16..18].copy_from_slice(&1u16.to_le_bytes());
+        depth_desc[18..20].copy_from_slice(&1u16.to_le_bytes());
+        depth_desc[20..22].copy_from_slice(&1u16.to_le_bytes());
+        depth_desc[22..24].copy_from_slice(&0x20u16.to_le_bytes());
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_TEXTURE, pref, 0, 0, depth_desc.len() as u32),
+            &[],
+            &depth_desc,
+        )
+        .expect("send depth OP_NEW_TEXTURE");
+        let (resp, payload) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0, "depth new_texture failed: {:?}", String::from_utf8_lossy(&payload));
+        assert!(resp.value0 > 0);
+        assert_ne!(resp.value0 as u32, tex_ref);
+        assert_eq!(resp.value1, 0);
+        let depth_tex_ref = resp.value0 as u32;
+
+        // Bad descriptor size error
+        let short_desc = [0u8; 31];
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_TEXTURE, pref, 0, 0, short_desc.len() as u32),
+            &[],
+            &short_desc,
+        )
+        .expect("send bad OP_NEW_TEXTURE");
+        let (resp, err_payload) = read_resp(&mut client_stream);
+        assert_ne!(resp.status, 0);
+        assert!(!err_payload.is_empty());
+
+        // 3. OP_REPLACE_REGION + OP_GET_BYTES roundtrip
+        let pixels: Vec<u8> = (0..64u8).map(|i| i.wrapping_mul(3).wrapping_add(7)).collect();
+        let replace_cmd = build_texture_region_cmd(
+            2,
+            tex_ref,
+            [0, 0, 0],
+            [4, 4, 1],
+            0,
+            0,
+            16,
+            64,
+            &pixels,
+        );
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_REPLACE_REGION, pref, 0, 0, replace_cmd.len() as u32),
+            &[],
+            &replace_cmd,
+        )
+        .expect("send OP_REPLACE_REGION");
+        let (resp, payload) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0, "replace_region failed: {:?}", String::from_utf8_lossy(&payload));
+        assert_eq!(resp.value0, u64::from(tex_ref));
+        assert_eq!(resp.value1, 64);
+
+        let get_cmd =
+            build_texture_region_cmd(5, tex_ref, [0, 0, 0], [4, 4, 1], 0, 0, 16, 64, &[]);
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_GET_BYTES, pref, 64, 0, get_cmd.len() as u32),
+            &[],
+            &get_cmd,
+        )
+        .expect("send OP_GET_BYTES");
+        let (resp, got_pixels) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0, "get_bytes failed: {:?}", String::from_utf8_lossy(&got_pixels));
+        assert_eq!(resp.value0, u64::from(tex_ref));
+        assert_eq!(resp.payload_len, 64);
+        assert_eq!(got_pixels, pixels);
+
+        // OP_GET_BYTES with max_bytes < needed fails cleanly
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_GET_BYTES, pref, 63, 0, get_cmd.len() as u32),
+            &[],
+            &get_cmd,
+        )
+        .expect("send small-max OP_GET_BYTES");
+        let (resp, err_payload) = read_resp(&mut client_stream);
+        assert_ne!(resp.status, 0);
+        assert!(std::str::from_utf8(&err_payload).unwrap().contains("exceeds max_bytes"));
+
+        // 4. OP_NEW_SAMPLER
+        let mut samp_desc = [0u8; 24];
+        samp_desc[0..8].copy_from_slice(&(1u64 << 31).to_le_bytes());
+        samp_desc[8..12].copy_from_slice(&0.0f32.to_le_bytes());
+        samp_desc[12..16].copy_from_slice(&32.0f32.to_le_bytes());
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_SAMPLER, pref, 0, 0, samp_desc.len() as u32),
+            &[],
+            &samp_desc,
+        )
+        .expect("send OP_NEW_SAMPLER");
+        let (resp, payload) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0, "new_sampler failed: {:?}", String::from_utf8_lossy(&payload));
+        assert!(resp.value0 > 0);
+        assert!(resp.value1 >= 1);
+        let sampler_ref = resp.value0 as u32;
+
+        // 5. OP_NEW_DEPTH_STENCIL
+        let mut ds_desc = [0u8; 28];
+        ds_desc[0..4].copy_from_slice(&(7u32 | 8u32).to_le_bytes());
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_DEPTH_STENCIL, pref, 0, 0, ds_desc.len() as u32),
+            &[],
+            &ds_desc,
+        )
+        .expect("send OP_NEW_DEPTH_STENCIL");
+        let (resp, payload) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0, "new_depth_stencil failed: {:?}", String::from_utf8_lossy(&payload));
+        assert!(resp.value0 > 0);
+        let ds_ref = resp.value0 as u32;
+
+        // 6. OP_NEW_FUNCTION (valid + invalid)
+        let mtlb = build_test_metallib(&[("vertex_main", 0)]);
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_FUNCTION, pref, 0, 0, mtlb.len() as u32),
+            &[],
+            &mtlb,
+        )
+        .expect("send OP_NEW_FUNCTION");
+        let (resp, payload) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0, "new_function failed: {:?}", String::from_utf8_lossy(&payload));
+        assert!(resp.value0 > 0);
+        let fn_ref = resp.value0 as u32;
+
+        let bad_mtlb = b"BAD!";
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_FUNCTION, pref, 0, 0, bad_mtlb.len() as u32),
+            &[],
+            bad_mtlb,
+        )
+        .expect("send bad OP_NEW_FUNCTION");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_ne!(resp.status, 0);
+
+        // 7. OP_DELETE_OBJECT for 1001, 1002, 1003, 1005
+        for (del_op, obj_ref) in [
+            (1001u64, tex_ref),
+            (1001u64, depth_tex_ref),
+            (1002u64, ds_ref),
+            (1003u64, sampler_ref),
+            (1005u64, fn_ref),
+        ] {
+            send_req_with_fds(
+                &client_stream,
+                &req(OP_DELETE_OBJECT, pref, del_op, u64::from(obj_ref), 0),
+                &[],
+                &[],
+            )
+            .expect("send delete first");
+            let (resp, _) = read_resp(&mut client_stream);
+            assert_eq!(resp.status, 0);
+            assert_eq!(resp.value0, 1);
+
+            send_req_with_fds(
+                &client_stream,
+                &req(OP_DELETE_OBJECT, pref, del_op, u64::from(obj_ref), 0),
+                &[],
+                &[],
+            )
+            .expect("send delete second");
+            let (resp, _) = read_resp(&mut client_stream);
+            assert_eq!(resp.status, 0);
+            assert_eq!(resp.value0, 0);
+        }
+
+        // Re-create textures + sampler after deletion to verify reclaimed indices and process teardown:
+        // depth-only fallback returned idx=2 first, then deleting tex_ref=1 queued idx=1 behind it.
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_TEXTURE, pref, 0, 0, color_desc.len() as u32),
+            &[],
+            &color_desc,
+        )
+        .expect("send reused OP_NEW_TEXTURE #1");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value1, 2);
+
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_TEXTURE, pref, 0, 0, color_desc.len() as u32),
+            &[],
+            &color_desc,
+        )
+        .expect("send reused OP_NEW_TEXTURE #2");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value1, 1);
+
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_SAMPLER, pref, 0, 0, samp_desc.len() as u32),
+            &[],
+            &samp_desc,
+        )
+        .expect("send reused OP_NEW_SAMPLER");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value1, 1);
+
+        // 8. OP_RELEASE_PROCESS + shutdown
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_RELEASE_PROCESS, pref, 0, 0, 0),
+            &[],
+            &[],
+        )
+        .expect("send release");
         let (resp, _) = read_resp(&mut client_stream);
         assert_eq!(resp.status, 0);
 
