@@ -30,6 +30,7 @@ extern uint32_t _xpc_shmem_get_mach_port(xpc_object_t);
 extern uint32_t bootstrap_port, mach_task_self_;
 extern int bootstrap_register(uint32_t, const char *, uint32_t);
 extern int mach_port_deallocate(uint32_t, uint32_t);
+extern void *malloc(size_t);
 extern void *calloc(size_t, size_t);
 extern void free(void *);
 extern void *memcpy(void *, const void *, size_t);
@@ -735,6 +736,296 @@ static void handle_vulkan_new_command_queue(struct Peer *peer, uint64_t seq,
     }
 }
 
+static void set_new_object_error_reply_data(xpc_object_t reply, const char *emsg)
+{
+    const char *msg = (emsg && emsg[0]) ? emsg : "object creation failed";
+    unsigned char buf[512];
+    uint32_t zero = 0;
+    uint32_t one = 1;
+    size_t max_len = sizeof(buf) - 8 - 1;
+    size_t msg_len = strlen(msg);
+    if (msg_len > max_len) {
+        msg_len = max_len;
+        while (msg_len > 0 && ((unsigned char)msg[msg_len] & 0xc0u) == 0x80u) {
+            --msg_len;
+        }
+    }
+    memcpy(buf + 0, &zero, 4);
+    memcpy(buf + 4, &one, 4);
+    if (msg_len > 0) {
+        memcpy(buf + 8, msg, msg_len);
+    }
+    buf[8 + msg_len] = 0;
+    xpc_dictionary_set_data(reply, "replyData", buf, 8 + msg_len + 1);
+}
+
+static void set_new_object_ref_reply_data(xpc_object_t reply, int reply_is_8b, uint32_t ref)
+{
+    if (!reply_is_8b) {
+        xpc_dictionary_set_data(reply, "replyData", &ref, 4);
+    } else {
+        uint32_t pair[2] = { ref, 0u };
+        xpc_dictionary_set_data(reply, "replyData", pair, 8);
+    }
+}
+
+static void set_new_object_failure_reply(xpc_object_t reply, int reply_is_8b, const char *emsg)
+{
+    if (!reply_is_8b) {
+        xpc_dictionary_set_data(reply, "replyData", "", 0);
+    } else {
+        set_new_object_error_reply_data(reply, emsg);
+    }
+}
+
+static void handle_vulkan_object_command(struct Peer *peer, uint64_t seq,
+                                         uint64_t msg_type, int reply_is_8b,
+                                         xpc_object_t event, xpc_object_t reply)
+{
+    size_t cmd_len = 0;
+    const void *cmd_ptr = xpc_dictionary_get_data(event, "command", &cmd_len);
+    if (!cmd_ptr || cmd_len < 12) {
+        const char *emsg = "malformed object command";
+        set_new_object_failure_reply(reply, reply_is_8b, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=%llu malformed_command len=%zu\n",
+               (unsigned long long)seq, (unsigned long long)msg_type, cmd_len);
+        return;
+    }
+
+    const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
+    uint32_t cmd_op = 0;
+    uint32_t client_ref = 0;
+    memcpy(&cmd_op, cmd_bytes + 0, 4);
+    memcpy(&client_ref, cmd_bytes + 8, 4);
+
+    if (cmd_op == 1u || cmd_op == 3u || cmd_op == 4u) {
+        static const struct {
+            uint32_t cmd_op;
+            uint32_t mvh_op;
+            size_t payload_len;
+            const char *ref_label;
+            const char *default_err;
+        } table[] = {
+            { 1u, XSIM_MVH_OP_NEW_TEXTURE, 32u, "textureRef", "newTexture failed" },
+            { 3u, XSIM_MVH_OP_NEW_SAMPLER, 24u, "samplerRef", "newSampler failed" },
+            { 4u, XSIM_MVH_OP_NEW_DEPTH_STENCIL, 28u, "depthStencilRef", "newDepthStencil failed" },
+        };
+        size_t idx = 0;
+        for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); ++i) {
+            if (table[i].cmd_op == cmd_op) {
+                idx = i;
+                break;
+            }
+        }
+        size_t min_len = 12u + table[idx].payload_len;
+        if (cmd_len < min_len) {
+            set_new_object_failure_reply(reply, reply_is_8b, table[idx].default_err);
+            printf("metal-sim-server reply seq=%llu messageType=%llu op=%u error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, (unsigned long long)msg_type,
+                   (unsigned)cmd_op, table[idx].default_err, -1, 1u);
+            return;
+        }
+
+        struct XsimMvhResp resp;
+        char err_buf[512];
+        err_buf[0] = 0;
+        size_t err_len = 0;
+        int rc = vulkan_rpc(table[idx].mvh_op, peer->process_ref,
+                            (uint64_t)client_ref, 0, 0,
+                            XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                            cmd_bytes + 12, table[idx].payload_len,
+                            &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+        if (rc == 0 && resp.status == 0 && resp.value0 != 0 &&
+            resp.value0 <= 0xffffffffULL) {
+            uint32_t r32 = (uint32_t)resp.value0;
+            set_new_object_ref_reply_data(reply, reply_is_8b, r32);
+            printf("metal-sim-server reply seq=%llu messageType=%llu op=%u %s=%u\n",
+                   (unsigned long long)seq, (unsigned long long)msg_type,
+                   (unsigned)cmd_op, table[idx].ref_label, (unsigned)r32);
+        } else {
+            err_buf[err_len] = 0;
+            const char *emsg = err_len ? err_buf : table[idx].default_err;
+            set_new_object_failure_reply(reply, reply_is_8b, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=%llu op=%u error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, (unsigned long long)msg_type,
+                   (unsigned)cmd_op, emsg, rc, (unsigned)resp.status);
+        }
+        return;
+    }
+
+    if (cmd_op == 2u) {
+        if (cmd_len < 92u || cmd_len > XSIM_MVH_MAX_INLINE_BYTES) {
+            const char *emsg = "invalid replaceRegion command length";
+            xpc_dictionary_set_string(reply, "error", emsg);
+            printf("metal-sim-server reply seq=%llu messageType=%llu op=2 error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, (unsigned long long)msg_type,
+                   emsg, -1, 1u);
+            return;
+        }
+        struct XsimMvhResp resp;
+        char err_buf[512];
+        err_buf[0] = 0;
+        size_t err_len = 0;
+        int rc = vulkan_rpc(XSIM_MVH_OP_REPLACE_REGION, peer->process_ref,
+                            (uint64_t)client_ref, 0, 0,
+                            XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                            cmd_ptr, cmd_len,
+                            &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+        if (rc == 0 && resp.status == 0) {
+            uint64_t written_bytes = resp.value1 ? resp.value1 : (uint64_t)(cmd_len - 92u);
+            printf("metal-sim-server reply seq=%llu messageType=%llu op=2 replaceRegion=ok bytes=%llu\n",
+                   (unsigned long long)seq, (unsigned long long)msg_type,
+                   (unsigned long long)written_bytes);
+        } else {
+            err_buf[err_len] = 0;
+            const char *emsg = err_len ? err_buf : "replaceRegion failed";
+            xpc_dictionary_set_string(reply, "error", emsg);
+            printf("metal-sim-server reply seq=%llu messageType=%llu op=2 error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, (unsigned long long)msg_type,
+                   emsg, rc, (unsigned)resp.status);
+        }
+        return;
+    }
+
+    xpc_dictionary_set_string(reply, "error", "Unsupported in Step 3b Vulkan host");
+    printf("metal-sim-server reply seq=%llu messageType=%llu op=%u unsupported_error_set=1\n",
+           (unsigned long long)seq, (unsigned long long)msg_type, (unsigned)cmd_op);
+}
+
+static void handle_vulkan_get_bytes(struct Peer *peer, uint64_t seq,
+                                    xpc_object_t event, xpc_object_t reply)
+{
+    size_t cmd_len = 0;
+    const void *cmd_ptr = xpc_dictionary_get_data(event, "command", &cmd_len);
+    uint32_t cmd_op = 0;
+    if (cmd_ptr && cmd_len >= 4) {
+        memcpy(&cmd_op, cmd_ptr, 4);
+    }
+    if (!cmd_ptr || cmd_len < 92u || cmd_op != 5u) {
+        const char *emsg = "invalid getBytes command";
+        xpc_dictionary_set_string(reply, "error", emsg);
+        printf("metal-sim-server reply seq=%llu messageType=10 op=%u error=\"%s\" rc=%d status=%u\n",
+               (unsigned long long)seq, (unsigned)cmd_op, emsg, -1, 1u);
+        return;
+    }
+
+    xpc_object_t shmem_obj = xpc_dictionary_get_value(event, "sharedMem");
+    if (!shmem_obj) {
+        const char *emsg = "missing sharedMem for getBytes";
+        xpc_dictionary_set_string(reply, "error", emsg);
+        printf("metal-sim-server reply seq=%llu messageType=10 op=5 error=\"%s\" rc=%d status=%u\n",
+               (unsigned long long)seq, emsg, -1, 1u);
+        return;
+    }
+
+    void *addr = 0;
+    size_t mapped = map_and_dump_shmem(seq, 10, "sharedMem", shmem_obj, &addr);
+    if (!addr || !mapped) {
+        const char *emsg = "failed to map sharedMem for getBytes";
+        xpc_dictionary_set_string(reply, "error", emsg);
+        printf("metal-sim-server reply seq=%llu messageType=10 op=5 error=\"shmem_map_failed\" rc=%d status=%u\n",
+               (unsigned long long)seq, -1, 1u);
+        return;
+    }
+
+    size_t alloc_len = mapped <= XSIM_MVH_MAX_RESP_PAYLOAD ? mapped : XSIM_MVH_MAX_RESP_PAYLOAD;
+    unsigned char *tmp = malloc(alloc_len);
+    if (!tmp) {
+        munmap(addr, mapped);
+        const char *emsg = "out of memory for getBytes";
+        xpc_dictionary_set_string(reply, "error", emsg);
+        printf("metal-sim-server reply seq=%llu messageType=10 op=5 error=\"malloc_failed\" bytes=%zu\n",
+               (unsigned long long)seq, alloc_len);
+        return;
+    }
+
+    struct XsimMvhResp resp;
+    size_t out_len = 0;
+    int rc = vulkan_rpc(XSIM_MVH_OP_GET_BYTES, peer->process_ref,
+                        (uint64_t)alloc_len, 0, 0,
+                        XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                        cmd_ptr, 92u,
+                        &resp, tmp, alloc_len, &out_len);
+    if (rc == 0 && resp.status == 0 && resp.payload_len == out_len &&
+        out_len <= alloc_len && out_len <= mapped) {
+        if (out_len > 0) {
+            memcpy(addr, tmp, out_len);
+        }
+        printf("metal-sim-server reply seq=%llu messageType=10 op=5 getBytes=ok bytes=%zu\n",
+               (unsigned long long)seq, out_len);
+    } else {
+        char err_msg[512];
+        err_msg[0] = 0;
+        if (rc == 0 && resp.status != 0 && out_len > 0) {
+            size_t copy_len = out_len < sizeof(err_msg) - 1 ? out_len : sizeof(err_msg) - 1;
+            memcpy(err_msg, tmp, copy_len);
+            err_msg[copy_len] = 0;
+        }
+        const char *emsg = err_msg[0] ? err_msg : "getBytes failed";
+        xpc_dictionary_set_string(reply, "error", emsg);
+        printf("metal-sim-server reply seq=%llu messageType=10 op=5 error=\"%s\" rc=%d status=%u payload_len=%u out_len=%zu\n",
+               (unsigned long long)seq, emsg, rc, (unsigned)resp.status,
+               (unsigned)resp.payload_len, out_len);
+    }
+
+    free(tmp);
+    munmap(addr, mapped);
+}
+
+static void handle_vulkan_new_function(struct Peer *peer, uint64_t seq,
+                                       xpc_object_t event, xpc_object_t reply)
+{
+    size_t cmd_len = 0;
+    const void *cmd_ptr = xpc_dictionary_get_data(event, "command", &cmd_len);
+    uint32_t cmd_op = 0;
+    uint32_t client_ref = 0;
+    if (cmd_ptr && cmd_len >= 12) {
+        const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
+        memcpy(&cmd_op, cmd_bytes + 0, 4);
+        memcpy(&client_ref, cmd_bytes + 8, 4);
+    }
+    if (!cmd_ptr || cmd_len < 12 || cmd_op != 15u) {
+        const char *emsg = "invalid newFunction command";
+        set_new_object_error_reply_data(reply, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=15 op=%u error=\"%s\" rc=%d status=%u\n",
+               (unsigned long long)seq, (unsigned)cmd_op, emsg, -1, 1u);
+        return;
+    }
+
+    size_t ir_len = 0;
+    const void *ir_ptr = xpc_dictionary_get_data(event, "functionIR", &ir_len);
+    if (!ir_ptr || ir_len == 0 || ir_len > XSIM_MVH_MAX_INLINE_BYTES) {
+        const char *emsg = "invalid functionIR payload";
+        set_new_object_error_reply_data(reply, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=15 op=15 error=\"%s\" rc=%d status=%u ir_len=%zu\n",
+               (unsigned long long)seq, emsg, -1, 1u, ir_len);
+        return;
+    }
+
+    struct XsimMvhResp resp;
+    char err_buf[512];
+    err_buf[0] = 0;
+    size_t err_len = 0;
+    int rc = vulkan_rpc(XSIM_MVH_OP_NEW_FUNCTION, peer->process_ref,
+                        (uint64_t)client_ref, 0, 0,
+                        XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                        ir_ptr, ir_len,
+                        &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+    if (rc == 0 && resp.status == 0 && resp.value0 != 0 &&
+        resp.value0 <= 0xffffffffULL) {
+        uint32_t r32 = (uint32_t)resp.value0;
+        set_new_object_ref_reply_data(reply, 1, r32);
+        printf("metal-sim-server reply seq=%llu messageType=15 op=15 functionRef=%u\n",
+               (unsigned long long)seq, (unsigned)r32);
+    } else {
+        err_buf[err_len] = 0;
+        const char *emsg = err_len ? err_buf : "newFunction failed";
+        set_new_object_error_reply_data(reply, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=15 op=15 error=\"%s\" rc=%d status=%u\n",
+               (unsigned long long)seq, emsg, rc, (unsigned)resp.status);
+    }
+}
+
 static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
                                  xpc_object_t event, xpc_object_t reply)
 {
@@ -743,6 +1034,10 @@ static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
     uint32_t cmd_op = 0;
     if (cmd_ptr && cmd_len >= 12) {
         memcpy(&cmd_op, cmd_ptr, 4);
+    }
+    if (cmd_ptr && cmd_len >= 12 && cmd_op >= 1u && cmd_op <= 4u) {
+        handle_vulkan_object_command(peer, seq, 12, 1, event, reply);
+        return;
     }
     if (cmd_ptr && cmd_len >= 12 && cmd_op == 37) {
         struct XsimMvhResp resp;
@@ -764,7 +1059,7 @@ static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
                    (unsigned long long)seq, emsg, rc, (unsigned)resp.status, payload_len);
         }
     } else {
-        xpc_dictionary_set_string(reply, "error", "Unsupported in Step 3a Vulkan host");
+        xpc_dictionary_set_string(reply, "error", "Unsupported in Step 3b Vulkan host");
         printf("metal-sim-server reply seq=%llu messageType=12 op=%u unsupported_error_set=1\n",
                (unsigned long long)seq, (unsigned)cmd_op);
     }
@@ -813,7 +1108,7 @@ static void handle_peer_event(struct Peer *peer, xpc_object_t event)
     fflush(0);
 
     inspect_request_fields(seq, msg_type, event,
-                           vulkan_fd >= 0 && has_msg_type && msg_type == 1);
+                           vulkan_fd >= 0 && has_msg_type && (msg_type == 1 || msg_type == 10));
 
     if (has_msg_type && msg_type == 14) {
         handle_delete_object(peer, seq, event);
@@ -834,15 +1129,18 @@ static void handle_peer_event(struct Peer *peer, xpc_object_t event)
         handle_vulkan_new_buffer(peer, seq, event, reply);
     } else if (vulkan_fd >= 0 && has_msg_type && msg_type == 7) {
         handle_vulkan_new_command_queue(peer, seq, event, reply);
+    } else if (vulkan_fd >= 0 && has_msg_type && (msg_type == 8 || msg_type == 9)) {
+        handle_vulkan_object_command(peer, seq, msg_type, 0, event, reply);
+    } else if (vulkan_fd >= 0 && has_msg_type && msg_type == 10) {
+        handle_vulkan_get_bytes(peer, seq, event, reply);
     } else if (vulkan_fd >= 0 && has_msg_type && msg_type == 12) {
         handle_vulkan_dispatch(peer, seq, event, reply);
+    } else if (vulkan_fd >= 0 && has_msg_type && msg_type == 15) {
+        handle_vulkan_new_function(peer, seq, event, reply);
     } else if (vulkan_fd >= 0) {
-        if (has_msg_type && (msg_type == 1 || msg_type == 7 || msg_type == 8 ||
-                             msg_type == 9 || msg_type == 10 || msg_type == 12 ||
-                             msg_type == 13 || msg_type == 15 || msg_type == 16 ||
-                             msg_type == 17 || msg_type == 18 || msg_type == 21 ||
-                             msg_type == 51)) {
-            xpc_dictionary_set_string(reply, "error", "Unsupported in Step 3a Vulkan host");
+        if (has_msg_type && (msg_type == 13 || msg_type == 16 || msg_type == 17 ||
+                             msg_type == 18 || msg_type == 21 || msg_type == 51)) {
+            xpc_dictionary_set_string(reply, "error", "Unsupported in Step 3b Vulkan host");
             printf("metal-sim-server reply seq=%llu messageType=%llu unsupported_error_set=1\n",
                    (unsigned long long)seq, (unsigned long long)msg_type);
         } else {
