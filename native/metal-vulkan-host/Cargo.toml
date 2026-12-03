@@ -1,0 +1,16 @@
+[package]
+name = "metal-vulkan-host"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later OR LGPL-3.0-or-later"
+
+[dependencies]
+metal2vulkan = { path = "/home/sal/repo/steelbrain/metal2vulkan/crates/metal2vulkan" }
+metal2vulkan-runtime = { path = "/home/sal/repo/steelbrain/metal2vulkan/crates/metal2vulkan-runtime" }
+libc = "0.2"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

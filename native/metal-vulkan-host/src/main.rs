@@ -1,0 +1,583 @@
+mod backend;
+mod protocol;
+
+use std::env;
+use std::ffi::CString;
+use std::fs;
+use std::io::{self, ErrorKind, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::FileTypeExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+use backend::VulkanHost;
+use protocol::{
+    recv_req, send_resp, MvhResp, FLAG_HAS_SHMEM_FD, FLAG_INLINE_BYTES, OP_COMPUTE_INFO,
+    OP_DELETE_OBJECT, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE, OP_NEW_PROCESS, OP_PING,
+    OP_RELEASE_PROCESS,
+};
+
+static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn handle_signal(_sig: libc::c_int) {
+    SHUTDOWN.store(true, Ordering::SeqCst);
+}
+
+fn install_signal_handlers() -> Result<(), String> {
+    // SAFETY: `sigaction` with `handle_signal` (only an atomic store) is async-signal-safe.
+    unsafe {
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction = handle_signal as *const () as usize;
+        libc::sigemptyset(&mut sa.sa_mask);
+        sa.sa_flags = 0;
+        if libc::sigaction(libc::SIGINT, &sa, std::ptr::null_mut()) != 0 {
+            return Err(format!("sigaction(SIGINT) failed: {}", io::Error::last_os_error()));
+        }
+        if libc::sigaction(libc::SIGTERM, &sa, std::ptr::null_mut()) != 0 {
+            return Err(format!("sigaction(SIGTERM) failed: {}", io::Error::last_os_error()));
+        }
+        if libc::signal(libc::SIGPIPE, libc::SIG_IGN) == libc::SIG_ERR {
+            return Err(format!("signal(SIGPIPE) failed: {}", io::Error::last_os_error()));
+        }
+    }
+    Ok(())
+}
+
+fn log_line(msg: &str) {
+    let mut out = io::stdout().lock();
+    let _ = writeln!(out, "{msg}");
+    let _ = out.flush();
+}
+
+struct CliArgs {
+    socket_path: PathBuf,
+    cache_dir: Option<PathBuf>,
+}
+
+fn parse_args() -> Result<CliArgs, String> {
+    let mut args = env::args_os().skip(1);
+    let mut socket_path: Option<PathBuf> = None;
+    let mut cache_dir: Option<PathBuf> = None;
+
+    while let Some(arg) = args.next() {
+        let s = arg.to_string_lossy();
+        match s.as_ref() {
+            "--socket" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "--socket requires a path argument".to_string())?;
+                socket_path = Some(PathBuf::from(val));
+            }
+            "--cache-dir" => {
+                let val = args
+                    .next()
+                    .ok_or_else(|| "--cache-dir requires a path argument".to_string())?;
+                cache_dir = Some(PathBuf::from(val));
+            }
+            "--help" | "-h" => {
+                return Err("Usage: metal-vulkan-host --socket <path> [--cache-dir <path>]".to_string());
+            }
+            other => {
+                return Err(format!("unknown argument: {other}"));
+            }
+        }
+    }
+
+    let socket_path = socket_path
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| "--socket <path> is required".to_string())?;
+
+    Ok(CliArgs {
+        socket_path,
+        cache_dir,
+    })
+}
+
+fn bind_socket(socket_path: &Path) -> Result<UnixListener, String> {
+    let c_path = CString::new(socket_path.as_os_str().as_bytes())
+        .map_err(|_| "socket path contains interior NUL byte".to_string())?;
+
+    match fs::symlink_metadata(socket_path) {
+        Ok(meta) => {
+            if meta.file_type().is_socket() {
+                fs::remove_file(socket_path).map_err(|e| {
+                    format!("failed to remove stale socket {}: {e}", socket_path.display())
+                })?;
+            } else {
+                return Err(format!(
+                    "refusing to remove non-socket path at {}",
+                    socket_path.display()
+                ));
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(format!(
+                "failed to stat socket path {}: {e}",
+                socket_path.display()
+            ));
+        }
+    }
+
+    let listener = UnixListener::bind(socket_path)
+        .map_err(|e| format!("failed to bind Unix socket {}: {e}", socket_path.display()))?;
+
+    // Allow UID-0 container clients across UID namespaces to connect.
+    // SAFETY: `c_path` is a valid NUL-terminated path created immediately above.
+    if unsafe { libc::chmod(c_path.as_ptr(), 0o666) } != 0 {
+        let err = io::Error::last_os_error();
+        let _ = fs::remove_file(socket_path);
+        return Err(format!(
+            "chmod({}, 0666) failed: {err}",
+            socket_path.display()
+        ));
+    }
+
+    listener
+        .set_nonblocking(true)
+        .map_err(|e| format!("set_nonblocking failed: {e}"))?;
+
+    Ok(listener)
+}
+
+fn dispatch_request(
+    host: &Arc<Mutex<VulkanHost>>,
+    req: &protocol::MvhReq,
+    fd: Option<std::os::fd::OwnedFd>,
+    payload: &[u8],
+) -> (MvhResp, Vec<u8>) {
+    let mut guard = host.lock().unwrap_or_else(|e| e.into_inner());
+    match req.op {
+        OP_PING => {
+            log_line(&format!("metal-vulkan-host ping arg0={}", req.arg0));
+            (MvhResp::ok(req.arg0, 0), Vec::new())
+        }
+        OP_NEW_PROCESS => {
+            let pref = guard.new_process();
+            let reg_id = guard.registry_id();
+            log_line(&format!(
+                "metal-vulkan-host new_process process_ref={pref} registry_id=0x{reg_id:x}"
+            ));
+            (MvhResp::ok(pref, reg_id), Vec::new())
+        }
+        OP_RELEASE_PROCESS => {
+            let ok = guard.release_process(req.process_ref);
+            log_line(&format!(
+                "metal-vulkan-host release_process process_ref={} ok={ok}",
+                req.process_ref
+            ));
+            if ok {
+                (MvhResp::ok(1, 0), Vec::new())
+            } else {
+                MvhResp::err(1, &format!("unknown process_ref {}", req.process_ref))
+            }
+        }
+        OP_NEW_BUFFER => {
+            if (req.flags & FLAG_HAS_SHMEM_FD) != 0 && (req.flags & FLAG_INLINE_BYTES) != 0 {
+                let msg = "cannot specify both FLAG_HAS_SHMEM_FD and FLAG_INLINE_BYTES";
+                log_line(&format!(
+                    "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
+                    req.op, req.process_ref
+                ));
+                return MvhResp::err(1, msg);
+            }
+            if (req.flags & FLAG_INLINE_BYTES) == 0 && !payload.is_empty() {
+                let msg = "inline payload sent without FLAG_INLINE_BYTES";
+                log_line(&format!(
+                    "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
+                    req.op, req.process_ref
+                ));
+                return MvhResp::err(1, msg);
+            }
+            if (req.flags & FLAG_INLINE_BYTES) != 0 && payload.is_empty() {
+                let msg = "FLAG_INLINE_BYTES set with empty payload";
+                log_line(&format!(
+                    "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
+                    req.op, req.process_ref
+                ));
+                return MvhResp::err(1, msg);
+            }
+            match guard.new_buffer(req.process_ref, req.arg0, req.arg1, req.arg2, fd, payload) {
+                Ok((ref_id, mode)) => {
+                    log_line(&format!(
+                        "metal-vulkan-host new_buffer process_ref={} ref={ref_id} len={} options=0x{:x} mode={mode}",
+                        req.process_ref, req.arg0, req.arg1
+                    ));
+                    (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
+                }
+                Err(msg) => {
+                    log_line(&format!(
+                        "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
+                        req.op, req.process_ref
+                    ));
+                    MvhResp::err(1, &msg)
+                }
+            }
+        }
+        OP_NEW_COMMAND_QUEUE => {
+            match guard.new_command_queue(req.process_ref, req.arg0) {
+                Ok(ref_id) => {
+                    log_line(&format!(
+                        "metal-vulkan-host new_command_queue process_ref={} ref={ref_id} count={}",
+                        req.process_ref, req.arg0
+                    ));
+                    (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
+                }
+                Err(msg) => {
+                    log_line(&format!(
+                        "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
+                        req.op, req.process_ref
+                    ));
+                    MvhResp::err(1, &msg)
+                }
+            }
+        }
+        OP_DELETE_OBJECT => {
+            match guard.delete_object(req.process_ref, req.arg0, req.arg1) {
+                Ok(removed) => {
+                    log_line(&format!(
+                        "metal-vulkan-host delete_object process_ref={} op={} obj={} removed={removed}",
+                        req.process_ref, req.arg0, req.arg1
+                    ));
+                    (MvhResp::ok(u64::from(removed), 0), Vec::new())
+                }
+                Err(msg) => {
+                    log_line(&format!(
+                        "metal-vulkan-host err op={} process_ref={} msg=\"{msg}\"",
+                        req.op, req.process_ref
+                    ));
+                    MvhResp::err(1, &msg)
+                }
+            }
+        }
+        OP_COMPUTE_INFO => {
+            let info = guard.compute_info();
+            let [w, h, d] = guard.max_compute_workgroup_size();
+            let tg_mem = guard.max_threadgroup_memory_length();
+            log_line(&format!(
+                "metal-vulkan-host compute_info wg={w}x{h}x{d} max_tg_mem={tg_mem}"
+            ));
+            (MvhResp::ok_payload(0, 0, info.len() as u32), info.to_vec())
+        }
+        other => {
+            let msg = format!("unsupported op {other}");
+            log_line(&format!(
+                "metal-vulkan-host err op={other} process_ref={} msg=\"{msg}\"",
+                req.process_ref
+            ));
+            MvhResp::err(1, &msg)
+        }
+    }
+}
+
+fn handle_client(mut stream: UnixStream, host: Arc<Mutex<VulkanHost>>, shutdown: &AtomicBool) {
+    if let Err(e) = stream.set_read_timeout(Some(Duration::from_millis(200))) {
+        log_line(&format!("metal-vulkan-host client set_read_timeout failed: {e}"));
+        return;
+    }
+
+    while !shutdown.load(Ordering::Acquire) {
+        match recv_req(&mut stream) {
+            Ok(Some((req, fd, payload))) => {
+                let (resp, resp_payload) = dispatch_request(&host, &req, fd, &payload);
+                if let Err(e) = send_resp(&mut stream, &resp, &resp_payload) {
+                    log_line(&format!("metal-vulkan-host client send_resp failed: {e}"));
+                    break;
+                }
+            }
+            Ok(None) => break,
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                continue;
+            }
+            Err(e) => {
+                if e.kind() == ErrorKind::InvalidData {
+                    let (resp, resp_payload) = MvhResp::err(1, &e.to_string());
+                    let _ = send_resp(&mut stream, &resp, &resp_payload);
+                }
+                log_line(&format!("metal-vulkan-host client recv_req failed: {e}"));
+                break;
+            }
+        }
+    }
+}
+
+fn reap_finished(workers: &mut Vec<JoinHandle<()>>) {
+    let mut active = Vec::with_capacity(workers.len());
+    for handle in workers.drain(..) {
+        if handle.is_finished() {
+            let _ = handle.join();
+        } else {
+            active.push(handle);
+        }
+    }
+    *workers = active;
+}
+
+fn run() -> Result<ExitCode, String> {
+    let args = parse_args()?;
+    install_signal_handlers()?;
+
+    let host = VulkanHost::open(args.cache_dir)?;
+    let max_tg_mem = host.max_threadgroup_memory_length();
+    let listener = bind_socket(&args.socket_path)?;
+    let host = Arc::new(Mutex::new(host));
+
+    log_line(&format!(
+        "metal-vulkan-host ready socket={} max_tg_mem={max_tg_mem}",
+        args.socket_path.display()
+    ));
+
+    let mut workers: Vec<JoinHandle<()>> = Vec::new();
+    while !SHUTDOWN.load(Ordering::Acquire) {
+        match listener.accept() {
+            Ok((stream, _addr)) => {
+                reap_finished(&mut workers);
+                let host_clone = Arc::clone(&host);
+                let handle = thread::Builder::new()
+                    .name("mvh-client".to_string())
+                    .spawn(move || handle_client(stream, host_clone, &SHUTDOWN))
+                    .map_err(|e| format!("failed to spawn client thread: {e}"))?;
+                workers.push(handle);
+            }
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                reap_finished(&mut workers);
+                thread::sleep(Duration::from_millis(100));
+            }
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => {
+                log_line(&format!("metal-vulkan-host accept error: {e}"));
+                break;
+            }
+        }
+    }
+
+    drop(listener);
+    for handle in workers {
+        let _ = handle.join();
+    }
+
+    let host_mutex = Arc::try_unwrap(host)
+        .map_err(|_| "internal error: client threads still hold VulkanHost".to_string())?;
+    let host = host_mutex.into_inner().unwrap_or_else(|e| e.into_inner());
+    let idle = host.shutdown();
+
+    let _ = fs::remove_file(&args.socket_path);
+    log_line(&format!("metal-vulkan-host shutdown idle={idle}"));
+
+    if !idle {
+        // SAFETY: `Device::quiesce` returned false; per its contract we must terminate via `_exit`
+        // rather than running C/Rust atexit destructors on a live Vulkan device.
+        unsafe {
+            libc::_exit(0);
+        }
+    }
+
+    Ok(ExitCode::SUCCESS)
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(code) => code,
+        Err(msg) => {
+            let _ = writeln!(io::stderr(), "metal-vulkan-host error: {msg}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::LIVE_VULKAN_LOCK;
+    use crate::protocol::{
+        create_memfd_with_bytes, send_req_with_fds, MvhReq, MVH_MAGIC, RESP_SIZE,
+    };
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+
+    fn read_resp(stream: &mut UnixStream) -> (MvhResp, Vec<u8>) {
+        let mut hdr = [0u8; RESP_SIZE];
+        stream.read_exact(&mut hdr).expect("read resp header");
+        let resp = MvhResp::decode(&hdr);
+        assert_eq!(resp.magic, MVH_MAGIC);
+        let mut payload = vec![0u8; resp.payload_len as usize];
+        if !payload.is_empty() {
+            stream.read_exact(&mut payload).expect("read resp payload");
+        }
+        (resp, payload)
+    }
+
+    #[test]
+    fn ipc_client_dispatch_roundtrip_on_lavapipe() {
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let host = Arc::new(Mutex::new(
+            VulkanHost::open(None).expect("VulkanHost::open"),
+        ));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (server_stream, mut client_stream) = UnixStream::pair().expect("pair");
+
+        let host_srv = Arc::clone(&host);
+        let shutdown_srv = Arc::clone(&shutdown);
+        let worker = thread::spawn(move || handle_client(server_stream, host_srv, &shutdown_srv));
+
+        // 1. PING
+        let ping = MvhReq {
+            magic: MVH_MAGIC,
+            op: OP_PING,
+            process_ref: 0,
+            arg0: 123,
+            arg1: 0,
+            arg2: 0,
+            flags: 0,
+            payload_len: 0,
+        };
+        send_req_with_fds(&client_stream, &ping, &[], &[]).expect("send ping");
+        let (resp, payload) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 123);
+        assert!(payload.is_empty());
+
+        // 2. COMPUTE_INFO
+        let cinfo = MvhReq {
+            magic: MVH_MAGIC,
+            op: OP_COMPUTE_INFO,
+            process_ref: 0,
+            arg0: 0,
+            arg1: 0,
+            arg2: 0,
+            flags: 0,
+            payload_len: 0,
+        };
+        send_req_with_fds(&client_stream, &cinfo, &[], &[]).expect("send compute_info");
+        let (resp, payload) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(payload.len(), 32);
+
+        // 3. NEW_PROCESS
+        let new_proc = MvhReq {
+            magic: MVH_MAGIC,
+            op: OP_NEW_PROCESS,
+            process_ref: 0,
+            arg0: 0,
+            arg1: 0,
+            arg2: 0,
+            flags: 0,
+            payload_len: 0,
+        };
+        send_req_with_fds(&client_stream, &new_proc, &[], &[]).expect("send new_process");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        let pref = resp.value0;
+        assert_ne!(pref, 0);
+        assert_ne!(resp.value1, 0);
+
+        // 4. NEW_BUFFER (fd)
+        let pattern = vec![0x5au8; 512];
+        let memfd = create_memfd_with_bytes("ipc-buf", &pattern, 4096);
+        let new_buf = MvhReq {
+            magic: MVH_MAGIC,
+            op: OP_NEW_BUFFER,
+            process_ref: pref,
+            arg0: 512,
+            arg1: 0,
+            arg2: 4096,
+            flags: FLAG_HAS_SHMEM_FD,
+            payload_len: 0,
+        };
+        send_req_with_fds(&client_stream, &new_buf, &[memfd.as_raw_fd()], &[]).expect("send buf");
+        drop(memfd);
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        let buf_ref = resp.value0;
+
+        // 5. NEW_COMMAND_QUEUE + DELETE_OBJECT + RELEASE_PROCESS + unknown op error
+        let new_q = MvhReq {
+            magic: MVH_MAGIC,
+            op: OP_NEW_COMMAND_QUEUE,
+            process_ref: pref,
+            arg0: 0,
+            arg1: 0,
+            arg2: 0,
+            flags: 0,
+            payload_len: 0,
+        };
+        send_req_with_fds(&client_stream, &new_q, &[], &[]).expect("send queue");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        let q_ref = resp.value0;
+
+        let del_buf = MvhReq {
+            magic: MVH_MAGIC,
+            op: OP_DELETE_OBJECT,
+            process_ref: pref,
+            arg0: 1000,
+            arg1: buf_ref,
+            arg2: 0,
+            flags: 0,
+            payload_len: 0,
+        };
+        send_req_with_fds(&client_stream, &del_buf, &[], &[]).expect("send del buf");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 1);
+
+        let del_q = MvhReq {
+            magic: MVH_MAGIC,
+            op: OP_DELETE_OBJECT,
+            process_ref: pref,
+            arg0: 1008,
+            arg1: q_ref,
+            arg2: 0,
+            flags: 0,
+            payload_len: 0,
+        };
+        send_req_with_fds(&client_stream, &del_q, &[], &[]).expect("send del q");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 1);
+
+        let bad_op = MvhReq {
+            magic: MVH_MAGIC,
+            op: 999,
+            process_ref: pref,
+            arg0: 0,
+            arg1: 0,
+            arg2: 0,
+            flags: 0,
+            payload_len: 0,
+        };
+        send_req_with_fds(&client_stream, &bad_op, &[], &[]).expect("send bad op");
+        let (resp, err_payload) = read_resp(&mut client_stream);
+        assert_ne!(resp.status, 0);
+        assert!(std::str::from_utf8(&err_payload).unwrap().contains("unsupported op 999"));
+
+        let rel_proc = MvhReq {
+            magic: MVH_MAGIC,
+            op: OP_RELEASE_PROCESS,
+            process_ref: pref,
+            arg0: 0,
+            arg1: 0,
+            arg2: 0,
+            flags: 0,
+            payload_len: 0,
+        };
+        send_req_with_fds(&client_stream, &rel_proc, &[], &[]).expect("send release");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+
+        drop(client_stream);
+        worker.join().expect("worker join");
+
+        let host = Arc::try_unwrap(host)
+            .ok()
+            .expect("single arc")
+            .into_inner()
+            .unwrap();
+        assert!(host.shutdown());
+    }
+}

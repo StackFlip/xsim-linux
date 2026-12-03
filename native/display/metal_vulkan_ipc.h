@@ -1,0 +1,47 @@
+#ifndef XSIM_METAL_VULKAN_IPC_H
+#define XSIM_METAL_VULKAN_IPC_H
+
+#include <stdint.h>
+
+#define XSIM_MVH_MAGIC 0x31564d58u /* "XMV1" little-endian */
+
+enum {
+    XSIM_MVH_OP_PING = 0u,
+    XSIM_MVH_OP_NEW_PROCESS = 1u,
+    XSIM_MVH_OP_RELEASE_PROCESS = 2u,
+    XSIM_MVH_OP_NEW_BUFFER = 3u,
+    XSIM_MVH_OP_NEW_COMMAND_QUEUE = 4u,
+    XSIM_MVH_OP_DELETE_OBJECT = 5u,
+    XSIM_MVH_OP_COMPUTE_INFO = 6u
+};
+
+#define XSIM_MVH_FLAG_HAS_SHMEM_FD 1u
+#define XSIM_MVH_FLAG_INLINE_BYTES 2u
+
+#define XSIM_MVH_MAX_INLINE_BYTES (16u * 1024u * 1024u)
+#define XSIM_MVH_MAX_RESP_PAYLOAD 4096u
+
+struct XsimMvhReq {
+    uint32_t magic;
+    uint32_t op;
+    uint64_t process_ref;
+    uint64_t arg0;
+    uint64_t arg1;
+    uint64_t arg2;
+    uint32_t flags;
+    uint32_t payload_len;
+};
+
+struct XsimMvhResp {
+    uint32_t magic;
+    uint32_t status;      /* 0 = ok, non-zero = error (optional UTF-8 message in payload) */
+    uint64_t value0;      /* process_ref / buffer_ref / queue_ref */
+    uint64_t value1;      /* registry_id / secondary info */
+    uint32_t flags;
+    uint32_t payload_len; /* error string or binary reply (e.g. 32B computeInfo) */
+};
+
+typedef char xsim_mvh_req_size_check[sizeof(struct XsimMvhReq) == 48 ? 1 : -1];
+typedef char xsim_mvh_resp_size_check[sizeof(struct XsimMvhResp) == 32 ? 1 : -1];
+
+#endif
