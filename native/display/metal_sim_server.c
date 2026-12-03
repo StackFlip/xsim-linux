@@ -121,6 +121,8 @@ static int vulkan_fd = -1;
 static uint64_t next_peer_id = 0;
 static uint64_t next_process_ref = 0;
 static uint64_t next_message_seq = 0;
+static unsigned sync_in_dumps_written = 0;
+static unsigned getbytes_dumps_written = 0;
 static struct ProcessPeers tracked_processes[MAX_TRACKED_PROCESSES];
 static struct TrackedBuffer tracked_buffers[MAX_TRACKED_BUFFERS];
 
@@ -141,6 +143,22 @@ static void print_hex_prefix(const char *label, const unsigned char *bytes, size
     printf(" %s=", label);
     for (size_t i = 0; i < n; ++i) printf("%02x", bytes[i]);
     if (len > n) printf("...");
+}
+
+static size_t count_nonzero_bytes(const unsigned char *buf, size_t len, size_t *out_first_nz)
+{
+    size_t nz = 0;
+    size_t first = len;
+    if (buf) {
+        for (size_t i = 0; i < len; ++i) {
+            if (buf[i] != 0) {
+                if (first == len) first = i;
+                nz++;
+            }
+        }
+    }
+    if (out_first_nz) *out_first_nz = first;
+    return nz;
 }
 
 static void sanitize_name(const char *src, char *dst, size_t cap)
@@ -1170,8 +1188,36 @@ static void handle_vulkan_get_bytes(struct Peer *peer, uint64_t seq,
                         &resp, tmp, alloc_len, &out_len);
     if (rc == 0 && resp.status == 0 && resp.payload_len == out_len &&
         out_len <= alloc_len && out_len <= mapped) {
+        uint32_t tex_ref = 0;
+        memcpy(&tex_ref, (const unsigned char *)cmd_ptr + 8, 4);
+        size_t tmp_first_nz = out_len;
+        size_t tmp_nz = out_len > 0
+            ? count_nonzero_bytes(tmp, out_len, &tmp_first_nz)
+            : 0;
+        size_t pre_first_nz = out_len;
+        size_t shmem_pre_nz = out_len > 0
+            ? count_nonzero_bytes((const unsigned char *)addr, out_len, &pre_first_nz)
+            : 0;
         if (out_len > 0) {
             memcpy(addr, tmp, out_len);
+        }
+        size_t post_first_nz = out_len;
+        size_t shmem_post_nz = out_len > 0
+            ? count_nonzero_bytes((const unsigned char *)addr, out_len, &post_first_nz)
+            : 0;
+        printf("metal-sim-server getbytes_stats seq=%llu tex=%u bytes=%zu tmp_nz=%zu tmp_first_nz=%zu shmem_pre_nz=%zu shmem_post_nz=%zu",
+               (unsigned long long)seq, (unsigned)tex_ref, out_len,
+               tmp_nz, tmp_first_nz, shmem_pre_nz, shmem_post_nz);
+        if (tmp_nz > 0 && tmp_first_nz < out_len) {
+            print_hex_prefix("nz_head", tmp + tmp_first_nz, out_len - tmp_first_nz, 16);
+        }
+        printf("\n");
+        fflush(0);
+        if (cfg_dump_dir && out_len > 0 && getbytes_dumps_written < 6u) {
+            char tag[64];
+            snprintf(tag, sizeof(tag), "getbytes-tex%u", (unsigned)tex_ref);
+            dump_blob(seq, 10, tag, tmp, out_len);
+            getbytes_dumps_written++;
         }
         printf("metal-sim-server reply seq=%llu messageType=10 op=5 getBytes=ok bytes=%zu\n",
                (unsigned long long)seq, out_len);
@@ -1439,6 +1485,24 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
         size_t send_len = tb->logical_len <= XSIM_MVH_MAX_INLINE_BYTES
             ? tb->logical_len
             : XSIM_MVH_MAX_INLINE_BYTES;
+        size_t first_nz = send_len;
+        size_t nz = (send_len && tb->addr)
+            ? count_nonzero_bytes((const unsigned char *)tb->addr, send_len, &first_nz)
+            : 0;
+        printf("metal-sim-server sync_in seq=%llu bufferRef=%u bytes=%zu nz=%zu first_nz=%zu",
+               (unsigned long long)seq, (unsigned)tb->buffer_ref, send_len, nz, first_nz);
+        if (nz > 0 && tb->addr && first_nz < send_len) {
+            print_hex_prefix("nz_head", (const unsigned char *)tb->addr + first_nz,
+                             send_len - first_nz, 16);
+        }
+        printf("\n");
+        fflush(0);
+        if (cfg_dump_dir && send_len > 0 && tb->addr && sync_in_dumps_written < 12u) {
+            char tag[64];
+            snprintf(tag, sizeof(tag), "sync-in-buf%u", (unsigned)tb->buffer_ref);
+            dump_blob(seq, 6, tag, tb->addr, send_len);
+            sync_in_dumps_written++;
+        }
         int src = vulkan_rpc(XSIM_MVH_OP_SYNC_BUFFER, peer->process_ref,
                              (uint64_t)tb->buffer_ref, 0u, 0u,
                              (send_len && tb->addr) ? XSIM_MVH_FLAG_INLINE_BYTES : 0u,
