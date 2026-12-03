@@ -1933,6 +1933,30 @@ impl VulkanHost {
         out
     }
 
+    pub fn texture_alignment(
+        &self,
+        process_ref: u64,
+        kind: u32,
+        raw_pixel_format: u32,
+    ) -> Result<u64, String> {
+        if !self.processes.contains_key(&process_ref) {
+            return Err(format!("unknown process_ref {process_ref}"));
+        }
+        let pf = PixelFormat::try_from(raw_pixel_format)
+            .map_err(|_| format!("texture_alignment: unsupported pixelFormat {raw_pixel_format}"))?;
+        match kind {
+            0 => self
+                .device
+                .minimum_linear_texture_alignment(pf)
+                .map_err(|e| format!("minimum_linear_texture_alignment({pf:?}) failed: {e}")),
+            1 => self
+                .device
+                .minimum_texture_buffer_alignment(pf)
+                .map_err(|e| format!("minimum_texture_buffer_alignment({pf:?}) failed: {e}")),
+            _ => Err(format!("invalid texture_alignment kind {kind}")),
+        }
+    }
+
     pub fn shutdown(mut self) -> bool {
         self.processes.clear();
         let idle = self.device.quiesce(Duration::from_secs(5));
@@ -3865,6 +3889,85 @@ mod tests {
         for view_ref in op7_views {
             assert_eq!(host.delete_object(pref, 1001, u64::from(view_ref)), Ok(true));
         }
+
+        assert!(host.release_process(pref));
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn live_lavapipe_dirty_segment_tail_and_alignment() {
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut host = VulkanHost::open(None).expect("VulkanHost::open");
+        let pref = host.new_process();
+
+        let queue_ref = host.new_command_queue(pref, 64).expect("queue");
+        let tex_raw = make_raw_texture_desc(2, 0x07, 80, 4, 4, 1, 0);
+        let (tex_ref, _, _) = host.new_texture(pref, &tex_raw).expect("4x4 BGRA8Unorm");
+        let (dst_buf_ref, _) = host.new_buffer(pref, 64, 0, 0, None, &[]).expect("dst buf");
+
+        let clear = [
+            f64::from(0x44u8) / 255.0,
+            f64::from(0x55u8) / 255.0,
+            f64::from(0x66u8) / 255.0,
+            1.0,
+        ];
+        let mut seg0 = build_test_segment_block(
+            0,
+            0,
+            0,
+            &build_test_render_pass_clear_cmd(tex_ref, 4, 4, clear),
+        );
+        let used0 = seg0.len();
+        seg0.resize(65536, 0);
+        // Simulate stale reused slab garbage starting immediately after used0 (`h0`).
+        let garbage = [
+            0x01u8, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x67, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x7e, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00,
+        ];
+        seg0[used0..used0 + garbage.len()].copy_from_slice(&garbage);
+
+        let mut seg1 = build_test_segment_block(
+            2,
+            0,
+            0,
+            &build_test_blit_copy_tex_to_buf_cmd(tex_ref, dst_buf_ref, [4, 4, 1], 0, 16, 64),
+        );
+        let used1 = seg1.len();
+        seg1.resize(65536, 0xaa);
+        let _ = used1;
+
+        let payload = pack_test_segments(&[seg0, seg1]);
+        let res = host
+            .submit_command_buffer(pref, queue_ref, 1, 2, &payload)
+            .expect("untrimmed dirty-tail segments must truncate to h0 and succeed");
+        assert_eq!(res.status, 4);
+        assert_eq!(res.error, 0);
+        assert_eq!(res.passes, 2);
+        assert_eq!(res.blits, 1);
+
+        let got = host
+            .sync_buffer_out(pref, dst_buf_ref, 64)
+            .expect("sync_buffer_out");
+        let expected: Vec<u8> = [0x66u8, 0x55, 0x44, 0xff]
+            .iter()
+            .copied()
+            .cycle()
+            .take(64)
+            .collect();
+        assert_eq!(got, expected);
+
+        for pf in [90u32, 80, 115, 65, 25, 10] {
+            let lin = host
+                .texture_alignment(pref, 0, pf)
+                .unwrap_or_else(|e| panic!("linear alignment pf={pf}: {e}"));
+            let tbuf = host
+                .texture_alignment(pref, 1, pf)
+                .unwrap_or_else(|e| panic!("texture buffer alignment pf={pf}: {e}"));
+            assert!(lin >= 1 && lin.is_power_of_two(), "bad linear align {lin} for pf={pf}");
+            assert!(tbuf >= 1 && tbuf.is_power_of_two(), "bad buf align {tbuf} for pf={pf}");
+        }
+        assert!(host.texture_alignment(pref, 2, 80).is_err());
+        assert!(host.texture_alignment(pref, 0, 99999).is_err());
 
         assert!(host.release_process(pref));
         assert!(host.shutdown());

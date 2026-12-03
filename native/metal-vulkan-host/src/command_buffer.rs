@@ -105,64 +105,59 @@ fn execute_segment_blocks(
     active: &mut Option<ActiveEncoder>,
     report: &mut ExecutionReport,
 ) -> Result<(), String> {
-    let mut off = 0usize;
-    while off + 8 <= seg.len() {
-        let used_bytes = read_u32_le(seg, off) as usize;
-        let encoder_type = seg[off + 4];
-        let is_continuation = seg[off + 5];
-        let keep_open = seg[off + 6];
-        if used_bytes < 8 {
-            return Err(format!(
-                "segment {seg_idx} block at {off}: invalid used_bytes {used_bytes}"
-            ));
-        }
-        let block_end = off
-            .checked_add(used_bytes)
-            .ok_or_else(|| format!("segment {seg_idx} block at {off}: used_bytes overflow"))?;
-        if block_end > seg.len() {
-            return Err(format!(
-                "segment {seg_idx} block at {off}: used_bytes {used_bytes} exceeds segment len {}",
-                seg.len()
-            ));
-        }
-        let block = &seg[off + 8..block_end];
-        off = block_end;
-
-        match encoder_type {
-            0 => execute_render_block(
-                cb,
-                proc,
-                seg_idx,
-                block,
-                is_continuation != 0,
-                keep_open != 0,
-                active,
-                report,
-            )?,
-            2 => execute_blit_block(
-                cb,
-                proc,
-                seg_idx,
-                block,
-                is_continuation != 0,
-                keep_open != 0,
-                active,
-                report,
-            )?,
-            1 | 3 => {
-                return Err(format!("unsupported encoder_type {encoder_type}"));
-            }
-            other => {
-                return Err(format!("unsupported encoder_type {other}"));
-            }
-        }
-    }
-
-    if off != seg.len() {
+    if seg.len() < 8 {
         return Err(format!(
-            "segment {seg_idx}: {} trailing bytes after block headers",
-            seg.len() - off
+            "segment {seg_idx}: len {} shorter than 8-byte segment header",
+            seg.len()
         ));
+    }
+    // Apple `_MTLDeserializer decodeSegments:lengths:count:into:` reads `header.h0` (`used_bytes`)
+    // and truncates each segment unconditionally (`[iterator truncateTo:header.h0]`), ignoring
+    // stale non-zero bytes left past `used_bytes` when `MTLSimCommandStoragePool` reuses slabs.
+    let used_bytes = read_u32_le(seg, 0) as usize;
+    let encoder_type = seg[4];
+    let is_continuation = seg[5];
+    let keep_open = seg[6];
+    if used_bytes < 8 {
+        return Err(format!(
+            "segment {seg_idx} block at 0: invalid used_bytes {used_bytes}"
+        ));
+    }
+    if used_bytes > seg.len() {
+        return Err(format!(
+            "segment {seg_idx} block at 0: used_bytes {used_bytes} exceeds segment len {}",
+            seg.len()
+        ));
+    }
+    let block = &seg[8..used_bytes];
+
+    match encoder_type {
+        0 => execute_render_block(
+            cb,
+            proc,
+            seg_idx,
+            block,
+            is_continuation != 0,
+            keep_open != 0,
+            active,
+            report,
+        )?,
+        2 => execute_blit_block(
+            cb,
+            proc,
+            seg_idx,
+            block,
+            is_continuation != 0,
+            keep_open != 0,
+            active,
+            report,
+        )?,
+        1 | 3 => {
+            return Err(format!("unsupported encoder_type {encoder_type}"));
+        }
+        other => {
+            return Err(format!("unsupported encoder_type {other}"));
+        }
     }
     Ok(())
 }

@@ -22,7 +22,7 @@ use protocol::{
     OP_COMPUTE_INFO, OP_DELETE_OBJECT, OP_GET_BYTES, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE,
     OP_NEW_DEPTH_STENCIL, OP_NEW_FUNCTION, OP_NEW_PROCESS, OP_NEW_RENDER_PIPELINE,
     OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_NEW_TEXTURE_VIEW, OP_PING, OP_RELEASE_PROCESS,
-    OP_REPLACE_REGION, OP_SUBMIT_COMMAND_BUFFER, OP_SYNC_BUFFER,
+    OP_REPLACE_REGION, OP_SUBMIT_COMMAND_BUFFER, OP_SYNC_BUFFER, OP_TEXTURE_ALIGNMENT,
 };
 
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
@@ -422,6 +422,26 @@ fn dispatch_request(
                         ),
                         out,
                     )
+                }
+                Err(msg) => err_resp(req, &msg),
+            }
+        }
+        OP_TEXTURE_ALIGNMENT => {
+            let kind = match u32::try_from(req.arg0) {
+                Ok(v) => v,
+                Err(_) => return err_resp(req, &format!("alignment kind {} exceeds u32::MAX", req.arg0)),
+            };
+            let raw_pf = match u32::try_from(req.arg1) {
+                Ok(v) => v,
+                Err(_) => return err_resp(req, &format!("pixel_format {} exceeds u32::MAX", req.arg1)),
+            };
+            match guard.texture_alignment(req.process_ref, kind, raw_pf) {
+                Ok(align) => {
+                    log_line(&format!(
+                        "metal-vulkan-host texture_alignment process_ref={} kind={kind} pf={raw_pf} align={align}",
+                        req.process_ref
+                    ));
+                    (MvhResp::ok(align, 0), Vec::new())
                 }
                 Err(msg) => err_resp(req, &msg),
             }
@@ -1507,6 +1527,46 @@ mod tests {
                 1,
                 FLAG_INLINE_BYTES,
                 &bad_enc,
+            )
+            .0
+            .status,
+            0
+        );
+
+        let (resp, _) = rpc(
+            &mut client_stream,
+            crate::protocol::OP_TEXTURE_ALIGNMENT,
+            pref,
+            0,
+            90,
+            0,
+            0,
+            &[],
+        );
+        assert_eq!(resp.status, 0);
+        assert!(resp.value0 >= 1 && resp.value0.is_power_of_two());
+        let (resp, _) = rpc(
+            &mut client_stream,
+            crate::protocol::OP_TEXTURE_ALIGNMENT,
+            pref,
+            1,
+            90,
+            0,
+            0,
+            &[],
+        );
+        assert_eq!(resp.status, 0);
+        assert!(resp.value0 >= 1 && resp.value0.is_power_of_two());
+        assert_ne!(
+            rpc(
+                &mut client_stream,
+                crate::protocol::OP_TEXTURE_ALIGNMENT,
+                pref,
+                0,
+                99999,
+                0,
+                0,
+                &[],
             )
             .0
             .status,
