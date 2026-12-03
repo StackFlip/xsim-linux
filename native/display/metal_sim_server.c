@@ -17,6 +17,7 @@ extern int64_t xpc_dictionary_get_int64(xpc_object_t, const char *);
 extern bool xpc_dictionary_apply(xpc_object_t, bool (^)(const char *, xpc_object_t));
 extern size_t xpc_array_get_count(xpc_object_t);
 extern xpc_object_t xpc_array_get_value(xpc_object_t, size_t);
+extern const void *xpc_array_get_data(xpc_object_t, size_t, size_t *);
 extern const void *xpc_data_get_bytes_ptr(xpc_object_t);
 extern size_t xpc_data_get_length(xpc_object_t);
 extern uint64_t xpc_uint64_get_value(xpc_object_t);
@@ -84,10 +85,23 @@ struct xsim_msghdr {
 typedef char xsim_msghdr_size_check[sizeof(struct xsim_msghdr) == 48 ? 1 : -1];
 
 #define MAX_TRACKED_PROCESSES 64
+#define MAX_TRACKED_BUFFERS 512
+
+struct Peer;
 
 struct ProcessPeers {
     uint64_t process_ref;
     uint32_t active_peers;
+    struct Peer *main_peer;
+};
+
+struct TrackedBuffer {
+    uint64_t process_ref;
+    uint32_t buffer_ref;
+    void *addr;
+    size_t mapped_len;
+    size_t logical_len;
+    int active;
 };
 
 struct Peer {
@@ -108,6 +122,7 @@ static uint64_t next_peer_id = 0;
 static uint64_t next_process_ref = 0;
 static uint64_t next_message_seq = 0;
 static struct ProcessPeers tracked_processes[MAX_TRACKED_PROCESSES];
+static struct TrackedBuffer tracked_buffers[MAX_TRACKED_BUFFERS];
 
 static int parse_u64(const char *arg, uint64_t *out)
 {
@@ -561,6 +576,72 @@ static void inspect_request_fields(uint64_t seq, uint64_t msg_type,
     });
 }
 
+static struct TrackedBuffer *find_tracked_buffer(uint64_t process_ref, uint32_t buffer_ref)
+{
+    if (!process_ref || !buffer_ref) return 0;
+    for (size_t i = 0; i < MAX_TRACKED_BUFFERS; ++i) {
+        if (tracked_buffers[i].active &&
+            tracked_buffers[i].process_ref == process_ref &&
+            tracked_buffers[i].buffer_ref == buffer_ref) {
+            return &tracked_buffers[i];
+        }
+    }
+    return 0;
+}
+
+static int track_inline_buffer(uint64_t process_ref, uint32_t buffer_ref,
+                               void *addr, size_t mapped_len, size_t logical_len)
+{
+    if (!process_ref || !buffer_ref || !addr || !mapped_len) return -1;
+    struct TrackedBuffer *existing = find_tracked_buffer(process_ref, buffer_ref);
+    if (existing) {
+        if (existing->addr && existing->addr != addr && existing->mapped_len) {
+            munmap(existing->addr, existing->mapped_len);
+        }
+        existing->addr = addr;
+        existing->mapped_len = mapped_len;
+        existing->logical_len = logical_len;
+        return 0;
+    }
+    for (size_t i = 0; i < MAX_TRACKED_BUFFERS; ++i) {
+        if (!tracked_buffers[i].active) {
+            tracked_buffers[i].process_ref = process_ref;
+            tracked_buffers[i].buffer_ref = buffer_ref;
+            tracked_buffers[i].addr = addr;
+            tracked_buffers[i].mapped_len = mapped_len;
+            tracked_buffers[i].logical_len = logical_len;
+            tracked_buffers[i].active = 1;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static void untrack_buffers(uint64_t process_ref, uint32_t buffer_ref, int match_all)
+{
+    if (!process_ref || (!match_all && !buffer_ref)) return;
+    for (size_t i = 0; i < MAX_TRACKED_BUFFERS; ++i) {
+        if (tracked_buffers[i].active &&
+            tracked_buffers[i].process_ref == process_ref &&
+            (match_all || tracked_buffers[i].buffer_ref == buffer_ref)) {
+            if (tracked_buffers[i].addr && tracked_buffers[i].mapped_len) {
+                munmap(tracked_buffers[i].addr, tracked_buffers[i].mapped_len);
+            }
+            memset(&tracked_buffers[i], 0, sizeof(tracked_buffers[i]));
+        }
+    }
+}
+
+static void untrack_buffer(uint64_t process_ref, uint32_t buffer_ref)
+{
+    untrack_buffers(process_ref, buffer_ref, 0);
+}
+
+static void untrack_buffers_for_process(uint64_t process_ref)
+{
+    untrack_buffers(process_ref, 0, 1);
+}
+
 static void handle_delete_object(struct Peer *peer, uint64_t seq, xpc_object_t event)
 {
     size_t cmd_len = 0;
@@ -575,6 +656,9 @@ static void handle_delete_object(struct Peer *peer, uint64_t seq, xpc_object_t e
                (unsigned long long)peer->process_ref,
                (unsigned)del_op, (unsigned)total_size, (unsigned)obj_ref);
         fflush(0);
+        if (del_op == 1000u && peer->process_ref != 0) {
+            untrack_buffer(peer->process_ref, obj_ref);
+        }
         if (vulkan_fd >= 0 && peer->process_ref != 0) {
             struct XsimMvhResp resp;
             char err_buf[256];
@@ -605,6 +689,18 @@ static void handle_delete_object(struct Peer *peer, uint64_t seq, xpc_object_t e
     }
 }
 
+static struct Peer *find_main_peer_for_process(uint64_t process_ref)
+{
+    if (!process_ref) return 0;
+    for (size_t i = 0; i < MAX_TRACKED_PROCESSES; ++i) {
+        if (tracked_processes[i].process_ref == process_ref) {
+            struct Peer *mp = tracked_processes[i].main_peer;
+            return (mp && mp->connection) ? mp : 0;
+        }
+    }
+    return 0;
+}
+
 static int retain_process_peer(uint64_t pref)
 {
     if (!pref) return -1;
@@ -626,6 +722,7 @@ static int retain_process_peer(uint64_t pref)
     }
     tracked_processes[empty_idx].process_ref = pref;
     tracked_processes[empty_idx].active_peers = 1u;
+    tracked_processes[empty_idx].main_peer = 0;
     return 0;
 }
 
@@ -640,6 +737,7 @@ static int release_process_peer(uint64_t pref)
             }
             tracked_processes[i].process_ref = 0;
             tracked_processes[i].active_peers = 0;
+            tracked_processes[i].main_peer = 0;
             return 1;
         }
     }
@@ -648,24 +746,33 @@ static int release_process_peer(uint64_t pref)
 
 static void release_peer_process(struct Peer *peer, uint64_t seq)
 {
-    if (!peer || !peer->peer_counted || peer->process_ref == 0) {
+    if (!peer) return;
+    for (size_t i = 0; i < MAX_TRACKED_PROCESSES; ++i) {
+        if (tracked_processes[i].main_peer == peer) {
+            tracked_processes[i].main_peer = 0;
+        }
+    }
+    if (!peer->peer_counted || peer->process_ref == 0) {
         return;
     }
     peer->peer_counted = 0;
     uint64_t released_ref = peer->process_ref;
     peer->process_ref = 0;
     int last = release_process_peer(released_ref);
-    if (last && vulkan_fd >= 0) {
-        struct XsimMvhResp resp;
-        char err_buf[256];
-        size_t err_len = 0;
-        int rc = vulkan_rpc(XSIM_MVH_OP_RELEASE_PROCESS, released_ref,
-                            0, 0, 0, 0, -1, 0, 0,
-                            &resp, err_buf, sizeof(err_buf) - 1, &err_len);
-        printf("metal-sim-server release_process seq=%llu peer=%llu processRef=%llu rc=%d status=%u\n",
-               (unsigned long long)seq, (unsigned long long)peer->id,
-               (unsigned long long)released_ref, rc, (unsigned)resp.status);
-        fflush(0);
+    if (last) {
+        untrack_buffers_for_process(released_ref);
+        if (vulkan_fd >= 0) {
+            struct XsimMvhResp resp;
+            char err_buf[256];
+            size_t err_len = 0;
+            int rc = vulkan_rpc(XSIM_MVH_OP_RELEASE_PROCESS, released_ref,
+                                0, 0, 0, 0, -1, 0, 0,
+                                &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+            printf("metal-sim-server release_process seq=%llu peer=%llu processRef=%llu rc=%d status=%u\n",
+                   (unsigned long long)seq, (unsigned long long)peer->id,
+                   (unsigned long long)released_ref, rc, (unsigned)resp.status);
+            fflush(0);
+        }
     }
 }
 
@@ -708,6 +815,12 @@ static void handle_handshake(struct Peer *peer, uint64_t seq, uint64_t conn_type
         if (!peer->peer_counted && retain_process_peer(peer->process_ref) == 0) {
             peer->peer_counted = 1;
         }
+        for (size_t i = 0; i < MAX_TRACKED_PROCESSES; ++i) {
+            if (tracked_processes[i].process_ref == peer->process_ref) {
+                tracked_processes[i].main_peer = peer;
+                break;
+            }
+        }
         xpc_dictionary_set_uint64(reply, "processRef", pref);
         xpc_dictionary_set_uint64(reply, "version", cfg_version);
         xpc_dictionary_set_uint64(reply, "registryID", reg_id);
@@ -749,6 +862,9 @@ static void handle_vulkan_new_buffer(struct Peer *peer, uint64_t seq,
     size_t err_len = 0;
     const char *shmem_mode = "none";
     int rpc_ok = 0;
+    void *inline_addr = 0;
+    size_t inline_mapped = 0;
+    size_t inline_logical_len = 0;
 
     if (shmem_obj) {
         void *addr = 0;
@@ -767,6 +883,7 @@ static void handle_vulkan_new_buffer(struct Peer *peer, uint64_t seq,
                                  XSIM_MVH_FLAG_HAS_SHMEM_FD, map_fd, 0, 0,
                                  &resp, err_buf, sizeof(err_buf) - 1, &err_len) == 0);
             close(map_fd);
+            munmap(addr, mapped);
         } else if (length <= XSIM_MVH_MAX_INLINE_BYTES) {
             size_t inline_len = (length <= (uint64_t)mapped) ? (size_t)length : mapped;
             shmem_mode = "inline";
@@ -774,11 +891,14 @@ static void handle_vulkan_new_buffer(struct Peer *peer, uint64_t seq,
                                  length, options, (uint64_t)mapped,
                                  XSIM_MVH_FLAG_INLINE_BYTES, -1, addr, inline_len,
                                  &resp, err_buf, sizeof(err_buf) - 1, &err_len) == 0);
+            inline_addr = addr;
+            inline_mapped = mapped;
+            inline_logical_len = inline_len;
         } else {
             int n = snprintf(err_buf, sizeof(err_buf), "failed to allocate buffer");
             err_len = (n > 0 && (size_t)n < sizeof(err_buf)) ? (size_t)n : 0;
+            munmap(addr, mapped);
         }
-        munmap(addr, mapped);
     } else {
         rpc_ok = (vulkan_rpc(XSIM_MVH_OP_NEW_BUFFER, peer->process_ref,
                              length, options, 0,
@@ -787,10 +907,24 @@ static void handle_vulkan_new_buffer(struct Peer *peer, uint64_t seq,
     }
 
     if (rpc_ok && resp.status == 0) {
+        int retained = 0;
+        if (inline_addr && inline_mapped) {
+            if ((uint64_t)inline_mapped >= length &&
+                resp.value0 != 0 && resp.value0 <= 0xffffffffULL &&
+                track_inline_buffer(peer->process_ref, (uint32_t)resp.value0,
+                                    inline_addr, inline_mapped, inline_logical_len) == 0) {
+                retained = 1;
+            } else {
+                munmap(inline_addr, inline_mapped);
+            }
+        }
         xpc_dictionary_set_uint64(reply, "bufferRef", resp.value0);
-        printf("metal-sim-server reply seq=%llu messageType=1 bufferRef=%llu shmem_mode=%s\n",
-               (unsigned long long)seq, (unsigned long long)resp.value0, shmem_mode);
+        printf("metal-sim-server reply seq=%llu messageType=1 bufferRef=%llu shmem_mode=%s shmem_retained=%d\n",
+               (unsigned long long)seq, (unsigned long long)resp.value0, shmem_mode, retained);
     } else {
+        if (inline_addr && inline_mapped) {
+            munmap(inline_addr, inline_mapped);
+        }
         err_buf[err_len] = 0;
         const char *emsg = err_len ? err_buf : "failed to allocate buffer";
         xpc_dictionary_set_string(reply, "error", emsg);
@@ -1127,6 +1261,43 @@ static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
         handle_vulkan_object_command(peer, seq, 12, 1, event, reply);
         return;
     }
+    if (cmd_ptr && cmd_op == 7u) {
+        if (cmd_len < 20u) {
+            const char *emsg = "invalid newTextureView command";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=7 error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, emsg, -1, 1u);
+            return;
+        }
+        const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
+        uint32_t base_tex_ref = 0;
+        uint16_t pixel_format = 0;
+        memcpy(&base_tex_ref, cmd_bytes + 12, 4);
+        memcpy(&pixel_format, cmd_bytes + 16, 2);
+        struct XsimMvhResp resp;
+        char err_buf[512];
+        err_buf[0] = 0;
+        size_t err_len = 0;
+        int rc = vulkan_rpc(XSIM_MVH_OP_NEW_TEXTURE_VIEW, peer->process_ref,
+                            (uint64_t)base_tex_ref, (uint64_t)pixel_format, 0,
+                            0, -1, 0, 0,
+                            &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+        if (rc == 0 && resp.status == 0 && resp.value0 != 0 &&
+            resp.value0 <= 0xffffffffULL) {
+            set_new_object_ref_reply_data(reply, 1, (uint32_t)resp.value0);
+            printf("metal-sim-server reply seq=%llu messageType=%llu op=7 textureViewRef=%llu baseRef=%u pf=%u\n",
+                   (unsigned long long)seq, 12ULL, (unsigned long long)resp.value0,
+                   (unsigned)base_tex_ref, (unsigned)pixel_format);
+        } else {
+            err_buf[err_len] = 0;
+            const char *emsg = err_len ? err_buf : "newTextureView failed";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=7 error=\"%s\" rc=%d status=%u baseRef=%u pf=%u\n",
+                   (unsigned long long)seq, emsg, rc, (unsigned)resp.status,
+                   (unsigned)base_tex_ref, (unsigned)pixel_format);
+        }
+        return;
+    }
     if (cmd_ptr && cmd_op == 14u) {
         const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
         uint32_t client_ref = 0;
@@ -1196,6 +1367,207 @@ static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
     }
 }
 
+static size_t compute_segment_send_len(const unsigned char *seg_ptr, size_t seg_len)
+{
+    if (!seg_ptr || seg_len == 0) return 0;
+    if (seg_len >= 8) {
+        uint32_t h0 = 0;
+        memcpy(&h0, seg_ptr, 4);
+        if (h0 >= 8u && (size_t)h0 <= seg_len) {
+            int all_zero = 1;
+            for (size_t k = (size_t)h0; k < seg_len; ++k) {
+                if (seg_ptr[k] != 0) {
+                    all_zero = 0;
+                    break;
+                }
+            }
+            if (all_zero) return (size_t)h0;
+        }
+    }
+    return seg_len;
+}
+
+static int send_command_buffer_status_msg(xpc_connection_t conn, uint64_t msg_type,
+                                          uint64_t cmd_buf_ref, uint64_t status, uint64_t error)
+{
+    xpc_object_t msg = xpc_dictionary_create(0, 0, 0);
+    if (!msg) return 0;
+    xpc_dictionary_set_uint64(msg, "messageType", msg_type);
+    xpc_dictionary_set_uint64(msg, "commandBufferRef", cmd_buf_ref);
+    xpc_dictionary_set_uint64(msg, "status", status);
+    xpc_dictionary_set_uint64(msg, "error", error);
+    xpc_connection_send_message(conn, msg);
+    xpc_release(msg);
+    return 1;
+}
+
+static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq, xpc_object_t event)
+{
+    uint64_t cmd_queue = xpc_dictionary_get_uint64(event, "commandQueue");
+    uint64_t cmd_buf_ref = xpc_dictionary_get_uint64(event, "commandBufferRef");
+    xpc_object_t segments = xpc_dictionary_get_value(event, "segments");
+    size_t seg_count = segments ? xpc_array_get_count(segments) : 0;
+
+    int synced_bufs = 0;
+    for (size_t i = 0; i < MAX_TRACKED_BUFFERS; ++i) {
+        struct TrackedBuffer *tb = &tracked_buffers[i];
+        if (!tb->active || tb->process_ref != peer->process_ref) continue;
+        struct XsimMvhResp sresp;
+        char ser_buf[256];
+        size_t ser_len = 0;
+        size_t send_len = tb->logical_len <= XSIM_MVH_MAX_INLINE_BYTES
+            ? tb->logical_len
+            : XSIM_MVH_MAX_INLINE_BYTES;
+        int src = vulkan_rpc(XSIM_MVH_OP_SYNC_BUFFER, peer->process_ref,
+                             (uint64_t)tb->buffer_ref, 0u, 0u,
+                             (send_len && tb->addr) ? XSIM_MVH_FLAG_INLINE_BYTES : 0u,
+                             -1, (send_len && tb->addr) ? tb->addr : 0, send_len,
+                             &sresp, ser_buf, sizeof(ser_buf) - 1, &ser_len);
+        if (src == 0 && sresp.status == 0) {
+            synced_bufs++;
+        } else {
+            ser_buf[ser_len] = 0;
+            printf("metal-sim-server sync_in_error seq=%llu bufferRef=%u rc=%d status=%u msg=%s\n",
+                   (unsigned long long)seq, (unsigned)tb->buffer_ref,
+                   src, (unsigned)sresp.status, ser_len ? ser_buf : "<none>");
+        }
+    }
+
+    size_t total_pack_len = 0;
+    int pack_ok = 1;
+    for (size_t i = 0; i < seg_count; ++i) {
+        size_t seg_len = 0;
+        const void *seg_ptr = xpc_array_get_data(segments, i, &seg_len);
+        size_t send_len = compute_segment_send_len((const unsigned char *)seg_ptr, seg_len);
+        if (send_len > XSIM_MVH_MAX_INLINE_BYTES ||
+            4u + send_len > XSIM_MVH_MAX_INLINE_BYTES - total_pack_len) {
+            pack_ok = 0;
+            break;
+        }
+        total_pack_len += 4u + send_len;
+    }
+
+    unsigned char *pack_buf = 0;
+    if (pack_ok && total_pack_len > 0) {
+        pack_buf = malloc(total_pack_len);
+        if (!pack_buf) {
+            pack_ok = 0;
+        } else {
+            size_t pack_off = 0;
+            for (size_t i = 0; i < seg_count; ++i) {
+                size_t seg_len = 0;
+                const void *seg_ptr = xpc_array_get_data(segments, i, &seg_len);
+                size_t send_len = compute_segment_send_len((const unsigned char *)seg_ptr, seg_len);
+                if (4u + send_len > total_pack_len - pack_off) {
+                    pack_ok = 0;
+                    break;
+                }
+                uint32_t sl32 = (uint32_t)send_len;
+                memcpy(pack_buf + pack_off, &sl32, 4);
+                pack_off += 4u;
+                if (send_len > 0 && seg_ptr) {
+                    memcpy(pack_buf + pack_off, seg_ptr, send_len);
+                    pack_off += send_len;
+                }
+            }
+        }
+    }
+
+    struct XsimMvhResp submit_resp;
+    memset(&submit_resp, 0, sizeof(submit_resp));
+    submit_resp.status = 1;
+    unsigned char out_pay[4096];
+    size_t out_len = 0;
+    int vulkan_rc = -1;
+    if (pack_ok) {
+        vulkan_rc = vulkan_rpc(XSIM_MVH_OP_SUBMIT_COMMAND_BUFFER, peer->process_ref,
+                               cmd_queue, cmd_buf_ref, (uint64_t)seg_count,
+                               total_pack_len ? XSIM_MVH_FLAG_INLINE_BYTES : 0u,
+                               -1, pack_buf, total_pack_len,
+                               &submit_resp, out_pay, sizeof(out_pay), &out_len);
+    }
+    if (pack_buf) {
+        free(pack_buf);
+    }
+
+    uint64_t cb_status = 5u;
+    uint64_t cb_error = 1u;
+    if (pack_ok && vulkan_rc == 0 && submit_resp.status == 0) {
+        cb_status = submit_resp.value0;
+        cb_error = submit_resp.value1;
+        if (cb_status == 4u && out_len >= 4u) {
+            size_t wcount = out_len / 4u;
+            for (size_t wi = 0; wi < wcount; ++wi) {
+                uint32_t wref = 0;
+                memcpy(&wref, out_pay + wi * 4u, 4);
+                struct TrackedBuffer *tb = find_tracked_buffer(peer->process_ref, wref);
+                if (!tb || !tb->addr || !tb->mapped_len || !tb->logical_len) {
+                    continue;
+                }
+                void *tmp_read = malloc(tb->mapped_len);
+                if (!tmp_read) {
+                    printf("metal-sim-server sync_out_oom seq=%llu bufferRef=%u bytes=%zu\n",
+                           (unsigned long long)seq, (unsigned)wref, tb->mapped_len);
+                    continue;
+                }
+                struct XsimMvhResp rresp;
+                size_t read_len = 0;
+                int rrc = vulkan_rpc(XSIM_MVH_OP_SYNC_BUFFER, peer->process_ref,
+                                     (uint64_t)wref, 1u, (uint64_t)tb->logical_len,
+                                     0u, -1, 0, 0,
+                                     &rresp, tmp_read, tb->mapped_len, &read_len);
+                if (rrc == 0 && rresp.status == 0 && read_len <= tb->logical_len) {
+                    if (read_len > 0) {
+                        memcpy(tb->addr, tmp_read, read_len);
+                    }
+                } else {
+                    printf("metal-sim-server sync_out_error seq=%llu bufferRef=%u rc=%d status=%u read_len=%zu logical_len=%zu\n",
+                           (unsigned long long)seq, (unsigned)wref, rrc,
+                           (unsigned)rresp.status, read_len, tb->logical_len);
+                }
+                free(tmp_read);
+            }
+        }
+    } else {
+        cb_status = 5u;
+        cb_error = 1u;
+        char err_msg[512];
+        err_msg[0] = 0;
+        if (pack_ok && vulkan_rc == 0 && out_len > 0) {
+            size_t copy_len = out_len < sizeof(err_msg) - 1 ? out_len : sizeof(err_msg) - 1;
+            memcpy(err_msg, out_pay, copy_len);
+            err_msg[copy_len] = 0;
+        }
+        printf("metal-sim-server submit_error seq=%llu commandBufferRef=%llu pack_ok=%d rc=%d rpc_status=%u msg=%s\n",
+               (unsigned long long)seq, (unsigned long long)cmd_buf_ref,
+               pack_ok, vulkan_rc, (unsigned)submit_resp.status,
+               err_msg[0] ? err_msg : "<none>");
+    }
+
+    struct Peer *target_peer = find_main_peer_for_process(peer->process_ref);
+    if (!target_peer || !target_peer->connection) {
+        target_peer = peer;
+    }
+    int sent_100_101 = (target_peer && target_peer->connection) ? 1 : 0;
+    if (sent_100_101) {
+        int ok100 = send_command_buffer_status_msg(target_peer->connection, 100u, cmd_buf_ref, 3u, 0u);
+        int ok101 = send_command_buffer_status_msg(target_peer->connection, 101u, cmd_buf_ref, cb_status, cb_error);
+        sent_100_101 = (ok100 && ok101) ? 1 : 0;
+    }
+
+    printf("metal-sim-server submit seq=%llu commandBufferRef=%llu commandQueue=%llu segments=%zu synced_bufs=%d vulkan_rc=%d status=%llu error=%llu sent_100_101=%d\n",
+           (unsigned long long)seq,
+           (unsigned long long)cmd_buf_ref,
+           (unsigned long long)cmd_queue,
+           seg_count,
+           synced_bufs,
+           vulkan_rc,
+           (unsigned long long)cb_status,
+           (unsigned long long)cb_error,
+           sent_100_101);
+    fflush(0);
+}
+
 static void handle_peer_event(struct Peer *peer, xpc_object_t event)
 {
     uint64_t seq = ++next_message_seq;
@@ -1232,6 +1604,10 @@ static void handle_peer_event(struct Peer *peer, xpc_object_t event)
 
     if (has_msg_type && msg_type == 14) {
         handle_delete_object(peer, seq, event);
+        return;
+    }
+    if (vulkan_fd >= 0 && has_msg_type && msg_type == 6) {
+        handle_vulkan_submit_command_buffer(peer, seq, event);
         return;
     }
 
