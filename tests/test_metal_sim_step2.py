@@ -21,6 +21,7 @@ from tools.run_metal_boot_trace import (
     _copy_if_exists,
     patch_boot_config_for_metal,
     summarize_metal_server_log,
+    translate_function_ir_blobs,
     validate_guest_socket_path,
 )
 from xsim.macho import MachO
@@ -283,8 +284,11 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             self.assertEqual(summary["vulkan_sampler_refs"], [])
             self.assertEqual(summary["vulkan_depth_stencil_refs"], [])
             self.assertEqual(summary["vulkan_function_refs"], [])
+            self.assertEqual(summary["vulkan_render_pipeline_refs"], [])
             self.assertEqual(summary["vulkan_replace_region_count"], 0)
             self.assertEqual(summary["vulkan_get_bytes_count"], 0)
+            self.assertEqual(summary["peer_null_events"], 0)
+            self.assertEqual(summary["submit_command_buffer_count"], 0)
 
     def test_validate_guest_socket_path_enforces_darwin_sun_path_limit(self):
         prefix = "/Volumes/SystemRoot"
@@ -410,8 +414,11 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
         self.assertEqual(summary["vulkan_sampler_refs"], [201])
         self.assertEqual(summary["vulkan_depth_stencil_refs"], [301])
         self.assertEqual(summary["vulkan_function_refs"], [401])
+        self.assertEqual(summary["vulkan_render_pipeline_refs"], [])
         self.assertEqual(summary["vulkan_replace_region_count"], 2)
         self.assertEqual(summary["vulkan_get_bytes_count"], 1)
+        self.assertEqual(summary["peer_null_events"], 0)
+        self.assertEqual(summary["submit_command_buffer_count"], 0)
         self.assertEqual(
             summary["deletes"],
             [
@@ -421,6 +428,101 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
                 {"seq": 14, "op": 1005, "ref": 401, "peer": 1, "processRef": 1, "total_size": 12},
             ],
         )
+
+    def test_summarize_metal_server_log_parses_render_pipelines_null_events_and_submits(self):
+        log = "\n".join(
+            [
+                "metal-sim-server ready service=com.apple.metal.simulator.iconservicesagent",
+                "metal-sim-server peer_connected peer=1 client_pid=42",
+                "metal-sim-server peer_event seq=1 peer=1 type=0x0 desc=<null>",
+                "metal-sim-server peer_event seq=2 peer=1 type=0x1000 desc=<error>",
+                "metal-sim-server peer_event seq=3 peer=1 type=0x0 desc=<null>",
+                "metal-sim-server recv seq=4 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=4 messageType=12 op=14 renderPipelineRef=501",
+                "metal-sim-server recv seq=5 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=5 messageType=12 op=14 error=\"invalid\" rc=-1 status=1",
+                "metal-sim-server recv seq=6 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=6 messageType=12 op=14 renderPipelineRef=502",
+                "metal-sim-server recv seq=7 peer=1 client_pid=42 has_messageType=1 messageType=6 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server recv seq=8 peer=1 client_pid=42 has_messageType=1 messageType=60 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server recv seq=9 peer=1 client_pid=42 has_messageType=1 messageType=6 connectionType=0 in_processRef=0 in_version=0",
+            ]
+        )
+        summary = summarize_metal_server_log(log)
+        self.assertEqual(summary["vulkan_render_pipeline_refs"], [501, 502])
+        self.assertEqual(summary["peer_null_events"], 2)
+        self.assertEqual(summary["submit_command_buffer_count"], 2)
+        self.assertEqual(summary["message_type_counts"], {"12": 3, "6": 2, "60": 1})
+
+    def test_translate_function_ir_blobs_passes_profile_keeps_dump_dir_clean_and_classifies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            dump_dir = tmp_path / "dumps"
+            dump_dir.mkdir()
+            pass_blob = dump_dir / "msg-000001-t15-functionIR.bin"
+            frag_blob_0 = dump_dir / "msg-000002-t15-functionIR.bin"
+            frag_blob_1 = dump_dir / "msg-000003-t15-functionIR.bin"
+            err_blob = dump_dir / "msg-000004-t15-functionIR.bin"
+            ignored_blob = dump_dir / "msg-000005-t12-command.bin"
+
+            pass_blob.write_bytes(b"MTLBpass")
+            frag_blob_0.write_bytes(b"MTLBfrag0")
+            frag_blob_1.write_bytes(b"MTLBfrag1")
+            err_blob.write_bytes(b"MTLBerr")
+            ignored_blob.write_bytes(b"\x0e\x00\x00\x00rest")
+
+            profile_path = tmp_path / "lavapipe.json"
+            profile_path.write_text("{}\n")
+            invocations_log = tmp_path / "invocations.jsonl"
+            fake_cli = tmp_path / "fake-metal2vulkan"
+            fake_cli.write_text(
+                f"#!{sys.executable}\n"
+                "import json, pathlib, sys\n"
+                f"log_path = pathlib.Path({str(invocations_log)!r})\n"
+                "args = sys.argv[1:]\n"
+                "with log_path.open('a') as f:\n"
+                "    f.write(json.dumps(args) + '\\n')\n"
+                "in_path = pathlib.Path(args[args.index('--profile') + 2])\n"
+                "out_path = pathlib.Path(args[args.index('--profile') + 3])\n"
+                "out_path.write_bytes(b'SPV')\n"
+                "data = in_path.read_bytes()\n"
+                "if b'pass' in data:\n"
+                "    print('ok')\n"
+                "    sys.exit(0)\n"
+                "if b'frag0' in data:\n"
+                "    sys.stderr.write('error: 0 kernel or vertex functions found\\n')\n"
+                "    sys.exit(1)\n"
+                "if b'frag1' in data:\n"
+                "    sys.stderr.write('error: main0 is a fragment function\\n')\n"
+                "    sys.exit(1)\n"
+                "sys.stderr.write('error: bad metallib\\n')\n"
+                "sys.exit(2)\n"
+            )
+            fake_cli.chmod(0o755)
+
+            before_files = sorted(p.name for p in dump_dir.iterdir())
+            results = translate_function_ir_blobs(
+                dump_dir, m2v_cli=fake_cli, m2v_profile=profile_path
+            )
+            after_files = sorted(p.name for p in dump_dir.iterdir())
+
+            self.assertEqual(before_files, after_files)
+            self.assertEqual(
+                [(r["file"], r["is_mtlb"], r["status"], r["exit_code"]) for r in results],
+                [
+                    ("msg-000001-t15-functionIR.bin", True, "pass", 0),
+                    ("msg-000002-t15-functionIR.bin", True, "fragment_only", 1),
+                    ("msg-000003-t15-functionIR.bin", True, "fragment_only", 1),
+                    ("msg-000004-t15-functionIR.bin", True, "error", 2),
+                ],
+            )
+            recorded = [json.loads(line) for line in invocations_log.read_text().splitlines()]
+            self.assertEqual(len(recorded), 4)
+            for argv in recorded:
+                self.assertEqual(argv[:2], ["--profile", str(profile_path)])
+                out_path = Path(argv[3])
+                self.assertEqual(out_path.suffix, ".spv")
+                self.assertNotEqual(out_path.parent.resolve(), dump_dir.resolve())
 
     def test_copy_if_exists_handles_permission_error_and_falls_back_to_container(self):
         with tempfile.TemporaryDirectory() as tmp:

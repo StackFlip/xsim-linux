@@ -13,6 +13,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -23,6 +24,9 @@ DEFAULT_STEP2_BUILD = CACHE_BASE / "metal-step2-build"
 DEFAULT_TREE = CACHE_BASE / "metal-boot-r1"
 DEFAULT_CONTAINER = "xsim-clean-metal-step2"
 DEFAULT_M2V_CLI = CACHE_BASE / "m2v-target/debug/metal2vulkan"
+DEFAULT_M2V_PROFILE = Path(
+    "/home/sal/repo/steelbrain/metal2vulkan/crates/metal2vulkan-validation/profiles/lavapipe.json"
+)
 DEFAULT_VULKAN_HOST_BIN = CACHE_BASE / "m2v-target/debug/metal-vulkan-host"
 DEFAULT_M2V_CACHE_DIR = CACHE_BASE / "m2v-pipeline-cache"
 DEFAULT_EVIDENCE = (
@@ -60,6 +64,11 @@ _TEXTURE_REF_RE = re.compile(r"\btextureRef=(\d+)\b")
 _SAMPLER_REF_RE = re.compile(r"\bsamplerRef=(\d+)\b")
 _DEPTH_STENCIL_REF_RE = re.compile(r"\bdepthStencilRef=(\d+)\b")
 _FUNCTION_REF_RE = re.compile(r"\bfunctionRef=(\d+)\b")
+_RENDER_PIPELINE_REF_RE = re.compile(
+    r"^metal-sim-server reply .*messageType=12 op=14 renderPipelineRef=(\d+)\b"
+)
+_PEER_NULL_EVENT_RE = re.compile(r"^metal-sim-server peer_event .*type=0x0\b")
+_SUBMIT_COMMAND_BUFFER_RE = re.compile(r"^metal-sim-server recv .*messageType=6\b")
 _REPLACE_REGION_OK_RE = re.compile(r"\bop=2\s+replaceRegion=ok\b")
 _GET_BYTES_OK_RE = re.compile(r"\bop=5\s+getBytes=ok\b")
 
@@ -145,8 +154,11 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
     vulkan_sampler_refs: list[int] = []
     vulkan_depth_stencil_refs: list[int] = []
     vulkan_function_refs: list[int] = []
+    vulkan_render_pipeline_refs: list[int] = []
     vulkan_replace_region_count = 0
     vulkan_get_bytes_count = 0
+    peer_null_events = 0
+    submit_command_buffer_count = 0
     ready_line: str | None = None
 
     for raw in log_text.splitlines():
@@ -154,6 +166,14 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
         if line.startswith("metal-sim-server ready "):
             ready_line = line
             continue
+        if _PEER_NULL_EVENT_RE.match(line):
+            peer_null_events += 1
+            continue
+        if _SUBMIT_COMMAND_BUFFER_RE.match(line):
+            submit_command_buffer_count += 1
+        rp_match = _RENDER_PIPELINE_REF_RE.match(line)
+        if rp_match:
+            vulkan_render_pipeline_refs.append(int(rp_match.group(1)))
         m = _PEER_RE.match(line)
         if m:
             peers.append({"peer": int(m.group(1)), "client_pid": int(m.group(2))})
@@ -292,8 +312,11 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
         "vulkan_sampler_refs": vulkan_sampler_refs,
         "vulkan_depth_stencil_refs": vulkan_depth_stencil_refs,
         "vulkan_function_refs": vulkan_function_refs,
+        "vulkan_render_pipeline_refs": vulkan_render_pipeline_refs,
         "vulkan_replace_region_count": vulkan_replace_region_count,
         "vulkan_get_bytes_count": vulkan_get_bytes_count,
+        "peer_null_events": peer_null_events,
+        "submit_command_buffer_count": submit_command_buffer_count,
         "serializer_op_counts": serializer_op_counts,
         "dump_files": dump_files,
     }
@@ -302,9 +325,11 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
 def translate_function_ir_blobs(
     dump_dir: Path,
     m2v_cli: Path = DEFAULT_M2V_CLI,
+    m2v_profile: Path | None = DEFAULT_M2V_PROFILE,
 ) -> list[dict]:
     """Run read-only offline metal2vulkan CLI checks on any captured MTLB functionIR dumps."""
     dump_dir = Path(dump_dir)
+    m2v_cli = Path(m2v_cli)
     if not dump_dir.is_dir() or not m2v_cli.exists():
         return []
     results: list[dict] = []
@@ -314,20 +339,36 @@ def translate_function_ir_blobs(
         header = path.read_bytes()[:4]
         if header != b"MTLB" and "functionIR" not in path.name:
             continue
-        proc = subprocess.run(
-            [str(m2v_cli), str(path)],
-            capture_output=True,
-            text=True,
-            env={
-                **os.environ,
-                "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/lvp_icd.json",
-                "LP_NUM_THREADS": "1",
-            },
-        )
+        with tempfile.TemporaryDirectory() as tmp:
+            out_spv = str(Path(tmp) / f"{path.stem}.spv")
+            cmd = [str(m2v_cli)]
+            if m2v_profile is not None and Path(m2v_profile).exists():
+                cmd.extend(["--profile", str(m2v_profile)])
+            cmd.extend([str(path), out_spv])
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                env={
+                    **os.environ,
+                    "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/lvp_icd.json",
+                    "LP_NUM_THREADS": "1",
+                },
+            )
+        if proc.returncode == 0:
+            status = "pass"
+        elif (
+            "0 kernel or vertex functions" in proc.stderr
+            or "is a fragment function" in proc.stderr
+        ):
+            status = "fragment_only"
+        else:
+            status = "error"
         results.append(
             {
                 "file": path.name,
                 "is_mtlb": header == b"MTLB",
+                "status": status,
                 "exit_code": proc.returncode,
                 "stdout": proc.stdout[-4000:],
                 "stderr": proc.stderr[-4000:],
