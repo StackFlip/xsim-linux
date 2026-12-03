@@ -6,8 +6,8 @@ conversation it came from. Nothing in this note has been built or run yet.
 ## Status
 
 Blocker: no Linux service answers `com.apple.metal.simulator`, so every original Apple process that asks for a Metal device gets none and falls back to software rendering.
-Evidence: `.cache/evidence/robustness/20261120-token-service-race/faded/report.md`
-Next: decompile `MTLSimDriver` and `SimMetalHost.xpc` offline and list the messages, the handshake and how textures and buffers are shared (step 1 below).
+Evidence: .cache/evidence/metal/20261203-protocol-map-r1/report.md
+Next: build a minimal `com.apple.metal.simulator` Mach XPC handshake service on `xsim-display` (step 2) so `MTLCreateSystemDefaultDevice` returns a device and measures the dynamic command subset.
 
 ## The decision
 
@@ -40,11 +40,15 @@ disassembly under `.cache/evidence/runtime-render-boundary/`
 (`Metal-disassembly.txt`, `Metal-imports.txt`, `CAMetalContextCreate.txt`):
 
 1. Inside the simulator, Metal loads the runtime's `MTLSimDriver` and calls its
-   `MTLCreateSimulatorDevice`.
-2. The driver does a bootstrap lookup and opens the host service
-   `com.apple.metal.simulator`, with a profile or variant suffix. It asks the
-   host for a feature profile.
-3. It then sends serialized GPU operations to that service.
+   `_MTLCreateSimulatorDevice`.
+2. The driver checks `bootstrap_look_up` for `com.apple.metal.simulator.<getprogname()>`
+   and falls back to bare `com.apple.metal.simulator`, opens a sim2host Mach
+   XPC connection (`xpc_connection_enable_sim2host_4sim`), and completes a
+   `messageType = 0` handshake returning `processRef`, `version`,
+   `registryID`, and optional `hostFeatureProfile`.
+3. It then sends serialized GPU operations (`MetalSerializer` + direct `MTLSimDriver`
+   commands) and inline compiled bitcode (`messageType = 15`) over up to three
+   connections (`main`, `resource`, `compiler`).
 4. On a Mac the service is `SimMetalHost.xpc`, shipped in Apple's
    SimRenderingServices plugin. It links real macOS Metal and IOSurface and
    replays the operations. Its plist requires an NSApplication run loop
@@ -84,29 +88,80 @@ Step 2 below tests it directly.
 
 ## Recommended steps
 
-1. **Map the protocol (offline).** Decompile `MTLSimDriver` in the runtime and
-   `SimMetalHost.xpc` in the SimRenderingServices plugin. List: every message
-   type; the handshake and the feature profile; how textures, buffers and
-   IOSurfaces are shared; how shaders reach the host (compiled Metal bitcode,
-   and whether a compiler service is involved). This needs no live container.
+1. **Map the protocol (offline — driver half done 2026-12-03).** Mapped
+   `MTLSimDriver` (`822203a2...`), `SimMetalHost` (`d864de79...`, Swift launcher
+   that `dlopen`s `MTLSimImplementation`), and `Metal` compiler RPCs offline in
+   `.cache/evidence/metal/20261203-protocol-map-r1/report.md`. Host-side
+   `MTLSimImplementation` and `MetalSerializer.framework` remain on the
+   unmounted DMG (`/media/sal/MacVM`) and are marked *not determinable from
+   driver half*.
 2. **Answer the handshake.** Build a minimal service on the display owner's
-   container that makes `MTLCreateSystemDefaultDevice` return a device.
-   Measure which messages the icon renderer sends next. This is also the test
-   of the unverified fading cause.
+   container (`~300-500 LOC`) that makes `MTLCreateSystemDefaultDevice` return a
+   device. Measure which messages the icon renderer sends next (and disassemble
+   `MTLSimImplementation` / `MetalSerializer` once the runtime DMG is mounted).
+   This is also the test of the unverified fading cause noted in
+   `.cache/evidence/robustness/20261120-token-service-race/faded/report.md`.
 3. **Cover the icon renderer's subset.** Implement only the operations RenderBox
-   uses, with its shaders translated to SPIR-V. Gate: the cached icon files
-   come out at full colour.
+   uses (`~1,500-3,000 LOC` Rust + `~300-600 LOC` XPC/IOSurface/shmem adapter),
+   with its shaders translated to SPIR-V via `metal2vulkan` on Mesa `lavapipe`.
+   Gate: the cached icon files come out at full colour.
 4. **Widen to QuartzCore.** Remove the software selector so the whole screen is
    composited through the service.
+
+## Step 1 findings & Step 2–3 sizing
+
+- **Wire surface:** 19 distinct numeric `messageType` values across 20
+  directional roles (17 driver-to-host, 3 host-to-driver with `16` bidirectional)
+  from 66 driver-to-host call sites, over 4 physical XPC send sites (2 sync,
+  2 async) and 3 connection roles (`0` main, `1` resource, `2` compiler).
+- **Handshake shortcut for Step 2:** return a non-zero `processRef`,
+  `version = 3` (skips the `_deserializerVersion >= 4` immediate `messageType = 12`
+  compute-limits probe during `-[MTLSimDevice init]`), `registryID`, and a
+  truthful `hostFeatureProfile`.
+- **Resource & command transport:** `xpc_shmem_create` (`MAP_SHARED` buffers and
+  texture `getBytes:` readback), `IOSurfaceCreateXPCObject` (`messageType = 13`),
+  Mach send rights (`17, 18, 21`), `xpc_data_create_with_dispatch_data` (`segments`
+  command chunks of `0x10000` bytes with direct command IDs `0x190..0x192`;
+  draw/compute/blit encoder opcodes sit inside `MetalSerializer.framework`).
+- **Step 2–3 stack & confirmation checkpoint:** `/home/sal/repo/steelbrain/metal2vulkan`
+  (`d8735b75f`) accepts `MTLB`, universal metallibs (`0xCBFEBABE` / `0xCAFEBABE` /
+  `0xCAFEBABF`), AIR-wrapped bitcode (`0x0B17C0DE`), and raw LLVM bitcode
+  (`BC 0xC0DE`) without external LLVM tools, targeting Vulkan 1.3 (`VK_KHR_swapchain`,
+  `VK_EXT_robustness2`, `VK_EXT_calibrated_timestamps`, `VK_EXT_line_rasterization`
+  `bresenhamLines`) on Mesa `lavapipe` (as in `/home/sal/repo/AFK-surf/xnulinux`
+  `ecdf8e5`). Before Step 3 starts, Sal must confirm the Vulkan/`lavapipe` host
+  approach above, noting `metal2vulkan` requires **Rust `1.98+`** and is
+  licensed **`GPL-2.0-or-later OR LGPL-3.0-or-later`**.
 
 ## Open questions
 
 - How many message types and shaders does the icon renderer use? This sets the
   size of step 3 and is unknown until step 1.
+  - *Partially answered offline; dynamic subset not determinable from driver
+    half.* Bounded statically at 19 distinct `messageType` values / 66 call
+    sites plus 3 direct command IDs (`0x190..0x192`), with encoder opcodes inside
+    `MetalSerializer.framework` (and 4 `RBShader` names noted in `faded/report.md`);
+    exact `iconservicesagent` dynamic subset awaits Step 2 measurement.
 - Are shaders sent as Metal bitcode, as source, or by reference to a cache?
+  - *Answered with citation.* Sent inline as compiled AIR/LLVM bitcode
+    (`OS_dispatch_data`) in `messageType = 15` under XPC key `"functionIR"`,
+    produced by `MTLCompiler` (`pluginPath = "simulatorDummyPlugin"`,
+    `compilerFlags = 0x60`) via `com.apple.MTLCompilerService`
+    (`targetLLVMBitcodeVersion = 0`, `runFrameworkPasses = true`), never as source
+    or cache path references. Any inner framing header inside `"functionIR"` is
+    not determinable from driver half.
 - Does the host service need to be an XPC service in the parent bootstrap
   domain, like the existing IOSurface and SimFramebuffer host services?
+  - *Answered with citation.* Yes: a sim2host Mach XPC service registered as
+    `com.apple.metal.simulator.<getprogname()>` with fallback to
+    `com.apple.metal.simulator` (`xpc_connection_enable_sim2host_4sim`). Because
+    `native/display/ca_software_compat.c` only suppresses Metal on the `backboardd`
+    QuartzCore path, `iconservicesagent` can receive a Metal device in Steps 2–3
+    without moving `backboardd` off QuartzCore software rendering until Step 4.
 - Which owner takes it? It sits closest to the display workstream.
+  - *Answered with citation.* Display owner (`xsim-display`), with any
+    Darling XPC/Mach kernel gaps (such as `xpc_connection_enable_sim2host_4sim`
+    or `xpc_shmem_create`) handed to `xsim-native`.
 
 ## Rules that apply
 
