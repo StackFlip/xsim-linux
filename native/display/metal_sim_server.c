@@ -1341,6 +1341,34 @@ static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
         }
         return;
     }
+    if (cmd_ptr && cmd_len >= 12 && (cmd_op == 33u || cmd_op == 34u)) {
+        uint32_t raw_pf = 0;
+        memcpy(&raw_pf, (const unsigned char *)cmd_ptr + 8, 4);
+        uint64_t kind = (cmd_op == 34u) ? 1ULL : 0ULL;
+        struct XsimMvhResp resp;
+        char err_buf[256];
+        err_buf[0] = 0;
+        size_t err_len = 0;
+        int rc = vulkan_rpc(XSIM_MVH_OP_TEXTURE_ALIGNMENT, peer->process_ref,
+                            kind, (uint64_t)raw_pf, 0,
+                            0, -1, 0, 0,
+                            &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+        if (rc == 0 && resp.status == 0) {
+            uint64_t align = resp.value0;
+            xpc_dictionary_set_data(reply, "replyData", &align, 8);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=%u pf=%u alignment=%llu\n",
+                   (unsigned long long)seq, (unsigned)cmd_op, (unsigned)raw_pf,
+                   (unsigned long long)align);
+        } else {
+            err_buf[err_len] = 0;
+            const char *emsg = err_len ? err_buf : "texture alignment query failed";
+            xpc_dictionary_set_string(reply, "error", emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=%u error=\"%s\" rc=%d status=%u pf=%u\n",
+                   (unsigned long long)seq, (unsigned)cmd_op, emsg, rc,
+                   (unsigned)resp.status, (unsigned)raw_pf);
+        }
+        return;
+    }
     if (cmd_ptr && cmd_len >= 12 && cmd_op == 37) {
         struct XsimMvhResp resp;
         char payload_buf[512];
@@ -1374,14 +1402,7 @@ static size_t compute_segment_send_len(const unsigned char *seg_ptr, size_t seg_
         uint32_t h0 = 0;
         memcpy(&h0, seg_ptr, 4);
         if (h0 >= 8u && (size_t)h0 <= seg_len) {
-            int all_zero = 1;
-            for (size_t k = (size_t)h0; k < seg_len; ++k) {
-                if (seg_ptr[k] != 0) {
-                    all_zero = 0;
-                    break;
-                }
-            }
-            if (all_zero) return (size_t)h0;
+            return (size_t)h0;
         }
     }
     return seg_len;
