@@ -83,11 +83,19 @@ struct xsim_msghdr {
 
 typedef char xsim_msghdr_size_check[sizeof(struct xsim_msghdr) == 48 ? 1 : -1];
 
+#define MAX_TRACKED_PROCESSES 64
+
+struct ProcessPeers {
+    uint64_t process_ref;
+    uint32_t active_peers;
+};
+
 struct Peer {
     uint64_t id;
     xpc_connection_t connection;
     uint64_t process_ref;
     uint64_t connection_type;
+    int peer_counted;
 };
 
 static const char *cfg_service = "com.apple.metal.simulator";
@@ -99,6 +107,7 @@ static int vulkan_fd = -1;
 static uint64_t next_peer_id = 0;
 static uint64_t next_process_ref = 0;
 static uint64_t next_message_seq = 0;
+static struct ProcessPeers tracked_processes[MAX_TRACKED_PROCESSES];
 
 static int parse_u64(const char *arg, uint64_t *out)
 {
@@ -596,6 +605,78 @@ static void handle_delete_object(struct Peer *peer, uint64_t seq, xpc_object_t e
     }
 }
 
+static int retain_process_peer(uint64_t pref)
+{
+    if (!pref) return -1;
+    size_t empty_idx = MAX_TRACKED_PROCESSES;
+    for (size_t i = 0; i < MAX_TRACKED_PROCESSES; ++i) {
+        if (tracked_processes[i].process_ref == pref) {
+            tracked_processes[i].active_peers++;
+            return 0;
+        }
+        if (empty_idx == MAX_TRACKED_PROCESSES && tracked_processes[i].process_ref == 0) {
+            empty_idx = i;
+        }
+    }
+    if (empty_idx == MAX_TRACKED_PROCESSES) {
+        printf("metal-sim-server tracked_processes full pref=%llu\n",
+               (unsigned long long)pref);
+        fflush(0);
+        return -1;
+    }
+    tracked_processes[empty_idx].process_ref = pref;
+    tracked_processes[empty_idx].active_peers = 1u;
+    return 0;
+}
+
+static int release_process_peer(uint64_t pref)
+{
+    if (!pref) return 0;
+    for (size_t i = 0; i < MAX_TRACKED_PROCESSES; ++i) {
+        if (tracked_processes[i].process_ref == pref) {
+            if (tracked_processes[i].active_peers > 1u) {
+                tracked_processes[i].active_peers--;
+                return 0;
+            }
+            tracked_processes[i].process_ref = 0;
+            tracked_processes[i].active_peers = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void release_peer_process(struct Peer *peer, uint64_t seq)
+{
+    if (!peer || !peer->peer_counted || peer->process_ref == 0) {
+        return;
+    }
+    peer->peer_counted = 0;
+    uint64_t released_ref = peer->process_ref;
+    peer->process_ref = 0;
+    int last = release_process_peer(released_ref);
+    if (last && vulkan_fd >= 0) {
+        struct XsimMvhResp resp;
+        char err_buf[256];
+        size_t err_len = 0;
+        int rc = vulkan_rpc(XSIM_MVH_OP_RELEASE_PROCESS, released_ref,
+                            0, 0, 0, 0, -1, 0, 0,
+                            &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+        printf("metal-sim-server release_process seq=%llu peer=%llu processRef=%llu rc=%d status=%u\n",
+               (unsigned long long)seq, (unsigned long long)peer->id,
+               (unsigned long long)released_ref, rc, (unsigned)resp.status);
+        fflush(0);
+    }
+}
+
+static void finalize_peer(void *ctx)
+{
+    struct Peer *peer = ctx;
+    if (!peer) return;
+    release_peer_process(peer, 0);
+    free(peer);
+}
+
 static void handle_handshake(struct Peer *peer, uint64_t seq, uint64_t conn_type,
                              uint64_t in_pref, xpc_object_t reply)
 {
@@ -624,6 +705,9 @@ static void handle_handshake(struct Peer *peer, uint64_t seq, uint64_t conn_type
         }
         peer->process_ref = pref;
         peer->connection_type = 0;
+        if (!peer->peer_counted && retain_process_peer(peer->process_ref) == 0) {
+            peer->peer_counted = 1;
+        }
         xpc_dictionary_set_uint64(reply, "processRef", pref);
         xpc_dictionary_set_uint64(reply, "version", cfg_version);
         xpc_dictionary_set_uint64(reply, "registryID", reg_id);
@@ -635,6 +719,10 @@ static void handle_handshake(struct Peer *peer, uint64_t seq, uint64_t conn_type
     } else if (conn_type == 1 || conn_type == 2) {
         peer->process_ref = in_pref;
         peer->connection_type = conn_type;
+        if (in_pref != 0 && !peer->peer_counted &&
+            retain_process_peer(peer->process_ref) == 0) {
+            peer->peer_counted = 1;
+        }
         xpc_dictionary_set_uint64(reply, "error", 0);
         printf("metal-sim-server reply seq=%llu handshake connType=%llu processRef=%llu error=0\n",
                (unsigned long long)seq, (unsigned long long)conn_type,
@@ -1032,11 +1120,54 @@ static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
     size_t cmd_len = 0;
     const void *cmd_ptr = xpc_dictionary_get_data(event, "command", &cmd_len);
     uint32_t cmd_op = 0;
-    if (cmd_ptr && cmd_len >= 12) {
+    if (cmd_ptr && cmd_len >= 4) {
         memcpy(&cmd_op, cmd_ptr, 4);
     }
     if (cmd_ptr && cmd_len >= 12 && cmd_op >= 1u && cmd_op <= 4u) {
         handle_vulkan_object_command(peer, seq, 12, 1, event, reply);
+        return;
+    }
+    if (cmd_ptr && cmd_op == 14u) {
+        const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
+        uint32_t client_ref = 0;
+        uint32_t raw_len = 0;
+        int valid = (cmd_len >= 16u);
+        if (valid) {
+            memcpy(&client_ref, cmd_bytes + 8, 4);
+            memcpy(&raw_len, cmd_bytes + 12, 4);
+            valid = (raw_len > 0 &&
+                     (size_t)raw_len <= cmd_len - 16u &&
+                     (size_t)raw_len <= XSIM_MVH_MAX_INLINE_BYTES);
+        }
+        if (!valid) {
+            const char *emsg = "invalid newRenderPipeline command";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=14 error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, emsg, -1, 1u);
+            return;
+        }
+        struct XsimMvhResp resp;
+        char err_buf[512];
+        err_buf[0] = 0;
+        size_t err_len = 0;
+        int rc = vulkan_rpc(XSIM_MVH_OP_NEW_RENDER_PIPELINE, peer->process_ref,
+                            (uint64_t)client_ref, 0, 0,
+                            XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                            cmd_bytes + 16, (size_t)raw_len,
+                            &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+        if (rc == 0 && resp.status == 0 && resp.value0 != 0 &&
+            resp.value0 <= 0xffffffffULL) {
+            uint32_t r32 = (uint32_t)resp.value0;
+            set_new_object_ref_reply_data(reply, 1, r32);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=14 renderPipelineRef=%u\n",
+                   (unsigned long long)seq, (unsigned)r32);
+        } else {
+            err_buf[err_len] = 0;
+            const char *emsg = err_len ? err_buf : "newRenderPipeline failed";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=14 error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, emsg, rc, (unsigned)resp.status);
+        }
         return;
     }
     if (cmd_ptr && cmd_len >= 12 && cmd_op == 37) {
@@ -1076,19 +1207,8 @@ static void handle_peer_event(struct Peer *peer, xpc_object_t event)
                desc ? desc : "<null>");
         fflush(0);
         if (desc) free(desc);
-        if (vulkan_fd >= 0 && peer->connection_type == 0 && peer->process_ref != 0) {
-            struct XsimMvhResp resp;
-            char err_buf[256];
-            size_t err_len = 0;
-            uint64_t released_ref = peer->process_ref;
-            int rc = vulkan_rpc(XSIM_MVH_OP_RELEASE_PROCESS, released_ref,
-                                0, 0, 0, 0, -1, 0, 0,
-                                &resp, err_buf, sizeof(err_buf) - 1, &err_len);
-            peer->process_ref = 0;
-            printf("metal-sim-server release_process seq=%llu peer=%llu processRef=%llu rc=%d status=%u\n",
-                   (unsigned long long)seq, (unsigned long long)peer->id,
-                   (unsigned long long)released_ref, rc, (unsigned)resp.status);
-            fflush(0);
+        if (type == &_xpc_type_error) {
+            release_peer_process(peer, seq);
         }
         return;
     }
@@ -1254,7 +1374,7 @@ int main(int argc, char **argv)
                (unsigned long long)peer->id, xpc_connection_get_pid(obj));
         fflush(0);
         xpc_connection_set_context(obj, peer);
-        xpc_connection_set_finalizer_f(obj, free);
+        xpc_connection_set_finalizer_f(obj, finalize_peer);
         xpc_connection_set_target_queue(obj, queue);
         xpc_connection_set_event_handler(obj, ^(xpc_object_t event) {
             handle_peer_event(peer, event);
