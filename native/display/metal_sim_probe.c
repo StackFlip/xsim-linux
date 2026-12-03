@@ -146,6 +146,21 @@ int main(void)
     fflush(0);
     if (buf) objc_release(buf);
 
+    static unsigned char sentinel_page[4096];
+    static const char sentinel[] = "XSIM-SHMEM-2026";
+    for (size_t i = 0; i < sizeof(sentinel); ++i) sentinel_page[i] = (unsigned char)sentinel[i];
+    void *(*new_buf_bytes)(void *, void *, const void *, size_t, uint64_t) = (void *)objc_msgSend;
+    void *buf_bytes = responds_to(device, "newBufferWithBytes:length:options:")
+        ? new_buf_bytes(device, sel_registerName("newBufferWithBytes:length:options:"),
+                        sentinel_page, sizeof(sentinel_page), (uint64_t)0) : 0;
+    uint64_t buf_bytes_len = (buf_bytes && responds_to(buf_bytes, "length"))
+        ? msg_u64(buf_bytes, sel_registerName("length")) : 0;
+    printf("metal_probe op newBufferWithBytes_4096=%p class=%s length=%llu\n",
+           buf_bytes, buf_bytes ? class_getName(object_getClass(buf_bytes)) : "<null>",
+           (unsigned long long)buf_bytes_len);
+    fflush(0);
+    if (buf_bytes) objc_release(buf_bytes);
+
     const char *src_c =
         "#include <metal_stdlib>\n"
         "using namespace metal;\n"

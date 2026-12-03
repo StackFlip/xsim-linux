@@ -5,9 +5,9 @@ conversation it came from. Nothing in this note has been built or run yet.
 
 ## Status
 
-Blocker: booted simulator jobs (including `iconservicesagent`) still have no wired `com.apple.metal.simulator` host service, and after `MTLCreateSystemDefaultDevice()` returns a live `MTLSimDevice` in our standalone probe, `newBufferWithLength:options:` faults in `_xpc_release(NULL)` because `xpc_shmem_create` (`mach_make_memory_entry_64` flags `0x400043` on `MAP_ANON | MAP_SHARED` memory) returns `NULL` on the current Darling kernel.
-Evidence: .cache/evidence/metal/20261203-step2-handshake-r1/report.md
-Next: bridge/implement `xpc_shmem_create` (`mach_make_memory_entry_64` flags `0x400043` or anonymous shmem adapter) and wire `metal-sim-server` + `XsimMetalHostSim.dylib` into a booted display tree to trace `iconservicesagent` for Step 3 (`metal2vulkan` + Mesa `lavapipe`).
+Blocker: in a live booted clean display tree, `iconservicesagent` (`MTLSimDevice newBufferWithLength:options:`, `messageType = 1`) aborts with `SIGABRT`/`SIGILL` when our Step 2 trace server truthfully returns `"Unsupported in Step 2 trace server"` and `newBufferWithLength:options:` returns `nil`, preventing progression to `MTLB` shader compilation (`messageType = 15`) and command buffer submission (`messageType = 6`).
+Evidence: .cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md
+Next: implement the Step 3 `metal2vulkan` + Mesa `lavapipe` host service (starting with `messageType = 0, 1, 7, 15, 12, 9/10/13, 14, 6` and completion replies `16`) and trace/render `iconservicesagent`'s full RenderBox workload at full color.
 
 ## The decision
 
@@ -98,19 +98,32 @@ Step 2 below tests it directly.
      `.cache/evidence/metal/20261203-serializer-map-r1/report.md`): mounted the
      runtime DMG read-only and mapped `MetalSerializer`, `MTLSimImplementation`,
      `MTLSimDriverHost`, `MTLCompiler`, and `MTLCompilerService` offline.
-2. **Answer the handshake (component handshake done 2026-12-03; shmem + booted trace next).**
-   - Built `native/display/metal_sim_server.c`, `native/display/metal_sim_probe.c`,
-     `native/display/metal_host_compat.{h,c}` (`XsimMetalHostSim.dylib`),
-     `tools/build_metal_sim_step2.py`, and `tests/test_metal_sim_step2.py` on
-     `xsim-metal-step2` / `/mnt/DATA/xsim-linux-cache/metal-step2-r1` (`.cache/evidence/metal/20261203-step2-handshake-r1/report.md`).
-   - Standalone component result: `MTLCreateSystemDefaultDevice()` returns a
-     live `MTLSimDevice` (`"Apple iOS simulator GPU"`, `registryID=0x100000001`,
-     `maxBufferLength=268435456`, `deserializerVersion=3`), completes `messageType=0`
-     handshakes on all 3 connections, and sends `messageType=7` (`newCommandQueue`).
-     `newBufferWithLength:4096 options:0` then faults at `_xpc_release(NULL)`
-     because `xpc_shmem_create` (`mach_make_memory_entry_64` flags `0x400043`)
-     fails on anonymous `MAP_SHARED` mappings. Component probe is not a
-     Simulator boot or `iconservicesagent` render.
+2. **Answer the handshake & shmem wire (done 2026-12-03, Step 2 + Step 2b).**
+   - Built `native/xpc_shmem_wire.c` (`XsimXPCShmemWire.dylib`),
+     `native/display/metal_sim_server.c`, `native/display/metal_sim_probe.c`,
+     `native/display/metal_host_compat.{h,c}` +
+     `native/display/metal_host_trampoline.S` (`XsimMetalHostSim.dylib`),
+     `tools/build_metal_sim_step2.py`, `tools/run_metal_boot_trace.py`, and
+     `tests/test_metal_sim_step2.py`
+     (`.cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md`).
+   - Phase 1 cross-process `xpc_shmem` result (`xsim-metal-step2`, UID-0
+     `darlingserver`): Build C's `darlingserver` already supports
+     `mach_make_memory_entry_64` flags `0x400043` via `/proc/<pid>/map_files`
+     when running as root; paired with `XsimXPCShmemWire.dylib` (`0xc000`
+     deserializer + `xpc_shmem_map` via `mach_vm_map`), both Run A and Run B
+     (`XsimXPCShmemSim.dylib:XsimMetalHostSim.dylib`) exit `0` and transfer
+     `4096`-byte `sharedMem` (`"XSIM-SHMEM-2026\0"`) zero-copy to
+     `metal-sim-server` (`errno=0`).
+   - Phase 2 booted display-tree result (`xsim-clean-metal-step2` /
+     `metal-boot-r1`): tail-jump `.S` trampolines + `&_xpc_type_connection`
+     fix avoid clobbering `XsimIOSurfaceHostSim` / `XsimHIDHostSim` caller
+     return addresses; `backboardd` and `SpringBoard` boot cleanly, and two
+     `iconservicesagent` spawns (`pid=1089`, `pid=1323`) connect live to
+     `com.apple.metal.simulator.iconservicesagent`, complete all three
+     `messageType=0` handshakes, and send `messageType=1` (`1032`-byte quad
+     index buffer `sharedMem` mapped `4096B`, `errno=0`) before aborting when
+     `metal-sim-server` returns its truthful Step 2 unsupported error.
+     Component/trace results are not a Simulator boot or full-color icon claim.
 3. **Cover the icon renderer's subset (toolchain/lavapipe verified 2026-12-03).**
    Implement only the operations RenderBox uses (`~1,500-3,000 LOC` Rust +
    `~300-600 LOC` XPC/IOSurface/shmem adapter), with its shaders translated to
@@ -154,9 +167,14 @@ Step 2 below tests it directly.
     handshakes and returns `MTLSimDevice` without touching Apple binaries.
   - Returning `"version" = 3` skips `_deserializerVersion >= 4`'s immediate
     `op = 37` (`msgType = 12`) compute/threadgroup limits query (`32B` reply
-    `{ u64 w, h, d, maxTGMem }`). Next kernel boundary after `newCommandQueue`
-    (`msgType = 7`) is `xpc_shmem_create` (`mach_make_memory_entry_64` flags
-    `0x400043`) inside `newBufferWithLength:options:`.
+    `{ u64 w, h, d, maxTGMem }`). Under UID-0 `darlingserver` +
+    `XsimXPCShmemWire.dylib` (`0xc000`), `xpc_shmem_create` (`0x400043`) and
+    `xpc_shmem_map` transfer `4096B` buffers zero-copy (`errno=0`). In a booted
+    clean display tree, tail-jump trampolines (`metal_host_trampoline.S`) and
+    `&_xpc_type_connection` keep `XsimIOSurfaceHostSim`/`XsimHIDHostSim` intact
+    while `iconservicesagent` completes handshakes (`0`) and reaches
+    `messageType = 1` (`1032B` quad index buffer) before aborting on Step 2's
+    unsupported error.
 - **Step 3 `metal2vulkan` & Mesa `lavapipe` readiness (`20261203-m2v-lavapipe-check-r1`):**
   - Updated host Rust toolchain to `1.100.1`; built `/home/sal/repo/steelbrain/metal2vulkan`
     (`d8735b75f`, target cache `/mnt/DATA/xsim-linux-cache/m2v-target`) cleanly
@@ -178,15 +196,18 @@ Step 2 below tests it directly.
 
 - How many message types and shaders does the icon renderer use? This sets the
   size of step 3 and is unknown until step 1.
-  - *Partially answered offline; dynamic subset awaits booted Step 2 trace.*
+  - *Partially answered offline + Step 2b initial live trace (`20261203-step2b-shmem-and-iconservices-r1`).*
     Statically mapped all `19` `messageType`s / `66` D->H sites plus all
     `MetalSerializer` `op = 1..48` and Render/Compute/Blit/Event encoder opcodes,
-    and confirmed RenderBox ships `82` functions (`24` vertex, `36` fragment,
+    confirmed RenderBox ships `82` functions (`24` vertex, `36` fragment,
     `22` `Visible` helpers) alongside `IconRendering`'s `14` `Visible` helpers
     (`.cache/evidence/robustness/20261120-token-service-race/faded/report.md`
-    also noted 4 `RBShader` names). Exact `iconservicesagent` dynamic traffic will
-    be measured once `xpc_shmem_create` / booted wiring unblocks `MTLSimDevice`
-    buffer creation and command submission.
+    also noted 4 `RBShader` names). Live booted trace showed `iconservicesagent`
+    connects on all 3 connections (`messageType = 0`) and immediately allocates a
+    `1032`-byte `uint16_t` quad index buffer (`messageType = 1`, `bufferIndex = 0`,
+    `sharedMem`), aborting (`SIGABRT`/`SIGILL`) if `newBufferWithLength:options:`
+    returns `nil`. Full dynamic shader/draw message capture requires implementing
+    buffer allocation (`messageType = 1`) in Step 3 (`metal2vulkan` + `lavapipe`).
 - Are shaders sent as Metal bitcode, as source, or by reference to a cache?
   - *Answered with citation (`20261203-protocol-map-r1` + `20261203-serializer-map-r1`).*
     Sent inline in `messageType = 15` under XPC key `"functionIR"` as a complete

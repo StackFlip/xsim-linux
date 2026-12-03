@@ -231,6 +231,51 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
     subprocess.run(server_link, check=True)
     commands.append(server_link)
 
+    shmem_wire_src = ROOT / "native/xpc_shmem_wire.c"
+    shmem_wire_obj = output / "xpc_shmem_wire_macos.o"
+    shmem_wire_compile = [
+        "clang-19",
+        "--target=x86_64-apple-macos11.0",
+        "-ffreestanding",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fno-stack-protector",
+        "-c",
+        str(shmem_wire_src),
+        "-o",
+        str(shmem_wire_obj),
+    ]
+    subprocess.run(shmem_wire_compile, check=True)
+    commands.append(shmem_wire_compile)
+
+    shmem_wire_dylib = output / "XsimXPCShmemWire.dylib"
+    shmem_wire_link = [
+        "ld64.lld",
+        "-arch",
+        "x86_64",
+        "-platform_version",
+        "macos",
+        "11.0",
+        "11.0",
+        "-dylib",
+        "-install_name",
+        "@rpath/XsimXPCShmemWire.dylib",
+        "-syslibroot",
+        str(sysroot),
+        "-L" + str(sysroot / "usr/lib"),
+        "-L" + str(sysroot / "usr/lib/system"),
+        "-lSystem",
+        "-lobjc",
+        "-lxpc",
+        "-o",
+        str(shmem_wire_dylib),
+        str(shmem_wire_obj),
+    ]
+    subprocess.run(shmem_wire_link, check=True)
+    commands.append(shmem_wire_link)
+
     stubs = write_tbd_stubs(output / "metal-sim-link-interfaces")
     probe_obj = output / "metal_sim_probe_sim.o"
     probe_compile = [
@@ -291,6 +336,19 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
         commands.append(cmd)
         bridge_objs.append(obj)
 
+    tramp_obj = output / "metal_host_trampoline_sim.o"
+    tramp_cmd = [
+        "clang-19",
+        "--target=x86_64-apple-ios26.5-simulator",
+        "-c",
+        str(source_dir / "metal_host_trampoline.S"),
+        "-o",
+        str(tramp_obj),
+    ]
+    subprocess.run(tramp_cmd, check=True)
+    commands.append(tramp_cmd)
+    bridge_objs.append(tramp_obj)
+
     bridge_dylib = output / "XsimMetalHostSim.dylib"
     bridge_link = [
         "ld64.lld",
@@ -345,10 +403,14 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
         "output": str(output),
         "sysroot": str(sysroot),
         "sources": {
-            f"native/display/{name}": sha256(source_dir / name)
-            for name in ("metal_sim_server.c", "metal_sim_probe.c", "metal_host_compat.c",
-                         "metal_host_compat.h", "bootstrap_legacy.c", "bootstrap_host.c",
-                         "xpc_abi.h", "bootstrap_legacy.h", "apple_image.h")
+            **{
+                f"native/display/{name}": sha256(source_dir / name)
+                for name in ("metal_sim_server.c", "metal_sim_probe.c", "metal_host_compat.c",
+                             "metal_host_trampoline.S", "metal_host_compat.h",
+                             "bootstrap_legacy.c", "bootstrap_host.c",
+                             "xpc_abi.h", "bootstrap_legacy.h", "apple_image.h")
+            },
+            "native/xpc_shmem_wire.c": sha256(shmem_wire_src),
         },
         "artifacts": {
             "metal-sim-server": {
@@ -356,6 +418,12 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
                 "platform": "macOS",
                 "platform_id": 1,
                 "sha256": sha256(server_bin),
+            },
+            "XsimXPCShmemWire.dylib": {
+                "path": str(shmem_wire_dylib),
+                "platform": "macOS",
+                "platform_id": 1,
+                "sha256": sha256(shmem_wire_dylib),
             },
             "metal-sim-probe-sim": {
                 "path": str(probe_bin),

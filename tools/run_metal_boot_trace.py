@@ -1,0 +1,660 @@
+#!/usr/bin/env python3
+"""Boot an isolated clean display tree on xsim-metal-step2 and trace iconservicesagent Metal traffic."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+CACHE_BASE = Path("/mnt/DATA/xsim-linux-cache")
+DEFAULT_BUILD = CACHE_BASE / "v1b-compare-claude/b-C"
+DEFAULT_CONTROLLER = DEFAULT_BUILD / "controller"
+DEFAULT_STEP2_BUILD = CACHE_BASE / "metal-step2-build"
+DEFAULT_TREE = CACHE_BASE / "metal-boot-r1"
+DEFAULT_CONTAINER = "xsim-clean-metal-step2"
+DEFAULT_M2V_CLI = CACHE_BASE / "m2v-target/debug/metal2vulkan"
+DEFAULT_EVIDENCE = (
+    Path(__file__).resolve().parent.parent
+    / ".cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/phase2"
+)
+
+METAL_SERVICE_LABEL = "org.xsim.display.managed29.metal-sim-server"
+METAL_SERVICE_NAME = "com.apple.metal.simulator.iconservicesagent"
+
+_PEER_RE = re.compile(r"^metal-sim-server peer_connected peer=(\d+) client_pid=(\d+)\s*$")
+_RECV_RE = re.compile(
+    r"^metal-sim-server recv seq=(\d+) peer=(\d+) client_pid=(\d+) "
+    r"has_messageType=(\d+) messageType=(\d+) connectionType=(\d+) "
+    r"in_processRef=(\d+) in_version=(\d+)\s*$"
+)
+_FIELD_RE = re.compile(
+    r"^metal-sim-server field seq=(\d+) key=([^\s]+) type=([^\s]+)(?: (.*))?$"
+)
+_SHMEM_RE = re.compile(
+    r"^metal-sim-server shmem seq=(\d+) key=([^\s]+) port=(\d+) "
+    r"declared_len=(\d+) mapped_bytes=(\d+) addr=([^\s]+) errno=(\d+)(?: (.*))?$"
+)
+_BLOB_RE = re.compile(
+    r"^metal-sim-server blob seq=(\d+) messageType=(\d+) tag=([^\s]+) bytes=(\d+)(?: (.*))?$"
+)
+_REPLY_RE = re.compile(r"^metal-sim-server reply seq=(\d+) (.*)$")
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def patch_boot_config_for_metal(
+    root: Path,
+    metal_dylib_path: Path,
+    target_prog: str = "iconservicesagent",
+) -> dict:
+    """Inject XsimMetalHostSim.dylib into configuration/launchd_bootstrap.plist only."""
+    root = Path(root)
+    config = root / "configuration"
+    bp_path = config / "launchd_bootstrap.plist"
+    manifest_path = config / "manifest.json"
+    icon_plist = config / "jobs/com.apple.iconservices.iconservicesagent.plist"
+
+    if not bp_path.is_file():
+        raise FileNotFoundError(f"Missing {bp_path}")
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing {manifest_path}")
+    if not icon_plist.is_symlink():
+        raise ValueError(f"Expected unmodified symlink at {icon_plist}")
+
+    plist_data = plistlib.loads(bp_path.read_bytes())
+    child_env = plist_data["Bootstrap"]["Child"]
+    guest_dylib = "/Volumes/SystemRoot" + str(Path(metal_dylib_path))
+    existing = [item for item in child_env.get("DYLD_INSERT_LIBRARIES", "").split(":") if item]
+    if guest_dylib not in existing:
+        existing.append(guest_dylib)
+    child_env["DYLD_INSERT_LIBRARIES"] = ":".join(existing)
+    child_env["XSIM_METAL_HOST_BRIDGE"] = "1"
+    if target_prog:
+        child_env["XSIM_METAL_HOST_TARGET_PROG"] = target_prog
+    else:
+        child_env.pop("XSIM_METAL_HOST_TARGET_PROG", None)
+
+    bp_path.write_bytes(plistlib.dumps(plist_data, sort_keys=False))
+
+    manifest = json.loads(manifest_path.read_text())
+    manifest["generated_files"] = {
+        name: sha256_file(config / name)
+        for name in manifest["generated_files"]
+        if (config / name).exists()
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+
+    return {
+        "launchd_bootstrap_sha256": sha256_file(bp_path),
+        "manifest_sha256": sha256_file(manifest_path),
+        "dyld_insert_libraries": child_env["DYLD_INSERT_LIBRARIES"],
+        "target_prog": child_env.get("XSIM_METAL_HOST_TARGET_PROG", ""),
+    }
+
+
+def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> dict:
+    """Parse metal-sim-server stdout/stderr and optional dumped blobs into structured JSON."""
+    peers: list[dict] = []
+    messages: dict[int, dict] = {}
+    message_type_counts: dict[str, int] = {}
+    keys_by_message_type: dict[str, list[str]] = {}
+    shmems: list[dict] = []
+    blobs: list[dict] = []
+    replies: list[dict] = []
+    ready_line: str | None = None
+
+    for raw in log_text.splitlines():
+        line = raw.strip()
+        if line.startswith("metal-sim-server ready "):
+            ready_line = line
+            continue
+        m = _PEER_RE.match(line)
+        if m:
+            peers.append({"peer": int(m.group(1)), "client_pid": int(m.group(2))})
+            continue
+        m = _RECV_RE.match(line)
+        if m:
+            seq = int(m.group(1))
+            msg_type = int(m.group(5))
+            rec = {
+                "seq": seq,
+                "peer": int(m.group(2)),
+                "client_pid": int(m.group(3)),
+                "has_messageType": int(m.group(4)),
+                "messageType": msg_type,
+                "connectionType": int(m.group(6)),
+                "in_processRef": int(m.group(7)),
+                "in_version": int(m.group(8)),
+                "fields": [],
+            }
+            messages[seq] = rec
+            key_str = str(msg_type)
+            message_type_counts[key_str] = message_type_counts.get(key_str, 0) + 1
+            keys_by_message_type.setdefault(key_str, [])
+            continue
+        m = _FIELD_RE.match(line)
+        if m:
+            seq = int(m.group(1))
+            key = m.group(2)
+            ftype = m.group(3)
+            extra = m.group(4) or ""
+            if seq in messages:
+                messages[seq]["fields"].append({"key": key, "type": ftype, "detail": extra})
+                mt_key = str(messages[seq]["messageType"])
+                if key not in keys_by_message_type.setdefault(mt_key, []):
+                    keys_by_message_type[mt_key].append(key)
+            continue
+        m = _SHMEM_RE.match(line)
+        if m:
+            shmems.append(
+                {
+                    "seq": int(m.group(1)),
+                    "key": m.group(2),
+                    "port": int(m.group(3)),
+                    "declared_len": int(m.group(4)),
+                    "mapped_bytes": int(m.group(5)),
+                    "addr": m.group(6),
+                    "errno": int(m.group(7)),
+                    "extra": m.group(8) or "",
+                }
+            )
+            continue
+        m = _BLOB_RE.match(line)
+        if m:
+            blobs.append(
+                {
+                    "seq": int(m.group(1)),
+                    "messageType": int(m.group(2)),
+                    "tag": m.group(3),
+                    "bytes": int(m.group(4)),
+                    "extra": m.group(5) or "",
+                }
+            )
+            continue
+        m = _REPLY_RE.match(line)
+        if m:
+            replies.append({"seq": int(m.group(1)), "detail": m.group(2)})
+
+    dump_files: list[dict] = []
+    if dump_dir is not None and Path(dump_dir).is_dir():
+        for path in sorted(Path(dump_dir).iterdir()):
+            if not path.is_file():
+                continue
+            raw_bytes = path.read_bytes()
+            item: dict = {
+                "name": path.name,
+                "size": len(raw_bytes),
+                "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                "magic_hex": raw_bytes[:8].hex(),
+                "is_mtlb": raw_bytes[:4] == b"MTLB",
+            }
+            if "command" in path.name and len(raw_bytes) >= 8:
+                op, total_size = struct.unpack_from("<2I", raw_bytes, 0)
+                item["serializer_op"] = op
+                item["serializer_total_size"] = total_size
+            dump_files.append(item)
+
+    return {
+        "ready": ready_line is not None,
+        "ready_line": ready_line,
+        "peers": peers,
+        "total_messages": len(messages),
+        "message_type_counts": message_type_counts,
+        "keys_by_message_type": keys_by_message_type,
+        "messages": [messages[k] for k in sorted(messages)],
+        "shmems": shmems,
+        "blobs": blobs,
+        "replies": replies,
+        "dump_files": dump_files,
+    }
+
+
+def translate_function_ir_blobs(
+    dump_dir: Path,
+    m2v_cli: Path = DEFAULT_M2V_CLI,
+) -> list[dict]:
+    """Run read-only offline metal2vulkan CLI checks on any captured MTLB functionIR dumps."""
+    dump_dir = Path(dump_dir)
+    if not dump_dir.is_dir() or not m2v_cli.exists():
+        return []
+    results: list[dict] = []
+    for path in sorted(dump_dir.iterdir()):
+        if not path.is_file():
+            continue
+        header = path.read_bytes()[:4]
+        if header != b"MTLB" and "functionIR" not in path.name:
+            continue
+        proc = subprocess.run(
+            [str(m2v_cli), str(path)],
+            capture_output=True,
+            text=True,
+            env={
+                **os.environ,
+                "VK_ICD_FILENAMES": "/usr/share/vulkan/icd.d/lvp_icd.json",
+                "LP_NUM_THREADS": "1",
+            },
+        )
+        results.append(
+            {
+                "file": path.name,
+                "is_mtlb": header == b"MTLB",
+                "exit_code": proc.returncode,
+                "stdout": proc.stdout[-4000:],
+                "stderr": proc.stderr[-4000:],
+            }
+        )
+    return results
+
+
+def _copy_if_exists(src: Path, dst: Path) -> bool:
+    try:
+        if not src.exists():
+            return False
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        return True
+    except PermissionError:
+        return False
+
+
+def _copy_via_container(container: str, src: Path, dst: Path) -> bool:
+    proc = subprocess.run(
+        ["docker", "exec", "--user", "root", container, "cat", str(src)],
+        capture_output=True,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(proc.stdout)
+    return True
+
+
+def _collect_phase2_evidence(
+    tree: Path,
+    evidence_dir: Path,
+    container: str = DEFAULT_CONTAINER,
+) -> dict:
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    for name in (
+        "metal-sim-server.log",
+        "installed-report.json",
+        "managed-ready.json",
+        "managed-cleanup.json",
+        "closing-audit.stdout",
+        "entry.stdout",
+        "candidate-installed.stdout",
+        "import-ui.stdout",
+        "import-ui.stderr",
+        "passive-lifecycle.json",
+        "passive-progress.json",
+        "launchd-live.log",
+        "metal-monitor-stop.json",
+    ):
+        _copy_if_exists(tree / name, evidence_dir / name)
+
+    launchd_src = (
+        tree
+        / "prefix/private/var/tmp"
+        / "org.xsim.device.43b7326b-fa62-45de-8bdf-7836e1d245ca.launchd_sim"
+        / "launchd.log"
+    )
+    launchd_dst = evidence_dir / "launchd.log"
+    if _copy_if_exists(launchd_src, launchd_dst) or _copy_via_container(container, launchd_src, launchd_dst):
+        lines = launchd_dst.read_text(errors="replace").splitlines()
+        filtered = [
+            line
+            for line in lines
+            if any(k in line for k in ("iconservices", "metal.simulator", "Metal host bridge"))
+        ]
+        (evidence_dir / "launchd-iconservices.log").write_text(
+            "\n".join(filtered) + ("\n" if filtered else "")
+        )
+
+    for log_dir_name in ("logs", "ui-logs"):
+        src_dir = tree / log_dir_name
+        if not src_dir.is_dir():
+            continue
+        for item in sorted(src_dir.iterdir()):
+            if not item.is_file():
+                continue
+            if any(
+                k in item.name
+                for k in ("iconservices", "SpringBoard", "lsd", "runningboard", "backboard")
+            ):
+                _copy_if_exists(item, evidence_dir / log_dir_name / item.name)
+
+    dumps_src = tree / "metal-dumps"
+    dumps_dst = evidence_dir / "metal-dumps"
+    if dumps_src.is_dir():
+        if dumps_dst.exists():
+            shutil.rmtree(dumps_dst)
+        shutil.copytree(dumps_src, dumps_dst)
+
+    server_log = (
+        (evidence_dir / "metal-sim-server.log").read_text(errors="replace")
+        if (evidence_dir / "metal-sim-server.log").exists()
+        else ""
+    )
+    summary = summarize_metal_server_log(server_log, dumps_dst if dumps_dst.is_dir() else None)
+    summary["function_ir_translations"] = translate_function_ir_blobs(dumps_dst)
+
+    # Record dynamic stdout mentions of Metal host bridge from container logs if captured.
+    bridge_lines: list[str] = []
+    scan_candidates: list[Path] = []
+    for sub in ("logs", "ui-logs"):
+        sub_dir = evidence_dir / sub
+        if sub_dir.is_dir():
+            scan_candidates.extend(sorted(sub_dir.glob("*")))
+    if (evidence_dir / "launchd-iconservices.log").is_file():
+        scan_candidates.append(evidence_dir / "launchd-iconservices.log")
+    for candidate in scan_candidates:
+        if candidate.is_file():
+            for line in candidate.read_text(errors="replace").splitlines():
+                if "Metal host bridge" in line:
+                    bridge_lines.append(f"{candidate.name}: {line}")
+    summary["bridge_log_lines"] = bridge_lines
+    (evidence_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    return summary
+
+
+def _import_controller_modules(controller: Path):
+    """Load run_display_* and measure_display_* strictly from the frozen Build C controller."""
+    controller = controller.resolve()
+    tools_dir = str(controller / "tools")
+    if str(controller) not in sys.path:
+        sys.path.insert(0, str(controller))
+    import tools as tools_pkg
+
+    if tools_dir not in tools_pkg.__path__:
+        tools_pkg.__path__.insert(0, tools_dir)
+
+    from tools import measure_display_mapdb, measure_display_render_present, run_display_host_services, run_display_minutetimer
+
+    for mod in (
+        run_display_minutetimer,
+        measure_display_render_present,
+        measure_display_mapdb,
+        run_display_host_services,
+    ):
+        mod_path = Path(mod.__file__).resolve()
+        if not mod_path.is_relative_to(controller):
+            raise RuntimeError(f"Expected controller module under {controller}, got {mod_path}")
+    return run_display_minutetimer, run_display_host_services
+
+
+def _monitor_metal_server(
+    tree: Path,
+    stop_event: threading.Event,
+    settle_seconds: float,
+    max_seconds: float,
+) -> None:
+    log_path = tree / "metal-sim-server.log"
+    started = time.monotonic()
+    last_size = 0
+    last_activity: float | None = None
+    peer_seen = False
+    reason = None
+
+    while not stop_event.wait(1.0):
+        now = time.monotonic()
+        if (tree / "finish").exists():
+            reason = "external-finish-marker"
+            break
+        if log_path.exists():
+            text = log_path.read_text(errors="replace")
+            size = len(text.encode("utf-8", errors="replace"))
+            has_peer = "metal-sim-server peer_connected " in text
+            if has_peer and not peer_seen:
+                peer_seen = True
+                last_activity = now
+                print(f"[metal-boot-trace] peer_connected observed at +{now - started:.1f}s", flush=True)
+            if size != last_size:
+                last_size = size
+                if peer_seen:
+                    last_activity = now
+            if peer_seen and last_activity is not None and (now - last_activity) >= settle_seconds:
+                reason = f"metal-trace-settled-{int(settle_seconds)}s"
+                break
+        if (now - started) >= max_seconds:
+            reason = f"metal-trace-timeout-{int(max_seconds)}s"
+            break
+
+    (tree / "metal-monitor-stop.json").write_text(
+        json.dumps(
+            {
+                "reason": reason,
+                "peer_seen": peer_seen,
+                "log_bytes": last_size,
+                "elapsed_seconds": time.monotonic() - started,
+                "unix": time.time(),
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    if not (tree / "finish").exists():
+        (tree / "finish").touch()
+
+
+def run_boot_trace(
+    tree: Path = DEFAULT_TREE,
+    build: Path = DEFAULT_BUILD,
+    step2_build: Path = DEFAULT_STEP2_BUILD,
+    evidence_dir: Path = DEFAULT_EVIDENCE,
+    container: str = DEFAULT_CONTAINER,
+    target_prog: str = "iconservicesagent",
+    settle_seconds: float = 45.0,
+    max_seconds: float = 600.0,
+    clean: bool = False,
+) -> dict:
+    tree = Path(tree)
+    build = Path(build)
+    controller = build / "controller"
+    step2_build = Path(step2_build)
+    evidence_dir = Path(evidence_dir)
+
+    subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parent / "disk_floor.py")],
+        check=True,
+    )
+
+    ps = subprocess.run(
+        ["docker", "exec", container, "ps", "-eo", "pid,uid,stat,args"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    live_conflicts = [
+        line
+        for line in ps.stdout.splitlines()
+        if any(tok in line for tok in (" darlingserver ", " /sbin/launchd", " launchd_sim", " metal-sim-server"))
+        and " Z " not in f" {line} "
+        and "<defunct>" not in line
+    ]
+    if live_conflicts:
+        raise RuntimeError(f"Container {container} still has live Darling processes: {live_conflicts}")
+
+    if tree.exists():
+        if not clean:
+            raise ValueError(f"Tree {tree} already exists; pass --clean to replace it")
+        subprocess.run(["docker", "exec", "--user", "root", container, "rm", "-rf", str(tree)], check=True)
+
+    prep_cmd = [
+        "docker",
+        "exec",
+        "--user",
+        "root",
+        "-e",
+        f"XSIM_DISPLAY_CONTAINER={container}",
+        "--workdir",
+        str(controller),
+        container,
+        "python3",
+        "-B",
+        "-m",
+        "tools.prepare_clean_boot",
+        str(build),
+        str(tree),
+    ]
+    prep = subprocess.run(prep_cmd, capture_output=True, text=True)
+    if prep.returncode:
+        if prep.stdout:
+            print(prep.stdout, file=sys.stderr, flush=True)
+        if prep.stderr:
+            print(prep.stderr, file=sys.stderr, flush=True)
+        prep.check_returncode()
+
+    metal_dylib = step2_build / "XsimMetalHostSim.dylib"
+    patch_info = patch_boot_config_for_metal(tree, metal_dylib, target_prog=target_prog)
+    # prepare_clean_boot chowns tree to 1000:1000; match after editing plist/manifest.
+    subprocess.run(["docker", "exec", "--user", "root", container, "chown", "-R", "1000:1000", str(tree)], check=True)
+
+    os.environ.update(
+        {
+            "XSIM_DISPLAY_CONTAINER": container,
+            "XSIM_BUILD_OUTPUT": str(build),
+            "XSIM_DISPLAY_HOST_PROVIDER": str(build / "display"),
+            "XSIM_RENDER_OUTPUT": str(tree),
+            "XSIM_RENDER_PREFIX": str(tree / "prefix"),
+            "XSIM_DISPLAY_KEEP_SERVING": "1",
+            "XSIM_DISPLAY_SYSTEMSTATUS": "1",
+            "XSIM_DISPLAY_FRAME_CAPTURE": "1",
+            "XSIM_DISPLAY_DATA_SNAPSHOTS": "1",
+        }
+    )
+
+    minutetimer, host_services = _import_controller_modules(controller)
+    orig_start = host_services.Services.start
+
+    def wrapped_start(self):
+        orig_start(self)
+        dumps_dir = Path(self.out) / "metal-dumps"
+        dumps_dir.mkdir(parents=True, exist_ok=True)
+        log = Path(self.out) / "metal-sim-server.log"
+        guest = host_services.guest
+        metal_env = [
+            "XSIM_HOST_BOOTSTRAP_CONTEXT=inherited",
+            "DYLD_FORCE_FLAT_NAMESPACE=1",
+            "XSIM_HOST_XPC_STRING_WIRE=1",
+            "XSIM_HOST_XPC_SHMEM_WIRE=1",
+            "DYLD_INSERT_LIBRARIES="
+            + ":".join(
+                [
+                    guest(self.kit / "XsimUlock.dylib"),
+                    guest(self.kit / "XsimXPCStringWire.dylib"),
+                    guest(step2_build / "XsimXPCShmemWire.dylib"),
+                ]
+            ),
+        ]
+        metal_args = [
+            guest(step2_build / "metal-sim-server"),
+            "--service",
+            METAL_SERVICE_NAME,
+            "--dump-dir",
+            guest(dumps_dir),
+        ]
+        cmd = self.d + [
+            guest(self.kit / "launchctl-context"),
+            "submit",
+            "-l",
+            METAL_SERVICE_LABEL,
+            "-o",
+            guest(log),
+            "-e",
+            guest(log),
+            "--",
+            "/usr/bin/env",
+            *metal_env,
+            *metal_args,
+        ]
+        self.jobs.append(METAL_SERVICE_LABEL)
+        self.command("submit-metal-sim-server", cmd[len(self.d) :])
+        self.wait(log, f"metal-sim-server ready service={METAL_SERVICE_NAME}")
+        (self.out / "managed-ready.json").write_text(
+            json.dumps(
+                {
+                    "jobs": self.jobs,
+                    "prefix": str(self.prefix),
+                    "readiness_errors": self.readiness_errors,
+                    "passed": not self.readiness_errors,
+                }
+            )
+        )
+
+    host_services.Services.start = wrapped_start
+    stop_event = threading.Event()
+    monitor = threading.Thread(
+        target=_monitor_metal_server,
+        args=(tree, stop_event, settle_seconds, max_seconds),
+        daemon=True,
+    )
+    started = time.time()
+    exec_error = None
+    monitor.start()
+    try:
+        minutetimer.execute()
+    except BaseException as exc:
+        exec_error = repr(exc)
+        raise
+    finally:
+        stop_event.set()
+        monitor.join(timeout=15)
+        summary = _collect_phase2_evidence(tree, evidence_dir, container=container)
+        meta = {
+            "container": container,
+            "tree": str(tree),
+            "build": str(build),
+            "step2_build": str(step2_build),
+            "target_prog": target_prog,
+            "service_name": METAL_SERVICE_NAME,
+            "prepare_stdout": prep.stdout,
+            "patch": patch_info,
+            "elapsed_seconds": time.time() - started,
+            "exec_error": exec_error,
+            "summary": summary,
+        }
+        (evidence_dir / "run-meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    return summary
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tree", type=Path, default=DEFAULT_TREE)
+    parser.add_argument("--build", type=Path, default=DEFAULT_BUILD)
+    parser.add_argument("--step2-build", type=Path, default=DEFAULT_STEP2_BUILD)
+    parser.add_argument("--evidence-dir", type=Path, default=DEFAULT_EVIDENCE)
+    parser.add_argument("--container", default=DEFAULT_CONTAINER)
+    parser.add_argument("--target-prog", default="iconservicesagent")
+    parser.add_argument("--settle-seconds", type=float, default=45.0)
+    parser.add_argument("--max-seconds", type=float, default=600.0)
+    parser.add_argument("--clean", action="store_true")
+    args = parser.parse_args()
+
+    summary = run_boot_trace(
+        tree=args.tree,
+        build=args.build,
+        step2_build=args.step2_build,
+        evidence_dir=args.evidence_dir,
+        container=args.container,
+        target_prog=args.target_prog,
+        settle_seconds=args.settle_seconds,
+        max_seconds=args.max_seconds,
+        clean=args.clean,
+    )
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()

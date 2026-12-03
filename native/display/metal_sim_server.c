@@ -23,6 +23,8 @@ extern int64_t xpc_int64_get_value(xpc_object_t);
 extern bool xpc_bool_get_value(xpc_object_t);
 extern const char *xpc_string_get_string_ptr(xpc_object_t);
 extern int xpc_connection_get_pid(xpc_connection_t);
+extern size_t xpc_shmem_get_length(xpc_object_t);
+extern uint32_t _xpc_shmem_get_mach_port(xpc_object_t);
 
 extern uint32_t bootstrap_port, mach_task_self_;
 extern int bootstrap_register(uint32_t, const char *, uint32_t);
@@ -144,20 +146,30 @@ static void dump_blob(uint64_t seq, uint64_t msg_type, const char *tag,
     fflush(0);
 }
 
-static void inspect_shmem(uint64_t seq, const char *key, xpc_object_t obj)
+static void inspect_shmem(uint64_t seq, uint64_t msg_type, const char *key, xpc_object_t obj)
 {
     void *addr = 0;
     *__error() = 0;
+    uint32_t port = _xpc_shmem_get_mach_port(obj);
+    size_t declared_len = xpc_shmem_get_length(obj);
     size_t mapped = xpc_shmem_map(obj, &addr);
     int err = mapped ? 0 : *__error();
-    printf("metal-sim-server shmem seq=%llu key=%s mapped_bytes=%zu addr=%p errno=%d",
-           (unsigned long long)seq, key, mapped, addr, err);
+    printf("metal-sim-server shmem seq=%llu key=%s port=%u declared_len=%zu mapped_bytes=%zu addr=%p errno=%d",
+           (unsigned long long)seq, key, port, declared_len, mapped, addr, err);
     if (addr && mapped) {
         print_hex_prefix("head", (const unsigned char *)addr, mapped, 32);
+        printf("\n");
+        fflush(0);
+        if (cfg_dump_dir) {
+            char tag[128];
+            snprintf(tag, sizeof(tag), "shmem-%s", key);
+            dump_blob(seq, msg_type, tag, addr, mapped < 65536u ? mapped : 65536u);
+        }
         munmap(addr, mapped);
+    } else {
+        printf("\n");
+        fflush(0);
     }
-    printf("\n");
-    fflush(0);
 }
 
 static void inspect_request_fields(uint64_t seq, uint64_t msg_type, xpc_object_t request)
@@ -207,14 +219,14 @@ static void inspect_request_fields(uint64_t seq, uint64_t msg_type, xpc_object_t
         } else if (type == &_xpc_type_shmem) {
             printf("metal-sim-server field seq=%llu key=%s type=shmem\n",
                    (unsigned long long)seq, key);
-            inspect_shmem(seq, key, val);
+            inspect_shmem(seq, msg_type, key, val);
         } else if (type == &_xpc_type_dictionary) {
             char *desc = xpc_copy_description(val);
             printf("metal-sim-server field seq=%llu key=%s type=dictionary desc=%s\n",
                    (unsigned long long)seq, key, desc ? desc : "<null>");
             if (desc) free(desc);
             if (xpc_dictionary_get_value(val, "XsimPOSIXSharedMemory")) {
-                inspect_shmem(seq, key, val);
+                inspect_shmem(seq, msg_type, key, val);
             }
         } else {
             char *desc = xpc_copy_description(val);
@@ -293,7 +305,8 @@ static void handle_peer_event(struct Peer *peer, xpc_object_t event)
         }
     } else {
         /* Truthful minimal reply: never set fatalError, never fake GPU execution results. */
-        if (has_msg_type && (msg_type == 1 || msg_type == 7)) {
+        if (has_msg_type && (msg_type == 1 || msg_type == 7 || msg_type == 10 ||
+                             msg_type == 12 || msg_type == 13 || msg_type == 15)) {
             xpc_dictionary_set_string(reply, "error", "Unsupported in Step 2 trace server");
             printf("metal-sim-server reply seq=%llu messageType=%llu unsupported_error_set=1\n",
                    (unsigned long long)seq, (unsigned long long)msg_type);

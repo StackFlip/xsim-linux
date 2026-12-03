@@ -1,17 +1,27 @@
 """Offline build and Mach-O verification tests for Metal Step 2 artifacts."""
 
+import hashlib
 import json
+import os
 from pathlib import Path
+import plistlib
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from tools.build_metal_sim_step2 import DEFAULT_SYSROOT, sha256
+from tools.run_metal_boot_trace import (
+    _collect_phase2_evidence,
+    _copy_if_exists,
+    patch_boot_config_for_metal,
+    summarize_metal_server_log,
+)
 from xsim.macho import MachO
 
 
@@ -75,13 +85,18 @@ class MetalSimStep2BuildTests(unittest.TestCase):
             manifest = json.loads(manifest_path.read_text())
 
             server_path = out / "metal-sim-server"
+            shmem_wire_path = out / "XsimXPCShmemWire.dylib"
             probe_path = out / "metal-sim-probe-sim"
             bridge_path = out / "XsimMetalHostSim.dylib"
             self.assertTrue(server_path.is_file())
+            self.assertTrue(shmem_wire_path.is_file())
             self.assertTrue(probe_path.is_file())
             self.assertTrue(bridge_path.is_file())
             self.assertEqual(
                 sha256(server_path), manifest["artifacts"]["metal-sim-server"]["sha256"]
+            )
+            self.assertEqual(
+                sha256(shmem_wire_path), manifest["artifacts"]["XsimXPCShmemWire.dylib"]["sha256"]
             )
             self.assertEqual(
                 sha256(probe_path), manifest["artifacts"]["metal-sim-probe-sim"]["sha256"]
@@ -98,6 +113,18 @@ class MetalSimStep2BuildTests(unittest.TestCase):
             server_libs = load_dylibs(server_macho)
             self.assertIn("/usr/lib/libSystem.B.dylib", server_libs)
             self.assertIn("/usr/lib/system/libxpc.dylib", server_libs)
+
+            shmem_wire_macho = MachO.open(shmem_wire_path)
+            self.assertEqual(struct.unpack_from("<I", shmem_wire_macho.data, 12)[0], 6)  # MH_DYLIB
+            shmem_wire_vers = load_build_versions(shmem_wire_macho)
+            self.assertTrue(shmem_wire_vers)
+            self.assertEqual(shmem_wire_vers[0][0], 1)  # PLATFORM_MACOS
+            for symbol in ("_xpc_shmem_map", "_xpc_shmem_get_length", "__xpc_shmem_get_mach_port"):
+                self.assertIn(symbol, shmem_wire_macho.symbols)
+            shmem_wire_libs = load_dylibs(shmem_wire_macho)
+            self.assertIn("/usr/lib/libSystem.B.dylib", shmem_wire_libs)
+            self.assertIn("/usr/lib/libobjc.A.dylib", shmem_wire_libs)
+            self.assertIn("/usr/lib/system/libxpc.dylib", shmem_wire_libs)
 
             probe_macho = MachO.open(probe_path)
             self.assertEqual(struct.unpack_from("<I", probe_macho.data, 12)[0], 2)  # MH_EXECUTE
@@ -122,9 +149,156 @@ class MetalSimStep2BuildTests(unittest.TestCase):
             self.assertEqual(bridge_vers[0][1], (26 << 16) | (5 << 8))  # 26.5
             self.assertIn(("__DATA", "__interpose"), load_sections(bridge_macho))
             self.assertIn("_xsim_metal_host_use_parent_port", bridge_macho.symbols)
+            self.assertIn("native/display/metal_host_trampoline.S", manifest["sources"])
+            disasm = subprocess.run(
+                ["llvm-objdump", "-d", str(bridge_path)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+            for sym in (
+                "_xsim_metal_tramp_lookup",
+                "_xsim_metal_tramp_create",
+                "_xsim_metal_tramp_enable",
+            ):
+                header = f"<{sym}>:"
+                self.assertIn(header, disasm)
+                block = disasm.split(header, 1)[1].split("\n\n", 1)[0]
+                self.assertRegex(block, r"\bjmpq\s+\*")
+                self.assertNotRegex(block, r"\bcallq\s+\*")
             bridge_libs = load_dylibs(bridge_macho)
             self.assertIn("/usr/lib/libSystem.B.dylib", bridge_libs)
             self.assertIn("/usr/lib/system/libxpc.dylib", bridge_libs)
+
+
+class MetalBootTraceHelpersTests(unittest.TestCase):
+    def test_patch_boot_config_updates_bootstrap_and_manifest_preserving_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "metal-boot-test"
+            config = root / "configuration"
+            jobs = config / "jobs"
+            jobs.mkdir(parents=True)
+
+            apple_plist = Path(tmp) / "AppleIconServices.plist"
+            apple_plist.write_bytes(b"apple-original-plist")
+            icon_job = jobs / "com.apple.iconservices.iconservicesagent.plist"
+            icon_job.symlink_to(os.path.relpath(apple_plist, jobs))
+
+            bp_path = config / "launchd_bootstrap.plist"
+            bp_data = {
+                "Bootstrap": {
+                    "Self": {"XPC_SIMULATOR_LAUNCHD_NAME": "org.test"},
+                    "Child": {
+                        "DYLD_INSERT_LIBRARIES": "/Volumes/SystemRoot/a/XsimXPCShmemSim.dylib",
+                        "XSIM_IOSURFACE_HOST_BRIDGE": "1",
+                    },
+                }
+            }
+            bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
+
+            env_path = config / "environment.json"
+            env_path.write_text("{}\n")
+
+            manifest_path = config / "manifest.json"
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "generated_files": {
+                            "launchd_bootstrap.plist": "stale",
+                            "environment.json": "stale",
+                        }
+                    }
+                )
+            )
+
+            dylib = Path("/mnt/DATA/xsim-linux-cache/metal-step2-build/XsimMetalHostSim.dylib")
+            result = patch_boot_config_for_metal(root, dylib, target_prog="iconservicesagent")
+            patch_second = patch_boot_config_for_metal(root, dylib, target_prog="iconservicesagent")
+            self.assertEqual(result["launchd_bootstrap_sha256"], patch_second["launchd_bootstrap_sha256"])
+
+            self.assertTrue(icon_job.is_symlink())
+            updated = plistlib.loads(bp_path.read_bytes())["Bootstrap"]["Child"]
+            self.assertEqual(
+                updated["DYLD_INSERT_LIBRARIES"],
+                "/Volumes/SystemRoot/a/XsimXPCShmemSim.dylib:/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/metal-step2-build/XsimMetalHostSim.dylib",
+            )
+            self.assertEqual(updated["XSIM_METAL_HOST_BRIDGE"], "1")
+            self.assertEqual(updated["XSIM_METAL_HOST_TARGET_PROG"], "iconservicesagent")
+
+            manifest = json.loads(manifest_path.read_text())
+            self.assertEqual(
+                manifest["generated_files"]["launchd_bootstrap.plist"],
+                hashlib.sha256(bp_path.read_bytes()).hexdigest(),
+            )
+            self.assertEqual(
+                manifest["generated_files"]["environment.json"],
+                hashlib.sha256(env_path.read_bytes()).hexdigest(),
+            )
+
+    def test_summarize_metal_server_log_parses_messages_shmem_and_mtlb_dumps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dump_dir = Path(tmp) / "dumps"
+            dump_dir.mkdir()
+            (dump_dir / "msg-000002-t15-functionIR.bin").write_bytes(b"MTLB\x01\x00\x00\x00rest")
+            (dump_dir / "msg-000003-t12-command.bin").write_bytes(
+                struct.pack("<2I", 14, 64) + b"\x00" * 56
+            )
+
+            log = "\n".join(
+                [
+                    "metal-sim-server ready service=com.apple.metal.simulator.iconservicesagent",
+                    "metal-sim-server peer_connected peer=1 client_pid=42",
+                    "metal-sim-server recv seq=1 peer=1 client_pid=42 has_messageType=1 messageType=0 connectionType=0 in_processRef=0 in_version=1",
+                    "metal-sim-server field seq=1 key=messageType type=uint64 val=0 (0x0)",
+                    "metal-sim-server recv seq=2 peer=1 client_pid=42 has_messageType=1 messageType=15 connectionType=0 in_processRef=0 in_version=0",
+                    "metal-sim-server field seq=2 key=functionIR type=data len=12",
+                    "metal-sim-server blob seq=2 messageType=15 tag=functionIR bytes=12 head=4d544c42...",
+                    "metal-sim-server shmem seq=2 key=sharedMem port=999 declared_len=4096 mapped_bytes=4096 addr=0x1000 errno=0 head=deadbeef",
+                    "metal-sim-server reply seq=2 messageType=15 unsupported_error_set=1",
+                ]
+            )
+            summary = summarize_metal_server_log(log, dump_dir)
+            self.assertTrue(summary["ready"])
+            self.assertEqual(len(summary["peers"]), 1)
+            self.assertEqual(summary["total_messages"], 2)
+            self.assertEqual(summary["message_type_counts"], {"0": 1, "15": 1})
+            self.assertEqual(summary["shmems"][0]["mapped_bytes"], 4096)
+            self.assertEqual(len(summary["dump_files"]), 2)
+            mtlb = next(d for d in summary["dump_files"] if d["is_mtlb"])
+            self.assertEqual(mtlb["name"], "msg-000002-t15-functionIR.bin")
+            cmd = next(d for d in summary["dump_files"] if "command" in d["name"])
+            self.assertEqual(cmd["serializer_op"], 14)
+            self.assertEqual(cmd["serializer_total_size"], 64)
+
+    def test_copy_if_exists_handles_permission_error_and_falls_back_to_container(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            locked_dir = (
+                tree
+                / "prefix/private/var/tmp"
+                / "org.xsim.device.43b7326b-fa62-45de-8bdf-7836e1d245ca.launchd_sim"
+            )
+            locked_dir.mkdir(parents=True)
+            launchd_log = locked_dir / "launchd.log"
+            fake_log = (
+                b"notice other line\n"
+                b"Metal host bridge connect lookup: pid=99 prog=iconservicesagent service=com.apple.metal.simulator result=0 port=123\n"
+            )
+            launchd_log.write_bytes(fake_log)
+            locked_dir.chmod(0o000)
+            try:
+                evidence = Path(tmp) / "evidence"
+                self.assertFalse(_copy_if_exists(launchd_log, evidence / "direct.log"))
+                with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                    mock_run.return_value = mock.Mock(returncode=0, stdout=fake_log)
+                    summary = _collect_phase2_evidence(tree, evidence, container="test-container")
+                    mock_run.assert_called_once()
+                self.assertTrue((evidence / "launchd.log").is_file())
+                filtered = (evidence / "launchd-iconservices.log").read_text()
+                self.assertIn("Metal host bridge connect lookup", filtered)
+                self.assertEqual(len(summary["bridge_log_lines"]), 1)
+            finally:
+                locked_dir.chmod(0o755)
 
 
 if __name__ == "__main__":
