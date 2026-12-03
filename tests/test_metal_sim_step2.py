@@ -279,6 +279,12 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             self.assertEqual(summary["deletes"], [])
             self.assertEqual(summary["vulkan_buffer_refs"], [])
             self.assertEqual(summary["vulkan_queue_refs"], [])
+            self.assertEqual(summary["vulkan_texture_refs"], [])
+            self.assertEqual(summary["vulkan_sampler_refs"], [])
+            self.assertEqual(summary["vulkan_depth_stencil_refs"], [])
+            self.assertEqual(summary["vulkan_function_refs"], [])
+            self.assertEqual(summary["vulkan_replace_region_count"], 0)
+            self.assertEqual(summary["vulkan_get_bytes_count"], 0)
 
     def test_validate_guest_socket_path_enforces_darwin_sun_path_limit(self):
         prefix = "/Volumes/SystemRoot"
@@ -360,6 +366,61 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
                 summary["serializer_op_counts"],
                 {"37": 1, "14": 2, "1000": 1},
             )
+
+    def test_summarize_metal_server_log_parses_step3b_resources_transfers_and_deletes(self):
+        log = "\n".join(
+            [
+                "metal-sim-server vulkan_connected socket=/Volumes/SystemRoot/tmp/mvh.sock",
+                "metal-sim-server ready service=com.apple.metal.simulator.iconservicesagent",
+                "metal-sim-server peer_connected peer=1 client_pid=42",
+                "metal-sim-server recv seq=1 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=1 messageType=12 op=1 textureRef=101",
+                "metal-sim-server recv seq=2 peer=1 client_pid=42 has_messageType=1 messageType=8 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=2 messageType=8 op=1 textureRef=102",
+                "metal-sim-server recv seq=3 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=3 messageType=12 op=3 samplerRef=201",
+                "metal-sim-server recv seq=4 peer=1 client_pid=42 has_messageType=1 messageType=8 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=4 messageType=8 op=4 depthStencilRef=301",
+                "metal-sim-server recv seq=5 peer=1 client_pid=42 has_messageType=1 messageType=15 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=5 messageType=15 op=15 functionRef=401",
+                "metal-sim-server recv seq=6 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=6 messageType=12 op=2 replaceRegion=ok bytes=64",
+                "metal-sim-server recv seq=7 peer=1 client_pid=42 has_messageType=1 messageType=9 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=7 messageType=9 op=2 replaceRegion=ok bytes=128",
+                "metal-sim-server recv seq=8 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=8 messageType=12 op=2 error=\"out of bounds\" rc=0 status=1",
+                "metal-sim-server recv seq=9 peer=1 client_pid=42 has_messageType=1 messageType=10 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=9 messageType=10 op=5 getBytes=ok bytes=64",
+                "metal-sim-server recv seq=10 peer=1 client_pid=42 has_messageType=1 messageType=10 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=10 messageType=10 op=5 error=\"missing texture\" rc=0 status=1",
+                "metal-sim-server recv seq=11 peer=1 client_pid=42 has_messageType=1 messageType=14 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server delete seq=11 peer=1 processRef=1 op=1001 total_size=12 ref=101",
+                "metal-sim-server recv seq=12 peer=1 client_pid=42 has_messageType=1 messageType=14 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server delete seq=12 peer=1 processRef=1 op=1002 total_size=12 ref=201",
+                "metal-sim-server recv seq=13 peer=1 client_pid=42 has_messageType=1 messageType=14 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server delete seq=13 peer=1 processRef=1 op=1003 total_size=12 ref=301",
+                "metal-sim-server recv seq=14 peer=1 client_pid=42 has_messageType=1 messageType=14 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server delete seq=14 peer=1 processRef=1 op=1005 total_size=12 ref=401",
+            ]
+        )
+        summary = summarize_metal_server_log(log)
+        self.assertTrue(summary["ready"])
+        self.assertEqual(summary["total_messages"], 14)
+        self.assertEqual(summary["vulkan_texture_refs"], [101, 102])
+        self.assertEqual(summary["vulkan_sampler_refs"], [201])
+        self.assertEqual(summary["vulkan_depth_stencil_refs"], [301])
+        self.assertEqual(summary["vulkan_function_refs"], [401])
+        self.assertEqual(summary["vulkan_replace_region_count"], 2)
+        self.assertEqual(summary["vulkan_get_bytes_count"], 1)
+        self.assertEqual(
+            summary["deletes"],
+            [
+                {"seq": 11, "op": 1001, "ref": 101, "peer": 1, "processRef": 1, "total_size": 12},
+                {"seq": 12, "op": 1002, "ref": 201, "peer": 1, "processRef": 1, "total_size": 12},
+                {"seq": 13, "op": 1003, "ref": 301, "peer": 1, "processRef": 1, "total_size": 12},
+                {"seq": 14, "op": 1005, "ref": 401, "peer": 1, "processRef": 1, "total_size": 12},
+            ],
+        )
 
     def test_copy_if_exists_handles_permission_error_and_falls_back_to_container(self):
         with tempfile.TemporaryDirectory() as tmp:

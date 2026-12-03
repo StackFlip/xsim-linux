@@ -56,6 +56,12 @@ _DELETE_RE = re.compile(
 )
 _BUFFER_REF_RE = re.compile(r"\bbufferRef=(\d+)\b")
 _QUEUE_REF_RE = re.compile(r"\bcommandQueueRef=(\d+)\b")
+_TEXTURE_REF_RE = re.compile(r"\btextureRef=(\d+)\b")
+_SAMPLER_REF_RE = re.compile(r"\bsamplerRef=(\d+)\b")
+_DEPTH_STENCIL_REF_RE = re.compile(r"\bdepthStencilRef=(\d+)\b")
+_FUNCTION_REF_RE = re.compile(r"\bfunctionRef=(\d+)\b")
+_REPLACE_REGION_OK_RE = re.compile(r"\bop=2\s+replaceRegion=ok\b")
+_GET_BYTES_OK_RE = re.compile(r"\bop=5\s+getBytes=ok\b")
 
 
 def validate_guest_socket_path(sock_path: Path) -> str:
@@ -135,6 +141,12 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
     deletes: list[dict] = []
     vulkan_buffer_refs: list[int] = []
     vulkan_queue_refs: list[int] = []
+    vulkan_texture_refs: list[int] = []
+    vulkan_sampler_refs: list[int] = []
+    vulkan_depth_stencil_refs: list[int] = []
+    vulkan_function_refs: list[int] = []
+    vulkan_replace_region_count = 0
+    vulkan_get_bytes_count = 0
     ready_line: str | None = None
 
     for raw in log_text.splitlines():
@@ -224,12 +236,21 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
         if m:
             detail = m.group(2)
             replies.append({"seq": int(m.group(1)), "detail": detail})
-            bm = _BUFFER_REF_RE.search(detail)
-            if bm:
-                vulkan_buffer_refs.append(int(bm.group(1)))
-            qm = _QUEUE_REF_RE.search(detail)
-            if qm:
-                vulkan_queue_refs.append(int(qm.group(1)))
+            for pattern, refs in (
+                (_BUFFER_REF_RE, vulkan_buffer_refs),
+                (_QUEUE_REF_RE, vulkan_queue_refs),
+                (_TEXTURE_REF_RE, vulkan_texture_refs),
+                (_SAMPLER_REF_RE, vulkan_sampler_refs),
+                (_DEPTH_STENCIL_REF_RE, vulkan_depth_stencil_refs),
+                (_FUNCTION_REF_RE, vulkan_function_refs),
+            ):
+                ref_match = pattern.search(detail)
+                if ref_match:
+                    refs.append(int(ref_match.group(1)))
+            if _REPLACE_REGION_OK_RE.search(detail):
+                vulkan_replace_region_count += 1
+            if _GET_BYTES_OK_RE.search(detail):
+                vulkan_get_bytes_count += 1
 
     dump_files: list[dict] = []
     serializer_op_counts: dict[str, int] = {}
@@ -267,6 +288,12 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
         "deletes": deletes,
         "vulkan_buffer_refs": vulkan_buffer_refs,
         "vulkan_queue_refs": vulkan_queue_refs,
+        "vulkan_texture_refs": vulkan_texture_refs,
+        "vulkan_sampler_refs": vulkan_sampler_refs,
+        "vulkan_depth_stencil_refs": vulkan_depth_stencil_refs,
+        "vulkan_function_refs": vulkan_function_refs,
+        "vulkan_replace_region_count": vulkan_replace_region_count,
+        "vulkan_get_bytes_count": vulkan_get_bytes_count,
         "serializer_op_counts": serializer_op_counts,
         "dump_files": dump_files,
     }
