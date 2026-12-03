@@ -6,12 +6,14 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SYSROOT = Path("/mnt/DATA/xsim-linux-cache/v1/b1/display-sysroot")
+DEFAULT_DISPLAY_BASE = Path("/mnt/DATA/xsim-linux-cache/v1b-compare-claude/b-C/display")
 DEFAULT_RUNTIME = ROOT / ".cache/large/runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot"
 DEFAULT_OUTPUT = ROOT / ".cache/large/metal-step2-build"
 
@@ -97,6 +99,7 @@ def write_tbd_stubs(directory: Path) -> dict[str, Path]:
                 "_bootstrap_look_up",
                 "_bootstrap_port",
                 "_dladdr",
+                "_dlsym",
                 "_fflush",
                 "_getenv",
                 "_getpid",
@@ -174,6 +177,138 @@ def write_tbd_stubs(directory: Path) -> dict[str, Path]:
     return stubs
 
 
+def build_display_provider_snapshot(
+    output: Path,
+    sysroot: Path,
+    display_base: Path = DEFAULT_DISPLAY_BASE,
+) -> tuple[Path, list[list[str]], dict[str, str]]:
+    """Build updated XsimIOSurface.dylib + iosurface-remote-server into a frozen snapshot."""
+    output = output.resolve()
+    source_dir = ROOT / "native/display"
+    dp = output / "display-provider"
+    if dp.exists():
+        for item in dp.rglob("*"):
+            if not item.is_symlink() and item.is_file():
+                item.chmod(0o644)
+            elif item.is_dir():
+                item.chmod(0o755)
+        shutil.rmtree(dp)
+    dp.mkdir(parents=True, exist_ok=True)
+
+    commands: list[list[str]] = []
+    dp_objs: dict[str, Path] = {}
+    for name in (
+        "iosurface_cpu.m",
+        "iosurface_export.c",
+        "iosurface_remote_server.c",
+        "bootstrap_legacy.c",
+        "bootstrap_host.c",
+    ):
+        obj = output / (Path(name).stem + "_dp_macos.o")
+        cmd = [
+            "clang-19",
+            "--target=x86_64-apple-macos11.0",
+            "-ffreestanding",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fno-stack-protector",
+            "-fblocks",
+            "-c",
+            str(source_dir / name),
+            "-o",
+            str(obj),
+        ]
+        subprocess.run(cmd, check=True)
+        commands.append(cmd)
+        dp_objs[name] = obj
+
+    base_link = [
+        "ld64.lld",
+        "-arch",
+        "x86_64",
+        "-platform_version",
+        "macos",
+        "11.0",
+        "11.0",
+        "-syslibroot",
+        str(sysroot),
+        "-L" + str(sysroot / "usr/lib"),
+        "-F" + str(sysroot / "System/Library/Frameworks"),
+        "-lSystem",
+        "-framework",
+        "Foundation",
+        "-framework",
+        "CoreFoundation",
+    ]
+    iosurface_dylib = dp / "XsimIOSurface.dylib"
+    dylib_link = base_link + [
+        "-dylib",
+        "-install_name",
+        "@rpath/XsimIOSurface.dylib",
+        "-o",
+        str(iosurface_dylib),
+        str(dp_objs["iosurface_cpu.m"]),
+    ]
+    subprocess.run(dylib_link, check=True)
+    commands.append(dylib_link)
+
+    remote_server = dp / "iosurface-remote-server"
+    remote_link = base_link + [
+        "-framework",
+        "IOKit",
+        "-L" + str(sysroot / "usr/lib/system"),
+        "-lxpc",
+        str(iosurface_dylib),
+        "-rpath",
+        "/Volumes/SystemRoot" + str(dp),
+        "-o",
+        str(remote_server),
+        str(dp_objs["iosurface_remote_server.c"]),
+        str(dp_objs["iosurface_export.c"]),
+        str(dp_objs["bootstrap_legacy.c"]),
+        str(dp_objs["bootstrap_host.c"]),
+    ]
+    subprocess.run(remote_link, check=True)
+    commands.append(remote_link)
+
+    fw_a = dp / "IOSurface.framework/Versions/A"
+    fw_a.mkdir(parents=True, exist_ok=True)
+    (fw_a / "IOSurface").symlink_to("../../../XsimIOSurface.dylib")
+    (dp / "IOSurface.framework/IOSurface").symlink_to("Versions/A/IOSurface")
+
+    for name, mode in (
+        ("sfb-listener", 0o555),
+        ("host-mode-configuration.json", 0o444),
+        ("addon.json", 0o444),
+    ):
+        src = display_base / name
+        if not src.exists():
+            raise FileNotFoundError(f"Missing frozen display provider file at {src}")
+        dst = dp / name
+        shutil.copy2(src, dst, follow_symlinks=True)
+        dst.chmod(mode)
+
+    iosurface_dylib.chmod(0o555)
+    remote_server.chmod(0o555)
+
+    required_rels = (
+        "addon.json",
+        "host-mode-configuration.json",
+        "sfb-listener",
+        "iosurface-remote-server",
+        "XsimIOSurface.dylib",
+        "IOSurface.framework/IOSurface",
+        "IOSurface.framework/Versions/A/IOSurface",
+    )
+    files_map = {rel: sha256(dp / rel) for rel in required_rels}
+    snap_path = dp / "snapshot.json"
+    snap_path.write_text(json.dumps({"files": files_map}, indent=2) + "\n")
+    snap_path.chmod(0o444)
+    return dp, commands, files_map
+
+
 def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
     output = output.resolve()
     sysroot = sysroot.resolve()
@@ -184,7 +319,8 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
 
     output.mkdir(parents=True, exist_ok=True)
     source_dir = ROOT / "native/display"
-    commands: list[list[str]] = []
+    display_provider, dp_cmds, dp_files = build_display_provider_snapshot(output, sysroot)
+    commands: list[list[str]] = list(dp_cmds)
 
     server_sources = ("metal_sim_server.c", "bootstrap_legacy.c", "bootstrap_host.c")
     server_objs: list[Path] = []
@@ -222,8 +358,14 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
         str(sysroot),
         "-L" + str(sysroot / "usr/lib"),
         "-L" + str(sysroot / "usr/lib/system"),
+        "-F" + str(sysroot / "System/Library/Frameworks"),
         "-lSystem",
         "-lxpc",
+        "-framework",
+        "CoreFoundation",
+        str(display_provider / "XsimIOSurface.dylib"),
+        "-rpath",
+        "/Volumes/SystemRoot" + str(display_provider),
         "-o",
         str(server_bin),
         *[str(o) for o in server_objs],
@@ -443,6 +585,11 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
         "link_interfaces": "build-only TAPI public declarations; runtime binds real Apple frameworks",
         "verified_gates": verified_gates,
         "runtime_images": runtime_images,
+        "display_provider": {
+            "path": str(display_provider),
+            "snapshot_sha256": sha256(display_provider / "snapshot.json"),
+            "files": dp_files,
+        },
         "commands": commands,
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

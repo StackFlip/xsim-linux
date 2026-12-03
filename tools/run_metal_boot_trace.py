@@ -71,6 +71,11 @@ _RENDER_PIPELINE_REF_RE = re.compile(
 _TEXTURE_VIEW_REF_RE = re.compile(
     r"^metal-sim-server reply .*\bop=7\s+textureViewRef=(\d+)\b"
 )
+_IOSURFACE_TEXTURE_REF_RE = re.compile(r"\biosurfaceTextureRef=(\d+)\b")
+_IOSURFACE_WRITEBACK_RE = re.compile(
+    r"^metal-sim-server iosurface_writeback seq=(\d+) tex=(\d+) width=(\d+) height=(\d+) "
+    r"bpr=(\d+) fmt=0x([0-9a-fA-F]+) bytes=(\d+) nz=(\d+) first_nz=(\d+)(?:\s|$)"
+)
 _SUBMIT_RESULT_RE = re.compile(
     r"^metal-sim-server submit seq=(\d+) commandBufferRef=(\d+) "
     r"commandQueue=(\d+) segments=(\d+) synced_bufs=(-?\d+) "
@@ -215,6 +220,8 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
     vulkan_function_refs: list[int] = []
     vulkan_render_pipeline_refs: list[int] = []
     vulkan_texture_view_refs: list[int] = []
+    vulkan_iosurface_texture_refs: list[int] = []
+    vulkan_iosurface_writebacks: list[dict] = []
     vulkan_submit_results: list[dict] = []
     vulkan_replace_region_count = 0
     vulkan_get_bytes_count = 0
@@ -232,6 +239,22 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
             continue
         if _SUBMIT_COMMAND_BUFFER_RE.match(line):
             submit_command_buffer_count += 1
+        wb_match = _IOSURFACE_WRITEBACK_RE.match(line)
+        if wb_match:
+            vulkan_iosurface_writebacks.append(
+                {
+                    "seq": int(wb_match.group(1)),
+                    "tex": int(wb_match.group(2)),
+                    "width": int(wb_match.group(3)),
+                    "height": int(wb_match.group(4)),
+                    "bpr": int(wb_match.group(5)),
+                    "pixel_format": wb_match.group(6).lower(),
+                    "bytes": int(wb_match.group(7)),
+                    "nz": int(wb_match.group(8)),
+                    "first_nz": int(wb_match.group(9)),
+                }
+            )
+            continue
         sub_match = _SUBMIT_RESULT_RE.match(line)
         if sub_match:
             vulkan_submit_results.append(
@@ -343,6 +366,7 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
                 (_SAMPLER_REF_RE, vulkan_sampler_refs),
                 (_DEPTH_STENCIL_REF_RE, vulkan_depth_stencil_refs),
                 (_FUNCTION_REF_RE, vulkan_function_refs),
+                (_IOSURFACE_TEXTURE_REF_RE, vulkan_iosurface_texture_refs),
             ):
                 ref_match = pattern.search(detail)
                 if ref_match:
@@ -377,6 +401,9 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
     vulkan_submit_completed_count = sum(
         1 for r in vulkan_submit_results if r["status"] == 4 and r["error"] == 0
     )
+    vulkan_iosurface_writeback_nonzero_count = sum(
+        1 for item in vulkan_iosurface_writebacks if item["nz"] > 0
+    )
 
     return {
         "ready": ready_line is not None,
@@ -398,6 +425,9 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
         "vulkan_function_refs": vulkan_function_refs,
         "vulkan_render_pipeline_refs": vulkan_render_pipeline_refs,
         "vulkan_texture_view_refs": vulkan_texture_view_refs,
+        "vulkan_iosurface_texture_refs": vulkan_iosurface_texture_refs,
+        "vulkan_iosurface_writebacks": vulkan_iosurface_writebacks,
+        "vulkan_iosurface_writeback_nonzero_count": vulkan_iosurface_writeback_nonzero_count,
         "vulkan_submit_results": vulkan_submit_results,
         "vulkan_submit_completed_count": vulkan_submit_completed_count,
         "vulkan_replace_region_count": vulkan_replace_region_count,
@@ -592,6 +622,7 @@ def _collect_phase2_evidence(
     for name in (
         "metal-sim-server.log",
         "metal-vulkan-host.log",
+        "iosurface-remote-server.log",
         "installed-report.json",
         "managed-ready.json",
         "managed-cleanup.json",
@@ -644,6 +675,15 @@ def _collect_phase2_evidence(
         if dumps_dst.exists():
             shutil.rmtree(dumps_dst)
         shutil.copytree(dumps_src, dumps_dst)
+
+    frames_src = tree / "frames"
+    if frames_src.is_dir():
+        pngs = sorted(p for p in frames_src.glob("*.png") if p.is_file())[-5:]
+        if pngs:
+            frames_dst = evidence_dir / "frames"
+            frames_dst.mkdir(parents=True, exist_ok=True)
+            for item in pngs:
+                _copy_if_exists(item, frames_dst / item.name)
 
     server_log = (
         (evidence_dir / "metal-sim-server.log").read_text(errors="replace")
@@ -887,11 +927,17 @@ def run_boot_trace(
     # prepare_clean_boot chowns tree to 1000:1000; match after editing plist/manifest.
     subprocess.run(["docker", "exec", "--user", "root", container, "chown", "-R", "1000:1000", str(tree)], check=True)
 
+    display_provider = (
+        step2_build / "display-provider"
+        if (step2_build / "display-provider" / "snapshot.json").is_file()
+        else build / "display"
+    )
+
     os.environ.update(
         {
             "XSIM_DISPLAY_CONTAINER": container,
             "XSIM_BUILD_OUTPUT": str(build),
-            "XSIM_DISPLAY_HOST_PROVIDER": str(build / "display"),
+            "XSIM_DISPLAY_HOST_PROVIDER": str(display_provider),
             "XSIM_RENDER_OUTPUT": str(tree),
             "XSIM_RENDER_PREFIX": str(tree / "prefix"),
             "XSIM_DISPLAY_KEEP_SERVING": "1",
@@ -915,6 +961,8 @@ def run_boot_trace(
             "DYLD_FORCE_FLAT_NAMESPACE=1",
             "XSIM_HOST_XPC_STRING_WIRE=1",
             "XSIM_HOST_XPC_SHMEM_WIRE=1",
+            "DYLD_LIBRARY_PATH=" + guest(display_provider),
+            "DYLD_FRAMEWORK_PATH=" + guest(display_provider),
             "DYLD_INSERT_LIBRARIES="
             + ":".join(
                 [

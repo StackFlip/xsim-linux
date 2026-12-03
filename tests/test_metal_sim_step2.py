@@ -16,7 +16,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.build_metal_sim_step2 import DEFAULT_SYSROOT, sha256
+from tools.build_metal_sim_step2 import DEFAULT_DISPLAY_BASE, DEFAULT_SYSROOT, sha256
 from tools.run_metal_boot_trace import (
     _collect_phase2_evidence,
     _copy_if_exists,
@@ -65,6 +65,8 @@ class MetalSimStep2BuildTests(unittest.TestCase):
     def test_offline_build_produces_valid_x86_64_macho_artifacts(self):
         if not (DEFAULT_SYSROOT / "usr/lib/libSystem.B.dylib").exists():
             self.skipTest(f"macOS display sysroot unavailable at {DEFAULT_SYSROOT}")
+        if not (DEFAULT_DISPLAY_BASE / "sfb-listener").exists():
+            self.skipTest(f"display provider base unavailable at {DEFAULT_DISPLAY_BASE}")
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "metal-step2"
             res = subprocess.run(
@@ -117,6 +119,26 @@ class MetalSimStep2BuildTests(unittest.TestCase):
             server_libs = load_dylibs(server_macho)
             self.assertIn("/usr/lib/libSystem.B.dylib", server_libs)
             self.assertIn("/usr/lib/system/libxpc.dylib", server_libs)
+            self.assertIn("@rpath/XsimIOSurface.dylib", server_libs)
+
+            dp_dir = out / "display-provider"
+            dp_snap = json.loads((dp_dir / "snapshot.json").read_text())
+            self.assertEqual(
+                sha256(dp_dir / "snapshot.json"),
+                manifest["display_provider"]["snapshot_sha256"],
+            )
+            for rel in (
+                "addon.json",
+                "host-mode-configuration.json",
+                "sfb-listener",
+                "iosurface-remote-server",
+                "XsimIOSurface.dylib",
+                "IOSurface.framework/IOSurface",
+                "IOSurface.framework/Versions/A/IOSurface",
+            ):
+                p = dp_dir / rel
+                self.assertEqual(sha256(p), dp_snap["files"][rel])
+                self.assertEqual(p.stat().st_mode & 0o222, 0)
 
             shmem_wire_macho = MachO.open(shmem_wire_path)
             self.assertEqual(struct.unpack_from("<I", shmem_wire_macho.data, 12)[0], 6)  # MH_DYLIB
@@ -692,6 +714,65 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             self.assertEqual(err_inv["files"], [])
             self.assertIn("container stopped", err_inv["error"])
             self.assertTrue((err_evidence / "icons-cache-inventory.json").is_file())
+
+    def test_summarize_metal_server_log_parses_iosurface_textures_and_writebacks(self):
+        log = "\n".join(
+            [
+                "metal-sim-server ready service=com.apple.metal.simulator.iconservicesagent",
+                "metal-sim-server reply seq=18 messageType=13 op=47 iosurfaceTextureRef=210 width=64 height=64 bpr=512 bpe=8 fmt=0x52476841 alloc=32768 rot=0",
+                "metal-sim-server iosurface_writeback seq=25 tex=210 width=64 height=64 bpr=512 fmt=0x52476841 bytes=32768 nz=14200 first_nz=0 nz_head=003c003c",
+                "metal-sim-server iosurface_writeback seq=26 tex=211 width=32 height=32 bpr=128 fmt=0x42475241 bytes=4096 nz=0 first_nz=4096",
+            ]
+        )
+        summary = summarize_metal_server_log(log)
+        self.assertEqual(summary["vulkan_iosurface_texture_refs"], [210])
+        self.assertEqual(summary["vulkan_iosurface_writeback_nonzero_count"], 1)
+        self.assertEqual(
+            summary["vulkan_iosurface_writebacks"],
+            [
+                {
+                    "seq": 25,
+                    "tex": 210,
+                    "width": 64,
+                    "height": 64,
+                    "bpr": 512,
+                    "pixel_format": "52476841",
+                    "bytes": 32768,
+                    "nz": 14200,
+                    "first_nz": 0,
+                },
+                {
+                    "seq": 26,
+                    "tex": 211,
+                    "width": 32,
+                    "height": 32,
+                    "bpr": 128,
+                    "pixel_format": "42475241",
+                    "bytes": 4096,
+                    "nz": 0,
+                    "first_nz": 4096,
+                },
+            ],
+        )
+
+    def test_collect_phase2_evidence_copies_iosurface_log_and_latest_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            evidence = Path(tmp) / "evidence"
+            (tree / "frames").mkdir(parents=True)
+            (tree / "iosurface-remote-server.log").write_text("IOSurface.Remote ready\n")
+            for idx in range(7):
+                (tree / "frames" / f"{idx:06d}.png").write_bytes(f"png-{idx}".encode("ascii"))
+            _collect_phase2_evidence(tree, evidence, container="unused")
+            self.assertEqual(
+                (evidence / "iosurface-remote-server.log").read_text(),
+                "IOSurface.Remote ready\n",
+            )
+            copied_frames = sorted(p.name for p in (evidence / "frames").iterdir())
+            self.assertEqual(
+                copied_frames,
+                ["000002.png", "000003.png", "000004.png", "000005.png", "000006.png"],
+            )
 
 
 if __name__ == "__main__":

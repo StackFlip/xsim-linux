@@ -9,6 +9,7 @@
 
 struct DlInfo { const char *path; void *base; const char *symbol; void *address; };
 extern int dladdr(const void *, struct DlInfo *), printf(const char *, ...), fflush(void *);
+extern void *dlsym(void *, const char *);
 extern const char *getenv(const char *), *getprogname(void);
 extern int getpid(void);
 extern uint32_t bootstrap_port, mach_task_self_;
@@ -43,6 +44,7 @@ static uint32_t parent_bootstrap;
 static xpc_connection_t adapted_connections[MAX_ADAPTED_CONNECTIONS];
 static volatile int adapted_lock;
 static volatile int adapted_count;
+static volatile int iosurface_bridge_configured;
 
 static void lock_adapted(void)
 {
@@ -217,6 +219,22 @@ static int driver_caller(void *caller, size_t expected_return_offset)
     return xsim_metal_host_check_driver_image(info.base) == 0;
 }
 
+static void configure_iosurface_bridge(uint32_t parent)
+{
+    if (!parent || __atomic_exchange_n(&iosurface_bridge_configured, 1, __ATOMIC_ACQ_REL)) {
+        return;
+    }
+    int (*use_xpc)(const char *) = dlsym((void *)(intptr_t)-2, "xsim_xpc_shmem_use_provider");
+    int xrc = use_xpc ? use_xpc("/usr/lib/system/libxpc.dylib") : -1;
+    int (*use_surface)(uint32_t) = dlsym((void *)(intptr_t)-2, "xsim_iosurface_host_use_parent_port");
+    int irc = use_surface ? use_surface(parent) : -1;
+    const char *prog = getprogname();
+    printf("Metal host bridge configured IOSurface+shmem bridge: pid=%d prog=%s parent=%u xpc_fn=%d xpc_rc=%d surf_fn=%d surf_rc=%d\n",
+           getpid(), prog ? prog : "<null>", parent,
+           use_xpc != 0, xrc, use_surface != 0, irc);
+    fflush(0);
+}
+
 static int resolve_parent_bootstrap(uint32_t *out_port, int *out_owned)
 {
     *out_port = 0;
@@ -256,9 +274,24 @@ static int resolve_parent_bootstrap(uint32_t *out_port, int *out_owned)
         if (parent && parent != UINT32_MAX) mach_port_deallocate(mach_task_self_, parent);
         return -1;
     }
+    configure_iosurface_bridge(parent);
     *out_port = parent;
     *out_owned = 1;
     return 0;
+}
+
+__attribute__((constructor)) static void xsim_metal_host_early_iosurface_init(void)
+{
+    if (!flag_enabled("XSIM_METAL_HOST_BRIDGE") ||
+        flag_enabled("XSIM_METAL_HOST_STANDALONE") ||
+        !target_prog_matches()) {
+        return;
+    }
+    uint32_t parent = 0;
+    int owned = 0;
+    if (resolve_parent_bootstrap(&parent, &owned) == 0 && owned && parent) {
+        mach_port_deallocate(mach_task_self_, parent);
+    }
 }
 
 static int select_host_mode(xpc_connection_t connection)

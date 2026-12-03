@@ -31,6 +31,18 @@ extern uint32_t _xpc_shmem_get_mach_port(xpc_object_t);
 extern uint32_t bootstrap_port, mach_task_self_;
 extern int bootstrap_register(uint32_t, const char *, uint32_t);
 extern int mach_port_deallocate(uint32_t, uint32_t);
+extern const void *IOSurfaceLookupFromMachPort(uint32_t);
+extern unsigned long IOSurfaceGetWidth(const void *);
+extern unsigned long IOSurfaceGetHeight(const void *);
+extern unsigned long IOSurfaceGetBytesPerRow(const void *);
+extern unsigned long IOSurfaceGetBytesPerElement(const void *);
+extern unsigned long IOSurfaceGetAllocSize(const void *);
+extern uint32_t IOSurfaceGetPixelFormat(const void *);
+extern uint32_t IOSurfaceGetSeed(const void *);
+extern void *IOSurfaceGetBaseAddress(const void *);
+extern int IOSurfaceLock(const void *, uint32_t, uint32_t *);
+extern int IOSurfaceUnlock(const void *, uint32_t, uint32_t *);
+extern void CFRelease(const void *);
 extern void *malloc(size_t);
 extern void *calloc(size_t, size_t);
 extern void free(void *);
@@ -86,6 +98,7 @@ typedef char xsim_msghdr_size_check[sizeof(struct xsim_msghdr) == 48 ? 1 : -1];
 
 #define MAX_TRACKED_PROCESSES 64
 #define MAX_TRACKED_BUFFERS 512
+#define MAX_TRACKED_IOSURFACE_TEXTURES 256
 
 struct Peer;
 
@@ -101,6 +114,21 @@ struct TrackedBuffer {
     void *addr;
     size_t mapped_len;
     size_t logical_len;
+    int active;
+};
+
+struct TrackedIosurfaceTexture {
+    uint64_t process_ref;
+    uint32_t texture_ref;
+    const void *surface;
+    unsigned long width;
+    unsigned long height;
+    unsigned long bytes_per_row;
+    unsigned long bytes_per_element;
+    unsigned long alloc_size;
+    uint32_t pixel_format;
+    uint32_t last_seed;
+    int synced_once;
     int active;
 };
 
@@ -123,8 +151,10 @@ static uint64_t next_process_ref = 0;
 static uint64_t next_message_seq = 0;
 static unsigned sync_in_dumps_written = 0;
 static unsigned getbytes_dumps_written = 0;
+static unsigned iosurface_wb_dumps_written = 0;
 static struct ProcessPeers tracked_processes[MAX_TRACKED_PROCESSES];
 static struct TrackedBuffer tracked_buffers[MAX_TRACKED_BUFFERS];
+static struct TrackedIosurfaceTexture tracked_iosurface_textures[MAX_TRACKED_IOSURFACE_TEXTURES];
 
 static int parse_u64(const char *arg, uint64_t *out)
 {
@@ -660,6 +690,90 @@ static void untrack_buffers_for_process(uint64_t process_ref)
     untrack_buffers(process_ref, 0, 1);
 }
 
+static struct TrackedIosurfaceTexture *find_tracked_iosurface_texture(uint64_t process_ref,
+                                                                      uint32_t texture_ref)
+{
+    if (!process_ref || !texture_ref) return 0;
+    for (size_t i = 0; i < MAX_TRACKED_IOSURFACE_TEXTURES; ++i) {
+        if (tracked_iosurface_textures[i].active &&
+            tracked_iosurface_textures[i].process_ref == process_ref &&
+            tracked_iosurface_textures[i].texture_ref == texture_ref) {
+            return &tracked_iosurface_textures[i];
+        }
+    }
+    return 0;
+}
+
+static int track_iosurface_texture(uint64_t process_ref, uint32_t texture_ref,
+                                     const void *surface,
+                                     unsigned long width, unsigned long height,
+                                     unsigned long bytes_per_row,
+                                     unsigned long bytes_per_element,
+                                     unsigned long alloc_size,
+                                     uint32_t pixel_format, uint32_t seed)
+{
+    if (!process_ref || !texture_ref || !surface) return -1;
+    struct TrackedIosurfaceTexture *existing = find_tracked_iosurface_texture(process_ref, texture_ref);
+    if (existing) {
+        if (existing->surface && existing->surface != surface) {
+            CFRelease(existing->surface);
+        }
+        existing->surface = surface;
+        existing->width = width;
+        existing->height = height;
+        existing->bytes_per_row = bytes_per_row;
+        existing->bytes_per_element = bytes_per_element;
+        existing->alloc_size = alloc_size;
+        existing->pixel_format = pixel_format;
+        existing->last_seed = seed;
+        existing->synced_once = 0;
+        return 0;
+    }
+    for (size_t i = 0; i < MAX_TRACKED_IOSURFACE_TEXTURES; ++i) {
+        if (!tracked_iosurface_textures[i].active) {
+            tracked_iosurface_textures[i].process_ref = process_ref;
+            tracked_iosurface_textures[i].texture_ref = texture_ref;
+            tracked_iosurface_textures[i].surface = surface;
+            tracked_iosurface_textures[i].width = width;
+            tracked_iosurface_textures[i].height = height;
+            tracked_iosurface_textures[i].bytes_per_row = bytes_per_row;
+            tracked_iosurface_textures[i].bytes_per_element = bytes_per_element;
+            tracked_iosurface_textures[i].alloc_size = alloc_size;
+            tracked_iosurface_textures[i].pixel_format = pixel_format;
+            tracked_iosurface_textures[i].last_seed = seed;
+            tracked_iosurface_textures[i].synced_once = 0;
+            tracked_iosurface_textures[i].active = 1;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static void untrack_iosurface_textures(uint64_t process_ref, uint32_t texture_ref, int match_all)
+{
+    if (!process_ref || (!match_all && !texture_ref)) return;
+    for (size_t i = 0; i < MAX_TRACKED_IOSURFACE_TEXTURES; ++i) {
+        if (tracked_iosurface_textures[i].active &&
+            tracked_iosurface_textures[i].process_ref == process_ref &&
+            (match_all || tracked_iosurface_textures[i].texture_ref == texture_ref)) {
+            if (tracked_iosurface_textures[i].surface) {
+                CFRelease(tracked_iosurface_textures[i].surface);
+            }
+            memset(&tracked_iosurface_textures[i], 0, sizeof(tracked_iosurface_textures[i]));
+        }
+    }
+}
+
+static void untrack_iosurface_texture(uint64_t process_ref, uint32_t texture_ref)
+{
+    untrack_iosurface_textures(process_ref, texture_ref, 0);
+}
+
+static void untrack_iosurface_textures_for_process(uint64_t process_ref)
+{
+    untrack_iosurface_textures(process_ref, 0, 1);
+}
+
 static void handle_delete_object(struct Peer *peer, uint64_t seq, xpc_object_t event)
 {
     size_t cmd_len = 0;
@@ -676,6 +790,8 @@ static void handle_delete_object(struct Peer *peer, uint64_t seq, xpc_object_t e
         fflush(0);
         if (del_op == 1000u && peer->process_ref != 0) {
             untrack_buffer(peer->process_ref, obj_ref);
+        } else if (del_op == 1001u && peer->process_ref != 0) {
+            untrack_iosurface_texture(peer->process_ref, obj_ref);
         }
         if (vulkan_fd >= 0 && peer->process_ref != 0) {
             struct XsimMvhResp resp;
@@ -779,6 +895,7 @@ static void release_peer_process(struct Peer *peer, uint64_t seq)
     int last = release_process_peer(released_ref);
     if (last) {
         untrack_buffers_for_process(released_ref);
+        untrack_iosurface_textures_for_process(released_ref);
         if (vulkan_fd >= 0) {
             struct XsimMvhResp resp;
             char err_buf[256];
@@ -1130,6 +1247,104 @@ static void handle_vulkan_object_command(struct Peer *peer, uint64_t seq,
     xpc_dictionary_set_string(reply, "error", "Unsupported in Step 3b Vulkan host");
     printf("metal-sim-server reply seq=%llu messageType=%llu op=%u unsupported_error_set=1\n",
            (unsigned long long)seq, (unsigned long long)msg_type, (unsigned)cmd_op);
+}
+
+static void handle_vulkan_new_iosurface_texture(struct Peer *peer, uint64_t seq,
+                                                xpc_object_t event, xpc_object_t reply)
+{
+    size_t cmd_len = 0;
+    const void *cmd_ptr = xpc_dictionary_get_data(event, "command", &cmd_len);
+    if (!cmd_ptr || cmd_len < 48u) {
+        const char *emsg = "malformed iosurface texture command";
+        set_new_object_failure_reply(reply, 1, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=13 error=\"%s\" len=%zu\n",
+               (unsigned long long)seq, emsg, cmd_len);
+        return;
+    }
+
+    const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
+    uint32_t cmd_op = 0;
+    uint32_t client_ref = 0;
+    uint16_t plane = 0;
+    uint16_t rotation = 0;
+    memcpy(&cmd_op, cmd_bytes + 0, 4);
+    memcpy(&client_ref, cmd_bytes + 8, 4);
+    memcpy(&plane, cmd_bytes + 44, 2);
+    memcpy(&rotation, cmd_bytes + 46, 2);
+    if (cmd_op != 47u && cmd_op != 12u) {
+        const char *emsg = "unsupported iosurface texture command op";
+        set_new_object_failure_reply(reply, 1, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=13 op=%u error=\"%s\"\n",
+               (unsigned long long)seq, (unsigned)cmd_op, emsg);
+        return;
+    }
+    if (plane != 0u) {
+        const char *emsg = "non-zero iosurface plane unsupported";
+        set_new_object_failure_reply(reply, 1, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=13 op=%u plane=%u error=\"%s\"\n",
+               (unsigned long long)seq, (unsigned)cmd_op, (unsigned)plane, emsg);
+        return;
+    }
+
+    uint32_t port = xpc_dictionary_copy_mach_send(event, "iosurface");
+    if (!port) {
+        const char *emsg = "missing iosurface mach port";
+        set_new_object_failure_reply(reply, 1, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=13 op=%u error=\"%s\"\n",
+               (unsigned long long)seq, (unsigned)cmd_op, emsg);
+        return;
+    }
+
+    const void *surface = IOSurfaceLookupFromMachPort(port);
+    mach_port_deallocate(mach_task_self_, port);
+    if (!surface) {
+        const char *emsg = "IOSurfaceLookupFromMachPort failed";
+        set_new_object_failure_reply(reply, 1, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=13 op=%u error=\"%s\"\n",
+               (unsigned long long)seq, (unsigned)cmd_op, emsg);
+        return;
+    }
+
+    unsigned long width = IOSurfaceGetWidth(surface);
+    unsigned long height = IOSurfaceGetHeight(surface);
+    unsigned long bpr = IOSurfaceGetBytesPerRow(surface);
+    unsigned long bpe = IOSurfaceGetBytesPerElement(surface);
+    unsigned long alloc_size = IOSurfaceGetAllocSize(surface);
+    uint32_t fmt = IOSurfaceGetPixelFormat(surface);
+    uint32_t seed = IOSurfaceGetSeed(surface);
+
+    struct XsimMvhResp resp;
+    char err_buf[512];
+    err_buf[0] = 0;
+    size_t err_len = 0;
+    int rc = vulkan_rpc(XSIM_MVH_OP_NEW_TEXTURE, peer->process_ref,
+                        (uint64_t)client_ref, 1ULL, 0u,
+                        XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                        cmd_bytes + 12, 32u,
+                        &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+    if (rc == 0 && resp.status == 0 && resp.value0 != 0) {
+        uint32_t r32 = (uint32_t)resp.value0;
+        if (track_iosurface_texture(peer->process_ref, r32, surface,
+                                    width, height, bpr, bpe, alloc_size, fmt, seed) != 0) {
+            CFRelease(surface);
+            const char *emsg = "iosurface texture table full";
+            set_new_object_failure_reply(reply, 1, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=13 op=%u tex=%u error=\"%s\"\n",
+                   (unsigned long long)seq, (unsigned)cmd_op, (unsigned)r32, emsg);
+            return;
+        }
+        set_new_object_ref_reply_data(reply, 1, r32);
+        printf("metal-sim-server reply seq=%llu messageType=13 op=%u iosurfaceTextureRef=%u width=%lu height=%lu bpr=%lu bpe=%lu fmt=0x%08x alloc=%lu rot=%u\n",
+               (unsigned long long)seq, (unsigned)cmd_op, (unsigned)r32,
+               width, height, bpr, bpe, (unsigned)fmt, alloc_size, (unsigned)rotation);
+    } else {
+        CFRelease(surface);
+        err_buf[err_len] = 0;
+        const char *emsg = err_len ? err_buf : "newIOSurfaceTexture failed";
+        set_new_object_failure_reply(reply, 1, emsg);
+        printf("metal-sim-server reply seq=%llu messageType=13 op=%u error=\"%s\" rc=%d status=%u\n",
+               (unsigned long long)seq, (unsigned)cmd_op, emsg, rc, (unsigned)resp.status);
+    }
 }
 
 static void handle_vulkan_get_bytes(struct Peer *peer, uint64_t seq,
@@ -1518,6 +1733,91 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
         }
     }
 
+    for (size_t i = 0; i < MAX_TRACKED_IOSURFACE_TEXTURES; ++i) {
+        struct TrackedIosurfaceTexture *ti = &tracked_iosurface_textures[i];
+        if (!ti->active || ti->process_ref != peer->process_ref || !ti->surface) continue;
+        uint32_t cur_seed = IOSurfaceGetSeed(ti->surface);
+        if (ti->synced_once && cur_seed == ti->last_seed) continue;
+        if (ti->width == 0 || ti->height == 0 || ti->bytes_per_row == 0 ||
+            ti->height > SIZE_MAX / (size_t)ti->bytes_per_row) {
+            ti->synced_once = 1;
+            ti->last_seed = cur_seed;
+            continue;
+        }
+        size_t copy_bytes = (size_t)ti->height * (size_t)ti->bytes_per_row;
+        if ((ti->alloc_size > 0 && copy_bytes > (size_t)ti->alloc_size) ||
+            copy_bytes > XSIM_MVH_MAX_INLINE_BYTES - 92u) {
+            printf("metal-sim-server iosurface_sync_in_error seq=%llu tex=%u reason=size_bounds bytes=%zu alloc=%lu\n",
+                   (unsigned long long)seq, (unsigned)ti->texture_ref, copy_bytes, ti->alloc_size);
+            fflush(0);
+            continue;
+        }
+        if (IOSurfaceLock(ti->surface, 1u, 0) != 0) {
+            printf("metal-sim-server iosurface_sync_in_error seq=%llu tex=%u reason=lock_failed\n",
+                   (unsigned long long)seq, (unsigned)ti->texture_ref);
+            fflush(0);
+            continue;
+        }
+        const unsigned char *base = (const unsigned char *)IOSurfaceGetBaseAddress(ti->surface);
+        size_t first_nz = copy_bytes;
+        size_t nz = base ? count_nonzero_bytes(base, copy_bytes, &first_nz) : 0;
+        if (base && (cur_seed != ti->last_seed || nz > 0)) {
+            unsigned char *pkt = malloc(92u + copy_bytes);
+            if (!pkt) {
+                IOSurfaceUnlock(ti->surface, 1u, 0);
+                printf("metal-sim-server iosurface_sync_in_error seq=%llu tex=%u reason=oom bytes=%zu\n",
+                       (unsigned long long)seq, (unsigned)ti->texture_ref, 92u + copy_bytes);
+                fflush(0);
+                continue;
+            }
+            uint32_t op2 = 2u;
+            uint32_t total2 = (uint32_t)(92u + copy_bytes);
+            uint64_t zero64 = 0u;
+            uint64_t w64 = (uint64_t)ti->width;
+            uint64_t h64 = (uint64_t)ti->height;
+            uint64_t d64 = 1u;
+            uint64_t bpr64 = (uint64_t)ti->bytes_per_row;
+            uint64_t bpi64 = (uint64_t)copy_bytes;
+            memcpy(pkt + 0, &op2, 4);
+            memcpy(pkt + 4, &total2, 4);
+            memcpy(pkt + 8, &ti->texture_ref, 4);
+            memcpy(pkt + 12, &zero64, 8);
+            memcpy(pkt + 20, &zero64, 8);
+            memcpy(pkt + 28, &zero64, 8);
+            memcpy(pkt + 36, &w64, 8);
+            memcpy(pkt + 44, &h64, 8);
+            memcpy(pkt + 52, &d64, 8);
+            memcpy(pkt + 60, &zero64, 8);
+            memcpy(pkt + 68, &zero64, 8);
+            memcpy(pkt + 76, &bpr64, 8);
+            memcpy(pkt + 84, &bpi64, 8);
+            memcpy(pkt + 92, base, copy_bytes);
+            struct XsimMvhResp sresp;
+            char ser_buf[256];
+            size_t ser_len = 0;
+            int src = vulkan_rpc(XSIM_MVH_OP_REPLACE_REGION, peer->process_ref,
+                                 (uint64_t)ti->texture_ref, 0u, 0u,
+                                 XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                                 pkt, 92u + copy_bytes,
+                                 &sresp, ser_buf, sizeof(ser_buf) - 1, &ser_len);
+            free(pkt);
+            if (src == 0 && sresp.status == 0) {
+                printf("metal-sim-server iosurface_sync_in seq=%llu tex=%u bytes=%zu nz=%zu first_nz=%zu seed=%u\n",
+                       (unsigned long long)seq, (unsigned)ti->texture_ref, copy_bytes, nz, first_nz,
+                       (unsigned)cur_seed);
+            } else {
+                ser_buf[ser_len] = 0;
+                printf("metal-sim-server iosurface_sync_in_error seq=%llu tex=%u rc=%d status=%u msg=%s\n",
+                       (unsigned long long)seq, (unsigned)ti->texture_ref, src,
+                       (unsigned)sresp.status, ser_len ? ser_buf : "<none>");
+            }
+            fflush(0);
+        }
+        IOSurfaceUnlock(ti->surface, 1u, 0);
+        ti->last_seed = cur_seed;
+        ti->synced_once = 1;
+    }
+
     size_t total_pack_len = 0;
     int pack_ok = 1;
     for (size_t i = 0; i < seg_count; ++i) {
@@ -1587,6 +1887,102 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                 memcpy(&wref, out_pay + wi * 4u, 4);
                 struct TrackedBuffer *tb = find_tracked_buffer(peer->process_ref, wref);
                 if (!tb || !tb->addr || !tb->mapped_len || !tb->logical_len) {
+                    struct TrackedIosurfaceTexture *ti = find_tracked_iosurface_texture(peer->process_ref, wref);
+                    if (!ti || !ti->surface) {
+                        continue;
+                    }
+                    if (ti->width == 0 || ti->height == 0 || ti->bytes_per_row == 0 ||
+                        ti->height > SIZE_MAX / (size_t)ti->bytes_per_row) {
+                        continue;
+                    }
+                    size_t want_bytes = (size_t)ti->height * (size_t)ti->bytes_per_row;
+                    if (want_bytes == 0 || (ti->alloc_size > 0 && want_bytes > (size_t)ti->alloc_size) ||
+                        want_bytes > XSIM_MVH_MAX_RESP_PAYLOAD) {
+                        printf("metal-sim-server iosurface_writeback_error seq=%llu tex=%u reason=size_bounds want=%zu alloc=%lu\n",
+                               (unsigned long long)seq, (unsigned)ti->texture_ref, want_bytes, ti->alloc_size);
+                        fflush(0);
+                        continue;
+                    }
+                    unsigned char *tmp_tex = malloc(want_bytes);
+                    if (!tmp_tex) {
+                        printf("metal-sim-server iosurface_writeback_error seq=%llu tex=%u reason=oom want=%zu\n",
+                               (unsigned long long)seq, (unsigned)ti->texture_ref, want_bytes);
+                        fflush(0);
+                        continue;
+                    }
+                    unsigned char cmd92[92];
+                    uint32_t op5 = 5u;
+                    uint32_t total5 = 92u;
+                    uint64_t zero64 = 0u;
+                    uint64_t w64 = (uint64_t)ti->width;
+                    uint64_t h64 = (uint64_t)ti->height;
+                    uint64_t d64 = 1u;
+                    uint64_t bpr64 = (uint64_t)ti->bytes_per_row;
+                    uint64_t bpi64 = (uint64_t)want_bytes;
+                    memcpy(cmd92 + 0, &op5, 4);
+                    memcpy(cmd92 + 4, &total5, 4);
+                    memcpy(cmd92 + 8, &ti->texture_ref, 4);
+                    memcpy(cmd92 + 12, &zero64, 8);
+                    memcpy(cmd92 + 20, &zero64, 8);
+                    memcpy(cmd92 + 28, &zero64, 8);
+                    memcpy(cmd92 + 36, &w64, 8);
+                    memcpy(cmd92 + 44, &h64, 8);
+                    memcpy(cmd92 + 52, &d64, 8);
+                    memcpy(cmd92 + 60, &zero64, 8);
+                    memcpy(cmd92 + 68, &zero64, 8);
+                    memcpy(cmd92 + 76, &bpr64, 8);
+                    memcpy(cmd92 + 84, &bpi64, 8);
+                    struct XsimMvhResp rresp;
+                    memset(&rresp, 0, sizeof(rresp));
+                    size_t read_len = 0;
+                    int rrc = vulkan_rpc(XSIM_MVH_OP_GET_BYTES, peer->process_ref,
+                                         (uint64_t)want_bytes, 0u, 0u,
+                                         XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                                         cmd92, sizeof(cmd92),
+                                         &rresp, tmp_tex, want_bytes, &read_len);
+                    if (rrc == 0 && rresp.status == 0 && rresp.payload_len == read_len &&
+                        read_len > 0 && read_len <= want_bytes) {
+                        int lrc = IOSurfaceLock(ti->surface, 0u, 0);
+                        void *base = (lrc == 0) ? IOSurfaceGetBaseAddress(ti->surface) : 0;
+                        if (base) {
+                            memcpy(base, tmp_tex, read_len);
+                        }
+                        if (lrc == 0) {
+                            IOSurfaceUnlock(ti->surface, 0u, 0);
+                        }
+                        if (lrc != 0 || !base) {
+                            printf("metal-sim-server iosurface_writeback_error seq=%llu tex=%u reason=surface_lock lrc=%d base=%d\n",
+                                   (unsigned long long)seq, (unsigned)ti->texture_ref, lrc, base != 0);
+                            fflush(0);
+                            free(tmp_tex);
+                            continue;
+                        }
+                        ti->last_seed = IOSurfaceGetSeed(ti->surface);
+                        ti->synced_once = 1;
+                        size_t first_nz = read_len;
+                        size_t nz = count_nonzero_bytes(tmp_tex, read_len, &first_nz);
+                        printf("metal-sim-server iosurface_writeback seq=%llu tex=%u width=%lu height=%lu bpr=%lu fmt=0x%08x bytes=%zu nz=%zu first_nz=%zu",
+                               (unsigned long long)seq, (unsigned)ti->texture_ref,
+                               ti->width, ti->height, ti->bytes_per_row,
+                               (unsigned)ti->pixel_format, read_len, nz, first_nz);
+                        if (nz > 0 && first_nz < read_len) {
+                            print_hex_prefix("nz_head", tmp_tex + first_nz, read_len - first_nz, 16);
+                        }
+                        printf("\n");
+                        fflush(0);
+                        if (cfg_dump_dir && nz > 0 && iosurface_wb_dumps_written < 6u) {
+                            char tag[64];
+                            snprintf(tag, sizeof(tag), "iosurface-wb-tex%u", (unsigned)ti->texture_ref);
+                            dump_blob(seq, 6, tag, tmp_tex, read_len);
+                            iosurface_wb_dumps_written++;
+                        }
+                    } else {
+                        printf("metal-sim-server iosurface_writeback_error seq=%llu tex=%u rc=%d status=%u read_len=%zu want=%zu\n",
+                               (unsigned long long)seq, (unsigned)ti->texture_ref,
+                               rrc, (unsigned)rresp.status, read_len, want_bytes);
+                        fflush(0);
+                    }
+                    free(tmp_tex);
                     continue;
                 }
                 void *tmp_read = malloc(tb->mapped_len);
@@ -1716,10 +2112,12 @@ static void handle_peer_event(struct Peer *peer, xpc_object_t event)
         handle_vulkan_get_bytes(peer, seq, event, reply);
     } else if (vulkan_fd >= 0 && has_msg_type && msg_type == 12) {
         handle_vulkan_dispatch(peer, seq, event, reply);
+    } else if (vulkan_fd >= 0 && has_msg_type && msg_type == 13) {
+        handle_vulkan_new_iosurface_texture(peer, seq, event, reply);
     } else if (vulkan_fd >= 0 && has_msg_type && msg_type == 15) {
         handle_vulkan_new_function(peer, seq, event, reply);
     } else if (vulkan_fd >= 0) {
-        if (has_msg_type && (msg_type == 13 || msg_type == 16 || msg_type == 17 ||
+        if (has_msg_type && (msg_type == 16 || msg_type == 17 ||
                              msg_type == 18 || msg_type == 21 || msg_type == 51)) {
             xpc_dictionary_set_string(reply, "error", "Unsupported in Step 3b Vulkan host");
             printf("metal-sim-server reply seq=%llu messageType=%llu unsupported_error_set=1\n",
