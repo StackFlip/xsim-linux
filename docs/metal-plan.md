@@ -1,13 +1,16 @@
 # Metal on Linux: decision and starting plan
 
 Written 2026-11-20 so that a later thread can start this work without the
-conversation it came from. Nothing in this note has been built or run yet.
+conversation it came from. On 2026-12-03, Steps 1, 1b, 2, 2b and the Step 3
+offline `lavapipe`/`.metallib` readiness check completed as component and trace
+milestones only; Vulkan GPU execution and QuartzCore Metal compositing are not
+built or verified yet.
 
 ## Status
 
 Blocker: in a live booted clean display tree, `iconservicesagent` (`MTLSimDevice newBufferWithLength:options:`, `messageType = 1`) aborts with `SIGABRT`/`SIGILL` when our Step 2 trace server truthfully returns `"Unsupported in Step 2 trace server"` and `newBufferWithLength:options:` returns `nil`, preventing progression to `MTLB` shader compilation (`messageType = 15`) and command buffer submission (`messageType = 6`).
 Evidence: .cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md
-Next: implement the Step 3 `metal2vulkan` + Mesa `lavapipe` host service (starting with `messageType = 0, 1, 7, 15, 12, 9/10/13, 14, 6` and completion replies `16`) and trace/render `iconservicesagent`'s full RenderBox workload at full color.
+Next: Step 3a (native Linux `metal2vulkan-runtime` + Mesa `lavapipe` worker + Darling `AF_UNIX` bridge for `messageType = 0, 1, 7, 14` and `12/op=37` to unblock booted `iconservicesagent` past `messageType = 1` and capture live shaders/ops), then Step 3b (remaining RenderBox/IconRendering shader/pipeline/texture/command execution -> full-color `.isdata` icon verification), then Step 4 (widen to QuartzCore and remove `XsimCASoftwareSim.dylib`).
 
 ## The decision
 
@@ -23,16 +26,25 @@ Step 2 handshake bringup, and Step 3 toolchain verification.
 
 ## What exists today
 
-- QuartzCore is made to decline Metal. The adapter `XsimCASoftwareSim.dylib`
-  (enabled by `XSIM_CA_SOFTWARE_RENDERER=1`) returns "no Metal context" at
-  QuartzCore's `CAMetalContextCreate`, so the screen is composited by
-  QuartzCore's own software renderer. Record: `docs/ui-bringup-plan.md:167`.
+- QuartzCore on `backboardd` is still made to decline Metal today. The adapter
+  `XsimCASoftwareSim.dylib` (enabled by `XSIM_CA_SOFTWARE_RENDERER=1`) returns
+  "no Metal context" at QuartzCore's `CAMetalContextCreate`, so the screen is
+  composited by QuartzCore's own software renderer. Record:
+  `docs/ui-bringup-plan.md:167`.
 - The screen path is: CoreAnimation commit, QuartzCore software renderer,
   IOSurface, SimFramebuffer, Qt. All four acceptance checks passed on this path.
-- No process in the runtime gets a Metal device. Lookups of
-  `com.apple.metal.simulator*` fail (24 to 30 failed lookups per lifetime in the
-  2026-11-20 comparison runs,
+- In the default boot composition, no process in the runtime gets a Metal
+  device: lookups of `com.apple.metal.simulator*` fail (24 to 30 failed lookups
+  per lifetime in the 2026-11-20 comparison runs,
   `.cache/evidence/robustness/20261120-token-service-race/compare-claude/report.md`).
+- In the Step 2/2b trace harness (`XsimMetalHostSim.dylib` +
+  `XsimXPCShmemWire.dylib` + `metal-sim-server`), standalone probes and booted
+  `iconservicesagent` (isolated via `XSIM_METAL_HOST_TARGET_PROG`) obtain
+  `MTLSimDevice`, complete all three `messageType = 0` handshakes, and transfer
+  zero-copy `xpc_shmem` buffers on `messageType = 1` before the trace server
+  truthfully replies unsupported
+  (`.cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md`).
+  Vulkan GPU execution and full-color `.isdata` icon rendering are not built yet.
 
 ## How Apple's simulator does Metal
 
@@ -77,7 +89,12 @@ cause. The claim is that with no Metal device, Apple's icon renderer
 (IconRendering, using RenderBox) switches to a software path, and on that path
 the coloured "glass" layers are clipped to roughly 11 to 50% opacity without
 the refraction pass Metal would add. Check this claim before relying on it.
-Step 2 below tests it directly.
+Measured Step 2b result
+(`.cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md`):
+once `MTLSimDevice` is present, `iconservicesagent` immediately takes the Metal
+path rather than falling back, issuing `messageType = 1` for a `1032`-byte
+buffer and aborting (`SIGABRT`/`SIGILL`) when `messageType = 1` returns
+unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
 
 ## Options considered
 
@@ -124,16 +141,31 @@ Step 2 below tests it directly.
      index buffer `sharedMem` mapped `4096B`, `errno=0`) before aborting when
      `metal-sim-server` returns its truthful Step 2 unsupported error.
      Component/trace results are not a Simulator boot or full-color icon claim.
-3. **Cover the icon renderer's subset (toolchain/lavapipe verified 2026-12-03).**
-   Implement only the operations RenderBox uses (`~1,500-3,000 LOC` Rust +
-   `~300-600 LOC` XPC/IOSurface/shmem adapter), with its shaders translated to
-   SPIR-V via `metal2vulkan` on Mesa `lavapipe`
-   (`.cache/evidence/metal/20261203-m2v-lavapipe-check-r1/report.md`).
-   Gate: the cached `.isdata` icon files come out at full colour.
-4. **Widen to QuartzCore.** Remove the software selector (`XsimCASoftwareSim.dylib`)
-   so the whole screen is composited through the service.
+3. **Cover the icon renderer's subset on `metal2vulkan` + Mesa `lavapipe`
+   (offline toolchain/lavapipe readiness verified 2026-12-03; GPU execution not
+   yet built).** Offline readiness verified Rust `1.100.1`, `metal2vulkan`
+   (`d8735b75f`), Mesa `lavapipe` (`1.4.354`), and `121/121` Apple `.metallib`
+   bitcode decodes
+   (`.cache/evidence/metal/20261203-m2v-lavapipe-check-r1/report.md`). Split the
+   live work into:
+   - **Step 3a (core worker & live capture):** Build the native Linux
+     `metal2vulkan-runtime` + Mesa `lavapipe` worker bridged to Darling's
+     `metal-sim-server` over `AF_UNIX`, handling `messageType = 0, 1, 7, 14`
+     and `12/op=37` (plus shader/serializer/command capture) to advance
+     `iconservicesagent` past `messageType = 1` and capture/replay its
+     workload.
+   - **Step 3b (RenderBox/IconRendering execution & icon gate):** Implement
+     shader (`messageType = 15`), serializer (`messageType = 12`), texture
+     (`messageType = 9, 10, 13`), and command (`messageType = 6, 100/101`)
+     execution, closing remaining RenderBox/IconRendering gaps (including
+     `Visible`/linked-function pipelines if invoked). Gate: verify full-color
+     `.isdata` icon files against the faded software baseline.
+4. **Step 4 — Widen to QuartzCore.** Remove the software selector
+   (`XsimCASoftwareSim.dylib`) so `backboardd` composites the whole screen
+   through the Metal-on-Vulkan service rather than QuartzCore's software
+   renderer.
 
-## Step 1 / 1b / 2 / 3 findings
+## Step 1 / 1b / 2 / 2b / 3 readiness findings
 
 - **Wire & serializer surface (`MTLSimDriver` + `MetalSerializer` + `MTLSimImplementation`):**
   - 19 distinct numeric `messageType` values across 20 directional roles
@@ -195,19 +227,19 @@ Step 2 below tests it directly.
 ## Open questions
 
 - How many message types and shaders does the icon renderer use? This sets the
-  size of step 3 and is unknown until step 1.
+  size of step 3.
   - *Partially answered offline + Step 2b initial live trace (`20261203-step2b-shmem-and-iconservices-r1`).*
     Statically mapped all `19` `messageType`s / `66` D->H sites plus all
     `MetalSerializer` `op = 1..48` and Render/Compute/Blit/Event encoder opcodes,
     confirmed RenderBox ships `82` functions (`24` vertex, `36` fragment,
     `22` `Visible` helpers) alongside `IconRendering`'s `14` `Visible` helpers
     (`.cache/evidence/robustness/20261120-token-service-race/faded/report.md`
-    also noted 4 `RBShader` names). Live booted trace showed `iconservicesagent`
-    connects on all 3 connections (`messageType = 0`) and immediately allocates a
-    `1032`-byte `uint16_t` quad index buffer (`messageType = 1`, `bufferIndex = 0`,
-    `sharedMem`), aborting (`SIGABRT`/`SIGILL`) if `newBufferWithLength:options:`
-    returns `nil`. Full dynamic shader/draw message capture requires implementing
-    buffer allocation (`messageType = 1`) in Step 3 (`metal2vulkan` + `lavapipe`).
+    also noted 4 `RBShader` names). Step 2b's live booted trace measured entry
+    into `messageType = 1` (`iconservicesagent` connects on all 3 connections
+    via `messageType = 0` and immediately allocates a `1032`-byte `uint16_t`
+    quad index buffer with `bufferIndex = 0` and `sharedMem`, aborting with
+    `SIGABRT`/`SIGILL` if `newBufferWithLength:options:` returns `nil`). Full
+    dynamic shader/draw counts await Step 3a advancing past `messageType = 1`.
 - Are shaders sent as Metal bitcode, as source, or by reference to a cache?
   - *Answered with citation (`20261203-protocol-map-r1` + `20261203-serializer-map-r1`).*
     Sent inline in `messageType = 15` under XPC key `"functionIR"` as a complete
@@ -223,11 +255,13 @@ Step 2 below tests it directly.
     `XsimMetalHostSim.dylib` (MIG `404` lookup + mode-0 `@XPC` v5 reset) and
     `XsimXPCStringWire.dylib` on the host side. Because `XsimCASoftwareSim.dylib`
     only suppresses Metal on `backboardd`'s `QuartzCore` path, `iconservicesagent`
-    can receive a Metal device in Steps 2–3 before Step 4.
+    can receive a Metal device in Steps 2–3b before Step 4.
 - Which owner takes it? It sits closest to the display workstream.
-  - *Answered with citation.* Display owner (`xsim-display`), with any
-    Darling XPC/shmem kernel gaps (such as `mach_make_memory_entry_64` `0x400043`
-    for `xpc_shmem_create`) handed to `xsim-native`.
+  - *Answered with citation.* Display owner (`xsim-display`). Under UID-0
+    Build C `darlingserver` + `XsimXPCShmemWire.dylib`,
+    `mach_make_memory_entry_64` `0x400043` for `xpc_shmem_create` is already
+    verified; any remaining Darling XPC/shmem kernel gaps (such as non-root
+    shmem) go to `xsim-native`.
 
 ## Rules that apply
 

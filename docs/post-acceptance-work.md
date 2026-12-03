@@ -86,3 +86,32 @@ disk, filesystem, installed-tool placement and host load differ from the
 btrfs hard-disk baseline. Detailed attempts, pressure counters, crash counts,
 validation and cleanup are recorded in
 `.cache/evidence/robustness/20261116-filesystems-r3/report.md`.
+
+## Metal host service (v1 scope)
+
+On 2026-11-20 the user decided Metal is in scope for v1 (software rendering is
+not acceptable as the final answer), and on 2026-12-03 confirmed the
+`metal2vulkan` + Mesa `lavapipe` host-service plan in
+[docs/metal-plan.md](metal-plan.md).
+
+- **Verified component/trace milestones (2026-12-03, not GPU execution or
+  full-color icons yet):** Steps 1 & 1b mapped `MTLSimDriver`, `MetalSerializer`,
+  `MTLSimImplementation`, and `MTLCompiler` (`simulatorDummyPlugin`, inline
+  `MTLB` `"functionIR"`). Steps 2 & 2b (`XsimMetalHostSim.dylib` +
+  `XsimXPCShmemWire.dylib` + `metal-sim-server`) completed all three
+  `messageType = 0` handshakes and zero-copy `xpc_shmem` buffer transfers
+  (`messageType = 1`) in standalone probes and isolated booted
+  `iconservicesagent` traces before truthfully returning unsupported
+  (`.cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md`).
+  Step 3's offline readiness check verified Rust `1.100.1`, out-of-tree
+  `metal2vulkan` (`d8735b75f`), Mesa `lavapipe` (`1.4.354`), and `121/121`
+  Apple `.metallib` bitcode decodes
+  (`.cache/evidence/metal/20261203-m2v-lavapipe-check-r1/report.md`).
+- **Pending implementation (not built yet):** **Step 3a** (native Linux
+  `metal2vulkan-runtime` + `lavapipe` worker + Darling `AF_UNIX` bridge for
+  `messageType = 0, 1, 7, 14` and `12/op=37` to unblock booted
+  `iconservicesagent` past `messageType = 1` and capture live shaders/ops),
+  **Step 3b** (remaining RenderBox/IconRendering shader, pipeline, texture, and
+  command execution -> full-color `.isdata` icon verification), and **Step 4**
+  (widen to QuartzCore and remove `XsimCASoftwareSim.dylib`; `backboardd` still
+  uses QuartzCore software rendering today).

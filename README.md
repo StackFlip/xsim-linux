@@ -30,12 +30,42 @@ What this is not yet:
 
 - The Qt window runs on the display container's private Xvfb, not the desktop.
 - Boot to the home screen takes about 8.5 minutes.
-- App icons are grey placeholders (`iconservicesagent` crashes).
+- App icons that render are pale/faded rather than full color: the 2026-11-20
+  sandbox-token and memory-entry fixes
+  ([sandbox-token-service.md](docs/sandbox-token-service.md), build C) cleared
+  `_xpc_retain(NULL)`, so `iconservicesagent` renders real cached `.isdata`
+  icons when finishing in time, but on its software path without a Metal host
+  service.
 - SpringBoard's logging still pauses about 9 s a few times per boot.
 - Only Settings has been exercised; one two-boot round passed, so stability is
   unproven.
 - The signature adapter does not enforce Apple's trust policy (AMFI) or check
   code pages on page-in.
+- `backboardd` still uses QuartzCore's software renderer (`XsimCASoftwareSim.dylib`);
+  Vulkan Metal execution and QuartzCore Metal compositing are not built yet.
+
+### v1 Metal roadmap (2026-12-03)
+
+Metal is in scope for v1 ([metal-plan.md](docs/metal-plan.md)). Current status:
+
+- **Verified component/trace milestones (not GPU execution or full-color icons
+  yet):** Steps 1 & 1b mapped the `MTLSimDriver`, `MetalSerializer`,
+  `MTLSimImplementation`, and `MTLCompiler` (`simulatorDummyPlugin` / inline
+  `MTLB`) wire protocol; Steps 2 & 2b (`XsimMetalHostSim.dylib` +
+  `XsimXPCShmemWire.dylib` + `metal-sim-server`) completed all three
+  `messageType = 0` handshakes and zero-copy `xpc_shmem` transfers
+  (`messageType = 1`) in standalone probes and isolated booted
+  `iconservicesagent` traces before truthfully returning unsupported; and the
+  Step 3 offline readiness check verified Rust `1.100.1`, out-of-tree
+  `metal2vulkan` (`d8735b75f`), Mesa `lavapipe` (`1.4.354`), and `121/121`
+  mounted Apple `.metallib` function decodes.
+- **Not built or verified yet:** **Step 3a** (native Linux
+  `metal2vulkan-runtime` + `lavapipe` worker + Darling `AF_UNIX` bridge for
+  `messageType = 0, 1, 7, 14` and `12/op=37` to unblock booted
+  `iconservicesagent` past `messageType = 1` and capture live shaders/ops),
+  **Step 3b** (RenderBox/IconRendering shader, pipeline, texture, and command
+  execution to verify full-color `.isdata` icons), and **Step 4** (widen to
+  QuartzCore and remove `XsimCASoftwareSim.dylib`).
 
 Current work for each owner is in the `## Status` block of its progress note:
 [display](docs/native-display-progress.md),

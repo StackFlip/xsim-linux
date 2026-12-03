@@ -99,3 +99,5 @@ Round evidence: `.cache/evidence/robustness/20261117-sandbox-token-service-r1/`
 (round 1, shadow r1) and
 `.cache/evidence/robustness/20261120-token-service-race/claude/` (shadow
 reduction, path-walk fix, frozen control and candidate).
+
+Metal follow-up (2026-12-03): see [docs/metal-plan.md](metal-plan.md) for Steps 1–2b component/trace verification and the Step 3a/3b `metal2vulkan` + Mesa `lavapipe` execution path.

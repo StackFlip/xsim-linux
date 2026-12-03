@@ -5,36 +5,62 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-The [current blocker index](metrics/current-blockers.md) is the authoritative
-short navigation for current dependencies, passed scopes and frozen receiving.
-The current balance is 110 new / 96 cleared / 14 remaining. Acceptance check 3
-passes by coordinator decision recorded in commit `2c5cf03c`: original
-SpringBoard's home screen appears in the Qt window, with the window, original
-processes and graphics transfer path captured in
-`.cache/evidence/display-springboard-frames-20261109-r4/report.md`.
-That capture used the display container's headless Xvfb; the app icons remain
-SpringBoard's placeholders. R9 displayed the viewer on the user's desktop and
-kept the minute clock and presentations updating after kernel `0faf6d92`.
+The [current blocker index](metrics/current-blockers.md) holds the historical
+pre-acceptance dependency index (2026-11-09 ledger balance: 110 new / 96 cleared
+/ 14 remaining). **All four acceptance checks in
+[Acceptance evidence still needed](#acceptance-evidence-still-needed) subsequently
+passed by coordinator decision on 2026-11-09 and 2026-11-10** (not an
+independent sign-off):
 
-Real Qt pointer taps now reach original SpringBoard and start app launches.
-The named-create HID queue (`hiddrop`), FrontBoard workqueue delivery
-(`bootstrapstall`) and Settings focal-role trampoline spawn (`role1spawn`)
-blockers were measured and cleared in r11, r13 and r14 respectively. The
-current goal path is acceptance check 4: on 2026-11-10 original Settings
-(Preferences) opens from a SpringBoard tap and renders its main list in the Qt
-window (row icons are placeholders). An interaction inside the app, continued
-rendering and a second launch after shutdown are not yet measured. See
-`.cache/evidence/display-settings-clean-20261110-r20b/report.md`.
-Checks 1, 2 and 4 remain open; no new acceptance is decided.
+- **Check 3 (2026-11-09, commit `2c5cf03c`):** Original SpringBoard's home
+  screen appears in the Qt window via `backboardd` CA commit → QuartzCore
+  software renderer (`XsimCASoftwareSim.dylib`) → IOSurface → SFB → Qt
+  (`.cache/evidence/display-springboard-frames-20261109-r4/report.md`).
+- **Checks 1, 2, and 4 (2026-11-10, commit `db7f572c`):** 70 original process
+  lifetimes with verified image hashes and clean shutdown
+  (`.cache/evidence/acceptance-checks-1-2-20261110/report.md`); Qt pointer taps
+  open original Settings, navigate to General with continued rendering over
+  109 s, and after clean shutdown a second boot opens Settings again
+  (`.cache/evidence/display-settings-progress-20261110-r28/report.md`).
+- **Remaining 2026-11-10 side items:** Qt runs on the display container's
+  private Xvfb, boot to home takes ~8.5 min, ~9 s SpringBoard log pauses
+  remain, and the signature adapter does not enforce AMFI or page-in checks.
 
-The futex workloop lock and warning rate-limiting reduce SpringBoard CPU from
-about 644 % to 80 % and home time from 34m50s to 12m47s in the paired run;
-R13/r14 second boots reach home in about 13–14 min. This is performance
-progress, not a blocker clear; the baseline host conditions differed. See
-`.cache/evidence/perf-springboard-cpu-20261109-r1/report.md`.
-The startup minute timer delivered 497.8 s late, iconservicesagent SIGSEGV,
-the one SpringBoard SIGILL from semaphore RPC ECOMM in the close hook, and
-Spotlight's unadmitted Darwin role 6 remain uncounted side items.
+Post-acceptance v1 work has focused on app icons and Metal-on-Vulkan:
+
+- **Sandbox tokens, shmem masks, and faded icons (2026-11-20,
+  [sandbox-token-service.md](sandbox-token-service.md)):** Build C cleared
+  `_xpc_retain(NULL)` so `iconservicesagent` renders real cached `.isdata`
+  icons when finishing in time, rather than placeholders, though icons remain
+  pale/faded (e.g. News `2FD2BF17...`) because default boots still fail
+  `com.apple.metal.simulator*` lookups (24–30 per lifetime) and fall back to
+  IconRendering's software path.
+- **Metal host service in v1 scope (2026-11-20 decision,
+  [metal-plan.md](metal-plan.md)):** On 2026-11-20 the user decided Metal is
+  required for v1, and on 2026-12-03 confirmed the Vulkan/`metal2vulkan` + Mesa
+  `lavapipe` approach. **Verified component/trace milestones (2026-12-03, not
+  GPU execution or full-color icons yet):** Steps 1 & 1b mapped `MTLSimDriver`,
+  `MetalSerializer`, `MTLSimImplementation`, and `MTLCompiler`
+  (`simulatorDummyPlugin`, inline `MTLB` `"functionIR"`); Steps 2 & 2b
+  (`XsimMetalHostSim.dylib` + `XsimXPCShmemWire.dylib` + `metal-sim-server`)
+  completed all three `messageType = 0` handshakes and zero-copy `xpc_shmem`
+  transfers (`messageType = 1`) in standalone probes and isolated booted
+  `iconservicesagent` traces (where `iconservicesagent` aborts with
+  `SIGABRT`/`SIGILL` when the Step 2 trace server truthfully returns
+  unsupported on `messageType = 1`,
+  `.cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md`);
+  and Step 3's offline readiness check verified Rust `1.100.1`, out-of-tree
+  `metal2vulkan` (`d8735b75f`), Mesa `lavapipe` (`1.4.354`), and `121/121`
+  mounted Apple `.metallib` function decodes
+  (`.cache/evidence/metal/20261203-m2v-lavapipe-check-r1/report.md`).
+- **Pending Metal v1 milestones (not built yet):** **Step 3a** (native Linux
+  `metal2vulkan-runtime` + `lavapipe` worker + Darling `AF_UNIX` bridge for
+  `messageType = 0, 1, 7, 14` and `12/op=37` to unblock booted
+  `iconservicesagent` past `messageType = 1` and capture live shaders/ops),
+  **Step 3b** (RenderBox/IconRendering shader/pipeline/texture/command
+  execution -> full-color `.isdata` icons), and **Step 4** (widen to
+  QuartzCore and remove `XsimCASoftwareSim.dylib`; `backboardd` still uses
+  QuartzCore software rendering today).
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their
@@ -478,11 +504,14 @@ above remains our source for kernel semantics.
 ### Research references and architecture stages
 
 The current target is the original Intel iOS 26.5/23F77 Simulator on this
-x86-64 Linux machine, with SpringBoard in Qt and real input. After it meets
-the four acceptance checks, the user intends to investigate Xcode 27 and an
-ARM Simulator on the same machine, possibly with ARM-to-x86 translation.
-That future stage has no qualified translator or runtime here. ARM64e
-comparisons inform research questions; they do not prove Intel behavior.
+x86-64 Linux machine, with SpringBoard in Qt and real input. With the four
+2026-11-09/10 acceptance checks passed on QuartzCore software rendering, active
+v1 work is building the x86_64 Linux Vulkan Metal host service (`metal2vulkan` +
+Mesa `lavapipe`, Steps 3a/3b for `iconservicesagent` and Step 4 for QuartzCore
+per [metal-plan.md](metal-plan.md)) before and alongside future investigation of
+Xcode 27 and an ARM Simulator on the same machine (possibly with ARM-to-x86
+translation). That future ARM stage has no qualified translator or runtime here.
+ARM64e comparisons inform research questions; they do not prove Intel behavior.
 
 - [Sigreturn's sandbox article](https://sigreturn.com/blog/ios-sandbox/)
   and [Apple-internals index](https://sigreturn.com/blog/) are third-party

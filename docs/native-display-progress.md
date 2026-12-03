@@ -1,10 +1,55 @@
 ## Status
-Blocker: None on the acceptance path: all four checks in docs/PORTING.md passed on 2026-11-10; open side items are placeholder icons (iconservicesagent), remaining 9 s SpringBoard log pauses, and 500 s boots to home.
-Evidence: .cache/evidence/display-settings-progress-20261110-r28/report.md
-Next: Await the user's choice of post-acceptance work (icons, boot time, the remaining log pauses, a second app).
+Blocker: In a live booted clean display tree on the post-acceptance v1 Metal path (all four 2026-11-10 acceptance checks passed on QuartzCore software rendering), `iconservicesagent` (`MTLSimDevice newBufferWithLength:options:`, `messageType = 1`) aborts with `SIGABRT`/`SIGILL` when our Step 2 trace server truthfully returns `"Unsupported in Step 2 trace server"` and returns `nil`, preventing progression to `MTLB` shader compilation (`messageType = 15`) and command submission (`messageType = 6`).
+Evidence: .cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md
+Next: Implement Step 3a (native Linux `metal2vulkan-runtime` + Mesa `lavapipe` worker + Darling `AF_UNIX` bridge for `messageType = 0, 1, 7, 14` and `12/op=37` to unblock booted `iconservicesagent` past `messageType = 1` and capture live shaders/ops), then Step 3b (RenderBox/IconRendering shader/pipeline/texture/command execution -> full-color `.isdata` icon verification), then Step 4 (widen to QuartzCore and remove `XsimCASoftwareSim.dylib`).
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## 2026-12-03 — Metal v1 Steps 1–2b (component/trace milestones)
+
+All results below are component, offline-translation, and live trace
+milestones only (per Rule 4, not Vulkan GPU execution, full-color `.isdata`
+icons, or QuartzCore Metal compositing; `backboardd` still uses QuartzCore
+software rendering via `XsimCASoftwareSim.dylib` today). See
+[docs/metal-plan.md](metal-plan.md) for the full Step 3a / 3b / 4 plan.
+
+- **Steps 1 & 1b (offline wire/serializer/compiler map):** Mapped all `19`
+  `messageType`s across `66` driver-to-host call sites (`MTLSimDriver`
+  `822203a2...`, `SimMetalHost` `d864de79...`), `MetalSerializer` (`4c2bb84c...`,
+  `op = 1..48`, delete ops `1000..1013`, Render/Compute/Blit/Event encoder
+  opcodes), `MTLSimImplementation`, and `MTLCompiler` (`simulatorDummyPlugin`
+  compiled in, producing complete single-function `MTLB` containers sent as
+  inline `"functionIR"` on `messageType = 15`). Evidence:
+  `.cache/evidence/metal/20261203-protocol-map-r1/report.md` and
+  `.cache/evidence/metal/20261203-serializer-map-r1/report.md`.
+- **Steps 2 & 2b (XPC handshake, zero-copy `xpc_shmem`, booted `iconservicesagent` trace):**
+  Built `XsimMetalHostSim.dylib` (with `metal_host_trampoline.S` tail-jump
+  trampolines and `&_xpc_type_connection` libxpc check), `XsimXPCShmemWire.dylib`
+  (`0xc000` -> `mach_vm_map`), and `metal-sim-server`. Under UID-0 Build C
+  `darlingserver`, standalone `metal-sim-probe-sim` completed all three
+  `messageType = 0` handshakes and zero-copy `4096B` `xpc_shmem` buffer
+  transfers (`messageType = 1`). In an isolated booted clean display tree
+  (`xsim-clean-metal-step2` / `metal-boot-r1`), `backboardd`
+  (`XsimIOSurfaceHostSim`, `XsimHIDHostSim`, `XsimCASoftwareSim.dylib`) and
+  `SpringBoard` booted cleanly while two `iconservicesagent` spawns (`pid=1089`,
+  `pid=1323`) connected to `com.apple.metal.simulator.iconservicesagent`,
+  completed all three `messageType = 0` handshakes, and sent `messageType = 1`
+  (`1032`-byte quad index buffer over `4096B` zero-copy `xpc_shmem`) before
+  aborting (`SIGABRT`/`SIGILL`) when `metal-sim-server` truthfully returned
+  unsupported. Evidence:
+  `.cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md`.
+- **Step 3 offline `metal2vulkan` & Mesa `lavapipe` readiness:** Updated host
+  Rust to `1.100.1`, built read-only `/home/sal/repo/steelbrain/metal2vulkan`
+  (`d8735b75f`) out-of-tree into `/mnt/DATA/xsim-linux-cache/m2v-target`,
+  verified Mesa `lavapipe` (`libvulkan_lvp.so`, `1.4.354`) passes
+  `metal2vulkan-runtime` device/headless-swapchain checks (`601` runnable
+  `m2v_cpu_icd` tests passed; `253` runtime and `2` air failures are solely host
+  `llvm-as` `19.1.1` on LLVM `21+` `.ll` fixtures), and decoded `121/121`
+  functions across mounted Apple `.metallib` archives (`8/8`
+  `SimStreamProcessorObjects`, `24/24` vertex + `31/36` fragment `RenderBox`,
+  plus `53` `Visible`/`Extern` helpers needing pipeline linking). Evidence:
+  `.cache/evidence/metal/20261203-m2v-lavapipe-check-r1/report.md`.
 
 ## Live: check 4 evidence complete; Settings General opens, second launch works, 2026-11-10
 

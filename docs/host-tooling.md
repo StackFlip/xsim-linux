@@ -248,20 +248,29 @@ static review changes an owner Blocker or supplies acceptance evidence.
   identified Apple-derived components retain APSL2.0 and separate Apple assets
   are outside those licenses. No dependency between these two repos was found.
 
-### Darwin-on-Linux and Metal-on-Vulkan references (added 2026-12-02)
+### Darwin-on-Linux and Metal-on-Vulkan references (added 2026-12-02; updated 2026-12-03)
 
-All four local checkouts below are read-only reference clones under `/home/sal/repo/`;
-never pull or modify them, and treat them as design/implementation references
-rather than provider build inputs until explicitly adopted.
+All four local checkouts below are read-only clones under `/home/sal/repo/`;
+never pull or modify them. `xnulinux`, `brackish`, and `PureDarwin` remain
+design/implementation references rather than provider build inputs; on
+2026-12-03 the user confirmed `metal2vulkan` + Mesa `lavapipe` for the Metal
+host service (still kept as a read-only clone and built out-of-tree into
+`/mnt/DATA/xsim-linux-cache/m2v-target`).
 
 - **metal2vulkan:** `/home/sal/repo/steelbrain/metal2vulkan`, clean `master` at
   `d8735b75f08b42544c610bf86999dafd00c3c54d` (2026-12-02), dual-licensed
   GPL-2.0-or-later OR LGPL-3.0-or-later. Rust workspace (`metal2vulkan-air`
   metallib/AIR bitcode frontend, `metal2vulkan` AIR-to-SPIR-V pipeline compiler
   with typed refusals and bounded compile budgets, and `metal2vulkan-runtime`
-  implementing the Metal API on Vulkan via `ash`). Directly relevant to
-  `docs/metal-plan.md` Steps 3–4 (translating Metal AIR shaders to SPIR-V and
-  replaying Metal commands on Vulkan/lavapipe in our Rust host service).
+  implementing the Metal API on Vulkan via `ash`). Confirmed 2026-12-03 for
+  `docs/metal-plan.md` Steps 3a–3b and 4; built out-of-tree into
+  `/mnt/DATA/xsim-linux-cache/m2v-target` on host Rust `1.100.1`, with Mesa
+  `lavapipe` (`1.4.354`, `601` runnable `m2v_cpu_icd` tests passing; `253`
+  runtime and `2` air `.ll` fixture failures from host `llvm-as` `19.1.1`) and
+  `121/121` Apple `.metallib` function decodes verified
+  (`.cache/evidence/metal/20261203-m2v-lavapipe-check-r1/report.md`). GPU
+  execution (`Steps 3a–3b`) and QuartzCore Metal compositing (`Step 4`) are not
+  built yet.
 - **xnulinux:** `/home/sal/repo/AFK-surf/xnulinux`, clean `main` at
   `ecdf8e571222681b34f1846cc4d654159073dece` (2026-12-03), multi-licensed by
   directory (`LICENSES/`; `gpu/xnu-cpu-metal/` and `gpu/xnu-m2v-remote/` are

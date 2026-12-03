@@ -396,3 +396,12 @@ names the most likely stop on this port, given current evidence.
 4. The exact device-type environment encoding (`SIMULATOR_MAINSCREEN_PITCH`,
    `SIMULATOR_CAPABILITIES`) CoreSimulator emits; values exist in the
    `.simdevicetype` profile but the serialisation was not disassembled.
+
+## Status note (2026-12-03)
+
+Lines 1–398 above remain the historical bringup plan anchor (`line 167` records
+`XsimCASoftwareSim.dylib` declining Metal on `QuartzCore`, which `backboardd`
+still uses today). For current post-acceptance Metal v1 progress — Steps 1–2b
+component/trace milestones on `com.apple.metal.simulator*`, offline
+`metal2vulkan`/Mesa `lavapipe` readiness, and the unbuilt Steps 3a/3b and 4
+roadmap — see [docs/metal-plan.md](metal-plan.md).

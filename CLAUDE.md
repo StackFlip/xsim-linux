@@ -16,7 +16,7 @@ version is acceptable; the working runtime is iOS 26.5 on Intel x86_64.
    Cite file:line from it; never pull or modify it.
 5. `docs/host-tooling.md`: installed decompilers, Mach-O and dyld-cache
    tools, tracers, the analysis venv, and read-only reference clones
-   (dyld, darling-cocotron, gnustep libs-quartzcore, xtool). Use them for read-only analysis of Apple binaries.
+   (dyld, darling-cocotron, gnustep libs-quartzcore, xtool, metal2vulkan, xnulinux). Use them for read-only analysis of Apple binaries.
 
 Current state at a glance: `python3 tools/status.py`. When coordinating rounds,
 qualifying an observer, or changing the pre-commit hook, read
@@ -32,7 +32,7 @@ container, server, or prefix.
 | --- | --- | --- |
 | kernel | `xsim-native` (accepted), `xsim-native-aux` (auxiliary Mach) | darlingserver patches, Mach client exports, provider tables, kernel probes |
 | bootstrap (reproduction) | `xsim-bootstrap` | launchd_sim staging, UI job staging, server rebuild tooling, `docs/PORTING.md`, `README.md` |
-| display | `xsim-display` | SFB/IOSurface/HID host services, CA software renderer, Qt display and input bridge |
+| display | `xsim-display` | SFB/IOSurface/HID host services, Metal host service (`com.apple.metal.simulator*`, see `docs/metal-plan.md`), CA software renderer, Qt display and input bridge |
 | display auxiliary HID | `xsim-display-aux` | Private backboardd HID measurement, prefix, overlay, server, Qt/Indigo and power bridge |
 
 For auxiliary HID setup, capture or cleanup, read [the HID progress note](docs/archive/display-hid-progress.md) for its private paths and lifecycle.
