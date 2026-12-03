@@ -16,6 +16,7 @@ pub(crate) struct ExecutionReport {
     pub draws: usize,
     pub blits: usize,
     pub gpu_written_buffers: Vec<u32>,
+    pub gpu_written_textures: Vec<u32>,
 }
 
 enum ActiveEncoder {
@@ -51,6 +52,7 @@ pub(crate) fn execute_segments(
         draws: 0,
         blits: 0,
         gpu_written_buffers: Vec::new(),
+        gpu_written_textures: Vec::new(),
     };
     let mut active: Option<ActiveEncoder> = None;
     let mut pay_off = 0usize;
@@ -305,6 +307,7 @@ fn decode_render_pass_descriptor(
     pay: &[u8],
     proc: &ProcessState,
     gpu_written_buffers: &mut Vec<u32>,
+    gpu_written_textures: &mut Vec<u32>,
 ) -> Result<RenderPassDescriptor, String> {
     if pay.len() != 584 {
         return Err(format!(
@@ -372,11 +375,16 @@ fn decode_render_pass_descriptor(
         }
         has_attachment = true;
         let tex = lookup_texture(proc, tex_ref, "renderPass.colorAttachment.texture")?;
+        let resolve_tex_ref = read_u32_le(pay, base + 0x04);
         let resolve_tex = opt_texture(
             proc,
-            read_u32_le(pay, base + 0x04),
+            resolve_tex_ref,
             "renderPass.colorAttachment.resolveTexture",
         )?;
+        gpu_written_textures.push(tex_ref);
+        if resolve_tex_ref != 0 {
+            gpu_written_textures.push(resolve_tex_ref);
+        }
         let ca = &mut desc.color_attachments[i];
         ca.texture = Some(tex.clone());
         ca.resolve_texture = resolve_tex.cloned();
@@ -459,7 +467,12 @@ fn execute_render_block(
                 "{ctx}: non-continuation render block must start with cmd 26, got {cmd_id}"
             ));
         }
-        let rp_desc = decode_render_pass_descriptor(pay, proc, &mut report.gpu_written_buffers)?;
+        let rp_desc = decode_render_pass_descriptor(
+            pay,
+            proc,
+            &mut report.gpu_written_buffers,
+            &mut report.gpu_written_textures,
+        )?;
         report.passes += 1;
         cb.render_command_encoder(&rp_desc)
             .map_err(|e| format!("{ctx}: render_command_encoder failed: {e}"))?
@@ -1209,7 +1222,8 @@ fn execute_blit_command(
         300 => {
             require_len(pay, 88, cmd_id)?;
             let src_buf = lookup_buffer(proc, read_u32_le(pay, 0), "blit300.sourceBuffer")?;
-            let dst_tex = lookup_texture(proc, read_u32_le(pay, 4), "blit300.destinationTexture")?;
+            let dst_tex_ref = read_u32_le(pay, 4);
+            let dst_tex = lookup_texture(proc, dst_tex_ref, "blit300.destinationTexture")?;
             let layout = BufferLayout {
                 offset: read_u64_le(pay, 8),
                 bytes_per_row: read_u64_le(pay, 16),
@@ -1224,6 +1238,7 @@ fn execute_blit_command(
             let opt = map_blit_option(read_u32_le(pay, 84))?;
             enc.copy_from_buffer_with_options(src_buf, layout, size, dst_tex, to, opt)
                 .map_err(|e| format!("cmd 300 copy_from_buffer_with_options failed: {e}"))?;
+            report.gpu_written_textures.push(dst_tex_ref);
         }
         301 => {
             require_len(pay, 32, cmd_id)?;
@@ -1268,7 +1283,8 @@ fn execute_blit_command(
                 }
             }
             let src_tex = lookup_texture(proc, read_u32_le(pay, 0), "blit303.sourceTexture")?;
-            let dst_tex = lookup_texture(proc, read_u32_le(pay, 4), "blit303.destinationTexture")?;
+            let dst_tex_ref = read_u32_le(pay, 4);
+            let dst_tex = lookup_texture(proc, dst_tex_ref, "blit303.destinationTexture")?;
             let from = TexturePlace {
                 origin: read_u64_triple_u32(pay, 8, "blit303.sourceOrigin")?,
                 slice: u32::from(read_u16_le(pay, 80)),
@@ -1282,6 +1298,7 @@ fn execute_blit_command(
             };
             enc.copy_from_texture(src_tex, from, size, dst_tex, to)
                 .map_err(|e| format!("cmd {cmd_id} copy_from_texture failed: {e}"))?;
+            report.gpu_written_textures.push(dst_tex_ref);
         }
         306 => {
             require_len(pay, 24, cmd_id)?;
@@ -1299,9 +1316,11 @@ fn execute_blit_command(
         }
         307 => {
             require_len(pay, 4, cmd_id)?;
-            let tex = lookup_texture(proc, read_u32_le(pay, 0), "blit307.texture")?;
+            let tex_ref = read_u32_le(pay, 0);
+            let tex = lookup_texture(proc, tex_ref, "blit307.texture")?;
             enc.generate_mipmaps(tex)
                 .map_err(|e| format!("cmd 307 generate_mipmaps failed: {e}"))?;
+            report.gpu_written_textures.push(tex_ref);
         }
         308 | 309 => {
             require_len(pay, 4, cmd_id)?;

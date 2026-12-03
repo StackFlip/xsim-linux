@@ -238,24 +238,39 @@ fn dispatch_request(
             ));
             (MvhResp::ok_payload(0, 0, info.len() as u32), info.to_vec())
         }
-        OP_NEW_TEXTURE => match guard.new_texture(req.process_ref, payload) {
-            Ok((ref_id, desc, assigned_idx)) => {
-                log_line(&format!(
-                    "metal-vulkan-host new_texture process_ref={} ref={ref_id} idx={assigned_idx:?} pf={:?} {}x{}x{} usage=0x{:x}",
-                    req.process_ref,
-                    desc.pixel_format,
-                    desc.width,
-                    desc.height,
-                    desc.depth,
-                    desc.usage.as_raw()
-                ));
-                (
-                    MvhResp::ok(u64::from(ref_id), u64::from(assigned_idx.unwrap_or(0))),
-                    Vec::new(),
-                )
+        OP_NEW_TEXTURE => {
+            let is_iosurface = req.arg1 != 0;
+            match guard.new_texture(req.process_ref, payload, is_iosurface) {
+                Ok((ref_id, desc, assigned_idx)) => {
+                    if is_iosurface {
+                        log_line(&format!(
+                            "metal-vulkan-host new_texture process_ref={} ref={ref_id} idx={assigned_idx:?} pf={:?} {}x{}x{} usage=0x{:x} iosurface=1",
+                            req.process_ref,
+                            desc.pixel_format,
+                            desc.width,
+                            desc.height,
+                            desc.depth,
+                            desc.usage.as_raw()
+                        ));
+                    } else {
+                        log_line(&format!(
+                            "metal-vulkan-host new_texture process_ref={} ref={ref_id} idx={assigned_idx:?} pf={:?} {}x{}x{} usage=0x{:x}",
+                            req.process_ref,
+                            desc.pixel_format,
+                            desc.width,
+                            desc.height,
+                            desc.depth,
+                            desc.usage.as_raw()
+                        ));
+                    }
+                    (
+                        MvhResp::ok(u64::from(ref_id), u64::from(assigned_idx.unwrap_or(0))),
+                        Vec::new(),
+                    )
+                }
+                Err(msg) => err_resp(req, &msg),
             }
-            Err(msg) => err_resp(req, &msg),
-        },
+        }
         OP_NEW_SAMPLER => match guard.new_sampler(req.process_ref, payload) {
             Ok((ref_id, idx)) => {
                 log_line(&format!(
@@ -397,22 +412,27 @@ fn dispatch_request(
             };
             match guard.submit_command_buffer(req.process_ref, queue_ref, cb_ref, seg_count, payload) {
                 Ok(res) => {
-                    let mut out = Vec::with_capacity(res.gpu_written_buffers.len() * 4);
+                    let written_count =
+                        res.gpu_written_buffers.len() + res.gpu_written_textures.len();
+                    let mut out = Vec::with_capacity(written_count * 4);
                     for buf_ref in &res.gpu_written_buffers {
                         out.extend_from_slice(&buf_ref.to_le_bytes());
+                    }
+                    for tex_ref in &res.gpu_written_textures {
+                        out.extend_from_slice(&tex_ref.to_le_bytes());
                     }
                     if out.len() > MAX_RESP_PAYLOAD {
                         return err_resp(
                             req,
                             &format!(
-                                "submit_command_buffer written buffer list ({} bytes) exceeds MAX_RESP_PAYLOAD",
+                                "submit_command_buffer written resource list ({} bytes) exceeds MAX_RESP_PAYLOAD",
                                 out.len()
                             ),
                         );
                     }
                     log_line(&format!(
-                        "metal-vulkan-host submit_command_buffer process_ref={} queue={queue_ref} cb={cb_ref} segs={seg_count} passes={} draws={} blits={} status={} error={}",
-                        req.process_ref, res.passes, res.draws, res.blits, res.status, res.error
+                        "metal-vulkan-host submit_command_buffer process_ref={} queue={queue_ref} cb={cb_ref} segs={seg_count} passes={} draws={} blits={} status={} error={} written_tex={}",
+                        req.process_ref, res.passes, res.draws, res.blits, res.status, res.error, res.gpu_written_textures.len()
                     ));
                     (
                         MvhResp::ok_payload(
@@ -1472,7 +1492,10 @@ mod tests {
         assert_eq!(resp.status, 0, "submit failed: {}", String::from_utf8_lossy(&written_pay));
         assert_eq!(resp.value0, 4);
         assert_eq!(resp.value1, 0);
-        assert_eq!(written_pay, buf_ref.to_le_bytes());
+        let mut expected_written = Vec::with_capacity(8);
+        expected_written.extend_from_slice(&buf_ref.to_le_bytes());
+        expected_written.extend_from_slice(&tex_ref.to_le_bytes());
+        assert_eq!(written_pay, expected_written);
 
         let (resp, cleared_bytes) = rpc(
             &mut client_stream,

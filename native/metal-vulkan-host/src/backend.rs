@@ -133,6 +133,7 @@ pub(crate) struct HostedTexture {
     pub(crate) texture: Texture,
     index: Option<u32>,
     descriptor: TextureDescriptor,
+    parent_ref: Option<u32>,
 }
 
 pub(crate) struct HostedSampler {
@@ -1007,6 +1008,7 @@ pub struct SubmitResult {
     pub draws: usize,
     pub blits: usize,
     pub gpu_written_buffers: Vec<u32>,
+    pub gpu_written_textures: Vec<u32>,
 }
 
 /// Real `metal2vulkan-runtime` host state backed by Vulkan (`lavapipe` or any device passing
@@ -1308,11 +1310,15 @@ impl VulkanHost {
         &mut self,
         process_ref: u64,
         raw_desc: &[u8],
+        is_iosurface: bool,
     ) -> Result<(u32, TextureDescriptor, Option<u32>), String> {
         if !self.processes.contains_key(&process_ref) {
             return Err(format!("unknown process_ref {process_ref}"));
         }
-        let desc = decode_texture_descriptor(raw_desc)?;
+        let mut desc = decode_texture_descriptor(raw_desc)?;
+        if is_iosurface && desc.storage_mode != StorageMode::Shared {
+            desc.storage_mode = StorageMode::Shared;
+        }
         let idx = self.texture_indices.alloc()?;
         let (texture, assigned_idx) = match self.device.new_texture(&desc, Some(idx)) {
             Ok(texture) => (texture, Some(idx)),
@@ -1358,6 +1364,7 @@ impl VulkanHost {
                 texture,
                 index: assigned_idx,
                 descriptor: desc,
+                parent_ref: None,
             },
         );
         Ok((ref_id, desc, assigned_idx))
@@ -1449,6 +1456,7 @@ impl VulkanHost {
                 texture: view,
                 index: idx,
                 descriptor: desc,
+                parent_ref: Some(base_tex_ref),
             },
         );
         Ok((ref_id, idx, pixel_format))
@@ -1573,12 +1581,29 @@ impl VulkanHost {
                 draws: report.draws,
                 blits: report.blits,
                 gpu_written_buffers: Vec::new(),
+                gpu_written_textures: Vec::new(),
             });
         }
         let mut dedup = Vec::with_capacity(report.gpu_written_buffers.len());
         for buf_ref in report.gpu_written_buffers {
             if !dedup.contains(&buf_ref) {
                 dedup.push(buf_ref);
+            }
+        }
+        let mut dedup_tex = Vec::with_capacity(report.gpu_written_textures.len());
+        for tex_ref in report.gpu_written_textures {
+            if !dedup_tex.contains(&tex_ref) {
+                dedup_tex.push(tex_ref);
+            }
+            let mut cur = tex_ref;
+            for _ in 0..8 {
+                let Some(parent) = proc.textures.get(&cur).and_then(|t| t.parent_ref) else {
+                    break;
+                };
+                if !dedup_tex.contains(&parent) {
+                    dedup_tex.push(parent);
+                }
+                cur = parent;
             }
         }
         for &buf_ref in &dedup {
@@ -1595,6 +1620,7 @@ impl VulkanHost {
             draws: report.draws,
             blits: report.blits,
             gpu_written_buffers: dedup,
+            gpu_written_textures: dedup_tex,
         })
     }
 
@@ -2624,7 +2650,7 @@ mod tests {
             CAPTURED_TEXTURES.iter().enumerate()
         {
             let (ref_id, desc, assigned_idx) = host
-                .new_texture(pref, raw)
+                .new_texture(pref, raw, false)
                 .unwrap_or_else(|e| panic!("{label}: {e}"));
             assert_eq!(desc.texture_type, TextureType::Type2D, "{label}");
             assert_eq!(desc.pixel_format, exp_pf, "{label}");
@@ -2661,7 +2687,7 @@ mod tests {
         assert_eq!(host.delete_object(pref, 1001, u64::from(tex_refs[0])), Ok(true));
         assert_eq!(host.delete_object(pref, 1001, u64::from(tex_refs[0])), Ok(false));
         let (reused_tex_ref, _, reused_tex_idx) = host
-            .new_texture(pref, &CAPTURED_TEXTURES[0].1)
+            .new_texture(pref, &CAPTURED_TEXTURES[0].1, false)
             .expect("reallocate deleted texture");
         assert_ne!(reused_tex_ref, 0);
         assert_eq!(reused_tex_idx, Some(1));
@@ -2687,7 +2713,7 @@ mod tests {
 
         let pref2 = host.new_process();
         let (_, _, idx2) = host
-            .new_texture(pref2, &CAPTURED_TEXTURES[0].1)
+            .new_texture(pref2, &CAPTURED_TEXTURES[0].1, false)
             .expect("realloc texture after release_process");
         assert!(matches!(idx2, Some(1..=10)));
         let (_, sidx2) = host
@@ -2708,7 +2734,7 @@ mod tests {
         // Depth32Float (252) with RENDER_TARGET (4) and Private (2): triggers Refusal::TextureIndex fallback.
         let depth_raw = make_raw_texture_desc(2, 0x04, 252, 32, 32, 1, 2);
         let (depth_ref, depth_desc, depth_idx) = host
-            .new_texture(pref, &depth_raw)
+            .new_texture(pref, &depth_raw, false)
             .expect("depth-only texture fallback");
         assert_eq!(depth_desc.pixel_format, PixelFormat::Depth32Float);
         assert_eq!(depth_desc.storage_mode, StorageMode::Private);
@@ -2716,7 +2742,7 @@ mod tests {
 
         // The unused index (1) must have been returned to texture_indices.
         let (_, _, color_idx) = host
-            .new_texture(pref, &CAPTURED_TEXTURES[1].1)
+            .new_texture(pref, &CAPTURED_TEXTURES[1].1, false)
             .expect("color texture after depth fallback");
         assert_eq!(color_idx, Some(1));
         assert_eq!(host.delete_object(pref, 1001, u64::from(depth_ref)), Ok(true));
@@ -2794,7 +2820,7 @@ mod tests {
 
         // 4x4 BGRA8Unorm Shared texture
         let tex_raw = make_raw_texture_desc(2, 0x01, 80, 4, 4, 1, 0);
-        let (tex_ref, _, _) = host.new_texture(pref, &tex_raw).expect("4x4 BGRA8Unorm");
+        let (tex_ref, _, _) = host.new_texture(pref, &tex_raw, false).expect("4x4 BGRA8Unorm");
 
         let pixels: Vec<u8> = (0..64u8).map(|i| i.wrapping_mul(7).wrapping_add(3)).collect();
         let replace_cmd =
@@ -2851,7 +2877,7 @@ mod tests {
 
         // 3D 2x2x2 RGBA8Unorm multi-image round-trip
         let vol_raw = make_raw_texture_desc(7, 0x01, 70, 2, 2, 2, 0);
-        let (vol_ref, _, _) = host.new_texture(pref, &vol_raw).expect("3D volume");
+        let (vol_ref, _, _) = host.new_texture(pref, &vol_raw, false).expect("3D volume");
         let vol_pixels: Vec<u8> = (0..32u8).map(|i| i.wrapping_mul(11).wrapping_add(1)).collect();
         let vol_rep =
             build_texture_region_cmd(2, vol_ref, [0, 0, 0], [2, 2, 2], 0, 0, 8, 16, &vol_pixels);
@@ -2862,7 +2888,7 @@ mod tests {
 
         // Private texture refuses get_bytes
         let priv_raw = make_raw_texture_desc(2, 0x01, 80, 4, 4, 1, 2);
-        let (priv_ref, _, _) = host.new_texture(pref, &priv_raw).expect("private texture");
+        let (priv_ref, _, _) = host.new_texture(pref, &priv_raw, false).expect("private texture");
         let priv_get = build_texture_region_cmd(5, priv_ref, [0, 0, 0], [4, 4, 1], 0, 0, 16, 0, &[]);
         assert!(host.get_bytes(pref, &priv_get, 4096).is_err());
 
@@ -3490,7 +3516,7 @@ mod tests {
 
         // 1. R8Unorm 192x192 usage=0x17 -> A8Unorm(1) texture view + delete + index reuse
         let r8_raw = make_raw_texture_desc(2, 0x17, 10, 192, 192, 1, 0);
-        let (base_ref, _, base_idx) = host.new_texture(pref, &r8_raw).expect("base R8Unorm");
+        let (base_ref, _, base_idx) = host.new_texture(pref, &r8_raw, false).expect("base R8Unorm");
         assert_eq!(base_idx, Some(1));
 
         let (view_ref, view_idx, view_pf) = host
@@ -3518,14 +3544,14 @@ mod tests {
         // Delete view -> index 2 is reclaimed too
         assert_eq!(host.delete_object(pref, 1001, u64::from(view_ref)), Ok(true));
         assert_eq!(host.delete_object(pref, 1001, u64::from(view_ref)), Ok(false));
-        let (_, _, reused1) = host.new_texture(pref, &r8_raw).expect("reuse idx 1");
-        let (_, _, reused2) = host.new_texture(pref, &r8_raw).expect("reuse idx 2");
+        let (_, _, reused1) = host.new_texture(pref, &r8_raw, false).expect("reuse idx 1");
+        let (_, _, reused2) = host.new_texture(pref, &r8_raw, false).expect("reuse idx 2");
         assert_eq!(reused1, Some(1));
         assert_eq!(reused2, Some(2));
 
         // Depth-only texture and view allocate no texture index
         let depth_raw = make_raw_texture_desc(2, 0x04, 252, 16, 16, 1, 2);
-        let (depth_ref, _, depth_idx) = host.new_texture(pref, &depth_raw).expect("depth texture");
+        let (depth_ref, _, depth_idx) = host.new_texture(pref, &depth_raw, false).expect("depth texture");
         assert_eq!(depth_idx, None);
         let (depth_view_ref, depth_view_idx, depth_view_pf) = host
             .new_texture_view(pref, depth_ref, 252)
@@ -3570,7 +3596,7 @@ mod tests {
 
         let queue_ref = host.new_command_queue(pref, 64).expect("queue");
         let tex_raw = make_raw_texture_desc(2, 0x07, 80, 4, 4, 1, 0); // BGRA8Unorm 4x4
-        let (tex_ref, _, _) = host.new_texture(pref, &tex_raw).expect("4x4 BGRA8Unorm");
+        let (tex_ref, _, _) = host.new_texture(pref, &tex_raw, false).expect("4x4 BGRA8Unorm");
 
         // Destination buffer backed by guest shmem memfd so we verify sync_to_guest_shmem too.
         let memfd = create_memfd_with_bytes("blit-dst-shmem", &vec![0u8; 64], 4096);
@@ -3785,7 +3811,7 @@ mod tests {
                         let op = read_u32_le(&raw, 0);
                         let host_ref = match op {
                             1 => {
-                                host.new_texture(pref, &raw[12..44])
+                                host.new_texture(pref, &raw[12..44], false)
                                     .unwrap_or_else(|e| panic!("new_texture seq {seq}: {e}"))
                                     .0
                             }
@@ -3902,7 +3928,7 @@ mod tests {
 
         let queue_ref = host.new_command_queue(pref, 64).expect("queue");
         let tex_raw = make_raw_texture_desc(2, 0x07, 80, 4, 4, 1, 0);
-        let (tex_ref, _, _) = host.new_texture(pref, &tex_raw).expect("4x4 BGRA8Unorm");
+        let (tex_ref, _, _) = host.new_texture(pref, &tex_raw, false).expect("4x4 BGRA8Unorm");
         let (dst_buf_ref, _) = host.new_buffer(pref, 64, 0, 0, None, &[]).expect("dst buf");
 
         let clear = [
@@ -3968,6 +3994,88 @@ mod tests {
         }
         assert!(host.texture_alignment(pref, 2, 80).is_err());
         assert!(host.texture_alignment(pref, 0, 99999).is_err());
+
+        assert!(host.release_process(pref));
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn live_lavapipe_iosurface_texture_forced_shared_and_view_write_propagation() {
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut host = VulkanHost::open(None).expect("VulkanHost::open");
+        let pref = host.new_process();
+
+        let queue_ref = host.new_command_queue(pref, 64).expect("queue");
+
+        // 1. RGBA16Float (115) 5x4 with Private (2) storage mode forced to Shared when is_iosurface=true.
+        let iosurf_raw = make_raw_texture_desc(2, 0x07, 115, 5, 4, 1, 2);
+        let (iosurf_ref, iosurf_desc, _) = host
+            .new_texture(pref, &iosurf_raw, true)
+            .expect("RGBA16Float Private descriptor forced Shared for IOSurface");
+        assert_eq!(iosurf_desc.pixel_format, PixelFormat::RGBA16Float);
+        assert_eq!(iosurf_desc.storage_mode, StorageMode::Shared);
+
+        let clear_fp16 = [1.0f64, 0.5, 0.0, 1.0];
+        let seg_clear = build_test_segment_block(
+            0,
+            0,
+            0,
+            &build_test_render_pass_clear_cmd(iosurf_ref, 5, 4, clear_fp16),
+        );
+        let res = host
+            .submit_command_buffer(pref, queue_ref, 1, 1, &pack_test_segments(&[seg_clear]))
+            .expect("render clear to IOSurface RGBA16Float texture");
+        assert_eq!(res.status, 4);
+        assert_eq!(res.error, 0);
+        assert_eq!(res.gpu_written_textures, vec![iosurf_ref]);
+
+        // Aligned stride: 5 * 8 = 40 -> 64-byte aligned bpr = 64 -> get_bytes span = 3*64 + 40 = 232
+        let align = host
+            .texture_alignment(pref, 0, 115)
+            .expect("linear alignment RGBA16Float");
+        let bpr = 40u64.div_ceil(align) * align;
+        assert_eq!(bpr % 64, 0);
+        let get_cmd =
+            build_texture_region_cmd(5, iosurf_ref, [0, 0, 0], [5, 4, 1], 0, 0, bpr, 0, &[]);
+        let (got_ref, fp16_bytes) = host
+            .get_bytes(pref, &get_cmd, bpr * 4)
+            .expect("get_bytes on IOSurface RGBA16Float");
+        assert_eq!(got_ref, iosurf_ref);
+        assert_eq!(fp16_bytes.len(), (bpr * 3 + 40) as usize);
+        let expected_px = [0x00u8, 0x3c, 0x00, 0x38, 0x00, 0x00, 0x00, 0x3c]; // (1.0, 0.5, 0.0, 1.0) in f16
+        for row in 0..4usize {
+            let row_off = row * bpr as usize;
+            for col in 0..5usize {
+                let off = row_off + col * 8;
+                assert_eq!(
+                    &fp16_bytes[off..off + 8],
+                    &expected_px,
+                    "row={row} col={col}"
+                );
+            }
+        }
+
+        // 2. Rendering into a texture view of an IOSurface texture must report both view_ref and base_ref.
+        let bgra_priv = make_raw_texture_desc(2, 0x17, 80, 4, 4, 1, 2);
+        let (base_ref, base_desc, _) = host
+            .new_texture(pref, &bgra_priv, true)
+            .expect("BGRA8Unorm IOSurface base");
+        assert_eq!(base_desc.storage_mode, StorageMode::Shared);
+        let (view_ref, _, _) = host
+            .new_texture_view(pref, base_ref, 80)
+            .expect("texture view on IOSurface base");
+        let seg_view = build_test_segment_block(
+            0,
+            0,
+            0,
+            &build_test_render_pass_clear_cmd(view_ref, 4, 4, [0.0, 0.0, 1.0, 1.0]),
+        );
+        let res_view = host
+            .submit_command_buffer(pref, queue_ref, 2, 1, &pack_test_segments(&[seg_view]))
+            .expect("render clear into view");
+        assert_eq!(res_view.status, 4);
+        assert!(res_view.gpu_written_textures.contains(&view_ref));
+        assert!(res_view.gpu_written_textures.contains(&base_ref));
 
         assert!(host.release_process(pref));
         assert!(host.shutdown());
