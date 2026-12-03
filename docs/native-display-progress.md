@@ -1,7 +1,7 @@
 ## Status
-Blocker: In a live booted clean display tree with `metal-vulkan-host` (`lavapipe`) backing `messageType = 0, 1, 7, 14`, `iconservicesagent` stays alive past `newBufferWithLength:options:` (`1032B` -> `bufferRef=1`) and `newCommandQueue` (`commandQueueRef=2, 3`), then stops at `374` `messageType = 8` calls (`op = 1` `newTextureWithDescriptor:` x `366`, `op = 3` `newSamplerStateWithDescriptor:` x `8`) before `MTLB` shader compilation (`messageType = 15`) or command submission (`messageType = 6`) because Step 3a returns unsupported on `messageType = 8`.
-Evidence: .cache/evidence/metal/20261203-step3a-vulkan-buffers-and-trace-r1/report.md
-Next: Step 3b pass 1 — implement `messageType = 8` (`op = 1` texture, `op = 3` sampler, `op = 4` depth-stencil returning `4B` `replyData`) and `op = 1001..1003` deletes in `metal-vulkan-host` + `metal-sim-server` to advance `iconservicesagent` to `MTLB` shaders (`15`), pipelines (`12`), uploads/readback (`9/10/13`), and command execution (`6`), toward full-color `.isdata` verification and Step 4 (`XsimCASoftwareSim.dylib` removal).
+Blocker: In a live booted clean display tree with `metal-vulkan-host` (`lavapipe`) backing buffers, command queue, `13` live textures, `1` sampler, `1` `replaceRegion` upload, `16` async deletes, and all `17` live `MTLB` `functionIR` shader parses, `iconservicesagent` emits `15` `messageType = 12, op = 14` (`newRenderPipelineStateWithDescriptor:`) calls (`plane_color`, `filter_distance`, `filter_blur`, `primitive_image`) and stops before command execution (`messageType = 6`) because Step 3b Pass 1 returns unsupported on render pipeline creation.
+Evidence: .cache/evidence/metal/20261203-step3b-pass1-textures-samplers-r1/report.md
+Next: Step 3b pass 2 — guard null peer events in `metal-sim-server` before releasing process state and implement `messageType = 12, op = 14` (`newRenderPipelineStateWithDescriptor:`) in `metal-vulkan-host` + `metal-sim-server` to unblock `iconservicesagent` command submission (`messageType = 6`) and full-color `.isdata` verification toward Step 4 (`XsimCASoftwareSim.dylib` removal).
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
@@ -63,6 +63,33 @@ software rendering via `XsimCASoftwareSim.dylib` today). See
   `op = 3` `newSamplerStateWithDescriptor:` x `8`) before stopping cleanly on
   Step 3a's unsupported error reply. Evidence:
   `.cache/evidence/metal/20261203-step3a-vulkan-buffers-and-trace-r1/report.md`.
+
+- **Step 3b — Pass 1 (live textures, sampler, `replaceRegion`, `MTLB` `functionIR` parsing & `1001..1005` deletes on Mesa `lavapipe`):**
+  Extended `XMV1` IPC, `metal-vulkan-host`, `metal-sim-server`, and
+  `tools/run_metal_boot_trace.py` (`92ba95d5`, `578a6277`, `2688dd29`) to back
+  `messageType = 8` (`op = 1` texture, `op = 3` sampler, `op = 4`
+  depth-stencil returning `4`-byte `replyData`), `messageType = 9`
+  (`op = 2` `replaceRegion:`), `messageType = 10` (`getBytes:`),
+  `messageType = 15` (`op = 15` `newFunctionWithRequest:`), `messageType = 12`
+  `op = 1..4`, and `op = 1001..1003, 1005` deletes with per-process
+  `IndexPool` reclaim (`13` Cargo tests offline, `27` Python unit tests offline).
+  On `xsim-clean-metal-step2` (`metal-boot-r3`), `iconservicesagent[1053]`
+  allocated `bufferRef=1` (`1032B`), `bufferRef=7` (`65536B`),
+  `commandQueueRef=2`, `13` textures (`RGB10A2Unorm`, `RGBA16Float`,
+  `RG16Float`, `R16Float`, `Stencil8`, `BGRA8Unorm`), sampler `ref=31` (`idx=1`),
+  a `512B` `replaceRegion` upload (`seq=24` on `R16Float 16x16`), `16/16`
+  `op = 1005` deletes, and parsed `17/17` live `MTLB` `functionIR` blobs across
+  `9` unique shaders (`plane_color`, `filter_distance`, `filter_blur`,
+  `primitive_image` families; offline `metal2vulkan --profile .../lavapipe.json`
+  verified both vertex `MTLB`s to SPIR-V), advancing to `15`
+  `messageType = 12, op = 14` (`newRenderPipelineStateWithDescriptor:`) calls
+  before stopping on Pass 1's unsupported reply (`0` `.isdata` files generated
+  yet; `0` SpringBoard `Failed to generate` errors). Also observed at `seq=70`
+  (`peer=1`) that `handle_peer_event` treated `event=0x0 desc=<null>` as a
+  process exit and released `process_ref 1` early before `6` in-flight `peer=2`
+  texture calls (`seq=71..77`); Pass 2 will guard `event == NULL` / multi-peer
+  teardown and implement `messageType = 12, op = 14`. Evidence:
+  `.cache/evidence/metal/20261203-step3b-pass1-textures-samplers-r1/report.md`.
 
 ## Live: check 4 evidence complete; Settings General opens, second launch works, 2026-11-10
 
