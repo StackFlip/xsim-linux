@@ -18,6 +18,9 @@ pub const OP_NEW_FUNCTION: u32 = 10;
 pub const OP_REPLACE_REGION: u32 = 11;
 pub const OP_GET_BYTES: u32 = 12;
 pub const OP_NEW_RENDER_PIPELINE: u32 = 13;
+pub const OP_NEW_TEXTURE_VIEW: u32 = 14;
+pub const OP_SYNC_BUFFER: u32 = 15;
+pub const OP_SUBMIT_COMMAND_BUFFER: u32 = 16;
 
 pub const FLAG_HAS_SHMEM_FD: u32 = 1;
 pub const FLAG_INLINE_BYTES: u32 = 2;

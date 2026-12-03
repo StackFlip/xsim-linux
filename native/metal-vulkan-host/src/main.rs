@@ -1,4 +1,5 @@
 mod backend;
+mod command_buffer;
 mod protocol;
 
 use std::env;
@@ -17,10 +18,11 @@ use std::time::Duration;
 
 use backend::VulkanHost;
 use protocol::{
-    recv_req, send_resp, MvhResp, FLAG_HAS_SHMEM_FD, FLAG_INLINE_BYTES, OP_COMPUTE_INFO,
-    OP_DELETE_OBJECT, OP_GET_BYTES, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE, OP_NEW_DEPTH_STENCIL,
-    OP_NEW_FUNCTION, OP_NEW_PROCESS, OP_NEW_RENDER_PIPELINE, OP_NEW_SAMPLER, OP_NEW_TEXTURE,
-    OP_PING, OP_RELEASE_PROCESS, OP_REPLACE_REGION,
+    recv_req, send_resp, MvhResp, FLAG_HAS_SHMEM_FD, FLAG_INLINE_BYTES, MAX_RESP_PAYLOAD,
+    OP_COMPUTE_INFO, OP_DELETE_OBJECT, OP_GET_BYTES, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE,
+    OP_NEW_DEPTH_STENCIL, OP_NEW_FUNCTION, OP_NEW_PROCESS, OP_NEW_RENDER_PIPELINE,
+    OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_NEW_TEXTURE_VIEW, OP_PING, OP_RELEASE_PROCESS,
+    OP_REPLACE_REGION, OP_SUBMIT_COMMAND_BUFFER, OP_SYNC_BUFFER,
 };
 
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
@@ -320,6 +322,110 @@ fn dispatch_request(
             }
             Err(msg) => err_resp(req, &msg),
         },
+        OP_NEW_TEXTURE_VIEW => {
+            let base_ref = match u32::try_from(req.arg0) {
+                Ok(v) => v,
+                Err(_) => return err_resp(req, &format!("base_tex_ref {} exceeds u32::MAX", req.arg0)),
+            };
+            let raw_pf = match u32::try_from(req.arg1) {
+                Ok(v) => v,
+                Err(_) => return err_resp(req, &format!("pixel_format {} exceeds u32::MAX", req.arg1)),
+            };
+            match guard.new_texture_view(req.process_ref, base_ref, raw_pf) {
+                Ok((new_ref, idx, pf)) => {
+                    log_line(&format!(
+                        "metal-vulkan-host new_texture_view process_ref={} base_ref={base_ref} ref={new_ref} idx={idx:?} pf={pf:?}",
+                        req.process_ref
+                    ));
+                    (
+                        MvhResp::ok(u64::from(new_ref), idx.map_or(u64::MAX, u64::from)),
+                        Vec::new(),
+                    )
+                }
+                Err(msg) => err_resp(req, &msg),
+            }
+        }
+        OP_SYNC_BUFFER => {
+            let buf_ref = match u32::try_from(req.arg0) {
+                Ok(v) => v,
+                Err(_) => return err_resp(req, &format!("buffer_ref {} exceeds u32::MAX", req.arg0)),
+            };
+            match req.arg1 {
+                0 => match guard.sync_buffer_in(req.process_ref, buf_ref, req.arg2, payload) {
+                    Ok(written) => {
+                        log_line(&format!(
+                            "metal-vulkan-host sync_buffer process_ref={} buf_ref={buf_ref} dir=in off={} bytes={written}",
+                            req.process_ref, req.arg2
+                        ));
+                        (MvhResp::ok(written as u64, 0), Vec::new())
+                    }
+                    Err(msg) => err_resp(req, &msg),
+                },
+                1 => {
+                    if !payload.is_empty() {
+                        return err_resp(req, "sync_buffer dir=out does not accept request payload");
+                    }
+                    match guard.sync_buffer_out(req.process_ref, buf_ref, req.arg2) {
+                        Ok(bytes) => {
+                            log_line(&format!(
+                                "metal-vulkan-host sync_buffer process_ref={} buf_ref={buf_ref} dir=out max={} bytes={}",
+                                req.process_ref, req.arg2, bytes.len()
+                            ));
+                            (
+                                MvhResp::ok_payload(bytes.len() as u64, 0, bytes.len() as u32),
+                                bytes,
+                            )
+                        }
+                        Err(msg) => err_resp(req, &msg),
+                    }
+                }
+                other => err_resp(req, &format!("invalid sync_buffer direction {other}")),
+            }
+        }
+        OP_SUBMIT_COMMAND_BUFFER => {
+            let queue_ref = match u32::try_from(req.arg0) {
+                Ok(v) => v,
+                Err(_) => return err_resp(req, &format!("queue_ref {} exceeds u32::MAX", req.arg0)),
+            };
+            let cb_ref = match u32::try_from(req.arg1) {
+                Ok(v) => v,
+                Err(_) => return err_resp(req, &format!("cmd_buf_ref {} exceeds u32::MAX", req.arg1)),
+            };
+            let seg_count = match usize::try_from(req.arg2) {
+                Ok(v) => v,
+                Err(_) => return err_resp(req, &format!("segment_count {} exceeds usize", req.arg2)),
+            };
+            match guard.submit_command_buffer(req.process_ref, queue_ref, cb_ref, seg_count, payload) {
+                Ok(res) => {
+                    let mut out = Vec::with_capacity(res.gpu_written_buffers.len() * 4);
+                    for buf_ref in &res.gpu_written_buffers {
+                        out.extend_from_slice(&buf_ref.to_le_bytes());
+                    }
+                    if out.len() > MAX_RESP_PAYLOAD {
+                        return err_resp(
+                            req,
+                            &format!(
+                                "submit_command_buffer written buffer list ({} bytes) exceeds MAX_RESP_PAYLOAD",
+                                out.len()
+                            ),
+                        );
+                    }
+                    log_line(&format!(
+                        "metal-vulkan-host submit_command_buffer process_ref={} queue={queue_ref} cb={cb_ref} segs={seg_count} passes={} draws={} blits={} status={} error={}",
+                        req.process_ref, res.passes, res.draws, res.blits, res.status, res.error
+                    ));
+                    (
+                        MvhResp::ok_payload(
+                            u64::from(res.status),
+                            u64::from(res.error),
+                            out.len() as u32,
+                        ),
+                        out,
+                    )
+                }
+                Err(msg) => err_resp(req, &msg),
+            }
+        }
         other => err_resp(req, &format!("unsupported op {other}")),
     }
 }
@@ -1109,6 +1215,310 @@ mod tests {
         .expect("send release");
         let (resp, _) = read_resp(&mut client_stream);
         assert_eq!(resp.status, 0);
+
+        drop(client_stream);
+        worker.join().expect("worker join");
+
+        let host = Arc::try_unwrap(host)
+            .ok()
+            .expect("single arc")
+            .into_inner()
+            .unwrap();
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn ipc_client_texture_view_sync_and_submit_roundtrip() {
+        use crate::backend::{
+            build_test_blit_copy_tex_to_buf_cmd, build_test_render_pass_clear_cmd,
+            build_test_segment_block, pack_test_segments,
+        };
+        use crate::protocol::{
+            OP_DELETE_OBJECT, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE, OP_NEW_PROCESS, OP_NEW_TEXTURE,
+            OP_NEW_TEXTURE_VIEW, OP_RELEASE_PROCESS, OP_SUBMIT_COMMAND_BUFFER, OP_SYNC_BUFFER,
+        };
+
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let host = Arc::new(Mutex::new(
+            VulkanHost::open(None).expect("VulkanHost::open"),
+        ));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (server_stream, mut client_stream) = UnixStream::pair().expect("pair");
+
+        let host_srv = Arc::clone(&host);
+        let shutdown_srv = Arc::clone(&shutdown);
+        let worker = thread::spawn(move || handle_client(server_stream, host_srv, &shutdown_srv));
+
+        let rpc = |stream: &mut UnixStream,
+                   op: u32,
+                   process_ref: u64,
+                   arg0: u64,
+                   arg1: u64,
+                   arg2: u64,
+                   flags: u32,
+                   payload: &[u8]|
+         -> (MvhResp, Vec<u8>) {
+            let req = MvhReq {
+                magic: MVH_MAGIC,
+                op,
+                process_ref,
+                arg0,
+                arg1,
+                arg2,
+                flags,
+                payload_len: payload.len() as u32,
+            };
+            send_req_with_fds(stream, &req, &[], payload).expect("send req");
+            read_resp(stream)
+        };
+
+        let (resp, _) = rpc(&mut client_stream, OP_NEW_PROCESS, 0, 0, 0, 0, 0, &[]);
+        assert_eq!(resp.status, 0);
+        let pref = resp.value0;
+
+        let (resp, _) = rpc(&mut client_stream, OP_NEW_COMMAND_QUEUE, pref, 64, 0, 0, 0, &[]);
+        assert_eq!(resp.status, 0);
+        let q_ref = resp.value0;
+
+        // R8Unorm(10) 192x192 usage=0x17 -> OP_NEW_TEXTURE_VIEW A8Unorm(1)
+        let mut r8_desc = [0u8; 32];
+        r8_desc[0..4].copy_from_slice(&((10u32 << 16) | (0x17u32 << 8) | 2u32).to_le_bytes());
+        r8_desc[4..8].copy_from_slice(&192u32.to_le_bytes());
+        r8_desc[8..12].copy_from_slice(&192u32.to_le_bytes());
+        r8_desc[12..16].copy_from_slice(&1u32.to_le_bytes());
+        r8_desc[16..18].copy_from_slice(&1u16.to_le_bytes());
+        r8_desc[18..20].copy_from_slice(&1u16.to_le_bytes());
+        r8_desc[20..22].copy_from_slice(&1u16.to_le_bytes());
+        let (resp, payload) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE,
+            pref,
+            0,
+            0,
+            0,
+            FLAG_INLINE_BYTES,
+            &r8_desc,
+        );
+        assert_eq!(resp.status, 0, "new R8Unorm failed: {}", String::from_utf8_lossy(&payload));
+        let r8_ref = resp.value0;
+
+        let (resp, payload) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE_VIEW,
+            pref,
+            r8_ref,
+            1,
+            0,
+            0,
+            &[],
+        );
+        assert_eq!(resp.status, 0, "new_texture_view failed: {}", String::from_utf8_lossy(&payload));
+        let view_ref = resp.value0;
+        assert_ne!(view_ref, 0);
+        assert_ne!(resp.value1, u64::MAX);
+
+        // Depth-only view returns value1 == u64::MAX
+        let mut depth_desc = [0u8; 32];
+        depth_desc[0..4].copy_from_slice(&((252u32 << 16) | (0x4u32 << 8) | 2u32).to_le_bytes());
+        depth_desc[4..8].copy_from_slice(&8u32.to_le_bytes());
+        depth_desc[8..12].copy_from_slice(&8u32.to_le_bytes());
+        depth_desc[12..16].copy_from_slice(&1u32.to_le_bytes());
+        depth_desc[16..18].copy_from_slice(&1u16.to_le_bytes());
+        depth_desc[18..20].copy_from_slice(&1u16.to_le_bytes());
+        depth_desc[20..22].copy_from_slice(&1u16.to_le_bytes());
+        depth_desc[22..24].copy_from_slice(&0x20u16.to_le_bytes());
+        let (resp, _) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE,
+            pref,
+            0,
+            0,
+            0,
+            FLAG_INLINE_BYTES,
+            &depth_desc,
+        );
+        assert_eq!(resp.status, 0);
+        let depth_ref = resp.value0;
+
+        let (resp, _) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE_VIEW,
+            pref,
+            depth_ref,
+            252,
+            0,
+            0,
+            &[],
+        );
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value1, u64::MAX);
+
+        let (resp, _) = rpc(
+            &mut client_stream,
+            OP_DELETE_OBJECT,
+            pref,
+            1001,
+            view_ref,
+            0,
+            0,
+            &[],
+        );
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 1);
+
+        // OP_NEW_TEXTURE BGRA8Unorm 4x4 + OP_NEW_BUFFER 64B + OP_SYNC_BUFFER roundtrip
+        let mut bgra_desc = [0u8; 32];
+        bgra_desc[0..4].copy_from_slice(&((80u32 << 16) | (0x7u32 << 8) | 2u32).to_le_bytes());
+        bgra_desc[4..8].copy_from_slice(&4u32.to_le_bytes());
+        bgra_desc[8..12].copy_from_slice(&4u32.to_le_bytes());
+        bgra_desc[12..16].copy_from_slice(&1u32.to_le_bytes());
+        bgra_desc[16..18].copy_from_slice(&1u16.to_le_bytes());
+        bgra_desc[18..20].copy_from_slice(&1u16.to_le_bytes());
+        bgra_desc[20..22].copy_from_slice(&1u16.to_le_bytes());
+        let (resp, _) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE,
+            pref,
+            0,
+            0,
+            0,
+            FLAG_INLINE_BYTES,
+            &bgra_desc,
+        );
+        assert_eq!(resp.status, 0);
+        let tex_ref = resp.value0 as u32;
+
+        let (resp, _) = rpc(&mut client_stream, OP_NEW_BUFFER, pref, 64, 0, 0, 0, &[]);
+        assert_eq!(resp.status, 0);
+        let buf_ref = resp.value0 as u32;
+
+        let (resp, _) = rpc(
+            &mut client_stream,
+            OP_SYNC_BUFFER,
+            pref,
+            u64::from(buf_ref),
+            0,
+            8,
+            FLAG_INLINE_BYTES,
+            &[1, 2, 3, 4],
+        );
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 4);
+
+        let (resp, buf_data) = rpc(
+            &mut client_stream,
+            OP_SYNC_BUFFER,
+            pref,
+            u64::from(buf_ref),
+            1,
+            64,
+            0,
+            &[],
+        );
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 64);
+        assert_eq!(&buf_data[8..12], &[1, 2, 3, 4]);
+
+        // OP_SUBMIT_COMMAND_BUFFER: render clear + blit tex->buf
+        let clear = [
+            f64::from(0x11u8) / 255.0,
+            f64::from(0x22u8) / 255.0,
+            f64::from(0x33u8) / 255.0,
+            1.0,
+        ];
+        let seg0 = build_test_segment_block(
+            0,
+            0,
+            0,
+            &build_test_render_pass_clear_cmd(tex_ref, 4, 4, clear),
+        );
+        let seg1 = build_test_segment_block(
+            2,
+            0,
+            0,
+            &build_test_blit_copy_tex_to_buf_cmd(tex_ref, buf_ref, [4, 4, 1], 0, 16, 64),
+        );
+        let submit_pay = pack_test_segments(&[seg0, seg1]);
+        let (resp, written_pay) = rpc(
+            &mut client_stream,
+            OP_SUBMIT_COMMAND_BUFFER,
+            pref,
+            q_ref,
+            1,
+            2,
+            FLAG_INLINE_BYTES,
+            &submit_pay,
+        );
+        assert_eq!(resp.status, 0, "submit failed: {}", String::from_utf8_lossy(&written_pay));
+        assert_eq!(resp.value0, 4);
+        assert_eq!(resp.value1, 0);
+        assert_eq!(written_pay, buf_ref.to_le_bytes());
+
+        let (resp, cleared_bytes) = rpc(
+            &mut client_stream,
+            OP_SYNC_BUFFER,
+            pref,
+            u64::from(buf_ref),
+            1,
+            64,
+            0,
+            &[],
+        );
+        assert_eq!(resp.status, 0);
+        let expected: Vec<u8> = [0x33u8, 0x22, 0x11, 0xff]
+            .iter()
+            .copied()
+            .cycle()
+            .take(64)
+            .collect();
+        assert_eq!(cleared_bytes, expected);
+
+        // Error checks
+        assert_ne!(
+            rpc(&mut client_stream, OP_NEW_TEXTURE_VIEW, pref, r8_ref, 99999, 0, 0, &[])
+                .0
+                .status,
+            0
+        );
+        assert_ne!(
+            rpc(
+                &mut client_stream,
+                OP_SYNC_BUFFER,
+                pref,
+                u64::from(buf_ref),
+                2,
+                64,
+                0,
+                &[],
+            )
+            .0
+            .status,
+            0
+        );
+
+        let bad_enc = pack_test_segments(&[build_test_segment_block(1, 0, 0, &[])]);
+        assert_ne!(
+            rpc(
+                &mut client_stream,
+                OP_SUBMIT_COMMAND_BUFFER,
+                pref,
+                q_ref,
+                2,
+                1,
+                FLAG_INLINE_BYTES,
+                &bad_enc,
+            )
+            .0
+            .status,
+            0
+        );
+
+        assert_eq!(
+            rpc(&mut client_stream, OP_RELEASE_PROCESS, pref, 0, 0, 0, 0, &[])
+                .0
+                .status,
+            0
+        );
 
         drop(client_stream);
         worker.join().expect("worker join");

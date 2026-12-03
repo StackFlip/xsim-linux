@@ -9,7 +9,7 @@ use metal2vulkan::pipeline::{
     TessellationDescriptor, VertexAttributeDescriptor, VertexBufferLayoutDescriptor,
 };
 use metal2vulkan_runtime::{
-    Block, Buffer, ColorAttachmentDescriptor, CommandQueue, CompareFunction,
+    Block, Buffer, ColorAttachmentDescriptor, CommandBufferStatus, CommandQueue, CompareFunction,
     DepthStencilDescriptor, DepthStencilState, Device, DeviceOptions, FunctionDescriptor,
     HostBytes, IndexClass, IndexGrant, Instance, Limit, MemoryClass, PixelFormat, Region,
     RenderPipelineDescriptor, RenderPipelineState, SamplerAddressMode, SamplerBorderColor,
@@ -62,25 +62,81 @@ impl IndexPool {
 
 /// Drop order is load-bearing: `buffer` drops before `_block` (so the block returns cleanly
 /// with no remaining buffer handle), followed by `guest_shmem` (`munmap`).
-struct HostedBuffer {
-    #[allow(dead_code)]
-    buffer: Buffer,
+pub(crate) struct HostedBuffer {
+    pub(crate) buffer: Buffer,
     _block: Block,
-    #[allow(dead_code)]
     guest_shmem: Option<MmapShared>,
     #[allow(dead_code)]
     options: u64,
 }
 
-struct HostedTexture {
-    texture: Texture,
+impl HostedBuffer {
+    fn shmem_copy_params(&self, shmem: &MmapShared) -> Result<(usize, std::ptr::NonNull<u8>), String> {
+        let len = usize::try_from(self.buffer.length())
+            .map_err(|_| format!("buffer length {} overflows usize", self.buffer.length()))?;
+        if shmem.len() < len {
+            return Err(format!(
+                "shmem len {} is smaller than buffer length {len}",
+                shmem.len()
+            ));
+        }
+        let contents = self
+            .buffer
+            .contents()
+            .ok_or_else(|| "Shared buffer unexpectedly has no host mapping".to_string())?;
+        Ok((len, contents))
+    }
+
+    pub(crate) fn sync_from_guest_shmem(&self) -> Result<usize, String> {
+        let Some(shmem) = &self.guest_shmem else {
+            return Ok(0);
+        };
+        let (len, contents) = self.shmem_copy_params(shmem)?;
+        // SAFETY: `contents` points to `len` bytes of the Shared Vulkan buffer,
+        // disjoint from `shmem`'s guest mmap range.
+        unsafe {
+            std::ptr::copy_nonoverlapping(shmem.as_slice().as_ptr(), contents.as_ptr(), len);
+        }
+        Ok(len)
+    }
+
+    pub(crate) fn sync_to_guest_shmem(&mut self) -> Result<usize, String> {
+        let len = usize::try_from(self.buffer.length())
+            .map_err(|_| format!("buffer length {} overflows usize", self.buffer.length()))?;
+        let Some(shmem) = self.guest_shmem.as_mut() else {
+            return Ok(0);
+        };
+        if shmem.len() < len {
+            return Err(format!(
+                "shmem len {} is smaller than buffer length {len}",
+                shmem.len()
+            ));
+        }
+        let contents = self
+            .buffer
+            .contents()
+            .ok_or_else(|| "Shared buffer unexpectedly has no host mapping".to_string())?;
+        // SAFETY: `contents` points to `len` bytes of the Shared Vulkan buffer,
+        // disjoint from `shmem`'s guest mmap range.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                contents.as_ptr(),
+                shmem.as_mut_slice().as_mut_ptr(),
+                len,
+            );
+        }
+        Ok(len)
+    }
+}
+
+pub(crate) struct HostedTexture {
+    pub(crate) texture: Texture,
     index: Option<u32>,
     descriptor: TextureDescriptor,
 }
 
-struct HostedSampler {
-    #[allow(dead_code)]
-    sampler: SamplerState,
+pub(crate) struct HostedSampler {
+    pub(crate) sampler: SamplerState,
     index: u32,
 }
 
@@ -93,22 +149,21 @@ struct HostedFunction {
     stage: FunctionStage,
 }
 
-struct HostedRenderPipeline {
-    #[allow(dead_code)]
-    state: RenderPipelineState,
+pub(crate) struct HostedRenderPipeline {
+    pub(crate) state: RenderPipelineState,
     constexpr_sampler_indices: Vec<u32>,
     #[allow(dead_code)]
     label: String,
 }
 
-struct ProcessState {
+pub(crate) struct ProcessState {
     next_ref: u32,
-    buffers: HashMap<u32, HostedBuffer>,
-    textures: HashMap<u32, HostedTexture>,
-    samplers: HashMap<u32, HostedSampler>,
-    depth_stencils: HashMap<u32, DepthStencilState>,
+    pub(crate) buffers: HashMap<u32, HostedBuffer>,
+    pub(crate) textures: HashMap<u32, HostedTexture>,
+    pub(crate) samplers: HashMap<u32, HostedSampler>,
+    pub(crate) depth_stencils: HashMap<u32, DepthStencilState>,
     functions: HashMap<u32, HostedFunction>,
-    render_pipelines: HashMap<u32, HostedRenderPipeline>,
+    pub(crate) render_pipelines: HashMap<u32, HostedRenderPipeline>,
     queues: HashMap<u32, CommandQueue>,
 }
 
@@ -151,15 +206,19 @@ impl ProcessState {
     }
 }
 
-fn read_u16_le(bytes: &[u8], off: usize) -> u16 {
+pub(crate) fn read_u16_le(bytes: &[u8], off: usize) -> u16 {
     u16::from_le_bytes([bytes[off], bytes[off + 1]])
 }
 
-fn read_u32_le(bytes: &[u8], off: usize) -> u32 {
+pub(crate) fn read_i16_le(bytes: &[u8], off: usize) -> i16 {
+    i16::from_le_bytes([bytes[off], bytes[off + 1]])
+}
+
+pub(crate) fn read_u32_le(bytes: &[u8], off: usize) -> u32 {
     u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
 }
 
-fn read_u64_le(bytes: &[u8], off: usize) -> u64 {
+pub(crate) fn read_u64_le(bytes: &[u8], off: usize) -> u64 {
     u64::from_le_bytes([
         bytes[off],
         bytes[off + 1],
@@ -172,11 +231,37 @@ fn read_u64_le(bytes: &[u8], off: usize) -> u64 {
     ])
 }
 
-fn read_f32_le(bytes: &[u8], off: usize) -> f32 {
+pub(crate) fn read_i64_le(bytes: &[u8], off: usize) -> i64 {
+    i64::from_le_bytes([
+        bytes[off],
+        bytes[off + 1],
+        bytes[off + 2],
+        bytes[off + 3],
+        bytes[off + 4],
+        bytes[off + 5],
+        bytes[off + 6],
+        bytes[off + 7],
+    ])
+}
+
+pub(crate) fn read_f32_le(bytes: &[u8], off: usize) -> f32 {
     f32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]])
 }
 
-fn u64_to_u32(val: u64, field: &str) -> Result<u32, String> {
+pub(crate) fn read_f64_le(bytes: &[u8], off: usize) -> f64 {
+    f64::from_le_bytes([
+        bytes[off],
+        bytes[off + 1],
+        bytes[off + 2],
+        bytes[off + 3],
+        bytes[off + 4],
+        bytes[off + 5],
+        bytes[off + 6],
+        bytes[off + 7],
+    ])
+}
+
+pub(crate) fn u64_to_u32(val: u64, field: &str) -> Result<u32, String> {
     u32::try_from(val).map_err(|_| format!("{field} value {val} exceeds u32::MAX"))
 }
 
@@ -898,6 +983,32 @@ fn decode_texture_region_cmd(
     })
 }
 
+fn texture_needs_index(pixel_format: PixelFormat, usage: TextureUsage) -> Result<bool, String> {
+    let effective = if usage.is_empty() {
+        TextureUsage::SHADER_READ
+            | TextureUsage::SHADER_WRITE
+            | TextureUsage::RENDER_TARGET
+            | TextureUsage::PIXEL_FORMAT_VIEW
+    } else {
+        usage
+    };
+    Ok(
+        effective.intersects(TextureUsage::SHADER_READ | TextureUsage::SHADER_WRITE)
+            || (effective.contains(TextureUsage::RENDER_TARGET)
+                && !metal2vulkan::metal::format::is_depth_stencil(pixel_format)),
+    )
+}
+
+#[derive(Debug)]
+pub struct SubmitResult {
+    pub status: u32,
+    pub error: u32,
+    pub passes: usize,
+    pub draws: usize,
+    pub blits: usize,
+    pub gpu_written_buffers: Vec<u32>,
+}
+
 /// Real `metal2vulkan-runtime` host state backed by Vulkan (`lavapipe` or any device passing
 /// `PhysicalDevice::check`). Declaration order drops `processes` before `device` before `instance`.
 pub struct VulkanHost {
@@ -1250,6 +1361,241 @@ impl VulkanHost {
             },
         );
         Ok((ref_id, desc, assigned_idx))
+    }
+
+    pub fn new_texture_view(
+        &mut self,
+        process_ref: u64,
+        base_tex_ref: u32,
+        raw_pixel_format: u32,
+    ) -> Result<(u32, Option<u32>, PixelFormat), String> {
+        let pixel_format = PixelFormat::try_from(raw_pixel_format).map_err(|e| {
+            format!("new_texture_view: invalid pixelFormat {raw_pixel_format}: {e}")
+        })?;
+        let (base_texture, base_desc) = {
+            let proc = self
+                .processes
+                .get(&process_ref)
+                .ok_or_else(|| format!("unknown process_ref {process_ref}"))?;
+            let base = proc
+                .textures
+                .get(&base_tex_ref)
+                .ok_or_else(|| format!("unknown base texture ref {base_tex_ref}"))?;
+            (base.texture.clone(), base.descriptor)
+        };
+
+        let levels = 0..base_desc.mipmap_level_count.max(1);
+        let slice_mult = if matches!(
+            base_desc.texture_type,
+            TextureType::Cube | TextureType::CubeArray
+        ) {
+            6
+        } else {
+            1
+        };
+        let slice_end = if base_desc.texture_type == TextureType::Type3D {
+            1
+        } else {
+            base_desc.array_length.max(1) * slice_mult
+        };
+        let slices = 0..slice_end;
+
+        let need_idx = texture_needs_index(pixel_format, base_desc.usage)?;
+        let idx = if need_idx {
+            Some(self.texture_indices.alloc()?)
+        } else {
+            None
+        };
+
+        let view = match base_texture.new_texture_view(
+            pixel_format,
+            base_desc.texture_type,
+            levels,
+            slices,
+            idx,
+        ) {
+            Ok(view) => view,
+            Err(e) => {
+                if let Some(i) = idx {
+                    self.texture_indices.release(i);
+                }
+                return Err(format!("new_texture_view failed: {e}"));
+            }
+        };
+
+        let mut desc = base_desc;
+        desc.pixel_format = pixel_format;
+
+        let Some(proc) = self.processes.get_mut(&process_ref) else {
+            drop(view);
+            if let Some(i) = idx {
+                self.texture_indices.release(i);
+            }
+            return Err(format!("unknown process_ref {process_ref}"));
+        };
+        let ref_id = match proc.alloc_ref() {
+            Ok(id) => id,
+            Err(e) => {
+                drop(view);
+                if let Some(i) = idx {
+                    self.texture_indices.release(i);
+                }
+                return Err(e);
+            }
+        };
+        proc.textures.insert(
+            ref_id,
+            HostedTexture {
+                texture: view,
+                index: idx,
+                descriptor: desc,
+            },
+        );
+        Ok((ref_id, idx, pixel_format))
+    }
+
+    pub fn sync_buffer_in(
+        &mut self,
+        process_ref: u64,
+        buffer_ref: u32,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<usize, String> {
+        let proc = self
+            .processes
+            .get(&process_ref)
+            .ok_or_else(|| format!("unknown process_ref {process_ref}"))?;
+        let hosted = proc
+            .buffers
+            .get(&buffer_ref)
+            .ok_or_else(|| format!("unknown buffer ref {buffer_ref}"))?;
+        let contents = hosted
+            .buffer
+            .contents()
+            .ok_or_else(|| format!("sync_buffer_in: buffer ref {buffer_ref} is not host-visible"))?;
+        let buf_len = hosted.buffer.length();
+        let end = offset
+            .checked_add(bytes.len() as u64)
+            .ok_or_else(|| "sync_buffer_in: offset + len overflows u64".to_string())?;
+        if end > buf_len {
+            return Err(format!(
+                "sync_buffer_in: range {offset}..{end} exceeds buffer length {buf_len}"
+            ));
+        }
+        if !bytes.is_empty() {
+            let off_usize = usize::try_from(offset)
+                .map_err(|_| format!("sync_buffer_in: offset {offset} exceeds usize"))?;
+            // SAFETY: `contents` points to `buf_len` host-mapped bytes and `off_usize + bytes.len() <= buf_len`.
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    bytes.as_ptr(),
+                    contents.as_ptr().add(off_usize),
+                    bytes.len(),
+                );
+            }
+        }
+        Ok(bytes.len())
+    }
+
+    pub fn sync_buffer_out(
+        &mut self,
+        process_ref: u64,
+        buffer_ref: u32,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, String> {
+        let proc = self
+            .processes
+            .get(&process_ref)
+            .ok_or_else(|| format!("unknown process_ref {process_ref}"))?;
+        let hosted = proc
+            .buffers
+            .get(&buffer_ref)
+            .ok_or_else(|| format!("unknown buffer ref {buffer_ref}"))?;
+        let contents = hosted
+            .buffer
+            .contents()
+            .ok_or_else(|| format!("sync_buffer_out: buffer ref {buffer_ref} is not host-visible"))?;
+        let buf_len = hosted.buffer.length();
+        if buf_len > max_bytes {
+            return Err(format!(
+                "sync_buffer_out: buffer length {buf_len} exceeds max_bytes ({max_bytes})"
+            ));
+        }
+        if buf_len > MAX_RESP_PAYLOAD as u64 {
+            return Err(format!(
+                "sync_buffer_out: buffer length {buf_len} exceeds MAX_RESP_PAYLOAD ({MAX_RESP_PAYLOAD})"
+            ));
+        }
+        let len = usize::try_from(buf_len)
+            .map_err(|_| format!("sync_buffer_out: buffer length {buf_len} exceeds usize"))?;
+        // SAFETY: `contents` points to `len` host-mapped bytes of the Shared Vulkan buffer.
+        let slice = unsafe { std::slice::from_raw_parts(contents.as_ptr(), len) };
+        Ok(slice.to_vec())
+    }
+
+    pub fn submit_command_buffer(
+        &mut self,
+        process_ref: u64,
+        queue_ref: u32,
+        _cmd_buf_ref: u32,
+        segment_count: usize,
+        payload: &[u8],
+    ) -> Result<SubmitResult, String> {
+        let proc = self
+            .processes
+            .get_mut(&process_ref)
+            .ok_or_else(|| format!("unknown process_ref {process_ref}"))?;
+        for (&buf_ref, hosted) in &proc.buffers {
+            hosted
+                .sync_from_guest_shmem()
+                .map_err(|e| format!("sync_from_guest_shmem(buf_ref={buf_ref}) failed: {e}"))?;
+        }
+        let queue = proc
+            .queues
+            .get(&queue_ref)
+            .ok_or_else(|| format!("unknown commandQueue ref {queue_ref}"))?;
+        let cb = queue
+            .command_buffer()
+            .map_err(|e| format!("CommandQueue::command_buffer failed: {e}"))?;
+        let report = crate::command_buffer::execute_segments(&cb, proc, segment_count, payload)?;
+        cb.commit()
+            .map_err(|e| format!("CommandBuffer::commit failed: {e}"))?;
+        let wait_res = cb.wait_until_completed();
+        let (status, error) = match (wait_res, cb.status(), cb.error()) {
+            (Ok(()), CommandBufferStatus::Completed, _) => (4u32, 0u32),
+            _ => (5u32, 1u32),
+        };
+        if status != 4 {
+            return Ok(SubmitResult {
+                status,
+                error,
+                passes: report.passes,
+                draws: report.draws,
+                blits: report.blits,
+                gpu_written_buffers: Vec::new(),
+            });
+        }
+        let mut dedup = Vec::with_capacity(report.gpu_written_buffers.len());
+        for buf_ref in report.gpu_written_buffers {
+            if !dedup.contains(&buf_ref) {
+                dedup.push(buf_ref);
+            }
+        }
+        for &buf_ref in &dedup {
+            if let Some(hosted) = proc.buffers.get_mut(&buf_ref) {
+                hosted
+                    .sync_to_guest_shmem()
+                    .map_err(|e| format!("sync_to_guest_shmem(buf_ref={buf_ref}) failed: {e}"))?;
+            }
+        }
+        Ok(SubmitResult {
+            status,
+            error,
+            passes: report.passes,
+            draws: report.draws,
+            blits: report.blits,
+            gpu_written_buffers: dedup,
+        })
     }
 
     pub fn new_sampler(&mut self, process_ref: u64, raw_desc: &[u8]) -> Result<(u32, u32), String> {
@@ -1782,6 +2128,153 @@ pub(crate) fn remap_cpl_function_refs(
             }
         }
         pos += len;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+pub(crate) fn build_test_render_pass_clear_cmd(
+    tex_ref: u32,
+    width: u64,
+    height: u64,
+    clear_rgba: [f64; 4],
+) -> Vec<u8> {
+    let mut cmd = vec![0u8; 592];
+    cmd[0..4].copy_from_slice(&26u32.to_le_bytes());
+    cmd[4..8].copy_from_slice(&592u32.to_le_bytes());
+    let c0 = 8 + 0x4c;
+    cmd[c0..c0 + 4].copy_from_slice(&tex_ref.to_le_bytes());
+    cmd[c0 + 0x14..c0 + 0x16].copy_from_slice(&2u16.to_le_bytes()); // Clear
+    cmd[c0 + 0x16..c0 + 0x18].copy_from_slice(&1u16.to_le_bytes()); // Store
+    for (i, v) in clear_rgba.iter().enumerate() {
+        let off = c0 + 0x1c + i * 8;
+        cmd[off..off + 8].copy_from_slice(&v.to_le_bytes());
+    }
+    cmd[8 + 0x238..8 + 0x240].copy_from_slice(&width.to_le_bytes());
+    cmd[8 + 0x240..8 + 0x248].copy_from_slice(&height.to_le_bytes());
+    cmd
+}
+
+#[cfg(test)]
+pub(crate) fn build_test_blit_copy_tex_to_buf_cmd(
+    src_tex_ref: u32,
+    dst_buf_ref: u32,
+    size: [u64; 3],
+    dst_off: u64,
+    dst_bpr: u64,
+    dst_bpi: u64,
+) -> Vec<u8> {
+    let mut cmd = vec![0u8; 96];
+    cmd[0..4].copy_from_slice(&302u32.to_le_bytes());
+    cmd[4..8].copy_from_slice(&96u32.to_le_bytes());
+    let p = 8;
+    cmd[p..p + 4].copy_from_slice(&src_tex_ref.to_le_bytes());
+    cmd[p + 4..p + 8].copy_from_slice(&dst_buf_ref.to_le_bytes());
+    for (i, v) in size.iter().enumerate() {
+        let off = p + 32 + i * 8;
+        cmd[off..off + 8].copy_from_slice(&v.to_le_bytes());
+    }
+    cmd[p + 56..p + 64].copy_from_slice(&dst_off.to_le_bytes());
+    cmd[p + 64..p + 72].copy_from_slice(&dst_bpr.to_le_bytes());
+    cmd[p + 72..p + 80].copy_from_slice(&dst_bpi.to_le_bytes());
+    cmd
+}
+
+#[cfg(test)]
+pub(crate) fn build_test_segment_block(
+    encoder_type: u8,
+    is_continuation: u8,
+    keep_open: u8,
+    cmds: &[u8],
+) -> Vec<u8> {
+    let used_bytes = (8 + cmds.len()) as u32;
+    let mut seg = Vec::with_capacity(used_bytes as usize);
+    seg.extend_from_slice(&used_bytes.to_le_bytes());
+    seg.push(encoder_type);
+    seg.push(is_continuation);
+    seg.push(keep_open);
+    seg.push(0);
+    seg.extend_from_slice(cmds);
+    seg
+}
+
+#[cfg(test)]
+pub(crate) fn pack_test_segments(segments: &[Vec<u8>]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for seg in segments {
+        out.extend_from_slice(&(seg.len() as u32).to_le_bytes());
+        out.extend_from_slice(seg);
+    }
+    out
+}
+
+#[cfg(test)]
+pub(crate) fn remap_t6_segment_refs(
+    seg: &[u8],
+    remap: &HashMap<u32, u32>,
+) -> Result<Vec<u8>, String> {
+    let mut out = seg.to_vec();
+    let map_ref = |buf: &mut [u8], off: usize| -> Result<(), String> {
+        let old = read_u32_le(buf, off);
+        if old != 0 {
+            let new = remap
+                .get(&old)
+                .copied()
+                .ok_or_else(|| format!("missing remap for client ref {old}"))?;
+            buf[off..off + 4].copy_from_slice(&new.to_le_bytes());
+        }
+        Ok(())
+    };
+
+    let mut off = 0usize;
+    while off + 8 <= out.len() {
+        let used_bytes = read_u32_le(&out, off) as usize;
+        let encoder_type = out[off + 4];
+        if used_bytes < 8 || off + used_bytes > out.len() {
+            return Err(format!("invalid block used_bytes {used_bytes} at {off}"));
+        }
+        if encoder_type == 0 {
+            let mut boff = off + 8;
+            let block_end = off + used_bytes;
+            while boff + 8 <= block_end {
+                let cid = read_u32_le(&out, boff);
+                let csz = read_u32_le(&out, boff + 4) as usize;
+                if csz < 8 || boff + csz > block_end {
+                    return Err(format!("invalid cmd {cid} size {csz}"));
+                }
+                let pay_off = boff + 8;
+                match cid {
+                    26 => {
+                        map_ref(&mut out, pay_off)?;
+                        map_ref(&mut out, pay_off + 4)?;
+                        map_ref(&mut out, pay_off + 0x28)?;
+                        map_ref(&mut out, pay_off + 0x2c)?;
+                        for c in 0..8 {
+                            map_ref(&mut out, pay_off + 0x4c + c * 60)?;
+                            map_ref(&mut out, pay_off + 0x4c + c * 60 + 4)?;
+                        }
+                        map_ref(&mut out, pay_off + 0x22c)?;
+                    }
+                    6..=11 | 28 | 29 => map_ref(&mut out, pay_off + 4)?,
+                    104 | 116 => map_ref(&mut out, pay_off)?,
+                    110 | 125 => {
+                        let len = read_u32_le(&out, pay_off + 4) as usize;
+                        for i in 0..len {
+                            map_ref(&mut out, pay_off + 8 + i * 12)?;
+                        }
+                    }
+                    112 | 114 | 127 | 129 => {
+                        let len = read_u32_le(&out, pay_off + 4) as usize;
+                        for i in 0..len {
+                            map_ref(&mut out, pay_off + 8 + i * 4)?;
+                        }
+                    }
+                    _ => {}
+                }
+                boff += csz;
+            }
+        }
+        off += used_bytes;
     }
     Ok(out)
 }
@@ -2962,6 +3455,418 @@ mod tests {
                 "constexpr sampler idx {idx} was not returned on release_process"
             );
         }
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn live_lavapipe_texture_view_and_sync_buffer() {
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut host = VulkanHost::open(None).expect("VulkanHost::open");
+        let pref = host.new_process();
+
+        // 1. R8Unorm 192x192 usage=0x17 -> A8Unorm(1) texture view + delete + index reuse
+        let r8_raw = make_raw_texture_desc(2, 0x17, 10, 192, 192, 1, 0);
+        let (base_ref, _, base_idx) = host.new_texture(pref, &r8_raw).expect("base R8Unorm");
+        assert_eq!(base_idx, Some(1));
+
+        let (view_ref, view_idx, view_pf) = host
+            .new_texture_view(pref, base_ref, 1)
+            .expect("new_texture_view A8Unorm");
+        assert_ne!(view_ref, base_ref);
+        assert_eq!(view_idx, Some(2));
+        assert_eq!(view_pf, PixelFormat::A8Unorm);
+
+        // Error paths for new_texture_view
+        assert!(host.new_texture_view(999_999, base_ref, 1).is_err());
+        assert!(host.new_texture_view(pref, 999_999, 1).is_err());
+        assert!(host.new_texture_view(pref, base_ref, 0xdead).is_err());
+
+        // Delete base first -> view remains usable and base's index (1) is reclaimed
+        assert_eq!(host.delete_object(pref, 1001, u64::from(base_ref)), Ok(true));
+        assert_eq!(host.delete_object(pref, 1001, u64::from(base_ref)), Ok(false));
+        let get_view_cmd =
+            build_texture_region_cmd(5, view_ref, [0, 0, 0], [4, 4, 1], 0, 0, 4, 0, &[]);
+        let (_, view_bytes) = host
+            .get_bytes(pref, &get_view_cmd, 64)
+            .expect("get_bytes on view after base deleted");
+        assert_eq!(view_bytes, vec![0u8; 16]);
+
+        // Delete view -> index 2 is reclaimed too
+        assert_eq!(host.delete_object(pref, 1001, u64::from(view_ref)), Ok(true));
+        assert_eq!(host.delete_object(pref, 1001, u64::from(view_ref)), Ok(false));
+        let (_, _, reused1) = host.new_texture(pref, &r8_raw).expect("reuse idx 1");
+        let (_, _, reused2) = host.new_texture(pref, &r8_raw).expect("reuse idx 2");
+        assert_eq!(reused1, Some(1));
+        assert_eq!(reused2, Some(2));
+
+        // Depth-only texture and view allocate no texture index
+        let depth_raw = make_raw_texture_desc(2, 0x04, 252, 16, 16, 1, 2);
+        let (depth_ref, _, depth_idx) = host.new_texture(pref, &depth_raw).expect("depth texture");
+        assert_eq!(depth_idx, None);
+        let (depth_view_ref, depth_view_idx, depth_view_pf) = host
+            .new_texture_view(pref, depth_ref, 252)
+            .expect("depth view");
+        assert_eq!(depth_view_idx, None);
+        assert_eq!(depth_view_pf, PixelFormat::Depth32Float);
+        assert_eq!(host.delete_object(pref, 1001, u64::from(depth_view_ref)), Ok(true));
+        assert_eq!(host.delete_object(pref, 1001, u64::from(depth_ref)), Ok(true));
+
+        // 2. sync_buffer_in / sync_buffer_out roundtrip and validation
+        let (buf_ref, _) = host
+            .new_buffer(pref, 256, 0, 0, None, &[])
+            .expect("shared zero buffer");
+        assert_eq!(
+            host.sync_buffer_in(pref, buf_ref, 16, &[0xde, 0xad, 0xbe, 0xef]),
+            Ok(4)
+        );
+        let got = host
+            .sync_buffer_out(pref, buf_ref, 256)
+            .expect("sync_buffer_out");
+        assert_eq!(got.len(), 256);
+        assert_eq!(&got[16..20], &[0xde, 0xad, 0xbe, 0xef]);
+        assert!(got[..16].iter().all(|&b| b == 0));
+
+        assert!(host.sync_buffer_in(pref, buf_ref, 254, &[1, 2, 3]).is_err());
+        assert!(host.sync_buffer_out(pref, buf_ref, 255).is_err());
+        let (priv_ref, _) = host
+            .new_buffer(pref, 128, 2 << 4, 0, None, &[])
+            .expect("private buffer");
+        assert!(host.sync_buffer_in(pref, priv_ref, 0, &[1]).is_err());
+        assert!(host.sync_buffer_out(pref, priv_ref, 128).is_err());
+
+        assert!(host.release_process(pref));
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn live_lavapipe_render_clear_blit_copy_and_continuations() {
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut host = VulkanHost::open(None).expect("VulkanHost::open");
+        let pref = host.new_process();
+
+        let queue_ref = host.new_command_queue(pref, 64).expect("queue");
+        let tex_raw = make_raw_texture_desc(2, 0x07, 80, 4, 4, 1, 0); // BGRA8Unorm 4x4
+        let (tex_ref, _, _) = host.new_texture(pref, &tex_raw).expect("4x4 BGRA8Unorm");
+
+        // Destination buffer backed by guest shmem memfd so we verify sync_to_guest_shmem too.
+        let memfd = create_memfd_with_bytes("blit-dst-shmem", &vec![0u8; 64], 4096);
+        let (dst_buf_ref, mode) = host
+            .new_buffer(pref, 64, 0, 4096, Some(memfd), &[])
+            .expect("memfd dst buffer");
+        assert_eq!(mode, "fd");
+
+        // Second buffer for Blit 306 (fill) + 301 (buffer-to-buffer copy) + continuation
+        let (src_buf_ref, _) = host
+            .new_buffer(pref, 64, 0, 0, None, &[])
+            .expect("src zero buf");
+        let (copy_buf_ref, _) = host
+            .new_buffer(pref, 64, 0, 0, None, &[])
+            .expect("copy dst buf");
+
+        let clear = [
+            f64::from(0x11u8) / 255.0,
+            f64::from(0x22u8) / 255.0,
+            f64::from(0x33u8) / 255.0,
+            1.0,
+        ];
+        let rp_cmd = build_test_render_pass_clear_cmd(tex_ref, 4, 4, clear);
+        let seg0 = build_test_segment_block(0, 0, 0, &rp_cmd);
+
+        let blit_tex_to_buf =
+            build_test_blit_copy_tex_to_buf_cmd(tex_ref, dst_buf_ref, [4, 4, 1], 0, 16, 64);
+        // Split blit encoder across seg1 (keep_open=1) and seg2 (is_continuation=1, keep_open=0)
+        let mut fill_cmd = vec![0u8; 32];
+        fill_cmd[0..4].copy_from_slice(&306u32.to_le_bytes());
+        fill_cmd[4..8].copy_from_slice(&32u32.to_le_bytes());
+        fill_cmd[8..12].copy_from_slice(&src_buf_ref.to_le_bytes());
+        fill_cmd[12..20].copy_from_slice(&0u64.to_le_bytes());
+        fill_cmd[20..28].copy_from_slice(&64u64.to_le_bytes());
+        fill_cmd[28] = 0x5au8;
+        let seg1 = build_test_segment_block(2, 0, 1, &[blit_tex_to_buf, fill_cmd].concat());
+
+        let mut b2b_cmd = vec![0u8; 40];
+        b2b_cmd[0..4].copy_from_slice(&301u32.to_le_bytes());
+        b2b_cmd[4..8].copy_from_slice(&40u32.to_le_bytes());
+        b2b_cmd[8..12].copy_from_slice(&src_buf_ref.to_le_bytes());
+        b2b_cmd[12..16].copy_from_slice(&copy_buf_ref.to_le_bytes());
+        b2b_cmd[16..24].copy_from_slice(&0u64.to_le_bytes());
+        b2b_cmd[24..32].copy_from_slice(&0u64.to_le_bytes());
+        b2b_cmd[32..40].copy_from_slice(&64u64.to_le_bytes());
+        let seg2 = build_test_segment_block(2, 1, 0, &b2b_cmd);
+
+        let payload = pack_test_segments(&[seg0, seg1, seg2]);
+        let res = host
+            .submit_command_buffer(pref, queue_ref, 1, 3, &payload)
+            .expect("submit render clear + blit copies");
+        assert_eq!(res.status, 4);
+        assert_eq!(res.error, 0);
+        assert_eq!(res.passes, 2);
+        assert_eq!(res.draws, 0);
+        assert_eq!(res.blits, 3);
+        assert_eq!(
+            res.gpu_written_buffers,
+            vec![dst_buf_ref, src_buf_ref, copy_buf_ref]
+        );
+
+        let expected_pixel = [0x33u8, 0x22, 0x11, 0xff]; // BGRA8Unorm
+        let expected_pixels: Vec<u8> = expected_pixel.iter().copied().cycle().take(64).collect();
+
+        let get_cmd =
+            build_texture_region_cmd(5, tex_ref, [0, 0, 0], [4, 4, 1], 0, 0, 16, 0, &[]);
+        let (_, tex_pixels) = host.get_bytes(pref, &get_cmd, 64).expect("get_bytes");
+        assert_eq!(tex_pixels, expected_pixels);
+
+        let synced_dst = host
+            .sync_buffer_out(pref, dst_buf_ref, 64)
+            .expect("sync_buffer_out dst_buf");
+        assert_eq!(synced_dst, expected_pixels);
+
+        // Verify guest_shmem mmap on dst_buf_ref was updated by sync_to_guest_shmem
+        let shmem_slice = &host.processes[&pref].buffers[&dst_buf_ref]
+            .guest_shmem
+            .as_ref()
+            .expect("guest_shmem present")
+            .as_slice()[..64];
+        assert_eq!(shmem_slice, expected_pixels.as_slice());
+
+        let copied = host
+            .sync_buffer_out(pref, copy_buf_ref, 64)
+            .expect("sync_buffer_out copy_buf");
+        assert!(copied.iter().all(|&b| b == 0x5a));
+
+        // Unsupported encoder types (Compute=1, Event=3) & malformed segments fail truthfully
+        let bad_compute = pack_test_segments(&[build_test_segment_block(1, 0, 0, &[])]);
+        assert!(host
+            .submit_command_buffer(pref, queue_ref, 2, 1, &bad_compute)
+            .unwrap_err()
+            .contains("unsupported encoder_type 1"));
+        let bad_event = pack_test_segments(&[build_test_segment_block(3, 0, 0, &[])]);
+        assert!(host
+            .submit_command_buffer(pref, queue_ref, 3, 1, &bad_event)
+            .unwrap_err()
+            .contains("unsupported encoder_type 3"));
+        let bad_used = pack_test_segments(&[vec![4, 0, 0, 0, 0, 0, 0, 0]]);
+        assert!(host
+            .submit_command_buffer(pref, queue_ref, 4, 1, &bad_used)
+            .is_err());
+
+        assert!(host.release_process(pref));
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn live_lavapipe_captured_step3b_command_buffers() {
+        let evidence_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.cache/evidence/metal/20261203-step3b-pass2-render-pipelines-r1");
+        let summary_path = evidence_dir.join("summary.json");
+        assert!(
+            summary_path.is_file(),
+            "missing captured summary.json at {}",
+            summary_path.display()
+        );
+        let dumps_dir = evidence_dir.join("metal-dumps");
+        assert!(
+            dumps_dir.is_dir(),
+            "missing captured metal-dumps at {}",
+            dumps_dir.display()
+        );
+
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut host = VulkanHost::open(None).expect("VulkanHost::open");
+        let pref = host.new_process();
+
+        let mut remap: HashMap<u32, u32> = HashMap::new();
+        let mut next_pass2_ref = 1u32;
+        let mut op7_views: Vec<u32> = Vec::new();
+        let mut submitted_seqs: Vec<u32> = Vec::new();
+
+        for seq in 1u32..=141 {
+            match seq {
+                1 | 2 | 3 => {}
+                4 => {
+                    let raw = std::fs::read(dumps_dir.join("msg-000004-t1-shmem-sharedMem.bin"))
+                        .expect("read msg-000004-t1");
+                    let (host_ref, mode) = host
+                        .new_buffer(pref, 1032, 0, 0, None, &raw[..1032])
+                        .expect("new_buffer seq 4");
+                    assert_eq!(mode, "inline");
+                    remap.insert(next_pass2_ref, host_ref);
+                    next_pass2_ref += 1;
+                }
+                5 => {
+                    let host_ref = host
+                        .new_command_queue(pref, 64)
+                        .expect("new_command_queue seq 5");
+                    remap.insert(next_pass2_ref, host_ref);
+                    next_pass2_ref += 1;
+                }
+                10 | 83 | 112 => {
+                    let (host_ref, mode) = host
+                        .new_buffer(pref, 65536, 0, 0, None, &[])
+                        .unwrap_or_else(|e| panic!("new_buffer seq {seq}: {e}"));
+                    assert_eq!(mode, "zero");
+                    remap.insert(next_pass2_ref, host_ref);
+                    next_pass2_ref += 1;
+                }
+                77 | 104 | 140 => {
+                    let seg_count = match seq {
+                        77 => 19usize,
+                        104 => 4usize,
+                        140 => 37usize,
+                        _ => unreachable!(),
+                    };
+                    let mut trimmed_segs = Vec::with_capacity(seg_count);
+                    for i in 0..seg_count {
+                        let p = dumps_dir.join(format!("msg-{seq:06}-t6-segments-{i}.bin"));
+                        let raw = std::fs::read(&p)
+                            .unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+                        let used = read_u32_le(&raw, 0) as usize;
+                        assert!(
+                            used >= 8 && used <= raw.len(),
+                            "bad used_bytes {used} in {}",
+                            p.display()
+                        );
+                        assert!(
+                            raw[used..].iter().all(|&b| b == 0),
+                            "unexpected non-zero tail in {}",
+                            p.display()
+                        );
+                        let remapped = remap_t6_segment_refs(&raw[..used], &remap)
+                            .unwrap_or_else(|e| panic!("remap seg {seq}/{i}: {e}"));
+                        trimmed_segs.push(remapped);
+                    }
+                    let payload = pack_test_segments(&trimmed_segs);
+                    let q_host_ref = remap[&2];
+                    let res = host
+                        .submit_command_buffer(pref, q_host_ref, seq, seg_count, &payload)
+                        .unwrap_or_else(|e| panic!("submit_command_buffer seq {seq}: {e}"));
+                    eprintln!(
+                        "captured submit seq={seq:3} segs={seg_count:2} passes={} draws={} blits={} status={} error={}",
+                        res.passes, res.draws, res.blits, res.status, res.error
+                    );
+                    assert_eq!(res.status, 4, "seq {seq} status != Completed");
+                    assert_eq!(res.error, 0, "seq {seq} error != 0");
+                    assert!(res.passes > 0 && res.draws > 0);
+                    submitted_seqs.push(seq);
+                }
+                _ => {
+                    let t8 = dumps_dir.join(format!("msg-{seq:06}-t8-command.bin"));
+                    let t9 = dumps_dir.join(format!("msg-{seq:06}-t9-command.bin"));
+                    let t12 = dumps_dir.join(format!("msg-{seq:06}-t12-command.bin"));
+                    let t14 = dumps_dir.join(format!("msg-{seq:06}-t14-command.bin"));
+                    let t15_ir = dumps_dir.join(format!("msg-{seq:06}-t15-functionIR.bin"));
+
+                    if t8.is_file() {
+                        let raw = std::fs::read(&t8).expect("read t8");
+                        let op = read_u32_le(&raw, 0);
+                        let host_ref = match op {
+                            1 => {
+                                host.new_texture(pref, &raw[12..44])
+                                    .unwrap_or_else(|e| panic!("new_texture seq {seq}: {e}"))
+                                    .0
+                            }
+                            3 => {
+                                host.new_sampler(pref, &raw[12..36])
+                                    .unwrap_or_else(|e| panic!("new_sampler seq {seq}: {e}"))
+                                    .0
+                            }
+                            4 => host
+                                .new_depth_stencil(pref, &raw[12..40])
+                                .unwrap_or_else(|e| panic!("new_depth_stencil seq {seq}: {e}")),
+                            other => panic!("unexpected t8 op {other} at seq {seq}"),
+                        };
+                        remap.insert(next_pass2_ref, host_ref);
+                        next_pass2_ref += 1;
+                    } else if t15_ir.is_file() {
+                        let ir = std::fs::read(&t15_ir).expect("read t15 IR");
+                        let (host_ref, _, _) = host
+                            .new_function(pref, &ir)
+                            .unwrap_or_else(|e| panic!("new_function seq {seq}: {e}"));
+                        remap.insert(next_pass2_ref, host_ref);
+                        next_pass2_ref += 1;
+                    } else if t12.is_file() {
+                        let raw = std::fs::read(&t12).expect("read t12");
+                        let op = read_u32_le(&raw, 0);
+                        match op {
+                            14 => {
+                                let raw_cpl = extract_cpl_from_t12(&raw).expect("extract cpl");
+                                let remapped = remap_cpl_function_refs(raw_cpl, &remap)
+                                    .unwrap_or_else(|e| panic!("remap cpl seq {seq}: {e}"));
+                                let (host_ref, _) = host
+                                    .new_render_pipeline(pref, &remapped)
+                                    .unwrap_or_else(|e| {
+                                        panic!("new_render_pipeline seq {seq}: {e}")
+                                    });
+                                remap.insert(next_pass2_ref, host_ref);
+                                next_pass2_ref += 1;
+                            }
+                            7 => {
+                                assert!(raw.len() >= 20, "short op=7 at seq {seq}");
+                                let base_client_ref = read_u32_le(&raw, 12);
+                                let raw_pf = read_u32_le(&raw, 16);
+                                let base_host_ref = remap[&base_client_ref];
+                                let (view_ref, idx, pf) = host
+                                    .new_texture_view(pref, base_host_ref, raw_pf)
+                                    .unwrap_or_else(|e| panic!("op=7 seq {seq}: {e}"));
+                                assert!(idx.is_some());
+                                assert_eq!(pf, PixelFormat::A8Unorm);
+                                op7_views.push(view_ref);
+                            }
+                            other => panic!("unexpected t12 op {other} at seq {seq}"),
+                        }
+                    } else if t9.is_file() {
+                        let mut raw = std::fs::read(&t9).expect("read t9");
+                        let old_tex = read_u32_le(&raw, 8);
+                        let host_tex = remap[&old_tex];
+                        raw[8..12].copy_from_slice(&host_tex.to_le_bytes());
+                        host.replace_region(pref, &raw)
+                            .unwrap_or_else(|e| panic!("replace_region seq {seq}: {e}"));
+                    } else if t14.is_file() {
+                        let raw = std::fs::read(&t14).expect("read t14");
+                        let del_op = read_u32_le(&raw, 0);
+                        let old_ref = read_u32_le(&raw, 8);
+                        let host_ref = remap
+                            .remove(&old_ref)
+                            .unwrap_or_else(|| panic!("missing remap for delete seq {seq}"));
+                        assert_eq!(
+                            host.delete_object(pref, u64::from(del_op), u64::from(host_ref)),
+                            Ok(true),
+                            "delete seq {seq}"
+                        );
+                    } else {
+                        panic!("missing dump for seq {seq}");
+                    }
+                }
+            }
+        }
+
+        assert_eq!(submitted_seqs, vec![77, 104, 140]);
+        assert_eq!(op7_views.len(), 2);
+
+        // Verify non-failing get_bytes on target BGRA8Unorm 192x192 texture (client_ref = 56).
+        let tex56_host_ref = remap[&56];
+        let get_56 = build_texture_region_cmd(
+            5,
+            tex56_host_ref,
+            [0, 0, 0],
+            [192, 192, 1],
+            0,
+            0,
+            192 * 4,
+            0,
+            &[],
+        );
+        let (got_ref, pixels) = host
+            .get_bytes(pref, &get_56, 192 * 192 * 4)
+            .expect("get_bytes on BGRA8Unorm 192x192 target");
+        assert_eq!(got_ref, tex56_host_ref);
+        assert_eq!(pixels.len(), 192 * 192 * 4);
+
+        for view_ref in op7_views {
+            assert_eq!(host.delete_object(pref, 1001, u64::from(view_ref)), Ok(true));
+        }
+
+        assert!(host.release_process(pref));
         assert!(host.shutdown());
     }
 }
