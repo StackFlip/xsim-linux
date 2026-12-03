@@ -8,9 +8,9 @@ built or verified yet.
 
 ## Status
 
-Blocker: in a live booted clean display tree, `iconservicesagent` (`MTLSimDevice newBufferWithLength:options:`, `messageType = 1`) aborts with `SIGABRT`/`SIGILL` when our Step 2 trace server truthfully returns `"Unsupported in Step 2 trace server"` and `newBufferWithLength:options:` returns `nil`, preventing progression to `MTLB` shader compilation (`messageType = 15`) and command buffer submission (`messageType = 6`).
-Evidence: .cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md
-Next: Step 3a (native Linux `metal2vulkan-runtime` + Mesa `lavapipe` worker + Darling `AF_UNIX` bridge for `messageType = 0, 1, 7, 14` and `12/op=37` to unblock booted `iconservicesagent` past `messageType = 1` and capture live shaders/ops), then Step 3b (remaining RenderBox/IconRendering shader/pipeline/texture/command execution -> full-color `.isdata` icon verification), then Step 4 (widen to QuartzCore and remove `XsimCASoftwareSim.dylib`).
+Blocker: in a live booted clean display tree with `metal-vulkan-host` (`lavapipe`) backing `messageType = 0, 1, 7, 14` (`newBufferWithLength:1032` -> `bufferRef=1`, `newCommandQueue` -> `commandQueueRef=2, 3`, deletes `op=1008, 1000`), `iconservicesagent` stays alive past device initialization and issues `374` calls on `messageType = 8` (`newTextureWithDescriptor:` `op=1` x `366` across 10 2D formats/sizes, `newSamplerStateWithDescriptor:` `op=3` x `8`), stopping before `MTLB` shader compilation (`messageType = 15`) and command submission (`messageType = 6`) when Step 3a returns `"Unsupported in Step 3a Vulkan host"`.
+Evidence: .cache/evidence/metal/20261203-step3a-vulkan-buffers-and-trace-r1/report.md
+Next: Step 3b pass 1 — implement `messageType = 8` (`op = 1` texture, `op = 3` sampler, `op = 4` depth-stencil returning `4`-byte `replyData`) and `op = 1001..1003` deletes in `metal-vulkan-host` + `metal-sim-server` to advance `iconservicesagent` to `MTLB` shaders (`15`), pipelines (`12`), uploads/readback (`9/10/13`), and command execution (`6`), toward full-color `.isdata` verification and Step 4 (`XsimCASoftwareSim.dylib` removal).
 
 ## The decision
 
@@ -37,14 +37,15 @@ Step 2 handshake bringup, and Step 3 toolchain verification.
   device: lookups of `com.apple.metal.simulator*` fail (24 to 30 failed lookups
   per lifetime in the 2026-11-20 comparison runs,
   `.cache/evidence/robustness/20261120-token-service-race/compare-claude/report.md`).
-- In the Step 2/2b trace harness (`XsimMetalHostSim.dylib` +
-  `XsimXPCShmemWire.dylib` + `metal-sim-server`), standalone probes and booted
-  `iconservicesagent` (isolated via `XSIM_METAL_HOST_TARGET_PROG`) obtain
-  `MTLSimDevice`, complete all three `messageType = 0` handshakes, and transfer
-  zero-copy `xpc_shmem` buffers on `messageType = 1` before the trace server
-  truthfully replies unsupported
-  (`.cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md`).
-  Vulkan GPU execution and full-color `.isdata` icon rendering are not built yet.
+- In the Step 2/2b/3a trace harness (`XsimMetalHostSim.dylib` +
+  `XsimXPCShmemWire.dylib` + `metal-sim-server` + `metal-vulkan-host` on Mesa
+  `lavapipe`), booted `iconservicesagent` receives a real `lavapipe`-backed
+  `MTLSimDevice`, buffer (`messageType = 1`, `bufferRef = 1`), and command
+  queues (`messageType = 7`, `commandQueueRef = 2, 3`), advancing to
+  `messageType = 8` texture/sampler allocation (`374` calls,
+  `.cache/evidence/metal/20261203-step3a-vulkan-buffers-and-trace-r1/report.md`).
+  Texture/shader/pipeline/command execution and full-color `.isdata` icon
+  rendering are not implemented yet.
 
 ## How Apple's simulator does Metal
 
@@ -148,18 +149,25 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
    bitcode decodes
    (`.cache/evidence/metal/20261203-m2v-lavapipe-check-r1/report.md`). Split the
    live work into:
-   - **Step 3a (core worker & live capture):** Build the native Linux
-     `metal2vulkan-runtime` + Mesa `lavapipe` worker bridged to Darling's
-     `metal-sim-server` over `AF_UNIX`, handling `messageType = 0, 1, 7, 14`
-     and `12/op=37` (plus shader/serializer/command capture) to advance
-     `iconservicesagent` past `messageType = 1` and capture/replay its
-     workload.
-   - **Step 3b (RenderBox/IconRendering execution & icon gate):** Implement
-     shader (`messageType = 15`), serializer (`messageType = 12`), texture
-     (`messageType = 9, 10, 13`), and command (`messageType = 6, 100/101`)
-     execution, closing remaining RenderBox/IconRendering gaps (including
-     `Visible`/linked-function pipelines if invoked). Gate: verify full-color
-     `.isdata` icon files against the faded software baseline.
+   - **Step 3a (core worker & live capture — done 2026-12-03):** Built native
+     Linux `native/metal-vulkan-host` (`metal2vulkan-runtime` on Mesa
+     `lavapipe`) and bridged Darling's `metal-sim-server` over `AF_UNIX`
+     (`native/display/metal_vulkan_ipc.h`) for `messageType = 0, 1, 7, 14` and
+     `12/op=37`. In live clean boot `metal-boot-r2`, `iconservicesagent[1052]`
+     stayed alive cleanly until shutdown, received `bufferRef = 1` (`1032B`)
+     and `commandQueueRef = 2, 3`, exercised `delete_object` (`1008, 1000`),
+     and issued `374` `messageType = 8` calls (`op = 1` texture `x 366` across
+     10 2D shapes `R8Unorm`/`BGRA8Unorm`/`RGB10A2Unorm`, `op = 3` sampler `x 8`)
+     before reaching unsupported Step 3a boundaries
+     (`.cache/evidence/metal/20261203-step3a-vulkan-buffers-and-trace-r1/report.md`).
+   - **Step 3b (RenderBox/IconRendering execution & icon gate — next):**
+     Implement `messageType = 8` (`op = 1` texture, `op = 3` sampler, `op = 4`
+     depth-stencil returning `4B` `replyData`), shader (`messageType = 15`),
+     serializer (`messageType = 12`), texture (`messageType = 9, 10, 13`),
+     and command (`messageType = 6, 100/101`) execution, closing remaining
+     RenderBox/IconRendering gaps (including `Visible`/linked-function pipelines
+     if invoked). Gate: verify full-color `.isdata` icon files against the faded
+     software baseline.
 4. **Step 4 — Widen to QuartzCore.** Remove the software selector
    (`XsimCASoftwareSim.dylib`) so `backboardd` composites the whole screen
    through the Metal-on-Vulkan service rather than QuartzCore's software
@@ -228,18 +236,20 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
 
 - How many message types and shaders does the icon renderer use? This sets the
   size of step 3.
-  - *Partially answered offline + Step 2b initial live trace (`20261203-step2b-shmem-and-iconservices-r1`).*
+  - *Partially answered offline + Steps 2b/3a live traces (`20261203-step2b-shmem-and-iconservices-r1`, `20261203-step3a-vulkan-buffers-and-trace-r1`).*
     Statically mapped all `19` `messageType`s / `66` D->H sites plus all
     `MetalSerializer` `op = 1..48` and Render/Compute/Blit/Event encoder opcodes,
     confirmed RenderBox ships `82` functions (`24` vertex, `36` fragment,
     `22` `Visible` helpers) alongside `IconRendering`'s `14` `Visible` helpers
     (`.cache/evidence/robustness/20261120-token-service-race/faded/report.md`
-    also noted 4 `RBShader` names). Step 2b's live booted trace measured entry
-    into `messageType = 1` (`iconservicesagent` connects on all 3 connections
-    via `messageType = 0` and immediately allocates a `1032`-byte `uint16_t`
-    quad index buffer with `bufferIndex = 0` and `sharedMem`, aborting with
-    `SIGABRT`/`SIGILL` if `newBufferWithLength:options:` returns `nil`). Full
-    dynamic shader/draw counts await Step 3a advancing past `messageType = 1`.
+    also noted 4 `RBShader` names). Step 3a's live trace showed
+    `iconservicesagent` opens all 3 connections (`messageType = 0`), allocates
+    a `1032`-byte `Shared` quad index buffer (`messageType = 1`, `bufferRef = 1`)
+    and `2` command queues (`messageType = 7`, `commandQueueRef = 2, 3`),
+    exercises deletes (`messageType = 14`, `op = 1008, 1000`), and then issues
+    `374` `messageType = 8` allocations (`op = 1` textures x `366` across
+    `10` 2D shapes, `op = 3` samplers x `8`). Dynamic shader/pipeline/command
+    counts await Step 3b implementing `messageType = 8` (`op = 1, 3, 4`).
 - Are shaders sent as Metal bitcode, as source, or by reference to a cache?
   - *Answered with citation (`20261203-protocol-map-r1` + `20261203-serializer-map-r1`).*
     Sent inline in `messageType = 15` under XPC key `"functionIR"` as a complete

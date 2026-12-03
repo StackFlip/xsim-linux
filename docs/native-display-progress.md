@@ -1,7 +1,7 @@
 ## Status
-Blocker: In a live booted clean display tree on the post-acceptance v1 Metal path (all four 2026-11-10 acceptance checks passed on QuartzCore software rendering), `iconservicesagent` (`MTLSimDevice newBufferWithLength:options:`, `messageType = 1`) aborts with `SIGABRT`/`SIGILL` when our Step 2 trace server truthfully returns `"Unsupported in Step 2 trace server"` and returns `nil`, preventing progression to `MTLB` shader compilation (`messageType = 15`) and command submission (`messageType = 6`).
-Evidence: .cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/report.md
-Next: Implement Step 3a (native Linux `metal2vulkan-runtime` + Mesa `lavapipe` worker + Darling `AF_UNIX` bridge for `messageType = 0, 1, 7, 14` and `12/op=37` to unblock booted `iconservicesagent` past `messageType = 1` and capture live shaders/ops), then Step 3b (RenderBox/IconRendering shader/pipeline/texture/command execution -> full-color `.isdata` icon verification), then Step 4 (widen to QuartzCore and remove `XsimCASoftwareSim.dylib`).
+Blocker: In a live booted clean display tree with `metal-vulkan-host` (`lavapipe`) backing `messageType = 0, 1, 7, 14`, `iconservicesagent` stays alive past `newBufferWithLength:options:` (`1032B` -> `bufferRef=1`) and `newCommandQueue` (`commandQueueRef=2, 3`), then stops at `374` `messageType = 8` calls (`op = 1` `newTextureWithDescriptor:` x `366`, `op = 3` `newSamplerStateWithDescriptor:` x `8`) before `MTLB` shader compilation (`messageType = 15`) or command submission (`messageType = 6`) because Step 3a returns unsupported on `messageType = 8`.
+Evidence: .cache/evidence/metal/20261203-step3a-vulkan-buffers-and-trace-r1/report.md
+Next: Step 3b pass 1 — implement `messageType = 8` (`op = 1` texture, `op = 3` sampler, `op = 4` depth-stencil returning `4B` `replyData`) and `op = 1001..1003` deletes in `metal-vulkan-host` + `metal-sim-server` to advance `iconservicesagent` to `MTLB` shaders (`15`), pipelines (`12`), uploads/readback (`9/10/13`), and command execution (`6`), toward full-color `.isdata` verification and Step 4 (`XsimCASoftwareSim.dylib` removal).
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
@@ -50,6 +50,19 @@ software rendering via `XsimCASoftwareSim.dylib` today). See
   `SimStreamProcessorObjects`, `24/24` vertex + `31/36` fragment `RenderBox`,
   plus `53` `Visible`/`Extern` helpers needing pipeline linking). Evidence:
   `.cache/evidence/metal/20261203-m2v-lavapipe-check-r1/report.md`.
+
+- **Step 3a (live `metal-vulkan-host` on Mesa `lavapipe` for buffers, queues & deletes):**
+  Added native Linux worker `native/metal-vulkan-host/` (`metal2vulkan-runtime`
+  on Mesa `lavapipe`), `native/display/metal_vulkan_ipc.h`, `AF_UNIX` IPC in
+  `metal-sim-server`, and `--enable-vulkan-host` orchestration in
+  `tools/run_metal_boot_trace.py`. On `xsim-clean-metal-step2` (`metal-boot-r2`),
+  `iconservicesagent[1052]` stayed alive without crashing until teardown,
+  allocated `bufferRef=1` (`1032B`) and `commandQueueRef=2, 3`, exercised
+  async deletes (`1008`, `1000`), and emitted `374` `messageType = 8` calls
+  (`op = 1` `newTextureWithDescriptor:` x `366` across 10 2D descriptors,
+  `op = 3` `newSamplerStateWithDescriptor:` x `8`) before stopping cleanly on
+  Step 3a's unsupported error reply. Evidence:
+  `.cache/evidence/metal/20261203-step3a-vulkan-buffers-and-trace-r1/report.md`.
 
 ## Live: check 4 evidence complete; Settings General opens, second launch works, 2026-11-10
 
