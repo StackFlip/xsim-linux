@@ -200,6 +200,10 @@ def patch_boot_config_for_metal(
         child_env.get("DYLD_INSERT_LIBRARIES", ""), guest_dylib
     )
     child_env["XSIM_METAL_HOST_BRIDGE"] = "1"
+    if enable_backboardd_metal:
+        # launchd_sim boots from configuration/launchd_bootstrap.plist and treats its
+        # Bootstrap.Child keys as reserved even for imported ui-configuration jobs.
+        child_env.pop("XSIM_CA_SOFTWARE_RENDERER", None)
     if target_prog:
         child_env["XSIM_METAL_HOST_TARGET_PROG"] = target_prog
     else:
@@ -231,6 +235,9 @@ def patch_boot_config_for_metal(
             ui_child_env.get("DYLD_INSERT_LIBRARIES", ""), guest_dylib
         )
         ui_child_env["XSIM_METAL_HOST_BRIDGE"] = "1"
+        # launchd_sim treats keys in Bootstrap.Child as reserved and ignores per-job overrides.
+        # Clear XSIM_CA_SOFTWARE_RENDERER here so backboardd's "0" and SpringBoard's "1" apply.
+        ui_child_env.pop("XSIM_CA_SOFTWARE_RENDERER", None)
         if target_prog:
             ui_child_env["XSIM_METAL_HOST_TARGET_PROG"] = target_prog
         else:
@@ -511,11 +518,17 @@ def translate_function_ir_blobs(
     if not dump_dir.is_dir() or not m2v_cli.exists():
         return []
     results: list[dict] = []
+    cached: dict[str, dict] = {}
     for path in sorted(dump_dir.iterdir()):
         if not path.is_file():
             continue
-        header = path.read_bytes()[:4]
+        raw = path.read_bytes()
+        header = raw[:4]
         if header != b"MTLB" and "functionIR" not in path.name:
+            continue
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest in cached:
+            results.append({**cached[digest], "file": path.name})
             continue
         with tempfile.TemporaryDirectory() as tmp:
             out_spv = str(Path(tmp) / f"{path.stem}.spv")
@@ -542,16 +555,16 @@ def translate_function_ir_blobs(
             status = "fragment_only"
         else:
             status = "error"
-        results.append(
-            {
-                "file": path.name,
-                "is_mtlb": header == b"MTLB",
-                "status": status,
-                "exit_code": proc.returncode,
-                "stdout": proc.stdout[-4000:],
-                "stderr": proc.stderr[-4000:],
-            }
-        )
+        entry = {
+            "file": path.name,
+            "is_mtlb": header == b"MTLB",
+            "status": status,
+            "exit_code": proc.returncode,
+            "stdout": proc.stdout[-4000:],
+            "stderr": proc.stderr[-4000:],
+        }
+        cached[digest] = entry
+        results.append(entry)
     return results
 
 

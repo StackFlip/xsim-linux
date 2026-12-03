@@ -489,12 +489,14 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             frag_blob_1 = dump_dir / "msg-000003-t15-functionIR.bin"
             err_blob = dump_dir / "msg-000004-t15-functionIR.bin"
             ignored_blob = dump_dir / "msg-000005-t12-command.bin"
+            dup_pass_blob = dump_dir / "msg-000006-t15-functionIR.bin"
 
             pass_blob.write_bytes(b"MTLBpass")
             frag_blob_0.write_bytes(b"MTLBfrag0")
             frag_blob_1.write_bytes(b"MTLBfrag1")
             err_blob.write_bytes(b"MTLBerr")
             ignored_blob.write_bytes(b"\x0e\x00\x00\x00rest")
+            dup_pass_blob.write_bytes(b"MTLBpass")
 
             profile_path = tmp_path / "lavapipe.json"
             profile_path.write_text("{}\n")
@@ -539,6 +541,7 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
                     ("msg-000002-t15-functionIR.bin", True, "fragment_only", 1),
                     ("msg-000003-t15-functionIR.bin", True, "fragment_only", 1),
                     ("msg-000004-t15-functionIR.bin", True, "error", 2),
+                    ("msg-000006-t15-functionIR.bin", True, "pass", 0),
                 ],
             )
             recorded = [json.loads(line) for line in invocations_log.read_text().splitlines()]
@@ -814,7 +817,10 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
                     {
                         "Bootstrap": {
                             "Self": {},
-                            "Child": {"DYLD_INSERT_LIBRARIES": "/Volumes/SystemRoot/a/XsimXPCShmemSim.dylib"},
+                            "Child": {
+                                "DYLD_INSERT_LIBRARIES": "/Volumes/SystemRoot/a/XsimXPCShmemSim.dylib",
+                                "XSIM_CA_SOFTWARE_RENDERER": "1",
+                            },
                         }
                     },
                     sort_keys=False,
@@ -888,6 +894,12 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             )
             self.assertEqual(res1["backboardd_plist_sha256"], res2["backboardd_plist_sha256"])
             self.assertEqual(res1["backboardd_ca_software_renderer"], "0")
+
+            cfg_child_env = plistlib.loads((config / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]["Child"]
+            self.assertNotIn("XSIM_CA_SOFTWARE_RENDERER", cfg_child_env)
+            ui_child_env = plistlib.loads(ui_bp_path.read_bytes())["Bootstrap"]["Child"]
+            self.assertNotIn("XSIM_CA_SOFTWARE_RENDERER", ui_child_env)
+            self.assertEqual(ui_child_env["XSIM_METAL_HOST_TARGET_PROG"], "backboardd,iconservicesagent")
 
             bb_env = plistlib.loads(bb_plist_path.read_bytes())["EnvironmentVariables"]
             self.assertEqual(bb_env["XSIM_RUNTIME_HOST_INIT"], "1")
