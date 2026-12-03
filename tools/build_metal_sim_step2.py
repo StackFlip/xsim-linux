@@ -405,7 +405,8 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
         "sources": {
             **{
                 f"native/display/{name}": sha256(source_dir / name)
-                for name in ("metal_sim_server.c", "metal_sim_probe.c", "metal_host_compat.c",
+                for name in ("metal_sim_server.c", "metal_vulkan_ipc.h",
+                             "metal_sim_probe.c", "metal_host_compat.c",
                              "metal_host_trampoline.S", "metal_host_compat.h",
                              "bootstrap_legacy.c", "bootstrap_host.c",
                              "xpc_abi.h", "bootstrap_legacy.h", "apple_image.h")
