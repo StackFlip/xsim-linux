@@ -152,12 +152,34 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _append_colon_path(existing_raw: str, guest_item: str) -> str:
+    items = [item for item in existing_raw.split(":") if item]
+    if guest_item not in items:
+        items.append(guest_item)
+    return ":".join(items)
+
+
+def _refresh_manifest_hashes(config_dir: Path) -> str:
+    manifest_path = config_dir / "manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing {manifest_path}")
+    manifest = json.loads(manifest_path.read_text())
+    manifest["generated_files"] = {
+        name: sha256_file(config_dir / name)
+        for name in manifest["generated_files"]
+        if (config_dir / name).exists()
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+    return sha256_file(manifest_path)
+
+
 def patch_boot_config_for_metal(
     root: Path,
     metal_dylib_path: Path,
     target_prog: str = "iconservicesagent",
+    enable_backboardd_metal: bool = False,
 ) -> dict:
-    """Inject XsimMetalHostSim.dylib into configuration/launchd_bootstrap.plist only."""
+    """Inject XsimMetalHostSim.dylib into boot launchd configs (and backboardd if requested)."""
     root = Path(root)
     config = root / "configuration"
     bp_path = config / "launchd_bootstrap.plist"
@@ -171,13 +193,12 @@ def patch_boot_config_for_metal(
     if not icon_plist.is_symlink():
         raise ValueError(f"Expected unmodified symlink at {icon_plist}")
 
+    guest_dylib = "/Volumes/SystemRoot" + str(Path(metal_dylib_path))
     plist_data = plistlib.loads(bp_path.read_bytes())
     child_env = plist_data["Bootstrap"]["Child"]
-    guest_dylib = "/Volumes/SystemRoot" + str(Path(metal_dylib_path))
-    existing = [item for item in child_env.get("DYLD_INSERT_LIBRARIES", "").split(":") if item]
-    if guest_dylib not in existing:
-        existing.append(guest_dylib)
-    child_env["DYLD_INSERT_LIBRARIES"] = ":".join(existing)
+    child_env["DYLD_INSERT_LIBRARIES"] = _append_colon_path(
+        child_env.get("DYLD_INSERT_LIBRARIES", ""), guest_dylib
+    )
     child_env["XSIM_METAL_HOST_BRIDGE"] = "1"
     if target_prog:
         child_env["XSIM_METAL_HOST_TARGET_PROG"] = target_prog
@@ -185,21 +206,61 @@ def patch_boot_config_for_metal(
         child_env.pop("XSIM_METAL_HOST_TARGET_PROG", None)
 
     bp_path.write_bytes(plistlib.dumps(plist_data, sort_keys=False))
+    manifest_sha = _refresh_manifest_hashes(config)
 
-    manifest = json.loads(manifest_path.read_text())
-    manifest["generated_files"] = {
-        name: sha256_file(config / name)
-        for name in manifest["generated_files"]
-        if (config / name).exists()
-    }
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-
-    return {
+    result = {
         "launchd_bootstrap_sha256": sha256_file(bp_path),
-        "manifest_sha256": sha256_file(manifest_path),
+        "manifest_sha256": manifest_sha,
         "dyld_insert_libraries": child_env["DYLD_INSERT_LIBRARIES"],
         "target_prog": child_env.get("XSIM_METAL_HOST_TARGET_PROG", ""),
+        "enable_backboardd_metal": bool(enable_backboardd_metal),
     }
+
+    if enable_backboardd_metal:
+        ui_config = root / "ui-configuration"
+        ui_bp_path = ui_config / "launchd_bootstrap.plist"
+        bb_plist_path = ui_config / "jobs/com.apple.backboardd.plist"
+        if not ui_bp_path.is_file():
+            raise FileNotFoundError(f"Missing {ui_bp_path}")
+        if not bb_plist_path.is_file():
+            raise FileNotFoundError(f"Missing {bb_plist_path}")
+
+        ui_bp_data = plistlib.loads(ui_bp_path.read_bytes())
+        ui_child_env = ui_bp_data["Bootstrap"]["Child"]
+        ui_child_env["DYLD_INSERT_LIBRARIES"] = _append_colon_path(
+            ui_child_env.get("DYLD_INSERT_LIBRARIES", ""), guest_dylib
+        )
+        ui_child_env["XSIM_METAL_HOST_BRIDGE"] = "1"
+        if target_prog:
+            ui_child_env["XSIM_METAL_HOST_TARGET_PROG"] = target_prog
+        else:
+            ui_child_env.pop("XSIM_METAL_HOST_TARGET_PROG", None)
+        ui_bp_path.write_bytes(plistlib.dumps(ui_bp_data, sort_keys=False))
+
+        bb_data = plistlib.loads(bb_plist_path.read_bytes())
+        bb_env = bb_data.setdefault("EnvironmentVariables", {})
+        bb_env["DYLD_INSERT_LIBRARIES"] = _append_colon_path(
+            bb_env.get("DYLD_INSERT_LIBRARIES", ""), guest_dylib
+        )
+        bb_env["XSIM_METAL_HOST_BRIDGE"] = "1"
+        bb_env["XSIM_CA_SOFTWARE_RENDERER"] = "0"
+        if target_prog:
+            bb_env["XSIM_METAL_HOST_TARGET_PROG"] = target_prog
+        else:
+            bb_env.pop("XSIM_METAL_HOST_TARGET_PROG", None)
+        bb_plist_path.write_bytes(plistlib.dumps(bb_data, sort_keys=False))
+
+        ui_manifest_sha = _refresh_manifest_hashes(ui_config)
+        result.update(
+            {
+                "ui_launchd_bootstrap_sha256": sha256_file(ui_bp_path),
+                "backboardd_plist_sha256": sha256_file(bb_plist_path),
+                "ui_manifest_sha256": ui_manifest_sha,
+                "backboardd_ca_software_renderer": bb_env.get("XSIM_CA_SOFTWARE_RENDERER", ""),
+            }
+        )
+
+    return result
 
 
 def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> dict:
@@ -623,6 +684,7 @@ def _collect_phase2_evidence(
         "metal-sim-server.log",
         "metal-vulkan-host.log",
         "iosurface-remote-server.log",
+        "sfb-listener.log",
         "installed-report.json",
         "managed-ready.json",
         "managed-cleanup.json",
@@ -647,13 +709,31 @@ def _collect_phase2_evidence(
     launchd_dst = evidence_dir / "launchd.log"
     if _copy_if_exists(launchd_src, launchd_dst) or _copy_via_container(container, launchd_src, launchd_dst):
         lines = launchd_dst.read_text(errors="replace").splitlines()
-        filtered = [
+        filtered_icon = [
             line
             for line in lines
             if any(k in line for k in ("iconservices", "metal.simulator", "Metal host bridge"))
         ]
         (evidence_dir / "launchd-iconservices.log").write_text(
-            "\n".join(filtered) + ("\n" if filtered else "")
+            "\n".join(filtered_icon) + ("\n" if filtered_icon else "")
+        )
+        filtered_metal = [
+            line
+            for line in lines
+            if any(
+                k in line
+                for k in (
+                    "iconservices",
+                    "backboardd",
+                    "metal.simulator",
+                    "Metal host bridge",
+                    "CAMetal",
+                    "MTLCompiler",
+                )
+            )
+        ]
+        (evidence_dir / "launchd-metal.log").write_text(
+            "\n".join(filtered_metal) + ("\n" if filtered_metal else "")
         )
 
     for log_dir_name in ("logs", "ui-logs"):
@@ -678,7 +758,7 @@ def _collect_phase2_evidence(
 
     frames_src = tree / "frames"
     if frames_src.is_dir():
-        pngs = sorted(p for p in frames_src.glob("*.png") if p.is_file())[-5:]
+        pngs = sorted(p for p in frames_src.glob("*.png") if p.is_file())[-10:]
         if pngs:
             frames_dst = evidence_dir / "frames"
             frames_dst.mkdir(parents=True, exist_ok=True)
@@ -700,14 +780,45 @@ def _collect_phase2_evidence(
         sub_dir = evidence_dir / sub
         if sub_dir.is_dir():
             scan_candidates.extend(sorted(sub_dir.glob("*")))
-    if (evidence_dir / "launchd-iconservices.log").is_file():
-        scan_candidates.append(evidence_dir / "launchd-iconservices.log")
+    if (evidence_dir / "launchd-metal.log").is_file():
+        scan_candidates.append(evidence_dir / "launchd-metal.log")
     for candidate in scan_candidates:
         if candidate.is_file():
             for line in candidate.read_text(errors="replace").splitlines():
                 if "Metal host bridge" in line:
                     bridge_lines.append(f"{candidate.name}: {line}")
     summary["bridge_log_lines"] = bridge_lines
+
+    backboardd_metal_lines: list[str] = []
+    for bb_name in (
+        "com.apple.backboardd.stdout.log",
+        "com.apple.backboardd.stderr.log",
+    ):
+        bb_path = evidence_dir / "ui-logs" / bb_name
+        if not bb_path.is_file():
+            continue
+        for line in bb_path.read_text(errors="replace").splitlines():
+            if any(
+                tok in line
+                for tok in (
+                    "Metal host bridge",
+                    "Runtime host initializer",
+                    "CAMetal",
+                    "MTL",
+                    "metal",
+                    "SWContext",
+                    "XSIM_CA_SOFTWARE_RENDERER",
+                    "XSIM_RUNTIME_HOST_INIT",
+                    "CA::OGL",
+                    "software",
+                )
+            ):
+                backboardd_metal_lines.append(f"{bb_name}: {line}")
+                if len(backboardd_metal_lines) >= 200:
+                    break
+        if len(backboardd_metal_lines) >= 200:
+            break
+    summary["backboardd_metal_lines"] = backboardd_metal_lines
     (evidence_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
 
@@ -840,13 +951,31 @@ def _wait_vulkan_host_ready(
     raise TimeoutError(f"Timed out after {timeout_seconds:.0f}s waiting for metal-vulkan-host ready: {tail}")
 
 
+def resolve_trace_targeting(
+    target_prog: str | None = None,
+    enable_backboardd_metal: bool = False,
+    service_name: str | None = None,
+) -> tuple[str, str]:
+    resolved_target = (
+        target_prog
+        if target_prog is not None
+        else ("backboardd,iconservicesagent" if enable_backboardd_metal else "iconservicesagent")
+    )
+    resolved_service = (
+        service_name
+        if service_name
+        else ("com.apple.metal.simulator" if enable_backboardd_metal else METAL_SERVICE_NAME)
+    )
+    return resolved_target, resolved_service
+
+
 def run_boot_trace(
     tree: Path = DEFAULT_TREE,
     build: Path = DEFAULT_BUILD,
     step2_build: Path = DEFAULT_STEP2_BUILD,
     evidence_dir: Path = DEFAULT_EVIDENCE,
     container: str = DEFAULT_CONTAINER,
-    target_prog: str = "iconservicesagent",
+    target_prog: str | None = None,
     settle_seconds: float = 45.0,
     max_seconds: float = 600.0,
     clean: bool = False,
@@ -854,6 +983,8 @@ def run_boot_trace(
     vulkan_host_bin: Path = DEFAULT_VULKAN_HOST_BIN,
     m2v_cache_dir: Path = DEFAULT_M2V_CACHE_DIR,
     metal_version: int = 3,
+    enable_backboardd_metal: bool = False,
+    service_name: str | None = None,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -862,6 +993,11 @@ def run_boot_trace(
     evidence_dir = Path(evidence_dir)
     vulkan_host_bin = Path(vulkan_host_bin)
     m2v_cache_dir = Path(m2v_cache_dir)
+    resolved_target, resolved_service = resolve_trace_targeting(
+        target_prog=target_prog,
+        enable_backboardd_metal=enable_backboardd_metal,
+        service_name=service_name,
+    )
 
     sock_path: Path | None = None
     guest_sock: str | None = None
@@ -923,7 +1059,12 @@ def run_boot_trace(
         prep.check_returncode()
 
     metal_dylib = step2_build / "XsimMetalHostSim.dylib"
-    patch_info = patch_boot_config_for_metal(tree, metal_dylib, target_prog=target_prog)
+    patch_info = patch_boot_config_for_metal(
+        tree,
+        metal_dylib,
+        target_prog=resolved_target,
+        enable_backboardd_metal=enable_backboardd_metal,
+    )
     # prepare_clean_boot chowns tree to 1000:1000; match after editing plist/manifest.
     subprocess.run(["docker", "exec", "--user", "root", container, "chown", "-R", "1000:1000", str(tree)], check=True)
 
@@ -975,7 +1116,7 @@ def run_boot_trace(
         metal_args = [
             guest(step2_build / "metal-sim-server"),
             "--service",
-            METAL_SERVICE_NAME,
+            resolved_service,
             "--dump-dir",
             guest(dumps_dir),
         ]
@@ -999,7 +1140,7 @@ def run_boot_trace(
         ]
         self.jobs.append(METAL_SERVICE_LABEL)
         self.command("submit-metal-sim-server", cmd[len(self.d) :])
-        self.wait(log, f"metal-sim-server ready service={METAL_SERVICE_NAME}")
+        self.wait(log, f"metal-sim-server ready service={resolved_service}")
         (self.out / "managed-ready.json").write_text(
             json.dumps(
                 {
@@ -1070,8 +1211,9 @@ def run_boot_trace(
             "tree": str(tree),
             "build": str(build),
             "step2_build": str(step2_build),
-            "target_prog": target_prog,
-            "service_name": METAL_SERVICE_NAME,
+            "target_prog": resolved_target,
+            "service_name": resolved_service,
+            "enable_backboardd_metal": enable_backboardd_metal,
             "enable_vulkan_host": enable_vulkan_host,
             "vulkan_host_bin": str(vulkan_host_bin) if enable_vulkan_host else None,
             "guest_vulkan_socket": guest_sock,
@@ -1094,7 +1236,9 @@ def main() -> None:
     parser.add_argument("--step2-build", type=Path, default=DEFAULT_STEP2_BUILD)
     parser.add_argument("--evidence-dir", type=Path, default=DEFAULT_EVIDENCE)
     parser.add_argument("--container", default=DEFAULT_CONTAINER)
-    parser.add_argument("--target-prog", default="iconservicesagent")
+    parser.add_argument("--target-prog", default=None)
+    parser.add_argument("--service-name", default=None)
+    parser.add_argument("--enable-backboardd-metal", action="store_true")
     parser.add_argument("--settle-seconds", type=float, default=45.0)
     parser.add_argument("--max-seconds", type=float, default=600.0)
     parser.add_argument("--clean", action="store_true")
@@ -1116,6 +1260,8 @@ def main() -> None:
         enable_vulkan_host=args.enable_vulkan_host,
         vulkan_host_bin=args.vulkan_host_bin,
         metal_version=args.metal_version,
+        enable_backboardd_metal=args.enable_backboardd_metal,
+        service_name=args.service_name,
     )
     print(json.dumps(summary, indent=2))
 

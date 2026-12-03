@@ -127,13 +127,6 @@ static int matches(const unsigned char *a, const unsigned char *b, size_t length
     return 1;
 }
 
-static int str_equals(const char *a, const char *b)
-{
-    if (!a || !b) return 0;
-    while (*a && *a == *b) { ++a; ++b; }
-    return *a == *b;
-}
-
 static int flag_enabled(const char *name)
 {
     const char *s = getenv(name);
@@ -144,7 +137,21 @@ static int target_prog_matches(void)
 {
     const char *target = getenv("XSIM_METAL_HOST_TARGET_PROG");
     if (!target || !target[0]) return 1;
-    return str_equals(getprogname(), target);
+    const char *prog = getprogname();
+    if (!prog) return 0;
+    const char *p = target;
+    while (*p) {
+        while (*p == ',') ++p;
+        if (!*p) break;
+        const char *q = p;
+        while (*q && *q != ',') ++q;
+        size_t len = (size_t)(q - p);
+        size_t i = 0;
+        while (i < len && prog[i] == p[i]) ++i;
+        if (i == len && prog[len] == 0) return 1;
+        p = q;
+    }
+    return 0;
 }
 
 static int matches_metal_service(const char *name)
@@ -221,7 +228,8 @@ static int driver_caller(void *caller, size_t expected_return_offset)
 
 static void configure_iosurface_bridge(uint32_t parent)
 {
-    if (!parent || __atomic_exchange_n(&iosurface_bridge_configured, 1, __ATOMIC_ACQ_REL)) {
+    if (!parent || flag_enabled("XSIM_RUNTIME_HOST_INIT") ||
+        __atomic_exchange_n(&iosurface_bridge_configured, 1, __ATOMIC_ACQ_REL)) {
         return;
     }
     int (*use_xpc)(const char *) = dlsym((void *)(intptr_t)-2, "xsim_xpc_shmem_use_provider");
@@ -284,6 +292,7 @@ __attribute__((constructor)) static void xsim_metal_host_early_iosurface_init(vo
 {
     if (!flag_enabled("XSIM_METAL_HOST_BRIDGE") ||
         flag_enabled("XSIM_METAL_HOST_STANDALONE") ||
+        flag_enabled("XSIM_RUNTIME_HOST_INIT") ||
         !target_prog_matches()) {
         return;
     }

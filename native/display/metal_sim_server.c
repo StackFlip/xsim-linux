@@ -97,8 +97,8 @@ struct xsim_msghdr {
 typedef char xsim_msghdr_size_check[sizeof(struct xsim_msghdr) == 48 ? 1 : -1];
 
 #define MAX_TRACKED_PROCESSES 64
-#define MAX_TRACKED_BUFFERS 512
-#define MAX_TRACKED_IOSURFACE_TEXTURES 256
+#define MAX_TRACKED_BUFFERS 2048
+#define MAX_TRACKED_IOSURFACE_TEXTURES 1024
 
 struct Peer;
 
@@ -150,6 +150,7 @@ static uint64_t next_peer_id = 0;
 static uint64_t next_process_ref = 0;
 static uint64_t next_message_seq = 0;
 static unsigned sync_in_dumps_written = 0;
+static unsigned sync_in_logs_written = 0;
 static unsigned getbytes_dumps_written = 0;
 static unsigned iosurface_wb_dumps_written = 0;
 static struct ProcessPeers tracked_processes[MAX_TRACKED_PROCESSES];
@@ -1700,18 +1701,21 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
         size_t send_len = tb->logical_len <= XSIM_MVH_MAX_INLINE_BYTES
             ? tb->logical_len
             : XSIM_MVH_MAX_INLINE_BYTES;
-        size_t first_nz = send_len;
-        size_t nz = (send_len && tb->addr)
-            ? count_nonzero_bytes((const unsigned char *)tb->addr, send_len, &first_nz)
-            : 0;
-        printf("metal-sim-server sync_in seq=%llu bufferRef=%u bytes=%zu nz=%zu first_nz=%zu",
-               (unsigned long long)seq, (unsigned)tb->buffer_ref, send_len, nz, first_nz);
-        if (nz > 0 && tb->addr && first_nz < send_len) {
-            print_hex_prefix("nz_head", (const unsigned char *)tb->addr + first_nz,
-                             send_len - first_nz, 16);
+        if (sync_in_logs_written < 64u) {
+            size_t first_nz = send_len;
+            size_t nz = (send_len && tb->addr)
+                ? count_nonzero_bytes((const unsigned char *)tb->addr, send_len, &first_nz)
+                : 0;
+            printf("metal-sim-server sync_in seq=%llu bufferRef=%u bytes=%zu nz=%zu first_nz=%zu",
+                   (unsigned long long)seq, (unsigned)tb->buffer_ref, send_len, nz, first_nz);
+            if (nz > 0 && tb->addr && first_nz < send_len) {
+                print_hex_prefix("nz_head", (const unsigned char *)tb->addr + first_nz,
+                                 send_len - first_nz, 16);
+            }
+            printf("\n");
+            fflush(0);
+            sync_in_logs_written++;
         }
-        printf("\n");
-        fflush(0);
         if (cfg_dump_dir && send_len > 0 && tb->addr && sync_in_dumps_written < 12u) {
             char tag[64];
             snprintf(tag, sizeof(tag), "sync-in-buf%u", (unsigned)tb->buffer_ref);

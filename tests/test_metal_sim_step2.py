@@ -22,6 +22,7 @@ from tools.run_metal_boot_trace import (
     _copy_if_exists,
     capture_icons_cache_inventory,
     patch_boot_config_for_metal,
+    resolve_trace_targeting,
     summarize_metal_server_log,
     translate_function_ir_blobs,
     validate_guest_socket_path,
@@ -760,18 +761,148 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             tree = Path(tmp) / "tree"
             evidence = Path(tmp) / "evidence"
             (tree / "frames").mkdir(parents=True)
+            (tree / "ui-logs").mkdir(parents=True)
             (tree / "iosurface-remote-server.log").write_text("IOSurface.Remote ready\n")
-            for idx in range(7):
+            (tree / "sfb-listener.log").write_text("sfb ready\n")
+            (tree / "ui-logs/com.apple.backboardd.stderr.log").write_text(
+                "other noise\n"
+                "Metal host bridge connect lookup: pid=12 prog=backboardd service=com.apple.metal.simulator result=0 port=77\n"
+                "CAMetalContextCreate succeeded\n"
+            )
+            for idx in range(12):
                 (tree / "frames" / f"{idx:06d}.png").write_bytes(f"png-{idx}".encode("ascii"))
-            _collect_phase2_evidence(tree, evidence, container="unused")
+            summary = _collect_phase2_evidence(tree, evidence, container="unused")
             self.assertEqual(
                 (evidence / "iosurface-remote-server.log").read_text(),
                 "IOSurface.Remote ready\n",
             )
+            self.assertEqual((evidence / "sfb-listener.log").read_text(), "sfb ready\n")
             copied_frames = sorted(p.name for p in (evidence / "frames").iterdir())
             self.assertEqual(
                 copied_frames,
-                ["000002.png", "000003.png", "000004.png", "000005.png", "000006.png"],
+                [f"{idx:06d}.png" for idx in range(2, 12)],
+            )
+            self.assertEqual(len(summary["backboardd_metal_lines"]), 2)
+            self.assertIn("CAMetalContextCreate succeeded", summary["backboardd_metal_lines"][1])
+
+    def test_patch_boot_config_with_backboardd_metal_and_resolve_targeting(self):
+        self.assertEqual(
+            resolve_trace_targeting(None, False, None),
+            ("iconservicesagent", "com.apple.metal.simulator.iconservicesagent"),
+        )
+        self.assertEqual(
+            resolve_trace_targeting(None, True, None),
+            ("backboardd,iconservicesagent", "com.apple.metal.simulator"),
+        )
+        self.assertEqual(
+            resolve_trace_targeting("", True, "com.apple.metal.simulator.custom"),
+            ("", "com.apple.metal.simulator.custom"),
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "metal-boot-test"
+            config = root / "configuration"
+            jobs = config / "jobs"
+            jobs.mkdir(parents=True)
+            apple_plist = Path(tmp) / "AppleIconServices.plist"
+            apple_plist.write_bytes(b"apple-original-plist")
+            (jobs / "com.apple.iconservices.iconservicesagent.plist").symlink_to(
+                os.path.relpath(apple_plist, jobs)
+            )
+            (config / "launchd_bootstrap.plist").write_bytes(
+                plistlib.dumps(
+                    {
+                        "Bootstrap": {
+                            "Self": {},
+                            "Child": {"DYLD_INSERT_LIBRARIES": "/Volumes/SystemRoot/a/XsimXPCShmemSim.dylib"},
+                        }
+                    },
+                    sort_keys=False,
+                )
+            )
+            (config / "manifest.json").write_text(
+                json.dumps({"generated_files": {"launchd_bootstrap.plist": "stale"}})
+            )
+
+            ui_config = root / "ui-configuration"
+            ui_jobs = ui_config / "jobs"
+            ui_jobs.mkdir(parents=True)
+            ui_bp_path = ui_config / "launchd_bootstrap.plist"
+            ui_bp_path.write_bytes(
+                plistlib.dumps(
+                    {
+                        "Bootstrap": {
+                            "Self": {},
+                            "Child": {
+                                "DYLD_INSERT_LIBRARIES": "/Volumes/SystemRoot/a/XsimCASoftwareSim.dylib",
+                                "XSIM_CA_SOFTWARE_RENDERER": "1",
+                            },
+                        }
+                    },
+                    sort_keys=False,
+                )
+            )
+            bb_plist_path = ui_jobs / "com.apple.backboardd.plist"
+            bb_plist_path.write_bytes(
+                plistlib.dumps(
+                    {
+                        "Label": "com.apple.backboardd",
+                        "EnvironmentVariables": {
+                            "DYLD_INSERT_LIBRARIES": "/Volumes/SystemRoot/a/XsimCASoftwareSim.dylib",
+                            "XSIM_RUNTIME_HOST_INIT": "1",
+                            "XSIM_IOSURFACE_HOST_BRIDGE": "1",
+                            "XSIM_CA_SOFTWARE_RENDERER": "1",
+                        },
+                    },
+                    sort_keys=False,
+                )
+            )
+            sb_plist_path = ui_jobs / "com.apple.SpringBoard.plist"
+            sb_original = plistlib.dumps(
+                {
+                    "Label": "com.apple.SpringBoard",
+                    "EnvironmentVariables": {"XSIM_CA_SOFTWARE_RENDERER": "1"},
+                },
+                sort_keys=False,
+            )
+            sb_plist_path.write_bytes(sb_original)
+            ui_manifest_path = ui_config / "manifest.json"
+            ui_manifest_path.write_text(
+                json.dumps(
+                    {
+                        "generated_files": {
+                            "launchd_bootstrap.plist": "stale",
+                            "jobs/com.apple.backboardd.plist": "stale",
+                            "jobs/com.apple.SpringBoard.plist": "stale",
+                        }
+                    }
+                )
+            )
+
+            dylib = Path("/mnt/DATA/xsim-linux-cache/metal-step2-build/XsimMetalHostSim.dylib")
+            res1 = patch_boot_config_for_metal(
+                root, dylib, target_prog="backboardd,iconservicesagent", enable_backboardd_metal=True
+            )
+            res2 = patch_boot_config_for_metal(
+                root, dylib, target_prog="backboardd,iconservicesagent", enable_backboardd_metal=True
+            )
+            self.assertEqual(res1["backboardd_plist_sha256"], res2["backboardd_plist_sha256"])
+            self.assertEqual(res1["backboardd_ca_software_renderer"], "0")
+
+            bb_env = plistlib.loads(bb_plist_path.read_bytes())["EnvironmentVariables"]
+            self.assertEqual(bb_env["XSIM_RUNTIME_HOST_INIT"], "1")
+            self.assertEqual(bb_env["XSIM_CA_SOFTWARE_RENDERER"], "0")
+            self.assertEqual(bb_env["XSIM_METAL_HOST_BRIDGE"], "1")
+            self.assertEqual(bb_env["XSIM_METAL_HOST_TARGET_PROG"], "backboardd,iconservicesagent")
+            self.assertIn(
+                "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/metal-step2-build/XsimMetalHostSim.dylib",
+                bb_env["DYLD_INSERT_LIBRARIES"].split(":"),
+            )
+            self.assertEqual(sb_plist_path.read_bytes(), sb_original)
+            ui_manifest = json.loads(ui_manifest_path.read_text())
+            self.assertEqual(
+                ui_manifest["generated_files"]["jobs/com.apple.backboardd.plist"],
+                hashlib.sha256(bb_plist_path.read_bytes()).hexdigest(),
             )
 
 
