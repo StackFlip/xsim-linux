@@ -1,16 +1,21 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use metal2vulkan::library::{Function, FunctionStage, Library};
+use metal2vulkan::metal::{Mutability, TextureWriteRoundingMode, VertexFormat, VertexStepFunction};
+use metal2vulkan::pipeline::{
+    TessellationDescriptor, VertexAttributeDescriptor, VertexBufferLayoutDescriptor,
+};
 use metal2vulkan_runtime::{
-    Block, Buffer, CommandQueue, CompareFunction, DepthStencilDescriptor, DepthStencilState,
-    Device, DeviceOptions, HostBytes, IndexClass, IndexGrant, Instance, MemoryClass, PixelFormat,
-    Region, SamplerAddressMode, SamplerBorderColor, SamplerDescriptor, SamplerMinMagFilter,
-    SamplerMipFilter, SamplerReductionMode, SamplerState, StencilDescriptor, StencilOperation,
-    StorageMode, Texture, TextureDescriptor, TextureLevelQuery, TextureType, TextureUsage,
-    MAX_BUFFER_LENGTH,
+    Block, Buffer, ColorAttachmentDescriptor, CommandQueue, CompareFunction,
+    DepthStencilDescriptor, DepthStencilState, Device, DeviceOptions, FunctionDescriptor,
+    HostBytes, IndexClass, IndexGrant, Instance, Limit, MemoryClass, PixelFormat, Region,
+    RenderPipelineDescriptor, RenderPipelineState, SamplerAddressMode, SamplerBorderColor,
+    SamplerDescriptor, SamplerMinMagFilter, SamplerMipFilter, SamplerReductionMode, SamplerState,
+    StageSource, StencilDescriptor, StencilOperation, StorageMode, Texture, TextureDescriptor,
+    TextureLevelQuery, TextureType, TextureUsage, VertexDescriptor, MAX_BUFFER_LENGTH,
 };
 
 use crate::protocol::{MmapShared, MAX_RESP_PAYLOAD};
@@ -88,6 +93,14 @@ struct HostedFunction {
     stage: FunctionStage,
 }
 
+struct HostedRenderPipeline {
+    #[allow(dead_code)]
+    state: RenderPipelineState,
+    constexpr_sampler_indices: Vec<u32>,
+    #[allow(dead_code)]
+    label: String,
+}
+
 struct ProcessState {
     next_ref: u32,
     buffers: HashMap<u32, HostedBuffer>,
@@ -95,6 +108,7 @@ struct ProcessState {
     samplers: HashMap<u32, HostedSampler>,
     depth_stencils: HashMap<u32, DepthStencilState>,
     functions: HashMap<u32, HostedFunction>,
+    render_pipelines: HashMap<u32, HostedRenderPipeline>,
     queues: HashMap<u32, CommandQueue>,
 }
 
@@ -107,6 +121,7 @@ impl ProcessState {
             samplers: HashMap::new(),
             depth_stencils: HashMap::new(),
             functions: HashMap::new(),
+            render_pipelines: HashMap::new(),
             queues: HashMap::new(),
         }
     }
@@ -117,6 +132,7 @@ impl ProcessState {
             || self.samplers.contains_key(&id)
             || self.depth_stencils.contains_key(&id)
             || self.functions.contains_key(&id)
+            || self.render_pipelines.contains_key(&id)
             || self.queues.contains_key(&id)
     }
 
@@ -290,6 +306,546 @@ pub fn decode_depth_stencil_descriptor(raw: &[u8]) -> Result<DepthStencilDescrip
     Ok(desc)
 }
 
+/// Parse one Metal `CompactPropertyList`: `[count: u8, (tag: u8, len: u8, val: [u8; len]) * count]`.
+fn parse_compact_property_list<'a>(
+    buf: &'a [u8],
+    context: &str,
+) -> Result<Vec<(u8, &'a [u8])>, String> {
+    let Some(&count) = buf.first() else {
+        return Err(format!("{context}: empty compact property list"));
+    };
+    let count = usize::from(count);
+    let mut props = Vec::with_capacity(count);
+    let mut pos = 1usize;
+    for i in 0..count {
+        let Some(&tag) = buf.get(pos) else {
+            return Err(format!(
+                "{context}: truncated compact property list entry {i}/{count} at {pos}"
+            ));
+        };
+        let Some(&len) = buf.get(pos + 1) else {
+            return Err(format!(
+                "{context}: truncated compact property list length for tag {tag}"
+            ));
+        };
+        pos += 2;
+        let len = usize::from(len);
+        let end = pos
+            .checked_add(len)
+            .ok_or_else(|| format!("{context}: property length overflow for tag {tag}"))?;
+        if end > buf.len() {
+            return Err(format!(
+                "{context}: truncated property value for tag {tag}: need {len} bytes at {pos}, buf len {}",
+                buf.len()
+            ));
+        }
+        props.push((tag, &buf[pos..end]));
+        pos = end;
+    }
+    Ok(props)
+}
+
+fn read_cpl_u32(data: &[u8], field: &str) -> Result<u32, String> {
+    if data.len() > 4 {
+        return Err(format!("{field}: invalid u32 byte length {}", data.len()));
+    }
+    let mut buf = [0u8; 4];
+    buf[..data.len()].copy_from_slice(data);
+    Ok(u32::from_le_bytes(buf))
+}
+
+fn read_cpl_u64(data: &[u8], field: &str) -> Result<u64, String> {
+    if data.len() > 8 {
+        return Err(format!("{field}: invalid u64 byte length {}", data.len()));
+    }
+    let mut buf = [0u8; 8];
+    buf[..data.len()].copy_from_slice(data);
+    Ok(u64::from_le_bytes(buf))
+}
+
+fn read_cpl_f32(data: &[u8], field: &str) -> Result<f32, String> {
+    if data.len() > 4 {
+        return Err(format!("{field}: invalid f32 byte length {}", data.len()));
+    }
+    let mut buf = [0u8; 4];
+    buf[..data.len()].copy_from_slice(data);
+    Ok(f32::from_le_bytes(buf))
+}
+
+fn read_cpl_bool(data: &[u8], field: &str) -> Result<bool, String> {
+    Ok(read_cpl_u32(data, field)? != 0)
+}
+
+fn read_cpl_enum<T>(data: &[u8], field: &str) -> Result<T, String>
+where
+    T: TryFrom<u32>,
+    T::Error: std::fmt::Display,
+{
+    let raw = read_cpl_u32(data, field)?;
+    T::try_from(raw).map_err(|e| format!("invalid {field} {raw}: {e}"))
+}
+
+fn get_property_as_object<'a>(
+    base: &'a [u8],
+    data: &[u8],
+    field: &str,
+) -> Result<Option<&'a [u8]>, String> {
+    let off = read_cpl_u32(data, field)? as usize;
+    if off == 0 {
+        return Ok(None);
+    }
+    if off >= base.len() {
+        return Err(format!(
+            "{field}: object offset {off} out of bounds for slice len {}",
+            base.len()
+        ));
+    }
+    Ok(Some(&base[off..]))
+}
+
+fn read_cpl_cstr(base: &[u8], data: &[u8], field: &str) -> Result<String, String> {
+    let Some(slice) = get_property_as_object(base, data, field)? else {
+        return Ok(String::new());
+    };
+    let end = slice
+        .iter()
+        .position(|&b| b == 0)
+        .ok_or_else(|| format!("{field}: C-string missing NUL terminator"))?;
+    Ok(String::from_utf8_lossy(&slice[..end]).into_owned())
+}
+
+/// Parse one Metal `SerializedObjectList`: `[count: u32, offsets: [u32; count]]`,
+/// where non-zero offsets are relative to the start of `buf`.
+fn parse_object_list<'a>(buf: &'a [u8], field: &str) -> Result<Vec<Option<&'a [u8]>>, String> {
+    if buf.len() < 4 {
+        return Err(format!(
+            "{field}: truncated object list header (len {})",
+            buf.len()
+        ));
+    }
+    let count = read_u32_le(buf, 0) as usize;
+    let header_bytes = count
+        .checked_add(1)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| format!("{field}: object list count {count} overflows"))?;
+    if header_bytes > buf.len() {
+        return Err(format!(
+            "{field}: truncated object list table for {count} entries (need {header_bytes}, len {})",
+            buf.len()
+        ));
+    }
+    let mut entries = Vec::with_capacity(count);
+    for i in 0..count {
+        let off = read_u32_le(buf, 4 + i * 4) as usize;
+        if off == 0 {
+            entries.push(None);
+        } else if off < header_bytes || off >= buf.len() {
+            return Err(format!(
+                "{field}: object list entry {i} offset {off} out of range {header_bytes}..{}",
+                buf.len()
+            ));
+        } else {
+            entries.push(Some(&buf[off..]));
+        }
+    }
+    Ok(entries)
+}
+
+/// Decode a serialized `MTLVertexDescriptor`. Offsets inside `vd_slice` are relative to
+/// `vd_slice` itself, matching `PipelineDescriptorBinaryDeserializer::deserializeVertexDescriptor`.
+fn decode_vertex_descriptor(vd_slice: &[u8]) -> Result<VertexDescriptor, String> {
+    let mut vd = VertexDescriptor::new();
+    for (tag, val) in parse_compact_property_list(vd_slice, "vertexDescriptor")? {
+        match tag {
+            0 => {
+                if let Some(list_buf) =
+                    get_property_as_object(vd_slice, val, "vertexDescriptor.attributes")?
+                {
+                    for entry in parse_object_list(list_buf, "vertexDescriptor.attributes")?
+                        .into_iter()
+                        .flatten()
+                    {
+                        let (idx, attr) = decode_vertex_attribute(entry)?;
+                        if let Some(attr) = attr {
+                            vd.attributes.insert(idx, attr);
+                        }
+                    }
+                }
+            }
+            1 => {
+                if let Some(list_buf) =
+                    get_property_as_object(vd_slice, val, "vertexDescriptor.layouts")?
+                {
+                    for entry in parse_object_list(list_buf, "vertexDescriptor.layouts")?
+                        .into_iter()
+                        .flatten()
+                    {
+                        let (idx, layout) = decode_vertex_layout(entry)?;
+                        vd.layouts.insert(idx, layout);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(vd)
+}
+
+fn decode_vertex_attribute(
+    entry: &[u8],
+) -> Result<(u32, Option<VertexAttributeDescriptor>), String> {
+    let mut index: Option<u32> = None;
+    let mut format = VertexFormat::Invalid;
+    let mut offset = 0u32;
+    let mut buffer_index = 0u32;
+    for (tag, val) in parse_compact_property_list(entry, "vertexAttribute")? {
+        match tag {
+            0 => index = Some(read_cpl_u32(val, "vertexAttribute.index")?),
+            1 => format = read_cpl_enum(val, "vertexAttribute.format")?,
+            2 => offset = read_cpl_u32(val, "vertexAttribute.offset")?,
+            3 => buffer_index = read_cpl_u32(val, "vertexAttribute.bufferIndex")?,
+            _ => {}
+        }
+    }
+    let idx = index.ok_or_else(|| "vertexAttribute missing index (tag 0)".to_string())?;
+    let attr = (format != VertexFormat::Invalid)
+        .then(|| VertexAttributeDescriptor::new(format, offset, buffer_index));
+    Ok((idx, attr))
+}
+
+fn decode_vertex_layout(entry: &[u8]) -> Result<(u32, VertexBufferLayoutDescriptor), String> {
+    let mut index: Option<u32> = None;
+    let mut step_function: Option<VertexStepFunction> = None;
+    let mut step_rate: Option<u32> = None;
+    let mut stride = Some(0u32);
+    for (tag, val) in parse_compact_property_list(entry, "vertexBufferLayout")? {
+        match tag {
+            0 => index = Some(read_cpl_u32(val, "vertexBufferLayout.index")?),
+            1 => step_function = Some(read_cpl_enum(val, "vertexBufferLayout.stepFunction")?),
+            2 => step_rate = Some(read_cpl_u32(val, "vertexBufferLayout.stepRate")?),
+            3 => {
+                let raw = read_cpl_u64(val, "vertexBufferLayout.stride")?;
+                stride = if raw == u64::from(u32::MAX) || raw == u64::MAX {
+                    None
+                } else {
+                    Some(u64_to_u32(raw, "vertexBufferLayout.stride")?)
+                };
+            }
+            _ => {}
+        }
+    }
+    let idx = index.ok_or_else(|| "vertexBufferLayout missing index (tag 0)".to_string())?;
+    let mut layout = VertexBufferLayoutDescriptor::new(stride);
+    if let Some(sf) = step_function {
+        layout.step_function = sf;
+    }
+    if let Some(sr) = step_rate {
+        layout.step_rate = sr;
+    }
+    Ok((idx, layout))
+}
+
+fn decode_color_attachment(
+    entry: &[u8],
+) -> Result<(usize, Option<ColorAttachmentDescriptor>), String> {
+    let mut index: Option<usize> = None;
+    let mut ca = ColorAttachmentDescriptor::new(PixelFormat::Invalid);
+    for (tag, val) in parse_compact_property_list(entry, "colorAttachment")? {
+        match tag {
+            0 => {
+                let idx = read_cpl_u32(val, "colorAttachment.index")? as usize;
+                if idx >= 8 {
+                    return Err(format!("colorAttachment index {idx} out of range 0..8"));
+                }
+                index = Some(idx);
+            }
+            1 => ca.pixel_format = read_cpl_enum(val, "colorAttachment.pixelFormat")?,
+            2 => ca.blending_enabled = read_cpl_bool(val, "colorAttachment.blendingEnabled")?,
+            3 => {
+                ca.source_rgb_blend_factor =
+                    read_cpl_enum(val, "colorAttachment.sourceRGBBlendFactor")?
+            }
+            4 => {
+                ca.destination_rgb_blend_factor =
+                    read_cpl_enum(val, "colorAttachment.destinationRGBBlendFactor")?
+            }
+            5 => ca.rgb_blend_operation = read_cpl_enum(val, "colorAttachment.rgbBlendOperation")?,
+            6 => {
+                ca.source_alpha_blend_factor =
+                    read_cpl_enum(val, "colorAttachment.sourceAlphaBlendFactor")?
+            }
+            7 => {
+                ca.destination_alpha_blend_factor =
+                    read_cpl_enum(val, "colorAttachment.destinationAlphaBlendFactor")?
+            }
+            8 => {
+                ca.alpha_blend_operation =
+                    read_cpl_enum(val, "colorAttachment.alphaBlendOperation")?
+            }
+            9 => ca.write_mask = read_cpl_enum(val, "colorAttachment.writeMask")?,
+            _ => {}
+        }
+    }
+    let idx = index.ok_or_else(|| "colorAttachment missing index (tag 0)".to_string())?;
+    Ok((idx, (ca.pixel_format != PixelFormat::Invalid).then_some(ca)))
+}
+
+fn decode_pipeline_buffers(
+    list_buf: &[u8],
+    field: &str,
+) -> Result<BTreeMap<u32, Mutability>, String> {
+    let mut out = BTreeMap::new();
+    for entry in parse_object_list(list_buf, field)?.into_iter().flatten() {
+        let mut index: Option<u32> = None;
+        let mut mutability = Mutability::Default;
+        for (tag, val) in parse_compact_property_list(entry, field)? {
+            match tag {
+                0 => index = Some(read_cpl_u32(val, &format!("{field}.index"))?),
+                1 => mutability = read_cpl_enum(val, &format!("{field}.mutability"))?,
+                _ => {}
+            }
+        }
+        let idx = index.ok_or_else(|| format!("{field} entry missing index (tag 0)"))?;
+        out.insert(idx, mutability);
+    }
+    Ok(out)
+}
+
+fn lookup_stage_function<'a>(
+    functions: &'a HashMap<u32, HostedFunction>,
+    fn_ref: u32,
+    expected_stage: FunctionStage,
+    field: &str,
+) -> Result<&'a HostedFunction, String> {
+    let hosted = functions
+        .get(&fn_ref)
+        .ok_or_else(|| format!("unknown {field} ref {fn_ref}"))?;
+    if hosted.stage != expected_stage {
+        return Err(format!(
+            "{field} ref {fn_ref} ({}) has stage {:?}, expected {:?}",
+            hosted.name, hosted.stage, expected_stage
+        ));
+    }
+    Ok(hosted)
+}
+
+fn decode_render_pipeline_descriptor(
+    raw_cpl: &[u8],
+    functions: &HashMap<u32, HostedFunction>,
+) -> Result<(RenderPipelineDescriptor, String), String> {
+    let props = parse_compact_property_list(raw_cpl, "renderPipeline")?;
+    let vert_val = props
+        .iter()
+        .rfind(|&&(tag, _)| tag == 1)
+        .map(|&(_, val)| val)
+        .ok_or_else(|| "renderPipeline missing vertexFunction (tag 1)".to_string())?;
+    let vert_ref = read_cpl_u32(vert_val, "renderPipeline.vertexFunction")?;
+    if vert_ref == 0 {
+        return Err("renderPipeline has null vertexFunction ref 0".to_string());
+    }
+    let vert_fn = lookup_stage_function(
+        functions,
+        vert_ref,
+        FunctionStage::Vertex,
+        "renderPipeline.vertexFunction",
+    )?;
+    let mut desc = RenderPipelineDescriptor::new(StageSource::Function(FunctionDescriptor::new(
+        vert_fn.function.clone(),
+    )));
+    let mut label = String::new();
+
+    for (tag, val) in props {
+        match tag {
+            0 => label = read_cpl_cstr(raw_cpl, val, "renderPipeline.label")?,
+            1 => {}
+            2 => {
+                let frag_ref = read_cpl_u32(val, "renderPipeline.fragmentFunction")?;
+                if frag_ref == 0 {
+                    desc.fragment = None;
+                } else {
+                    let frag_fn = lookup_stage_function(
+                        functions,
+                        frag_ref,
+                        FunctionStage::Fragment,
+                        "renderPipeline.fragmentFunction",
+                    )?;
+                    desc.fragment = Some(StageSource::Function(FunctionDescriptor::new(
+                        frag_fn.function.clone(),
+                    )));
+                }
+            }
+            3 => {
+                desc.vertex_descriptor =
+                    get_property_as_object(raw_cpl, val, "renderPipeline.vertexDescriptor")?
+                        .map(decode_vertex_descriptor)
+                        .transpose()?;
+            }
+            4 => desc.raster_sample_count = read_cpl_u32(val, "renderPipeline.sampleCount")?,
+            5 => {
+                desc.alpha_to_coverage =
+                    read_cpl_bool(val, "renderPipeline.alphaToCoverageEnabled")?
+            }
+            6 => desc.alpha_to_one = read_cpl_bool(val, "renderPipeline.alphaToOneEnabled")?,
+            7 => {
+                desc.rasterization_enabled =
+                    read_cpl_bool(val, "renderPipeline.rasterizationEnabled")?
+            }
+            8 => {
+                if let Some(list_buf) =
+                    get_property_as_object(raw_cpl, val, "renderPipeline.colorAttachments")?
+                {
+                    for entry in parse_object_list(list_buf, "renderPipeline.colorAttachments")?
+                        .into_iter()
+                        .flatten()
+                    {
+                        let (idx, ca) = decode_color_attachment(entry)?;
+                        desc.color_attachments[idx] = ca;
+                    }
+                }
+            }
+            9 => {
+                let pf: PixelFormat =
+                    read_cpl_enum(val, "renderPipeline.depthAttachmentPixelFormat")?;
+                desc.depth_format = (pf != PixelFormat::Invalid).then_some(pf);
+            }
+            10 => {
+                let pf: PixelFormat =
+                    read_cpl_enum(val, "renderPipeline.stencilAttachmentPixelFormat")?;
+                desc.stencil_format = (pf != PixelFormat::Invalid).then_some(pf);
+            }
+            11 => {
+                desc.input_primitive_topology =
+                    read_cpl_enum(val, "renderPipeline.inputPrimitiveTopology")?
+            }
+            12..=18 => {
+                let tess = desc
+                    .tessellation
+                    .get_or_insert_with(TessellationDescriptor::default);
+                match tag {
+                    12 => tess.partition_mode = read_cpl_enum(val, "tessellation.partitionMode")?,
+                    13 => {
+                        tess.max_tessellation_factor =
+                            read_cpl_u32(val, "tessellation.maxTessellationFactor")?
+                    }
+                    14 => {
+                        tess.factor_scale_enabled =
+                            read_cpl_bool(val, "tessellation.factorScaleEnabled")?
+                    }
+                    15 => tess.factor_format = read_cpl_enum(val, "tessellation.factorFormat")?,
+                    16 => {
+                        tess.control_point_index_type =
+                            read_cpl_enum(val, "tessellation.controlPointIndexType")?
+                    }
+                    17 => {
+                        tess.factor_step_function =
+                            read_cpl_enum(val, "tessellation.factorStepFunction")?
+                    }
+                    18 => {
+                        tess.output_winding_order =
+                            read_cpl_enum(val, "tessellation.outputWindingOrder")?
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            21 => {
+                if let Some(list_buf) =
+                    get_property_as_object(raw_cpl, val, "renderPipeline.vertexBuffers")?
+                {
+                    desc.vertex_buffers =
+                        decode_pipeline_buffers(list_buf, "renderPipeline.vertexBuffers")?;
+                }
+            }
+            22 => {
+                if let Some(list_buf) =
+                    get_property_as_object(raw_cpl, val, "renderPipeline.fragmentBuffers")?
+                {
+                    desc.fragment_buffers =
+                        decode_pipeline_buffers(list_buf, "renderPipeline.fragmentBuffers")?;
+                }
+            }
+            24 => {
+                desc.private.vertex_amplification_mode =
+                    read_cpl_u64(val, "renderPipeline.vertexAmplificationMode")?
+            }
+            25 => {
+                desc.support_indirect_command_buffers =
+                    read_cpl_bool(val, "renderPipeline.supportIndirectCommandBuffers")?
+            }
+            26 => {
+                desc.max_vertex_amplification_count =
+                    read_cpl_u32(val, "renderPipeline.maxVertexAmplificationCount")?
+            }
+            27 => desc.private.sample_coverage = read_cpl_f32(val, "renderPipeline.sampleCoverage")?,
+            28 => desc.private.sample_mask = read_cpl_u64(val, "renderPipeline.sampleMask")?,
+            30 => {
+                let raw = read_cpl_u64(val, "renderPipeline.textureWriteRoundingMode")?;
+                desc.texture_write_rounding_mode = TextureWriteRoundingMode::from_raw(raw)
+                    .map_err(|e| format!("invalid renderPipeline.textureWriteRoundingMode: {e}"))?;
+            }
+            45 => {
+                desc.private.alpha_test_enabled =
+                    read_cpl_bool(val, "renderPipeline.alphaTestEnabled")?
+            }
+            46 => {
+                desc.private.alpha_test_function =
+                    read_cpl_u64(val, "renderPipeline.alphaTestFunction")?
+            }
+            47 => {
+                desc.private.logic_operation_enabled =
+                    read_cpl_bool(val, "renderPipeline.logicOperationEnabled")?
+            }
+            48 => {
+                let mask = read_cpl_u32(val, "renderPipeline.clipDistanceEnableMask")?;
+                desc.private.clip_distance_enable_mask = u8::try_from(mask).map_err(|_| {
+                    format!("renderPipeline.clipDistanceEnableMask {mask} exceeds u8::MAX")
+                })?;
+            }
+            49 => {
+                desc.private.point_smooth_enabled =
+                    read_cpl_bool(val, "renderPipeline.pointSmoothEnabled")?
+            }
+            50 => {
+                desc.private.point_coord_lower_left =
+                    read_cpl_bool(val, "renderPipeline.pointCoordLowerLeft")?
+            }
+            51 => {
+                desc.private.point_size_output_vs =
+                    read_cpl_bool(val, "renderPipeline.pointSizeOutputVS")?
+            }
+            52 => {
+                desc.private.two_side_enabled = read_cpl_bool(val, "renderPipeline.twoSideEnabled")?
+            }
+            53 => {
+                desc.private.vertex_depth_compare_clamp_mask =
+                    read_cpl_u32(val, "renderPipeline.vertexDepthCompareClampMask")?
+            }
+            54 => {
+                desc.private.fragment_depth_compare_clamp_mask =
+                    read_cpl_u32(val, "renderPipeline.fragmentDepthCompareClampMask")?
+            }
+            55 => {
+                desc.private.logic_operation = read_cpl_u64(val, "renderPipeline.logicOperation")?
+            }
+            56 => {
+                desc.private.depth_stencil_write_disabled =
+                    read_cpl_bool(val, "renderPipeline.depthStencilWriteDisabled")?
+            }
+            57 => {
+                desc.private.needs_custom_border_color_samplers =
+                    read_cpl_bool(val, "renderPipeline.needsCustomBorderColorSamplers")?
+            }
+            58 => {
+                desc.private.explicit_visibility_group_id =
+                    read_cpl_u32(val, "renderPipeline.explicitVisibilityGroupID")?
+            }
+            19 | 20 | 23 | 29 | 31..=44 => {}
+            _ => {}
+        }
+    }
+
+    Ok((desc, label))
+}
+
 struct TextureRegionCmd {
     tex_ref: u32,
     region: Region,
@@ -452,7 +1008,16 @@ impl VulkanHost {
             return false;
         };
         let tex_indices: Vec<u32> = proc.textures.values().filter_map(|t| t.index).collect();
-        let sampler_indices: Vec<u32> = proc.samplers.values().map(|s| s.index).collect();
+        let sampler_indices: Vec<u32> = proc
+            .samplers
+            .values()
+            .map(|s| s.index)
+            .chain(
+                proc.render_pipelines
+                    .values()
+                    .flat_map(|p| p.constexpr_sampler_indices.iter().copied()),
+            )
+            .collect();
         drop(proc);
         for idx in tex_indices {
             self.texture_indices.release(idx);
@@ -772,6 +1337,88 @@ impl VulkanHost {
         Ok((ref_id, name, stage))
     }
 
+    pub fn new_render_pipeline(
+        &mut self,
+        process_ref: u64,
+        raw_cpl: &[u8],
+    ) -> Result<(u32, String), String> {
+        let (desc, label) = {
+            let proc = self
+                .processes
+                .get(&process_ref)
+                .ok_or_else(|| format!("unknown process_ref {process_ref}"))?;
+            decode_render_pipeline_descriptor(raw_cpl, &proc.functions)?
+        };
+        let mut allocated: Vec<u32> = Vec::new();
+        let max_samplers = self
+            .sampler_indices
+            .end
+            .saturating_sub(self.sampler_indices.first);
+        let sampler_pool = &mut self.sampler_indices;
+        let pipeline_result = self.device.new_render_pipeline_state(&desc, |samplers| {
+            let mut ids = Vec::with_capacity(samplers.len());
+            for _ in samplers {
+                match sampler_pool.alloc() {
+                    Ok(id) => {
+                        allocated.push(id);
+                        ids.push(id);
+                    }
+                    Err(_) => {
+                        for id in allocated.drain(..) {
+                            sampler_pool.release(id);
+                        }
+                        return Err(metal2vulkan_runtime::Error::Limit(
+                            Limit::DeviceSamplers { max: max_samplers },
+                        ));
+                    }
+                }
+            }
+            Ok(ids)
+        });
+        let state = match pipeline_result {
+            Ok(state) => state,
+            Err(e) => {
+                for id in allocated {
+                    self.sampler_indices.release(id);
+                }
+                return Err(format!("new_render_pipeline_state failed: {e}"));
+            }
+        };
+        if let Err(e) = state.finish_pipeline() {
+            drop(state);
+            for id in allocated {
+                self.sampler_indices.release(id);
+            }
+            return Err(format!("render pipeline compilation failed: {e}"));
+        }
+        let Some(proc) = self.processes.get_mut(&process_ref) else {
+            drop(state);
+            for id in allocated {
+                self.sampler_indices.release(id);
+            }
+            return Err(format!("unknown process_ref {process_ref}"));
+        };
+        let ref_id = match proc.alloc_ref() {
+            Ok(id) => id,
+            Err(e) => {
+                drop(state);
+                for id in allocated {
+                    self.sampler_indices.release(id);
+                }
+                return Err(e);
+            }
+        };
+        proc.render_pipelines.insert(
+            ref_id,
+            HostedRenderPipeline {
+                state,
+                constexpr_sampler_indices: allocated,
+                label: label.clone(),
+            },
+        );
+        Ok((ref_id, label))
+    }
+
     pub fn replace_region(
         &mut self,
         process_ref: u64,
@@ -910,8 +1557,21 @@ impl VulkanHost {
                 }
             }
             1005 => Ok(obj_id.is_some_and(|id| proc.functions.remove(&id).is_some())),
+            1007 => {
+                let removed = obj_id.and_then(|id| proc.render_pipelines.remove(&id));
+                if let Some(mut hosted) = removed {
+                    let indices = std::mem::take(&mut hosted.constexpr_sampler_indices);
+                    drop(hosted);
+                    for idx in indices {
+                        self.sampler_indices.release(idx);
+                    }
+                    Ok(true)
+                } else {
+                    Ok(false)
+                }
+            }
             1008 => Ok(obj_id.is_some_and(|id| proc.queues.remove(&id).is_some())),
-            1006..=1007 | 1009..=1013 => Ok(false),
+            1006 | 1009..=1013 => Ok(false),
             _ => Err(format!("invalid delete_op {delete_op}")),
         }
     }
@@ -1062,9 +1722,79 @@ pub(crate) fn build_texture_region_cmd(
 }
 
 #[cfg(test)]
+pub(crate) fn captured_step3b_dumps_dir() -> PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.cache/evidence/metal/20261203-step3b-pass1-textures-samplers-r1/metal-dumps")
+}
+
+#[cfg(test)]
+pub(crate) fn extract_cpl_from_t12(raw: &[u8]) -> Result<&[u8], String> {
+    if raw.len() < 16 {
+        return Err(format!("t12 command too short: {}", raw.len()));
+    }
+    let op = read_u32_le(raw, 0);
+    if op != 14 {
+        return Err(format!("expected t12 op=14, got {op}"));
+    }
+    let cpl_len = read_u32_le(raw, 12) as usize;
+    let end = 16usize
+        .checked_add(cpl_len)
+        .ok_or_else(|| "t12 cpl_len overflow".to_string())?;
+    if end > raw.len() {
+        return Err(format!(
+            "t12 cpl_len {cpl_len} exceeds dump len {}",
+            raw.len()
+        ));
+    }
+    Ok(&raw[16..end])
+}
+
+#[cfg(test)]
+pub(crate) fn remap_cpl_function_refs(
+    cpl: &[u8],
+    remap: &HashMap<u32, u32>,
+) -> Result<Vec<u8>, String> {
+    let Some(&count) = cpl.first() else {
+        return Err("empty cpl".to_string());
+    };
+    let mut out = cpl.to_vec();
+    let mut pos = 1usize;
+    for _ in 0..usize::from(count) {
+        if pos + 2 > out.len() {
+            return Err("truncated cpl entry header".to_string());
+        }
+        let tag = out[pos];
+        let len = usize::from(out[pos + 1]);
+        pos += 2;
+        if pos + len > out.len() {
+            return Err("truncated cpl entry value".to_string());
+        }
+        if tag == 1 || tag == 2 {
+            if len != 4 {
+                return Err(format!("tag {tag} expected 4-byte ref, got {len}"));
+            }
+            let old_ref = read_u32_le(&out, pos);
+            if old_ref != 0 {
+                let &new_ref = remap.get(&old_ref).ok_or_else(|| {
+                    format!("missing host function mapping for client ref {old_ref}")
+                })?;
+                out[pos..pos + 4].copy_from_slice(&new_ref.to_le_bytes());
+            }
+        }
+        pos += len;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::protocol::create_memfd_with_bytes;
+    use metal2vulkan::metal::{
+        BlendFactor, BlendOperation, ColorWriteMask, PrimitiveTopologyClass,
+        TessellationControlPointIndexType, TessellationFactorFormat,
+        TessellationFactorStepFunction, TessellationPartitionMode, Winding,
+    };
 
     // All 10 unique 32-byte texture descriptor slices ([12..44]) from captured op=1 packets.
     const CAPTURED_TEXTURES: &[(&str, [u8; 32], PixelFormat, u32, u32)] = &[
@@ -1620,6 +2350,618 @@ mod tests {
         assert!(host.get_bytes(pref, &priv_get, 4096).is_err());
 
         assert!(host.release_process(pref));
+        assert!(host.shutdown());
+    }
+
+    #[derive(Default)]
+    struct TestCplBuilder {
+        entries: Vec<(u8, Vec<u8>)>,
+        relocs: Vec<(usize, Vec<u8>)>,
+    }
+
+    impl TestCplBuilder {
+        fn push(&mut self, tag: u8, bytes: &[u8]) {
+            self.entries.push((tag, bytes.to_vec()));
+        }
+
+        fn push_object(&mut self, tag: u8, blob: Vec<u8>) {
+            let idx = self.entries.len();
+            self.entries.push((tag, vec![0u8; 4]));
+            self.relocs.push((idx, blob));
+        }
+
+        fn build(self) -> Vec<u8> {
+            let mut offsets = vec![0usize; self.entries.len()];
+            let mut out = Vec::new();
+            out.push(self.entries.len() as u8);
+            for (i, (tag, val)) in self.entries.iter().enumerate() {
+                out.push(*tag);
+                out.push(val.len() as u8);
+                offsets[i] = out.len();
+                out.extend_from_slice(val);
+            }
+            for (entry_idx, blob) in self.relocs {
+                let blob_off = out.len() as u32;
+                let off_pos = offsets[entry_idx];
+                out[off_pos..off_pos + 4].copy_from_slice(&blob_off.to_le_bytes());
+                out.extend_from_slice(&blob);
+            }
+            out
+        }
+    }
+
+    fn build_test_object_list(entries: &[Option<&[u8]>]) -> Vec<u8> {
+        let header_bytes = (entries.len() + 1) * 4;
+        let mut out = vec![0u8; header_bytes];
+        out[0..4].copy_from_slice(&(entries.len() as u32).to_le_bytes());
+        for (i, entry) in entries.iter().enumerate() {
+            if let Some(bytes) = entry {
+                let off = out.len() as u32;
+                out[4 + i * 4..8 + i * 4].copy_from_slice(&off.to_le_bytes());
+                out.extend_from_slice(bytes);
+            }
+        }
+        out
+    }
+
+    fn make_hosted_stub_function(name: &str, stage_code: u8) -> HostedFunction {
+        let mtlb = build_test_metallib(&[(name, stage_code)]);
+        let lib = Library::parse(&mtlb).expect("Library::parse");
+        let info = lib.functions().next().expect("single function info");
+        let stage = info.stage;
+        let fn_name = info.name.to_string();
+        let function = lib.function(&fn_name).expect("Library::function");
+        HostedFunction {
+            function,
+            name: fn_name,
+            stage,
+        }
+    }
+
+    #[test]
+    fn decode_render_pipeline_full_synthesized_tags_and_errors() {
+        let mut functions = HashMap::new();
+        functions.insert(10, make_hosted_stub_function("vs_main", 0));
+        functions.insert(20, make_hosted_stub_function("fs_main", 1));
+        functions.insert(30, make_hosted_stub_function("cs_main", 2));
+
+        // Build nested vertexDescriptor (offsets inside are relative to vd_blob itself).
+        let attr0 = {
+            let mut b = TestCplBuilder::default();
+            b.push(0, &0u32.to_le_bytes());
+            b.push(1, &VertexFormat::Float3.as_raw().to_le_bytes());
+            b.push(2, &4u32.to_le_bytes());
+            b.push(3, &30u32.to_le_bytes());
+            b.build()
+        };
+        let attr1_invalid = {
+            let mut b = TestCplBuilder::default();
+            b.push(0, &1u32.to_le_bytes());
+            b.push(1, &VertexFormat::Invalid.as_raw().to_le_bytes());
+            b.push(2, &16u32.to_le_bytes());
+            b.push(3, &30u32.to_le_bytes());
+            b.build()
+        };
+        let layout0 = {
+            let mut b = TestCplBuilder::default();
+            b.push(0, &30u32.to_le_bytes());
+            b.push(1, &VertexStepFunction::PerInstance.as_raw().to_le_bytes());
+            b.push(2, &4u32.to_le_bytes());
+            b.push(3, &32u64.to_le_bytes());
+            b.build()
+        };
+        let layout1_dynamic = {
+            let mut b = TestCplBuilder::default();
+            b.push(0, &29u32.to_le_bytes());
+            b.push(3, &u64::from(u32::MAX).to_le_bytes());
+            b.build()
+        };
+        let attrs_list = build_test_object_list(&[None, Some(&attr0), Some(&attr1_invalid)]);
+        let layouts_list = build_test_object_list(&[Some(&layout0), Some(&layout1_dynamic)]);
+        let vd_blob = {
+            let mut b = TestCplBuilder::default();
+            b.push_object(0, attrs_list);
+            b.push_object(1, layouts_list);
+            b.build()
+        };
+
+        // Color attachments with deliberately shuffled tag order + an Invalid slot.
+        let ca0 = {
+            let mut b = TestCplBuilder::default();
+            b.push(
+                9,
+                &(ColorWriteMask::RED | ColorWriteMask::ALPHA)
+                    .as_raw()
+                    .to_le_bytes(),
+            );
+            b.push(1, &PixelFormat::BGRA8Unorm.as_raw().to_le_bytes());
+            b.push(2, &[1]);
+            b.push(3, &BlendFactor::SourceAlpha.as_raw().to_le_bytes());
+            b.push(4, &BlendFactor::OneMinusSourceAlpha.as_raw().to_le_bytes());
+            b.push(5, &BlendOperation::Subtract.as_raw().to_le_bytes());
+            b.push(6, &BlendFactor::One.as_raw().to_le_bytes());
+            b.push(7, &BlendFactor::Zero.as_raw().to_le_bytes());
+            b.push(8, &BlendOperation::Max.as_raw().to_le_bytes());
+            b.push(0, &0u32.to_le_bytes());
+            b.build()
+        };
+        let ca2_invalid = {
+            let mut b = TestCplBuilder::default();
+            b.push(0, &2u32.to_le_bytes());
+            b.push(1, &PixelFormat::Invalid.as_raw().to_le_bytes());
+            b.build()
+        };
+        let ca_list = build_test_object_list(&[Some(&ca0), None, Some(&ca2_invalid)]);
+
+        let vb0 = {
+            let mut b = TestCplBuilder::default();
+            b.push(0, &0u32.to_le_bytes());
+            b.push(1, &Mutability::Immutable.as_raw().to_le_bytes());
+            b.build()
+        };
+        let fb1 = {
+            let mut b = TestCplBuilder::default();
+            b.push(0, &1u32.to_le_bytes());
+            b.push(1, &Mutability::Mutable.as_raw().to_le_bytes());
+            b.build()
+        };
+
+        let mut root = TestCplBuilder::default();
+        // Exercise sampleCount before vertexFunction to confirm order independence.
+        root.push(4, &4u32.to_le_bytes());
+        root.push_object(0, b"synthetic_pipeline\0".to_vec());
+        root.push(1, &10u32.to_le_bytes());
+        root.push(2, &20u32.to_le_bytes());
+        root.push_object(3, vd_blob);
+        root.push(5, &[1]);
+        root.push(6, &[1]);
+        root.push(7, &[0]);
+        root.push_object(8, ca_list);
+        root.push(9, &PixelFormat::Depth32Float.as_raw().to_le_bytes());
+        root.push(10, &PixelFormat::Stencil8.as_raw().to_le_bytes());
+        root.push(11, &PrimitiveTopologyClass::Triangle.as_raw().to_le_bytes());
+        root.push(12, &TessellationPartitionMode::FractionalEven.as_raw().to_le_bytes());
+        root.push(13, &32u32.to_le_bytes());
+        root.push(14, &[1]);
+        root.push(15, &TessellationFactorFormat::Half.as_raw().to_le_bytes());
+        root.push(
+            16,
+            &TessellationControlPointIndexType::UInt32
+                .as_raw()
+                .to_le_bytes(),
+        );
+        root.push(
+            17,
+            &TessellationFactorStepFunction::PerPatch
+                .as_raw()
+                .to_le_bytes(),
+        );
+        root.push(18, &Winding::CounterClockwise.as_raw().to_le_bytes());
+        // Ignored tags must not fail decoding.
+        root.push(19, &[1, 2, 3, 4]);
+        root.push(20, &[0]);
+        root.push_object(21, build_test_object_list(&[Some(&vb0)]));
+        root.push_object(22, build_test_object_list(&[Some(&fb1)]));
+        root.push(23, &[9]);
+        root.push(24, &2u64.to_le_bytes());
+        root.push(25, &[1]);
+        root.push(26, &2u32.to_le_bytes());
+        root.push(27, &0.5f32.to_le_bytes());
+        root.push(28, &0x00ff_55aa_u64.to_le_bytes());
+        root.push(29, &[7]);
+        root.push(30, &2u64.to_le_bytes());
+        root.push(31, &[0]);
+        root.push(44, &[0]);
+        // PrivateRenderState SPI tags 45..=58
+        root.push(45, &[1]);
+        root.push(46, &3u64.to_le_bytes());
+        root.push(47, &[1]);
+        root.push(48, &[0x3c]);
+        root.push(49, &[1]);
+        root.push(50, &[1]);
+        root.push(51, &[1]);
+        root.push(52, &[1]);
+        root.push(53, &0x11u32.to_le_bytes());
+        root.push(54, &0x22u32.to_le_bytes());
+        root.push(55, &5u64.to_le_bytes());
+        root.push(56, &[1]);
+        root.push(57, &[1]);
+        root.push(58, &77u32.to_le_bytes());
+
+        let raw_cpl = root.build();
+        let (desc, label) =
+            decode_render_pipeline_descriptor(&raw_cpl, &functions).expect("decode synthetic CPL");
+
+        assert_eq!(label, "synthetic_pipeline");
+        assert!(desc.fragment.is_some());
+        assert_eq!(desc.raster_sample_count, 4);
+        assert!(desc.alpha_to_coverage);
+        assert!(desc.alpha_to_one);
+        assert!(!desc.rasterization_enabled);
+        assert_eq!(desc.depth_format, Some(PixelFormat::Depth32Float));
+        assert_eq!(desc.stencil_format, Some(PixelFormat::Stencil8));
+        assert_eq!(
+            desc.input_primitive_topology,
+            PrimitiveTopologyClass::Triangle
+        );
+        assert!(desc.support_indirect_command_buffers);
+        assert_eq!(desc.max_vertex_amplification_count, 2);
+        assert_eq!(
+            desc.texture_write_rounding_mode,
+            TextureWriteRoundingMode::NearestEven
+        );
+
+        let vd = desc.vertex_descriptor.as_ref().expect("vertex_descriptor");
+        assert_eq!(vd.attributes.len(), 1);
+        let a0 = &vd.attributes[&0];
+        assert_eq!(a0.format, VertexFormat::Float3);
+        assert_eq!(a0.offset, 4);
+        assert_eq!(a0.buffer_index, 30);
+        assert_eq!(vd.layouts.len(), 2);
+        assert_eq!(vd.layouts[&30].stride, Some(32));
+        assert_eq!(
+            vd.layouts[&30].step_function,
+            VertexStepFunction::PerInstance
+        );
+        assert_eq!(vd.layouts[&30].step_rate, 4);
+        assert_eq!(vd.layouts[&29].stride, None);
+
+        let ca0_dec = desc.color_attachments[0]
+            .as_ref()
+            .expect("color_attachments[0]");
+        assert_eq!(ca0_dec.pixel_format, PixelFormat::BGRA8Unorm);
+        assert!(ca0_dec.blending_enabled);
+        assert_eq!(ca0_dec.source_rgb_blend_factor, BlendFactor::SourceAlpha);
+        assert_eq!(
+            ca0_dec.destination_rgb_blend_factor,
+            BlendFactor::OneMinusSourceAlpha
+        );
+        assert_eq!(ca0_dec.rgb_blend_operation, BlendOperation::Subtract);
+        assert_eq!(ca0_dec.source_alpha_blend_factor, BlendFactor::One);
+        assert_eq!(ca0_dec.destination_alpha_blend_factor, BlendFactor::Zero);
+        assert_eq!(ca0_dec.alpha_blend_operation, BlendOperation::Max);
+        assert_eq!(
+            ca0_dec.write_mask,
+            ColorWriteMask::RED | ColorWriteMask::ALPHA
+        );
+        assert!(desc.color_attachments[1].is_none());
+        assert!(desc.color_attachments[2].is_none());
+
+        let tess = desc.tessellation.as_ref().expect("tessellation");
+        assert_eq!(tess.partition_mode, TessellationPartitionMode::FractionalEven);
+        assert_eq!(tess.max_tessellation_factor, 32);
+        assert!(tess.factor_scale_enabled);
+        assert_eq!(tess.factor_format, TessellationFactorFormat::Half);
+        assert_eq!(
+            tess.control_point_index_type,
+            TessellationControlPointIndexType::UInt32
+        );
+        assert_eq!(
+            tess.factor_step_function,
+            TessellationFactorStepFunction::PerPatch
+        );
+        assert_eq!(tess.output_winding_order, Winding::CounterClockwise);
+
+        assert_eq!(desc.vertex_buffers.get(&0), Some(&Mutability::Immutable));
+        assert_eq!(desc.fragment_buffers.get(&1), Some(&Mutability::Mutable));
+
+        assert_eq!(desc.private.vertex_amplification_mode, 2);
+        assert!((desc.private.sample_coverage - 0.5).abs() < 1e-6);
+        assert_eq!(desc.private.sample_mask, 0x00ff_55aa);
+        assert!(desc.private.alpha_test_enabled);
+        assert_eq!(desc.private.alpha_test_function, 3);
+        assert!(desc.private.logic_operation_enabled);
+        assert_eq!(desc.private.clip_distance_enable_mask, 0x3c);
+        assert!(desc.private.point_smooth_enabled);
+        assert!(desc.private.point_coord_lower_left);
+        assert!(desc.private.point_size_output_vs);
+        assert!(desc.private.two_side_enabled);
+        assert_eq!(desc.private.vertex_depth_compare_clamp_mask, 0x11);
+        assert_eq!(desc.private.fragment_depth_compare_clamp_mask, 0x22);
+        assert_eq!(desc.private.logic_operation, 5);
+        assert!(desc.private.depth_stencil_write_disabled);
+        assert!(desc.private.needs_custom_border_color_samplers);
+        assert_eq!(desc.private.explicit_visibility_group_id, 77);
+
+        // Null fragmentFunction (fn_ref=0) yields desc.fragment == None.
+        let vert_only = {
+            let mut b = TestCplBuilder::default();
+            b.push(1, &10u32.to_le_bytes());
+            b.push(2, &0u32.to_le_bytes());
+            b.build()
+        };
+        let (vo_desc, vo_label) =
+            decode_render_pipeline_descriptor(&vert_only, &functions).expect("vert-only CPL");
+        assert!(vo_desc.fragment.is_none());
+        assert!(vo_label.is_empty());
+
+        // Malformed / invalid error paths:
+        assert!(decode_render_pipeline_descriptor(&[], &functions).is_err());
+        assert!(decode_render_pipeline_descriptor(&[2, 1, 4], &functions).is_err());
+        assert!(decode_render_pipeline_descriptor(&[0], &functions).is_err());
+        // vertexFunction == 0
+        assert!(decode_render_pipeline_descriptor(&[1, 1, 4, 0, 0, 0, 0], &functions).is_err());
+        // Unknown vertexFunction ref
+        assert!(decode_render_pipeline_descriptor(&[1, 1, 4, 99, 0, 0, 0], &functions).is_err());
+        // Wrong stage for vertexFunction (fragment=20)
+        assert!(decode_render_pipeline_descriptor(&[1, 1, 4, 20, 0, 0, 0], &functions).is_err());
+        // Wrong stage for fragmentFunction (vertex=10)
+        let bad_frag = {
+            let mut b = TestCplBuilder::default();
+            b.push(1, &10u32.to_le_bytes());
+            b.push(2, &10u32.to_le_bytes());
+            b.build()
+        };
+        assert!(decode_render_pipeline_descriptor(&bad_frag, &functions).is_err());
+        // Bad label offset and unterminated label string
+        let bad_off = {
+            let mut b = TestCplBuilder::default();
+            b.push(1, &10u32.to_le_bytes());
+            b.push(0, &9999u32.to_le_bytes());
+            b.build()
+        };
+        assert!(decode_render_pipeline_descriptor(&bad_off, &functions).is_err());
+        let no_nul = {
+            let mut b = TestCplBuilder::default();
+            b.push(1, &10u32.to_le_bytes());
+            b.push_object(0, b"abc".to_vec());
+            b.build()
+        };
+        assert!(decode_render_pipeline_descriptor(&no_nul, &functions).is_err());
+        // Out-of-range colorAttachment index (8)
+        let bad_ca_idx = {
+            let ca8 = {
+                let mut b = TestCplBuilder::default();
+                b.push(0, &8u32.to_le_bytes());
+                b.build()
+            };
+            let mut b = TestCplBuilder::default();
+            b.push(1, &10u32.to_le_bytes());
+            b.push_object(8, build_test_object_list(&[Some(&ca8)]));
+            b.build()
+        };
+        assert!(decode_render_pipeline_descriptor(&bad_ca_idx, &functions).is_err());
+        // clipDistanceEnableMask > u8::MAX
+        let bad_clip = {
+            let mut b = TestCplBuilder::default();
+            b.push(1, &10u32.to_le_bytes());
+            b.push(48, &0x100u32.to_le_bytes());
+            b.build()
+        };
+        assert!(decode_render_pipeline_descriptor(&bad_clip, &functions).is_err());
+        // Self-pointing object list offset inside header table
+        let bad_obj_list = {
+            let mut list = vec![0u8; 8];
+            list[0..4].copy_from_slice(&1u32.to_le_bytes());
+            list[4..8].copy_from_slice(&4u32.to_le_bytes());
+            let mut b = TestCplBuilder::default();
+            b.push(1, &10u32.to_le_bytes());
+            b.push_object(8, list);
+            b.build()
+        };
+        assert!(decode_render_pipeline_descriptor(&bad_obj_list, &functions).is_err());
+        // Oversized scalar (> 4 bytes for u32 tag)
+        let bad_scalar = [1, 4, 5, 1, 2, 3, 4, 5];
+        assert!(decode_render_pipeline_descriptor(&bad_scalar, &functions).is_err());
+    }
+
+    #[test]
+    fn live_lavapipe_captured_step3b_render_pipelines() {
+        let dumps_dir = captured_step3b_dumps_dir();
+        assert!(
+            dumps_dir.is_dir(),
+            "missing captured Step 3b evidence dumps at {}",
+            dumps_dir.display()
+        );
+
+        enum CapturedEvent {
+            NewFn { seq: u32, client_ref: u32 },
+            NewPipeline { seq: u32, expected_label: &'static str },
+            DeleteFn { seq: u32 },
+        }
+
+        const TRACE: &[CapturedEvent] = &[
+            CapturedEvent::NewFn { seq: 11, client_ref: 8 },
+            CapturedEvent::NewFn { seq: 12, client_ref: 9 },
+            CapturedEvent::NewPipeline { seq: 13, expected_label: "plane_color" },
+            CapturedEvent::DeleteFn { seq: 14 },
+            CapturedEvent::NewFn { seq: 18, client_ref: 13 },
+            CapturedEvent::NewPipeline { seq: 19, expected_label: "plane_color" },
+            CapturedEvent::DeleteFn { seq: 20 },
+            CapturedEvent::NewFn { seq: 25, client_ref: 17 },
+            CapturedEvent::NewPipeline { seq: 26, expected_label: "filter_distance" },
+            CapturedEvent::DeleteFn { seq: 27 },
+            CapturedEvent::NewFn { seq: 28, client_ref: 18 },
+            CapturedEvent::NewPipeline { seq: 29, expected_label: "filter_distance" },
+            CapturedEvent::DeleteFn { seq: 30 },
+            CapturedEvent::NewFn { seq: 31, client_ref: 19 },
+            CapturedEvent::NewPipeline { seq: 32, expected_label: "filter_distance" },
+            CapturedEvent::DeleteFn { seq: 33 },
+            CapturedEvent::NewFn { seq: 34, client_ref: 20 },
+            CapturedEvent::NewPipeline { seq: 35, expected_label: "filter_distance" },
+            CapturedEvent::DeleteFn { seq: 36 },
+            CapturedEvent::NewFn { seq: 37, client_ref: 21 },
+            CapturedEvent::NewPipeline { seq: 38, expected_label: "filter_distance" },
+            CapturedEvent::DeleteFn { seq: 39 },
+            CapturedEvent::NewFn { seq: 40, client_ref: 22 },
+            CapturedEvent::NewPipeline { seq: 41, expected_label: "filter_distance" },
+            CapturedEvent::DeleteFn { seq: 42 },
+            CapturedEvent::NewFn { seq: 43, client_ref: 23 },
+            CapturedEvent::NewPipeline { seq: 44, expected_label: "filter_distance" },
+            CapturedEvent::DeleteFn { seq: 45 },
+            CapturedEvent::NewFn { seq: 46, client_ref: 24 },
+            CapturedEvent::NewPipeline { seq: 47, expected_label: "filter_blur" },
+            CapturedEvent::DeleteFn { seq: 48 },
+            CapturedEvent::NewFn { seq: 49, client_ref: 25 },
+            CapturedEvent::NewPipeline { seq: 50, expected_label: "filter_blur" },
+            CapturedEvent::DeleteFn { seq: 51 },
+            CapturedEvent::NewFn { seq: 52, client_ref: 26 },
+            CapturedEvent::NewPipeline { seq: 53, expected_label: "filter_blur" },
+            CapturedEvent::DeleteFn { seq: 54 },
+            CapturedEvent::NewFn { seq: 55, client_ref: 27 },
+            CapturedEvent::NewPipeline { seq: 56, expected_label: "filter_blur" },
+            CapturedEvent::DeleteFn { seq: 57 },
+            CapturedEvent::NewFn { seq: 58, client_ref: 28 },
+            CapturedEvent::NewPipeline { seq: 59, expected_label: "filter_distance" },
+            CapturedEvent::DeleteFn { seq: 60 },
+            CapturedEvent::NewFn { seq: 64, client_ref: 32 },
+            CapturedEvent::NewFn { seq: 65, client_ref: 33 },
+            CapturedEvent::NewPipeline { seq: 66, expected_label: "primitive_image" },
+            CapturedEvent::DeleteFn { seq: 67 },
+            CapturedEvent::DeleteFn { seq: 68 },
+        ];
+
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut host = VulkanHost::open(None).expect("VulkanHost::open");
+        let pref = host.new_process();
+
+        // Unknown process / bad ref / wrong stage rejections before replay
+        assert!(host.new_render_pipeline(999_999, &[0]).is_err());
+        assert!(host.new_render_pipeline(pref, &[]).is_err());
+        assert_eq!(host.delete_object(pref, 1007, 4242), Ok(false));
+
+        let mut fn_remap: HashMap<u32, u32> = HashMap::new();
+        let mut created_pipelines: Vec<(u32, String)> = Vec::new();
+        let mut fn_count = 0usize;
+        let mut del_count = 0usize;
+
+        for ev in TRACE {
+            match ev {
+                CapturedEvent::NewFn { seq, client_ref } => {
+                    let path = dumps_dir.join(format!("msg-{seq:06}-t15-functionIR.bin"));
+                    let ir = std::fs::read(&path)
+                        .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+                    let (host_ref, name, stage) = host
+                        .new_function(pref, &ir)
+                        .unwrap_or_else(|e| panic!("new_function seq {seq}: {e}"));
+                    eprintln!(
+                        "captured fn seq={seq:02} client_ref={client_ref} host_ref={host_ref} name={name} stage={stage:?}"
+                    );
+                    fn_remap.insert(*client_ref, host_ref);
+                    fn_count += 1;
+                }
+                CapturedEvent::NewPipeline {
+                    seq,
+                    expected_label,
+                } => {
+                    let path = dumps_dir.join(format!("msg-{seq:06}-t12-command.bin"));
+                    let raw = std::fs::read(&path)
+                        .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+                    let raw_cpl = extract_cpl_from_t12(&raw)
+                        .unwrap_or_else(|e| panic!("extract seq {seq}: {e}"));
+                    let remapped = remap_cpl_function_refs(raw_cpl, &fn_remap)
+                        .unwrap_or_else(|e| panic!("remap seq {seq}: {e}"));
+                    let (pipe_ref, label) = host
+                        .new_render_pipeline(pref, &remapped)
+                        .unwrap_or_else(|e| {
+                            panic!("new_render_pipeline seq {seq} ({expected_label}): {e}")
+                        });
+                    assert_eq!(label, *expected_label, "seq {seq} label mismatch");
+                    let constexpr_cnt =
+                        host.processes[&pref].render_pipelines[&pipe_ref]
+                            .constexpr_sampler_indices
+                            .len();
+                    eprintln!(
+                        "captured pipeline seq={seq:02} pipe_ref={pipe_ref} label={label} constexpr_samplers={constexpr_cnt}"
+                    );
+                    created_pipelines.push((pipe_ref, label));
+                }
+                CapturedEvent::DeleteFn { seq } => {
+                    let path = dumps_dir.join(format!("msg-{seq:06}-t14-command.bin"));
+                    let raw = std::fs::read(&path)
+                        .unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+                    assert!(raw.len() >= 12, "short t14 dump seq {seq}");
+                    assert_eq!(read_u32_le(&raw, 0), 1005, "expected op=1005 in seq {seq}");
+                    let client_ref = read_u32_le(&raw, 8);
+                    let host_ref = fn_remap
+                        .remove(&client_ref)
+                        .unwrap_or_else(|| panic!("missing fn client_ref {client_ref} at seq {seq}"));
+                    assert_eq!(
+                        host.delete_object(pref, 1005, u64::from(host_ref)),
+                        Ok(true),
+                        "delete fn seq {seq}"
+                    );
+                    del_count += 1;
+                }
+            }
+        }
+
+        assert_eq!(fn_count, 17);
+        assert_eq!(del_count, 16);
+        assert_eq!(created_pipelines.len(), 15);
+        // Client function ref 9 (plane__vertex) stays alive across all 15 pipelines in capture.
+        assert_eq!(host.processes[&pref].functions.len(), 1);
+
+        // Delete 13 of 15 pipelines via 1007, checking constexpr sampler index return & double-delete.
+        for &(pipe_ref, _) in &created_pipelines[..13] {
+            let cidx = host.processes[&pref].render_pipelines[&pipe_ref]
+                .constexpr_sampler_indices
+                .clone();
+            assert_eq!(host.delete_object(pref, 1007, u64::from(pipe_ref)), Ok(true));
+            assert_eq!(
+                host.delete_object(pref, 1007, u64::from(pipe_ref)),
+                Ok(false)
+            );
+            for idx in cidx {
+                assert!(
+                    host.sampler_indices.free.contains(&idx),
+                    "constexpr sampler idx {idx} was not returned on delete_object(1007)"
+                );
+            }
+        }
+        assert_eq!(host.processes[&pref].render_pipelines.len(), 2);
+
+        // Verify DeviceSamplers exhaustion during a 2-sampler pipeline rolls back cleanly with no leaked index.
+        let mut drained = Vec::new();
+        while let Ok(idx) = host.sampler_indices.alloc() {
+            drained.push(idx);
+        }
+        let one_left = drained.pop().expect("sampler pool has >= 1 index");
+        host.sampler_indices.release(one_left);
+        let ir25 = std::fs::read(dumps_dir.join("msg-000025-t15-functionIR.bin"))
+            .expect("read msg-000025-t15");
+        let (fn25_host, _, _) = host.new_function(pref, &ir25).expect("reload fn25");
+        fn_remap.insert(17, fn25_host);
+        let raw26 = std::fs::read(dumps_dir.join("msg-000026-t12-command.bin"))
+            .expect("read msg-000026-t12");
+        let cpl26 = remap_cpl_function_refs(extract_cpl_from_t12(&raw26).unwrap(), &fn_remap)
+            .expect("remap seq 26");
+        let exhaust_err = host
+            .new_render_pipeline(pref, &cpl26)
+            .expect_err("2-sampler pipeline must fail with 1 sampler slot left");
+        assert!(
+            exhaust_err.contains("3999"),
+            "unexpected Limit::DeviceSamplers error: {exhaust_err}"
+        );
+        assert_eq!(host.processes[&pref].render_pipelines.len(), 2);
+        let reclaimed_one = host
+            .sampler_indices
+            .alloc()
+            .expect("partial sampler allocation must roll back on Limit::DeviceSamplers");
+        assert_eq!(reclaimed_one, one_left);
+        host.sampler_indices.release(reclaimed_one);
+        for idx in drained {
+            host.sampler_indices.release(idx);
+        }
+        assert_eq!(host.delete_object(pref, 1005, u64::from(fn25_host)), Ok(true));
+
+        // Collect remaining constexpr indices from last 2 pipelines to confirm release_process frees them.
+        let tail_cidx: Vec<u32> = created_pipelines[13..]
+            .iter()
+            .flat_map(|&(r, _)| {
+                host.processes[&pref].render_pipelines[&r]
+                    .constexpr_sampler_indices
+                    .iter()
+                    .copied()
+            })
+            .collect();
+        assert!(host.release_process(pref));
+        for idx in tail_cidx {
+            assert!(
+                host.sampler_indices.free.contains(&idx),
+                "constexpr sampler idx {idx} was not returned on release_process"
+            );
+        }
         assert!(host.shutdown());
     }
 }

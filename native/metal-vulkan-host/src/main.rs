@@ -19,8 +19,8 @@ use backend::VulkanHost;
 use protocol::{
     recv_req, send_resp, MvhResp, FLAG_HAS_SHMEM_FD, FLAG_INLINE_BYTES, OP_COMPUTE_INFO,
     OP_DELETE_OBJECT, OP_GET_BYTES, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE, OP_NEW_DEPTH_STENCIL,
-    OP_NEW_FUNCTION, OP_NEW_PROCESS, OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_PING, OP_RELEASE_PROCESS,
-    OP_REPLACE_REGION,
+    OP_NEW_FUNCTION, OP_NEW_PROCESS, OP_NEW_RENDER_PIPELINE, OP_NEW_SAMPLER, OP_NEW_TEXTURE,
+    OP_PING, OP_RELEASE_PROCESS, OP_REPLACE_REGION,
 };
 
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
@@ -278,6 +278,17 @@ fn dispatch_request(
             Ok((ref_id, name, stage)) => {
                 log_line(&format!(
                     "metal-vulkan-host new_function process_ref={} ref={ref_id} name=\"{name}\" stage={stage:?} bytes={}",
+                    req.process_ref,
+                    payload.len()
+                ));
+                (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
+            }
+            Err(msg) => err_resp(req, &msg),
+        },
+        OP_NEW_RENDER_PIPELINE => match guard.new_render_pipeline(req.process_ref, payload) {
+            Ok((ref_id, label)) => {
+                log_line(&format!(
+                    "metal-vulkan-host new_render_pipeline process_ref={} ref={ref_id} label=\"{label}\" bytes={}",
                     req.process_ref,
                     payload.len()
                 ));
@@ -897,6 +908,198 @@ mod tests {
         assert_eq!(resp.value1, 1);
 
         // 8. OP_RELEASE_PROCESS + shutdown
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_RELEASE_PROCESS, pref, 0, 0, 0),
+            &[],
+            &[],
+        )
+        .expect("send release");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+
+        drop(client_stream);
+        worker.join().expect("worker join");
+
+        let host = Arc::try_unwrap(host)
+            .ok()
+            .expect("single arc")
+            .into_inner()
+            .unwrap();
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn ipc_client_render_pipeline_roundtrip() {
+        use crate::backend::{
+            build_test_metallib, captured_step3b_dumps_dir, extract_cpl_from_t12,
+            remap_cpl_function_refs,
+        };
+        use crate::protocol::{
+            OP_DELETE_OBJECT, OP_NEW_FUNCTION, OP_NEW_PROCESS, OP_NEW_RENDER_PIPELINE,
+            OP_RELEASE_PROCESS,
+        };
+
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let host = Arc::new(Mutex::new(
+            VulkanHost::open(None).expect("VulkanHost::open"),
+        ));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (server_stream, mut client_stream) = UnixStream::pair().expect("pair");
+
+        let host_srv = Arc::clone(&host);
+        let shutdown_srv = Arc::clone(&shutdown);
+        let worker = thread::spawn(move || handle_client(server_stream, host_srv, &shutdown_srv));
+
+        let req = |op: u32, process_ref: u64, arg0: u64, arg1: u64, payload_len: u32| MvhReq {
+            magic: MVH_MAGIC,
+            op,
+            process_ref,
+            arg0,
+            arg1,
+            arg2: 0,
+            flags: 0,
+            payload_len,
+        };
+
+        send_req_with_fds(&client_stream, &req(OP_NEW_PROCESS, 0, 0, 0, 0), &[], &[])
+            .expect("send new_process");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        let pref = resp.value0;
+        assert_ne!(pref, 0);
+
+        // 1. Invalid/empty CPL fails over IPC without dropping the connection
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_RENDER_PIPELINE, pref, 0, 0, 0),
+            &[],
+            &[],
+        )
+        .expect("send empty OP_NEW_RENDER_PIPELINE");
+        let (resp, err_payload) = read_resp(&mut client_stream);
+        assert_ne!(resp.status, 0);
+        assert!(!err_payload.is_empty());
+
+        // 2. Synthetic CPL referencing a Kernel function fails stage check over IPC
+        let mtlb_kern = build_test_metallib(&[("k", 2)]);
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_FUNCTION, pref, 0, 0, mtlb_kern.len() as u32),
+            &[],
+            &mtlb_kern,
+        )
+        .expect("send kernel OP_NEW_FUNCTION");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        let kern_ref = resp.value0 as u32;
+        let bad_cpl: Vec<u8> = [1u8, 1u8, 4u8]
+            .into_iter()
+            .chain(kern_ref.to_le_bytes())
+            .collect();
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_NEW_RENDER_PIPELINE, pref, 0, 0, bad_cpl.len() as u32),
+            &[],
+            &bad_cpl,
+        )
+        .expect("send bad-stage OP_NEW_RENDER_PIPELINE");
+        let (resp, err_payload) = read_resp(&mut client_stream);
+        assert_ne!(resp.status, 0);
+        assert!(String::from_utf8_lossy(&err_payload).contains("stage"));
+
+        // 3. Delete unknown pipeline ref (1007) returns Ok(false) -> value0 == 0
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_DELETE_OBJECT, pref, 1007, 9999, 0),
+            &[],
+            &[],
+        )
+        .expect("send unknown 1007 delete");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 0);
+
+        // 4. Captured Step 3b plane_color render pipeline roundtrip
+        let dumps_dir = captured_step3b_dumps_dir();
+        assert!(
+            dumps_dir.is_dir(),
+            "missing captured Step 3b evidence dumps at {}",
+            dumps_dir.display()
+        );
+        let frag_ir = std::fs::read(dumps_dir.join("msg-000011-t15-functionIR.bin"))
+            .expect("read msg-000011-t15");
+        let vert_ir = std::fs::read(dumps_dir.join("msg-000012-t15-functionIR.bin"))
+            .expect("read msg-000012-t15");
+        let pipe_t12 = std::fs::read(dumps_dir.join("msg-000013-t12-command.bin"))
+            .expect("read msg-000013-t12");
+
+        let mut remap = std::collections::HashMap::new();
+        for (client_ref, ir) in [(8u32, frag_ir), (9u32, vert_ir)] {
+            send_req_with_fds(
+                &client_stream,
+                &req(OP_NEW_FUNCTION, pref, 0, 0, ir.len() as u32),
+                &[],
+                &ir,
+            )
+            .expect("send captured OP_NEW_FUNCTION");
+            let (resp, payload) = read_resp(&mut client_stream);
+            assert_eq!(
+                resp.status,
+                0,
+                "captured new_function failed: {}",
+                String::from_utf8_lossy(&payload)
+            );
+            remap.insert(client_ref, resp.value0 as u32);
+        }
+
+        let raw_cpl = extract_cpl_from_t12(&pipe_t12).expect("extract cpl");
+        let remapped_cpl = remap_cpl_function_refs(raw_cpl, &remap).expect("remap cpl");
+        send_req_with_fds(
+            &client_stream,
+            &req(
+                OP_NEW_RENDER_PIPELINE,
+                pref,
+                0,
+                0,
+                remapped_cpl.len() as u32,
+            ),
+            &[],
+            &remapped_cpl,
+        )
+        .expect("send captured OP_NEW_RENDER_PIPELINE");
+        let (resp, payload) = read_resp(&mut client_stream);
+        assert_eq!(
+            resp.status,
+            0,
+            "captured new_render_pipeline failed: {}",
+            String::from_utf8_lossy(&payload)
+        );
+        let pipe_ref = resp.value0;
+        assert!(pipe_ref > 0);
+
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_DELETE_OBJECT, pref, 1007, pipe_ref, 0),
+            &[],
+            &[],
+        )
+        .expect("send 1007 delete");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 1);
+
+        send_req_with_fds(
+            &client_stream,
+            &req(OP_DELETE_OBJECT, pref, 1007, pipe_ref, 0),
+            &[],
+            &[],
+        )
+        .expect("send duplicate 1007 delete");
+        let (resp, _) = read_resp(&mut client_stream);
+        assert_eq!(resp.status, 0);
+        assert_eq!(resp.value0, 0);
+
         send_req_with_fds(
             &client_stream,
             &req(OP_RELEASE_PROCESS, pref, 0, 0, 0),
