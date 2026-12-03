@@ -1,17 +1,17 @@
 # Metal on Linux: decision and starting plan
 
 Written 2026-11-20 so that a later thread can start this work without the
-conversation it came from. On 2026-12-03, Steps 1, 1b, 2, 2b, the Step 3
-offline `lavapipe`/`.metallib` readiness check, Step 3a, and Step 3b Passes 1–2
-completed as component and live trace milestones only; command-buffer GPU
-execution, full-color `.isdata` icons, and QuartzCore Metal compositing are not
-built or verified yet.
+conversation it came from. On 2026-12-03, Steps 1, 1b, 2, 2b, 3, 3a, and
+Step 3b Passes 1–4 completed: `iconservicesagent` now renders real full-color
+Liquid Glass `.isdata` icons on Mesa `lavapipe` with IOSurface writeback
+verified against the faded software baseline. QuartzCore Metal compositing on
+`backboardd` (Step 4) is not enabled yet.
 
 ## Status
 
-Blocker: in a live booted clean display tree with `metal-vulkan-host` (`lavapipe`) compiling `24/24` `newRenderPipelineStateWithDescriptor:` (`messageType = 12, op = 14`) pipelines and `XsimXPCShmemWire.dylib` decoding port-backed `> 16 KiB` `xpc_data` payloads, `iconservicesagent` reaches `3` `submitCommandBuffers:count:` (`messageType = 6`, `60` `64 KiB` segments) submissions and `2` `newTextureViewWithPixelFormat:` (`messageType = 12, op = 7`) requests that still stop without Vulkan command execution, `messageType = 100/101` callbacks, or texture-view creation.
-Evidence: .cache/evidence/metal/20261203-step3b-pass2-render-pipelines-r1/report.md
-Next: Step 3b pass 3 — inspect captured `messageType = 6` command-buffer segments offline, implement `messageType = 12, op = 7` (`newTextureViewWithPixelFormat:`), command segment execution on `metal-vulkan-host` (`lavapipe`), and `messageType = 100/101` completion replies in `metal-sim-server` toward full-color `.isdata` verification and Step 4 (`XsimCASoftwareSim.dylib` removal).
+Blocker: QuartzCore in `backboardd` still declines `MTLCreateSystemDefaultDevice()` via `XsimCASoftwareSim.dylib` (`XSIM_CA_SOFTWARE_RENDERER=1`) and runs CoreAnimation's software renderer (`CA::OGL::SWContext`), leaving full-screen UI composition on CPU while only `iconservicesagent` receives a `lavapipe`-backed `MTLSimDevice`.
+Evidence: .cache/evidence/metal/20261203-step3b-pass4-iosurface-r1/report.md
+Next: Step 4 — target `Metal` bridge coverage to `backboardd` (alongside `iconservicesagent`), gate or remove `XsimCASoftwareSim.dylib` so `backboardd` reaches `com.apple.metal.simulator.backboardd`, and trace/implement the QuartzCore `MTLSimDriver` + `IOSurface` compositor path on `metal-vulkan-host` (`lavapipe`).
 
 ## The decision
 
@@ -38,22 +38,20 @@ Step 2 handshake bringup, and Step 3 toolchain verification.
   device: lookups of `com.apple.metal.simulator*` fail (24 to 30 failed lookups
   per lifetime in the 2026-11-20 comparison runs,
   `.cache/evidence/robustness/20261120-token-service-race/compare-claude/report.md`).
-- In the Step 2/2b/3a/3b Passes 1–2 trace harness (`XsimMetalHostSim.dylib` +
+- In the Step 2–3b trace harness (`XsimMetalHostSim.dylib` +
   `XsimXPCShmemWire.dylib` + `metal-sim-server` + `metal-vulkan-host` on Mesa
-  `lavapipe`), booted `iconservicesagent[1254]` (`metal-boot-r4`) receives a
-  real `lavapipe`-backed `MTLSimDevice`, buffers (`4`), command queue (`commandQueueRef = 2`),
-  `31` textures across `RGBA16Float`/`RG16Float`/`R16Float`/`RGB10A2Unorm`/
-  `BGRA8Unorm`/`R8Unorm`/`Stencil8`, `2` samplers, `3` depth-stencil states,
-  `3` `replaceRegion` uploads (up to `192,176B` over `MACH_MSG_TYPE_PORT_SEND`
-  `> 16 KiB` `OS_xpc_data`), `35/35` live `MTLB` `functionIR` parses via
-  `metal2vulkan::Library::parse`, and compiles **`24/24` `messageType = 12, op = 14`
-  (`newRenderPipelineStateWithDescriptor:`) pipelines cleanly on Mesa `lavapipe`**
-  across `12` labels, advancing to **`3` `messageType = 6`
-  (`submitCommandBuffers:count:`) submissions (`60` `64 KiB` segments)** plus `2`
-  `messageType = 12, op = 7` (`newTextureViewWithPixelFormat:`) calls
-  (`.cache/evidence/metal/20261203-step3b-pass2-render-pipelines-r1/report.md`).
-  Command buffer segment execution (`messageType = 6, 100/101`), `op = 7`
-  texture views, and full-color `.isdata` icon rendering are not implemented yet.
+  `lavapipe` + updated `display-provider` snapshot `0bf5f7ed`), booted
+  `iconservicesagent[1040]` (`metal-boot-r8`) receives a real `lavapipe`-backed
+  `MTLSimDevice`, executes all `27/27` submitted command buffers (`status = 4`,
+  `error = 0`, `messageType = 100/101`), creates `20` IOSurface-backed
+  `RGhA` textures (`messageType = 13`), writes back `11/11` non-zero GPU render
+  targets to `IOSurface`, and persists **full-color `192x192` Liquid Glass
+  `.isdata` icons** (`Messages` `3D0A9CB9` + `Safari` `537BE18E`, `34,760/36,864`
+  non-zero fp16 pixels, non-empty `BOMStore` `layerData`, vibrant red Safari
+  needle `[255, 40, 61]` vs faded `[75, 173, 246]` and crisp white Messages glass
+  bubble `7,013` px `min>=220` vs `0` px faded,
+  `.cache/evidence/metal/20261203-step3b-pass4-iosurface-r1/report.md`).
+  QuartzCore `backboardd` Metal compositing (Step 4) is not enabled yet.
 
 ## How Apple's simulator does Metal
 
@@ -151,10 +149,9 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      `metal-sim-server` returns its truthful Step 2 unsupported error.
      Component/trace results are not a Simulator boot or full-color icon claim.
 3. **Cover the icon renderer's subset on `metal2vulkan` + Mesa `lavapipe`
-   (offline toolchain/lavapipe readiness verified 2026-12-03; GPU execution not
-   yet built).** Offline readiness verified Rust `1.100.1`, `metal2vulkan`
-   (`d8735b75f`), Mesa `lavapipe` (`1.4.354`), and `121/121` Apple `.metallib`
-   bitcode decodes
+   (Done 2026-12-03 — Step 3 / 3a / 3b Passes 1–4 verified).** Offline
+   readiness verified Rust `1.100.1`, `metal2vulkan` (`d8735b75f`), Mesa
+   `lavapipe` (`1.4.354`), and `121/121` Apple `.metallib` bitcode decodes
    (`.cache/evidence/metal/20261203-m2v-lavapipe-check-r1/report.md`). Split the
    live work into:
    - **Step 3a (core worker & live capture — done 2026-12-03):** Built native
@@ -189,19 +186,35 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      pipelines cleanly on Mesa `lavapipe` (`12` labels) and advancing live
      `iconservicesagent[1254]` to `3` `messageType = 6` command buffer
      submissions (`60` `64 KiB` segments) plus `2` `op = 7` texture-view calls.
-   - **Step 3b Pass 3 (texture views, command execution & icon gate — next):**
-     Inspect the captured `60` `messageType = 6` segments offline (Rule 9),
-     implement `messageType = 12, op = 7` (`newTextureViewWithPixelFormat:`),
-     command-buffer segment decode & execution on `metal-vulkan-host`
-     (`lavapipe`), and unsolicited `messageType = 100/101` scheduled/completed
-     callbacks in `metal-sim-server`, plus `messageType = 10` (`getBytes:`) /
-     `13` (`newTextureWithIOSurface:`) / remaining RenderBox/IconRendering gaps as
-     invoked. Gate: verify full-color `.isdata` icon files against the faded
-     software baseline.
-4. **Step 4 — Widen to QuartzCore.** Remove the software selector
-   (`XsimCASoftwareSim.dylib`) so `backboardd` composites the whole screen
-   through the Metal-on-Vulkan service rather than QuartzCore's software
-   renderer.
+   - **Step 3b Pass 3 (done — `.cache/evidence/metal/20261203-step3b-pass4-zero-diag-r1`):**
+     Implemented `messageType = 12, op = 7` (`newTextureViewWithPixelFormat:`),
+     `op = 33/34` texture alignment queries, command-buffer segment trimming
+     (`header.h0`) & Vulkan `Render`/`Blit` command execution on
+     `metal-vulkan-host` (`lavapipe`), buffer `sync_in`/`sync_out`, and
+     unsolicited `messageType = 100/101` completion replies (`52d4a457`,
+     `209b9aad`, `acef6bf5`, `5ee76ad9`, `c62a81c8`, `92d4a95f`), producing `47`
+     non-zero compressed `ISTC` `layerData` textures via `getBytes:` and
+     isolating empty flattened `.isdata` bitmaps to missing `IOSurface.Remote`
+     + `messageType = 13` support.
+   - **Step 3b Pass 4 (done — `.cache/evidence/metal/20261203-step3b-pass4-iosurface-r1/report.md`):**
+     Activated `XsimIOSurfaceHostSim` + `XsimXPCShmemSim` inside
+     `metal_host_compat.c` for `iconservicesagent`, added RenderBox packed
+     formats (`'RGhA'`, `'R10k'`, etc.) and truthful `IOSurfaceGetBytesPerElement`
+     in `XsimIOSurface.dylib` / `iosurface-remote-server` (`snapshot 0bf5f7ed`),
+     and added `messageType = 13` (`newTextureWithDescriptor:iosurface:plane:`),
+     `Shared` storage forcing, GPU-written texture tracking, and pre/post-submit
+     IOSurface sync/writeback (`2a974028`, `c28376b5`, `3654b1cf`). Live
+     `metal-boot-r8` passed with `0` errors across `942` messages, `27/27`
+     command buffers (`status = 4`), `11/11` non-zero `RGhA` IOSurface
+     writebacks, `0` `IOSurface.Remote` lookup errors, `0` SpringBoard
+     `"layer data size zero"` warnings, and **verified full-color `192x192`
+     Liquid Glass `.isdata` icons** (`Messages` `3D0A9CB9` + `Safari`
+     `537BE18E` with `[255, 40, 61]` red needle and crisp `[255, 255, 255]`
+     glass bubble).
+4. **Step 4 — Widen to QuartzCore (next).** Target `XsimMetalHostSim.dylib` to
+   `backboardd` and remove/gate the software selector (`XsimCASoftwareSim.dylib`)
+   so `backboardd` composites the whole screen through the Metal-on-Vulkan
+   service rather than QuartzCore's software renderer.
 
 ## Step 1 / 1b / 2 / 2b / 3 readiness findings
 
@@ -266,30 +279,15 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
 
 - How many message types and shaders does the icon renderer use? This sets the
   size of step 3.
-  - *Partially answered offline + Steps 2b/3a/3b Passes 1–2 live traces (`20261203-step2b-shmem-and-iconservices-r1`, `20261203-step3a-vulkan-buffers-and-trace-r1`, `20261203-step3b-pass1-textures-samplers-r1`, `20261203-step3b-pass2-render-pipelines-r1`).*
-    Statically mapped all `19` `messageType`s / `66` D->H sites plus all
-    `MetalSerializer` `op = 1..48` and Render/Compute/Blit/Event encoder opcodes,
-    confirmed RenderBox ships `82` functions (`24` vertex, `36` fragment,
-    `22` `Visible` helpers) alongside `IconRendering`'s `14` `Visible` helpers
-    (`.cache/evidence/robustness/20261120-token-service-race/faded/report.md`
-    also noted 4 `RBShader` names). Step 3b Pass 2's live `metal-boot-r4` trace
-    (`iconservicesagent[1254]`, `141` messages across `peer = 1, 2, 3`, `0`
-    `peer_null_events`) observed `4` buffers (`1032B`, `3 x 65536B`), `1`
-    command queue (`ref = 2`), `31` textures across `7` formats
-    (`RGB10A2Unorm`, `RGBA16Float`, `RG16Float`, `R16Float`, `Stencil8`,
-    `BGRA8Unorm`, `R8Unorm`, plus `2` `op = 1001` deletes), `2` samplers (`ref =
-    52, 65`), `3` depth-stencil states (`ref = 11, 14, 21`), `3` `replaceRegion`
-    uploads (`512B`, `192,176B`, `4096B`), `35/35` live `MTLB` `functionIR`
-    parses (`28` `op = 1005` deletes), `24/24` `op = 14` render pipelines
-    compiled across `12` labels (`plane_color`, `path_edges`, `path_interior`,
-    `path_exterior`, `accumulator_coverage`, `primitive_color`,
-    `custom_effect:clampToEdges_v1`, `filter_distance`, `filter_blur`,
-    `primitive_image`, `plane_image_stretch`, `alpha_effect`), `2` `op = 7`
-    (`newTextureViewWithPixelFormat:`) requests on `R8Unorm` (`unsupported`),
-    and **`3` `messageType = 6` (`submitCommandBuffers:count:`) submissions**
-    (`commandBufferRef = 1, 2, 3` with `19 + 4 + 37 = 60` `64 KiB` segments).
-    Command-buffer segment execution, `op = 7` texture views, and pixel
-    readback counts await Step 3b Pass 3.
+  - *Answered through Step 3b Pass 4 (`20261203-step3b-pass4-iosurface-r1`).*
+    Across all 4 passes, `iconservicesagent` uses `messageType` `0, 1, 6, 7, 8,
+    9, 10, 12, 13, 14, 15` (plus unsolicited host->driver `100/101`). Pass 4
+    exercised `942` messages, `159` `MTLB` functions, `20` `messageType = 13`
+    IOSurface-backed `'RGhA'` textures, `27/27` executed command buffers
+    (`status = 4, error = 0`), `11/11` non-zero GPU->IOSurface writebacks, and
+    produced verified full-color `192x192` Liquid Glass `.isdata` icons on Mesa
+    `lavapipe` (`Messages` `3D0A9CB9` + `Safari` `537BE18E`, non-empty `BOMStore`
+    `layerData`). QuartzCore's compositor message/shader subset awaits Step 4.
 - Are shaders sent as Metal bitcode, as source, or by reference to a cache?
   - *Answered with citation (`20261203-protocol-map-r1` + `20261203-serializer-map-r1`).*
     Sent inline in `messageType = 15` under XPC key `"functionIR"` as a complete
