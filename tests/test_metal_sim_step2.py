@@ -1,5 +1,6 @@
 """Offline build and Mach-O verification tests for Metal Step 2 artifacts."""
 
+import base64
 import hashlib
 import json
 import os
@@ -19,6 +20,7 @@ from tools.build_metal_sim_step2 import DEFAULT_SYSROOT, sha256
 from tools.run_metal_boot_trace import (
     _collect_phase2_evidence,
     _copy_if_exists,
+    capture_icons_cache_inventory,
     patch_boot_config_for_metal,
     summarize_metal_server_log,
     translate_function_ir_blobs,
@@ -553,6 +555,143 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
                 self.assertEqual(len(summary["bridge_log_lines"]), 1)
             finally:
                 locked_dir.chmod(0o755)
+
+    def test_summarize_metal_server_log_parses_texture_views_submit_results_and_get_bytes(self):
+        log = "\n".join(
+            [
+                "metal-sim-server ready service=com.apple.metal.simulator.iconservicesagent",
+                "metal-sim-server peer_connected peer=1 client_pid=42",
+                "metal-sim-server recv seq=1 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=1 messageType=12 op=7 textureViewRef=88 baseRef=76 pf=1",
+                "metal-sim-server recv seq=2 peer=1 client_pid=42 has_messageType=1 messageType=12 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=2 messageType=12 op=7 error=\"missing base texture\" rc=0 status=1 baseRef=999 pf=1",
+                "metal-sim-server recv seq=3 peer=1 client_pid=42 has_messageType=1 messageType=6 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server submit seq=3 commandBufferRef=1 commandQueue=2 segments=19 synced_bufs=4 vulkan_rc=0 status=4 error=0 sent_100_101=1",
+                "metal-sim-server recv seq=4 peer=1 client_pid=42 has_messageType=1 messageType=6 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server submit seq=4 commandBufferRef=2 commandQueue=2 segments=4 synced_bufs=4 vulkan_rc=-1 status=5 error=1 sent_100_101=1",
+                "metal-sim-server recv seq=5 peer=1 client_pid=42 has_messageType=1 messageType=10 connectionType=0 in_processRef=0 in_version=0",
+                "metal-sim-server reply seq=5 messageType=10 op=5 getBytes=ok bytes=4096",
+            ]
+        )
+        summary = summarize_metal_server_log(log)
+        self.assertEqual(summary["vulkan_texture_view_refs"], [88])
+        self.assertEqual(summary["vulkan_get_bytes_count"], 1)
+        self.assertEqual(summary["submit_command_buffer_count"], 2)
+        self.assertEqual(summary["vulkan_submit_completed_count"], 1)
+        self.assertEqual(
+            summary["vulkan_submit_results"],
+            [
+                {
+                    "seq": 3,
+                    "command_buffer_ref": 1,
+                    "command_queue": 2,
+                    "segments": 19,
+                    "synced_bufs": 4,
+                    "vulkan_rc": 0,
+                    "status": 4,
+                    "error": 0,
+                    "sent_100_101": 1,
+                },
+                {
+                    "seq": 4,
+                    "command_buffer_ref": 2,
+                    "command_queue": 2,
+                    "segments": 4,
+                    "synced_bufs": 4,
+                    "vulkan_rc": -1,
+                    "status": 5,
+                    "error": 1,
+                    "sent_100_101": 1,
+                },
+            ],
+        )
+
+    def test_capture_icons_cache_inventory_extracts_isdata_and_handles_missing_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            tree = tmp_path / "tree"
+            evidence = tmp_path / "evidence"
+            small_isdata = b"ISDATA-BYTES-1234"
+            nested_isdata = b"NESTED-ICON"
+            db_bytes = b"sqlite-db"
+            big_size = (4 * 1024 * 1024) + 1
+
+            payload = {
+                "exists": True,
+                "cache_dir": str(
+                    tree
+                    / "device/data/Containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache"
+                ),
+                "files": [
+                    {
+                        "rel_path": "com.apple.news.isdata",
+                        "size": len(small_isdata),
+                        "sha256": hashlib.sha256(small_isdata).hexdigest(),
+                        "content_b64": base64.b64encode(small_isdata).decode("ascii"),
+                    },
+                    {
+                        "rel_path": "nested/app.isdata",
+                        "size": len(nested_isdata),
+                        "sha256": hashlib.sha256(nested_isdata).hexdigest(),
+                        "content_b64": base64.b64encode(nested_isdata).decode("ascii"),
+                    },
+                    {
+                        "rel_path": "oversized.isdata",
+                        "size": big_size,
+                        "sha256": "0" * 64,
+                    },
+                    {
+                        "rel_path": "index.db",
+                        "size": len(db_bytes),
+                        "sha256": hashlib.sha256(db_bytes).hexdigest(),
+                    },
+                ],
+            }
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                mock_run.return_value = mock.Mock(
+                    returncode=0, stdout=json.dumps(payload), stderr=""
+                )
+                inv = capture_icons_cache_inventory("test-container", tree, evidence)
+                mock_run.assert_called_once()
+                cmd = mock_run.call_args[0][0]
+                self.assertEqual(cmd[:5], ["docker", "exec", "--user", "root", "test-container"])
+
+            self.assertTrue(inv["exists"])
+            self.assertEqual(inv["copied_count"], 2)
+            self.assertEqual(len(inv["files"]), 4)
+            self.assertEqual((evidence / "icons-cache/com.apple.news.isdata").read_bytes(), small_isdata)
+            self.assertEqual((evidence / "icons-cache/nested/app.isdata").read_bytes(), nested_isdata)
+            self.assertFalse((evidence / "icons-cache/oversized.isdata").exists())
+            self.assertFalse((evidence / "icons-cache/index.db").exists())
+
+            written = json.loads((evidence / "icons-cache-inventory.json").read_text())
+            self.assertEqual(written, inv)
+
+            missing_evidence = tmp_path / "missing-evidence"
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                mock_run.return_value = mock.Mock(
+                    returncode=0,
+                    stdout=json.dumps({"exists": False, "cache_dir": "/absent", "files": []}),
+                    stderr="",
+                )
+                missing_inv = capture_icons_cache_inventory("test-container", tree, missing_evidence)
+            self.assertFalse(missing_inv["exists"])
+            self.assertEqual(missing_inv["files"], [])
+            self.assertEqual(missing_inv["copied_count"], 0)
+            self.assertEqual(
+                json.loads((missing_evidence / "icons-cache-inventory.json").read_text()),
+                missing_inv,
+            )
+
+            err_evidence = tmp_path / "err-evidence"
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                mock_run.return_value = mock.Mock(returncode=1, stdout="", stderr="container stopped")
+                err_inv = capture_icons_cache_inventory("test-container", tree, err_evidence)
+            self.assertFalse(err_inv["exists"])
+            self.assertEqual(err_inv["files"], [])
+            self.assertIn("container stopped", err_inv["error"])
+            self.assertTrue((err_evidence / "icons-cache-inventory.json").is_file())
 
 
 if __name__ == "__main__":

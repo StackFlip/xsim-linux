@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -67,10 +68,68 @@ _FUNCTION_REF_RE = re.compile(r"\bfunctionRef=(\d+)\b")
 _RENDER_PIPELINE_REF_RE = re.compile(
     r"^metal-sim-server reply .*messageType=12 op=14 renderPipelineRef=(\d+)\b"
 )
+_TEXTURE_VIEW_REF_RE = re.compile(
+    r"^metal-sim-server reply .*\bop=7\s+textureViewRef=(\d+)\b"
+)
+_SUBMIT_RESULT_RE = re.compile(
+    r"^metal-sim-server submit seq=(\d+) commandBufferRef=(\d+) "
+    r"commandQueue=(\d+) segments=(\d+) synced_bufs=(-?\d+) "
+    r"vulkan_rc=(-?\d+) status=(\d+) error=(\d+) sent_100_101=(-?\d+)\s*$"
+)
 _PEER_NULL_EVENT_RE = re.compile(r"^metal-sim-server peer_event .*type=0x0\b")
 _SUBMIT_COMMAND_BUFFER_RE = re.compile(r"^metal-sim-server recv .*messageType=6\b")
 _REPLACE_REGION_OK_RE = re.compile(r"\bop=2\s+replaceRegion=ok\b")
 _GET_BYTES_OK_RE = re.compile(r"\bop=5\s+getBytes=ok\b")
+
+_ICONS_CACHE_REL = Path(
+    "device/data/Containers/Shared/SystemGroup/"
+    "systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache"
+)
+_MAX_ISDATA_COPY_BYTES = 4 * 1024 * 1024
+
+_ICONS_CACHE_SCAN_SCRIPT = """
+import base64, hashlib, json, os, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+max_copy = int(sys.argv[2])
+if not root.is_dir():
+    print(json.dumps({"exists": False, "cache_dir": str(root), "files": []}))
+    sys.exit(0)
+
+files = []
+for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+    dirnames.sort()
+    filenames.sort()
+    for name in filenames:
+        full = Path(dirpath) / name
+        if full.is_symlink() or not full.is_file():
+            continue
+        rel = full.relative_to(root).as_posix()
+        h = hashlib.sha256()
+        size = 0
+        chunks = []
+        collect = rel.endswith(".isdata")
+        with full.open("rb") as fh:
+            while True:
+                block = fh.read(65536)
+                if not block:
+                    break
+                h.update(block)
+                size += len(block)
+                if collect:
+                    if size <= max_copy:
+                        chunks.append(block)
+                    else:
+                        collect = False
+                        chunks.clear()
+        item = {"rel_path": rel, "size": size, "sha256": h.hexdigest()}
+        if collect and size <= max_copy:
+            item["content_b64"] = base64.b64encode(b"".join(chunks)).decode("ascii")
+        files.append(item)
+
+print(json.dumps({"exists": True, "cache_dir": str(root), "files": files}))
+""".strip()
 
 
 def validate_guest_socket_path(sock_path: Path) -> str:
@@ -155,6 +214,8 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
     vulkan_depth_stencil_refs: list[int] = []
     vulkan_function_refs: list[int] = []
     vulkan_render_pipeline_refs: list[int] = []
+    vulkan_texture_view_refs: list[int] = []
+    vulkan_submit_results: list[dict] = []
     vulkan_replace_region_count = 0
     vulkan_get_bytes_count = 0
     peer_null_events = 0
@@ -171,9 +232,28 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
             continue
         if _SUBMIT_COMMAND_BUFFER_RE.match(line):
             submit_command_buffer_count += 1
+        sub_match = _SUBMIT_RESULT_RE.match(line)
+        if sub_match:
+            vulkan_submit_results.append(
+                {
+                    "seq": int(sub_match.group(1)),
+                    "command_buffer_ref": int(sub_match.group(2)),
+                    "command_queue": int(sub_match.group(3)),
+                    "segments": int(sub_match.group(4)),
+                    "synced_bufs": int(sub_match.group(5)),
+                    "vulkan_rc": int(sub_match.group(6)),
+                    "status": int(sub_match.group(7)),
+                    "error": int(sub_match.group(8)),
+                    "sent_100_101": int(sub_match.group(9)),
+                }
+            )
+            continue
         rp_match = _RENDER_PIPELINE_REF_RE.match(line)
         if rp_match:
             vulkan_render_pipeline_refs.append(int(rp_match.group(1)))
+        tv_match = _TEXTURE_VIEW_REF_RE.match(line)
+        if tv_match:
+            vulkan_texture_view_refs.append(int(tv_match.group(1)))
         m = _PEER_RE.match(line)
         if m:
             peers.append({"peer": int(m.group(1)), "client_pid": int(m.group(2))})
@@ -294,6 +374,10 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
                 serializer_op_counts[op_key] = serializer_op_counts.get(op_key, 0) + 1
             dump_files.append(item)
 
+    vulkan_submit_completed_count = sum(
+        1 for r in vulkan_submit_results if r["status"] == 4 and r["error"] == 0
+    )
+
     return {
         "ready": ready_line is not None,
         "ready_line": ready_line,
@@ -313,6 +397,9 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
         "vulkan_depth_stencil_refs": vulkan_depth_stencil_refs,
         "vulkan_function_refs": vulkan_function_refs,
         "vulkan_render_pipeline_refs": vulkan_render_pipeline_refs,
+        "vulkan_texture_view_refs": vulkan_texture_view_refs,
+        "vulkan_submit_results": vulkan_submit_results,
+        "vulkan_submit_completed_count": vulkan_submit_completed_count,
         "vulkan_replace_region_count": vulkan_replace_region_count,
         "vulkan_get_bytes_count": vulkan_get_bytes_count,
         "peer_null_events": peer_null_events,
@@ -398,6 +485,102 @@ def _copy_via_container(container: str, src: Path, dst: Path) -> bool:
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(proc.stdout)
     return True
+
+
+def _populate_icons_cache_inventory(
+    container: str,
+    cache_dir: Path,
+    icons_dir: Path,
+    inventory: dict,
+) -> None:
+    try:
+        proc = subprocess.run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "root",
+                container,
+                "python3",
+                "-c",
+                _ICONS_CACHE_SCAN_SCRIPT,
+                str(cache_dir),
+                str(_MAX_ISDATA_COPY_BYTES),
+            ],
+            capture_output=True,
+            text=True,
+        )
+    except OSError as exc:
+        inventory["error"] = repr(exc)
+        return
+
+    if proc.returncode != 0 or not proc.stdout.strip():
+        stderr_tail = (proc.stderr or "").strip()[:400]
+        inventory["error"] = f"docker exec rc={proc.returncode}: {stderr_tail}"
+        return
+
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        inventory["error"] = f"invalid inventory JSON: {exc}"
+        return
+
+    inventory["exists"] = bool(payload.get("exists", False))
+    inventory["cache_dir"] = str(payload.get("cache_dir", str(cache_dir)))
+    clean_files: list[dict] = []
+    copied_count = 0
+    icons_root_resolved = icons_dir.resolve()
+    for item in payload.get("files") or []:
+        rel_path = str(item["rel_path"])
+        size = int(item["size"])
+        entry = {
+            "rel_path": rel_path,
+            "size": size,
+            "sha256": str(item["sha256"]),
+            "copied": False,
+        }
+        b64_data = item.get("content_b64")
+        if (
+            b64_data is not None
+            and rel_path.endswith(".isdata")
+            and size <= _MAX_ISDATA_COPY_BYTES
+        ):
+            rel_obj = Path(rel_path)
+            if not rel_obj.is_absolute() and ".." not in rel_obj.parts and rel_path != ".":
+                raw_bytes = base64.b64decode(b64_data)
+                dst = icons_dir / rel_obj
+                if dst.resolve().is_relative_to(icons_root_resolved):
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(raw_bytes)
+                    entry["copied"] = True
+                    entry["copied_path"] = str(Path("icons-cache") / rel_obj)
+                    copied_count += 1
+        clean_files.append(entry)
+    inventory["files"] = clean_files
+    inventory["copied_count"] = copied_count
+
+
+def capture_icons_cache_inventory(container: str, tree: Path, evidence_dir: Path) -> dict:
+    """Capture root-owned com.apple.IconsCache inventory and <= 4 MiB .isdata files."""
+    tree = Path(tree)
+    evidence_dir = Path(evidence_dir)
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir = tree / _ICONS_CACHE_REL
+    icons_dir = evidence_dir / "icons-cache"
+    if icons_dir.exists():
+        shutil.rmtree(icons_dir)
+
+    inventory: dict = {
+        "exists": False,
+        "cache_dir": str(cache_dir),
+        "files": [],
+        "copied_count": 0,
+    }
+    _populate_icons_cache_inventory(container, cache_dir, icons_dir, inventory)
+    (evidence_dir / "icons-cache-inventory.json").write_text(
+        json.dumps(inventory, indent=2) + "\n"
+    )
+    return inventory
 
 
 def _collect_phase2_evidence(
@@ -780,7 +963,17 @@ def run_boot_trace(
             )
         )
 
+    orig_close = host_services.Services.close
+    icons_inventory: dict | None = None
+
+    def wrapped_close(self):
+        nonlocal icons_inventory
+        if icons_inventory is None:
+            icons_inventory = capture_icons_cache_inventory(container, tree, evidence_dir)
+        return orig_close(self)
+
     host_services.Services.start = wrapped_start
+    host_services.Services.close = wrapped_close
     stop_event = threading.Event()
     monitor = threading.Thread(
         target=_monitor_metal_server,
@@ -807,6 +1000,7 @@ def run_boot_trace(
         raise
     finally:
         host_services.Services.start = orig_start
+        host_services.Services.close = orig_close
         stop_event.set()
         if monitor_started:
             monitor.join(timeout=15)
@@ -820,6 +1014,8 @@ def run_boot_trace(
                     vulkan_proc.wait(timeout=5)
         if vulkan_log_file is not None:
             vulkan_log_file.close()
+        if icons_inventory is None:
+            icons_inventory = capture_icons_cache_inventory(container, tree, evidence_dir)
         summary = _collect_phase2_evidence(tree, evidence_dir, container=container)
         meta = {
             "container": container,
@@ -836,6 +1032,7 @@ def run_boot_trace(
             "patch": patch_info,
             "elapsed_seconds": time.time() - started,
             "exec_error": exec_error,
+            "icons_cache": icons_inventory,
             "summary": summary,
         }
         (evidence_dir / "run-meta.json").write_text(json.dumps(meta, indent=2) + "\n")
