@@ -5,6 +5,7 @@
  * unsupported and is never advertised. */
 #include "workqueue.h"
 #include "local_mutex.h"
+#include "workloop_event_wait.h"
 #include "xsim-credentials.h"
 #ifdef XSIM_WORKLOOP_ENABLE_FEATURES
 #include "workloop.h"
@@ -48,6 +49,16 @@ static int trace_enabled(void)
     const char *value=getenv("XSIM_WORKQUEUE_TRACE");
     return value && value[0]=='1' && !value[1];
 }
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+static int event_wait_log_enabled(void)
+{
+    const char *counter_dir=getenv("XSIM_WORKLOOP_COUNTER_DIR");
+    if(counter_dir && counter_dir[0])return 1;
+    const char *workloop_trace=getenv("XSIM_WORKLOOP_TRACE");
+    if(workloop_trace && workloop_trace[0]=='1' && !workloop_trace[1])return 1;
+    return trace_enabled();
+}
+#endif
 enum { MAX_WORKERS=512,MAX_CONSTRAINED=64,BUCKETS=12,EVENTS=32,WORKQ=0x20,IMMEDIATE=1,ERROR_EVENTS=2 };
 struct bucket { unsigned long priority;uint32_t wake;unsigned int workers,pending,busy,waking,manager_target;int nice; };
 struct worker_start { struct bucket *bucket;uint32_t ready;_Atomic int error; };
@@ -62,7 +73,7 @@ static int schedule_pending(void);
 static int base_nice;
 /* The event64 engine owns readiness. This list retains the QoS field that
  * event64 cannot represent, only after a successful backend change. */
-struct event_request { struct event_request *next;uint64_t ident;int16_t filter;int qos; };
+struct event_request { struct event_request *next;uint64_t ident;int16_t filter;int qos; uint16_t last_flags; uint64_t changed_ns; };
 static struct event_request *event_requests;
 /* Experimental: round-10 original launchd bootstrap did not reach the UI.
  * Leave this build switch disabled pending spawn-path and fairness qualification.
@@ -70,26 +81,56 @@ static struct event_request *event_requests;
  * Register after named-loop handlers, so prepare takes event before loop locks.
  * Parent keeps its lock; child drops the copied lock (no other threads survive).
  * Inherited default-queue descriptors still follow the engine's fork policy. */
-#ifdef XSIM_WORKQUEUE_LOCAL_EVENT_LOCK
+#if defined(XSIM_WORKQUEUE_LOCAL_EVENT_LOCK) || defined(XSIM_WORKQUEUE_EVENT_WAIT)
 static xsim_local_mutex event_mutex=XSIM_LOCAL_MUTEX_INIT;
 static int event_lock;
 static void event_enter(void) { xsim_local_lock(&event_mutex); }
 static void event_leave(void) { xsim_local_unlock(&event_mutex); }
-static void event_fork_prepare(void) { if(event_lock)event_enter(); }
-static void event_fork_parent(void) { if(event_lock)event_leave(); }
-static void event_fork_child(void) { xsim_local_reset(&event_mutex); }
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+static struct xsim_event_wait event_wait={-1,-1};
+static unsigned long unannounced_work,identical_deliveries;
+static uint64_t event_now(void) {
+    struct timespec t={0};
+    __linux_syscall(228,1,(long)&t,0,0,0,0);
+    return (uint64_t)t.sec*1000000000ULL+t.nsec;
+}
+static void event_wake(void) { if(event_lock && xsim_event_post(&event_wait))__builtin_trap(); }
+#else
+static void event_wake(void) {}
+#endif
+void xsim_workqueue_fork_prepare(void) { if(event_lock)event_enter(); }
+void xsim_workqueue_fork_parent(void) { if(event_lock)event_leave(); }
+void xsim_workqueue_fork_child(void) {
+    xsim_local_reset(&event_mutex);
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+    /* The engine invalidates inherited queues. No manager survives fork.
+     * Keep inherited setup published (EBUSY), reject WORKQ use with EBADF;
+     * exec creates the child's new queue. Do not destroy parent semaphores. */
+    xsim_event_wait_close(&event_wait);default_queue=-1;event_lock=0;
+#endif
+}
 extern int pthread_atfork(void (*)(void),void (*)(void),void (*)(void));
 static int event_fork_registered;
 static int event_init(void) {
     if(!event_fork_registered) {
-        int error=pthread_atfork(event_fork_prepare,event_fork_parent,event_fork_child);
+        int error=pthread_atfork(xsim_workqueue_fork_prepare,xsim_workqueue_fork_parent,xsim_workqueue_fork_child);
         if(error)return error;
         event_fork_registered=1;
     }
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+    int error=xsim_event_wait_init(&event_wait,default_queue);if(error)return error;
+    if(event_wait_log_enabled())
+        _simple_dprintf(2,"xsim_workqueue_unannounced_work count=0 initialized=1\n");
+#endif
     event_lock=1;return 0;
 }
-static void event_destroy(void) { event_lock=0;xsim_local_reset(&event_mutex); }
+static void event_destroy(void) { event_lock=0;xsim_local_reset(&event_mutex);
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+    xsim_event_wait_close(&event_wait);
+#endif
+}
 #else
+static void event_wake(void) {}
 static uint32_t event_lock;
 static void event_enter(void) { if(semaphore_wait(event_lock))__builtin_trap(); }
 static void event_leave(void) { if(semaphore_signal(event_lock))__builtin_trap(); }
@@ -124,7 +165,7 @@ void xsim_workqueue_closed_fd(int fd)
             struct event_request **entry=event_find((uint64_t)fd,filter);
             if(*entry) {struct event_request *old=*entry;*entry=old->next;free(old);}
         }
-        event_leave();
+        event_leave();event_wake();
     }
     *error=saved_error;
 }
@@ -199,15 +240,38 @@ static void *event_manager(void *unused)
     atomic_store_explicit(&start->error,scheduling<0?-scheduling:0,memory_order_release);
     if(semaphore_signal(start->ready))__builtin_trap();
     if(scheduling<0)return 0;
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+    int drain=0;struct event64 previous={0};int have_previous=0;
+#endif
     for (;;) {
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+        int wait=drain?0:xsim_event_wait(&event_wait,1000);
+        if(wait && wait!=49)__builtin_trap();
+#endif
         struct event64 events[EVENTS];struct xsim_kevent_qos delivered[EVENTS];
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+        struct timespec interval={0,0};
+#else
         struct timespec interval={0,1000000};
+#endif
         event_enter();
         int count=kevent64(default_queue,0,0,events,EVENTS,0,&interval);
         unsigned long service_priority=0;
         for(struct event_request *request=event_requests;request;request=request->next)
             if(request->qos==0x02000000)service_priority=0x02000000;
         for(int index=0;index<count;index++) {
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+            if(wait==49) {
+                ++unannounced_work;
+                if(event_wait_log_enabled()) {
+                    struct event_request *r=*event_find(events[index].ident,events[index].filter);
+                    _simple_dprintf(2,"xsim_workqueue_unannounced_work count=%lu filter=%d ident=%llu flags=0x%x last_flags=0x%x age_ns=%llu\n",
+                        unannounced_work,events[index].filter,(unsigned long long)events[index].ident,
+                        events[index].flags,r?r->last_flags:0,
+                        (unsigned long long)(r && r->changed_ns?event_now()-r->changed_ns:0));
+                }
+            }
+#endif
             from64(&delivered[index],&events[index]);
             struct event_request **entry=event_find(events[index].ident,events[index].filter);
             if(*entry) {
@@ -220,6 +284,19 @@ static void *event_manager(void *unused)
             if (*__error()==4) continue;
             _simple_dprintf(2,"xsim: real workqueue event delivery failed (%d)\n",*__error());__builtin_trap();
         }
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+        drain=count>0;
+        for(int i=0;i<count;i++) {
+            if(!(events[i].flags&(0x20|0x100|0x10)) && have_previous &&
+               previous.ident==events[i].ident && previous.filter==events[i].filter &&
+               previous.udata==events[i].udata && previous.data==events[i].data) {
+                ++identical_deliveries;
+                if(event_wait_log_enabled())
+                    _simple_dprintf(2,"xsim_workqueue_identical_deliveries count=%lu\n",identical_deliveries);
+            }
+            previous=events[i];have_previous=1;
+        }
+#endif
         if (!count) continue;
         _pthread_setspecific_static(4,(const void *)service_priority);
         void *list=delivered;
@@ -421,13 +498,18 @@ long xsim_sys_kevent_qos(int descriptor,const struct xsim_kevent_qos *changes,in
                     } else if(change->qos) (*entry)->qos=change->qos;
                 }
             }
+#ifdef XSIM_WORKQUEUE_EVENT_WAIT
+            if(!error && *entry && !(change->flags&2)) {
+                (*entry)->last_flags=change->flags;(*entry)->changed_ns=event_now();
+            }
+#endif
             free(allocated);
             if(error || (change->flags&0x40)) {
-                if(count==nevents) {event_leave();return error?-error:-22;}
+                if(count==nevents) {event_leave();event_wake();return error?-error:-22;}
                 events[count]=*change;events[count].flags|=0x4000;events[count++].data=error;
             }
         }
-        event_leave();return count;
+        event_leave();event_wake();return count;
     }
     /* Workqueue callers receive synchronous receipts only; readiness is sent
      * by the real manager to the registered callback. */

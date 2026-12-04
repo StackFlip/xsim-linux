@@ -1,0 +1,591 @@
+#!/usr/bin/env python3
+"""Assemble the frozen Wave 3 bundle from v1/b1 ABI-matched clients, Wave 3 darlingserver, and O2 event5 adapters."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import time
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tools import build_dserver_perf_phase1 as p1
+from tools.patch_darling_kernel import set_platform
+
+DEFAULT_V1_BASE = Path("/mnt/DATA/xsim-linux-cache/v1/b1")
+DEFAULT_CLIENT_BUNDLE = DEFAULT_V1_BASE
+DEFAULT_STEP6D_PARENT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6d-p1/b-fix")
+DEFAULT_DARLINGSERVER = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave3/darlingserver")
+DEFAULT_RECEIPT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave3/dserver-build-receipt.json")
+DEFAULT_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave3")
+
+XSIM_RPC_CALLNUMS = tuple(range(0x58530001, 0x5853000A))
+XSIM_MK_TIMER_CALLNUM = 0x58530009
+
+EXECUTABLE_PROVIDER_FILES = ("darlingserver", "mldr", "dyld", "host-launchd")
+ADAPTER_DYLIB_NAMES = (
+    "libxsim_kernel_base.dylib",
+    "libxsim_kernel_base_sim.dylib",
+    "libxsim_kernel.dylib",
+    "libxsim_kernel_sim.dylib",
+)
+REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "kernel_init.o", "workqueue.o", "workloop.o")
+WORKQUEUE_EVENT_DEFINE = "-DXSIM_WORKQUEUE_EVENT_WAIT"
+WORKLOOP_EVENT_DEFINE = "-DXSIM_WORKLOOP_EVENT_WAIT"
+WORKLOOP_HANDOFF_DEFINE = "-DXSIM_WORKLOOP_LOCAL_HANDOFF"
+
+
+def convert_kernel_init_for_source_bindings(src_text: str) -> str:
+    """Rewrite raw posix_spawn delta and naked original_init for source-bound linking."""
+    out = "extern void xsim_raw_sys_posix_spawn(void);\n" + src_text.replace(
+        "(intptr_t)__linux_syscall+XSIM_SYS_POSIX_SPAWN_POINTER_DELTA",
+        "(uintptr_t)&xsim_raw_sys_posix_spawn",
+    )
+    start_marker = "__attribute__((naked)) static void original_init"
+    end_marker = "\nvoid xsim_libkernel_init"
+    a = out.index(start_marker)
+    b = out.index(end_marker, a)
+    decl = (
+        "extern void xsim_original___libkernel_init("
+        "const struct xsim_kernel_functions *, "
+        "const char *const *, const char *const *, const void *);\n"
+        "#define original_init xsim_original___libkernel_init\n"
+    )
+    return out[:a] + decl + out[b:]
+
+
+def _replace_flag_value(args: list[str], flag: str, new_value: str) -> list[str]:
+    out = list(args)
+    idx = out.index(flag)
+    if idx + 1 >= len(out):
+        raise ValueError(f"Missing value after {flag} in command: {args}")
+    out[idx + 1] = new_value
+    return out
+
+
+def rewrite_compile_command(
+    recorded_cmd: list[str],
+    *,
+    src_path: Path,
+    obj_path: Path,
+    dep_path: Path,
+    extra_defines: tuple[str, ...] = (),
+    extra_includes: tuple[Path, ...] = (),
+    opt_level: str = "-O2",
+) -> list[str]:
+    """Rewrite a recorded adapter compile command for local O2 rebuilds."""
+    cmd = p1.ensure_opt_level(list(recorded_cmd), opt_level)
+    if "-MF" in cmd:
+        cmd = _replace_flag_value(cmd, "-MF", str(dep_path))
+    cmd = _replace_flag_value(cmd, "-c", str(src_path))
+    cmd = _replace_flag_value(cmd, "-o", str(obj_path))
+
+    c_idx = cmd.index("-c")
+    additions: list[str] = []
+    for inc in extra_includes:
+        additions.extend(["-I", str(inc)])
+    for define in extra_defines:
+        if define not in cmd:
+            additions.append(define)
+    return cmd[:c_idx] + additions + cmd[c_idx:]
+
+
+def rewrite_base_link_command(
+    recorded_cmd: list[str],
+    *,
+    object_overrides: dict[str, Path],
+    out_dylib: Path,
+    work_dir: Path,
+) -> list[str]:
+    """Rewrite 053-base-link.json to substitute freshly compiled object files and -o."""
+    cmd = list(recorded_cmd)
+    replaced: set[str] = set()
+    rewritten: list[str] = []
+    for token in cmd:
+        if token.startswith("-L") and token.endswith("/adapters"):
+            rewritten.append(f"-L{work_dir}")
+            continue
+        name = Path(token).name
+        if "/objects/" in token and name in object_overrides:
+            rewritten.append(str(object_overrides[name]))
+            replaced.add(name)
+        else:
+            rewritten.append(token)
+    missing = sorted(set(object_overrides) - replaced)
+    if missing:
+        raise ValueError(f"Base link command did not reference expected objects: {missing}")
+    return _replace_flag_value(rewritten, "-o", str(out_dylib))
+
+
+def rewrite_kernel_link_command(
+    recorded_cmd: list[str],
+    *,
+    orig_base_suffix: str,
+    new_base: Path,
+    out_dylib: Path,
+    work_dir: Path,
+) -> list[str]:
+    """Rewrite 070/071 kernel-link commands to reference our newly built base dylib."""
+    rewritten: list[str] = []
+    replaced = 0
+    for token in recorded_cmd:
+        if token.startswith("-L") and token.endswith("/adapters"):
+            rewritten.append(f"-L{work_dir}")
+        elif token.endswith(orig_base_suffix):
+            rewritten.append(str(new_base))
+            replaced += 1
+        else:
+            rewritten.append(token)
+    if replaced < 1:
+        raise ValueError(f"Kernel link command missing {orig_base_suffix}: {recorded_cmd}")
+    return _replace_flag_value(rewritten, "-o", str(out_dylib))
+
+
+def verify_rpc_abi_alignment(provider_dir: Path) -> dict[str, list[str]]:
+    """Verify server and client Mach-O/ELF binaries share the v1 0x58530001..9 XSIM RPC namespace."""
+    expectations: tuple[tuple[str, tuple[int, ...]], ...] = (
+        ("darlingserver", XSIM_RPC_CALLNUMS),
+        ("libsystem_kernel.dylib", XSIM_RPC_CALLNUMS),
+        ("libxsim_mk_timer.dylib", (XSIM_MK_TIMER_CALLNUM,)),
+        ("libxsim_mk_timer_sim.dylib", (XSIM_MK_TIMER_CALLNUM,)),
+    )
+    verified: dict[str, list[str]] = {}
+    for filename, expected_callnums in expectations:
+        path = provider_dir / filename
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing provider binary for RPC ABI check: {path}")
+        payload = path.read_bytes()
+        missing = [
+            hex(callnum)
+            for callnum in expected_callnums
+            if struct.pack("<I", callnum) not in payload
+        ]
+        if missing:
+            raise ValueError(
+                f"RPC ABI mismatch in {path}: missing callnums {missing} "
+                f"(expected v1 0x58530001..0x58530009 namespace, not pre-rebase 0x51..0x59)"
+            )
+        verified[filename] = [hex(callnum) for callnum in expected_callnums]
+    return verified
+
+
+def resolve_mldr_source(
+    *,
+    darlingserver: Path,
+    v1_base: Path,
+    client_bundle: Path | None = None,
+    mode: str = "auto",
+) -> tuple[str, Path, str]:
+    """Select and verify the mldr binary matching darlingserver's embedded startup-loader SHA-256."""
+    candidates: dict[str, tuple[Path, str]] = {
+        "v1": (v1_base / "provider/mldr", "v1/b1"),
+    }
+    if client_bundle is not None and client_bundle.resolve() != v1_base.resolve():
+        candidates["client"] = (client_bundle / "provider/mldr", client_bundle.name)
+
+    shas = {key: p1.sha256_file(path) for key, (path, _) in candidates.items()}
+    server_bytes = darlingserver.read_bytes()
+    embedded = [key for key, digest in shas.items() if digest.encode("ascii") in server_bytes]
+
+    if mode == "auto":
+        if len(embedded) != 1:
+            raise ValueError(
+                f"Cannot uniquely auto-detect mldr SHA-256 in {darlingserver}; "
+                f"candidates={shas}, embedded_matches={embedded}"
+            )
+        chosen = embedded[0]
+    elif mode in candidates:
+        chosen = mode
+        if embedded and chosen not in embedded:
+            raise ValueError(
+                f"Requested --mldr-source {mode} ({shas[chosen]}) does not match "
+                f"embedded LoaderPin SHA in {darlingserver}: {embedded}"
+            )
+    else:
+        raise ValueError(f"Unsupported mldr mode: {mode}")
+
+    path, origin_label = candidates[chosen]
+    return origin_label, path, shas[chosen]
+
+
+def _run_cmd(cmd: list[str], cwd: Path = REPO_ROOT) -> dict:
+    started = time.time()
+    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"Command failed (exit {proc.returncode}): {' '.join(cmd)}\n"
+            f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        )
+    return {
+        "command": cmd,
+        "cwd": str(cwd),
+        "exit_code": proc.returncode,
+        "elapsed_seconds": time.time() - started,
+    }
+
+
+def _load_recorded_command(cmd_dir: Path, glob_pattern: str) -> list[str]:
+    matches = sorted(cmd_dir.glob(glob_pattern))
+    if len(matches) != 1:
+        raise FileNotFoundError(f"Expected 1 command log matching {glob_pattern} in {cmd_dir}, found {matches}")
+    return json.loads(matches[0].read_text(encoding="utf-8"))["command"]
+
+
+def build_kernel_adapters(
+    *,
+    v1_base: Path,
+    work_dir: Path,
+    repo_root: Path = REPO_ROOT,
+    local_handoff: bool = False,
+) -> tuple[dict[str, Path], dict[str, dict]]:
+    """Compile anonymous_vm, kernel_init, workqueue, workloop at -O2 with event5 and link all 4 adapters."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    cmd_dir = v1_base / "logs/adapters/commands"
+    native_dir = repo_root / "native"
+
+    converted_kernel_init = work_dir / "kernel_init.c"
+    converted_kernel_init.write_text(
+        convert_kernel_init_for_source_bindings((native_dir / "kernel_init.c").read_text(encoding="utf-8")),
+        encoding="utf-8",
+    )
+
+    workloop_defines = [WORKLOOP_EVENT_DEFINE]
+    if local_handoff:
+        workloop_defines.append(WORKLOOP_HANDOFF_DEFINE)
+
+    compile_specs = (
+        ("anonymous_vm", "*base-anonymous_vm.json", native_dir / "anonymous_vm.c", (), ()),
+        ("kernel_init", "*base-kernel_init.json", converted_kernel_init, (), (native_dir,)),
+        ("workqueue", "*base-workqueue.json", native_dir / "workqueue.c", (WORKQUEUE_EVENT_DEFINE,), (native_dir,)),
+        ("workloop", "*base-workloop.json", native_dir / "workloop.c", tuple(workloop_defines), (native_dir,)),
+    )
+
+    records: dict[str, dict] = {}
+    built_objects: dict[str, Path] = {}
+    for unit, pattern, src_path, extra_defs, extra_incs in compile_specs:
+        recorded = _load_recorded_command(cmd_dir, pattern)
+        obj_path = work_dir / f"{unit}.o"
+        dep_path = work_dir / f"{unit}.o.d"
+        cmd = rewrite_compile_command(
+            recorded,
+            src_path=src_path,
+            obj_path=obj_path,
+            dep_path=dep_path,
+            extra_defines=extra_defs,
+            extra_includes=extra_incs,
+            opt_level="-O2",
+        )
+        rec = _run_cmd(cmd)
+        rec["object_sha256"] = p1.sha256_file(obj_path)
+        records[f"compile_{unit}"] = rec
+        built_objects[f"{unit}.o"] = obj_path
+
+    linked = work_dir / "linked.dylib"
+    base_link_cmd = rewrite_base_link_command(
+        _load_recorded_command(cmd_dir, "*base-link.json"),
+        object_overrides=built_objects,
+        out_dylib=linked,
+        work_dir=work_dir,
+    )
+    records["link_base"] = _run_cmd(base_link_cmd)
+
+    out_base = work_dir / "libxsim_kernel_base.dylib"
+    out_base_sim = work_dir / "libxsim_kernel_base_sim.dylib"
+    shutil.copyfile(linked, out_base)
+    shutil.copyfile(linked, out_base_sim)
+    set_platform(out_base_sim, 7)
+
+    platform1 = work_dir / "libxsim_kernel_base_sim-platform1.dylib"
+    shutil.copyfile(out_base_sim, platform1)
+    set_platform(platform1, 1)
+
+    out_kernel = work_dir / "libxsim_kernel.dylib"
+    out_kernel_sim = work_dir / "libxsim_kernel_sim.dylib"
+    records["link_kernel"] = _run_cmd(
+        rewrite_kernel_link_command(
+            _load_recorded_command(cmd_dir, "*kernel-link-libxsim_kernel.dylib.json"),
+            orig_base_suffix="/adapters/libxsim_kernel_base.dylib",
+            new_base=out_base,
+            out_dylib=out_kernel,
+            work_dir=work_dir,
+        )
+    )
+    records["link_kernel_sim"] = _run_cmd(
+        rewrite_kernel_link_command(
+            _load_recorded_command(cmd_dir, "*kernel-link-libxsim_kernel_sim.dylib.json"),
+            orig_base_suffix="/libxsim_kernel_base_sim-platform1.dylib",
+            new_base=platform1,
+            out_dylib=out_kernel_sim,
+            work_dir=work_dir,
+        )
+    )
+    set_platform(out_kernel_sim, 7)
+
+    outputs = {
+        "libxsim_kernel_base.dylib": out_base,
+        "libxsim_kernel_base_sim.dylib": out_base_sim,
+        "libxsim_kernel.dylib": out_kernel,
+        "libxsim_kernel_sim.dylib": out_kernel_sim,
+    }
+    (work_dir / "commands-used.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+    return outputs, records
+
+
+def _unfreeze_tree(root: Path) -> None:
+    if not root.exists():
+        return
+    for p in [root, *root.rglob("*")]:
+        if p.is_symlink():
+            continue
+        mode = p.stat().st_mode
+        p.chmod(mode | (0o700 if p.is_dir() else 0o200))
+
+
+def assemble_bundle(
+    *,
+    bundle_dir: Path,
+    client_bundle: Path,
+    v1_base: Path,
+    step6d_parent: Path,
+    darlingserver: Path,
+    receipt_path: Path,
+    adapter_outputs: dict[str, Path],
+    adapter_records: dict[str, dict],
+    mldr_mode: str = "auto",
+    force: bool = False,
+) -> tuple[str, dict]:
+    """Assemble and freeze the complete Wave 3 bundle directory."""
+    if bundle_dir.exists():
+        if not force:
+            raise FileExistsError(f"Output bundle already exists: {bundle_dir}")
+        _unfreeze_tree(bundle_dir)
+        shutil.rmtree(bundle_dir)
+
+    client_snap_sha, client_manifest = p1.verify_bundle(client_bundle)
+    if client_bundle.resolve() == v1_base.resolve():
+        v1_snap_sha = client_snap_sha
+    else:
+        v1_snap_sha, _ = p1.verify_bundle(v1_base)
+    step6d_snap_sha, step6d_manifest = p1.verify_bundle(step6d_parent)
+
+    dserver_sha = p1.sha256_file(darlingserver)
+    receipt_sha = p1.sha256_file(receipt_path)
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    if receipt.get("darlingserver_sha256") != dserver_sha:
+        raise ValueError(
+            f"darlingserver SHA {dserver_sha} != receipt SHA {receipt.get('darlingserver_sha256')}"
+        )
+
+    mldr_origin_label, mldr_path, mldr_sha = resolve_mldr_source(
+        darlingserver=darlingserver,
+        v1_base=v1_base,
+        client_bundle=client_bundle,
+        mode=mldr_mode,
+    )
+
+    bundle_dir.mkdir(parents=True)
+    copied_dirs = {"controller", "helpers"}
+    for item in step6d_parent.iterdir():
+        if item.name == "provider":
+            continue
+        if item.name in copied_dirs:
+            shutil.copytree(item.resolve(), bundle_dir / item.name, symlinks=True)
+        else:
+            (bundle_dir / item.name).symlink_to(
+                os.path.relpath(item.resolve(), bundle_dir),
+                target_is_directory=item.is_dir(),
+            )
+
+    dest_provider = bundle_dir / "provider"
+    dest_provider.mkdir()
+    origins: dict[str, str] = {}
+    client_files: list[str] = []
+
+    for name in sorted(client_manifest["files"]):
+        if name == "darlingserver":
+            src = darlingserver
+        elif name == "mldr":
+            src = mldr_path
+        elif name in adapter_outputs:
+            src = adapter_outputs[name]
+        else:
+            src = client_bundle / "provider" / name
+            client_files.append(name)
+
+        dst = dest_provider / name
+        shutil.copyfile(src, dst)
+        dst.chmod(0o555 if name in EXECUTABLE_PROVIDER_FILES else 0o444)
+        origins[name] = str(src)
+
+    rpc_abi = verify_rpc_abi_alignment(dest_provider)
+    files = {name: p1.sha256_file(dest_provider / name) for name in sorted(client_manifest["files"])}
+    if files["darlingserver"] != dserver_sha or files["mldr"] != mldr_sha:
+        raise RuntimeError("Copied darlingserver/mldr hash verification failed")
+
+    adapter_compiler_flags = {
+        key: rec["command"] for key, rec in adapter_records.items()
+    }
+    snapshot_payload = {
+        "files": files,
+        "runtime_apple_files_modified": False,
+        "qualification": (
+            "Wave 3 candidate (v1/b1 ABI-matched clients + Wave 3 catalog darlingserver + "
+            "perf-r11 event5 O2 adapters); offline verified, live boot pending"
+        ),
+        "parent_snapshot_sha256": step6d_snap_sha,
+        "client_bundle_snapshot_sha256": client_snap_sha,
+        "v1_b1_snapshot_sha256": v1_snap_sha,
+        "rpc_abi_verified": True,
+        "rpc_abi_callnums": rpc_abi,
+        "catalog_snapshot_sha256": receipt.get("catalog_sha256"),
+        "dserver_build_receipt_sha256": receipt_sha,
+        "darlingserver_sha256": dserver_sha,
+        "mldr_source": mldr_origin_label,
+        "mldr_sha256": mldr_sha,
+        "client_files": client_files,
+        "adapter_rebuilt_files": list(ADAPTER_DYLIB_NAMES),
+        "adapter_compiler_flags": adapter_compiler_flags,
+        "composition": {
+            "client_bundle": str(client_bundle),
+            "v1_base": str(v1_base),
+            "step6d_parent": str(step6d_parent),
+            "controller_source": str((step6d_parent / "controller").resolve()),
+            "helpers_source": str((step6d_parent / "helpers").resolve()),
+            "darlingserver": str(darlingserver),
+            "dserver_receipt": str(receipt_path),
+            "server_source": receipt.get("source"),
+            "server_source_head": receipt.get("source_head"),
+            "catalog": receipt.get("catalog"),
+            "catalog_sha256": receipt.get("catalog_sha256"),
+            "patch": receipt.get("patch"),
+            "patch_sha256": receipt.get("patch_sha256"),
+            "dserver_compile_flags": receipt.get("compile_flags"),
+            "parent_composition": step6d_manifest.get("composition", {}),
+            "origin": origins,
+        },
+    }
+    snap_path = dest_provider / "snapshot.json"
+    snap_path.write_text(json.dumps(snapshot_payload, indent=2) + "\n", encoding="utf-8")
+    p1.freeze_tree(dest_provider)
+    p1.freeze_tree(bundle_dir / "helpers")
+
+    snap_sha, _ = p1.verify_bundle(bundle_dir)
+
+    helpers_snap = bundle_dir / "helpers/snapshot.json"
+    bundle_manifest = {
+        "bundle": str(bundle_dir),
+        "provider_snapshot_sha256": snap_sha,
+        "helpers_snapshot_sha256": p1.sha256_file(helpers_snap) if helpers_snap.is_file() else None,
+        "client_bundle_snapshot_sha256": client_snap_sha,
+        "v1_b1_snapshot_sha256": v1_snap_sha,
+        "parent_snapshot_sha256": step6d_snap_sha,
+        "rpc_abi_verified": True,
+        "dserver_build_receipt_sha256": receipt_sha,
+        "darlingserver_sha256": dserver_sha,
+        "mldr_source": mldr_origin_label,
+        "mldr_sha256": mldr_sha,
+        "client_files": client_files,
+        "runtime_apple_files_modified": False,
+        "adapter_rebuilt_files": list(ADAPTER_DYLIB_NAMES),
+        "provider_files": files,
+    }
+    manifest_path = bundle_dir / "wave3-bundle-manifest.json"
+    manifest_path.write_text(json.dumps(bundle_manifest, indent=2) + "\n", encoding="utf-8")
+    manifest_path.chmod(0o444)
+    return snap_sha, bundle_manifest
+
+
+def build_wave3_bundle(
+    *,
+    client_bundle: Path = DEFAULT_CLIENT_BUNDLE,
+    v1_base: Path = DEFAULT_V1_BASE,
+    step6d_parent: Path = DEFAULT_STEP6D_PARENT,
+    darlingserver: Path = DEFAULT_DARLINGSERVER,
+    receipt_path: Path = DEFAULT_RECEIPT,
+    out_root: Path = DEFAULT_OUT_ROOT,
+    mldr_mode: str = "auto",
+    local_handoff: bool = False,
+    force: bool = False,
+    check_disk_floor: bool = True,
+) -> dict:
+    """Build O2 event5 adapters and assemble the frozen Wave 3 b-fix bundle."""
+    started = time.time()
+    if check_disk_floor:
+        subprocess.run([sys.executable, str(REPO_ROOT / "tools/disk_floor.py")], check=True)
+
+    work_dir = out_root / "adapters-build"
+    if work_dir.exists():
+        if not force:
+            raise FileExistsError(f"Adapter work directory already exists: {work_dir}")
+        shutil.rmtree(work_dir)
+
+    adapter_outputs, adapter_records = build_kernel_adapters(
+        v1_base=v1_base,
+        work_dir=work_dir,
+        repo_root=REPO_ROOT,
+        local_handoff=local_handoff,
+    )
+    bundle_dir = out_root / "b-fix"
+    snap_sha, bundle_manifest = assemble_bundle(
+        bundle_dir=bundle_dir,
+        client_bundle=client_bundle,
+        v1_base=v1_base,
+        step6d_parent=step6d_parent,
+        darlingserver=darlingserver,
+        receipt_path=receipt_path,
+        adapter_outputs=adapter_outputs,
+        adapter_records=adapter_records,
+        mldr_mode=mldr_mode,
+        force=force,
+    )
+    receipt = {
+        **bundle_manifest,
+        "adapters_work_dir": str(work_dir),
+        "commands_used_json": str(work_dir / "commands-used.json"),
+        "local_handoff": local_handoff,
+        "elapsed_seconds": time.time() - started,
+    }
+    receipt_out = out_root / "bundle-build-receipt.json"
+    receipt_out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    return receipt
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--client-bundle", type=Path, default=DEFAULT_CLIENT_BUNDLE)
+    parser.add_argument("--v1-base", type=Path, default=DEFAULT_V1_BASE)
+    parser.add_argument("--step6d-parent", type=Path, default=DEFAULT_STEP6D_PARENT)
+    parser.add_argument("--darlingserver", type=Path, default=DEFAULT_DARLINGSERVER)
+    parser.add_argument("--receipt", type=Path, default=DEFAULT_RECEIPT)
+    parser.add_argument("--out-root", type=Path, default=DEFAULT_OUT_ROOT)
+    parser.add_argument("--mldr-source", choices=("auto", "v1", "client"), default="auto")
+    parser.add_argument("--local-handoff", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--skip-disk-floor", action="store_true")
+    args = parser.parse_args(argv)
+
+    result = build_wave3_bundle(
+        client_bundle=args.client_bundle,
+        v1_base=args.v1_base,
+        step6d_parent=args.step6d_parent,
+        darlingserver=args.darlingserver,
+        receipt_path=args.receipt,
+        out_root=args.out_root,
+        mldr_mode=args.mldr_source,
+        local_handoff=args.local_handoff,
+        force=args.force,
+        check_disk_floor=not args.skip_disk_floor,
+    )
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

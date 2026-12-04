@@ -33,6 +33,9 @@ extern void xsim_kqueue_spawn_prepare(void),xsim_kqueue_spawn_parent(void),xsim_
 #else
 #define XSIM_OPTIONAL_HOOK __attribute__((weak))
 #endif
+extern void xsim_workqueue_fork_prepare(void) XSIM_OPTIONAL_HOOK;
+extern void xsim_workqueue_fork_parent(void) XSIM_OPTIONAL_HOOK;
+extern void xsim_workqueue_fork_child(void) XSIM_OPTIONAL_HOOK;
 extern void xsim_workloop_fork_prepare(void) XSIM_OPTIONAL_HOOK;
 extern void xsim_workloop_fork_parent(void) XSIM_OPTIONAL_HOOK;
 extern void xsim_workloop_fork_child(void) XSIM_OPTIONAL_HOOK;
@@ -61,6 +64,7 @@ static int queue_close(int fd)
 static void spawn_prepare(void)
 {
 #ifdef XSIM_KERNEL_INIT_KQUEUE
+    if(xsim_workqueue_fork_prepare)xsim_workqueue_fork_prepare();
     if(xsim_workloop_fork_prepare)xsim_workloop_fork_prepare();
     xsim_kqueue_spawn_prepare();
 #endif
@@ -72,6 +76,7 @@ static void spawn_parent(void)
 #ifdef XSIM_KERNEL_INIT_KQUEUE
     xsim_kqueue_spawn_parent();
     if(xsim_workloop_fork_parent)xsim_workloop_fork_parent();
+    if(xsim_workqueue_fork_parent)xsim_workqueue_fork_parent();
 #endif
 }
 static void spawn_child(void)
@@ -80,6 +85,7 @@ static void spawn_child(void)
 #ifdef XSIM_KERNEL_INIT_KQUEUE
     xsim_kqueue_spawn_child();
     if(xsim_workloop_fork_child)xsim_workloop_fork_child();
+    if(xsim_workqueue_fork_child)xsim_workqueue_fork_child();
 #endif
 }
 

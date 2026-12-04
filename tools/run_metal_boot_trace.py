@@ -486,6 +486,52 @@ def seed_icons_cache_dir(
     }
 
 
+def suppress_iokitd_override(
+    tree: Path,
+    *,
+    container: str | None = None,
+) -> dict:
+    """Disable Darling's crash-looping host org.darlinghq.iokitd daemon via launchd overrides.plist."""
+    tree = Path(tree)
+    overrides_path = tree / "prefix/private/var/db/launchd.db/com.apple.launchd/overrides.plist"
+    existing: dict = {}
+    if overrides_path.is_file():
+        loaded = plistlib.loads(overrides_path.read_bytes())
+        if isinstance(loaded, dict):
+            existing = dict(loaded)
+    existing["org.darlinghq.iokitd"] = {"Disabled": True}
+    payload = plistlib.dumps(existing, sort_keys=False)
+    try:
+        overrides_path.parent.mkdir(parents=True, exist_ok=True)
+        overrides_path.write_bytes(payload)
+        overrides_path.chmod(0o644)
+    except PermissionError:
+        if not container:
+            raise
+        subprocess.run(
+            ["docker", "exec", "--user", "root", container, "mkdir", "-p", str(overrides_path.parent)],
+            check=True,
+        )
+        with tempfile.NamedTemporaryFile("wb", delete=False) as tmp:
+            tmp.write(payload)
+            tmp_path = Path(tmp.name)
+        try:
+            subprocess.run(
+                ["docker", "cp", str(tmp_path), f"{container}:{overrides_path}"],
+                check=True,
+            )
+            subprocess.run(
+                ["docker", "exec", "--user", "root", container, "chmod", "0644", str(overrides_path)],
+                check=True,
+            )
+        finally:
+            tmp_path.unlink(missing_ok=True)
+    return {
+        "overrides_path": str(overrides_path),
+        "disabled_labels": ["org.darlinghq.iokitd"],
+    }
+
+
 def patch_boot_config_for_metal(
     root: Path,
     metal_dylib_path: Path,
@@ -1493,8 +1539,9 @@ def _interactive_settings_worker(
     stop_event: threading.Event,
     *,
     home_timeout: float = 480.0,
-    settings_timeout: float = 240.0,
+    settings_timeout: float = 120.0,
     general_wait: float = 75.0,
+    pre_tap_wait: float = 5.0,
 ) -> None:
     """Wait for full-color Home Screen, tap Settings, wait for Settings list, tap General."""
     state_path = tree / "interactive-settings.json"
@@ -1515,7 +1562,9 @@ def _interactive_settings_worker(
 
     def flush() -> None:
         state["updated_unix"] = time.time()
-        state_path.write_text(json.dumps(state, indent=2) + "\n")
+        tmp = state_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(state, indent=2) + "\n")
+        tmp.replace(state_path)
 
     flush()
     started = time.monotonic()
@@ -1572,7 +1621,7 @@ def _interactive_settings_worker(
             flush()
             return
 
-        if stop_event.wait(5.0):
+        if pre_tap_wait > 0 and stop_event.wait(pre_tap_wait):
             return
         tap1 = _send_qt_tap(tree, display, home_target, "Settings")
         state["taps"].append(tap1)
@@ -1586,8 +1635,9 @@ def _interactive_settings_worker(
         last_poll_trigger = 0.0
         seen_after_tap = {Path(state["home_frame"]).name} if state["home_frame"] else set()
         while not stop_event.is_set() and time.monotonic() < settings_deadline:
+            manifest_stat = _manifest_stat_key(manifest_path)
             now = time.monotonic()
-            if (now - last_poll_trigger) >= 15.0:
+            if (now - last_poll_trigger) >= 5.0:
                 poll_idx += 1
                 (tree / "input-frame-trigger").write_text(f"Settings-poll-{poll_idx}")
                 last_poll_trigger = now
@@ -1611,7 +1661,14 @@ def _interactive_settings_worker(
                     break
             if settings_target is not None:
                 break
-            stop_event.wait(5.0)
+            if _wait_for_manifest_change(
+                manifest_path,
+                manifest_stat,
+                stop_event,
+                timeout=1.0,
+                poll_interval=0.2,
+            ):
+                break
 
         if settings_target is None:
             state["phase"] = "failed_settings_timeout"
@@ -1629,12 +1686,20 @@ def _interactive_settings_worker(
         g_poll = 0
         last_g_trigger = 0.0
         while not stop_event.is_set() and time.monotonic() < general_deadline:
+            manifest_stat = _manifest_stat_key(manifest_path)
             now = time.monotonic()
-            if (now - last_g_trigger) >= 20.0:
+            if (now - last_g_trigger) >= 10.0:
                 g_poll += 1
                 (tree / "input-frame-trigger").write_text(f"General-poll-{g_poll}")
                 last_g_trigger = now
-            stop_event.wait(5.0)
+            if _wait_for_manifest_change(
+                manifest_path,
+                manifest_stat,
+                stop_event,
+                timeout=1.0,
+                poll_interval=0.2,
+            ):
+                break
 
         post_frames = [
             row
@@ -1925,6 +1990,7 @@ def run_boot_trace(
         if seed_icons_cache is not None
         else None
     )
+    iokitd_info = suppress_iokitd_override(tree, container=container)
 
     metal_dylib = step2_build / "XsimMetalHostSim.dylib"
     patch_info = patch_boot_config_for_metal(
@@ -1956,7 +2022,7 @@ def run_boot_trace(
         }
     )
     if tap_settings:
-        os.environ.setdefault("XSIM_FRAME_INTERVAL", "15")
+        os.environ.setdefault("XSIM_FRAME_INTERVAL", "2" if metal_fast else "15")
 
     minutetimer, host_services = _import_controller_modules(controller)
     orig_start = host_services.Services.start
@@ -2206,6 +2272,7 @@ def run_boot_trace(
             "extra_original_jobs": step6_labels,
             "metal_fast": metal_fast,
             "seed_icons_cache": seed_info,
+            "iokitd_suppressed": iokitd_info,
             "step6_staging": step6_info,
             "guest_vulkan_socket": guest_sock,
             "metal_version": metal_version,

@@ -2,12 +2,8 @@
 #define XSIM_WORKLOOP_EVENT_WAIT_H
 #include <stdint.h>
 extern int __linux_syscall(int,long,long,long,long,long,long);
-/* Experimental: round-10 metadata-only backoff fails normal-message latency.
- * Leave XSIM_WORKLOOP_EVENT_WAIT disabled; equal metadata can be new messages.
- * Opt-in: manager no-progress detection paces repeated protocol notifications.
- * Linux ABI, not Darwin's poll/epoll declarations. An edge on the nested
- * epoll descriptor announces new readiness without repeatedly announcing a
- * level note which its callback intentionally leaves unread. */
+/* Linux readiness wait shared by the default queue and named work loops.
+ * Collection stays in the owning engine; local wakes cover registry changes. */
 struct xsim_epoll_event {uint32_t events;uint64_t data;} __attribute__((packed));
 struct xsim_event_wait {int poll,wake;};
 static inline void xsim_event_wait_close(struct xsim_event_wait *w)

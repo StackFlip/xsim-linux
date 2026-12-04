@@ -52,6 +52,7 @@ from tools.run_metal_boot_trace import (
     seed_icons_cache_dir,
     stage_original_jobs_in_tree,
     summarize_metal_server_log,
+    suppress_iokitd_override,
     translate_function_ir_blobs,
     validate_guest_socket_path,
 )
@@ -1719,6 +1720,246 @@ class MetalHostConfigAndSnapshotTests(unittest.TestCase):
             for entry in [snap_dir, *snap_dir.rglob("*")]:
                 if not entry.is_symlink():
                     entry.chmod(0o755 if entry.is_dir() else 0o644)
+
+
+class RunMetalBootTraceWave3Tests(unittest.TestCase):
+    def test_suppress_iokitd_override_creates_and_preserves_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            info = suppress_iokitd_override(tree)
+            overrides_path = Path(info["overrides_path"])
+            self.assertEqual(
+                overrides_path,
+                tree / "prefix/private/var/db/launchd.db/com.apple.launchd/overrides.plist",
+            )
+            self.assertEqual(info["disabled_labels"], ["org.darlinghq.iokitd"])
+            self.assertTrue(overrides_path.is_file())
+            self.assertEqual(overrides_path.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(
+                plistlib.loads(overrides_path.read_bytes()),
+                {"org.darlinghq.iokitd": {"Disabled": True}},
+            )
+
+            overrides_path.write_bytes(
+                plistlib.dumps(
+                    {
+                        "com.example.keep": {"Disabled": False},
+                        "org.darlinghq.iokitd": {"Disabled": False},
+                    }
+                )
+            )
+            suppress_iokitd_override(tree)
+            self.assertEqual(
+                plistlib.loads(overrides_path.read_bytes()),
+                {
+                    "com.example.keep": {"Disabled": False},
+                    "org.darlinghq.iokitd": {"Disabled": True},
+                },
+            )
+
+    def test_interactive_settings_worker_stage2_wakes_on_settings_frame_and_default_timeout(self):
+        import inspect
+        from PIL import Image
+
+        sig = inspect.signature(_interactive_settings_worker)
+        self.assertEqual(sig.parameters["settings_timeout"].default, 120.0)
+        self.assertEqual(sig.parameters["pre_tap_wait"].default, 5.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            frames_dir = tree / "frames"
+            frames_dir.mkdir(parents=True)
+            img1_path = frames_dir / "000001-1-milestone.png"
+            img1 = Image.new("RGB", (1170, 2532), (0, 0, 0))
+            for y in range(1083, 1275):
+                for x in range(900, 1080):
+                    img1.putpixel((x, y), (30, 140, 230))
+            img1.save(img1_path)
+            img2_path = frames_dir / "000002-1-milestone.png"
+            Image.new("RGB", (1170, 2532), (255, 255, 255)).save(img2_path)
+
+            (tree / "viewer-command.json").write_text(json.dumps({"DISPLAY": ":99"}))
+            manifest_path = frames_dir / "manifest.jsonl"
+            manifest_path.write_text(
+                json.dumps({"sequence": 1, "file": "000001-1-milestone.png", "saved_unix": 10.0}) + "\n"
+            )
+
+            def fake_find(_path, label, mode="settings"):
+                if label == "Settings":
+                    return {"point": [990, 1180]}
+                if label == "General":
+                    return {"point": [500, 1200]}
+                return None
+
+            stop_event = threading.Event()
+            with (
+                mock.patch("tools.run_metal_boot_trace.find_tap_target_point", side_effect=fake_find),
+                mock.patch(
+                    "tools.run_metal_boot_trace._send_qt_tap",
+                    side_effect=[{"up_unix": 100.0}, {"up_unix": 200.0}],
+                ),
+            ):
+                worker = threading.Thread(
+                    target=_interactive_settings_worker,
+                    args=(tree, stop_event),
+                    kwargs={"home_timeout": 5.0, "settings_timeout": 5.0, "general_wait": 5.0, "pre_tap_wait": 0.05},
+                    daemon=True,
+                )
+                worker.start()
+
+                state_path = tree / "interactive-settings.json"
+                deadline = time.monotonic() + 2.0
+                waiting_settings = False
+                while time.monotonic() < deadline:
+                    if state_path.is_file():
+                        data = json.loads(state_path.read_text())
+                        if data.get("phase") == "waiting_settings":
+                            waiting_settings = True
+                            break
+                    time.sleep(0.03)
+                self.assertTrue(waiting_settings)
+
+                with manifest_path.open("a") as fh:
+                    fh.write(json.dumps({"sequence": 2, "file": "000002-1-milestone.png", "saved_unix": 150.0}) + "\n")
+
+                deadline2 = time.monotonic() + 1.5
+                waiting_general = False
+                while time.monotonic() < deadline2:
+                    data = json.loads(state_path.read_text())
+                    if data.get("phase") == "waiting_general":
+                        waiting_general = True
+                        break
+                    time.sleep(0.03)
+                stop_event.set()
+                worker.join(timeout=1.5)
+
+            self.assertTrue(waiting_general, "Settings frame should wake Stage 2 without waiting 5s")
+            self.assertFalse(worker.is_alive())
+            final_state = json.loads(state_path.read_text())
+            self.assertEqual(final_state["settings_frame"], str(img2_path))
+
+    def test_run_boot_trace_sets_frame_interval_for_metal_fast_and_records_iokitd_meta(self):
+        from types import SimpleNamespace
+
+        for metal_fast, expected_interval in ((True, "2"), (False, "15")):
+            with self.subTest(metal_fast=metal_fast), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                rt = root / "rt"
+                daemons = rt / "System/Library/LaunchDaemons"
+                daemons.mkdir(parents=True)
+                (daemons / "com.apple.iconservices.iconservicesagent.plist").write_bytes(
+                    plistlib.dumps({"Label": "com.apple.iconservices.iconservicesagent"})
+                )
+                tree = root / "tree"
+                step2_build = root / "step2"
+                step2_build.mkdir()
+                (step2_build / "metal-sim-server").write_bytes(b"srv")
+                (step2_build / "XsimXPCShmemWire.dylib").write_bytes(b"wire")
+                (step2_build / "XsimMetalHostSim.dylib").write_bytes(b"metal")
+                build = root / "build"
+                (build / "display").mkdir(parents=True)
+                (build / "controller").mkdir(parents=True)
+                evidence = root / "evidence"
+                observed = {}
+
+                def fake_subproc(cmd, **kw):
+                    if "tools.prepare_clean_boot" in cmd:
+                        (tree / "configuration/jobs").mkdir(parents=True)
+                        (tree / "ui-configuration/jobs").mkdir(parents=True)
+                        (tree / "device").mkdir(parents=True)
+                        (tree / "ui-device").mkdir(parents=True)
+                        icon_src = daemons / "com.apple.iconservices.iconservicesagent.plist"
+                        (tree / "configuration/jobs/com.apple.iconservices.iconservicesagent.plist").symlink_to(
+                            os.path.relpath(icon_src, tree / "configuration/jobs")
+                        )
+                        (tree / "configuration/launchd_bootstrap.plist").write_bytes(
+                            plistlib.dumps({"Bootstrap": {"Self": {}, "Child": {"DYLD_INSERT_LIBRARIES": "/base.dylib"}}})
+                        )
+                        (tree / "ui-configuration/launchd_bootstrap.plist").write_bytes(
+                            plistlib.dumps({"Bootstrap": {"Self": {}, "Child": {"DYLD_INSERT_LIBRARIES": "/base.dylib"}}})
+                        )
+                        (tree / "ui-configuration/jobs/com.apple.backboardd.plist").write_bytes(
+                            plistlib.dumps({"Label": "com.apple.backboardd", "EnvironmentVariables": {}})
+                        )
+                        (tree / "configuration/manifest.json").write_text(
+                            json.dumps({"runtime_root": str(rt), "generated_files": {"launchd_bootstrap.plist": "s"}, "source_files": []})
+                        )
+                        (tree / "ui-configuration/manifest.json").write_text(
+                            json.dumps({"runtime_root": str(rt), "generated_files": {"jobs/com.apple.backboardd.plist": "s"}})
+                        )
+                    return mock.Mock(returncode=0, stdout="", stderr="")
+
+                class FakeServices:
+                    def __init__(self, out, prefix=None):
+                        self.out = out
+                        self.prefix = prefix
+                        self.kit = root / "kit"
+                        self.d = ["docker", "exec", "test"]
+                        self.jobs = []
+                        self.readiness_errors = []
+
+                    def start(self):
+                        pass
+
+                    def command(self, label, argv):
+                        pass
+
+                    def wait(self, log, needle):
+                        Path(log).write_text(needle + "\n")
+
+                    def close(self):
+                        pass
+
+                fake_lifecycle = SimpleNamespace(
+                    SERVICE_LABELS=("com.apple.lsd",),
+                    UI_LABELS=("com.apple.runningboardd", "com.apple.backboardd", "com.apple.SpringBoard"),
+                    ORIGINAL_SERVICE_LABELS=(),
+                    validate_composition=lambda: None,
+                )
+                fake_display = SimpleNamespace(
+                    lifecycle=fake_lifecycle,
+                    select_lifecycle=lambda: None,
+                    execute_passive=lambda: observed.setdefault("frame_interval", os.environ.get("XSIM_FRAME_INTERVAL")),
+                )
+                fake_minutetimer = SimpleNamespace(
+                    display=fake_display,
+                    select_composition=lambda: None,
+                    execute=fake_display.execute_passive,
+                )
+                fake_host_services = SimpleNamespace(
+                    Services=FakeServices,
+                    guest=lambda p: "/Volumes/SystemRoot" + str(p),
+                )
+
+                clean_env = {k: v for k, v in os.environ.items() if k != "XSIM_FRAME_INTERVAL"}
+                with (
+                    mock.patch.dict(os.environ, clean_env, clear=True),
+                    mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_subproc),
+                    mock.patch("tools.run_metal_boot_trace._import_controller_modules", return_value=(fake_minutetimer, fake_host_services)),
+                    mock.patch("tools.run_metal_boot_trace.capture_icons_cache_inventory", return_value={"exists": False, "files": []}),
+                    mock.patch("tools.run_metal_boot_trace._interactive_settings_worker", return_value=None),
+                ):
+                    run_boot_trace(
+                        tree=tree,
+                        build=build,
+                        step2_build=step2_build,
+                        evidence_dir=evidence,
+                        container="xsim-clean-test-ctr",
+                        clean=True,
+                        tap_settings=True,
+                        metal_fast=metal_fast,
+                        settle_seconds=0.1,
+                        max_seconds=0.5,
+                    )
+
+                self.assertEqual(observed["frame_interval"], expected_interval)
+                meta = json.loads((evidence / "run-meta.json").read_text())
+                self.assertEqual(meta["iokitd_suppressed"]["disabled_labels"], ["org.darlinghq.iokitd"])
+                overrides_path = tree / "prefix/private/var/db/launchd.db/com.apple.launchd/overrides.plist"
+                self.assertEqual(
+                    plistlib.loads(overrides_path.read_bytes()),
+                    {"org.darlinghq.iokitd": {"Disabled": True}},
+                )
 
 
 if __name__ == "__main__":
