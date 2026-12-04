@@ -797,7 +797,7 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
         )
         self.assertEqual(
             resolve_trace_targeting(None, True, None),
-            ("backboardd,iconservicesagent", "com.apple.metal.simulator"),
+            ("backboardd,iconservicesagent,SpringBoard", "com.apple.metal.simulator"),
         )
         self.assertEqual(
             resolve_trace_targeting("", True, "com.apple.metal.simulator.custom"),
@@ -913,10 +913,35 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
                 bb_env["DYLD_INSERT_LIBRARIES"].split(":"),
             )
             self.assertEqual(sb_plist_path.read_bytes(), sb_original)
+            self.assertNotIn("springboard_plist_sha256", res1)
             ui_manifest = json.loads(ui_manifest_path.read_text())
             self.assertEqual(
                 ui_manifest["generated_files"]["jobs/com.apple.backboardd.plist"],
                 hashlib.sha256(bb_plist_path.read_bytes()).hexdigest(),
+            )
+
+            res_sb = patch_boot_config_for_metal(
+                root,
+                dylib,
+                target_prog="backboardd,iconservicesagent,SpringBoard",
+                enable_backboardd_metal=True,
+            )
+            self.assertIn("springboard_plist_sha256", res_sb)
+            sb_env = plistlib.loads(sb_plist_path.read_bytes())["EnvironmentVariables"]
+            self.assertEqual(sb_env["XSIM_CA_SOFTWARE_RENDERER"], "1")
+            self.assertEqual(sb_env["XSIM_METAL_HOST_BRIDGE"], "1")
+            self.assertEqual(
+                sb_env["XSIM_METAL_HOST_TARGET_PROG"],
+                "backboardd,iconservicesagent,SpringBoard",
+            )
+            self.assertIn(
+                "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/metal-step2-build/XsimMetalHostSim.dylib",
+                sb_env["DYLD_INSERT_LIBRARIES"].split(":"),
+            )
+            ui_manifest_sb = json.loads(ui_manifest_path.read_text())
+            self.assertEqual(
+                ui_manifest_sb["generated_files"]["jobs/com.apple.SpringBoard.plist"],
+                hashlib.sha256(sb_plist_path.read_bytes()).hexdigest(),
             )
 
     def test_build_vulkan_host_env_selects_icd_and_lp_threads(self):

@@ -160,6 +160,37 @@ def _append_colon_path(existing_raw: str, guest_item: str) -> str:
     return ":".join(items)
 
 
+def _target_includes_prog(target_prog: str, prog: str) -> bool:
+    if not target_prog:
+        return True
+    tokens = [tok.strip() for tok in target_prog.split(",") if tok.strip()]
+    return prog in tokens
+
+
+def _patch_job_plist_for_metal(
+    plist_path: Path,
+    guest_dylib: str,
+    target_prog: str,
+    *,
+    disable_ca_software_renderer: bool = False,
+) -> tuple[str, dict[str, str]]:
+    """Inject XsimMetalHostSim.dylib and Metal targeting env vars into a launchd job plist."""
+    data = plistlib.loads(plist_path.read_bytes())
+    env = data.setdefault("EnvironmentVariables", {})
+    env["DYLD_INSERT_LIBRARIES"] = _append_colon_path(
+        env.get("DYLD_INSERT_LIBRARIES", ""), guest_dylib
+    )
+    env["XSIM_METAL_HOST_BRIDGE"] = "1"
+    if disable_ca_software_renderer:
+        env["XSIM_CA_SOFTWARE_RENDERER"] = "0"
+    if target_prog:
+        env["XSIM_METAL_HOST_TARGET_PROG"] = target_prog
+    else:
+        env.pop("XSIM_METAL_HOST_TARGET_PROG", None)
+    plist_path.write_bytes(plistlib.dumps(data, sort_keys=False))
+    return sha256_file(plist_path), env
+
+
 def _refresh_manifest_hashes(config_dir: Path) -> str:
     manifest_path = config_dir / "manifest.json"
     if not manifest_path.is_file():
@@ -245,28 +276,33 @@ def patch_boot_config_for_metal(
             ui_child_env.pop("XSIM_METAL_HOST_TARGET_PROG", None)
         ui_bp_path.write_bytes(plistlib.dumps(ui_bp_data, sort_keys=False))
 
-        bb_data = plistlib.loads(bb_plist_path.read_bytes())
-        bb_env = bb_data.setdefault("EnvironmentVariables", {})
-        bb_env["DYLD_INSERT_LIBRARIES"] = _append_colon_path(
-            bb_env.get("DYLD_INSERT_LIBRARIES", ""), guest_dylib
+        bb_sha, bb_env = _patch_job_plist_for_metal(
+            bb_plist_path,
+            guest_dylib,
+            target_prog,
+            disable_ca_software_renderer=True,
         )
-        bb_env["XSIM_METAL_HOST_BRIDGE"] = "1"
-        bb_env["XSIM_CA_SOFTWARE_RENDERER"] = "0"
-        if target_prog:
-            bb_env["XSIM_METAL_HOST_TARGET_PROG"] = target_prog
-        else:
-            bb_env.pop("XSIM_METAL_HOST_TARGET_PROG", None)
-        bb_plist_path.write_bytes(plistlib.dumps(bb_data, sort_keys=False))
+        sb_plist_path = ui_config / "jobs/com.apple.SpringBoard.plist"
+        sb_sha: str | None = None
+        if sb_plist_path.is_file() and _target_includes_prog(target_prog, "SpringBoard"):
+            sb_sha, _ = _patch_job_plist_for_metal(
+                sb_plist_path,
+                guest_dylib,
+                target_prog,
+                disable_ca_software_renderer=False,
+            )
 
         ui_manifest_sha = _refresh_manifest_hashes(ui_config)
         result.update(
             {
                 "ui_launchd_bootstrap_sha256": sha256_file(ui_bp_path),
-                "backboardd_plist_sha256": sha256_file(bb_plist_path),
+                "backboardd_plist_sha256": bb_sha,
                 "ui_manifest_sha256": ui_manifest_sha,
                 "backboardd_ca_software_renderer": bb_env.get("XSIM_CA_SOFTWARE_RENDERER", ""),
             }
         )
+        if sb_sha is not None:
+            result["springboard_plist_sha256"] = sb_sha
 
     return result
 
@@ -988,7 +1024,11 @@ def resolve_trace_targeting(
     resolved_target = (
         target_prog
         if target_prog is not None
-        else ("backboardd,iconservicesagent" if enable_backboardd_metal else "iconservicesagent")
+        else (
+            "backboardd,iconservicesagent,SpringBoard"
+            if enable_backboardd_metal
+            else "iconservicesagent"
+        )
     )
     resolved_service = (
         service_name
