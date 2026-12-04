@@ -197,6 +197,11 @@ def build_apfs_fuse_mt(
             "dmg_chunk_lru_mb": 128,
             "negative_dentry_ttl_ms": 86400000,
             "negative_dentry_max_entries": 65536,
+            "btree_map_max_nodes": 32768,
+            "keep_cache": True,
+            "cache_readdir": True,
+            "cache_symlinks": True,
+            "max_readahead_bytes": 1048576,
             "fuse_loop": "fuse_session_loop_mt",
         },
     }

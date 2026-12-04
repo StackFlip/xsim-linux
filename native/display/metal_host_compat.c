@@ -45,6 +45,8 @@ static xpc_connection_t adapted_connections[MAX_ADAPTED_CONNECTIONS];
 static volatile int adapted_lock;
 static volatile int adapted_count;
 static volatile int iosurface_bridge_configured;
+static volatile int xpc_shmem_provider_lock;
+static int xpc_shmem_provider_ready;
 
 static void lock_adapted(void)
 {
@@ -226,20 +228,40 @@ static int driver_caller(void *caller, size_t expected_return_offset)
     return xsim_metal_host_check_driver_image(info.base) == 0;
 }
 
+static int ensure_xpc_shmem_provider(void)
+{
+    if (flag_enabled("XSIM_RUNTIME_HOST_INIT") ||
+        __atomic_load_n(&xpc_shmem_provider_ready, __ATOMIC_ACQUIRE)) {
+        return 0;
+    }
+    while (__atomic_test_and_set(&xpc_shmem_provider_lock, __ATOMIC_ACQUIRE)) {}
+    int rc = 0;
+    if (!xpc_shmem_provider_ready) {
+        int (*use_xpc)(const char *) = dlsym((void *)(intptr_t)-2, "xsim_xpc_shmem_use_provider");
+        rc = use_xpc ? use_xpc("/usr/lib/system/libxpc.dylib") : -1;
+        if (rc == 0) {
+            __atomic_store_n(&xpc_shmem_provider_ready, 1, __ATOMIC_RELEASE);
+        }
+    }
+    __atomic_clear(&xpc_shmem_provider_lock, __ATOMIC_RELEASE);
+    return rc;
+}
+
 static void configure_iosurface_bridge(uint32_t parent)
 {
     if (!parent || flag_enabled("XSIM_RUNTIME_HOST_INIT") ||
         __atomic_exchange_n(&iosurface_bridge_configured, 1, __ATOMIC_ACQ_REL)) {
         return;
     }
-    int (*use_xpc)(const char *) = dlsym((void *)(intptr_t)-2, "xsim_xpc_shmem_use_provider");
-    int xrc = use_xpc ? use_xpc("/usr/lib/system/libxpc.dylib") : -1;
+    int xrc = ensure_xpc_shmem_provider();
+    int use_xpc_fn = __atomic_load_n(&xpc_shmem_provider_ready, __ATOMIC_ACQUIRE) ||
+        dlsym((void *)(intptr_t)-2, "xsim_xpc_shmem_use_provider") != 0;
     int (*use_surface)(uint32_t) = dlsym((void *)(intptr_t)-2, "xsim_iosurface_host_use_parent_port");
     int irc = use_surface ? use_surface(parent) : -1;
     const char *prog = getprogname();
     printf("Metal host bridge configured IOSurface+shmem bridge: pid=%d prog=%s parent=%u xpc_fn=%d xpc_rc=%d surf_fn=%d surf_rc=%d\n",
            getpid(), prog ? prog : "<null>", parent,
-           use_xpc != 0, xrc, use_surface != 0, irc);
+           use_xpc_fn, xrc, use_surface != 0, irc);
     fflush(0);
 }
 
@@ -290,6 +312,7 @@ static int resolve_parent_bootstrap(uint32_t *out_port, int *out_owned)
 
 __attribute__((constructor)) static void xsim_metal_host_early_iosurface_init(void)
 {
+    (void)ensure_xpc_shmem_provider();
     if (!flag_enabled("XSIM_METAL_HOST_BRIDGE") ||
         flag_enabled("XSIM_METAL_HOST_STANDALONE") ||
         flag_enabled("XSIM_RUNTIME_HOST_INIT") ||

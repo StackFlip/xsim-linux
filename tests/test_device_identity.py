@@ -351,7 +351,7 @@ class DeviceIdentityTests(unittest.TestCase):
             self.assertEqual(self.bulk(fd,pointer=C.c_void_p(1))[0],-1);self.assertEqual(self.lib.fixture_error_value(),14)
             rc,b=self.bulk(fd);self.assertEqual(rc,1);self.assertEqual(self.bulk_records(b,rc)[0][0]['name'],'file')
             os.lseek(fd,0,0)
-            for a,opt,err in [(Attrs(5,0,0xa004000c,0,4,0,0),32,22),(Attrs(5,0,0xa004000d,0,4,0,0),40,45),(Attrs(5,0,0xa004000f,0,4,0,0),32,45)]:
+            for a,opt,err in [(Attrs(5,0,0xa004000c,0,4,0,0),32,22),(Attrs(5,0,0xa004000d,0,4,0,0),64,45),(Attrs(5,0,0xa004001d,0,4,0,0),32,45),(Attrs(5,0,0xa804000d,0,4,0,0),32,45)]:
                 rc,b=self.bulk(fd,options=opt,attrs=a);self.assertEqual(rc,-1);self.assertEqual(self.lib.fixture_error_value(),err);self.assertEqual(os.lseek(fd,0,1),0)
             self.lib.fixture_registry_limits(4096,0xffffffff)
             self.assertEqual(self.bulk(fd)[0],-1);self.assertEqual(self.lib.fixture_error_value(),70)

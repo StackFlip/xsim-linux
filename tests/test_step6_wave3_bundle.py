@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import plistlib
+import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from tools import build_dserver_perf_phase1 as p1
 from tools import build_step6_wave3_bundle as wave3
@@ -530,3 +534,562 @@ class LiveWave3BundleTests(unittest.TestCase):
                 mapdb.validate_composition()
             finally:
                 mapdb.ROOT = old_root
+
+
+class Step6Wave5AndMapdbTests(unittest.TestCase):
+    _build_synthetic_bundle_inputs = Step6Wave3BundleUnitTests._build_synthetic_bundle_inputs
+
+    def test_convert_filesystem_for_source_bindings(self) -> None:
+        raw = (REPO_ROOT / "native/filesystem.c").read_text(encoding="utf-8")
+        converted = wave3.convert_filesystem_for_source_bindings(raw)
+        for decl in (
+            "extern void xsim_raw_atfd(void);",
+            "extern void xsim_raw_vchroot_expand(void);",
+            "extern void xsim_raw_errno_linux_to_bsd(void);",
+            "extern void xsim_raw_vchroot_unexpand(void);",
+            "extern void xsim_raw_sys_getattrlistat(void);",
+        ):
+            self.assertIn(decl, converted)
+        self.assertIn("#ifndef XSIM_SOURCE_BINDINGS", converted)
+        for key, _ in wave3.FILESYSTEM_SOURCE_BINDINGS:
+            self.assertNotIn(key, converted)
+
+    def test_rewrite_kernel_link_command_replaces_object_overrides_and_rejects_missing(self) -> None:
+        work = Path("/tmp/w5-work")
+        k_cmd = [
+            "ld64.lld",
+            "-L/mnt/DATA/xsim-linux-cache/v1/b1/adapters",
+            "-weak_library",
+            "/mnt/DATA/xsim-linux-cache/v1/b1/adapters/libxsim_kernel_base.dylib",
+            "-reexport_library",
+            "/mnt/DATA/xsim-linux-cache/v1/b1/adapters/libxsim_kernel_base.dylib",
+            "-o",
+            "/mnt/DATA/xsim-linux-cache/v1/b1/adapters/libxsim_kernel.dylib",
+            "/mnt/DATA/xsim-linux-cache/v1/b1/adapters/work/kernel/rpc/helpers.o",
+            "/mnt/DATA/xsim-linux-cache/v1/b1/adapters/work/kernel/filesystem.o",
+            "/mnt/DATA/xsim-linux-cache/v1/b1/adapters/work/kernel/filesystem_identity.o",
+        ]
+        rewritten = wave3.rewrite_kernel_link_command(
+            k_cmd,
+            orig_base_suffix="/adapters/libxsim_kernel_base.dylib",
+            new_base=work / "libxsim_kernel_base.dylib",
+            out_dylib=work / "libxsim_kernel.dylib",
+            work_dir=work,
+            object_overrides={"filesystem.o": work / "kernel_filesystem.o"},
+        )
+        self.assertIn(str(work / "kernel_filesystem.o"), rewritten)
+        self.assertNotIn("/mnt/DATA/xsim-linux-cache/v1/b1/adapters/work/kernel/filesystem.o", rewritten)
+        self.assertIn("/mnt/DATA/xsim-linux-cache/v1/b1/adapters/work/kernel/filesystem_identity.o", rewritten)
+        self.assertIn("/mnt/DATA/xsim-linux-cache/v1/b1/adapters/work/kernel/rpc/helpers.o", rewritten)
+
+        with self.assertRaisesRegex(ValueError, "missing.o"):
+            wave3.rewrite_kernel_link_command(
+                k_cmd,
+                orig_base_suffix="/adapters/libxsim_kernel_base.dylib",
+                new_base=work / "libxsim_kernel_base.dylib",
+                out_dylib=work / "libxsim_kernel.dylib",
+                work_dir=work,
+                object_overrides={"missing.o": work / "missing.o"},
+            )
+
+    def test_build_kernel_adapters_compiles_filesystem_base_and_kernel_with_extra_defines(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            v1_base = root / "v1"
+            cmd_dir = v1_base / "logs/adapters/commands"
+            cmd_dir.mkdir(parents=True)
+            work_dir = root / "work"
+
+            def write_compile_log(fname: str, unit: str, extra: list[str] | None = None) -> None:
+                cmd = [
+                    "clang-19",
+                    "-DXSIM_SOURCE_BINDINGS=1",
+                    "-MD",
+                    "-MF",
+                    f"/old/{unit}.o.d",
+                    "--target=x86_64-apple-macos11.0",
+                    "-O2",
+                    *(extra or []),
+                    "-I",
+                    "/old/fork-headers",
+                    "-c",
+                    f"/old/{unit}.c",
+                    "-o",
+                    f"/old/{unit}.o",
+                ]
+                (cmd_dir / fname).write_text(json.dumps({"command": cmd}), encoding="utf-8")
+
+            write_compile_log("008-base-filesystem.json", "filesystem")
+            write_compile_log("014-base-kernel_init.json", "kernel_init")
+            write_compile_log("017-base-workqueue.json", "workqueue")
+            write_compile_log("019-base-workloop.json", "workloop")
+            write_compile_log("026-base-anonymous_vm.json", "anonymous_vm")
+            write_compile_log("054-kernel-filesystem.json", "filesystem", ["-DXSIM_FILESYSTEM_IDENTITY"])
+
+            base_objs = [
+                f"/old/objects/{n}"
+                for n in ("anonymous_vm.o", "filesystem.o", "kernel_init.o", "workqueue.o", "workloop.o", "voucher.o")
+            ]
+            (cmd_dir / "053-base-link.json").write_text(
+                json.dumps(
+                    {
+                        "command": [
+                            "ld64.lld",
+                            "-L/old/adapters",
+                            "-dylib",
+                            "-o",
+                            "/old/linked.dylib",
+                            *base_objs,
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (cmd_dir / "070-kernel-link-libxsim_kernel.dylib.json").write_text(
+                json.dumps(
+                    {
+                        "command": [
+                            "ld64.lld",
+                            "-L/old/adapters",
+                            "-weak_library",
+                            "/old/adapters/libxsim_kernel_base.dylib",
+                            "-o",
+                            "/old/adapters/libxsim_kernel.dylib",
+                            "/old/adapters/work/kernel/filesystem.o",
+                            "/old/adapters/work/kernel/filesystem_identity.o",
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (cmd_dir / "071-kernel-link-libxsim_kernel_sim.dylib.json").write_text(
+                json.dumps(
+                    {
+                        "command": [
+                            "ld64.lld",
+                            "-L/old/adapters",
+                            "-weak_library",
+                            "/old/adapters/work/kernel/libxsim_kernel_base_sim-platform1.dylib",
+                            "-o",
+                            "/old/adapters/libxsim_kernel_sim.dylib",
+                            "/old/adapters/work/kernel/filesystem.o",
+                            "/old/adapters/work/kernel/filesystem_identity.o",
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            recorded_cmds: list[list[str]] = []
+
+            def fake_run(cmd: list[str], cwd: Path = REPO_ROOT) -> dict:
+                recorded_cmds.append(list(cmd))
+                out_path = Path(cmd[cmd.index("-o") + 1])
+                out_path.write_bytes(f"built:{out_path.name}".encode())
+                return {"command": cmd, "cwd": str(cwd), "exit_code": 0, "elapsed_seconds": 0.01}
+
+            with (
+                mock.patch.object(wave3, "_run_cmd", side_effect=fake_run),
+                mock.patch.object(wave3, "set_platform"),
+            ):
+                outputs, records = wave3.build_kernel_adapters(
+                    v1_base=v1_base,
+                    work_dir=work_dir,
+                    repo_root=REPO_ROOT,
+                    extra_defines={
+                        "*": ("-DXSIM_GLOBAL_FLAG=1",),
+                        "filesystem": ("-DXSIM_FS_BASE_TEST=1",),
+                        "kernel_filesystem": ("-DXSIM_BULK_SEEK=test_seek",),
+                    },
+                )
+
+            self.assertEqual(set(outputs), set(wave3.ADAPTER_DYLIB_NAMES))
+            base_fs_cmd = records["compile_filesystem"]["command"]
+            self.assertEqual(base_fs_cmd[base_fs_cmd.index("-c") + 1], str(work_dir / "filesystem.c"))
+            self.assertEqual(base_fs_cmd[base_fs_cmd.index("-o") + 1], str(work_dir / "filesystem.o"))
+            self.assertNotIn("-DXSIM_FILESYSTEM_IDENTITY", base_fs_cmd)
+            self.assertIn("-DXSIM_GLOBAL_FLAG=1", base_fs_cmd)
+            self.assertIn("-DXSIM_FS_BASE_TEST=1", base_fs_cmd)
+            self.assertIn(str(REPO_ROOT / "native"), base_fs_cmd)
+
+            kern_fs_cmd = records["compile_kernel_filesystem"]["command"]
+            self.assertEqual(kern_fs_cmd[kern_fs_cmd.index("-c") + 1], str(work_dir / "filesystem.c"))
+            self.assertEqual(kern_fs_cmd[kern_fs_cmd.index("-o") + 1], str(work_dir / "kernel_filesystem.o"))
+            self.assertIn("-DXSIM_FILESYSTEM_IDENTITY", kern_fs_cmd)
+            self.assertIn("-DXSIM_BULK_SEEK=test_seek", kern_fs_cmd)
+            self.assertIn(str(REPO_ROOT / "native"), kern_fs_cmd)
+
+            base_link_cmd = records["link_base"]["command"]
+            self.assertIn(str(work_dir / "filesystem.o"), base_link_cmd)
+            self.assertNotIn("/old/objects/filesystem.o", base_link_cmd)
+
+            for link_key in ("link_kernel", "link_kernel_sim"):
+                lcmd = records[link_key]["command"]
+                self.assertIn(str(work_dir / "kernel_filesystem.o"), lcmd)
+                self.assertNotIn("/old/adapters/work/kernel/filesystem.o", lcmd)
+                self.assertIn("/old/adapters/work/kernel/filesystem_identity.o", lcmd)
+
+            with self.assertRaisesRegex(ValueError, "Unknown unit"):
+                wave3.build_kernel_adapters(
+                    v1_base=v1_base,
+                    work_dir=root / "work-bad",
+                    repo_root=REPO_ROOT,
+                    extra_defines={"bogus_unit": ("-DFOO",)},
+                )
+
+    def test_assemble_bundle_controller_from_repo_overlays_tools_without_pycache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            client_bundle, v1, step6d, new_dserver, receipt, adapters = self._build_synthetic_bundle_inputs(root)
+            (v1 / "controller/tools/prepare_clean_boot.py").write_text("# stale controller\n", encoding="utf-8")
+            (v1 / "controller/xsim").mkdir(parents=True)
+            (v1 / "controller/xsim/keep.py").write_text("# keep xsim\n", encoding="utf-8")
+
+            fake_repo = root / "repo"
+            (fake_repo / "tools/__pycache__").mkdir(parents=True)
+            (fake_repo / "tools/__pycache__/prepare_clean_boot.cpython-312.pyc").write_bytes(b"pyc")
+            (fake_repo / "tools/stale.pyc").write_bytes(b"pyc")
+            (fake_repo / "tools/prepare_clean_boot.py").write_text("# updated repo tool\n", encoding="utf-8")
+            (fake_repo / "tools/new_wave5_tool.py").write_text("# wave5\n", encoding="utf-8")
+
+            out_default = root / "out-default/b-fix"
+            out_repo = root / "out-repo/b-fix"
+            with mock.patch.object(wave3, "REPO_ROOT", fake_repo):
+                _, man_default = wave3.assemble_bundle(
+                    bundle_dir=out_default,
+                    client_bundle=client_bundle,
+                    v1_base=v1,
+                    step6d_parent=step6d,
+                    darlingserver=new_dserver,
+                    receipt_path=receipt,
+                    adapter_outputs=adapters,
+                    adapter_records={"compile_workloop": {"command": ["clang-19", "-O2"]}},
+                    controller_from_repo=False,
+                )
+                _, man_repo = wave3.assemble_bundle(
+                    bundle_dir=out_repo,
+                    client_bundle=client_bundle,
+                    v1_base=v1,
+                    step6d_parent=step6d,
+                    darlingserver=new_dserver,
+                    receipt_path=receipt,
+                    adapter_outputs=adapters,
+                    adapter_records={"compile_workloop": {"command": ["clang-19", "-O2"]}},
+                    controller_from_repo=True,
+                )
+
+            self.assertFalse(man_default["controller_from_repo"])
+            self.assertEqual(
+                (out_default / "controller/tools/prepare_clean_boot.py").read_text(encoding="utf-8"),
+                "# stale controller\n",
+            )
+            self.assertFalse((out_default / "controller/tools/new_wave5_tool.py").exists())
+
+            self.assertTrue(man_repo["controller_from_repo"])
+            snap_repo = json.loads((out_repo / "provider/snapshot.json").read_text(encoding="utf-8"))
+            self.assertTrue(snap_repo["controller_from_repo"])
+            self.assertEqual(snap_repo["composition"]["controller_tools_override"], str(fake_repo / "tools"))
+            self.assertEqual(
+                (out_repo / "controller/tools/prepare_clean_boot.py").read_text(encoding="utf-8"),
+                "# updated repo tool\n",
+            )
+            self.assertEqual(
+                (out_repo / "controller/tools/new_wave5_tool.py").read_text(encoding="utf-8"),
+                "# wave5\n",
+            )
+            self.assertEqual(
+                (out_repo / "controller/xsim/keep.py").read_text(encoding="utf-8"),
+                "# keep xsim\n",
+            )
+            self.assertFalse((out_repo / "controller/tools/__pycache__").exists())
+            self.assertFalse((out_repo / "controller/tools/stale.pyc").exists())
+
+    def test_validate_composition_quiet_os_log_and_mapdb_batch_helpers(self) -> None:
+        from tools import measure_display_mapdb as mapdb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime_root = root / "rt"
+            runtime_root.mkdir()
+            for cfg_name, labels, host_init in (
+                ("configuration", mapdb.SERVICE_LABELS, "0"),
+                ("ui-configuration", mapdb.UI_LABELS, "1"),
+            ):
+                cdir = root / cfg_name
+                (cdir / "jobs").mkdir(parents=True)
+                generated_files = {}
+                for label in labels:
+                    p = cdir / "jobs" / f"{label}.plist"
+                    p.write_bytes(
+                        plistlib.dumps(
+                            {
+                                "Label": label,
+                                "EnvironmentVariables": {
+                                    "DYLD_INSERT_LIBRARIES": "/usr/lib/fake.dylib",
+                                    "XSIM_RUNTIME_HOST_INIT": host_init,
+                                },
+                            }
+                        )
+                    )
+                    generated_files[f"jobs/{label}.plist"] = mapdb.sha(p)
+                (cdir / "manifest.json").write_text(
+                    json.dumps({"runtime_root": str(runtime_root), "generated_files": generated_files}),
+                    encoding="utf-8",
+                )
+
+            with (
+                mock.patch.object(mapdb, "ROOT", root),
+                mock.patch.dict(os.environ, {}, clear=True),
+            ):
+                with self.assertRaises(KeyError):
+                    mapdb.validate_composition()
+
+            with (
+                mock.patch.object(mapdb, "ROOT", root),
+                mock.patch.dict(os.environ, {"XSIM_QUIET_OS_LOG": "1"}, clear=True),
+            ):
+                mapdb.validate_composition()
+
+            # Verify _INSTALL_PROVIDERS_SCRIPT copies only missing/mismatched files and enforces modes.
+            snap_dir = root / "snap"
+            inst_dir = root / "installed"
+            snap_dir.mkdir()
+            inst_dir.mkdir()
+            (snap_dir / "darlingserver").write_bytes(b"srv-bytes")
+            (snap_dir / "libsystem_kernel.dylib").write_bytes(b"kern-bytes")
+            (snap_dir / "libxsim_kernel_sim.dylib").write_bytes(b"sim-skip")
+            (inst_dir / "darlingserver").write_bytes(b"srv-bytes")
+            (inst_dir / "darlingserver").chmod(0o644)
+            report = {
+                "files": {
+                    "darlingserver": {
+                        "snapshot": str(snap_dir / "darlingserver"),
+                        "installed_path": str(inst_dir / "darlingserver"),
+                        "sha256": mapdb.sha(snap_dir / "darlingserver"),
+                    },
+                    "libsystem_kernel.dylib": {
+                        "snapshot": str(snap_dir / "libsystem_kernel.dylib"),
+                        "installed_path": str(inst_dir / "libsystem_kernel.dylib"),
+                        "sha256": mapdb.sha(snap_dir / "libsystem_kernel.dylib"),
+                    },
+                    "libxsim_kernel_sim.dylib": {
+                        "snapshot": str(snap_dir / "libxsim_kernel_sim.dylib"),
+                        "installed_path": str(inst_dir / "libxsim_kernel_sim.dylib"),
+                        "sha256": mapdb.sha(snap_dir / "libxsim_kernel_sim.dylib"),
+                    },
+                }
+            }
+            report_path = root / "installed-report.json"
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, "-c", mapdb._INSTALL_PROVIDERS_SCRIPT, str(report_path)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            install_summary = json.loads(proc.stdout)
+            self.assertEqual(install_summary["skipped"], ["darlingserver"])
+            self.assertEqual(install_summary["copied"], ["libsystem_kernel.dylib"])
+            self.assertEqual((inst_dir / "darlingserver").stat().st_mode & 0o777, 0o555)
+            self.assertEqual((inst_dir / "libsystem_kernel.dylib").stat().st_mode & 0o777, 0o444)
+            self.assertFalse((inst_dir / "libxsim_kernel_sim.dylib").exists())
+
+    def test_mapdb_execute_batches_provider_install_and_private_mounts(self) -> None:
+        from tools import measure_display_mapdb as mapdb
+        from tools import run_display_host_services as host_services
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "run"
+            root.mkdir()
+            snap_dir = root / "provider"
+            snap_dir.mkdir()
+            (snap_dir / "darlingserver").write_bytes(b"srv")
+            (snap_dir / "darlingserver").chmod(0o555)
+            (snap_dir / "snapshot.json").write_text(
+                json.dumps({"files": {"darlingserver": mapdb.sha(snap_dir / "darlingserver")}}),
+                encoding="utf-8",
+            )
+            for f in snap_dir.iterdir():
+                if f.name != "darlingserver":
+                    f.chmod(0o444)
+            snap_dir.chmod(0o555)
+            try:
+                (root / "receiving.json").write_text(
+                    json.dumps({"provider_sha256": mapdb.sha(snap_dir / "snapshot.json")}),
+                    encoding="utf-8",
+                )
+                (root / "installed-report.json").write_text(
+                    json.dumps(
+                        {
+                            "files": {
+                                "darlingserver": {
+                                    "snapshot": str(snap_dir / "darlingserver"),
+                                    "installed_path": "/usr/bin/darlingserver",
+                                    "sha256": mapdb.sha(snap_dir / "darlingserver"),
+                                }
+                            }
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                cfg = root / "configuration"
+                cfg.mkdir()
+                (cfg / "environment.json").write_text(
+                    json.dumps(
+                        {
+                            "IPHONE_SIMULATOR_ROOT": "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/fixed/overlay",
+                            "XPC_SIMULATOR_LAUNCHD_NAME": "org.xsim.test",
+                            "HOME": "/Volumes/SystemRoot/tmp/home",
+                            "SIMULATOR_ROOT": "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/fixed/overlay",
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                (cfg / "manifest.json").write_text(
+                    json.dumps(
+                        {
+                            "runtime_applications": {
+                                "kind": "read-only-directory-bind",
+                                "options": ["bind", "ro"],
+                                "source": "/rt/Applications",
+                                "target": "/old/Applications",
+                            },
+                            "fixed_overlay": {
+                                "source": str(mapdb.BASE / "owned/overlay"),
+                                "target": "/mnt/DATA/xsim-linux-cache/display-recorder-composition-20261109-r8/overlay",
+                            },
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                build_out = root / "build"
+                (build_out / "helpers").mkdir(parents=True)
+                for h in ("bootstrap-host-rendezvous", "bootstrap-numeric-exec"):
+                    (build_out / "helpers" / h).write_bytes(b"h")
+                    (build_out / "helpers" / h).chmod(0o555)
+                (build_out / "helpers/snapshot.json").write_text(
+                    json.dumps(
+                        {
+                            "files": {
+                                h: mapdb.sha(build_out / "helpers" / h)
+                                for h in ("bootstrap-host-rendezvous", "bootstrap-numeric-exec")
+                            }
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                for f in (build_out / "helpers").iterdir():
+                    if f.name == "snapshot.json":
+                        f.chmod(0o444)
+                (build_out / "helpers").chmod(0o555)
+                val_dir = build_out / "validators"
+                val_dir.mkdir()
+                (val_dir / "bindings.json").write_text("[]", encoding="utf-8")
+
+                recorded: list[tuple[str, list[str]]] = []
+
+                def fake_command(label, argv, timeout=120, check=True):
+                    recorded.append((label, list(map(str, argv))))
+                    if label == "entry":
+                        (root / "entry.stdout").write_text(json.dumps({"server": [], "originals": []}))
+                    elif label == "install-providers":
+                        (root / "candidate/startup-completed").parent.mkdir(parents=True, exist_ok=True)
+                        (root / "candidate/startup-completed").touch()
+                    elif label == "candidate-installed":
+                        (root / "candidate-installed.stdout").write_text(json.dumps({"server": [{"pid": 4321}]}))
+                    elif label == "stop-candidate":
+                        (root / "candidate/final.json").write_text("{}")
+                    return 0
+
+                class FakeServices:
+                    def __init__(self, out, prefix=None):
+                        self.readiness_errors = []
+                        self.jobs = []
+
+                    def start(self):
+                        pass
+
+                    def close(self):
+                        pass
+
+                class FakePopen:
+                    def __init__(self, *a, **kw):
+                        (root / "observer-ready").touch()
+
+                    def poll(self):
+                        return None
+
+                    def wait(self, timeout=None):
+                        return 0
+
+                (root / "bridge-identity.json").write_text(json.dumps({"pid": 999999, "birth": "1"}))
+                (root / "finish").touch()
+                with (
+                    mock.patch.dict(
+                        os.environ,
+                        {"XSIM_BUILD_OUTPUT": str(build_out)},
+                        clear=False,
+                    ),
+                    mock.patch.object(mapdb, "ROOT", root),
+                    mock.patch.object(mapdb, "ENUMERATION_MODE", True),
+                    mock.patch.object(mapdb, "validate_composition"),
+                    mock.patch.object(mapdb, "command", side_effect=fake_command),
+                    mock.patch.object(mapdb, "launch_helpers", return_value=("/h1", "/h2")),
+                    mock.patch.object(mapdb.owner, "host_start_bridge"),
+                    mock.patch.object(mapdb.owner, "identity", return_value={"birth": "1"}),
+                    mock.patch.object(mapdb.os, "kill"),
+                    mock.patch.object(mapdb.subprocess, "Popen", side_effect=FakePopen),
+                    mock.patch.object(host_services, "Services", FakeServices),
+                    mock.patch("tools.build_validation_payload.bind_commands", return_value=[["mount", "--bind", "/v", "/t"]]),
+                ):
+                    mapdb.execute()
+
+                labels = [lbl for lbl, _ in recorded]
+                self.assertIn("install-providers", labels)
+                self.assertIn("mount-private-namespace", labels)
+                self.assertFalse(any(lbl.startswith("install-") and lbl != "install-providers" for lbl in labels))
+                self.assertFalse(any(lbl.startswith(("validator-bind-", "private-view-host", "private-view-runtime", "fixed-overlay-", "applications-bind-")) for lbl in labels))
+                mount_argv = dict(recorded)["mount-private-namespace"]
+                self.assertIn("nsenter", mount_argv)
+                mount_cmds = json.loads(mount_argv[-1])
+                self.assertEqual(mount_cmds[0], ["mount", "--bind", "/v", "/t"])
+                self.assertEqual(mount_cmds[-2][:3], ["mount", "--no-canonicalize", "--bind"])
+                self.assertEqual(mount_cmds[-1][:3], ["mount", "--no-canonicalize", "-o"])
+                self.assertTrue(all(cmd[0] == "mount" for cmd in mount_cmds))
+            finally:
+                snap_dir.chmod(0o755)
+                for f in snap_dir.iterdir():
+                    f.chmod(0o644)
+                (build_out / "helpers").chmod(0o755)
+                for f in (build_out / "helpers").iterdir():
+                    f.chmod(0o644)
+
+    @unittest.skipUnless(
+        LIVE_V1.is_dir() and shutil.which("clang-19") and shutil.which("ld64.lld") and shutil.which("llvm-nm-19"),
+        "v1/b1 or LLVM toolchain unavailable",
+    )
+    def test_build_kernel_adapters_real_toolchain_compiles_filesystem_and_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            work_dir = Path(tmp) / "adapters-work"
+            outputs, records = wave3.build_kernel_adapters(
+                v1_base=LIVE_V1,
+                work_dir=work_dir,
+                repo_root=REPO_ROOT,
+            )
+            self.assertIn("compile_filesystem", records)
+            self.assertIn("compile_kernel_filesystem", records)
+            self.assertTrue((work_dir / "filesystem.o").is_file())
+            self.assertTrue((work_dir / "kernel_filesystem.o").is_file())
+            for name, path in outputs.items():
+                self.assertTrue(path.is_file(), name)
+            base_syms = subprocess.check_output(
+                ["llvm-nm-19", str(outputs["libxsim_kernel_base.dylib"])],
+                text=True,
+            )
+            self.assertIn("_xsim_sys_fileport_makefd", base_syms)
+            self.assertIn("_xsim_workloop_setup", base_syms)
+            kern_syms = subprocess.check_output(
+                ["llvm-nm-19", str(outputs["libxsim_kernel.dylib"])],
+                text=True,
+            )
+            self.assertIn("_xsim_filesystem_identity", kern_syms)

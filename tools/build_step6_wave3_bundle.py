@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping, Sequence
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -36,10 +38,40 @@ ADAPTER_DYLIB_NAMES = (
     "libxsim_kernel.dylib",
     "libxsim_kernel_sim.dylib",
 )
-REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "kernel_init.o", "workqueue.o", "workloop.o")
+REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "filesystem.o", "kernel_init.o", "workqueue.o", "workloop.o")
+REPLACED_KERNEL_OBJECTS = ("filesystem.o",)
+FILESYSTEM_SOURCE_BINDINGS = (
+    ("XSIM_ATFD_POINTER_DELTA", "xsim_raw_atfd"),
+    ("XSIM_VCHROOT_POINTER_DELTA", "xsim_raw_vchroot_expand"),
+    ("XSIM_ERRNO_POINTER_DELTA", "xsim_raw_errno_linux_to_bsd"),
+    ("XSIM_UNEXPAND_POINTER_DELTA", "xsim_raw_vchroot_unexpand"),
+    ("XSIM_GETATTRLISTAT_POINTER_DELTA", "xsim_raw_sys_getattrlistat"),
+)
 WORKQUEUE_EVENT_DEFINE = "-DXSIM_WORKQUEUE_EVENT_WAIT"
 WORKLOOP_EVENT_DEFINE = "-DXSIM_WORKLOOP_EVENT_WAIT"
 WORKLOOP_HANDOFF_DEFINE = "-DXSIM_WORKLOOP_LOCAL_HANDOFF"
+
+
+def convert_filesystem_for_source_bindings(src_text: str) -> str:
+    """Rewrite filesystem.c pointer-delta macros for source-bound linking."""
+    out = src_text
+    used: list[str] = []
+    for key, target in FILESYSTEM_SOURCE_BINDINGS:
+        pat = (
+            r"\(\((?:u?intptr_t)\)(?:\(void \*\))?\s*&?__linux_syscall\s*\+\s*"
+            r"(?:\(intptr_t\))?" + key + r"\)"
+        )
+        replaced = re.sub(pat, f"((uintptr_t)&{target})", out)
+        replaced = re.sub(r"\((?:u?intptr_t)\)__linux_syscall\+" + key, f"(uintptr_t)&{target}", replaced)
+        if replaced != out:
+            used.append(target)
+        out = replaced
+    for key, _ in FILESYSTEM_SOURCE_BINDINGS:
+        out = out.replace(key, "XSIM_SOURCE_BINDINGS")
+    if used:
+        decls = "\n".join(f"extern void {name}(void);" for name in dict.fromkeys(used)) + "\n"
+        out = decls + out
+    return out
 
 
 def convert_kernel_init_for_source_bindings(src_text: str) -> str:
@@ -131,8 +163,11 @@ def rewrite_kernel_link_command(
     new_base: Path,
     out_dylib: Path,
     work_dir: Path,
+    object_overrides: dict[str, Path] | None = None,
 ) -> list[str]:
-    """Rewrite 070/071 kernel-link commands to reference our newly built base dylib."""
+    """Rewrite 070/071 kernel-link commands to reference our newly built base dylib and objects."""
+    overrides = object_overrides or {}
+    replaced_objects: set[str] = set()
     rewritten: list[str] = []
     replaced = 0
     for token in recorded_cmd:
@@ -142,9 +177,17 @@ def rewrite_kernel_link_command(
             rewritten.append(str(new_base))
             replaced += 1
         else:
-            rewritten.append(token)
+            name = Path(token).name
+            if token.endswith(f"/work/kernel/{name}") and name in overrides:
+                rewritten.append(str(overrides[name]))
+                replaced_objects.add(name)
+            else:
+                rewritten.append(token)
     if replaced < 1:
         raise ValueError(f"Kernel link command missing {orig_base_suffix}: {recorded_cmd}")
+    missing = sorted(set(overrides) - replaced_objects)
+    if missing:
+        raise ValueError(f"Kernel link command did not reference expected objects: {missing}")
     return _replace_flag_value(rewritten, "-o", str(out_dylib))
 
 
@@ -244,8 +287,9 @@ def build_kernel_adapters(
     work_dir: Path,
     repo_root: Path = REPO_ROOT,
     local_handoff: bool = False,
+    extra_defines: Mapping[str, Sequence[str]] | Sequence[str] | None = None,
 ) -> tuple[dict[str, Path], dict[str, dict]]:
-    """Compile anonymous_vm, kernel_init, workqueue, workloop at -O2 with event5 and link all 4 adapters."""
+    """Compile anonymous_vm, filesystem, kernel_init, workqueue, workloop, kernel_filesystem and link all 4 adapters."""
     work_dir.mkdir(parents=True, exist_ok=True)
     cmd_dir = v1_base / "logs/adapters/commands"
     native_dir = repo_root / "native"
@@ -255,42 +299,69 @@ def build_kernel_adapters(
         convert_kernel_init_for_source_bindings((native_dir / "kernel_init.c").read_text(encoding="utf-8")),
         encoding="utf-8",
     )
+    converted_filesystem = work_dir / "filesystem.c"
+    converted_filesystem.write_text(
+        convert_filesystem_for_source_bindings((native_dir / "filesystem.c").read_text(encoding="utf-8")),
+        encoding="utf-8",
+    )
 
     workloop_defines = [WORKLOOP_EVENT_DEFINE]
     if local_handoff:
         workloop_defines.append(WORKLOOP_HANDOFF_DEFINE)
 
     compile_specs = (
-        ("anonymous_vm", "*base-anonymous_vm.json", native_dir / "anonymous_vm.c", (), ()),
-        ("kernel_init", "*base-kernel_init.json", converted_kernel_init, (), (native_dir,)),
-        ("workqueue", "*base-workqueue.json", native_dir / "workqueue.c", (WORKQUEUE_EVENT_DEFINE,), (native_dir,)),
-        ("workloop", "*base-workloop.json", native_dir / "workloop.c", tuple(workloop_defines), (native_dir,)),
+        ("anonymous_vm", "*base-anonymous_vm.json", native_dir / "anonymous_vm.c", (), (), "base", "anonymous_vm.o"),
+        ("filesystem", "*base-filesystem.json", converted_filesystem, (), (native_dir,), "base", "filesystem.o"),
+        ("kernel_init", "*base-kernel_init.json", converted_kernel_init, (), (native_dir,), "base", "kernel_init.o"),
+        ("workqueue", "*base-workqueue.json", native_dir / "workqueue.c", (WORKQUEUE_EVENT_DEFINE,), (native_dir,), "base", "workqueue.o"),
+        ("workloop", "*base-workloop.json", native_dir / "workloop.c", tuple(workloop_defines), (native_dir,), "base", "workloop.o"),
+        ("kernel_filesystem", "*kernel-filesystem.json", converted_filesystem, (), (native_dir,), "kernel", "filesystem.o"),
     )
 
+    valid_units = {spec[0] for spec in compile_specs} | {"*"}
+    if isinstance(extra_defines, Mapping):
+        unknown_units = sorted(set(extra_defines) - valid_units)
+        if unknown_units:
+            raise ValueError(f"Unknown unit(s) in extra_defines: {unknown_units}")
+
+    def _unit_extra_defines(unit: str) -> tuple[str, ...]:
+        if extra_defines is None:
+            return ()
+        if isinstance(extra_defines, Mapping):
+            return tuple(extra_defines.get("*", ())) + tuple(extra_defines.get(unit, ()))
+        if isinstance(extra_defines, str):
+            return (extra_defines,)
+        return tuple(extra_defines)
+
     records: dict[str, dict] = {}
-    built_objects: dict[str, Path] = {}
-    for unit, pattern, src_path, extra_defs, extra_incs in compile_specs:
+    built_base_objects: dict[str, Path] = {}
+    built_kernel_objects: dict[str, Path] = {}
+    for unit, pattern, src_path, extra_defs, extra_incs, link_group, obj_key in compile_specs:
         recorded = _load_recorded_command(cmd_dir, pattern)
         obj_path = work_dir / f"{unit}.o"
         dep_path = work_dir / f"{unit}.o.d"
+        combined_defs = tuple(dict.fromkeys((*extra_defs, *_unit_extra_defines(unit))))
         cmd = rewrite_compile_command(
             recorded,
             src_path=src_path,
             obj_path=obj_path,
             dep_path=dep_path,
-            extra_defines=extra_defs,
+            extra_defines=combined_defs,
             extra_includes=extra_incs,
             opt_level="-O2",
         )
         rec = _run_cmd(cmd)
         rec["object_sha256"] = p1.sha256_file(obj_path)
         records[f"compile_{unit}"] = rec
-        built_objects[f"{unit}.o"] = obj_path
+        if link_group == "base":
+            built_base_objects[obj_key] = obj_path
+        else:
+            built_kernel_objects[obj_key] = obj_path
 
     linked = work_dir / "linked.dylib"
     base_link_cmd = rewrite_base_link_command(
         _load_recorded_command(cmd_dir, "*base-link.json"),
-        object_overrides=built_objects,
+        object_overrides=built_base_objects,
         out_dylib=linked,
         work_dir=work_dir,
     )
@@ -315,6 +386,7 @@ def build_kernel_adapters(
             new_base=out_base,
             out_dylib=out_kernel,
             work_dir=work_dir,
+            object_overrides=built_kernel_objects,
         )
     )
     records["link_kernel_sim"] = _run_cmd(
@@ -324,6 +396,7 @@ def build_kernel_adapters(
             new_base=platform1,
             out_dylib=out_kernel_sim,
             work_dir=work_dir,
+            object_overrides=built_kernel_objects,
         )
     )
     set_platform(out_kernel_sim, 7)
@@ -359,6 +432,7 @@ def assemble_bundle(
     adapter_outputs: dict[str, Path],
     adapter_records: dict[str, dict],
     mldr_mode: str = "auto",
+    controller_from_repo: bool = False,
     force: bool = False,
 ) -> tuple[str, dict]:
     """Assemble and freeze the complete Wave 3 bundle directory."""
@@ -402,6 +476,16 @@ def assemble_bundle(
                 os.path.relpath(item.resolve(), bundle_dir),
                 target_is_directory=item.is_dir(),
             )
+    if controller_from_repo:
+        ctrl_tools = bundle_dir / "controller/tools"
+        _unfreeze_tree(ctrl_tools)
+        shutil.copytree(
+            REPO_ROOT / "tools",
+            ctrl_tools,
+            symlinks=True,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
 
     dest_provider = bundle_dir / "provider"
     dest_provider.mkdir()
@@ -452,11 +536,13 @@ def assemble_bundle(
         "client_files": client_files,
         "adapter_rebuilt_files": list(ADAPTER_DYLIB_NAMES),
         "adapter_compiler_flags": adapter_compiler_flags,
+        "controller_from_repo": bool(controller_from_repo),
         "composition": {
             "client_bundle": str(client_bundle),
             "v1_base": str(v1_base),
             "step6d_parent": str(step6d_parent),
             "controller_source": str((step6d_parent / "controller").resolve()),
+            "controller_tools_override": str(REPO_ROOT / "tools") if controller_from_repo else None,
             "helpers_source": str((step6d_parent / "helpers").resolve()),
             "darlingserver": str(darlingserver),
             "dserver_receipt": str(receipt_path),
@@ -494,6 +580,7 @@ def assemble_bundle(
         "client_files": client_files,
         "runtime_apple_files_modified": False,
         "adapter_rebuilt_files": list(ADAPTER_DYLIB_NAMES),
+        "controller_from_repo": bool(controller_from_repo),
         "provider_files": files,
     }
     manifest_path = bundle_dir / "wave3-bundle-manifest.json"
@@ -512,6 +599,8 @@ def build_wave3_bundle(
     out_root: Path = DEFAULT_OUT_ROOT,
     mldr_mode: str = "auto",
     local_handoff: bool = False,
+    extra_defines: Mapping[str, Sequence[str]] | Sequence[str] | None = None,
+    controller_from_repo: bool = False,
     force: bool = False,
     check_disk_floor: bool = True,
 ) -> dict:
@@ -531,6 +620,7 @@ def build_wave3_bundle(
         work_dir=work_dir,
         repo_root=REPO_ROOT,
         local_handoff=local_handoff,
+        extra_defines=extra_defines,
     )
     bundle_dir = out_root / "b-fix"
     snap_sha, bundle_manifest = assemble_bundle(
@@ -543,6 +633,7 @@ def build_wave3_bundle(
         adapter_outputs=adapter_outputs,
         adapter_records=adapter_records,
         mldr_mode=mldr_mode,
+        controller_from_repo=controller_from_repo,
         force=force,
     )
     receipt = {
@@ -550,6 +641,7 @@ def build_wave3_bundle(
         "adapters_work_dir": str(work_dir),
         "commands_used_json": str(work_dir / "commands-used.json"),
         "local_handoff": local_handoff,
+        "controller_from_repo": bool(controller_from_repo),
         "elapsed_seconds": time.time() - started,
     }
     receipt_out = out_root / "bundle-build-receipt.json"
@@ -567,6 +659,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-root", type=Path, default=DEFAULT_OUT_ROOT)
     parser.add_argument("--mldr-source", choices=("auto", "v1", "client"), default="auto")
     parser.add_argument("--local-handoff", action="store_true")
+    parser.add_argument("--controller-from-repo", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--skip-disk-floor", action="store_true")
     args = parser.parse_args(argv)
@@ -580,6 +673,7 @@ def main(argv: list[str] | None = None) -> int:
         out_root=args.out_root,
         mldr_mode=args.mldr_source,
         local_handoff=args.local_handoff,
+        controller_from_repo=args.controller_from_repo,
         force=args.force,
         check_disk_floor=not args.skip_disk_floor,
     )

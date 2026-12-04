@@ -179,6 +179,52 @@ print(json.dumps({"exists": True, "cache_dir": str(root), "files": files}))
 """.strip()
 
 
+_RESEED_LSD_SCRIPT = """
+import json, sys
+from pathlib import Path
+
+tree = Path(sys.argv[1]).resolve()
+removed = []
+for dev in ("device", "ui-device"):
+    lsd_dir = tree / dev / "data/var/db/lsd"
+    if not lsd_dir.is_dir() or lsd_dir.is_symlink():
+        continue
+    for path in sorted(lsd_dir.glob("com.apple.LaunchServices-*.csstore*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        if not path.resolve().is_relative_to(tree):
+            continue
+        path.unlink()
+        removed.append(str(path))
+print(json.dumps({"removed": removed}))
+""".strip()
+
+
+def reseed_lsd_in_tree(tree: Path, *, container: str) -> list[str]:
+    """Delete copied LaunchServices .csstore* files inside tree via root without touching DATA."""
+    proc = subprocess.run(
+        [
+            "docker",
+            "exec",
+            "--user",
+            "root",
+            container,
+            "python3",
+            "-B",
+            "-c",
+            _RESEED_LSD_SCRIPT,
+            str(tree),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    if not proc.stdout.strip():
+        return []
+    payload = json.loads(proc.stdout)
+    return list(payload.get("removed", []))
+
+
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -1697,6 +1743,7 @@ def _interactive_settings_worker(
     settings_timeout: float = 120.0,
     general_wait: float = 75.0,
     pre_tap_wait: float = 5.0,
+    adaptive_general: bool = False,
 ) -> None:
     """Wait for full-color Home Screen, tap Settings, wait for Settings list, tap General."""
     state_path = tree / "interactive-settings.json"
@@ -1840,18 +1887,49 @@ def _interactive_settings_worker(
         general_deadline = time.monotonic() + general_wait
         g_poll = 0
         last_g_trigger = 0.0
+        g_trigger_interval = 2.0 if adaptive_general else 10.0
+        seen_general: set[str] = set()
+        about_found_at: float | None = None
         while not stop_event.is_set() and time.monotonic() < general_deadline:
             manifest_stat = _manifest_stat_key(manifest_path)
             now = time.monotonic()
-            if (now - last_g_trigger) >= 10.0:
+            if (now - last_g_trigger) >= g_trigger_interval:
                 g_poll += 1
                 (tree / "input-frame-trigger").write_text(f"General-poll-{g_poll}")
                 last_g_trigger = now
+            if adaptive_general:
+                cur_post = [
+                    row
+                    for row in _read_manifest_frames(tree)
+                    if row.get("saved_unix", 0.0) >= tap2["up_unix"]
+                    and row.get("file")
+                    and (tree / "frames" / row["file"]).is_file()
+                ]
+                if about_found_at is None:
+                    for row in cur_post:
+                        fname = row["file"]
+                        if fname in seen_general:
+                            continue
+                        seen_general.add(fname)
+                        fpath = tree / "frames" / fname
+                        if find_tap_target_point(fpath, "About", mode="text") is not None:
+                            about_found_at = time.monotonic()
+                            break
+                if about_found_at is not None and (
+                    len(cur_post) >= 2 or (time.monotonic() - about_found_at) >= 3.0
+                ):
+                    break
+            remaining = general_deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            wait_cap = min(1.0, remaining)
+            if adaptive_general and about_found_at is not None:
+                wait_cap = min(wait_cap, max(0.05, 3.0 - (time.monotonic() - about_found_at)))
             if _wait_for_manifest_change(
                 manifest_path,
                 manifest_stat,
                 stop_event,
-                timeout=1.0,
+                timeout=wait_cap,
                 poll_interval=0.2,
             ):
                 break
@@ -1963,6 +2041,7 @@ cfg = json.loads(sys.argv[1])
 root = Path(cfg["root"])
 runtime_job_dirs = tuple(cfg["runtime_job_dirs"])
 original_labels = set(cfg["original_labels"])
+quiet_os_log = bool(cfg.get("quiet_os_log", False))
 
 def sha(path):
     with Path(path).open("rb") as f:
@@ -1994,7 +2073,8 @@ for subdir, labels in (("configuration", cfg["service_labels"]), ("ui-configurat
             assert sha(path) == sha(original), str(path)
             continue
         env = plistlib.loads((config / "jobs" / (label + ".plist")).read_bytes())["EnvironmentVariables"]
-        assert env["ACTIVITY_LOG_STDERR"] == "1"
+        if not quiet_os_log:
+            assert env["ACTIVITY_LOG_STDERR"] == "1"
         assert env["DYLD_INSERT_LIBRARIES"]
         assert env["XSIM_RUNTIME_HOST_INIT"] == ("0" if config.name == "configuration" else "1")
 """.strip()
@@ -2059,6 +2139,11 @@ def run_boot_trace(
     metal_fast: bool = False,
     seed_icons_cache: Path | None = None,
     diag_stderr_progs: str = "",
+    quiet_os_log: bool = False,
+    adaptive_general: bool = False,
+    pre_tap_wait: float | None = None,
+    general_wait: float | None = None,
+    reseed_lsd: bool = False,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -2067,6 +2152,8 @@ def run_boot_trace(
     evidence_dir = Path(evidence_dir)
     vulkan_host_bin = Path(vulkan_host_bin)
     m2v_cache_dir = Path(m2v_cache_dir)
+    resolved_pre_tap_wait = pre_tap_wait if pre_tap_wait is not None else (1.0 if adaptive_general else 5.0)
+    resolved_general_wait = general_wait if general_wait is not None else 75.0
     diag_progs = _normalize_diag_progs(diag_stderr_progs)
     diag_dylib = step2_build / "XsimDiagStderrSim.dylib"
     if diag_progs and not diag_dylib.is_file():
@@ -2126,16 +2213,22 @@ def run_boot_trace(
         "root",
         "-e",
         f"XSIM_DISPLAY_CONTAINER={container}",
-        "--workdir",
-        str(controller),
-        container,
-        "python3",
-        "-B",
-        "-m",
-        "tools.prepare_clean_boot",
-        str(build),
-        str(tree),
     ]
+    if quiet_os_log:
+        prep_cmd.extend(["-e", "XSIM_QUIET_OS_LOG=1"])
+    prep_cmd.extend(
+        [
+            "--workdir",
+            str(controller),
+            container,
+            "python3",
+            "-B",
+            "-m",
+            "tools.prepare_clean_boot",
+            str(build),
+            str(tree),
+        ]
+    )
     prep = subprocess.run(prep_cmd, capture_output=True, text=True)
     if prep.returncode:
         if prep.stdout:
@@ -2144,6 +2237,7 @@ def run_boot_trace(
             print(prep.stderr, file=sys.stderr, flush=True)
         prep.check_returncode()
 
+    reseed_lsd_removed = reseed_lsd_in_tree(tree, container=container) if reseed_lsd else []
     step6_info = stage_original_jobs_in_tree(tree, step6_labels) if step6_labels else None
     seed_info = (
         seed_icons_cache_dir(tree, seed_icons_cache, container=container)
@@ -2175,6 +2269,7 @@ def run_boot_trace(
             "XSIM_DISPLAY_CONTAINER": container,
             "XSIM_BUILD_OUTPUT": str(build),
             "XSIM_DISPLAY_HOST_PROVIDER": str(display_provider),
+            "XSIM_METAL_ENABLE": "0",
             "XSIM_RENDER_OUTPUT": str(tree),
             "XSIM_RENDER_PREFIX": str(tree / "prefix"),
             "XSIM_DISPLAY_KEEP_SERVING": "1",
@@ -2183,6 +2278,10 @@ def run_boot_trace(
             "XSIM_DISPLAY_DATA_SNAPSHOTS": "1",
         }
     )
+    if quiet_os_log:
+        os.environ["XSIM_QUIET_OS_LOG"] = "1"
+    else:
+        os.environ.pop("XSIM_QUIET_OS_LOG", None)
     if tap_settings:
         os.environ.setdefault("XSIM_FRAME_INTERVAL", "2" if metal_fast else "15")
 
@@ -2191,6 +2290,8 @@ def run_boot_trace(
 
     def wrapped_start(self):
         orig_start(self)
+        if METAL_SERVICE_LABEL in self.jobs:
+            return
         log = Path(self.out) / "metal-sim-server.log"
         guest = host_services.guest
         metal_env = [
@@ -2275,6 +2376,11 @@ def run_boot_trace(
         threading.Thread(
             target=_interactive_settings_worker,
             args=(tree, stop_event),
+            kwargs={
+                "general_wait": resolved_general_wait,
+                "pre_tap_wait": resolved_pre_tap_wait,
+                "adaptive_general": adaptive_general,
+            },
             daemon=True,
         )
         if tap_settings
@@ -2308,6 +2414,7 @@ def run_boot_trace(
             "ui_labels": list(lifecycle.UI_LABELS),
             "original_labels": list(lifecycle.ORIGINAL_SERVICE_LABELS),
             "runtime_job_dirs": list(RUNTIME_JOB_DIRS),
+            "quiet_os_log": bool(quiet_os_log),
         }
         subprocess.run(
             [
@@ -2433,6 +2540,12 @@ def run_boot_trace(
             "stage_dasd": stage_dasd,
             "extra_original_jobs": step6_labels,
             "metal_fast": metal_fast,
+            "quiet_os_log": bool(quiet_os_log),
+            "adaptive_general": bool(adaptive_general),
+            "pre_tap_wait": resolved_pre_tap_wait,
+            "general_wait": resolved_general_wait,
+            "reseed_lsd": bool(reseed_lsd),
+            "reseed_lsd_removed": reseed_lsd_removed,
             "seed_icons_cache": seed_info,
             "diag_stderr_progs": diag_progs,
             "diag_logs": summary.get("diag_logs", []),
@@ -2475,6 +2588,11 @@ def main() -> None:
     parser.add_argument("--stage-dasd", action="store_true")
     parser.add_argument("--extra-original-jobs", default=None)
     parser.add_argument("--metal-fast", action="store_true")
+    parser.add_argument("--quiet-os-log", action="store_true")
+    parser.add_argument("--adaptive-general", action="store_true")
+    parser.add_argument("--pre-tap-wait", type=float, default=None)
+    parser.add_argument("--general-wait", type=float, default=None)
+    parser.add_argument("--reseed-lsd", action="store_true")
     parser.add_argument("--seed-icons-cache", type=Path, default=None)
     parser.add_argument("--diag-stderr-progs", default="")
     parser.add_argument("--metal-version", type=int, default=3)
@@ -2506,6 +2624,11 @@ def main() -> None:
         metal_fast=args.metal_fast,
         seed_icons_cache=args.seed_icons_cache,
         diag_stderr_progs=args.diag_stderr_progs,
+        quiet_os_log=args.quiet_os_log,
+        adaptive_general=args.adaptive_general,
+        pre_tap_wait=args.pre_tap_wait,
+        general_wait=args.general_wait,
+        reseed_lsd=args.reseed_lsd,
     )
     print(json.dumps(summary, indent=2))
 

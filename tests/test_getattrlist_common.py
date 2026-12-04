@@ -356,5 +356,228 @@ class GetattrlistCommonTests(unittest.TestCase):
         offset,n=struct.unpack_from('<iI',out,4)
         self.assertEqual(out[4+offset:4+offset+n],os.fsencode(self.base/'file')+b'\0')
 
+    def decode_modern(self, data, req, options, size=1024):
+        returned = struct.unpack_from('<5I', data, 4)
+        length = struct.unpack_from('<I', data, 0)[0]
+        self.assertEqual(data[length:size], b'\xa5'*(size-length))
+        has_ret = bool(req.common & RETURNED)
+        pack_inval = bool(options & 8)
+        pack_c = req.common if (pack_inval or not has_ret) else returned[0]
+        widths = [
+            (0x20000000,4),(1,8),(2,4),(4,8),(8,4),(0x200,16),(0x400,16),(0x800,16),(0x1000,16),
+            (0x4000,32),(0x8000,4),(0x10000,4),(0x20000,4),(0x40000,4),(0x80000,4),
+            (0x100000,4),(0x200000,4),(0x400000,8),(0x800000,16),(0x1000000,16),
+            (0x02000000,8),(0x04000000,8),(0x08000000,8),(0x10000000,16),(0x40000000,4),
+        ]
+        cursor = 24 if has_ret else 4
+        fields = {}
+        for bit, width in widths:
+            if not (pack_c & bit):
+                continue
+            raw = data[cursor:cursor+width]
+            if bit in (1, 0x400000, 0x08000000):
+                delta, n = struct.unpack('<iI', raw)
+                fields[bit] = (cursor + delta, n)
+                if n:
+                    self.assertEqual(data[cursor+delta+n-1], 0)
+            elif bit in (0x200, 0x400, 0x800, 0x1000, 0x10000000):
+                fields[bit] = struct.unpack('<qq', raw)
+            elif width == 8:
+                fields[bit] = struct.unpack('<Q', raw)[0]
+            elif width == 4:
+                fields[bit] = struct.unpack('<I', raw)[0]
+            else:
+                fields[bit] = raw
+            cursor += width
+        objtype = fields[8] if 8 in fields else None
+        if objtype == 2:
+            pack_d = req.directory if (pack_inval or not has_ret) else returned[2]
+            for bit in (1, 4):
+                if pack_d & bit:
+                    fields[('d', bit)] = struct.unpack_from('<I', data, cursor)[0]
+                    cursor += 4
+        elif objtype is not None:
+            pack_f = req.file if (pack_inval or not has_ret) else returned[3]
+            for bit, w in ((1,4),(0x200,8),(0x400,8),(0x1000,8),(0x2000,8)):
+                if pack_f & bit:
+                    fields[('f', bit)] = struct.unpack_from('<I' if w == 4 else '<Q', data, cursor)[0]
+                    cursor += w
+        pack_e = req.fork if (pack_inval or not has_ret) else returned[4]
+        for bit, w in ((0x10,8),(0x40,4),(0x100,8),(0x200,8)):
+            if pack_e & bit:
+                fields[('e', bit)] = struct.unpack_from('<I' if w == 4 else '<Q', data, cursor)[0]
+                cursor += w
+        fixed = 24 if has_ret else 4
+        for bit, width in widths:
+            if req.common & bit:
+                fixed += width
+        if objtype == 2:
+            for bit in (1, 4):
+                if req.directory & bit:
+                    fixed += 4
+        elif objtype is not None:
+            for bit, w in ((1,4),(0x200,8),(0x400,8),(0x1000,8),(0x2000,8)):
+                if req.file & bit:
+                    fixed += w
+        for bit, w in ((0x10,8),(0x40,4),(0x100,8),(0x200,8)):
+            if req.fork & bit:
+                fixed += w
+        self.assertEqual(data[cursor:fixed], bytes(fixed - cursor))
+        return length, returned, fields, fixed
+
+    def test_useraccess_modes_symlinks_pack_inval_and_enosys(self):
+        with tempfile.TemporaryDirectory(dir=self.base) as sub:
+            d = Path(sub)
+            rw = d/'rw'; rw.write_bytes(b'rw'); os.chmod(rw, 0o644)
+            ro = d/'ro'; ro.write_bytes(b'ro'); os.chmod(ro, 0o444)
+            zero = d/'zero'; zero.write_bytes(b'00'); os.chmod(zero, 0o000)
+            rwx = d/'rwx'; rwx.write_bytes(b'x'); os.chmod(rwx, 0o755)
+            subd = d/'sub'; subd.mkdir(); os.chmod(subd, 0o755)
+            sym_rw = d/'sym_rw'; sym_rw.symlink_to('rw')
+            sym_ro = d/'sym_ro'; sym_ro.symlink_to('ro')
+            dangling = d/'dangling'; dangling.symlink_to('missing')
+            try:
+                cases = [
+                    (rw, 0x25, 6 if os.geteuid() != 0 else None),
+                    (ro, 0x25, 4 if os.geteuid() != 0 else None),
+                    (zero, 0x25, 0 if os.geteuid() != 0 else None),
+                    (rwx, 0x25, 7),
+                    (subd, 0x25, 7),
+                    (sym_rw, 0x25, 7),
+                    (sym_rw, 0x24, 6 if os.geteuid() != 0 else None),
+                    (sym_ro, 0x24, 4 if os.geteuid() != 0 else None),
+                    (dangling, 0x25, 7),
+                    (rw, 0x28, 6 if os.geteuid() != 0 else None),
+                    (ro, 0x2d, 4 if os.geteuid() != 0 else None),
+                    (dangling, 0x2d, 7),
+                ]
+                for path, opts, expected_dac in cases:
+                    with self.subTest(path=path.name, opts=hex(opts)):
+                        req = Attrs(5, 0, 0xd03f9e0d, 0, 5, 1, 0x240)
+                        rc, out = self.call(path, req, options=opts, size=1024)
+                        self.assertEqual(rc, 0)
+                        length, ret, fields, fixed = self.decode_modern(out, req, opts)
+                        self.assertTrue(ret[0] & 0x00200000)
+                        self.assertEqual(ret[0] & 0x50180000, 0)
+                        if opts & 8:
+                            self.assertEqual(ret[0] & 0x20000000, 0)
+                            self.assertEqual(fields[0x00080000], 0)
+                            self.assertEqual(fields[0x00100000], 0)
+                            self.assertEqual(fields[0x10000000], (0, 0))
+                            self.assertEqual(fields[0x40000000], 0)
+                        else:
+                            self.assertEqual(ret[0] & 0x20000000, 0)
+                        if path.name == 'zero' and os.geteuid() != 0:
+                            self.assertEqual(ret[0] & 0x40000, 0)
+                            if opts & 8:
+                                self.assertEqual(fields[0x40000], 0)
+                        elif path.name in ('sym_rw', 'sym_ro', 'dangling') and (opts & 1):
+                            self.assertEqual(ret[0] & 0x40000, 0)
+                        else:
+                            self.assertTrue(ret[0] & 0x40000)
+                        follow = not (opts & 1)
+                        fd = os.open(path, os.O_PATH | (0 if follow else os.O_NOFOLLOW))
+                        try:
+                            real_perms = 0
+                            for m in (4, 2, 1):
+                                if self.libc.syscall(C.c_long(439), C.c_int(fd), C.c_char_p(b''), C.c_int(m), C.c_int(0x1200)) == 0:
+                                    real_perms |= m
+                        finally:
+                            os.close(fd)
+                        self.assertEqual(fields[0x200000], real_perms)
+                        if expected_dac is not None:
+                            self.assertEqual(fields[0x200000], expected_dac)
+                        name_at, name_n = fields[1]
+                        self.assertEqual(name_at, fixed)
+                        expected_name = (path.resolve().name if follow else path.name).encode() + b'\0'
+                        self.assertEqual(out[name_at:name_at+name_n], expected_name)
+                        self.assertEqual(length, (name_at + name_n + 3) & ~3)
+
+                # Following a dangling symlink still returns -ENOENT (-2).
+                self.assertEqual(self.call(dangling, Attrs(5, 0, 0xd03f9e0d, 0, 5, 1, 0x240), options=0x24)[0], -2)
+                self.assertEqual(self.call(dangling, Attrs(5, 0, 0xd03f9e0d, 0, 5, 1, 0x240), options=0x28)[0], -2)
+
+                # Slot ordering between DOCUMENT_ID (0x100000) and EXTENDED_SECURITY (0x400000).
+                full_req = Attrs(5, 0, 0xd07f9e0d, 0, 5, 1, 0x240)
+                rc, out = self.call(rw, full_req, options=0x2d, size=1024)
+                self.assertEqual(rc, 0)
+                length, ret, fields, fixed = self.decode_modern(out, full_req, 0x2d)
+                self.assertEqual(ret[0] & 0x00600000, 0x00200000)
+                if os.geteuid() != 0:
+                    self.assertEqual(fields[0x200000], 6)
+                sec_at, sec_n = fields[0x400000]
+                self.assertEqual((sec_at, sec_n), (length, 0))
+
+                # Real host directories (/ and /proc) with 0xd03f9e0d and 0xf03f9e0d.
+                for host_path in ('/', '/proc'):
+                    for common_m, opt in ((0xd03f9e0d, 0x25), (0xf03f9e0d, 0x25), (0xf03f9e0d, 0x2d)):
+                        hreq = Attrs(5, 0, common_m, 0, 5, 1, 0x240)
+                        rc, hout = self.call(host_path, hreq, options=opt, size=1024)
+                        self.assertEqual(rc, 0)
+                        _, hret, hfields, _ = self.decode_modern(hout, hreq, opt)
+                        self.assertTrue(hret[0] & 0x200000)
+                        self.assertEqual(bool(hret[0] & 0x20000000), bool((common_m & 0x20000000) and (opt & 8)))
+                        self.assertIn(hfields[0x200000], range(8))
+
+                # Without RETURNED_ATTRS when all requested bits are valid.
+                no_ret = Attrs(5, 0, 0x00200009, 0, 0, 0, 0)
+                rc, out = self.call(ro, no_ret, options=0x25, size=1024)
+                self.assertEqual(rc, 0)
+                length, _, fields, fixed = self.decode_modern(out, no_ret, 0x25)
+                self.assertEqual(fixed, 20)
+                self.assertEqual(fields[8], 1)
+                self.assertEqual(fields[0x200000], 4 if os.geteuid() != 0 else fields[0x200000])
+            finally:
+                os.chmod(zero, 0o644)
+                os.chmod(ro, 0o644)
+
+        # Build device_identity_fixture to exercise -ENOSYS and -EIO from syscall 439.
+        with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large') as tmp:
+            work = Path(tmp)
+            subprocess.run(['cc', '-O2', '-fPIC', '-Wall', '-Wextra', '-Werror', '-c',
+                            str(ROOT/'tests/device_identity_fixture.c'), '-o', str(work/'f.o')],
+                           check=True, capture_output=True)
+            subprocess.run(['c++', '-std=c++17', '-O2', '-fPIC', '-shared', '-pthread', '-Wall',
+                            '-Wextra', '-Werror', str(ROOT/'tests/device_identity_registry.cpp'),
+                            str(work/'f.o'), '-o', str(work/'f.so')],
+                           check=True, capture_output=True)
+            lib = C.CDLL(str(work/'f.so'))
+            lib.fixture_call.argtypes = [C.c_int, C.c_char_p, C.c_void_p, C.c_void_p, C.c_size_t, C.c_ulong]
+            lib.fixture_call.restype = C.c_long
+            lib.fixture_fail.argtypes = [C.c_int, C.c_int]
+            target = work/'target'; target.write_bytes(b'data'); os.chmod(target, 0o644)
+            try:
+                req = Attrs(5, 0, 0xd03f9e0d, 0, 5, 1, 0x240)
+                no_ret = Attrs(5, 0, 0x00200009, 0, 0, 0, 0)
+                # Valid faccessat2 without RETURNED_ATTRS succeeds.
+                buf = C.create_string_buffer(b'\xa5'*1024)
+                self.assertEqual(lib.fixture_call(-2, os.fsencode(target), C.byref(no_ret), buf, 1024, 0x25), 0)
+                # -ENOSYS (38): omitted with RETURNED_ATTRS, zero-packed under PACK_INVAL, -EINVAL without RETURNED_ATTRS.
+                lib.fixture_fail(439, 38)
+                buf = C.create_string_buffer(b'\xa5'*1024)
+                self.assertEqual(lib.fixture_call(-2, os.fsencode(target), C.byref(req), buf, 1024, 0x25), 0)
+                _, ret, fields, _ = self.decode_modern(buf.raw[:1024], req, 0x25)
+                self.assertEqual(ret[0] & 0x200000, 0)
+                self.assertNotIn(0x200000, fields)
+
+                buf = C.create_string_buffer(b'\xa5'*1024)
+                self.assertEqual(lib.fixture_call(-2, os.fsencode(target), C.byref(req), buf, 1024, 0x2d), 0)
+                _, ret, fields, _ = self.decode_modern(buf.raw[:1024], req, 0x2d)
+                self.assertEqual(ret[0] & 0x200000, 0)
+                self.assertEqual(fields[0x200000], 0)
+
+                buf = C.create_string_buffer(b'\xa5'*1024)
+                self.assertEqual(lib.fixture_call(-2, os.fsencode(target), C.byref(no_ret), buf, 1024, 0x25), -22)
+                self.assertEqual(buf.raw[:1024], b'\xa5'*1024)
+
+                # Unexpected negative error (-EIO) propagates truthfully without copyout.
+                lib.fixture_fail(439, 5)
+                buf = C.create_string_buffer(b'\xa5'*1024)
+                self.assertEqual(lib.fixture_call(-2, os.fsencode(target), C.byref(req), buf, 1024, 0x25), -5)
+                self.assertEqual(buf.raw[:1024], b'\xa5'*1024)
+            finally:
+                lib.fixture_fail(0, 0)
+                lib.fixture_registry_shutdown()
+
 if __name__=='__main__':
     unittest.main()

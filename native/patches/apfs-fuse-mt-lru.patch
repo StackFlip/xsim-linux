@@ -1,5 +1,5 @@
 diff --git a/ApfsLib/BTree.cpp b/ApfsLib/BTree.cpp
-index 10c5639..a24b2d8 100644
+index 10c5639..c5b0f09 100644
 --- a/ApfsLib/BTree.cpp
 +++ b/ApfsLib/BTree.cpp
 @@ -24,6 +24,7 @@
@@ -10,17 +10,51 @@ index 10c5639..a24b2d8 100644
  
  #include "ApfsContainer.h"
  #include "ApfsVolume.h"
-@@ -178,7 +179,9 @@ BTree::BTree(ApfsContainer &container, ApfsVolume *volume) :
+@@ -178,10 +179,43 @@ BTree::BTree(ApfsContainer &container, ApfsVolume *volume) :
  BTree::~BTree()
  {
  #ifdef BTREE_USE_MAP
 +	std::unique_lock<std::shared_mutex> lock(m_mutex);
  	m_nodes.clear();
 +	m_evict_order.clear();
++	m_pinned_evict_order.clear();
  #endif
  }
  
-@@ -270,6 +273,9 @@ bool BTree::Lookup(BTreeEntry &result, const void *key, size_t key_size, BTCompa
++#ifdef BTREE_USE_MAP
++bool BTree::IsLeafNode(const std::shared_ptr<BTreeNode> &node)
++{
++	return node && node->level() == 0 && (node->flags() & BTNODE_LEAF) != 0;
++}
++
++void BTree::EvictNodesLocked(std::deque<uint64_t> &queue, bool allow_in_use)
++{
++	size_t checks = queue.size();
++	while (m_nodes.size() >= BTREE_MAP_MAX_NODES && checks > 0 && !queue.empty())
++	{
++		uint64_t cand = queue.front();
++		queue.pop_front();
++		--checks;
++
++		auto ev = m_nodes.find(cand);
++		if (ev != m_nodes.end())
++		{
++			const bool can_evict = allow_in_use
++				? (ev->second != m_root_node || queue.empty())
++				: (ev->second.use_count() == 1);
++			if (can_evict)
++				m_nodes.erase(ev);
++			else
++				queue.push_back(cand);
++		}
++	}
++}
++#endif
++
+ bool BTree::Init(oid_t oid_root, xid_t xid, ApfsNodeMapper *omap)
+ {
+ 	std::shared_ptr<BTreeNode> dummy;
+@@ -270,6 +304,9 @@ bool BTree::Lookup(BTreeEntry &result, const void *key, size_t key_size, BTCompa
  
  bool BTree::GetIterator(BTreeIterator& it, const void* key, size_t key_size, BTCompareFunc func, void *context)
  {
@@ -30,7 +64,7 @@ index 10c5639..a24b2d8 100644
  	oid_t oid;
  	int index;
  
-@@ -297,6 +303,8 @@ bool BTree::GetIterator(BTreeIterator& it, const void* key, size_t key_size, BTC
+@@ -297,6 +334,8 @@ bool BTree::GetIterator(BTreeIterator& it, const void* key, size_t key_size, BTC
  		}
  
  		node = GetNode(oid, node, index);
@@ -39,7 +73,7 @@ index 10c5639..a24b2d8 100644
  	}
  
  	index = FindBin(node, key, key_size, func, context, FindMode::GE);
-@@ -329,6 +337,9 @@ bool BTree::GetIterator(BTreeIterator& it, const void* key, size_t key_size, BTC
+@@ -329,6 +368,9 @@ bool BTree::GetIterator(BTreeIterator& it, const void* key, size_t key_size, BTC
  
  bool BTree::GetIteratorBegin(BTreeIterator& it)
  {
@@ -49,7 +83,7 @@ index 10c5639..a24b2d8 100644
  	oid_t oid;
  
  	std::shared_ptr<BTreeNode> node(m_root_node);
-@@ -346,6 +357,8 @@ bool BTree::GetIteratorBegin(BTreeIterator& it)
+@@ -346,6 +388,8 @@ bool BTree::GetIteratorBegin(BTreeIterator& it)
  			oid = *reinterpret_cast<const oid_t *>(e.val);
  		}
  		node = GetNode(oid, node, 0);
@@ -58,7 +92,7 @@ index 10c5639..a24b2d8 100644
  	}
  
  	it.Setup(this, node, 0);
-@@ -424,16 +437,14 @@ std::shared_ptr<BTreeNode> BTree::GetNode(oid_t oid, const std::shared_ptr<BTree
+@@ -424,16 +468,14 @@ std::shared_ptr<BTreeNode> BTree::GetNode(oid_t oid, const std::shared_ptr<BTree
  	// printf("GetNode oid=%" PRIx64 "\n", oid);
  
  #ifdef BTREE_USE_MAP
@@ -82,60 +116,54 @@ index 10c5639..a24b2d8 100644
  	{
  		omap_res_t omr;
  
-@@ -504,27 +515,38 @@ std::shared_ptr<BTreeNode> BTree::GetNode(oid_t oid, const std::shared_ptr<BTree
+@@ -504,27 +546,24 @@ std::shared_ptr<BTreeNode> BTree::GetNode(oid_t oid, const std::shared_ptr<BTree
  
  		node = BTreeNode::CreateNode(*this, blk.data(), blk.size(), omr.paddr, parent, parent_index);
  #ifdef BTREE_USE_MAP
 -		m_mutex.lock();
-+		std::unique_lock<std::shared_mutex> wlock(m_mutex);
-+
-+		auto existing = m_nodes.find(oid);
-+		if (existing != m_nodes.end())
-+			return existing->second;
- 
+-
 -		if (m_nodes.size() > BTREE_MAP_MAX_NODES)
-+		size_t checks = m_evict_order.size();
-+		while (m_nodes.size() >= BTREE_MAP_MAX_NODES && checks > 0 && !m_evict_order.empty())
- 		{
+-		{
 -#if 0
 -			m_nodes.clear(); // TODO: Make this somewhat more intelligent ...
 -#else
 -			// This might be somewhat more intelligent ...
 -			for (it = m_nodes.begin(); it != m_nodes.end();)
-+			uint64_t cand = m_evict_order.front();
-+			m_evict_order.pop_front();
-+			--checks;
-+
-+			auto ev = m_nodes.find(cand);
-+			if (ev != m_nodes.end())
- 			{
+-			{
 -				if (it->second.use_count() == 1)
 -					it = m_nodes.erase(it);
-+				if (ev->second.use_count() == 1)
-+					m_nodes.erase(ev);
- 				else
+-				else
 -					++it;
-+					m_evict_order.push_back(cand);
- 			}
+-			}
 -#endif
- 		}
- 
+-		}
+-
 -		m_nodes[oid] = node;
-+		while (m_nodes.size() >= BTREE_MAP_MAX_NODES && !m_evict_order.empty())
-+		{
-+			uint64_t cand = m_evict_order.front();
-+			m_evict_order.pop_front();
-+			m_nodes.erase(cand);
-+		}
- 
+-
 -		m_mutex.unlock();
++		std::unique_lock<std::shared_mutex> wlock(m_mutex);
++
++		auto existing = m_nodes.find(oid);
++		if (existing != m_nodes.end())
++			return existing->second;
++
++		// Pin internal/non-leaf nodes ahead of leaf nodes; fall back to
++		// evicting non-leaf nodes only if the cache fills with them.
++		EvictNodesLocked(m_evict_order, false);
++		EvictNodesLocked(m_evict_order, true);
++		EvictNodesLocked(m_pinned_evict_order, false);
++		EvictNodesLocked(m_pinned_evict_order, true);
++
 +		m_nodes.emplace(oid, node);
-+		m_evict_order.push_back(oid);
++		if (IsLeafNode(node))
++			m_evict_order.push_back(oid);
++		else
++			m_pinned_evict_order.push_back(oid);
  #endif
  	}
  
 diff --git a/ApfsLib/BTree.h b/ApfsLib/BTree.h
-index c517ece..2104541 100644
+index c517ece..ffdf2e7 100644
 --- a/ApfsLib/BTree.h
 +++ b/ApfsLib/BTree.h
 @@ -20,9 +20,10 @@
@@ -151,14 +179,31 @@ index c517ece..2104541 100644
  
  #include "Global.h"
  #include "DiskStruct.h"
-@@ -181,8 +182,9 @@ private:
+@@ -40,8 +41,10 @@ class ApfsVolume;
+ // This enables a rudimentary disk cache ...
+ #define BTREE_USE_MAP
+ // TODO: Think about a better solution.
+-// 8192 will take max. 32 MB of RAM. Higher may be faster, but use more RAM.
+-#define BTREE_MAP_MAX_NODES 8192
++// 32768 will take max. 128 MB of RAM. Higher may be faster, but use more RAM.
++#ifndef BTREE_MAP_MAX_NODES
++#define BTREE_MAP_MAX_NODES 32768
++#endif
+ 
+ // ekey < skey: -1, ekey > skey: 1, ekey == skey: 0
+ typedef int(*BTCompareFunc)(const void *skey, size_t skey_len, const void *ekey, size_t ekey_len, void *context);
+@@ -181,8 +184,13 @@ private:
  	bool m_debug;
  
  #ifdef BTREE_USE_MAP
 -	std::map<uint64_t, std::shared_ptr<BTreeNode>> m_nodes;
 -	std::mutex m_mutex;
++	static bool IsLeafNode(const std::shared_ptr<BTreeNode> &node);
++	void EvictNodesLocked(std::deque<uint64_t> &queue, bool allow_in_use);
++
 +	std::unordered_map<uint64_t, std::shared_ptr<BTreeNode>> m_nodes;
 +	std::deque<uint64_t> m_evict_order;
++	std::deque<uint64_t> m_pinned_evict_order;
 +	mutable std::shared_mutex m_mutex;
  #endif
  };
@@ -1251,10 +1296,10 @@ index 6bdfa68..3502e7a 100644
  	uint64_t m_crypt_offset;
 diff --git a/ApfsLib/NegativeDentryCache.h b/ApfsLib/NegativeDentryCache.h
 new file mode 100644
-index 0000000..28a070c
+index 0000000..119be48
 --- /dev/null
 +++ b/ApfsLib/NegativeDentryCache.h
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,211 @@
 +/*
 +	This file is part of apfs-fuse, a read-only implementation of APFS
 +	(Apple File System) for FUSE.
@@ -1276,15 +1321,19 @@ index 0000000..28a070c
 +
 +#pragma once
 +
++#include <atomic>
 +#include <chrono>
 +#include <cstddef>
 +#include <cstdint>
 +#include <list>
 +#include <mutex>
++#include <shared_mutex>
 +#include <string>
++#include <string_view>
 +#include <unordered_map>
 +
-+// Thread-safe bounded LRU + TTL cache for negative dentry lookups on read-only mounts.
++// Thread-safe bounded FIFO + TTL cache for negative dentry lookups on read-only mounts.
++// Uses shared_mutex with zero list/map mutations on Contains() so reader threads scale concurrently.
 +class NegativeDentryCache
 +{
 +public:
@@ -1312,55 +1361,53 @@ index 0000000..28a070c
 +
 +	void Configure(size_t max_entries, std::chrono::milliseconds ttl)
 +	{
-+		std::lock_guard<std::mutex> lock(m_mutex);
++		std::unique_lock<std::shared_mutex> lock(m_mutex);
 +		m_max_entries = max_entries;
 +		m_ttl = ttl;
 +		if (m_max_entries == 0 || m_ttl.count() <= 0)
 +		{
 +			m_map.clear();
-+			m_lru.clear();
++			m_order.clear();
 +			return;
 +		}
-+		while (m_map.size() > m_max_entries && !m_lru.empty())
++		while (m_map.size() > m_max_entries && !m_order.empty())
 +		{
-+			m_map.erase(m_lru.back().key);
-+			m_lru.pop_back();
-+			++m_evictions;
++			const Entry &victim = m_order.back();
++			m_map.erase(KeyView{victim.parent_ino, std::string_view(victim.name)});
++			m_order.pop_back();
++			m_evictions.fetch_add(1, std::memory_order_relaxed);
 +		}
 +	}
 +
-+	bool Contains(uint64_t parent_ino, const char *name)
++	bool Contains(uint64_t parent_ino, const char *name) const
 +	{
 +		if (!name)
 +			return false;
 +
-+		std::lock_guard<std::mutex> lock(m_mutex);
++		std::shared_lock<std::shared_mutex> lock(m_mutex);
 +		if (m_max_entries == 0 || m_ttl.count() <= 0)
 +		{
-+			++m_misses;
++			m_misses.fetch_add(1, std::memory_order_relaxed);
 +			return false;
 +		}
 +
-+		Key key{parent_ino, std::string(name)};
++		const KeyView key{parent_ino, std::string_view(name)};
 +		auto it = m_map.find(key);
 +		if (it == m_map.end())
 +		{
-+			++m_misses;
++			m_misses.fetch_add(1, std::memory_order_relaxed);
 +			return false;
 +		}
 +
 +		const auto now = std::chrono::steady_clock::now();
 +		if (now >= it->second->expires_at)
 +		{
-+			m_lru.erase(it->second);
-+			m_map.erase(it);
-+			++m_expirations;
-+			++m_misses;
++			m_expirations.fetch_add(1, std::memory_order_relaxed);
++			m_misses.fetch_add(1, std::memory_order_relaxed);
 +			return false;
 +		}
 +
-+		m_lru.splice(m_lru.begin(), m_lru, it->second);
-+		++m_hits;
++		m_hits.fetch_add(1, std::memory_order_relaxed);
 +		return true;
 +	}
 +
@@ -1369,89 +1416,100 @@ index 0000000..28a070c
 +		if (!name)
 +			return;
 +
-+		std::lock_guard<std::mutex> lock(m_mutex);
++		std::unique_lock<std::shared_mutex> lock(m_mutex);
 +		if (m_max_entries == 0 || m_ttl.count() <= 0)
 +			return;
 +
 +		const auto expires_at = std::chrono::steady_clock::now() + m_ttl;
-+		Key key{parent_ino, std::string(name)};
++		const KeyView key{parent_ino, std::string_view(name)};
 +		auto it = m_map.find(key);
 +		if (it != m_map.end())
 +		{
 +			it->second->expires_at = expires_at;
-+			m_lru.splice(m_lru.begin(), m_lru, it->second);
++			m_order.splice(m_order.begin(), m_order, it->second);
 +			return;
 +		}
 +
-+		while (m_map.size() >= m_max_entries && !m_lru.empty())
++		while (m_map.size() >= m_max_entries && !m_order.empty())
 +		{
-+			m_map.erase(m_lru.back().key);
-+			m_lru.pop_back();
-+			++m_evictions;
++			const Entry &victim = m_order.back();
++			m_map.erase(KeyView{victim.parent_ino, std::string_view(victim.name)});
++			m_order.pop_back();
++			m_evictions.fetch_add(1, std::memory_order_relaxed);
 +		}
 +
-+		m_lru.push_front(Entry{key, expires_at});
-+		auto inserted = m_lru.begin();
-+		m_map.emplace(inserted->key, inserted);
++		m_order.push_front(Entry{parent_ino, std::string(name), expires_at});
++		auto inserted = m_order.begin();
++		try
++		{
++			m_map.emplace(KeyView{inserted->parent_ino, std::string_view(inserted->name)}, inserted);
++		}
++		catch (...)
++		{
++			m_order.pop_front();
++			throw;
++		}
 +	}
 +
 +	void Clear()
 +	{
-+		std::lock_guard<std::mutex> lock(m_mutex);
++		std::unique_lock<std::shared_mutex> lock(m_mutex);
 +		m_map.clear();
-+		m_lru.clear();
++		m_order.clear();
 +	}
 +
 +	Stats GetStats() const
 +	{
-+		std::lock_guard<std::mutex> lock(m_mutex);
++		std::shared_lock<std::shared_mutex> lock(m_mutex);
 +		return Stats{
-+			m_hits,
-+			m_misses,
-+			m_evictions,
-+			m_expirations,
++			m_hits.load(std::memory_order_relaxed),
++			m_misses.load(std::memory_order_relaxed),
++			m_evictions.load(std::memory_order_relaxed),
++			m_expirations.load(std::memory_order_relaxed),
 +			m_map.size(),
 +			m_max_entries
 +		};
 +	}
 +
 +private:
-+	struct Key
++	struct KeyView
 +	{
 +		uint64_t parent_ino;
-+		std::string name;
++		std::string_view name;
 +
-+		bool operator==(const Key &o) const
++		bool operator==(const KeyView &o) const
 +		{
 +			return parent_ino == o.parent_ino && name == o.name;
 +		}
 +	};
 +
-+	struct KeyHash
++	struct KeyViewHash
 +	{
-+		size_t operator()(const Key &k) const noexcept
++		size_t operator()(const KeyView &k) const noexcept
 +		{
 +			size_t h1 = std::hash<uint64_t>{}(k.parent_ino);
-+			size_t h2 = std::hash<std::string>{}(k.name);
++			size_t h2 = std::hash<std::string_view>{}(k.name);
 +			return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
 +		}
 +	};
 +
 +	struct Entry
 +	{
-+		Key key;
++		uint64_t parent_ino;
++		std::string name;
 +		std::chrono::steady_clock::time_point expires_at;
 +	};
 +
-+	mutable std::mutex m_mutex;
++	mutable std::shared_mutex m_mutex;
 +	size_t m_max_entries;
 +	std::chrono::milliseconds m_ttl;
-+	std::list<Entry> m_lru;
-+	std::unordered_map<Key, std::list<Entry>::iterator, KeyHash> m_map;
-+	uint64_t m_hits;
-+	uint64_t m_misses;
-+	uint64_t m_evictions;
-+	uint64_t m_expirations;
++	// Declare m_order before m_map so ~NegativeDentryCache destroys m_map's string_views first.
++	std::list<Entry> m_order;
++	std::unordered_map<KeyView, std::list<Entry>::iterator, KeyViewHash> m_map;
++	mutable std::atomic<uint64_t> m_hits;
++	mutable std::atomic<uint64_t> m_misses;
++	mutable std::atomic<uint64_t> m_evictions;
++	mutable std::atomic<uint64_t> m_expirations;
 +};
 diff --git a/ApfsLib/Util.cpp b/ApfsLib/Util.cpp
 index f05de6a..14043b6 100644
@@ -1653,7 +1711,7 @@ index 5e09748..660f03c 100644
  	AES m_aes_1;
  	AES m_aes_2;
 diff --git a/apfsfuse/ApfsFuse.cpp b/apfsfuse/ApfsFuse.cpp
-index bf01558..8e77cd5 100644
+index bf01558..4311c94 100644
 --- a/apfsfuse/ApfsFuse.cpp
 +++ b/apfsfuse/ApfsFuse.cpp
 @@ -20,7 +20,7 @@
@@ -1712,7 +1770,25 @@ index bf01558..8e77cd5 100644
  };
  
  struct File
-@@ -253,8 +270,6 @@ static void apfs_getattr(fuse_req_t req, fuse_ino_t ino, fuse_file_info *fi)
+@@ -249,12 +266,24 @@ static void apfs_destroy(void *userdata)
+ }
+ */
+ 
++#ifndef USE_FUSE2
++static void apfs_init(void *userdata, struct fuse_conn_info *conn)
++{
++	(void)userdata;
++	if (!conn)
++		return;
++#ifdef FUSE_CAP_CACHE_SYMLINKS
++	if (conn->capable & FUSE_CAP_CACHE_SYMLINKS)
++		conn->want |= FUSE_CAP_CACHE_SYMLINKS;
++#endif
++	conn->max_readahead = std::max(conn->max_readahead, 1024u * 1024u);
++}
++#endif
++
+ static void apfs_getattr(fuse_req_t req, fuse_ino_t ino, fuse_file_info *fi)
  {
  	(void)fi;
  
@@ -1721,7 +1797,7 @@ index bf01558..8e77cd5 100644
  	bool rc = false;
  	struct stat st;
  
-@@ -356,11 +371,42 @@ static void apfs_listxattr(fuse_req_t req, fuse_ino_t ino, size_t size)
+@@ -356,11 +385,42 @@ static void apfs_listxattr(fuse_req_t req, fuse_ino_t ino, size_t size)
  		fuse_reply_buf(req, reply.c_str(), reply.size());
  }
  
@@ -1764,7 +1840,7 @@ index bf01558..8e77cd5 100644
  	ApfsDir dir(*g_volume);
  	ApfsDir::DirRec res;
  	bool rc;
-@@ -372,11 +418,14 @@ static void apfs_lookup(fuse_req_t req, fuse_ino_t ino, const char *name)
+@@ -372,11 +432,14 @@ static void apfs_lookup(fuse_req_t req, fuse_ino_t ino, const char *name)
  
  	if (!rc)
  	{
@@ -1780,7 +1856,7 @@ index bf01558..8e77cd5 100644
  
  		e.ino = res.file_id;
  		e.attr_timeout = FUSE_TIMEOUT;
-@@ -387,7 +436,10 @@ static void apfs_lookup(fuse_req_t req, fuse_ino_t ino, const char *name)
+@@ -387,7 +450,10 @@ static void apfs_lookup(fuse_req_t req, fuse_ino_t ino, const char *name)
  		if (g_debug & Dbg_Info)
  			std::cout << "    apfs_stat_internal " << res.file_id << " => " << (rc ? "OK" : "FAIL") << std::endl;
  
@@ -1792,7 +1868,26 @@ index bf01558..8e77cd5 100644
  	}
  }
  
-@@ -463,6 +515,12 @@ static void apfs_opendir(fuse_req_t req, fuse_ino_t ino, fuse_file_info *fi)
+@@ -444,6 +510,9 @@ static void apfs_open(fuse_req_t req, fuse_ino_t ino, fuse_file_info *fi)
+ 		}
+ 
+ 		fi->fh = reinterpret_cast<uint64_t>(f);
++		// The image is mounted read-only and never changes: file data cached
++		// by the kernel stays valid across opens.
++		fi->keep_cache = 1;
+ 
+ 		fuse_reply_open(req, fi);
+ 	}
+@@ -457,12 +526,21 @@ static void apfs_opendir(fuse_req_t req, fuse_ino_t ino, fuse_file_info *fi)
+ 	Directory *dir = new Directory();
+ 
+ 	fi->fh = reinterpret_cast<uint64_t>(dir);
++#if !defined(USE_FUSE2) && defined(FUSE_VERSION) && defined(FUSE_MAKE_VERSION) && (FUSE_VERSION >= FUSE_MAKE_VERSION(3, 5))
++	fi->cache_readdir = 1;
++#endif
+ 
+ 	fuse_reply_open(req, fi);
+ }
  
  static void apfs_read(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, struct fuse_file_info *fi)
  {
@@ -1805,7 +1900,7 @@ index bf01558..8e77cd5 100644
  	ApfsDir dir(*g_volume);
  	File *file = reinterpret_cast<File *>(fi->fh);
  
-@@ -475,7 +533,7 @@ static void apfs_read(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, st
+@@ -475,7 +553,7 @@ static void apfs_read(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, st
  		std::vector<char> buf(size, 0);
  
  		// rc =
@@ -1814,7 +1909,7 @@ index bf01558..8e77cd5 100644
  
  		// std::cerr << "apfs_read: fuse_reply_buf(req, " << reinterpret_cast<uint64_t>(buf.data()) << ", " << size << ")" << std::endl;
  
-@@ -485,8 +543,8 @@ static void apfs_read(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, st
+@@ -485,8 +563,8 @@ static void apfs_read(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, st
  	{
  		if (static_cast<size_t>(off) >= file->decomp_data.size())
  			size = 0;
@@ -1825,7 +1920,7 @@ index bf01558..8e77cd5 100644
  
  		// std::cerr << "apfs_read: fuse_reply_buf(req, " << reinterpret_cast<uint64_t>(file->decomp_data.data()) + off << ", " << size << ")" << std::endl;
  
-@@ -507,12 +565,10 @@ static void dirbuf_add(fuse_req_t req, std::vector<char> &dirbuf, const char *na
+@@ -507,12 +585,10 @@ static void dirbuf_add(fuse_req_t req, std::vector<char> &dirbuf, const char *na
  	fuse_add_direntry(req, &dirbuf[oldsize], dirbuf.size() - oldsize, name, &st, dirbuf.size());
  }
  
@@ -1840,7 +1935,7 @@ index bf01558..8e77cd5 100644
  	else
  		return fuse_reply_buf(req, NULL, 0);
  }
-@@ -520,48 +576,41 @@ static int reply_buf_limited(fuse_req_t req, const char *buf, size_t bufsize, of
+@@ -520,48 +596,41 @@ static int reply_buf_limited(fuse_req_t req, const char *buf, size_t bufsize, of
  
  static void apfs_readdir(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, struct fuse_file_info *fi)
  {
@@ -1864,11 +1959,11 @@ index bf01558..8e77cd5 100644
 +		if (!dirptr->populated)
  		{
 -			ApfsDir::Inode dirrec;
+-
+-			rc = dir.GetInode(dirrec, ino);
 +			ApfsDir dir(*g_volume);
 +			std::vector<ApfsDir::DirRec> dir_list;
  
--			rc = dir.GetInode(dirrec, ino);
--
 -			if (!rc)
 +			if (!dir.ListDirectory(dir_list, ino))
  			{
@@ -1906,7 +2001,7 @@ index bf01558..8e77cd5 100644
  }
  
  static void apfs_readlink(fuse_req_t req, fuse_ino_t ino)
-@@ -574,7 +623,11 @@ static void apfs_readlink(fuse_req_t req, fuse_ino_t ino)
+@@ -574,7 +643,11 @@ static void apfs_readlink(fuse_req_t req, fuse_ino_t ino)
  	if (!rc)
  		fuse_reply_err(req, ENOENT);
  	else
@@ -1918,7 +2013,7 @@ index bf01558..8e77cd5 100644
  }
  
  static void apfs_release(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info *fi)
-@@ -656,6 +709,10 @@ void usage(const char *name)
+@@ -656,6 +729,10 @@ void usage(const char *name)
  	std::cout << "pass=...      : Specify volume passphrase (same as -r)." << std::endl;
  	std::cout << "xid=N         : Mount specific xid." << std::endl;
  	std::cout << "snap=N        : Mount snapshot with given id. Use apfsutil for getting the ids." << std::endl;
@@ -1929,7 +2024,7 @@ index bf01558..8e77cd5 100644
  	std::cout << std::endl;
  }
  
-@@ -673,8 +730,24 @@ bool add_option(std::string &optstr, const char *name, const char *value)
+@@ -673,8 +750,24 @@ bool add_option(std::string &optstr, const char *name, const char *value)
  	return true;
  }
  
@@ -1954,7 +2049,7 @@ index bf01558..8e77cd5 100644
  	if (key == FUSE_OPT_KEY_OPT) {
  		if (!strncmp(arg, "uid=", 4)) {
  			g_uid = strtol(strchr(arg, '=') + sizeof(char), nullptr, 10);
-@@ -706,6 +779,52 @@ static int apfs_parse_fuse_opt(void *data, const char *arg, int key, struct fuse
+@@ -706,6 +799,52 @@ static int apfs_parse_fuse_opt(void *data, const char *arg, int key, struct fuse
  			g_snap_xid = strtoull(strchr(arg, '=') + sizeof(char), nullptr, 10);
  			return 0;
  		}
@@ -2007,7 +2102,17 @@ index bf01558..8e77cd5 100644
  	}
  	return 1;
  }
-@@ -757,6 +876,36 @@ int main(int argc, char *argv[])
+@@ -734,6 +873,9 @@ int main(int argc, char *argv[])
+ 
+ 	// ops.bmap = apfs_bmap;
+ 	// ops.destroy = apfs_destroy;
++#ifndef USE_FUSE2
++	ops.init = apfs_init;
++#endif
+ 	ops.getattr = apfs_getattr;
+ #ifdef __linux__
+ 	ops.getxattr = apfs_getxattr;
+@@ -757,6 +899,36 @@ int main(int argc, char *argv[])
  	g_set_uid = false;
  	g_set_gid = false;
  
@@ -2044,7 +2149,7 @@ index bf01558..8e77cd5 100644
  	while ((opt = getopt(argc, argv, "d:f:o:p:v:r:s:l")) != -1)
  	{
  		switch (opt)
-@@ -831,6 +980,17 @@ int main(int argc, char *argv[])
+@@ -831,6 +1003,17 @@ int main(int argc, char *argv[])
  		return 1;
  	}
  
@@ -2062,7 +2167,7 @@ index bf01558..8e77cd5 100644
  	main_size = g_disk_main->GetSize();
  	if (g_disk_tier2)
  		tier2_size = g_disk_tier2->GetSize();
-@@ -920,7 +1080,7 @@ int main(int argc, char *argv[])
+@@ -920,7 +1103,7 @@ int main(int argc, char *argv[])
  				if (g_debug == 0)
  					fuse_daemonize(0);
  				fuse_session_add_chan(se, ch);
@@ -2071,7 +2176,7 @@ index bf01558..8e77cd5 100644
  				fuse_remove_signal_handlers(se);
  				fuse_session_remove_chan(ch);
  			}
-@@ -939,7 +1099,18 @@ int main(int argc, char *argv[])
+@@ -939,7 +1122,18 @@ int main(int argc, char *argv[])
  				if (g_debug == 0)
  					fuse_daemonize(0);
  

@@ -70,16 +70,25 @@ def prepare_tree(output, root, resume=False, *, enable_metal=True, metal_snapsho
         if not (resume and (root/name).is_dir()):
             subprocess.run(['cp','-a','--reflink=auto',DATA/name,root/name],check=True)
     overlay=root/'overlay';overlay.mkdir(exist_ok=resume)
-    def mirror(src,dst):
+    expand_dirs={(),('usr',),('usr','lib'),('usr','lib','system')}
+    def mirror(src,dst,rel=()):
         dst.mkdir(exist_ok=True)
         for p in src.iterdir():
             q=dst/p.name
-            if p.is_dir() and not p.is_symlink():mirror(p,q)
+            sub=(*rel,p.name)
+            if p.is_dir() and not p.is_symlink() and sub in expand_dirs:
+                mirror(p,q,sub)
+            elif sub==('Applications',) and p.is_dir() and not p.is_symlink():
+                q.mkdir(exist_ok=True)
             else:
                 target='/Volumes/SystemRoot'+str(p)
                 if resume and q.is_symlink():
                     if str(q.readlink()) != target:raise ValueError('overlay link differs: '+str(q))
+                elif resume and q.is_file() and not q.is_symlink():
+                    pass
                 else:q.symlink_to(target)
+        if rel==():
+            (dst/'Applications').mkdir(exist_ok=True)
     mirror(RT,overlay)
     provider=output/'provider'
     manifest=json.loads((provider/'snapshot.json').read_text())
@@ -98,20 +107,22 @@ def prepare_tree(output, root, resume=False, *, enable_metal=True, metal_snapsho
         inject_paths.append('/Volumes/SystemRoot'+str(metal_snap/'XsimMetalHostSim.dylib'))
     inject=':'.join(inject_paths)
     service=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd','com.apple.diagnosticd','com.apple.mobile.installd','com.apple.systemstatusd','com.apple.iconservices.iconservicesagent')
+    quiet_os_log = os.environ.get('XSIM_QUIET_OS_LOG') == '1'
+    overlay_darwin_root='/Volumes/SystemRoot'+str(overlay)
     for dirname,data,labels in (('configuration','device',service),('ui-configuration','ui-device',('com.apple.runningboardd','com.apple.backboardd','com.apple.SpringBoard'))):
         child_env={'DYLD_INSERT_LIBRARIES':inject,'XSIM_RUNTIME_HOST_INIT':'0' if data=='device' else '1','XSIM_IOSURFACE_HOST_BRIDGE':'1','XSIM_CA_SOFTWARE_RENDERER':'1'}
         if metal_snap is not None:
             child_env['XSIM_METAL_HOST_BRIDGE']='1'
             if target_prog:
                 child_env['XSIM_METAL_HOST_TARGET_PROG']=target_prog
-        generated=prepare(RT,root/data,'/Volumes/SystemRoot'+str(overlay),str(prefix),os.environ.get('XSIM_DISPLAY_CONTAINER', 'xsim-clean-boot'),'43b7326b-fa62-45de-8bdf-7836e1d245ca','ui','/home/sal',framebuffer_framework='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/PrivateFrameworks/SimFramebuffer.framework/SimFramebuffer'),hid_system_manager='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/Frameworks/SimulatorHID.framework'),device_type_profile=PROFILE,device_name='iPhone 17e',job_labels=labels,container_user='root',child_environment=child_env)
+        generated=prepare(RT,root/data,overlay_darwin_root,str(prefix),os.environ.get('XSIM_DISPLAY_CONTAINER', 'xsim-clean-boot'),'43b7326b-fa62-45de-8bdf-7836e1d245ca','ui','/home/sal',framebuffer_framework='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/PrivateFrameworks/SimFramebuffer.framework/SimFramebuffer'),hid_system_manager='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/Frameworks/SimulatorHID.framework'),device_type_profile=PROFILE,device_name='iPhone 17e',job_labels=labels,container_user='root',child_environment=child_env)
         config=root/dirname
-        regenerate_exception_logging(Path(generated['configuration']),config,str(prefix),'/Volumes/SystemRoot'+str(root/('logs' if data=='device' else 'ui-logs')),log_all_jobs=True,mirror_os_log=True)
+        regenerate_exception_logging(Path(generated['configuration']),config,str(prefix),'/Volumes/SystemRoot'+str(root/('logs' if data=='device' else 'ui-logs')),log_all_jobs=True,mirror_os_log=not quiet_os_log)
         for p in config.rglob('*'):
             if p.suffix=='.plist' and p.is_file():
                 v=plistlib.loads(p.read_bytes())
                 def stable(v):
-                    if isinstance(v,dict):return {k:'/Volumes/SystemRoot'+str(BASE/'display-springboard-systemstatus-20261108-r1/overlay') if k=='SIMULATOR_ROOT' else stable(x) for k,x in v.items()}
+                    if isinstance(v,dict):return {k:overlay_darwin_root if k=='SIMULATOR_ROOT' else stable(x) for k,x in v.items()}
                     if isinstance(v,list):return [stable(x) for x in v]
                     return v
                 v=stable(v)
@@ -119,7 +130,7 @@ def prepare_tree(output, root, resume=False, *, enable_metal=True, metal_snapsho
                     v['ProgramArguments'].insert(0,'/Volumes/SystemRoot'+str(output/'helpers/bootstrap-numeric-exec'))
                     v['EnvironmentVariables']['DYLD_INSERT_LIBRARIES']='/Volumes/SystemRoot'+str(output/'display/spawn/XsimBootstrapSpawn.dylib')
                 p.write_bytes(plistlib.dumps(v,sort_keys=False))
-        envp=config/'environment.json';env=json.loads(envp.read_text());env['SIMULATOR_ROOT']='/Volumes/SystemRoot'+str(BASE/'display-springboard-systemstatus-20261108-r1/overlay');envp.write_text(json.dumps(env,indent=2))
+        envp=config/'environment.json';env=json.loads(envp.read_text());env['SIMULATOR_ROOT']=overlay_darwin_root;envp.write_text(json.dumps(env,indent=2))
         mpath=config/'manifest.json';m=json.loads(mpath.read_text())
         m['runtime_applications']=dict(kind='read-only-directory-bind',options=['bind','ro'],source=str(RT/'Applications'),target=str(overlay/'Applications'))
         m['launch_helper_snapshot']=dict(path=str(output/'helpers'),sha256=sha(output/'helpers/snapshot.json'))

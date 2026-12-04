@@ -221,21 +221,32 @@ static int numeric(void *object, const char *key, uint64_t *value, int optional)
     return 0;
 }
 
+static size_t forward_native_map(size_t (*map_fn)(void *, void **), void *object, void **address)
+{
+    errno = 0;
+    size_t size = map_fn(object, address);
+    if (!size) { *address = NULL; if (!errno) fail(ENOTSUP); return 0; }
+    if (!*address) { fail(EIO); return 0; }
+    return size;
+}
+
 size_t xsim_xpc_shmem_map(void *object, void **address)
 {
     if (!address) { fail(EINVAL); return 0; }
     *address = NULL;
     if (!object) { fail(EINVAL); return 0; }
-    if (!atomic_load_explicit(&api_ready, memory_order_acquire)) { fail(ENOTSUP); return 0; }
+    if (!atomic_load_explicit(&api_ready, memory_order_acquire)) {
+#ifdef XSIM_XPC_DYLD_INTERPOSE
+        extern size_t xsim_xpc_shmem_original_map(void *, void **);
+        return forward_native_map(xsim_xpc_shmem_original_map, object, address);
+#else
+        fail(ENOTSUP); return 0;
+#endif
+    }
     const void *type = api.get_type(object);
     if (type != api.dictionary_type) {
-        if (type == api.shmem_type && api.native_shmem_map) {
-            errno = 0;
-            size_t size = api.native_shmem_map(object, address);
-            if (!size) { *address = NULL; if (!errno) fail(ENOTSUP); return 0; }
-            if (!*address) { fail(EIO); return 0; }
-            return size;
-        }
+        if (type == api.shmem_type && api.native_shmem_map)
+            return forward_native_map(api.native_shmem_map, object, address);
         fail(EINVAL); return 0;
     }
     uint64_t version, length, offset;

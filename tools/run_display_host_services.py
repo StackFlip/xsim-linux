@@ -9,11 +9,13 @@ from tools.metal_host_config import (
     validate_guest_socket_path,
     verify_metal_snapshot,
 )
+import concurrent.futures
 import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import threading
 import time
 from tools import run_display_owned_server as owner
 from tools.sfb_mode_configuration import load_mode_configuration, mode_arguments
@@ -181,11 +183,14 @@ class Services:
         self.d=['docker','exec','--user','root','--env','DPREFIX='+str(self.prefix),container_name(),'darling','shell']
         self.kit=KIT/'bridge'
         self.sequence=0
+        self._lock=threading.Lock()
 
     def command(self, name, arguments, timeout=60):
-        self.sequence+=1
+        with self._lock:
+            self.sequence+=1
+            seq=self.sequence
         prefix=self.d[:self.d.index('darling')]
-        return owner.record(name,prefix+['python3','-B',str(owner.SOURCE_ROOT/'tools/run_display_owned_server.py'),'command',self.out/('managed-command-'+str(self.sequence)),str(timeout),'darling','shell',*arguments],timeout+20)
+        return owner.record(name,prefix+['python3','-B',str(owner.SOURCE_ROOT/'tools/run_display_owned_server.py'),'command',self.out/('managed-command-'+str(seq)),str(timeout),'darling','shell',*arguments],timeout+20)
 
     def wait(self, path, marker, seconds=30):
         end=time.monotonic()+seconds
@@ -267,6 +272,7 @@ class Services:
             self._wait_vulkan_ready(mvh, mvh_log, seconds=20)
         manifest=json.loads((self.kit/'ui-bridge-manifest.json').read_text())
         selected=['iosurface-remote-server','sfb-listener','indigo-input-bridge']
+        tasks=[]
         for name in selected:
             spec=next(s for s in manifest['host_processes_in_order'] if s['name']==name)
             def rebase(value):
@@ -282,13 +288,19 @@ class Services:
             cmd=self.d+[guest(self.kit/'launchctl-context'),'submit','-l',label,'-o',guest(log),'-e',guest(log),'--','/usr/bin/env',*environment,*args]
             # Add before submission, so a partially completed request is removed too.
             self.jobs.append(label)
-            self.command('submit-'+name,cmd[len(self.d):])
+            tasks.append((name,cmd[len(self.d):],log,spec['ready_marker']))
+        def _start_service(name, command_args, log, ready_marker):
+            self.command('submit-'+name,command_args)
             try:
-                self.wait(log,spec['ready_marker'])
+                self.wait(log,ready_marker)
             except RuntimeError as error:
-                self.readiness_errors.append(dict(service=name,error=repr(error)))
-            finally:
-                self._receiver_record(name, metal_snapshot if self.metal_enabled else None)
+                with self._lock:
+                    self.readiness_errors.append(dict(service=name,error=repr(error)))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+            futures=[pool.submit(_start_service,*task) for task in tasks]
+            for fut in futures:
+                fut.result()
+        self._receiver_record('all', metal_snapshot if self.metal_enabled else None)
         if self.metal_enabled:
             display_provider=metal_snapshot/'display-provider'
             metal_env=[

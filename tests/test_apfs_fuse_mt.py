@@ -52,6 +52,7 @@ extern "C" {
 #include "ApfsLib/ApfsVolume.h"
 #include "ApfsLib/BTree.h"
 #include "ApfsLib/Crc32.h"
+#include "ApfsLib/Device.h"
 #include "ApfsLib/DeviceDMG.h"
 #include "ApfsLib/DiskImageFile.h"
 #include "ApfsLib/DiskStruct.h"
@@ -594,35 +595,44 @@ void TestNegativeDentryCache() {
     CHECK(!cache.Contains(2, ".GlobalPreferences.plist"));
     CHECK(cache.GetStats().expirations >= 1);
 
-    // LRU capacity bound = 4
+    // FIFO capacity bound = 4 (Contains does not mutate order so reads share lock)
     cache.Configure(4, std::chrono::hours(24));
     cache.Insert(2, "a");
     cache.Insert(2, "b");
     cache.Insert(2, "c");
     cache.Insert(2, "d");
-    CHECK(cache.Contains(2, "a")); // touch 'a' -> 'b' is LRU
-    cache.Insert(2, "e");          // evicts 'b'
-    CHECK(!cache.Contains(2, "b"));
-    CHECK(cache.Contains(2, "a"));
+    CHECK(cache.Contains(2, "a")); // read hit does not reorder FIFO queue
+    cache.Insert(2, "e");          // evicts 'a' (oldest insertion)
+    CHECK(!cache.Contains(2, "a"));
+    CHECK(cache.Contains(2, "b"));
+    CHECK(cache.Contains(2, "c"));
+    CHECK(cache.Contains(2, "d"));
     CHECK(cache.Contains(2, "e"));
     CHECK(cache.GetStats().entries == 4);
     CHECK(cache.GetStats().evictions >= 1);
 
-    // Concurrent stress
-    cache.Configure(256, std::chrono::seconds(60));
+    // Concurrent read-heavy stress with long (>SSO) names + concurrent writers (TSan safety)
+    cache.Configure(2048, std::chrono::seconds(60));
+    for (int i = 0; i < 512; ++i) {
+        std::string name = "com.apple.UIKitCore.missing_resource_" + std::to_string(i);
+        cache.Insert(10 + static_cast<uint64_t>(i % 4), name.c_str());
+    }
     std::vector<std::thread> threads;
     for (int t = 0; t < 16; ++t) {
         threads.emplace_back([&, t]() {
-            for (int i = 0; i < 1000; ++i) {
-                std::string name = "missing_" + std::to_string((t * 31 + i) % 400);
-                if (!cache.Contains(static_cast<uint64_t>(2 + (i % 4)), name.c_str())) {
-                    cache.Insert(static_cast<uint64_t>(2 + (i % 4)), name.c_str());
+            for (int i = 0; i < 1500; ++i) {
+                int id = (t * 37 + i) % 768;
+                uint64_t dino = 10 + static_cast<uint64_t>(id % 4);
+                std::string name = "com.apple.UIKitCore.missing_resource_" + std::to_string(id);
+                if (!cache.Contains(dino, name.c_str()) && (t < 2 || (i % 16) == 0)) {
+                    cache.Insert(dino, name.c_str());
                 }
             }
         });
     }
     for (auto &th : threads) th.join();
-    CHECK(cache.GetStats().entries <= 256);
+    CHECK(cache.GetStats().entries <= 2048);
+    CHECK(cache.GetStats().hits > 0);
 
     // TTL=0 disables cache cleanly
     cache.Configure(256, std::chrono::milliseconds(0));
@@ -1061,18 +1071,292 @@ void RunBenchmark(const std::string &tmpdir) {
 
     CHECK(hit_rate >= 0.85);
     CHECK(speedup >= 2.0);
+
+    // Concurrent NegativeDentryCache reader throughput check
+    NegativeDentryCache neg_cache(65536, std::chrono::hours(24));
+    constexpr size_t kNegEntries = 2048;
+    std::vector<std::string> neg_names;
+    neg_names.reserve(kNegEntries);
+    for (size_t i = 0; i < kNegEntries; ++i) {
+        neg_names.push_back("System/Library/MissingFramework_" + std::to_string(i) + ".plist");
+        neg_cache.Insert(2 + (i % 8), neg_names.back().c_str());
+    }
+    constexpr size_t kNegReaders = 8;
+    constexpr size_t kLookupsPerReader = 200000;
+    std::atomic<uint64_t> neg_hits{0};
+    auto nt0 = std::chrono::steady_clock::now();
+    std::vector<std::thread> rthreads;
+    for (size_t t = 0; t < kNegReaders; ++t) {
+        rthreads.emplace_back([&, t]() {
+            uint64_t local_hits = 0;
+            for (size_t i = 0; i < kLookupsPerReader; ++i) {
+                const size_t idx = (t * 257 + i) % kNegEntries;
+                if (neg_cache.Contains(2 + (idx % 8), neg_names[idx].c_str()))
+                    ++local_hits;
+            }
+            neg_hits.fetch_add(local_hits, std::memory_order_relaxed);
+        });
+    }
+    for (auto &th : rthreads) th.join();
+    auto nt1 = std::chrono::steady_clock::now();
+    const double neg_sec = std::chrono::duration<double>(nt1 - nt0).count();
+    const uint64_t total_lookups = kNegReaders * kLookupsPerReader;
+    const double mlookups_s = (static_cast<double>(total_lookups) / 1e6) / neg_sec;
+    CHECK(neg_hits.load() == total_lookups);
+    CHECK(neg_cache.GetStats().hits == total_lookups);
+    std::cout << "NEG_CACHE_BENCH_JSON="
+              << "{\"threads\":" << kNegReaders
+              << ",\"lookups\":" << total_lookups
+              << ",\"elapsed_sec\":" << std::setprecision(6) << neg_sec
+              << ",\"mlookups_per_sec\":" << std::setprecision(2) << mlookups_s
+              << "}" << std::endl;
+}
+
+class MemoryCountingDevice : public Device {
+public:
+    explicit MemoryCountingDevice(std::vector<uint8_t> disk, size_t blksize)
+        : disk_(std::move(disk)), blksize_(blksize), reads_per_blk_(disk_.size() / blksize, 0) {}
+
+    bool Open(const char *) override { return true; }
+    void Close() override {}
+    bool Read(void *data, uint64_t offs, uint64_t len) override {
+        if (offs > disk_.size() || len > disk_.size() - offs)
+            return false;
+        std::memcpy(data, disk_.data() + offs, len);
+        const size_t first = static_cast<size_t>(offs / blksize_);
+        const size_t last = static_cast<size_t>((offs + len - 1) / blksize_);
+        for (size_t b = first; b <= last; ++b)
+            ++reads_per_blk_[b];
+        return true;
+    }
+    uint64_t GetSize() const override { return disk_.size(); }
+
+    void ResetCounts() { std::fill(reads_per_blk_.begin(), reads_per_blk_.end(), 0); }
+    uint64_t ReadCount(size_t blk) const { return reads_per_blk_[blk]; }
+
+private:
+    std::vector<uint8_t> disk_;
+    size_t blksize_;
+    std::vector<uint64_t> reads_per_blk_;
+};
+
+void BuildFixU64BTreeNode(
+    uint8_t *blk, size_t blksize,
+    uint64_t oid, uint64_t xid,
+    uint16_t flags, uint16_t level,
+    const std::vector<std::pair<uint64_t, uint64_t>> &items,
+    uint64_t total_keys, uint64_t total_nodes)
+{
+    std::memset(blk, 0, blksize);
+    auto *hdr = reinterpret_cast<btree_node_phys_t *>(blk);
+    hdr->btn_o.o_oid = oid;
+    hdr->btn_o.o_xid = xid;
+    hdr->btn_o.o_type = ((flags & BTNODE_ROOT) ? OBJECT_TYPE_BTREE : OBJECT_TYPE_BTREE_NODE) | OBJ_PHYSICAL;
+    hdr->btn_o.o_subtype = OBJECT_TYPE_FSTREE;
+    hdr->btn_flags = flags | BTNODE_FIXED_KV_SIZE;
+    hdr->btn_level = level;
+    hdr->btn_nkeys = static_cast<uint32_t>(items.size());
+    hdr->btn_table_space.off = 0;
+    hdr->btn_table_space.len = static_cast<uint16_t>(items.size() * sizeof(kvoff_t));
+
+    const size_t keys_start = sizeof(btree_node_phys_t) + hdr->btn_table_space.len;
+    const size_t vals_end = (flags & BTNODE_ROOT) ? (blksize - sizeof(btree_info_t)) : blksize;
+    auto *toc = reinterpret_cast<kvoff_t *>(blk + sizeof(btree_node_phys_t));
+    size_t koff = 0;
+    size_t voff = 0;
+    for (size_t i = 0; i < items.size(); ++i) {
+        std::memcpy(blk + keys_start + koff, &items[i].first, sizeof(uint64_t));
+        voff += sizeof(uint64_t);
+        std::memcpy(blk + vals_end - voff, &items[i].second, sizeof(uint64_t));
+        toc[i].k = static_cast<uint16_t>(koff);
+        toc[i].v = static_cast<uint16_t>(voff);
+        koff += sizeof(uint64_t);
+        CHECK(keys_start + koff <= vals_end - voff);
+    }
+    if (flags & BTNODE_ROOT) {
+        btree_info_t info{};
+        info.bt_fixed.bt_flags = BTREE_UINT64_KEYS | BTREE_PHYSICAL;
+        info.bt_fixed.bt_node_size = static_cast<uint32_t>(blksize);
+        info.bt_fixed.bt_key_size = sizeof(uint64_t);
+        info.bt_fixed.bt_val_size = sizeof(uint64_t);
+        info.bt_longest_key = sizeof(uint64_t);
+        info.bt_longest_val = sizeof(uint64_t);
+        info.bt_key_count = total_keys;
+        info.bt_node_count = total_nodes;
+        std::memcpy(blk + blksize - sizeof(btree_info_t), &info, sizeof(info));
+    }
+    StampFletcher64(blk, blksize);
+}
+
+void InitMinimalContainerBlocks(std::vector<uint8_t> &disk, size_t blksize, size_t total_blks) {
+    auto blkPtr = [&](size_t idx) -> uint8_t * { return disk.data() + idx * blksize; };
+    {
+        auto *nx = reinterpret_cast<nx_superblock_t *>(blkPtr(0));
+        nx->nx_o.o_oid = 1;
+        nx->nx_o.o_xid = 1;
+        nx->nx_o.o_type = OBJECT_TYPE_NX_SUPERBLOCK | OBJ_EPHEMERAL;
+        nx->nx_magic = NX_MAGIC;
+        nx->nx_block_size = static_cast<uint32_t>(blksize);
+        nx->nx_block_count = total_blks;
+        nx->nx_next_oid = 0x1000;
+        nx->nx_next_xid = 2;
+        nx->nx_xp_desc_blocks = 1;
+        nx->nx_xp_desc_base = 1;
+        nx->nx_xp_desc_index = 0;
+        nx->nx_xp_desc_len = 2;
+        nx->nx_spaceman_oid = 3;
+        nx->nx_omap_oid = 4;
+        nx->nx_max_file_systems = NX_MAX_FILE_SYSTEMS;
+        StampFletcher64(blkPtr(0), blksize);
+    }
+    {
+        auto *cpm = reinterpret_cast<checkpoint_map_phys_t *>(blkPtr(1));
+        cpm->cpm_o.o_oid = 1;
+        cpm->cpm_o.o_xid = 1;
+        cpm->cpm_o.o_type = OBJECT_TYPE_CHECKPOINT_MAP | OBJ_EPHEMERAL;
+        cpm->cpm_flags = CHECKPOINT_MAP_LAST;
+        cpm->cpm_count = 1;
+        cpm->cpm_map[0].cpm_type = OBJECT_TYPE_SPACEMAN | OBJ_EPHEMERAL;
+        cpm->cpm_map[0].cpm_size = static_cast<uint32_t>(blksize);
+        cpm->cpm_map[0].cpm_oid = 3;
+        cpm->cpm_map[0].cpm_paddr = 2;
+        StampFletcher64(blkPtr(1), blksize);
+    }
+    {
+        auto *sm = reinterpret_cast<spaceman_phys_t *>(blkPtr(2));
+        sm->sm_o.o_oid = 3;
+        sm->sm_o.o_xid = 1;
+        sm->sm_o.o_type = OBJECT_TYPE_SPACEMAN | OBJ_EPHEMERAL;
+        sm->sm_block_size = static_cast<uint32_t>(blksize);
+        sm->sm_dev[SD_MAIN].sm_block_count = total_blks;
+        StampFletcher64(blkPtr(2), blksize);
+    }
+    {
+        auto *om = reinterpret_cast<omap_phys_t *>(blkPtr(4));
+        om->om_o.o_oid = 4;
+        om->om_o.o_xid = 1;
+        om->om_o.o_type = OBJECT_TYPE_OMAP | OBJ_PHYSICAL;
+        om->om_tree_type = OBJECT_TYPE_BTREE | OBJ_PHYSICAL;
+        om->om_tree_oid = 5;
+        StampFletcher64(blkPtr(4), blksize);
+    }
+    BuildFixOmapBTreeRoot(blkPtr(5), blksize, 5, 1, {});
+}
+
+void TestBTreeNonLeafPinningAndBoundedFallback() {
+    CHECK(BTREE_MAP_MAX_NODES == 8);
+    constexpr size_t kBlkSize = 4096;
+    constexpr size_t kTotalBlks = 64;
+
+    // Part 1: 3-level tree with 3 non-leaf nodes (root=10, internal=11,12) + 20 leaves (20..39).
+    // With BTREE_MAP_MAX_NODES=8, all 3 non-leaf nodes must stay pinned while leaves evict.
+    {
+        std::vector<uint8_t> disk(kTotalBlks * kBlkSize, 0);
+        InitMinimalContainerBlocks(disk, kBlkSize, kTotalBlks);
+        auto blkPtr = [&](size_t idx) -> uint8_t * { return disk.data() + idx * kBlkSize; };
+
+        for (uint64_t i = 0; i < 20; ++i) {
+            uint64_t k = 100 + i;
+            uint64_t v = 1000 + i;
+            BuildFixU64BTreeNode(blkPtr(20 + i), kBlkSize, 20 + i, 1, BTNODE_LEAF, 0, {{k, v}}, 20, 23);
+        }
+        std::vector<std::pair<uint64_t, uint64_t>> int0_items, int1_items;
+        for (uint64_t i = 0; i < 10; ++i) int0_items.push_back({100 + i, 20 + i});
+        for (uint64_t i = 10; i < 20; ++i) int1_items.push_back({100 + i, 20 + i});
+        BuildFixU64BTreeNode(blkPtr(11), kBlkSize, 11, 1, 0, 1, int0_items, 20, 23);
+        BuildFixU64BTreeNode(blkPtr(12), kBlkSize, 12, 1, 0, 1, int1_items, 20, 23);
+        BuildFixU64BTreeNode(blkPtr(10), kBlkSize, 10, 1, BTNODE_ROOT, 2, {{100, 11}, {110, 12}}, 20, 23);
+
+        MemoryCountingDevice dev(std::move(disk), kBlkSize);
+        ApfsContainer container(&dev, 0, dev.GetSize());
+        CHECK(container.Init());
+        BTree tree(container);
+        CHECK(tree.Init(10, 1, nullptr));
+
+        auto verify_sweep = [&](int rounds) {
+            for (int r = 0; r < rounds; ++r) {
+                for (uint64_t i = 0; i < 20; ++i) {
+                    uint64_t k = 100 + i;
+                    BTreeEntry e;
+                    CHECK(tree.Lookup(e, &k, sizeof(k), CompareStdKey, nullptr, true));
+                    CHECK(e.val_len == sizeof(uint64_t));
+                    uint64_t got = *reinterpret_cast<const uint64_t *>(e.val);
+                    CHECK(got == 1000 + i);
+                }
+            }
+        };
+
+        verify_sweep(1);
+        dev.ResetCounts();
+        verify_sweep(4);
+
+        CHECK(dev.ReadCount(10) == 0);
+        CHECK(dev.ReadCount(11) == 0);
+        CHECK(dev.ReadCount(12) == 0);
+        uint64_t leaf_rereads = 0;
+        for (size_t b = 20; b < 40; ++b)
+            leaf_rereads += dev.ReadCount(b);
+        CHECK(leaf_rereads > 0);
+    }
+
+    // Part 2: 11 non-leaf nodes (root=10 + internal=40..49) > BTREE_MAP_MAX_NODES=8.
+    // Bounded fallback must evict excess non-leaf nodes rather than growing m_nodes unbounded.
+    {
+        std::vector<uint8_t> disk(kTotalBlks * kBlkSize, 0);
+        InitMinimalContainerBlocks(disk, kBlkSize, kTotalBlks);
+        auto blkPtr = [&](size_t idx) -> uint8_t * { return disk.data() + idx * kBlkSize; };
+
+        std::vector<std::pair<uint64_t, uint64_t>> root_items;
+        for (uint64_t i = 0; i < 10; ++i) {
+            uint64_t k = 200 + i;
+            uint64_t v = 2000 + i;
+            BuildFixU64BTreeNode(blkPtr(50 + i), kBlkSize, 50 + i, 1, BTNODE_LEAF, 0, {{k, v}}, 10, 21);
+            BuildFixU64BTreeNode(blkPtr(40 + i), kBlkSize, 40 + i, 1, 0, 1, {{k, 50 + i}}, 10, 21);
+            root_items.push_back({k, 40 + i});
+        }
+        BuildFixU64BTreeNode(blkPtr(10), kBlkSize, 10, 1, BTNODE_ROOT, 2, root_items, 10, 21);
+
+        MemoryCountingDevice dev(std::move(disk), kBlkSize);
+        ApfsContainer container(&dev, 0, dev.GetSize());
+        CHECK(container.Init());
+        BTree tree(container);
+        CHECK(tree.Init(10, 1, nullptr));
+
+        auto sweep = [&]() {
+            for (uint64_t i = 0; i < 10; ++i) {
+                uint64_t k = 200 + i;
+                BTreeEntry e;
+                CHECK(tree.Lookup(e, &k, sizeof(k), CompareStdKey, nullptr, true));
+                CHECK(*reinterpret_cast<const uint64_t *>(e.val) == 2000 + i);
+            }
+        };
+
+        sweep();
+        dev.ResetCounts();
+        sweep();
+
+        uint64_t internal_rereads = 0;
+        for (size_t b = 40; b < 50; ++b)
+            internal_rereads += dev.ReadCount(b);
+        CHECK(internal_rereads >= 3);
+    }
+
+    std::cout << "[PASS] TestBTreeNonLeafPinningAndBoundedFallback" << std::endl;
 }
 
 } // namespace
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        std::cerr << "usage: " << argv[0] << " <test|bench> <tmpdir>" << std::endl;
+        std::cerr << "usage: " << argv[0] << " <test|bench|btree_evict> <tmpdir>" << std::endl;
         return 2;
     }
     const std::string mode = argv[1];
     const std::string tmpdir = argv[2];
     if (mode == "test") {
+#ifndef TEST_BTREE_EVICT
+        static_assert(BTREE_MAP_MAX_NODES == 32768, "BTREE_MAP_MAX_NODES must default to 32768");
+#endif
         TestCrcAndHashFilename();
         TestCryptoConstThreadSafety();
         TestDiskImageFilePread(tmpdir);
@@ -1083,6 +1367,10 @@ int main(int argc, char **argv) {
     }
     if (mode == "bench") {
         RunBenchmark(tmpdir);
+        return 0;
+    }
+    if (mode == "btree_evict") {
+        TestBTreeNonLeafPinningAndBoundedFallback();
         return 0;
     }
     return 2;
@@ -1143,6 +1431,7 @@ def _compile_cpp_harness(
     cxx_flags: list[str],
     c_flags: list[str],
     ld_flags: list[str],
+    extra_defs: list[str] | None = None,
 ) -> tuple[Path, list[str]]:
     harness_cpp = work_dir / "harness.cpp"
     harness_cpp.write_text(CPP_HARNESS_SOURCE)
@@ -1162,7 +1451,7 @@ def _compile_cpp_harness(
         f"-I{apfs_root}",
         f"-I{apfs_root / '3rdparty/lzfse/src'}",
     ]
-    defs = ["-D_FILE_OFFSET_BITS=64", "-D_DARWIN_USE_64_BIT_INODE"]
+    defs = ["-D_FILE_OFFSET_BITS=64", "-D_DARWIN_USE_64_BIT_INODE", *(extra_defs or [])]
 
     for src in c_srcs:
         obj = obj_dir / (Path(src).stem + ".o")
@@ -1210,13 +1499,38 @@ class TestApfsFuseMt(unittest.TestCase):
             clone_dir = Path(td) / "apfs-fuse-copy"
             builder.clone_and_patch(UPSTREAM_APFS, clone_dir, PATCH_PATH)
             self.assertTrue((clone_dir / "ApfsLib/NegativeDentryCache.h").is_file())
-            if KEEP_CACHE_PATCH.is_file():
-                subprocess.run(
-                    ["patch", "--dry-run", "--batch", "--fuzz=0", "-p1", "-i", str(KEEP_CACHE_PATCH)],
-                    cwd=clone_dir,
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                )
+            self._assert_patched_sources(clone_dir)
+
+    def _assert_patched_sources(self, apfs_root: Path) -> None:
+        patch_text = PATCH_PATH.read_text()
+        self.assertIn("fi->keep_cache = 1;", patch_text)
+        self.assertIn("FUSE_CAP_CACHE_SYMLINKS", patch_text)
+        self.assertIn("ops.init = apfs_init;", patch_text)
+        self.assertIn("#define BTREE_MAP_MAX_NODES 32768", patch_text)
+        self.assertIn("std::shared_mutex", patch_text)
+
+        apfs_fuse_src = (apfs_root / "apfsfuse/ApfsFuse.cpp").read_text()
+        open_fn = apfs_fuse_src.split("static void apfs_open(", 1)[1].split("static void apfs_opendir(", 1)[0]
+        self.assertIn("fi->keep_cache = 1;", open_fn)
+        self.assertLess(open_fn.index("fi->keep_cache = 1;"), open_fn.index("fuse_reply_open(req, fi);"))
+
+        opendir_fn = apfs_fuse_src.split("static void apfs_opendir(", 1)[1].split("static void apfs_read(", 1)[0]
+        self.assertIn("fi->cache_readdir = 1;", opendir_fn)
+
+        init_fn = apfs_fuse_src.split("static void apfs_init(", 1)[1].split("static void apfs_getattr(", 1)[0]
+        self.assertIn("FUSE_CAP_CACHE_SYMLINKS", init_fn)
+        self.assertIn("conn->max_readahead = std::max(conn->max_readahead, 1024u * 1024u);", init_fn)
+        self.assertIn("ops.init = apfs_init;", apfs_fuse_src)
+
+        btree_h = (apfs_root / "ApfsLib/BTree.h").read_text()
+        self.assertIn("#define BTREE_MAP_MAX_NODES 32768", btree_h)
+
+        neg_h = (apfs_root / "ApfsLib/NegativeDentryCache.h").read_text()
+        self.assertIn("std::shared_lock<std::shared_mutex>", neg_h)
+        self.assertIn("std::unique_lock<std::shared_mutex>", neg_h)
+
+    def test_patch_and_mt_source_regressions(self) -> None:
+        self._assert_patched_sources(MT_APFS)
 
     def test_builder_cli_and_receipt(self) -> None:
         env = dict(os.environ, TMPDIR="/tmp")
@@ -1289,9 +1603,34 @@ class TestApfsFuseMt(unittest.TestCase):
         receipt = json.loads(receipt_path.read_text())
         self.assertEqual(receipt["status"], "ok")
         self.assertEqual(receipt["binary"]["sha256"], builder.sha256_file(binary))
+        self.assertEqual(receipt["patch_sha256"], builder.sha256_file(PATCH_PATH))
         info = builder.inspect_binary(binary)
         self.assertIn("FUSE_3.2", info["symbol_versions"])
         self.assertTrue(any("fuse_session_loop_mt" in s for s in info["fuse_mt_symbols"]))
+
+    def test_btree_non_leaf_pinning_and_bounded_fallback(self) -> None:
+        with tempfile.TemporaryDirectory(dir="/tmp") as td:
+            tmp = Path(td)
+            exe, wrapper = _compile_cpp_harness(
+                MT_APFS,
+                tmp,
+                "btree_evict",
+                cxx_flags=["-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize=alignment", "-fno-omit-frame-pointer"],
+                c_flags=["-O1", "-g", "-fsanitize=address", "-fno-omit-frame-pointer"],
+                ld_flags=["-fsanitize=address,undefined"],
+                extra_defs=["-DBTREE_MAP_MAX_NODES=8", "-DTEST_BTREE_EVICT"],
+            )
+            res = subprocess.run(
+                [*wrapper, str(exe), "btree_evict", str(tmp)],
+                env=dict(os.environ, TMPDIR="/tmp", ASAN_OPTIONS="detect_leaks=1"),
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertNotIn("runtime error:", res.stderr)
+            self.assertNotIn("ERROR: AddressSanitizer", res.stderr)
+            self.assertNotIn("ERROR: LeakSanitizer", res.stderr)
+            self.assertIn("[PASS] TestBTreeNonLeafPinningAndBoundedFallback", res.stdout)
 
     def test_cpp_concurrency_tsan(self) -> None:
         with tempfile.TemporaryDirectory(dir="/tmp") as td:
@@ -1363,6 +1702,11 @@ class TestApfsFuseMt(unittest.TestCase):
             print(f"\n[apfs-fuse-mt benchmark] {json.dumps(metrics)}")
             self.assertGreaterEqual(metrics["hit_rate"], 0.85)
             self.assertGreater(metrics["speedup"], 2.0)
+            neg_line = [ln for ln in res.stdout.splitlines() if ln.startswith("NEG_CACHE_BENCH_JSON=")]
+            self.assertEqual(len(neg_line), 1, f"missing neg cache benchmark output:\n{res.stdout}")
+            neg_metrics = json.loads(neg_line[0].split("=", 1)[1])
+            print(f"[neg-dentry-cache benchmark] {json.dumps(neg_metrics)}")
+            self.assertGreater(neg_metrics["mlookups_per_sec"], 1.0)
 
 
 if __name__ == "__main__":

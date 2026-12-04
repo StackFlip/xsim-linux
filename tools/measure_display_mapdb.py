@@ -86,7 +86,8 @@ def validate_composition():
                 assert sha(path) == sha(original)
                 continue
             env=plistlib.loads((config/'jobs'/(label+'.plist')).read_bytes())['EnvironmentVariables']
-            assert env['ACTIVITY_LOG_STDERR']=='1'
+            if os.environ.get('XSIM_QUIET_OS_LOG') != '1':
+                assert env['ACTIVITY_LOG_STDERR']=='1'
             assert env['DYLD_INSERT_LIBRARIES']
             assert env['XSIM_RUNTIME_HOST_INIT']==('0' if config.name=='configuration' else '1')
 
@@ -584,6 +585,51 @@ def runtime_alias_commands(mount):
             ['mount', '--no-canonicalize', '-o', 'remount,bind,ro', mount]]
 
 
+_INSTALL_PROVIDERS_SCRIPT = """
+import hashlib, json, shutil, sys
+from pathlib import Path
+
+report = json.loads(Path(sys.argv[1]).read_text())
+skip = {'libxsim_kernel_sim.dylib', 'libsystem_sim_kernel.dylib', 'libxsim_kernel_base_sim.dylib'}
+execs = {'darlingserver', 'mldr', 'host-launchd', 'dyld'}
+
+def sha(path):
+    with Path(path).open('rb') as fh:
+        return hashlib.file_digest(fh, 'sha256').hexdigest()
+
+copied = []
+skipped = []
+for name, row in report['files'].items():
+    if 'installed_path' not in row or name in skip:
+        continue
+    src = Path(row['snapshot'])
+    dst = Path(row['installed_path'])
+    want_sha = row['sha256']
+    assert sha(src) == want_sha, f'snapshot sha mismatch: {src}'
+    want_mode = 0o555 if name in execs else 0o444
+    if dst.exists() and not dst.is_symlink() and dst.is_file() and sha(dst) == want_sha:
+        if (dst.stat().st_mode & 0o777) != want_mode:
+            dst.chmod(want_mode)
+        skipped.append(name)
+    else:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.unlink(missing_ok=True)
+        shutil.copyfile(src, dst)
+        dst.chmod(want_mode)
+        assert sha(dst) == want_sha, f'installed sha mismatch: {dst}'
+        copied.append(name)
+
+print(json.dumps({'copied': copied, 'skipped': skipped, 'total': len(copied) + len(skipped)}))
+""".strip()
+
+_MOUNT_PRIVATE_NAMESPACE_SCRIPT = """
+import json, subprocess, sys
+
+for cmd in json.loads(sys.argv[1]):
+    subprocess.run(cmd, check=True)
+""".strip()
+
+
 def execute(observer_command=None):
     from tools.run_display_host_services import Services
     ROOT.mkdir(exist_ok=True)
@@ -602,11 +648,7 @@ def execute(observer_command=None):
     shell=D+['env','DPREFIX='+str(PREFIX),'darling','shell']
     parent='/Volumes/SystemRoot'+str(ROOT/'configuration/parent-job.plist')
     try:
-        for n,row in report['files'].items():
-            if 'installed_path' not in row or n in ('libxsim_kernel_sim.dylib','libsystem_sim_kernel.dylib','libxsim_kernel_base_sim.dylib'):continue
-            command('install-'+n,['docker','cp',row['snapshot'],container_name()+':'+row['installed_path']])
-            if n in ('darlingserver', 'mldr', 'host-launchd', 'dyld'):
-                command('install-mode-'+n, D + ['chmod', '555', row['installed_path']])
+        command('install-providers',D+['python3','-c',_INSTALL_PROVIDERS_SCRIPT,str(ROOT/'installed-report.json')])
         command('disk-floor-server',['python3',REPO/'tools/disk_floor.py'])
         command('start-server',['docker','exec','--privileged','--user','root','-d',container_name(),'python3',REPO/'tools/run_display_owned_server.py','serve',ROOT,'candidate',PREFIX])
         deadline=time.monotonic()+60
@@ -619,21 +661,22 @@ def execute(observer_command=None):
         # Server namespace is owned by this prefix; never alter the shared mount.
         command('private-view-auth',D+['python3','-c',"import os,sys;from pathlib import Path;p=Path('/proc')/sys.argv[1];assert os.readlink(p/'ns/mnt')!=os.readlink('/proc/self/ns/mnt');assert sys.argv[2].encode() in (p/'cmdline').read_bytes()",str(pid),str(PREFIX)])
         ns=D+['nsenter','-t',str(pid),'-m','--']
+        mount_cmds=[]
         if os.environ.get('XSIM_BUILD_OUTPUT'):
             from tools.build_validation_payload import bind_commands
-            for index, args in enumerate(bind_commands(os.environ['XSIM_BUILD_OUTPUT'])):
-                command('validator-bind-'+str(index), ns+args)
+            mount_cmds.extend(bind_commands(os.environ['XSIM_BUILD_OUTPUT']))
         for alias in ('host-runtime-mount','runtime26-mount'):
-            mount=BASE/alias
-            for i,args in enumerate(runtime_alias_commands(mount)):
-                command('private-view-'+alias+'-'+str(i),ns+args)
-        for index,args in enumerate(fixed_overlay_commands(ROOT/'configuration')):
-            command('fixed-overlay-'+str(index), ns+args)
+            mount_cmds.extend(runtime_alias_commands(BASE/alias))
+        mount_cmds.extend(fixed_overlay_commands(ROOT/'configuration'))
         if ENUMERATION_MODE:
             from tools.measure_bootstrap_applications_regular import bind_commands
             bind, configured_apps = applications_binding(ROOT/'configuration')
-            for i,args in enumerate(bind_commands(pid,bind)):
-                command('applications-bind-'+str(i),D+args)
+            ns_prefix=['nsenter','--target',str(pid),'--mount','--']
+            for args in bind_commands(pid,bind):
+                mount_cmds.append(args[len(ns_prefix):] if args[:len(ns_prefix)]==ns_prefix else args)
+        if mount_cmds:
+            command('mount-private-namespace',ns+['python3','-c',_MOUNT_PRIVATE_NAMESPACE_SCRIPT,json.dumps([list(map(str,c)) for c in mount_cmds])])
+        if ENUMERATION_MODE:
             command('applications-mountinfo',D+['cat','/proc/'+str(pid)+'/mountinfo'])
             command('applications-prefix-stat',D+['python3','-c',
                 "import os,json,stat;from pathlib import Path;p=Path('/proc')/str("+str(pid)+")/'root'/"+repr(str(configured_apps).lstrip('/'))+"/'BarcodeScanner.app/Info.plist';s=p.lstat();assert stat.S_ISREG(s.st_mode);print(json.dumps(dict(path=str(p),mode=oct(s.st_mode),size=s.st_size,unix=__import__('time').time())))"])
