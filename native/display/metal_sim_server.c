@@ -157,6 +157,27 @@ static struct ProcessPeers tracked_processes[MAX_TRACKED_PROCESSES];
 static struct TrackedBuffer tracked_buffers[MAX_TRACKED_BUFFERS];
 static struct TrackedIosurfaceTexture tracked_iosurface_textures[MAX_TRACKED_IOSURFACE_TEXTURES];
 
+static inline uint16_t read_u16_le(const unsigned char *p)
+{
+    uint16_t v = 0;
+    memcpy(&v, p, sizeof(v));
+    return v;
+}
+
+static inline uint32_t read_u32_le(const unsigned char *p)
+{
+    uint32_t v = 0;
+    memcpy(&v, p, sizeof(v));
+    return v;
+}
+
+static inline uint64_t read_u64_le(const unsigned char *p)
+{
+    uint64_t v = 0;
+    memcpy(&v, p, sizeof(v));
+    return v;
+}
+
 static int parse_u64(const char *arg, uint64_t *out)
 {
     if (!arg || !arg[0]) return -1;
@@ -1557,6 +1578,74 @@ static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
             printf("metal-sim-server reply seq=%llu messageType=12 op=7 error=\"%s\" rc=%d status=%u baseRef=%u pf=%u\n",
                    (unsigned long long)seq, emsg, rc, (unsigned)resp.status,
                    (unsigned)base_tex_ref, (unsigned)pixel_format);
+        }
+        return;
+    }
+    if (cmd_ptr && cmd_op == 8u) {
+        if (cmd_len < 52u) {
+            const char *emsg = "invalid newTextureViewEx command";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=8 error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, emsg, -1, 1u);
+            return;
+        }
+        const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
+        uint32_t base_tex_ref = read_u32_le(cmd_bytes + 0x0c);
+        uint16_t pixel_format = read_u16_le(cmd_bytes + 0x10);
+        uint16_t texture_type = read_u16_le(cmd_bytes + 0x12);
+        uint64_t levels_loc = read_u64_le(cmd_bytes + 0x14);
+        uint64_t levels_len = read_u64_le(cmd_bytes + 0x1c);
+        uint64_t slices_loc = read_u64_le(cmd_bytes + 0x24);
+        uint64_t slices_len = read_u64_le(cmd_bytes + 0x2c);
+        if (levels_len == 0u || slices_len == 0u ||
+            levels_loc > (uint64_t)UINT32_MAX || levels_len > (uint64_t)UINT32_MAX ||
+            slices_loc > (uint64_t)UINT32_MAX || slices_len > (uint64_t)UINT32_MAX) {
+            const char *emsg = "invalid newTextureViewEx range";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=8 error=\"%s\" rc=%d status=%u baseRef=%u pf=%u tt=%u levels=%llu/%llu slices=%llu/%llu\n",
+                   (unsigned long long)seq, emsg, -1, 1u,
+                   (unsigned)base_tex_ref, (unsigned)pixel_format, (unsigned)texture_type,
+                   (unsigned long long)levels_loc, (unsigned long long)levels_len,
+                   (unsigned long long)slices_loc, (unsigned long long)slices_len);
+            return;
+        }
+        xsim_mvh_texture_view_ex_req_t mvh_req;
+        memset(&mvh_req, 0, sizeof(mvh_req));
+        mvh_req.base_ref = base_tex_ref;
+        mvh_req.pixel_format = (uint32_t)pixel_format;
+        mvh_req.texture_type = (uint32_t)texture_type;
+        mvh_req.reserved = 0u;
+        mvh_req.level_start = (uint32_t)levels_loc;
+        mvh_req.level_len = (uint32_t)levels_len;
+        mvh_req.slice_start = (uint32_t)slices_loc;
+        mvh_req.slice_len = (uint32_t)slices_len;
+
+        struct XsimMvhResp resp;
+        char err_buf[512];
+        err_buf[0] = 0;
+        size_t err_len = 0;
+        int rc = vulkan_rpc(XSIM_MVH_OP_NEW_TEXTURE_VIEW_EX, peer->process_ref,
+                            0, 0, 0,
+                            XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                            &mvh_req, sizeof(mvh_req),
+                            &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+        if (rc == 0 && resp.status == 0 && resp.value0 != 0 &&
+            resp.value0 <= 0xffffffffULL) {
+            set_new_object_ref_reply_data(reply, 1, (uint32_t)resp.value0);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=8 texRef=%llu pf=%u tt=%u levels=%u/%u slices=%u/%u\n",
+                   (unsigned long long)seq, (unsigned long long)resp.value0,
+                   (unsigned)pixel_format, (unsigned)texture_type,
+                   (unsigned)mvh_req.level_start, (unsigned)mvh_req.level_len,
+                   (unsigned)mvh_req.slice_start, (unsigned)mvh_req.slice_len);
+        } else {
+            err_buf[err_len] = 0;
+            const char *emsg = err_len ? err_buf : "newTextureViewEx failed";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=8 error=\"%s\" rc=%d status=%u baseRef=%u pf=%u tt=%u levels=%u/%u slices=%u/%u\n",
+                   (unsigned long long)seq, emsg, rc, (unsigned)resp.status,
+                   (unsigned)base_tex_ref, (unsigned)pixel_format, (unsigned)texture_type,
+                   (unsigned)mvh_req.level_start, (unsigned)mvh_req.level_len,
+                   (unsigned)mvh_req.slice_start, (unsigned)mvh_req.slice_len);
         }
         return;
     }

@@ -24,7 +24,8 @@ enum {
     XSIM_MVH_OP_SYNC_BUFFER = 15u,
     XSIM_MVH_OP_SUBMIT_COMMAND_BUFFER = 16u,
     XSIM_MVH_OP_TEXTURE_ALIGNMENT = 17u,
-    XSIM_MVH_OP_NEW_COMPUTE_PIPELINE = 18u
+    XSIM_MVH_OP_NEW_COMPUTE_PIPELINE = 18u,
+    XSIM_MVH_OP_NEW_TEXTURE_VIEW_EX = 19u
 };
 
 #define XSIM_MVH_FLAG_HAS_SHMEM_FD 1u
@@ -53,7 +54,19 @@ struct XsimMvhResp {
     uint32_t payload_len; /* error string or binary reply (e.g. 32B computeInfo) */
 };
 
+typedef struct xsim_mvh_texture_view_ex_req {
+    uint32_t base_ref;
+    uint32_t pixel_format;
+    uint32_t texture_type;
+    uint32_t reserved;
+    uint32_t level_start;
+    uint32_t level_len;
+    uint32_t slice_start;
+    uint32_t slice_len;
+} xsim_mvh_texture_view_ex_req_t;
+
 typedef char xsim_mvh_req_size_check[sizeof(struct XsimMvhReq) == 48 ? 1 : -1];
 typedef char xsim_mvh_resp_size_check[sizeof(struct XsimMvhResp) == 32 ? 1 : -1];
+typedef char xsim_mvh_texture_view_ex_req_size_check[sizeof(xsim_mvh_texture_view_ex_req_t) == 32 ? 1 : -1];
 
 #endif

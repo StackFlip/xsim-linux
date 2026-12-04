@@ -16,14 +16,14 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use backend::VulkanHost;
+use backend::{decode_texture_view_ex_req, VulkanHost};
 use protocol::{
     recv_req, send_resp, MvhResp, FLAG_HAS_SHMEM_FD, FLAG_INLINE_BYTES, MAX_RESP_PAYLOAD,
     OP_COMPUTE_INFO, OP_DELETE_OBJECT, OP_GET_BYTES, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE,
     OP_NEW_COMPUTE_PIPELINE, OP_NEW_DEPTH_STENCIL, OP_NEW_FUNCTION, OP_NEW_PROCESS,
-    OP_NEW_RENDER_PIPELINE, OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_NEW_TEXTURE_VIEW, OP_PING,
-    OP_RELEASE_PROCESS, OP_REPLACE_REGION, OP_SUBMIT_COMMAND_BUFFER, OP_SYNC_BUFFER,
-    OP_TEXTURE_ALIGNMENT,
+    OP_NEW_RENDER_PIPELINE, OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_NEW_TEXTURE_VIEW,
+    OP_NEW_TEXTURE_VIEW_EX, OP_PING, OP_RELEASE_PROCESS, OP_REPLACE_REGION,
+    OP_SUBMIT_COMMAND_BUFFER, OP_SYNC_BUFFER, OP_TEXTURE_ALIGNMENT,
 };
 
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
@@ -384,6 +384,34 @@ fn dispatch_request(
                         MvhResp::ok(u64::from(new_ref), idx.map_or(u64::MAX, u64::from)),
                         Vec::new(),
                     )
+                }
+                Err(msg) => err_resp(req, &msg),
+            }
+        }
+        OP_NEW_TEXTURE_VIEW_EX => {
+            let view_req = match decode_texture_view_ex_req(payload) {
+                Ok(r) => r,
+                Err(msg) => return err_resp(req, &msg),
+            };
+            match guard.new_texture_view_ex(req.process_ref, &view_req) {
+                Ok((new_ref, idx, desc)) => {
+                    log_line(&format!(
+                        "metal-vulkan-host new_texture_view_ex process_ref={} base_ref={} ref={new_ref} idx={idx:?} pf={:?} tt={:?} {}x{}x{} mips={} len={} levels={}/{} slices={}/{}",
+                        req.process_ref,
+                        view_req.base_ref,
+                        desc.pixel_format,
+                        desc.texture_type,
+                        desc.width,
+                        desc.height,
+                        desc.depth,
+                        desc.mipmap_level_count,
+                        desc.array_length,
+                        view_req.level_start,
+                        view_req.level_len,
+                        view_req.slice_start,
+                        view_req.slice_len,
+                    ));
+                    (MvhResp::ok(u64::from(new_ref), 0), Vec::new())
                 }
                 Err(msg) => err_resp(req, &msg),
             }
@@ -1640,6 +1668,227 @@ mod tests {
 
         assert_eq!(
             rpc(&mut client_stream, OP_RELEASE_PROCESS, pref, 0, 0, 0, 0, &[])
+                .0
+                .status,
+            0
+        );
+
+        drop(client_stream);
+        worker.join().expect("worker join");
+
+        let host = Arc::try_unwrap(host)
+            .ok()
+            .expect("single arc")
+            .into_inner()
+            .unwrap();
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn live_lavapipe_unix_socket_texture_view_ex() {
+        use crate::protocol::{
+            OP_DELETE_OBJECT, OP_NEW_PROCESS, OP_NEW_TEXTURE, OP_NEW_TEXTURE_VIEW_EX,
+            OP_RELEASE_PROCESS,
+        };
+
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let host = Arc::new(Mutex::new(
+            VulkanHost::open(None).expect("VulkanHost::open"),
+        ));
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let (server_stream, mut client_stream) = UnixStream::pair().expect("pair");
+
+        let host_srv = Arc::clone(&host);
+        let shutdown_srv = Arc::clone(&shutdown);
+        let worker = thread::spawn(move || handle_client(server_stream, host_srv, &shutdown_srv));
+
+        let rpc = |stream: &mut UnixStream,
+                   op: u32,
+                   process_ref: u64,
+                   flags: u32,
+                   payload: &[u8]|
+         -> (MvhResp, Vec<u8>) {
+            let req = MvhReq {
+                magic: MVH_MAGIC,
+                op,
+                process_ref,
+                arg0: 0,
+                arg1: 0,
+                arg2: 0,
+                flags,
+                payload_len: payload.len() as u32,
+            };
+            send_req_with_fds(stream, &req, &[], payload).expect("send req");
+            read_resp(stream)
+        };
+
+        let make_tex_desc = |w: u32, h: u32, mip: u16, pf: u32, usage: u32| -> [u8; 32] {
+            let mut raw = [0u8; 32];
+            let packed = 2u32 | ((usage & 0xff) << 8) | ((pf & 0xffff) << 16);
+            raw[0..4].copy_from_slice(&packed.to_le_bytes());
+            raw[4..8].copy_from_slice(&w.to_le_bytes());
+            raw[8..12].copy_from_slice(&h.to_le_bytes());
+            raw[12..16].copy_from_slice(&1u32.to_le_bytes());
+            raw[16..18].copy_from_slice(&mip.to_le_bytes());
+            raw[18..20].copy_from_slice(&1u16.to_le_bytes());
+            raw[20..22].copy_from_slice(&1u16.to_le_bytes());
+            raw
+        };
+
+        let make_view_ex = |base: u32,
+                            pf: u32,
+                            tt: u32,
+                            lvl_start: u32,
+                            lvl_len: u32,
+                            sl_start: u32,
+                            sl_len: u32|
+         -> [u8; 32] {
+            let mut buf = [0u8; 32];
+            for (i, v) in [base, pf, tt, 0, lvl_start, lvl_len, sl_start, sl_len]
+                .iter()
+                .enumerate()
+            {
+                buf[i * 4..(i + 1) * 4].copy_from_slice(&v.to_le_bytes());
+            }
+            buf
+        };
+
+        let (resp, _) = rpc(&mut client_stream, OP_NEW_PROCESS, 0, 0, &[]);
+        assert_eq!(resp.status, 0);
+        let pref = resp.value0;
+
+        let desc594 = make_tex_desc(594, 594, 4, 80, 0x17);
+        let (resp, pay) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE,
+            pref,
+            FLAG_INLINE_BYTES,
+            &desc594,
+        );
+        assert_eq!(
+            resp.status,
+            0,
+            "new 594x594 mip=4 failed: {}",
+            String::from_utf8_lossy(&pay)
+        );
+        let tex594_ref = resp.value0 as u32;
+
+        let desc64 = make_tex_desc(64, 64, 1, 80, 0x07);
+        let (resp, pay) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE,
+            pref,
+            FLAG_INLINE_BYTES,
+            &desc64,
+        );
+        assert_eq!(
+            resp.status,
+            0,
+            "new 64x64 mip=1 failed: {}",
+            String::from_utf8_lossy(&pay)
+        );
+        let tex64_ref = resp.value0 as u32;
+
+        // Valid live-capture shapes via OP_NEW_TEXTURE_VIEW_EX
+        let (resp, pay) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE_VIEW_EX,
+            pref,
+            FLAG_INLINE_BYTES,
+            &make_view_ex(tex594_ref, 81, 2, 0, 2, 0, 1),
+        );
+        assert_eq!(
+            resp.status,
+            0,
+            "594x594 levels={{0,2}} failed: {}",
+            String::from_utf8_lossy(&pay)
+        );
+        let v594_ref = resp.value0;
+        assert_ne!(v594_ref, 0);
+        assert_eq!(resp.value1, 0);
+
+        let (resp, pay) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE_VIEW_EX,
+            pref,
+            FLAG_INLINE_BYTES,
+            &make_view_ex(tex594_ref, 80, 2, 1, 2, 0, 1),
+        );
+        assert_eq!(
+            resp.status,
+            0,
+            "594x594 levels={{1,2}} failed: {}",
+            String::from_utf8_lossy(&pay)
+        );
+        let v297_ref = resp.value0;
+        assert_ne!(v297_ref, 0);
+        assert_eq!(resp.value1, 0);
+
+        let (resp, pay) = rpc(
+            &mut client_stream,
+            OP_NEW_TEXTURE_VIEW_EX,
+            pref,
+            FLAG_INLINE_BYTES,
+            &make_view_ex(tex64_ref, 81, 2, 0, 1, 0, 1),
+        );
+        assert_eq!(
+            resp.status,
+            0,
+            "64x64 levels={{0,1}} failed: {}",
+            String::from_utf8_lossy(&pay)
+        );
+        let v64_ref = resp.value0;
+        assert_ne!(v64_ref, 0);
+        assert_eq!(resp.value1, 0);
+
+        // Truthful error responses over socket
+        let err_payloads: &[&[u8]] = &[
+            &[],
+            &[0u8; 31],
+            &[0u8; 33],
+            &make_view_ex(tex594_ref, 80, 2, 0, 0, 0, 1),
+            &make_view_ex(tex594_ref, 80, 2, 0, 1, 0, 0),
+            &make_view_ex(tex594_ref, 80, 2, 3, 2, 0, 1),
+            &make_view_ex(tex594_ref, 80, 2, 0, 1, 0, 2),
+            &make_view_ex(tex594_ref, 80, 99, 0, 1, 0, 1),
+            &make_view_ex(tex594_ref, 99999, 2, 0, 1, 0, 1),
+            &make_view_ex(999_999, 80, 2, 0, 1, 0, 1),
+        ];
+        for (i, bad) in err_payloads.iter().enumerate() {
+            let (er, ep) = rpc(
+                &mut client_stream,
+                OP_NEW_TEXTURE_VIEW_EX,
+                pref,
+                FLAG_INLINE_BYTES,
+                bad,
+            );
+            assert_ne!(er.status, 0, "error payload {i} should fail");
+            assert!(
+                !ep.is_empty() && std::str::from_utf8(&ep).is_ok(),
+                "error payload {i} must return UTF-8 message"
+            );
+        }
+
+        // Delete created views via OP_DELETE_OBJECT
+        for view_ref in [v594_ref, v297_ref, v64_ref] {
+            let del_req = MvhReq {
+                magic: MVH_MAGIC,
+                op: OP_DELETE_OBJECT,
+                process_ref: pref,
+                arg0: 1001,
+                arg1: view_ref,
+                arg2: 0,
+                flags: 0,
+                payload_len: 0,
+            };
+            send_req_with_fds(&client_stream, &del_req, &[], &[]).expect("send delete");
+            let (dr, _) = read_resp(&mut client_stream);
+            assert_eq!(dr.status, 0);
+            assert_eq!(dr.value0, 1);
+        }
+
+        assert_eq!(
+            rpc(&mut client_stream, OP_RELEASE_PROCESS, pref, 0, &[])
                 .0
                 .status,
             0

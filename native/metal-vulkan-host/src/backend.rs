@@ -320,6 +320,38 @@ pub fn decode_texture_descriptor(raw: &[u8]) -> Result<TextureDescriptor, String
     Ok(desc)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureViewExReq {
+    pub base_ref: u32,
+    pub pixel_format: u32,
+    pub texture_type: u32,
+    #[allow(dead_code)]
+    pub reserved: u32,
+    pub level_start: u32,
+    pub level_len: u32,
+    pub slice_start: u32,
+    pub slice_len: u32,
+}
+
+pub fn decode_texture_view_ex_req(raw: &[u8]) -> Result<TextureViewExReq, String> {
+    if raw.len() != 32 {
+        return Err(format!(
+            "decode_texture_view_ex_req: expected 32 bytes, got {}",
+            raw.len()
+        ));
+    }
+    Ok(TextureViewExReq {
+        base_ref: read_u32_le(raw, 0x00),
+        pixel_format: read_u32_le(raw, 0x04),
+        texture_type: read_u32_le(raw, 0x08),
+        reserved: read_u32_le(raw, 0x0c),
+        level_start: read_u32_le(raw, 0x10),
+        level_len: read_u32_le(raw, 0x14),
+        slice_start: read_u32_le(raw, 0x18),
+        slice_len: read_u32_le(raw, 0x1c),
+    })
+}
+
 pub fn decode_sampler_descriptor(raw: &[u8]) -> Result<SamplerDescriptor, String> {
     if raw.len() != 24 {
         return Err(format!(
@@ -1492,15 +1524,28 @@ impl VulkanHost {
         Ok((ref_id, desc, assigned_idx))
     }
 
-    pub fn new_texture_view(
+    fn create_texture_view_inner(
         &mut self,
         process_ref: u64,
         base_tex_ref: u32,
         raw_pixel_format: u32,
-    ) -> Result<(u32, Option<u32>, PixelFormat), String> {
-        let pixel_format = PixelFormat::try_from(raw_pixel_format).map_err(|e| {
-            format!("new_texture_view: invalid pixelFormat {raw_pixel_format}: {e}")
-        })?;
+        explicit: Option<(u32, u32, u32, u32, u32)>,
+    ) -> Result<(u32, Option<u32>, TextureDescriptor), String> {
+        let ctx = if explicit.is_some() {
+            "new_texture_view_ex"
+        } else {
+            "new_texture_view"
+        };
+        let pixel_format = PixelFormat::try_from(raw_pixel_format)
+            .map_err(|e| format!("{ctx}: invalid pixelFormat {raw_pixel_format}: {e}"))?;
+        let parsed_texture_type = match explicit {
+            Some((raw_tt, ..)) => Some(
+                TextureType::try_from(raw_tt)
+                    .map_err(|e| format!("{ctx}: invalid textureType {raw_tt}: {e}"))?,
+            ),
+            None => None,
+        };
+
         let (base_texture, base_desc) = {
             let proc = self
                 .processes
@@ -1513,21 +1558,54 @@ impl VulkanHost {
             (base.texture.clone(), base.descriptor)
         };
 
-        let levels = 0..base_desc.mipmap_level_count.max(1);
-        let slice_mult = if matches!(
-            base_desc.texture_type,
-            TextureType::Cube | TextureType::CubeArray
-        ) {
-            6
-        } else {
-            1
+        let base_slice_count = match base_desc.texture_type {
+            TextureType::Cube | TextureType::CubeArray => base_desc
+                .array_length
+                .checked_mul(6)
+                .ok_or_else(|| format!("{ctx}: base texture slice count overflows u32"))?,
+            TextureType::Type3D => 1,
+            _ => base_desc.array_length,
         };
-        let slice_end = if base_desc.texture_type == TextureType::Type3D {
-            1
-        } else {
-            base_desc.array_length.max(1) * slice_mult
+
+        let (texture_type, level_start, level_len, slice_start, slice_len) = match explicit {
+            Some((_, level_start, level_len, slice_start, slice_len)) => {
+                let tt = parsed_texture_type.expect("parsed when explicit is Some");
+                if level_len == 0 {
+                    return Err(format!("{ctx}: level_len must be > 0"));
+                }
+                let level_end = level_start.checked_add(level_len).ok_or_else(|| {
+                    format!("{ctx}: level range {level_start}+{level_len} overflows u32")
+                })?;
+                if level_end > base_desc.mipmap_level_count {
+                    return Err(format!(
+                        "{ctx}: level range {level_start}..{level_end} exceeds base mipmap_level_count {}",
+                        base_desc.mipmap_level_count
+                    ));
+                }
+                if slice_len == 0 {
+                    return Err(format!("{ctx}: slice_len must be > 0"));
+                }
+                let slice_end = slice_start.checked_add(slice_len).ok_or_else(|| {
+                    format!("{ctx}: slice range {slice_start}+{slice_len} overflows u32")
+                })?;
+                if slice_end > base_slice_count {
+                    return Err(format!(
+                        "{ctx}: slice range {slice_start}..{slice_end} exceeds base slice count {base_slice_count}"
+                    ));
+                }
+                (tt, level_start, level_len, slice_start, slice_len)
+            }
+            None => (
+                base_desc.texture_type,
+                0,
+                base_desc.mipmap_level_count.max(1),
+                0,
+                base_slice_count.max(1),
+            ),
         };
-        let slices = 0..slice_end;
+
+        let levels = level_start..(level_start + level_len);
+        let slices = slice_start..(slice_start + slice_len);
 
         let need_idx = texture_needs_index(pixel_format, base_desc.usage)?;
         let idx = if need_idx {
@@ -1538,7 +1616,7 @@ impl VulkanHost {
 
         let view = match base_texture.new_texture_view(
             pixel_format,
-            base_desc.texture_type,
+            texture_type,
             levels,
             slices,
             idx,
@@ -1548,12 +1626,28 @@ impl VulkanHost {
                 if let Some(i) = idx {
                     self.texture_indices.release(i);
                 }
-                return Err(format!("new_texture_view failed: {e}"));
+                return Err(format!("{ctx} failed: {e}"));
             }
         };
 
         let mut desc = base_desc;
         desc.pixel_format = pixel_format;
+        desc.texture_type = texture_type;
+        desc.width = base_desc.width.checked_shr(level_start).unwrap_or(0).max(1);
+        desc.height = match texture_type {
+            TextureType::Type1D | TextureType::Type1DArray => 1,
+            _ => base_desc.height.checked_shr(level_start).unwrap_or(0).max(1),
+        };
+        desc.depth = match texture_type {
+            TextureType::Type3D => base_desc.depth.checked_shr(level_start).unwrap_or(0).max(1),
+            _ => 1,
+        };
+        desc.mipmap_level_count = level_len;
+        desc.array_length = match texture_type {
+            TextureType::Cube | TextureType::CubeArray => slice_len / 6,
+            TextureType::Type3D => 1,
+            _ => slice_len,
+        };
 
         let Some(proc) = self.processes.get_mut(&process_ref) else {
             drop(view);
@@ -1581,7 +1675,37 @@ impl VulkanHost {
                 parent_ref: Some(base_tex_ref),
             },
         );
-        Ok((ref_id, idx, pixel_format))
+        Ok((ref_id, idx, desc))
+    }
+
+    pub fn new_texture_view(
+        &mut self,
+        process_ref: u64,
+        base_tex_ref: u32,
+        raw_pixel_format: u32,
+    ) -> Result<(u32, Option<u32>, PixelFormat), String> {
+        let (ref_id, idx, desc) =
+            self.create_texture_view_inner(process_ref, base_tex_ref, raw_pixel_format, None)?;
+        Ok((ref_id, idx, desc.pixel_format))
+    }
+
+    pub fn new_texture_view_ex(
+        &mut self,
+        process_ref: u64,
+        req: &TextureViewExReq,
+    ) -> Result<(u32, Option<u32>, TextureDescriptor), String> {
+        self.create_texture_view_inner(
+            process_ref,
+            req.base_ref,
+            req.pixel_format,
+            Some((
+                req.texture_type,
+                req.level_start,
+                req.level_len,
+                req.slice_start,
+                req.slice_len,
+            )),
+        )
     }
 
     pub fn sync_buffer_in(
@@ -2659,6 +2783,30 @@ mod tests {
         ),
     ];
 
+    fn make_raw_texture_desc_ex(
+        tex_type: u32,
+        usage: u32,
+        pixel_format: u32,
+        width: u32,
+        height: u32,
+        depth: u32,
+        mipmap_levels: u16,
+        array_length: u16,
+        storage_mode: u16,
+    ) -> [u8; 32] {
+        let mut raw = [0u8; 32];
+        let packed = (tex_type & 0xf) | ((usage & 0xff) << 8) | ((pixel_format & 0xffff) << 16);
+        raw[0..4].copy_from_slice(&packed.to_le_bytes());
+        raw[4..8].copy_from_slice(&width.to_le_bytes());
+        raw[8..12].copy_from_slice(&height.to_le_bytes());
+        raw[12..16].copy_from_slice(&depth.to_le_bytes());
+        raw[16..18].copy_from_slice(&mipmap_levels.to_le_bytes());
+        raw[18..20].copy_from_slice(&1u16.to_le_bytes());
+        raw[20..22].copy_from_slice(&array_length.to_le_bytes());
+        raw[22..24].copy_from_slice(&((storage_mode & 0xf) << 4).to_le_bytes());
+        raw
+    }
+
     fn make_raw_texture_desc(
         tex_type: u32,
         usage: u32,
@@ -2668,17 +2816,17 @@ mod tests {
         depth: u32,
         storage_mode: u16,
     ) -> [u8; 32] {
-        let mut raw = [0u8; 32];
-        let packed = (tex_type & 0xf) | ((usage & 0xff) << 8) | ((pixel_format & 0xffff) << 16);
-        raw[0..4].copy_from_slice(&packed.to_le_bytes());
-        raw[4..8].copy_from_slice(&width.to_le_bytes());
-        raw[8..12].copy_from_slice(&height.to_le_bytes());
-        raw[12..16].copy_from_slice(&depth.to_le_bytes());
-        raw[16..18].copy_from_slice(&1u16.to_le_bytes());
-        raw[18..20].copy_from_slice(&1u16.to_le_bytes());
-        raw[20..22].copy_from_slice(&1u16.to_le_bytes());
-        raw[22..24].copy_from_slice(&((storage_mode & 0xf) << 4).to_le_bytes());
-        raw
+        make_raw_texture_desc_ex(
+            tex_type,
+            usage,
+            pixel_format,
+            width,
+            height,
+            depth,
+            1,
+            1,
+            storage_mode,
+        )
     }
 
     fn buffer_bytes(host: &VulkanHost, pref: u64, buf_ref: u32) -> Option<Vec<u8>> {
@@ -4688,6 +4836,436 @@ mod tests {
         // Delete compute pipeline via op=1006
         assert_eq!(host.delete_object(pref, 1006, u64::from(cp_ref)), Ok(true));
         assert_eq!(host.delete_object(pref, 1006, u64::from(cp_ref)), Ok(false));
+
+        assert!(host.release_process(pref));
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn live_lavapipe_texture_view_ex_and_errors() {
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        // Decode roundtrip and payload length validation
+        let mut raw_req = [0u8; 32];
+        for (i, val) in [11u32, 81, 2, 0, 1, 2, 0, 1].iter().enumerate() {
+            raw_req[i * 4..(i + 1) * 4].copy_from_slice(&val.to_le_bytes());
+        }
+        let decoded = decode_texture_view_ex_req(&raw_req).expect("decode 32B req");
+        assert_eq!(
+            decoded,
+            TextureViewExReq {
+                base_ref: 11,
+                pixel_format: 81,
+                texture_type: 2,
+                reserved: 0,
+                level_start: 1,
+                level_len: 2,
+                slice_start: 0,
+                slice_len: 1,
+            }
+        );
+        assert!(decode_texture_view_ex_req(&[]).is_err());
+        assert!(decode_texture_view_ex_req(&[0u8; 31]).is_err());
+        assert!(decode_texture_view_ex_req(&[0u8; 33]).is_err());
+
+        let mut host = VulkanHost::open(None).expect("VulkanHost::open");
+        let pref = host.new_process();
+
+        // 1. Live capture shape: 594x594 mip=4 -> levels={0,2}, plus non-zero level_start views
+        let tex594_raw = make_raw_texture_desc_ex(2, 0x17, 80, 594, 594, 1, 4, 1, 0);
+        let (tex594_ref, _, tex594_idx) = host
+            .new_texture(pref, &tex594_raw, false)
+            .expect("594x594 mip=4 BGRA8Unorm");
+        assert_eq!(tex594_idx, Some(1));
+
+        let (v594_ref, v594_idx, v594_desc) = host
+            .new_texture_view_ex(
+                pref,
+                &TextureViewExReq {
+                    base_ref: tex594_ref,
+                    pixel_format: 81, // BGRA8Unorm_sRGB
+                    texture_type: 2,  // Type2D
+                    reserved: 0,
+                    level_start: 0,
+                    level_len: 2,
+                    slice_start: 0,
+                    slice_len: 1,
+                },
+            )
+            .expect("594x594 levels={0,2} view");
+        assert_eq!(v594_idx, Some(2));
+        assert_eq!(v594_desc.pixel_format, PixelFormat::BGRA8UnormSRGB);
+        assert_eq!(v594_desc.texture_type, TextureType::Type2D);
+        assert_eq!((v594_desc.width, v594_desc.height, v594_desc.depth), (594, 594, 1));
+        assert_eq!(v594_desc.mipmap_level_count, 2);
+        assert_eq!(v594_desc.array_length, 1);
+
+        let (v297_ref, v297_idx, v297_desc) = host
+            .new_texture_view_ex(
+                pref,
+                &TextureViewExReq {
+                    base_ref: tex594_ref,
+                    pixel_format: 80,
+                    texture_type: 2,
+                    reserved: 0,
+                    level_start: 1,
+                    level_len: 2,
+                    slice_start: 0,
+                    slice_len: 1,
+                },
+            )
+            .expect("594x594 levels={1,2} view");
+        assert_eq!(v297_idx, Some(3));
+        assert_eq!((v297_desc.width, v297_desc.height, v297_desc.depth), (297, 297, 1));
+        assert_eq!(v297_desc.mipmap_level_count, 2);
+
+        // Chained view over v297_ref: level 1 of 297x297 -> 148x148 mip=1
+        let (v148_ref, _, v148_desc) = host
+            .new_texture_view_ex(
+                pref,
+                &TextureViewExReq {
+                    base_ref: v297_ref,
+                    pixel_format: 80,
+                    texture_type: 2,
+                    reserved: 0,
+                    level_start: 1,
+                    level_len: 1,
+                    slice_start: 0,
+                    slice_len: 1,
+                },
+            )
+            .expect("chained level_start=1 view");
+        assert_eq!((v148_desc.width, v148_desc.height, v148_desc.depth), (148, 148, 1));
+        assert_eq!(v148_desc.mipmap_level_count, 1);
+
+        // 2. Live capture shape: 64x64 mip=1 -> levels={0,1}
+        let tex64_raw = make_raw_texture_desc_ex(2, 0x07, 80, 64, 64, 1, 1, 1, 0);
+        let (tex64_ref, _, _) = host
+            .new_texture(pref, &tex64_raw, false)
+            .expect("64x64 mip=1 BGRA8Unorm");
+        let (v64_ref, _, v64_desc) = host
+            .new_texture_view_ex(
+                pref,
+                &TextureViewExReq {
+                    base_ref: tex64_ref,
+                    pixel_format: 81,
+                    texture_type: 2,
+                    reserved: 0,
+                    level_start: 0,
+                    level_len: 1,
+                    slice_start: 0,
+                    slice_len: 1,
+                },
+            )
+            .expect("64x64 levels={0,1} sRGB view");
+        assert_eq!((v64_desc.width, v64_desc.height, v64_desc.depth), (64, 64, 1));
+        assert_eq!(v64_desc.mipmap_level_count, 1);
+        assert_eq!(v64_desc.pixel_format, PixelFormat::BGRA8UnormSRGB);
+
+        // 3. Non-zero level_start pixel data verification: 64x64 mip=4 -> view levels={2,2} (16x16)
+        let mip64_raw = make_raw_texture_desc_ex(2, 0x17, 80, 64, 64, 1, 4, 1, 0);
+        let (mip64_ref, _, _) = host
+            .new_texture(pref, &mip64_raw, false)
+            .expect("64x64 mip=4");
+        let (mip16_ref, _, mip16_desc) = host
+            .new_texture_view_ex(
+                pref,
+                &TextureViewExReq {
+                    base_ref: mip64_ref,
+                    pixel_format: 80,
+                    texture_type: 2,
+                    reserved: 0,
+                    level_start: 2,
+                    level_len: 2,
+                    slice_start: 0,
+                    slice_len: 1,
+                },
+            )
+            .expect("64x64 levels={2,2} view");
+        assert_eq!((mip16_desc.width, mip16_desc.height, mip16_desc.depth), (16, 16, 1));
+        assert_eq!(mip16_desc.mipmap_level_count, 2);
+
+        let pattern: Vec<u8> = (0..(16 * 16 * 4))
+            .map(|i| ((i * 13 + 7) & 0xff) as u8)
+            .collect();
+        let rep_cmd = build_texture_region_cmd(
+            2,
+            mip16_ref,
+            [0, 0, 0],
+            [16, 16, 1],
+            0,
+            0,
+            16 * 4,
+            0,
+            &pattern,
+        );
+        host.replace_region(pref, &rep_cmd)
+            .expect("replace_region on level_start=2 view level 0");
+        let get_base_mip2 =
+            build_texture_region_cmd(5, mip64_ref, [0, 0, 0], [16, 16, 1], 2, 0, 16 * 4, 0, &[]);
+        let (_, read_back) = host
+            .get_bytes(pref, &get_base_mip2, 16 * 16 * 4)
+            .expect("get_bytes on base mip=2");
+        assert_eq!(read_back, pattern);
+
+        // 4. Cube (6 slices) & Type2DArray (4 slices) & Type3D (16x8x4 mip=3) views
+        let cube_raw = make_raw_texture_desc_ex(5, 0x17, 80, 32, 32, 1, 2, 1, 0);
+        let (cube_ref, _, _) = host
+            .new_texture(pref, &cube_raw, false)
+            .expect("32x32 Cube mip=2");
+        let (cube_view_ref, _, cube_view_desc) = host
+            .new_texture_view_ex(
+                pref,
+                &TextureViewExReq {
+                    base_ref: cube_ref,
+                    pixel_format: 80,
+                    texture_type: 5, // Cube
+                    reserved: 0,
+                    level_start: 0,
+                    level_len: 2,
+                    slice_start: 0,
+                    slice_len: 6,
+                },
+            )
+            .expect("Cube full 6-slice view");
+        assert_eq!(cube_view_desc.texture_type, TextureType::Cube);
+        assert_eq!(cube_view_desc.array_length, 1);
+
+        let (cube_face_ref, _, cube_face_desc) = host
+            .new_texture_view_ex(
+                pref,
+                &TextureViewExReq {
+                    base_ref: cube_ref,
+                    pixel_format: 80,
+                    texture_type: 2, // Type2D face view
+                    reserved: 0,
+                    level_start: 1,
+                    level_len: 1,
+                    slice_start: 3,
+                    slice_len: 1,
+                },
+            )
+            .expect("Cube face 3 level 1 as Type2D");
+        assert_eq!(cube_face_desc.texture_type, TextureType::Type2D);
+        assert_eq!((cube_face_desc.width, cube_face_desc.height), (16, 16));
+        assert_eq!(cube_face_desc.array_length, 1);
+
+        let arr_raw = make_raw_texture_desc_ex(3, 0x17, 80, 16, 16, 1, 2, 4, 0);
+        let (arr_ref, _, _) = host
+            .new_texture(pref, &arr_raw, false)
+            .expect("16x16 Type2DArray len=4");
+        let (arr_sub_ref, _, arr_sub_desc) = host
+            .new_texture_view_ex(
+                pref,
+                &TextureViewExReq {
+                    base_ref: arr_ref,
+                    pixel_format: 80,
+                    texture_type: 3, // Type2DArray
+                    reserved: 0,
+                    level_start: 1,
+                    level_len: 1,
+                    slice_start: 1,
+                    slice_len: 2,
+                },
+            )
+            .expect("Type2DArray slice subrange");
+        assert_eq!(arr_sub_desc.texture_type, TextureType::Type2DArray);
+        assert_eq!((arr_sub_desc.width, arr_sub_desc.height), (8, 8));
+        assert_eq!(arr_sub_desc.array_length, 2);
+
+        let tex3d_raw = make_raw_texture_desc_ex(7, 0x17, 80, 16, 8, 4, 3, 1, 0);
+        let (tex3d_ref, _, _) = host
+            .new_texture(pref, &tex3d_raw, false)
+            .expect("16x8x4 Type3D mip=3");
+        let (v3d_ref, _, v3d_desc) = host
+            .new_texture_view_ex(
+                pref,
+                &TextureViewExReq {
+                    base_ref: tex3d_ref,
+                    pixel_format: 80,
+                    texture_type: 7, // Type3D
+                    reserved: 0,
+                    level_start: 1,
+                    level_len: 2,
+                    slice_start: 0,
+                    slice_len: 1,
+                },
+            )
+            .expect("Type3D level_start=1 view");
+        assert_eq!(v3d_desc.texture_type, TextureType::Type3D);
+        assert_eq!((v3d_desc.width, v3d_desc.height, v3d_desc.depth), (8, 4, 2));
+        assert_eq!(v3d_desc.mipmap_level_count, 2);
+        assert_eq!(v3d_desc.array_length, 1);
+
+        // 5. Truthful error paths (must not leak texture indices)
+        let bad_cases = [
+            // level_len == 0
+            TextureViewExReq {
+                base_ref: tex594_ref,
+                pixel_format: 80,
+                texture_type: 2,
+                reserved: 0,
+                level_start: 0,
+                level_len: 0,
+                slice_start: 0,
+                slice_len: 1,
+            },
+            // slice_len == 0
+            TextureViewExReq {
+                base_ref: tex594_ref,
+                pixel_format: 80,
+                texture_type: 2,
+                reserved: 0,
+                level_start: 0,
+                level_len: 1,
+                slice_start: 0,
+                slice_len: 0,
+            },
+            // out-of-range levels
+            TextureViewExReq {
+                base_ref: tex594_ref,
+                pixel_format: 80,
+                texture_type: 2,
+                reserved: 0,
+                level_start: 3,
+                level_len: 2,
+                slice_start: 0,
+                slice_len: 1,
+            },
+            // level overflow
+            TextureViewExReq {
+                base_ref: tex594_ref,
+                pixel_format: 80,
+                texture_type: 2,
+                reserved: 0,
+                level_start: u32::MAX,
+                level_len: 1,
+                slice_start: 0,
+                slice_len: 1,
+            },
+            // out-of-range slices on 2D
+            TextureViewExReq {
+                base_ref: tex594_ref,
+                pixel_format: 80,
+                texture_type: 2,
+                reserved: 0,
+                level_start: 0,
+                level_len: 1,
+                slice_start: 0,
+                slice_len: 2,
+            },
+            // out-of-range slices on Cube (6 slices)
+            TextureViewExReq {
+                base_ref: cube_ref,
+                pixel_format: 80,
+                texture_type: 5,
+                reserved: 0,
+                level_start: 0,
+                level_len: 1,
+                slice_start: 0,
+                slice_len: 7,
+            },
+            // invalid slice count for Cube (5 != 6)
+            TextureViewExReq {
+                base_ref: cube_ref,
+                pixel_format: 80,
+                texture_type: 5,
+                reserved: 0,
+                level_start: 0,
+                level_len: 1,
+                slice_start: 0,
+                slice_len: 5,
+            },
+            // out-of-range slices on 3D
+            TextureViewExReq {
+                base_ref: tex3d_ref,
+                pixel_format: 80,
+                texture_type: 7,
+                reserved: 0,
+                level_start: 0,
+                level_len: 1,
+                slice_start: 1,
+                slice_len: 1,
+            },
+            // invalid texture_type
+            TextureViewExReq {
+                base_ref: tex594_ref,
+                pixel_format: 80,
+                texture_type: 99,
+                reserved: 0,
+                level_start: 0,
+                level_len: 1,
+                slice_start: 0,
+                slice_len: 1,
+            },
+            // invalid pixel_format
+            TextureViewExReq {
+                base_ref: tex594_ref,
+                pixel_format: 0xdead,
+                texture_type: 2,
+                reserved: 0,
+                level_start: 0,
+                level_len: 1,
+                slice_start: 0,
+                slice_len: 1,
+            },
+            // unknown base_ref
+            TextureViewExReq {
+                base_ref: 999_999,
+                pixel_format: 80,
+                texture_type: 2,
+                reserved: 0,
+                level_start: 0,
+                level_len: 1,
+                slice_start: 0,
+                slice_len: 1,
+            },
+        ];
+        for (idx, bad) in bad_cases.iter().enumerate() {
+            assert!(
+                host.new_texture_view_ex(pref, bad).is_err(),
+                "bad case {idx} should fail"
+            );
+        }
+        assert!(host
+            .new_texture_view_ex(
+                999_999,
+                &TextureViewExReq {
+                    base_ref: tex594_ref,
+                    pixel_format: 80,
+                    texture_type: 2,
+                    reserved: 0,
+                    level_start: 0,
+                    level_len: 1,
+                    slice_start: 0,
+                    slice_len: 1,
+                },
+            )
+            .is_err());
+
+        // Verify no index was leaked during all the bad cases: next valid allocation gets sequential idx
+        let free_before = host.texture_indices.free.len();
+        assert_eq!(host.delete_object(pref, 1001, u64::from(v594_ref)), Ok(true));
+        assert_eq!(host.texture_indices.free.len(), free_before + 1);
+
+        for r in [
+            v297_ref,
+            v148_ref,
+            v64_ref,
+            mip16_ref,
+            cube_view_ref,
+            cube_face_ref,
+            arr_sub_ref,
+            v3d_ref,
+            tex594_ref,
+            tex64_ref,
+            mip64_ref,
+            cube_ref,
+            arr_ref,
+            tex3d_ref,
+        ] {
+            assert_eq!(host.delete_object(pref, 1001, u64::from(r)), Ok(true));
+        }
 
         assert!(host.release_process(pref));
         assert!(host.shutdown());
