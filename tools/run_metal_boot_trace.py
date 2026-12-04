@@ -53,6 +53,8 @@ STEP6_LOG_TOKENS = (
     "runningboard",
     "backboard",
     "Preferences",
+    "containermanagerd",
+    "diagnosticd",
     "chronod",
     "pkd",
     "PosterBoard",
@@ -127,6 +129,9 @@ _ICONS_CACHE_SUFFIX = Path(
     "systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache"
 )
 _ICONS_CACHE_REL = Path("device") / _ICONS_CACHE_SUFFIX
+_ICONS_CACHE_UUID_RE = re.compile(
+    r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+)
 _MAX_ISDATA_COPY_BYTES = 4 * 1024 * 1024
 
 _ICONS_CACHE_SCAN_SCRIPT = """
@@ -421,21 +426,39 @@ def seed_icons_cache_dir(
                 continue
             rel_files.append(src.relative_to(seed_dir).as_posix())
     rel_set = set(rel_files)
-    nested_stores = {
+    uuid_stores = {
         rel.split("/", 1)[0]
         for rel in rel_files
-        if rel.endswith("/store.index") and rel.count("/") == 1
+        if rel.count("/") == 1
+        and rel.endswith("/store.index")
+        and _ICONS_CACHE_UUID_RE.fullmatch(rel.split("/", 1)[0])
     }
-    has_flat_store = "store.index" in rel_set and "store-source-registry.map" in rel_set
-    has_nested_store = any(
-        f"{store_uuid}/store.index" in rel_set and f"{store_uuid}/store-source-registry.map" in rel_set
-        for store_uuid in nested_stores
+    has_uuid_subdir_store = any(
+        f"{store_uuid}/store-source-registry.map" in rel_set
+        for store_uuid in uuid_stores
     )
+    seed_dir_name = seed_dir.resolve().name if seed_dir.name in ("", ".") else seed_dir.name
+    is_direct_uuid_dir = bool(_ICONS_CACHE_UUID_RE.fullmatch(seed_dir_name))
+    has_direct_store = "store.index" in rel_set and "store-source-registry.map" in rel_set
     has_isdata = any(rel.endswith(".isdata") for rel in rel_files)
-    if (not has_flat_store and not has_nested_store) or not has_isdata:
+
+    if has_uuid_subdir_store:
+        file_pairs = [(rel, rel) for rel in rel_files]
+    elif is_direct_uuid_dir and has_direct_store:
+        file_pairs = [(rel, f"{seed_dir_name}/{rel}") for rel in rel_files]
+    elif not is_direct_uuid_dir and has_direct_store:
+        file_pairs = [(rel, rel) for rel in rel_files]
+    else:
+        raise ValueError(
+            f"Seed icons cache {seed_dir} must contain store.index and store-source-registry.map "
+            f"(uuid_subdirs={has_uuid_subdir_store}, direct_uuid={is_direct_uuid_dir}, "
+            f"direct_store={has_direct_store}, has_isdata={has_isdata})"
+        )
+    if not has_isdata:
         raise ValueError(
             f"Seed icons cache {seed_dir} must contain .isdata files, store.index, and store-source-registry.map "
-            f"(flat={has_flat_store}, nested={has_nested_store}, has_isdata={has_isdata})"
+            f"(uuid_subdirs={has_uuid_subdir_store}, direct_uuid={is_direct_uuid_dir}, "
+            f"direct_store={has_direct_store}, has_isdata={has_isdata})"
         )
 
     targets = [tree / "device" / _ICONS_CACHE_SUFFIX]
@@ -446,9 +469,9 @@ def seed_icons_cache_dir(
     for dst_root in targets:
         try:
             dst_root.mkdir(parents=True, exist_ok=True)
-            for rel in rel_files:
-                src = seed_dir / rel
-                dst = dst_root / rel
+            for src_rel, dst_rel in file_pairs:
+                src = seed_dir / src_rel
+                dst = dst_root / dst_rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dst)
                 dst.chmod(0o644)
@@ -460,10 +483,10 @@ def seed_icons_cache_dir(
                 ["docker", "exec", "--user", "root", container, "mkdir", "-p", str(dst_root)],
                 check=True,
             )
-            for rel in rel_files:
-                src = seed_dir / rel
-                dst = dst_root / rel
-                if "/" in rel:
+            for src_rel, dst_rel in file_pairs:
+                src = seed_dir / src_rel
+                dst = dst_root / dst_rel
+                if "/" in dst_rel:
                     subprocess.run(
                         ["docker", "exec", "--user", "root", container, "mkdir", "-p", str(dst.parent)],
                         check=True,
@@ -481,7 +504,7 @@ def seed_icons_cache_dir(
     return {
         "seed_dir": str(seed_dir),
         "targets": [str(t) for t in targets],
-        "files": rel_files,
+        "files": [dst_rel for _, dst_rel in file_pairs],
         "copied_files_total": copied_total,
     }
 
@@ -532,13 +555,73 @@ def suppress_iokitd_override(
     }
 
 
+def _normalize_diag_progs(raw: str | None) -> str:
+    if not raw:
+        return ""
+    tokens = [tok.strip() for tok in raw.split(",") if tok.strip()]
+    return ",".join(tokens)
+
+
+def _apply_diag_stderr_env(
+    env: dict[str, str],
+    guest_diag_dylib: str,
+    guest_diag_dir: str,
+    diag_progs: str,
+) -> None:
+    env["DYLD_INSERT_LIBRARIES"] = _append_colon_path(
+        env.get("DYLD_INSERT_LIBRARIES", ""), guest_diag_dylib
+    )
+    env["XSIM_DIAG_STDERR_DIR"] = guest_diag_dir
+    env["XSIM_DIAG_STDERR_PROGS"] = diag_progs
+
+
+def _inject_diag_stderr_into_config_dir(
+    config_dir: Path,
+    guest_diag_dylib: str,
+    guest_diag_dir: str,
+    diag_progs: str,
+) -> str | None:
+    """Inject XsimDiagStderrSim.dylib and diag env vars into Bootstrap.Child and non-symlink jobs."""
+    bp_path = config_dir / "launchd_bootstrap.plist"
+    if not bp_path.is_file():
+        return None
+    bp_data = plistlib.loads(bp_path.read_bytes())
+    child_env = bp_data["Bootstrap"]["Child"]
+    _apply_diag_stderr_env(child_env, guest_diag_dylib, guest_diag_dir, diag_progs)
+    bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
+
+    env_json_path = config_dir / "environment.json"
+    if env_json_path.is_file():
+        env_data = json.loads(env_json_path.read_text())
+        if isinstance(env_data, dict):
+            _apply_diag_stderr_env(env_data, guest_diag_dylib, guest_diag_dir, diag_progs)
+            env_json_path.write_text(json.dumps(env_data, indent=2) + "\n")
+
+    jobs_dir = config_dir / "jobs"
+    if jobs_dir.is_dir():
+        for job_plist in sorted(jobs_dir.glob("*.plist")):
+            if job_plist.is_symlink() or not job_plist.is_file():
+                continue
+            job_data = plistlib.loads(job_plist.read_bytes())
+            job_env = job_data.setdefault("EnvironmentVariables", {})
+            _apply_diag_stderr_env(job_env, guest_diag_dylib, guest_diag_dir, diag_progs)
+            job_plist.write_bytes(plistlib.dumps(job_data, sort_keys=False))
+
+    if (config_dir / "manifest.json").is_file():
+        return _refresh_manifest_hashes(config_dir)
+    return None
+
+
 def patch_boot_config_for_metal(
     root: Path,
     metal_dylib_path: Path,
     target_prog: str = "iconservicesagent",
     enable_backboardd_metal: bool = False,
+    *,
+    diag_stderr_dylib: Path | None = None,
+    diag_stderr_progs: str = "",
 ) -> dict:
-    """Inject XsimMetalHostSim.dylib into boot launchd configs (and backboardd if requested)."""
+    """Inject XsimMetalHostSim.dylib (and optional XsimDiagStderrSim.dylib) into boot launchd configs."""
     root = Path(root)
     config = root / "configuration"
     bp_path = config / "launchd_bootstrap.plist"
@@ -630,6 +713,52 @@ def patch_boot_config_for_metal(
         )
         if sb_sha is not None:
             result["springboard_plist_sha256"] = sb_sha
+
+    diag_progs = _normalize_diag_progs(diag_stderr_progs)
+    if diag_progs:
+        diag_dylib = (
+            Path(diag_stderr_dylib)
+            if diag_stderr_dylib is not None
+            else Path(metal_dylib_path).with_name("XsimDiagStderrSim.dylib")
+        )
+        guest_diag_dylib = "/Volumes/SystemRoot" + str(diag_dylib.resolve())
+        diag_logs_dir = root / "diag-logs"
+        diag_logs_dir.mkdir(parents=True, exist_ok=True)
+        diag_logs_dir.chmod(0o777)
+        guest_diag_dir = "/Volumes/SystemRoot" + str(diag_logs_dir.resolve())
+
+        cfg_manifest_sha = _inject_diag_stderr_into_config_dir(
+            config, guest_diag_dylib, guest_diag_dir, diag_progs
+        )
+        updated_cfg_bp = plistlib.loads(bp_path.read_bytes())["Bootstrap"]["Child"]
+        result.update(
+            {
+                "launchd_bootstrap_sha256": sha256_file(bp_path),
+                "manifest_sha256": cfg_manifest_sha or result["manifest_sha256"],
+                "dyld_insert_libraries": updated_cfg_bp["DYLD_INSERT_LIBRARIES"],
+                "diag_stderr_progs": diag_progs,
+                "diag_stderr_dir": guest_diag_dir,
+                "diag_logs_host_dir": str(diag_logs_dir),
+                "diag_stderr_dylib": guest_diag_dylib,
+            }
+        )
+
+        ui_config = root / "ui-configuration"
+        ui_bp_path = ui_config / "launchd_bootstrap.plist"
+        if ui_bp_path.is_file():
+            ui_manifest_sha = _inject_diag_stderr_into_config_dir(
+                ui_config, guest_diag_dylib, guest_diag_dir, diag_progs
+            )
+            result["ui_launchd_bootstrap_sha256"] = sha256_file(ui_bp_path)
+            if ui_manifest_sha is not None:
+                result["ui_manifest_sha256"] = ui_manifest_sha
+            if enable_backboardd_metal:
+                bb_plist_path = ui_config / "jobs/com.apple.backboardd.plist"
+                if bb_plist_path.is_file():
+                    result["backboardd_plist_sha256"] = sha256_file(bb_plist_path)
+                sb_plist_path = ui_config / "jobs/com.apple.SpringBoard.plist"
+                if "springboard_plist_sha256" in result and sb_plist_path.is_file():
+                    result["springboard_plist_sha256"] = sha256_file(sb_plist_path)
 
     return result
 
@@ -1153,6 +1282,31 @@ def _collect_phase2_evidence(
     if dumps_src.is_dir():
         shutil.copytree(dumps_src, dumps_dst)
 
+    diag_src = tree / "diag-logs"
+    diag_dst = evidence_dir / "diag-logs"
+    if diag_dst.exists():
+        shutil.rmtree(diag_dst)
+    diag_logs: list[dict] = []
+    try:
+        has_diag_src = diag_src.is_dir()
+    except PermissionError:
+        has_diag_src = False
+    if has_diag_src:
+        diag_dst.mkdir(parents=True, exist_ok=True)
+        try:
+            diag_entries = sorted(diag_src.iterdir())
+        except PermissionError:
+            diag_entries = []
+        for item in diag_entries:
+            if item.is_symlink() or not item.is_file():
+                continue
+            dst_item = diag_dst / item.name
+            copied = _copy_if_exists(item, dst_item)
+            if not copied:
+                copied = _copy_via_container(container, item, dst_item, allow_empty=True)
+            if copied and dst_item.is_file():
+                diag_logs.append({"name": dst_item.name, "size": dst_item.stat().st_size})
+
     frames_src = tree / "frames"
     if frames_src.is_dir():
         for meta_name in ("capture-result.json", "manifest.jsonl"):
@@ -1234,6 +1388,7 @@ def _collect_phase2_evidence(
             break
     summary["backboardd_metal_lines"] = backboardd_metal_lines
     summary["dserver_log_archived"] = dserver_dst.is_file()
+    summary["diag_logs"] = diag_logs
     (evidence_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
 
@@ -1903,6 +2058,7 @@ def run_boot_trace(
     extra_original_jobs: str | None = None,
     metal_fast: bool = False,
     seed_icons_cache: Path | None = None,
+    diag_stderr_progs: str = "",
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -1911,6 +2067,10 @@ def run_boot_trace(
     evidence_dir = Path(evidence_dir)
     vulkan_host_bin = Path(vulkan_host_bin)
     m2v_cache_dir = Path(m2v_cache_dir)
+    diag_progs = _normalize_diag_progs(diag_stderr_progs)
+    diag_dylib = step2_build / "XsimDiagStderrSim.dylib"
+    if diag_progs and not diag_dylib.is_file():
+        raise FileNotFoundError(f"Missing diagnostic stderr dylib: {diag_dylib}")
     step6_labels = collect_step6_original_jobs(
         stage_widgets=stage_widgets,
         stage_wallpaper=stage_wallpaper,
@@ -1998,6 +2158,8 @@ def run_boot_trace(
         metal_dylib,
         target_prog=resolved_target,
         enable_backboardd_metal=enable_backboardd_metal,
+        diag_stderr_dylib=diag_dylib if diag_progs else None,
+        diag_stderr_progs=diag_progs,
     )
     # prepare_clean_boot chowns tree to 1000:1000; match after editing plist/manifest.
     subprocess.run(["docker", "exec", "--user", "root", container, "chown", "-R", "1000:1000", str(tree)], check=True)
@@ -2272,6 +2434,8 @@ def run_boot_trace(
             "extra_original_jobs": step6_labels,
             "metal_fast": metal_fast,
             "seed_icons_cache": seed_info,
+            "diag_stderr_progs": diag_progs,
+            "diag_logs": summary.get("diag_logs", []),
             "iokitd_suppressed": iokitd_info,
             "step6_staging": step6_info,
             "guest_vulkan_socket": guest_sock,
@@ -2312,6 +2476,7 @@ def main() -> None:
     parser.add_argument("--extra-original-jobs", default=None)
     parser.add_argument("--metal-fast", action="store_true")
     parser.add_argument("--seed-icons-cache", type=Path, default=None)
+    parser.add_argument("--diag-stderr-progs", default="")
     parser.add_argument("--metal-version", type=int, default=3)
     args = parser.parse_args()
 
@@ -2340,6 +2505,7 @@ def main() -> None:
         extra_original_jobs=args.extra_original_jobs,
         metal_fast=args.metal_fast,
         seed_icons_cache=args.seed_icons_cache,
+        diag_stderr_progs=args.diag_stderr_progs,
     )
     print(json.dumps(summary, indent=2))
 

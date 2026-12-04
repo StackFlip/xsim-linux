@@ -1,0 +1,355 @@
+"""Offline tests for Step 6 Wave 4 darlingserver patch, XSIM_CATALOG_V2 entitlements, and builder."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import tempfile
+import unittest
+
+from tools import build_dserver_perf_phase1 as p1
+from tools import build_step6_wave4_dserver as builder
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PATCH_PATH = REPO_ROOT / "native/patches/darlingserver-step6-wave4.patch"
+WAVE3_SRC = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave3")
+WAVE4_SRC = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave4")
+CATALOG_V2_DIR = Path("/mnt/DATA/xsim-linux-cache/v1s/catalog-v2")
+CATALOG_V2_PATH = CATALOG_V2_DIR / "server.v2.tsv"
+ENTITLEMENTS_V2_PATH = CATALOG_V2_DIR / "entitlements.bin"
+WAVE4_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave4")
+LEGACY_PUBLISH_IMAGE = "e4dc8a607cc4f214216a22b858a059922747b322002037dda706df3d1eb9c876"
+
+
+REAL_CATALOG_V2_CHECK_CPP = r"""
+#include "signature_catalog.hpp"
+#include <cassert>
+#include <cstring>
+#include <string>
+#include <vector>
+
+static uint32_t be32(const unsigned char* p) {
+    return (static_cast<uint32_t>(p[0]) << 24) |
+           (static_cast<uint32_t>(p[1]) << 16) |
+           (static_cast<uint32_t>(p[2]) << 8) |
+           static_cast<uint32_t>(p[3]);
+}
+
+static const Xsim::CatalogRecord* findByIdentifier(const Xsim::SignatureCatalog& cat, const char* id) {
+    for (const auto& rec : cat.records) {
+        if (rec.identifier == id) return &rec;
+    }
+    return nullptr;
+}
+
+int main() {
+    const auto& cat = Xsim::SignatureCatalog::get();
+    assert(!cat.generation.empty());
+    assert(!cat.records.empty());
+    assert(!cat.entitlementPack.empty());
+
+    const auto* sb = findByIdentifier(cat, "com.apple.springboard");
+    const auto* lsd = findByIdentifier(cat, "com.apple.lsd");
+    const auto* inst = findByIdentifier(cat, "com.apple.installd");
+    const auto* bbd = findByIdentifier(cat, "com.apple.backboardd");
+    const auto* icon = findByIdentifier(cat, "com.apple.iconservicesagent");
+    assert(sb && lsd && inst && bbd && icon);
+
+    // Simulator section policy true: SpringBoard, lsd, installd, backboardd, iconservicesagent resolve sec_xml / sec_der.
+    for (const auto* rec : {sb, lsd, inst, bbd, icon}) {
+        const Xsim::BlobSpan* span = nullptr;
+        bool wrap = false;
+        const char* source = nullptr;
+        std::vector<unsigned char> out;
+
+        Xsim::selectEntitlementSpan(*rec, 7, true, span, wrap, source);
+        assert(span && wrap && std::string(source) == "sec_xml");
+        uint32_t expectedXml = 8u + span->length;
+        assert(Xsim::entitlementBlobBytes(false, 0xfade7171U, span, wrap, cat.entitlementPack, 131072, out) == 22);
+        assert(out.empty());
+        assert(Xsim::entitlementBlobBytes(true, 0xfade7171U, span, wrap, cat.entitlementPack, 7, out) == 34);
+        assert(out.empty());
+        assert(Xsim::entitlementBlobBytes(true, 0xfade7171U, span, wrap, cat.entitlementPack, 8, out) == 34);
+        assert(out.size() == 8 && be32(out.data()) == 0 && be32(out.data() + 4) == expectedXml);
+        assert(Xsim::entitlementBlobBytes(true, 0xfade7171U, span, wrap, cat.entitlementPack, expectedXml, out) == 0);
+        assert(out.size() == expectedXml && be32(out.data()) == 0xfade7171U && be32(out.data() + 4) == expectedXml);
+        assert(std::string(reinterpret_cast<const char*>(out.data() + 8), out.size() - 8).find("<plist") != std::string::npos);
+
+        Xsim::selectEntitlementSpan(*rec, 16, true, span, wrap, source);
+        assert(span && wrap && std::string(source) == "sec_der");
+        uint32_t expectedDer = 8u + span->length;
+        assert(Xsim::entitlementBlobBytes(true, 0xfade7172U, span, wrap, cat.entitlementPack, expectedDer, out) == 0);
+        assert(out.size() == expectedDer && be32(out.data()) == 0xfade7172U && be32(out.data() + 4) == expectedDer);
+        assert(out[8] == 0x70);
+
+        // Policy off falls back to embedded empty stub slot5_stub / slot7_stub.
+        Xsim::selectEntitlementSpan(*rec, 7, false, span, wrap, source);
+        assert(span && !wrap && std::string(source) == "slot5_stub");
+        Xsim::selectEntitlementSpan(*rec, 16, false, span, wrap, source);
+        assert(span && !wrap && std::string(source) == "slot7_stub");
+    }
+
+    // Binary with genuine non-empty slot5/slot7 uses slot5/slot7 directly without wrapping.
+    const auto* barcode = findByIdentifier(cat, "com.apple.BarcodeScanner");
+    assert(barcode);
+    {
+        const Xsim::BlobSpan* span = nullptr;
+        bool wrap = false;
+        const char* source = nullptr;
+        std::vector<unsigned char> out;
+        Xsim::selectEntitlementSpan(*barcode, 7, true, span, wrap, source);
+        assert(span && !wrap && std::string(source) == "slot5");
+        assert(Xsim::entitlementBlobBytes(true, 0xfade7171U, span, wrap, cat.entitlementPack, span->length, out) == 0);
+        assert(out.size() == span->length && be32(out.data()) == 0xfade7171U && be32(out.data() + 4) == span->length);
+
+        Xsim::selectEntitlementSpan(*barcode, 16, true, span, wrap, source);
+        assert(span && !wrap && std::string(source) == "slot7");
+        assert(Xsim::entitlementBlobBytes(true, 0xfade7172U, span, wrap, cat.entitlementPack, span->length, out) == 0);
+        assert(out.size() == span->length && be32(out.data()) == 0xfade7172U && be32(out.data() + 4) == span->length);
+    }
+    return 0;
+}
+"""
+
+
+class Step6Wave4DserverTests(unittest.TestCase):
+    def test_wave4_patch_structure_and_clean_apply_to_wave3(self) -> None:
+        self.assertTrue(PATCH_PATH.is_file(), f"Missing patch {PATCH_PATH}")
+        text = PATCH_PATH.read_text(encoding="utf-8")
+        for expected in (
+            "XSIM_ENTITLEMENT_SIM_SECTION_POLICY",
+            "operation != 7 && operation != 16",
+            "XSIM_CSOPS_ENTITLEMENTS",
+            "selectEntitlementSpan",
+            "entitlementBlobBytes",
+            "if (!catalogRecord) return -45;",
+            "if (!signedValid) return -22;",
+            "if (operationError && identityOutput.empty()) return -operationError;",
+            "XSIM_CATALOG_V2",
+            "XSIM_ENTITLEMENTS_PATH",
+        ):
+            self.assertIn(expected, text)
+
+        if not WAVE3_SRC.is_dir():
+            self.skipTest(f"Wave 3 source directory absent: {WAVE3_SRC}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_dir = Path(tmp) / "server-copy"
+            for rel in ("src/process.cpp", "xsim/signature_catalog.hpp"):
+                dst = copy_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(WAVE3_SRC / rel, dst)
+
+            subprocess.run(["git", "init", "-q"], cwd=copy_dir, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=copy_dir, check=True)
+            subprocess.run(
+                ["git", "apply", "--check", str(PATCH_PATH)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "apply", str(PATCH_PATH)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(
+                (copy_dir / "xsim/signature_catalog.hpp").read_bytes(),
+                (REPO_ROOT / "native/signature_catalog.hpp").read_bytes(),
+            )
+            proc_text = (copy_dir / "src/process.cpp").read_text(encoding="utf-8")
+            # Both fast path and slow path call selectEntitlementSpan and entitlementBlobBytes and log XSIM_CSOPS_ENTITLEMENTS.
+            self.assertEqual(proc_text.count("XSIM_CSOPS_ENTITLEMENTS"), 2)
+            self.assertGreaterEqual(proc_text.count("selectEntitlementSpan("), 3)
+            self.assertGreaterEqual(proc_text.count("entitlementBlobBytes("), 3)
+            self.assertIn("if (!catalogRecord) return -45;", proc_text)
+            self.assertIn("if (!signedValid) return -22;", proc_text)
+
+    def test_wave4_source_synced_with_native_and_keeps_wave3_fixes(self) -> None:
+        if not WAVE4_SRC.is_dir():
+            self.skipTest(f"Wave 4 source directory absent: {WAVE4_SRC}")
+        self.assertEqual(
+            (WAVE4_SRC / "xsim/signature_catalog.hpp").read_bytes(),
+            (REPO_ROOT / "native/signature_catalog.hpp").read_bytes(),
+        )
+        proc_text = (WAVE4_SRC / "src/process.cpp").read_text(encoding="utf-8")
+        log_text = (WAVE4_SRC / "src/logging.cpp").read_text(encoding="utf-8")
+        for wave3_token in (
+            "XSIM_CATALOG_PUBLISH_ALL",
+            "catalogMatchesApproved",
+            "caller->_resolveExecLocked()",
+            "target->_resolveExecLocked()",
+        ):
+            self.assertIn(wave3_token, proc_text)
+        self.assertIn("XSIM_DSERVER_FATAL", log_text)
+
+    def test_prepare_wave4_source_deterministic(self) -> None:
+        if not WAVE3_SRC.is_dir():
+            self.skipTest(f"Wave 3 source directory absent: {WAVE3_SRC}")
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "wave4-src"
+            res = builder.prepare_wave4_source(
+                base_source=WAVE3_SRC,
+                source=dst,
+                patch_path=PATCH_PATH,
+                force=False,
+            )
+            self.assertEqual(res, dst)
+            self.assertEqual(
+                (dst / "xsim/signature_catalog.hpp").read_bytes(),
+                (REPO_ROOT / "native/signature_catalog.hpp").read_bytes(),
+            )
+            if WAVE4_SRC.is_dir():
+                self.assertEqual(
+                    (dst / "src/process.cpp").read_bytes(),
+                    (WAVE4_SRC / "src/process.cpp").read_bytes(),
+                )
+
+    def test_real_catalog_v2_and_entitlement_lookup_if_present(self) -> None:
+        if not CATALOG_V2_PATH.is_file() or not ENTITLEMENTS_V2_PATH.is_file():
+            self.skipTest(f"Catalog v2 absent under {CATALOG_V2_DIR}")
+
+        manifest_path = CATALOG_V2_DIR / "snapshot.json"
+        self.assertTrue(manifest_path.is_file(), f"Missing {manifest_path}")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for required_name in ("catalog.json", "server.tsv", "server.v2.tsv", "entitlements.bin"):
+            self.assertIn(required_name, manifest["files"])
+            self.assertEqual(
+                manifest["files"][required_name],
+                p1.sha256_file(CATALOG_V2_DIR / required_name),
+            )
+        self.assertLess(CATALOG_V2_PATH.stat().st_size, 4 * 1024 * 1024)
+        self.assertLessEqual(ENTITLEMENTS_V2_PATH.stat().st_size, 32 * 1024 * 1024)
+
+        cxx = shutil.which("clang++-18") or shutil.which("c++") or shutil.which("g++")
+        self.assertIsNotNone(cxx, "C++ compiler required")
+        cat_sha = p1.sha256_file(CATALOG_V2_PATH)
+        ent_sha = p1.sha256_file(ENTITLEMENTS_V2_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "check_v2.cpp"
+            exe = root / "check_v2"
+            src.write_text(REAL_CATALOG_V2_CHECK_CPP, encoding="utf-8")
+            res = subprocess.run(
+                [
+                    cxx,
+                    "-std=c++17",
+                    "-O2",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-I",
+                    str(REPO_ROOT / "native"),
+                    f'-DXSIM_CATALOG_PATH="{CATALOG_V2_PATH}"',
+                    f'-DXSIM_CATALOG_SHA="{cat_sha}"',
+                    f'-DXSIM_ENTITLEMENTS_PATH="{ENTITLEMENTS_V2_PATH}"',
+                    f'-DXSIM_ENTITLEMENTS_SHA="{ent_sha}"',
+                    "-DXSIM_CATALOG_PUBLISH_ALL=1",
+                    str(src),
+                    "-o",
+                    str(exe),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            run_res = subprocess.run([str(exe)], timeout=30, capture_output=True, text=True)
+            self.assertEqual(run_res.returncode, 0, run_res.stderr)
+
+    def test_build_wave4_compile_args(self) -> None:
+        catalog = CATALOG_V2_PATH
+        entitlements = ENTITLEMENTS_V2_PATH
+        cat_sha = "a" * 64
+        ent_sha = "b" * 64
+        cpp_row = {
+            "command": "/usr/bin/clang++ -O0 -std=c++17 -o x.o -c process.cpp",
+            "output": "src/external/darlingserver/CMakeFiles/darlingserver.dir/src/process.cpp.o",
+        }
+        rel_cpp, args_cpp = builder.build_wave4_compile_args(
+            cpp_row,
+            catalog=catalog,
+            catalog_sha=cat_sha,
+            entitlements=entitlements,
+            entitlements_sha=ent_sha,
+        )
+        self.assertEqual(rel_cpp, "CMakeFiles/darlingserver.dir/src/process.cpp.o")
+        self.assertIn("-O2", args_cpp)
+        self.assertNotIn("-O0", args_cpp)
+        self.assertIn(f'-DXSIM_CATALOG_PATH="{catalog}"', args_cpp)
+        self.assertIn(f'-DXSIM_CATALOG_SHA="{cat_sha}"', args_cpp)
+        self.assertIn(f'-DXSIM_ENTITLEMENTS_PATH="{entitlements}"', args_cpp)
+        self.assertIn(f'-DXSIM_ENTITLEMENTS_SHA="{ent_sha}"', args_cpp)
+        self.assertIn("-DXSIM_CATALOG_PUBLISH_ALL=1", args_cpp)
+        self.assertIn("-DXSIM_ENTITLEMENT_SIM_SECTION_POLICY=1", args_cpp)
+        self.assertIn("-DXSIM_TOKEN_PUBLISH=1", args_cpp)
+        self.assertFalse(any("XSIM_CATALOG_PUBLISH_IMAGE" in item for item in args_cpp))
+
+        dt_row = {
+            "command": "/usr/bin/clang -c locks.c -o locks.c.o",
+            "output": "src/external/darlingserver/duct-tape/CMakeFiles/darlingserver_duct_tape.dir/src/locks.c.o",
+        }
+        rel_dt, args_dt = builder.build_wave4_compile_args(
+            dt_row,
+            catalog=catalog,
+            catalog_sha=cat_sha,
+            entitlements=entitlements,
+            entitlements_sha=ent_sha,
+        )
+        self.assertEqual(rel_dt, "duct-tape/CMakeFiles/darlingserver_duct_tape.dir/src/locks.c.o")
+        self.assertIn("-O2", args_dt)
+        self.assertIn("-DXSIM_CATALOG_PUBLISH_ALL=1", args_dt)
+        self.assertIn("-DXSIM_ENTITLEMENT_SIM_SECTION_POLICY=1", args_dt)
+        self.assertNotIn("-DXSIM_TOKEN_PUBLISH=1", args_dt)
+        self.assertFalse(any("XSIM_CATALOG_PUBLISH_IMAGE" in item for item in args_dt))
+
+    def test_built_wave4_dserver_binary_and_receipt_if_present(self) -> None:
+        bin_path = WAVE4_OUT_ROOT / "darlingserver"
+        receipt_path = WAVE4_OUT_ROOT / "dserver-build-receipt.json"
+        if not bin_path.is_file() or not receipt_path.is_file():
+            self.skipTest(f"Wave 4 darlingserver artifact absent under {WAVE4_OUT_ROOT}")
+
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        self.assertEqual(receipt["darlingserver"], str(bin_path))
+        self.assertEqual(receipt["darlingserver_sha256"], p1.sha256_file(bin_path))
+        self.assertEqual(receipt["catalog"], str(CATALOG_V2_PATH))
+        self.assertEqual(receipt["catalog_sha256"], p1.sha256_file(CATALOG_V2_PATH))
+        self.assertEqual(receipt["entitlements"], str(ENTITLEMENTS_V2_PATH))
+        self.assertEqual(receipt["entitlements_sha256"], p1.sha256_file(ENTITLEMENTS_V2_PATH))
+        self.assertEqual(receipt["patch_sha256"], p1.sha256_file(PATCH_PATH))
+        self.assertEqual(receipt["opt_level"], "-O2")
+        self.assertTrue(receipt["publish_all"])
+        self.assertTrue(receipt["token_publish"])
+        self.assertTrue(receipt["sim_section_policy"])
+        self.assertIsNone(receipt["publish_image"])
+        self.assertEqual(receipt["compile_units"], 46)
+        flags_joined = " ".join(receipt["compile_flags"])
+        self.assertIn("-O2", receipt["compile_flags"])
+        self.assertIn("-DXSIM_CATALOG_PUBLISH_ALL=1", receipt["compile_flags"])
+        self.assertIn("-DXSIM_TOKEN_PUBLISH=1", receipt["compile_flags"])
+        self.assertIn("-DXSIM_ENTITLEMENT_SIM_SECTION_POLICY=1", receipt["compile_flags"])
+        self.assertNotIn("XSIM_CATALOG_PUBLISH_IMAGE", flags_joined)
+
+        blob = bin_path.read_bytes()
+        for callnum in range(0x58530001, 0x5853000A):
+            self.assertIn(struct.pack("<I", callnum), blob, f"Missing RPC callnum {hex(callnum)}")
+        self.assertEqual(builder.verify_rpc_callnums(bin_path), [hex(n) for n in range(0x58530001, 0x5853000A)])
+        self.assertIn(b"XSIM_CATALOG_V2\t", blob)
+        self.assertIn(b"XSIM_CSOPS_ENTITLEMENTS", blob)
+        self.assertIn(b"XSIM_CATALOG_REPLY", blob)
+        self.assertIn(b"XSIM_SPRINGBOARD_LOAD_VALID", blob)
+        self.assertIn(b"XSIM_INSTALLD_LOAD_VALID", blob)
+        self.assertIn(b"XSIM_LSD_LOAD_VALID", blob)
+        self.assertIn(str(CATALOG_V2_PATH).encode("utf-8"), blob)
+        self.assertIn(str(ENTITLEMENTS_V2_PATH).encode("utf-8"), blob)
+        self.assertIn(receipt["catalog_sha256"].encode("utf-8"), blob)
+        self.assertIn(receipt["entitlements_sha256"].encode("utf-8"), blob)
+        self.assertNotIn(LEGACY_PUBLISH_IMAGE.encode("utf-8"), blob)
+
+
+if __name__ == "__main__":
+    unittest.main()

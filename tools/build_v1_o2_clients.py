@@ -1,0 +1,635 @@
+#!/usr/bin/env python3
+"""Zero-Docker -O2 incremental rebuild of hot v1/b1 Darling clients and host-launchd."""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tools import build_dserver_perf_phase1 as p1
+from tools import build_step6_wave3_bundle as w3
+
+DEFAULT_V1_BASE = Path("/mnt/DATA/xsim-linux-cache/v1/b1")
+DEFAULT_DARLING_SRC = Path("/mnt/DATA/xsim-linux-cache/rb1/darling")
+DEFAULT_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/v1-o2-clients")
+
+REBUILT_O2_FILES = (
+    "libsystem_platform.dylib",
+    "dyld",
+    "libsystem_kernel.dylib",
+    "libsystem_pthread.dylib",
+    "host-launchd",
+)
+
+_OPT_TOKEN_RE = re.compile(r"^-O(?:[0-9sgz]|fast)?$|^--optimize(?:=.*)?$")
+_FLAGS_LINE_RE = re.compile(r"^(C_FLAGS|CXX_FLAGS)\s*=\s*(.*)$")
+_BUILD_OUT_LINE_RE = re.compile(r"^(src/\S+\.(?:o|a|dylib)|src/\S+/dyld):")
+
+
+@dataclass(frozen=True)
+class DarlingTargetSpec:
+    """One CMake Makefile target and its CMakeFiles directory inside darling/build."""
+
+    name: str
+    cmake_dir: str
+    output_rel: str | None = None
+
+
+# Ordered in strict /fast build phases: object/leaf libs -> static archives -> final binaries.
+DARLING_BUILD_PHASES: tuple[tuple[DarlingTargetSpec, ...], ...] = (
+    (
+        DarlingTargetSpec("platform_32bit", "src/external/libplatform/CMakeFiles/platform_32bit.dir"),
+        DarlingTargetSpec("platform_64bit", "src/external/libplatform/CMakeFiles/platform_64bit.dir"),
+        DarlingTargetSpec("platform_obj", "src/external/libplatform/CMakeFiles/platform_obj.dir"),
+        DarlingTargetSpec("system_pthread_obj", "src/external/libpthread/src/CMakeFiles/system_pthread_obj.dir"),
+        DarlingTargetSpec(
+            "libsyscall_64",
+            "src/external/xnu/darling/src/libsystem_kernel/libsyscall/CMakeFiles/libsyscall_64.dir",
+        ),
+        DarlingTargetSpec(
+            "libsyscall",
+            "src/external/xnu/darling/src/libsystem_kernel/libsyscall/CMakeFiles/libsyscall.dir",
+        ),
+        DarlingTargetSpec(
+            "libsyscall_dynamic",
+            "src/external/xnu/darling/src/libsystem_kernel/libsyscall/CMakeFiles/libsyscall_dynamic.dir",
+        ),
+        DarlingTargetSpec(
+            "emulation",
+            "src/external/xnu/darling/src/libsystem_kernel/emulation/CMakeFiles/emulation.dir",
+        ),
+        DarlingTargetSpec(
+            "emulation_dyld",
+            "src/external/xnu/darling/src/libsystem_kernel/emulation/CMakeFiles/emulation_dyld.dir",
+        ),
+        DarlingTargetSpec("libsimple_darling", "src/libsimple-darling/CMakeFiles/libsimple_darling.dir"),
+        # Keep unwind_static as-is (-O0): clang -O2 emits l_reltable.* in libunwind.cpp,
+        # which x86_64-apple-darwin20-ld rejects under -fixup_chains ("chained binds not implemented yet").
+        DarlingTargetSpec("system_duct_static", "src/duct/src/CMakeFiles/system_duct_static.dir"),
+    ),
+    (
+        DarlingTargetSpec("platform_static64", "src/external/libplatform/CMakeFiles/platform_static64.dir"),
+        DarlingTargetSpec("pthread_static", "src/external/libpthread/src/CMakeFiles/pthread_static.dir"),
+        DarlingTargetSpec(
+            "system_kernel_static64",
+            "src/external/xnu/darling/src/libsystem_kernel/CMakeFiles/system_kernel_static64.dir",
+        ),
+    ),
+    (
+        DarlingTargetSpec(
+            "platform",
+            "src/external/libplatform/CMakeFiles/platform.dir",
+            "src/external/libplatform/libsystem_platform.dylib",
+        ),
+        DarlingTargetSpec(
+            "system_pthread",
+            "src/external/libpthread/src/CMakeFiles/system_pthread.dir",
+            "src/external/libpthread/src/libsystem_pthread.dylib",
+        ),
+        DarlingTargetSpec(
+            "system_kernel",
+            "src/external/xnu/darling/src/libsystem_kernel/CMakeFiles/system_kernel.dir",
+            "src/external/xnu/darling/src/libsystem_kernel/libsystem_kernel.dylib",
+        ),
+        DarlingTargetSpec(
+            "system_loader",
+            "src/external/dyld/CMakeFiles/system_loader.dir",
+            "src/external/dyld/dyld",
+        ),
+    ),
+)
+
+ALL_DARLING_TARGETS: tuple[DarlingTargetSpec, ...] = tuple(
+    spec for phase in DARLING_BUILD_PHASES for spec in phase
+)
+
+
+def _split_make_tokens(rhs: str) -> list[str]:
+    """Split a Make variable value into tokens while preserving quote syntax verbatim."""
+    tokens: list[str] = []
+    cur: list[str] = []
+    quote: str | None = None
+    escaped = False
+    for ch in rhs:
+        if escaped:
+            cur.append(ch)
+            escaped = False
+        elif ch == "\\" and quote != "'":
+            cur.append(ch)
+            escaped = True
+        elif quote is not None:
+            cur.append(ch)
+            if ch == quote:
+                quote = None
+        elif ch in ("'", '"'):
+            cur.append(ch)
+            quote = ch
+        elif ch.isspace():
+            if cur:
+                tokens.append("".join(cur))
+                cur.clear()
+        else:
+            cur.append(ch)
+    if cur:
+        tokens.append("".join(cur))
+    return tokens
+
+
+def _unquote_token(token: str) -> str:
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in ("'", '"'):
+        return token[1:-1]
+    return token
+
+
+def rewrite_flags_make_for_o2(text: str) -> str:
+    """Rewrite only C_FLAGS and CXX_FLAGS lines in CMake flags.make to enforce -O2."""
+    out_lines: list[str] = []
+    for raw_line in text.splitlines(keepends=True):
+        eol = ""
+        if raw_line.endswith("\r\n"):
+            line, eol = raw_line[:-2], "\r\n"
+        elif raw_line.endswith("\n"):
+            line, eol = raw_line[:-1], "\n"
+        else:
+            line = raw_line
+
+        match = _FLAGS_LINE_RE.match(line)
+        if not match:
+            out_lines.append(raw_line)
+            continue
+
+        var_name, rhs = match.group(1), match.group(2)
+        kept = [
+            tok for tok in _split_make_tokens(rhs)
+            if not _OPT_TOKEN_RE.match(_unquote_token(tok))
+        ]
+        kept.append("-O2")
+        out_lines.append(f"{var_name} = {' '.join(kept)}{eol}")
+    return "".join(out_lines)
+
+
+def collect_target_outputs(build_dir: Path, targets: tuple[DarlingTargetSpec, ...] = ALL_DARLING_TARGETS) -> list[Path]:
+    """Return unique existing .o/.a/.dylib/dyld output paths declared by targeted build.make files."""
+    seen: set[Path] = set()
+    outputs: list[Path] = []
+    for spec in targets:
+        bm_path = build_dir / spec.cmake_dir / "build.make"
+        if not bm_path.is_file():
+            raise FileNotFoundError(f"Missing target build.make: {bm_path}")
+        for line in bm_path.read_text(encoding="utf-8").splitlines():
+            match = _BUILD_OUT_LINE_RE.match(line)
+            if not match:
+                continue
+            out_path = build_dir / match.group(1)
+            if out_path not in seen:
+                seen.add(out_path)
+                if out_path.exists():
+                    outputs.append(out_path)
+    return outputs
+
+
+def verify_o2_build_log(log_text: str) -> dict[str, int]:
+    """Verify every C/C++/ObjC compile in VERBOSE=1 make output uses -O2 and no other -O flag."""
+    cc_compiles = 0
+    asm_compiles = 0
+    for line in log_text.splitlines():
+        if "/usr/bin/clang" not in line or " -c " not in line:
+            continue
+        cmd_part = line.split("&&", 1)[1].strip() if "&&" in line else line.strip()
+        tokens = shlex.split(cmd_part)
+        if not tokens or Path(tokens[0]).name not in ("clang", "clang++"):
+            continue
+        if "-c" not in tokens:
+            continue
+        c_idx = tokens.index("-c")
+        if c_idx + 1 >= len(tokens):
+            continue
+        src = tokens[c_idx + 1]
+        if src.endswith((".S", ".s")):
+            asm_compiles += 1
+            continue
+        opt_flags = [tok for tok in tokens if _OPT_TOKEN_RE.match(tok)]
+        if "-O2" not in opt_flags or any(tok != "-O2" for tok in opt_flags):
+            raise ValueError(f"Non-O2 optimization flags on {src}: opt_flags={opt_flags} cmd={cmd_part}")
+        cc_compiles += 1
+    if cc_compiles < 1:
+        raise ValueError("No C/C++ compile commands observed in build log")
+    return {"cc_compiles": cc_compiles, "asm_compiles": asm_compiles}
+
+
+def _replace_flag_value(tokens: list[str], flag: str, value: str) -> list[str]:
+    out = list(tokens)
+    idx = out.index(flag)
+    if idx + 1 >= len(out):
+        raise ValueError(f"Missing value after {flag}")
+    out[idx + 1] = value
+    return out
+
+
+def _rewrite_launchd_compile(recorded_cmd: list[str], work_dir: Path) -> list[str]:
+    """Rewrite a recorded v1/b1 host-launchd compile command for -O2 into work_dir."""
+    cmd = p1.ensure_opt_level(list(recorded_cmd), "-O2")
+    old_obj = Path(cmd[cmd.index("-o") + 1])
+    new_obj = work_dir / old_obj.name
+    cmd = _replace_flag_value(cmd, "-o", str(new_obj))
+    if "-MF" in cmd:
+        cmd = _replace_flag_value(cmd, "-MF", str(work_dir / f"{old_obj.name}.d"))
+    if "-MT" in cmd:
+        cmd = _replace_flag_value(cmd, "-MT", str(new_obj))
+    if "-O2" not in cmd or any(tok != "-O2" and _OPT_TOKEN_RE.match(tok) for tok in cmd):
+        raise ValueError(f"Failed to enforce -O2 in host-launchd compile command: {cmd}")
+    return cmd
+
+
+def _rewrite_launchd_link(recorded_cmd: list[str], work_dir: Path, out_bin: Path) -> list[str]:
+    """Rewrite recorded 030-launchd-link.json to consume rebuilt .o files in work_dir."""
+    rewritten: list[str] = []
+    replaced_objs: list[str] = []
+    skip_next = False
+    for idx, tok in enumerate(recorded_cmd):
+        if skip_next:
+            skip_next = False
+            continue
+        if tok == "-o":
+            rewritten.extend(["-o", str(out_bin)])
+            skip_next = True
+            continue
+        if tok.endswith(".o"):
+            candidate = work_dir / Path(tok).name
+            if not candidate.is_file():
+                raise FileNotFoundError(f"Missing rebuilt host-launchd object: {candidate}")
+            rewritten.append(str(candidate))
+            replaced_objs.append(candidate.name)
+            continue
+        rewritten.append(tok)
+    if len(replaced_objs) != 15:
+        raise ValueError(f"Expected 15 host-launchd object inputs, got {len(replaced_objs)}: {replaced_objs}")
+    return rewritten
+
+
+def rebuild_host_launchd_o2(v1_base: Path, work_dir: Path, logs_dir: Path) -> tuple[Path, dict]:
+    """Rebuild host-launchd at -O2 directly on the host from v1/b1 recorded commands."""
+    cmd_dir = v1_base / "logs/host/commands"
+    compile_logs = sorted(
+        p for p in cmd_dir.glob("*-launchd-*.json")
+        if p.name != "030-launchd-link.json" and not p.name.startswith(("001-", "002-", "003-", "004-", "005-",
+            "006-", "007-", "008-", "009-", "010-", "011-", "012-", "013-", "014-"))
+    )
+    if len(compile_logs) != 15:
+        raise RuntimeError(f"Expected 15 host-launchd compile logs in {cmd_dir}, found {len(compile_logs)}")
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    records: list[dict] = []
+    started = time.monotonic()
+    for log_path in compile_logs:
+        rec = json.loads(log_path.read_text(encoding="utf-8"))
+        cmd = _rewrite_launchd_compile(rec["command"], work_dir)
+        res = subprocess.run(cmd, cwd=work_dir, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"host-launchd compile failed ({log_path.name}):\n{res.stderr}")
+        records.append({"source_log": log_path.name, "command": cmd, "exit_code": res.returncode})
+
+    link_log = cmd_dir / "030-launchd-link.json"
+    link_rec = json.loads(link_log.read_text(encoding="utf-8"))
+    out_bin = work_dir / "host-launchd"
+    link_cmd = _rewrite_launchd_link(link_rec["command"], work_dir, out_bin)
+    link_res = subprocess.run(link_cmd, cwd=work_dir, capture_output=True, text=True)
+    if link_res.returncode != 0:
+        raise RuntimeError(f"host-launchd link failed:\n{link_res.stderr}")
+    records.append({"source_log": link_log.name, "command": link_cmd, "exit_code": link_res.returncode})
+
+    (logs_dir / "host-launchd-commands.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+    return out_bin, {
+        "compile_units": len(compile_logs),
+        "elapsed_seconds": round(time.monotonic() - started, 3),
+        "output": str(out_bin),
+    }
+
+
+def _bwrap_cmd(darling_src: Path, build_dir: Path, inner_cmd: list[str]) -> list[str]:
+    return [
+        "bwrap",
+        "--tmpfs", "/",
+        "--ro-bind", "/usr", "/usr",
+        "--symlink", "usr/bin", "/bin",
+        "--symlink", "usr/lib", "/lib",
+        "--symlink", "usr/lib64", "/lib64",
+        "--symlink", "usr/sbin", "/sbin",
+        "--ro-bind", "/etc", "/etc",
+        "--dev", "/dev",
+        "--proc", "/proc",
+        "--tmpfs", "/tmp",
+        "--ro-bind", str(darling_src), "/src/darling",
+        "--bind", str(build_dir), "/build",
+        "--setenv", "PATH", "/usr/bin:/bin",
+        "--setenv", "TMPDIR", "/tmp",
+        "--setenv", "HOME", "/tmp",
+        "--chdir", "/build",
+        *inner_cmd,
+    ]
+
+
+def rebuild_darling_clients_o2(
+    *,
+    v1_base: Path,
+    darling_src: Path,
+    build_dir: Path,
+    logs_dir: Path,
+    jobs: int = 12,
+) -> tuple[dict[str, Path], dict]:
+    """Reflink v1/b1 darling/build, rewrite target flags.make to -O2, and build via bwrap."""
+    src_build = v1_base / "darling/build"
+    if not src_build.is_dir():
+        raise FileNotFoundError(f"Missing v1/b1 darling/build: {src_build}")
+
+    t_clone = time.monotonic()
+    subprocess.run(["cp", "-a", "--reflink=auto", str(src_build), str(build_dir)], check=True)
+    clone_seconds = round(time.monotonic() - t_clone, 3)
+
+    rewritten_flags: list[str] = []
+    for spec in ALL_DARLING_TARGETS:
+        fm_path = build_dir / spec.cmake_dir / "flags.make"
+        if not fm_path.is_file():
+            raise FileNotFoundError(f"Missing flags.make: {fm_path}")
+        updated = rewrite_flags_make_for_o2(fm_path.read_text(encoding="utf-8"))
+        fm_path.write_text(updated, encoding="utf-8")
+        rewritten_flags.append(spec.cmake_dir)
+
+    removed = collect_target_outputs(build_dir, ALL_DARLING_TARGETS)
+    for path in removed:
+        path.unlink()
+
+    t_build = time.monotonic()
+    combined_logs: list[str] = []
+    target_timings: list[dict] = []
+    for phase in DARLING_BUILD_PHASES:
+        for spec in phase:
+            t_tgt = time.monotonic()
+            cmd = _bwrap_cmd(
+                darling_src,
+                build_dir,
+                ["/usr/bin/make", f"-j{jobs}", "--output-sync=line", "VERBOSE=1", f"{spec.name}/fast"],
+            )
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            header = f"=== TARGET {spec.name}/fast (rc={res.returncode}) ===\n"
+            combined_logs.append(header + res.stdout + res.stderr)
+            if res.returncode != 0:
+                (logs_dir / "build-darling.log").write_text("".join(combined_logs), encoding="utf-8")
+                raise RuntimeError(
+                    f"bwrap make {spec.name}/fast failed (rc={res.returncode})\n"
+                    f"tail:\n{(res.stdout + res.stderr)[-4000:]}"
+                )
+            target_timings.append(
+                {"target": f"{spec.name}/fast", "elapsed_seconds": round(time.monotonic() - t_tgt, 3)}
+            )
+
+    log_text = "".join(combined_logs)
+    (logs_dir / "build-darling.log").write_text(log_text, encoding="utf-8")
+    compile_stats = verify_o2_build_log(log_text)
+
+    outputs: dict[str, Path] = {}
+    for spec in DARLING_BUILD_PHASES[-1]:
+        assert spec.output_rel is not None
+        out_path = build_dir / spec.output_rel
+        if not out_path.is_file():
+            raise FileNotFoundError(f"Missing built target output: {out_path}")
+        outputs[out_path.name] = out_path
+
+    return outputs, {
+        "clone_seconds": clone_seconds,
+        "build_seconds": round(time.monotonic() - t_build, 3),
+        "removed_outputs_count": len(removed),
+        "rewritten_flags_make": rewritten_flags,
+        "target_timings": target_timings,
+        "compile_verification": compile_stats,
+    }
+
+
+def _unfreeze_tree(root: Path) -> None:
+    if not root.exists():
+        return
+    for p in [root, *root.rglob("*")]:
+        if p.is_symlink():
+            continue
+        mode = p.stat().st_mode
+        p.chmod(mode | (0o700 if p.is_dir() else 0o200))
+
+
+def _run_source_hooks(provider_dir: Path, logs_dir: Path) -> str:
+    hooks_json = logs_dir / "hooks.json"
+    cmd = [
+        sys.executable,
+        str(REPO_ROOT / "tools/check_source_hooks.py"),
+        str(provider_dir / "libsystem_kernel.dylib"),
+        str(REPO_ROOT / "tools/xsim_source_bindings.json"),
+        str(hooks_json),
+        "--libc",
+        str(provider_dir / "libsystem_c.dylib"),
+        "--pthread",
+        str(provider_dir / "libsystem_pthread.dylib"),
+    ]
+    res = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True)
+    (logs_dir / "hooks.stdout").write_text(res.stdout, encoding="utf-8")
+    if res.stderr:
+        (logs_dir / "hooks.stderr").write_text(res.stderr, encoding="utf-8")
+    if res.returncode != 0:
+        raise RuntimeError(f"check_source_hooks failed (rc={res.returncode}):\n{res.stderr}\n{res.stdout}")
+    if "87/87 verified" not in res.stdout:
+        raise ValueError(f"Unexpected check_source_hooks output: {res.stdout!r}")
+    return res.stdout.strip()
+
+
+def _inspect_macho_headers(provider_dir: Path) -> dict[str, dict]:
+    info: dict[str, dict] = {}
+    for name in REBUILT_O2_FILES:
+        path = provider_dir / name
+        otool = subprocess.check_output(
+            ["llvm-objdump-19", "--macho", "--dylibs-used", "--dylib-id", str(path)],
+            text=True,
+        ).splitlines()
+        info[name] = {
+            "size_bytes": path.stat().st_size,
+            "sha256": p1.sha256_file(path),
+            "dylibs_and_id": [line.strip() for line in otool[1:] if line.strip()],
+        }
+    return info
+
+
+def build_v1_o2_clients(
+    *,
+    v1_base: Path = DEFAULT_V1_BASE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    out_root: Path = DEFAULT_OUT_ROOT,
+    jobs: int = 12,
+    force: bool = False,
+    keep_build: bool = False,
+    check_disk_floor: bool = True,
+) -> dict:
+    """Rebuild the 5 hot v1/b1 client binaries at -O2 and freeze into out_root/b-o2."""
+    started = time.monotonic()
+    if check_disk_floor:
+        subprocess.run([sys.executable, str(REPO_ROOT / "tools/disk_floor.py")], check=True)
+    if not darling_src.is_dir():
+        raise FileNotFoundError(f"Darling source checkout not found: {darling_src}")
+
+    parent_snap_sha, parent_manifest = p1.verify_bundle(v1_base)
+
+    build_dir = out_root / "build"
+    host_work_dir = out_root / "host-launchd-work"
+    bundle_dir = out_root / "b-o2"
+    logs_dir = out_root / "logs"
+
+    for path in (build_dir, host_work_dir, bundle_dir):
+        if path.exists():
+            if not force:
+                raise FileExistsError(f"Output path already exists: {path} (use --force to replace)")
+            _unfreeze_tree(path)
+            shutil.rmtree(path)
+
+    out_root.mkdir(parents=True, exist_ok=True)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    darling_outputs, darling_meta = rebuild_darling_clients_o2(
+        v1_base=v1_base,
+        darling_src=darling_src,
+        build_dir=build_dir,
+        logs_dir=logs_dir,
+        jobs=jobs,
+    )
+    host_launchd_path, launchd_meta = rebuild_host_launchd_o2(v1_base, host_work_dir, logs_dir)
+
+    rebuilt_sources = {
+        **darling_outputs,
+        "host-launchd": host_launchd_path,
+    }
+    if set(rebuilt_sources) != set(REBUILT_O2_FILES):
+        raise RuntimeError(f"Rebuilt file set mismatch: {sorted(rebuilt_sources)} != {sorted(REBUILT_O2_FILES)}")
+
+    bundle_dir.mkdir(parents=True)
+    provider_dir = bundle_dir / "provider"
+    provider_dir.mkdir()
+
+    v1_provider = v1_base / "provider"
+    for name in sorted(parent_manifest["files"]):
+        src = rebuilt_sources[name] if name in rebuilt_sources else v1_provider / name
+        dst = provider_dir / name
+        shutil.copyfile(src, dst)
+        dst.chmod(0o555 if name in w3.EXECUTABLE_PROVIDER_FILES else 0o444)
+
+    new_files = {name: p1.sha256_file(provider_dir / name) for name in sorted(parent_manifest["files"])}
+    changed = sorted(name for name in new_files if new_files[name] != parent_manifest["files"][name])
+    if set(changed) != set(REBUILT_O2_FILES):
+        raise RuntimeError(f"Expected changed files {sorted(REBUILT_O2_FILES)}, got {changed}")
+
+    hooks_summary = _run_source_hooks(provider_dir, logs_dir)
+    rpc_abi = w3.verify_rpc_abi_alignment(provider_dir)
+    macho_info = _inspect_macho_headers(provider_dir)
+
+    compiler_version = subprocess.check_output(["/usr/bin/clang", "--version"], text=True).splitlines()[0]
+    launchd_compiler_version = subprocess.check_output(["clang-19", "--version"], text=True).splitlines()[0]
+
+    snapshot_payload = {
+        "files": new_files,
+        "runtime_apple_files_modified": False,
+        "rebuilt_o2_files": list(REBUILT_O2_FILES),
+        "parent_v1_b1_snapshot_sha256": parent_snap_sha,
+        "source_hooks_verified": True,
+        "source_hooks_summary": hooks_summary,
+        "rpc_abi_verified": True,
+        "rpc_abi_callnums": rpc_abi,
+        "opt_level": "-O2",
+        "darling_targets_rebuilt": [spec.name for spec in ALL_DARLING_TARGETS],
+        "darling_compiler_version": compiler_version,
+        "host_launchd_compiler_version": launchd_compiler_version,
+        "qualification": "Wave 4 Track C -O2 client rebuild; source hooks (87/87) & RPC ABI verified",
+    }
+    snap_path = provider_dir / "snapshot.json"
+    snap_path.write_text(json.dumps(snapshot_payload, indent=2) + "\n", encoding="utf-8")
+    snap_path.chmod(0o444)
+    provider_dir.chmod(0o555)
+    bundle_dir.chmod(0o555)
+
+    snap_sha, _ = p1.verify_bundle(bundle_dir)
+
+    if not keep_build:
+        for temp_dir in (build_dir, host_work_dir):
+            if temp_dir.exists():
+                shutil.rmtree(temp_dir)
+
+    disk_floor_stdout = None
+    if check_disk_floor:
+        disk_floor_stdout = subprocess.check_output(
+            [sys.executable, str(REPO_ROOT / "tools/disk_floor.py")],
+            text=True,
+        ).strip()
+
+    sha_comparison = {
+        name: {
+            "v1_b1": parent_manifest["files"][name],
+            "b_o2": new_files[name],
+            "changed": new_files[name] != parent_manifest["files"][name],
+        }
+        for name in REBUILT_O2_FILES
+    }
+    receipt = {
+        "bundle": str(bundle_dir),
+        "provider_snapshot_sha256": snap_sha,
+        "parent_v1_b1_snapshot_sha256": parent_snap_sha,
+        "rebuilt_o2_files": list(REBUILT_O2_FILES),
+        "sha256_comparison": sha_comparison,
+        "source_hooks_verified": True,
+        "source_hooks_summary": hooks_summary,
+        "rpc_abi_verified": True,
+        "rpc_abi_callnums": rpc_abi,
+        "macho_headers": macho_info,
+        "darling_build": darling_meta,
+        "host_launchd_build": launchd_meta,
+        "intermediates_cleaned": not keep_build,
+        "disk_floor": disk_floor_stdout,
+        "elapsed_seconds": round(time.monotonic() - started, 3),
+    }
+    (out_root / "build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    return receipt
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--v1-base", type=Path, default=DEFAULT_V1_BASE)
+    parser.add_argument("--darling-src", type=Path, default=DEFAULT_DARLING_SRC)
+    parser.add_argument("--out-root", type=Path, default=DEFAULT_OUT_ROOT)
+    parser.add_argument("--jobs", type=int, default=12)
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--keep-build", action="store_true")
+    parser.add_argument("--skip-disk-floor", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    receipt = build_v1_o2_clients(
+        v1_base=args.v1_base,
+        darling_src=args.darling_src,
+        out_root=args.out_root,
+        jobs=args.jobs,
+        force=args.force,
+        keep_build=args.keep_build,
+        check_disk_floor=not args.skip_disk_floor,
+    )
+    print(json.dumps(receipt, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

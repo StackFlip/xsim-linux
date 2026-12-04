@@ -18,6 +18,9 @@ import time
 from tools import validate_apple_software_signing_v2 as v
 
 POLICY = 'xsim-catalog-at-load-v1'
+ENTITLEMENTS_MAGIC = b'XSIM_ENTITLEMENTS_V1\n'
+ENTITLEMENTS_HEADER_LEN = len(ENTITLEMENTS_MAGIC) + 64 + 1
+MAX_ENTITLEMENT_WRAP_LEN = 1024 * 1024
 
 
 def sha(data):
@@ -93,6 +96,55 @@ def verify(image, root_der, bundle=None):
         return dict(verdict='REJECT', reason='malformed_input', detail=str(e), checks=checks)
 
 
+def extract_entitlement_sections(slice_bytes, code_limit):
+    """Extract CodeDirectory-covered __TEXT,__entitlements and __TEXT,__ents_der."""
+    if len(slice_bytes) < 32 or slice_bytes[:4] != b'\xcf\xfa\xed\xfe':
+        return {}
+    _, _, _, _, ncmds, sizeofcmds, _, _ = struct.unpack_from('<8I', slice_bytes, 0)
+    pos = 32
+    end_cmds = min(len(slice_bytes), 32 + sizeofcmds)
+    found = {}
+    for _ in range(ncmds):
+        if pos + 8 > end_cmds:
+            break
+        cmd, cmdsize = struct.unpack_from('<II', slice_bytes, pos)
+        if cmdsize < 8 or pos + cmdsize > end_cmds:
+            break
+        if cmd == 0x19 and cmdsize >= 72:
+            seg_name = slice_bytes[pos + 8:pos + 24].split(b'\0', 1)[0]
+            if seg_name == b'__TEXT':
+                nsects = struct.unpack_from('<I', slice_bytes, pos + 64)[0]
+                if 72 + 80 * nsects <= cmdsize:
+                    for i in range(nsects):
+                        sh = pos + 72 + 80 * i
+                        raw_sect, raw_seg, _addr, sect_size, sect_offset, _align, _reloff, _nreloc, sflags, _r1, _r2, _r3 = (
+                            struct.unpack_from('<16s16s2Q8I', slice_bytes, sh)
+                        )
+                        sect_name = raw_sect.split(b'\0', 1)[0]
+                        sect_seg = raw_seg.split(b'\0', 1)[0]
+                        zerofill = (sflags & 255) in (1, 12, 18)
+                        if sect_seg == b'__TEXT' and not zerofill and sect_name in (b'__entitlements', b'__ents_der'):
+                            key = 'sec_xml' if sect_name == b'__entitlements' else 'sec_der'
+                            if (
+                                sect_offset >= 0
+                                and sect_size > 0
+                                and sect_offset + sect_size <= code_limit
+                                and sect_offset + sect_size <= len(slice_bytes)
+                                and 8 + sect_size <= MAX_ENTITLEMENT_WRAP_LEN
+                            ):
+                                raw = slice_bytes[sect_offset:sect_offset + sect_size]
+                                if key != 'sec_der' or raw[0] == 0x70:
+                                    found[key] = dict(
+                                        segment='__TEXT',
+                                        section=sect_name.decode('ascii'),
+                                        sect_offset=sect_offset,
+                                        sect_size=sect_size,
+                                        data=raw,
+                                    )
+        pos += cmdsize
+    return found
+
+
 def prepare(root, root_cert, output):
     started = time.monotonic()
     root = root.resolve()
@@ -101,6 +153,22 @@ def prepare(root, root_cert, output):
     output.mkdir(parents=True, exist_ok=False)
     root_der = read_regular(root_cert)
     rows, errors, seen = [], [], set()
+    pack_body = bytearray()
+    blob_index = {}
+    verdict_shas = []
+    entitlement_spans = []
+
+    def add_blob(raw):
+        digest = sha(raw)
+        if digest in blob_index:
+            off, length = blob_index[digest]
+        else:
+            off = ENTITLEMENTS_HEADER_LEN + len(pack_body)
+            length = len(raw)
+            pack_body.extend(raw)
+            blob_index[digest] = (off, length)
+        return off, length, digest
+
     for directory, dirs, files in os.walk(root):
         dirs.sort()
         for name in sorted(files):
@@ -116,6 +184,52 @@ def prepare(root, root_cert, output):
                 image = read_regular(path)
                 row = dict(path=str(path.relative_to(root)), image_sha256=sha(image), file_size=len(image))
                 row.update(verify(image, root_der, components(path, root)))
+                if row['verdict'] == 'ACCEPT':
+                    verdict_shas.append(sha(v.canonical(row)))
+                    c = row['checks']
+                    sl = c['slice']
+                    code_limit = c['codedirectory']['code_limit']
+                    blobs = c['catalog_payload']['blobs']
+                    slice_bytes = image[sl['offset']:sl['offset'] + sl['size']]
+                    secs = extract_entitlement_sections(slice_bytes, code_limit)
+
+                    sources_meta = {}
+                    row_spans = []
+                    for slot_key, field_name, magic in (('5', 'slot5', 0xfade7171), ('7', 'slot7', 0xfade7172)):
+                        if slot_key in blobs:
+                            raw = base64.b64decode(blobs[slot_key])
+                            if len(raw) >= 8 and struct.unpack_from('>II', raw, 0) == (magic, len(raw)):
+                                off, length, digest = add_blob(raw)
+                                sources_meta[field_name] = dict(offset=off, length=length, sha256=digest)
+                                row_spans.append((off, length, digest))
+                            else:
+                                sources_meta[field_name] = None
+                                row_spans.append((0, 0, '-'))
+                        else:
+                            sources_meta[field_name] = None
+                            row_spans.append((0, 0, '-'))
+
+                    for sec_key in ('sec_xml', 'sec_der'):
+                        sec = secs.get(sec_key)
+                        if sec is not None:
+                            off, length, digest = add_blob(sec['data'])
+                            sources_meta[sec_key] = dict(
+                                segment=sec['segment'],
+                                section=sec['section'],
+                                sect_offset=sec['sect_offset'],
+                                sect_size=sec['sect_size'],
+                                code_limit=code_limit,
+                                offset=off,
+                                length=length,
+                                sha256=digest,
+                            )
+                            row_spans.append((off, length, digest))
+                        else:
+                            sources_meta[sec_key] = None
+                            row_spans.append((0, 0, '-'))
+
+                    row['entitlement_sources'] = sources_meta
+                    entitlement_spans.append(row_spans)
                 rows.append(row)
             except (OSError, ValueError) as e:
                 errors.append(dict(path=str(path.relative_to(root)), reason=str(e)))
@@ -126,18 +240,31 @@ def prepare(root, root_cert, output):
                    counts=dict(counts), elapsed_seconds=time.monotonic()-started)
     payload = json.dumps(catalog, sort_keys=True, indent=2).encode()+b'\n'
     (output/'catalog.json').write_bytes(payload)
+    catalog_sha = sha(payload)
+    entitlements_bytes = ENTITLEMENTS_MAGIC + catalog_sha.encode('ascii') + b'\n' + bytes(pack_body)
+    (output/'entitlements.bin').write_bytes(entitlements_bytes)
+    entitlements_sha = sha(entitlements_bytes)
     # Compact, bounded server input. JSON remains the complete phase-two evidence.
-    lines = ['XSIM_CATALOG_V1\t'+sha(payload)]
+    lines = ['XSIM_CATALOG_V1\t'+catalog_sha]
+    v2_lines = ['XSIM_CATALOG_V2\t'+catalog_sha+'\t'+entitlements_sha]
+    policy_sha = sha(v.canonical(v.POLICY))
+    accept_idx = 0
     for r in rows:
         if r['verdict'] != 'ACCEPT':
             continue
         c = r['checks']; sl = c['slice']
         fields = [r['image_sha256'], sl['sha256'], str(r['file_size']), str(sl['offset']), str(sl['size']),
                   str(c['codedirectory']['code_limit']), r['cdhash'], r['identifier'], r['team'] or '-',
-                  sha(v.canonical(r)), sha(v.canonical(v.POLICY)), catalog['validator_sha256']]
+                  verdict_shas[accept_idx], policy_sha, catalog['validator_sha256']]
         lines.append('\t'.join(fields))
+        v2_fields = list(fields)
+        for off, length, digest in entitlement_spans[accept_idx]:
+            v2_fields.extend((str(off), str(length), digest))
+        v2_lines.append('\t'.join(v2_fields))
+        accept_idx += 1
     (output/'server.tsv').write_text('\n'.join(lines)+'\n')
-    manifest = dict(schema=1, files={p.name:sha(p.read_bytes()) for p in output.iterdir()})
+    (output/'server.v2.tsv').write_text('\n'.join(v2_lines)+'\n')
+    manifest = dict(schema=1, files={p.name:sha(p.read_bytes()) for p in sorted(output.iterdir())})
     (output/'snapshot.json').write_text(json.dumps(manifest,sort_keys=True,indent=2)+'\n')
     for p in output.iterdir():
         p.chmod(0o444)

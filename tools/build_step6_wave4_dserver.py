@@ -1,0 +1,350 @@
+#!/usr/bin/env python3
+"""Build the isolated Step 6 Wave 4 darlingserver binary with XSIM_CATALOG_V2 and op=7/16 entitlements."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import shlex
+import shutil
+import struct
+import subprocess
+import time
+
+from tools import build_dserver_perf_phase1 as p1
+
+DEFAULT_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave4")
+DEFAULT_BASE_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave3")
+DEFAULT_DARLING_SRC = p1.DEFAULT_DARLING_SRC
+DEFAULT_BASE = p1.DEFAULT_BASE
+DEFAULT_CATALOG = Path("/mnt/DATA/xsim-linux-cache/v1s/catalog-v2/server.v2.tsv")
+DEFAULT_ENTITLEMENTS = Path("/mnt/DATA/xsim-linux-cache/v1s/catalog-v2/entitlements.bin")
+DEFAULT_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave4")
+DEFAULT_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave4.patch"
+DEFAULT_BUILDER_IMAGE = p1.DEFAULT_BUILDER_IMAGE
+EXPECTED_RPC_CALLNUMS = tuple(range(0x58530001, 0x5853000A))
+
+
+def build_wave4_compile_args(
+    row: dict,
+    *,
+    catalog: Path,
+    catalog_sha: str,
+    entitlements: Path,
+    entitlements_sha: str,
+) -> tuple[str, list[str]]:
+    """Build container-form compiler argv for one Wave 4 darlingserver or duct-tape unit."""
+    args = p1.ensure_opt_level(shlex.split(row["command"]), "-O2")
+    rel = row["output"].split("src/external/darlingserver/", 1)[1]
+    args[args.index("-o") + 1] = "/out/" + rel
+    args.extend(
+        [
+            f'-DXSIM_CATALOG_PATH="{catalog}"',
+            f'-DXSIM_CATALOG_SHA="{catalog_sha}"',
+            f'-DXSIM_ENTITLEMENTS_PATH="{entitlements}"',
+            f'-DXSIM_ENTITLEMENTS_SHA="{entitlements_sha}"',
+            "-DXSIM_CATALOG_PUBLISH_ALL=1",
+            "-DXSIM_ENTITLEMENT_SIM_SECTION_POLICY=1",
+        ]
+    )
+    if "/duct-tape/" not in "/" + rel:
+        args.append("-DXSIM_TOKEN_PUBLISH=1")
+    return rel, args
+
+
+def _verify_wave4_source(source: Path) -> None:
+    if not source.is_dir():
+        raise FileNotFoundError(f"Isolated Wave 4 server source not found: {source}")
+    catalog_hdr = source / "xsim/signature_catalog.hpp"
+    process_cpp = source / "src/process.cpp"
+    logging_cpp = source / "src/logging.cpp"
+    if not catalog_hdr.is_file():
+        raise FileNotFoundError(f"Missing header: {catalog_hdr}")
+    hdr_text = catalog_hdr.read_text(encoding="utf-8")
+    for token in (
+        "XSIM_CATALOG_PUBLISH_ALL",
+        "XSIM_CATALOG_V2",
+        "XSIM_ENTITLEMENTS_PATH",
+        "selectEntitlementSpan",
+        "entitlementBlobBytes",
+    ):
+        if token not in hdr_text:
+            raise RuntimeError(f"Source header missing {token}: {catalog_hdr}")
+    if not process_cpp.is_file():
+        raise FileNotFoundError(f"Missing process.cpp: {process_cpp}")
+    proc_text = process_cpp.read_text(encoding="utf-8")
+    for token in (
+        "catalogMatchesApproved",
+        "XSIM_CSOPS_ENTITLEMENTS",
+        "selectEntitlementSpan",
+        "entitlementBlobBytes",
+        "XSIM_ENTITLEMENT_SIM_SECTION_POLICY",
+    ):
+        if token not in proc_text:
+            raise RuntimeError(f"Source process.cpp missing {token}: {process_cpp}")
+    if not logging_cpp.is_file() or "XSIM_DSERVER_FATAL" not in logging_cpp.read_text(encoding="utf-8"):
+        raise RuntimeError(f"Source logging.cpp missing Wave 3 crash logger: {logging_cpp}")
+
+
+def _verify_catalog_pair(catalog: Path, entitlements: Path) -> tuple[str, str]:
+    if not catalog.is_file():
+        raise FileNotFoundError(f"Catalog file not found: {catalog}")
+    if not entitlements.is_file():
+        raise FileNotFoundError(f"Entitlements pack not found: {entitlements}")
+    with catalog.open("r", encoding="utf-8") as fh:
+        header = fh.readline().rstrip("\n")
+    parts = header.split("\t")
+    if len(parts) != 3 or parts[0] != "XSIM_CATALOG_V2":
+        raise RuntimeError(f"Expected XSIM_CATALOG_V2 header in {catalog}, got {header!r}")
+    entitlements_sha = p1.sha256_file(entitlements)
+    if parts[2] != entitlements_sha:
+        raise RuntimeError(
+            f"Catalog {catalog} header entitlement sha {parts[2]} != {entitlements} sha {entitlements_sha}"
+        )
+    catalog_sha = p1.sha256_file(catalog)
+    return catalog_sha, entitlements_sha
+
+
+def verify_rpc_callnums(binary: Path) -> list[str]:
+    """Verify all 9 xsim RPC call numbers 0x58530001..0x58530009 appear in binary."""
+    blob = binary.read_bytes()
+    missing = [hex(num) for num in EXPECTED_RPC_CALLNUMS if struct.pack("<I", num) not in blob]
+    if missing:
+        raise RuntimeError(f"Missing expected RPC callnums in {binary}: {missing}")
+    return [hex(num) for num in EXPECTED_RPC_CALLNUMS]
+
+
+def prepare_wave4_source(
+    *,
+    base_source: Path = DEFAULT_BASE_SOURCE,
+    source: Path = DEFAULT_SOURCE,
+    patch_path: Path = DEFAULT_PATCH,
+    force: bool = False,
+) -> Path:
+    """Create isolated Wave 4 server source deterministically from Wave 3 + Wave 4 patch."""
+    if not base_source.is_dir():
+        raise FileNotFoundError(f"Base Wave 3 server source not found: {base_source}")
+    if not patch_path.is_file():
+        raise FileNotFoundError(f"Wave 4 patch file not found: {patch_path}")
+    if source.exists():
+        if not force:
+            raise FileExistsError(f"Wave 4 source already exists: {source}; pass --force to recreate")
+        shutil.rmtree(source)
+    shutil.copytree(base_source, source, symlinks=True)
+    subprocess.run(["git", "-C", str(source), "apply", "--check", str(patch_path)], check=True)
+    subprocess.run(["git", "-C", str(source), "apply", str(patch_path)], check=True)
+    _verify_wave4_source(source)
+    return source
+
+
+def _git_head(repo: Path) -> str | None:
+    if not (repo / ".git").exists():
+        return None
+    res = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return res.stdout.strip() if res.returncode == 0 else None
+
+
+def build_wave4_dserver(
+    *,
+    source: Path = DEFAULT_SOURCE,
+    base_source: Path = DEFAULT_BASE_SOURCE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    base: Path = DEFAULT_BASE,
+    catalog: Path = DEFAULT_CATALOG,
+    entitlements: Path = DEFAULT_ENTITLEMENTS,
+    out_root: Path = DEFAULT_OUT_ROOT,
+    patch_path: Path = DEFAULT_PATCH,
+    builder_image: str = DEFAULT_BUILDER_IMAGE,
+    use_host_clang: bool = True,
+    prepare_source: bool = False,
+    force: bool = False,
+) -> dict:
+    """Compile darlingserver from the Wave 4 source repo and write binary + receipt."""
+    if prepare_source or not source.exists():
+        prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave4_source(source)
+    if not patch_path.is_file():
+        raise FileNotFoundError(f"Patch file not found: {patch_path}")
+    catalog_sha, entitlements_sha = _verify_catalog_pair(catalog, entitlements)
+
+    build_dir = base / "darling/build"
+    rows = p1.collect_compile_rows(build_dir / "compile_commands.json")
+    dt_override_names = sorted(
+        row["file"].rsplit("/", 1)[-1]
+        for row in rows
+        if row.get("output", "").startswith(p1._DUCT_TAPE_SRC_PREFIX)
+    )
+
+    out_dir = out_root / "objects-wave4"
+    out_binary = out_root / "darlingserver"
+    receipt_path = out_root / "dserver-build-receipt.json"
+    if not force and (out_dir.exists() or out_binary.exists() or receipt_path.exists()):
+        raise FileExistsError(f"Output already exists under {out_root}; pass --force or pick a fresh root")
+    if force:
+        if out_dir.exists():
+            shutil.rmtree(out_dir)
+        if out_binary.exists():
+            out_binary.chmod(0o644)
+            out_binary.unlink()
+        if receipt_path.exists():
+            receipt_path.chmod(0o644)
+            receipt_path.unlink()
+
+    out_root.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    patch_sha = p1.sha256_file(patch_path)
+    started = time.time()
+    builder_mode = "host-clang-18" if use_host_clang else "docker"
+    compiler_version = (
+        subprocess.check_output(["/usr/bin/clang++-18", "--version"], text=True).splitlines()[0]
+        if use_host_clang
+        else builder_image
+    )
+
+    for idx, row in enumerate(rows):
+        rel, args = build_wave4_compile_args(
+            row,
+            catalog=catalog,
+            catalog_sha=catalog_sha,
+            entitlements=entitlements,
+            entitlements_sha=entitlements_sha,
+        )
+        (out_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        if use_host_clang:
+            host_args = p1.rewrite_args_for_host(
+                args,
+                source=source,
+                darling_src=darling_src,
+                build_dir=build_dir,
+                out_dir=out_dir,
+            )
+            p1.run_host(cwd=out_dir, argv=host_args)
+        else:
+            p1.run_docker(
+                image=builder_image,
+                name=f"xsim-dserver-wave4-{idx}",
+                darling_src=darling_src,
+                server_src=source,
+                build_dir=build_dir,
+                out_dir=out_dir,
+                cwd=row["directory"],
+                argv=args,
+            )
+
+    extra_objs = [
+        "/out/" + row["output"].split("src/external/darlingserver/", 1)[1]
+        for row in rows
+        if row.get("output", "").startswith(p1._DUCT_TAPE_SRC_PREFIX)
+    ]
+    link_args = p1.build_link_args(
+        build_dir / "src/external/darlingserver/CMakeFiles/darlingserver.dir/link.txt",
+        extra_objs,
+    )
+    if use_host_clang:
+        host_link_args = p1.rewrite_args_for_host(
+            link_args,
+            source=source,
+            darling_src=darling_src,
+            build_dir=build_dir,
+            out_dir=out_dir,
+        )
+        p1.run_host(cwd=out_dir, argv=host_link_args)
+    else:
+        p1.run_docker(
+            image=builder_image,
+            name="xsim-dserver-wave4-link",
+            darling_src=darling_src,
+            server_src=source,
+            build_dir=build_dir,
+            out_dir=out_dir,
+            cwd="/out",
+            argv=link_args,
+        )
+
+    shutil.copy2(out_dir / "darlingserver", out_binary)
+    out_binary.chmod(0o555)
+    dserver_sha = p1.sha256_file(out_binary)
+    rpc_callnums = verify_rpc_callnums(out_binary)
+
+    compile_flags = [
+        "-O2",
+        f'-DXSIM_CATALOG_PATH="{catalog}"',
+        f'-DXSIM_CATALOG_SHA="{catalog_sha}"',
+        f'-DXSIM_ENTITLEMENTS_PATH="{entitlements}"',
+        f'-DXSIM_ENTITLEMENTS_SHA="{entitlements_sha}"',
+        "-DXSIM_CATALOG_PUBLISH_ALL=1",
+        "-DXSIM_TOKEN_PUBLISH=1",
+        "-DXSIM_ENTITLEMENT_SIM_SECTION_POLICY=1",
+    ]
+    receipt = {
+        "darlingserver": str(out_binary),
+        "darlingserver_sha256": dserver_sha,
+        "source": str(source),
+        "source_head": _git_head(source),
+        "base_source": str(base_source),
+        "catalog": str(catalog),
+        "catalog_sha256": catalog_sha,
+        "entitlements": str(entitlements),
+        "entitlements_sha256": entitlements_sha,
+        "patch": str(patch_path),
+        "patch_sha256": patch_sha,
+        "opt_level": "-O2",
+        "publish_all": True,
+        "token_publish": True,
+        "sim_section_policy": True,
+        "publish_image": None,
+        "compile_flags": compile_flags,
+        "compile_units": len(rows),
+        "duct_tape_overrides": dt_override_names,
+        "rpc_callnums": rpc_callnums,
+        "builder_mode": builder_mode,
+        "compiler_version": compiler_version,
+        "elapsed_seconds": time.time() - started,
+    }
+    receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    return receipt
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
+    parser.add_argument("--base-source", type=Path, default=DEFAULT_BASE_SOURCE)
+    parser.add_argument("--darling-src", type=Path, default=DEFAULT_DARLING_SRC)
+    parser.add_argument("--base", type=Path, default=DEFAULT_BASE)
+    parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
+    parser.add_argument("--entitlements", type=Path, default=DEFAULT_ENTITLEMENTS)
+    parser.add_argument("--out-root", type=Path, default=DEFAULT_OUT_ROOT)
+    parser.add_argument("--patch", type=Path, default=DEFAULT_PATCH)
+    parser.add_argument("--use-docker", action="store_true")
+    parser.add_argument("--prepare-source", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    receipt = build_wave4_dserver(
+        source=args.source,
+        base_source=args.base_source,
+        darling_src=args.darling_src,
+        base=args.base,
+        catalog=args.catalog,
+        entitlements=args.entitlements,
+        out_root=args.out_root,
+        patch_path=args.patch,
+        use_host_clang=not args.use_docker,
+        prepare_source=args.prepare_source,
+        force=args.force,
+    )
+    print(json.dumps(receipt, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

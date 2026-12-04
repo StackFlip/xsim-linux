@@ -103,10 +103,13 @@ def write_tbd_stubs(directory: Path) -> dict[str, Path]:
             [
                 "_NDR_record",
                 "___bzero",
+                "___error",
                 "_bootstrap_look_up",
                 "_bootstrap_port",
+                "_close",
                 "_dladdr",
                 "_dlsym",
+                "_dup2",
                 "_fflush",
                 "_getenv",
                 "_getpid",
@@ -122,9 +125,11 @@ def write_tbd_stubs(directory: Path) -> dict[str, Path]:
                 "_mach_reply_port",
                 "_mach_task_self_",
                 "_memset",
+                "_open",
                 "_printf",
                 "_snprintf",
                 "_task_get_special_port",
+                "_write",
             ],
         ),
         "libxpc": (
@@ -519,6 +524,44 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
     subprocess.run(bridge_link, check=True)
     commands.append(bridge_link)
 
+    diag_obj = output / "xsim_diag_stderr_sim.o"
+    diag_compile = [
+        "clang-19",
+        "--target=x86_64-apple-ios26.5-simulator",
+        "-ffreestanding",
+        "-O2",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fno-stack-protector",
+        "-c",
+        str(source_dir / "xsim_diag_stderr.c"),
+        "-o",
+        str(diag_obj),
+    ]
+    subprocess.run(diag_compile, check=True)
+    commands.append(diag_compile)
+
+    diag_dylib = output / "XsimDiagStderrSim.dylib"
+    diag_link = [
+        "ld64.lld",
+        "-arch",
+        "x86_64",
+        "-platform_version",
+        "ios-simulator",
+        "26.5",
+        "26.5",
+        "-dylib",
+        "-install_name",
+        "@rpath/XsimDiagStderrSim.dylib",
+        "-o",
+        str(diag_dylib),
+        str(diag_obj),
+        str(stubs["libSystem"]),
+    ]
+    subprocess.run(diag_link, check=True)
+    commands.append(diag_link)
+
     runtime_images: dict[str, dict[str, str]] = {}
     verified_gates: dict[str, dict] = {}
     if runtime is not None:
@@ -557,6 +600,7 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
                 for name in ("metal_sim_server.c", "metal_vulkan_ipc.h",
                              "metal_sim_probe.c", "metal_host_compat.c",
                              "metal_host_trampoline.S", "metal_host_compat.h",
+                             "xsim_diag_stderr.c",
                              "bootstrap_legacy.c", "bootstrap_host.c",
                              "xpc_abi.h", "bootstrap_legacy.h", "apple_image.h")
             },
@@ -586,6 +630,12 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
                 "platform": "iOS Simulator",
                 "platform_id": 7,
                 "sha256": sha256(bridge_dylib),
+            },
+            "XsimDiagStderrSim.dylib": {
+                "path": str(diag_dylib),
+                "platform": "iOS Simulator",
+                "platform_id": 7,
+                "sha256": sha256(diag_dylib),
             },
         },
         "tbd_stubs": {name: str(path) for name, path in stubs.items()},
