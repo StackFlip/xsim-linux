@@ -1,0 +1,445 @@
+diff --git a/duct-tape/src/stubs.c b/duct-tape/src/stubs.c
+index 1a8a442..d857683 100644
+--- a/duct-tape/src/stubs.c
++++ b/duct-tape/src/stubs.c
+@@ -167,6 +167,8 @@ int proc_get_effective_thread_policy(thread_t thread, int flavor) {
+ 	switch (flavor) {
+ 		case TASK_POLICY_LATENCY_QOS:
+ 			return 0;
++		case 33:
++			return -1;
+ 		default:
+ 			dtape_log_warning("stub: proc_get_effective_thread_policy:unimplemented flavor=%d caller=%p", flavor, __builtin_return_address(0));
+ 			return -1;
+diff --git a/internal-include/darlingserver/logging.hpp b/internal-include/darlingserver/logging.hpp
+index d46bdb4..61ac2b7 100644
+--- a/internal-include/darlingserver/logging.hpp
++++ b/internal-include/darlingserver/logging.hpp
+@@ -24,16 +24,14 @@
+ #include <string>
+ #include <sstream>
+ #include <memory>
++#include <optional>
+ 
+ namespace DarlingServer {
+ 	class Thread;
+ 	class Process;
+ 
+ 	class Log {
+-	private:
+-		std::string _category;
+-		bool _alwaysLog = false;
+-
++	public:
+ 		enum class Type {
+ 			Debug = 1,
+ 			Info = 2,
+@@ -41,8 +39,13 @@ namespace DarlingServer {
+ 			Error = 4,
+ 		};
+ 
++	private:
++		std::string _category;
++		bool _alwaysLog = false;
++
+ 		void _log(Type type, std::string message) const;
+ 		static std::string _typeToString(Type type);
++		static Type _minLevel();
+ 
+ 	public:
+ 		Log(std::string category);
+@@ -52,6 +55,11 @@ namespace DarlingServer {
+ 		Log(Log&&) = delete;
+ 		Log& operator=(Log&&) = delete;
+ 
++		static void ensureInitialized();
++		bool isEnabled(Type type) const {
++			return _alwaysLog || type >= _minLevel();
++		};
++
+ 		static const struct EndLog {} endLog;
+ 
+ 		class Stream;
+@@ -74,7 +82,8 @@ namespace DarlingServer {
+ 	private:
+ 		Type _type;
+ 		const Log& _log;
+-		std::ostringstream _buffer;
++		bool _enabled;
++		std::optional<std::ostringstream> _buffer;
+ 
+ 		Stream(Type type, const Log& log);
+ 
+@@ -91,7 +100,9 @@ namespace DarlingServer {
+ 
+ 		template<class T>
+ 		std::enable_if_t<!std::is_base_of_v<Loggable, T>, Stream&> operator<<(const T& value) {
+-			_buffer << value;
++			if (_enabled) {
++				*_buffer << value;
++			}
+ 			return *this;
+ 		};
+ 	};
+diff --git a/internal-include/darlingserver/warning-rate.hpp b/internal-include/darlingserver/warning-rate.hpp
+index 722cb6f..f171036 100644
+--- a/internal-include/darlingserver/warning-rate.hpp
++++ b/internal-include/darlingserver/warning-rate.hpp
+@@ -11,16 +11,33 @@
+ class XsimWarningRate {
+     std::mutex mutex;
+     std::map<std::weak_ptr<void>, std::array<uint64_t,4>,
+-             std::owner_less<std::weak_ptr<void>>> counts;
++             std::owner_less<void>> counts;
++    uint64_t sweepTick = 0;
++    size_t lastSweepSize = 0;
++
++    void sweepExpiredLocked() {
++        const std::weak_ptr<void> empty;
++        for (auto it = counts.begin(); it != counts.end();) {
++            bool server = !it->first.owner_before(empty) && !empty.owner_before(it->first);
++            if (!server && it->first.expired()) {
++                it = counts.erase(it);
++            } else {
++                ++it;
++            }
++        }
++        lastSweepSize = counts.size();
++    }
+ public:
+     uint64_t count(const std::shared_ptr<void>& process, unsigned message) {
+         std::lock_guard<std::mutex> guard(mutex);
+-        for (auto it=counts.begin(); it!=counts.end();) {
+-            std::weak_ptr<void> empty;
+-            bool server=!it->first.owner_before(empty)&&!empty.owner_before(it->first);
+-            if (!server && it->first.expired()) it=counts.erase(it); else ++it;
++        if ((++sweepTick & 1023) == 0 || counts.size() > lastSweepSize + 64) {
++            sweepExpiredLocked();
++        }
++        auto it = counts.find(process);
++        if (it == counts.end()) {
++            it = counts.emplace(process, std::array<uint64_t,4>{}).first;
+         }
+-        return ++counts[process][message];
++        return ++it->second[message];
+     }
+     static bool emit(uint64_t count) { return count<=5 || count%10000==0; }
+ };
+diff --git a/src/call.cpp b/src/call.cpp
+index 5b9703d..1135384 100644
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -162,9 +162,11 @@ std::shared_ptr<DarlingServer::Call> DarlingServer::Call::callFromMessage(Messag
+         }
+     }
+ 
+-	auto pidString = (process) ? (std::to_string(process->id()) + " (" + std::to_string(process->nsid()) + ")") : (std::to_string(header->pid) + " (-1)");
+-	auto tidString = (thread) ? (std::to_string(thread->id()) + " (" + std::to_string(thread->nsid()) + ")") : (std::to_string(header->tid) + " (-1)");
+-	callLog.debug() << "Received call #" << header->number << " (" << dserver_callnum_to_string(header->number) << ") from PID " << pidString << ", TID " << tidString << callLog.endLog;
++	if (callLog.isEnabled(DarlingServer::Log::Type::Debug)) {
++		auto pidString = (process) ? (std::to_string(process->id()) + " (" + std::to_string(process->nsid()) + ")") : (std::to_string(header->pid) + " (-1)");
++		auto tidString = (thread) ? (std::to_string(thread->id()) + " (" + std::to_string(thread->nsid()) + ")") : (std::to_string(header->tid) + " (-1)");
++		callLog.debug() << "Received call #" << header->number << " (" << dserver_callnum_to_string(header->number) << ") from PID " << pidString << ", TID " << tidString << callLog.endLog;
++	}
+ 
+ 	if (header->number == dserver_callnum_s2c) {
+ 		// this is an S2C reply
+diff --git a/src/logging.cpp b/src/logging.cpp
+index 7b8000f..d8c1397 100644
+--- a/src/logging.cpp
++++ b/src/logging.cpp
+@@ -22,6 +22,7 @@
+ #include <darlingserver/thread.hpp>
+ #include <darlingserver/process.hpp>
+ #include <filesystem>
++#include <cstring>
+ #include <fcntl.h>
+ #include <unistd.h>
+ #include <sys/stat.h>
+@@ -32,6 +33,17 @@ static const char* alwaysLoggedCategories[] = {
+ 	//"kprintf",
+ };
+ 
++static int ensureLogFile() {
++	// NOTE: we use POSIX file APIs because we want to append each message to the log file atomically,
++	//       and as far as i can tell, C++ fstreams provide no such guarantee (that they won't write in chunks).
++	static int logFile = []() {
++		std::filesystem::path path(DarlingServer::Server::sharedInstance().prefix() + "/private/var/log/dserver.log");
++		std::filesystem::create_directories(path.parent_path());
++		return open(path.c_str(), O_WRONLY | O_APPEND | O_CREAT, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
++	}();
++	return logFile;
++}
++
+ DarlingServer::Log::Log(std::string category):
+ 	_category(category)
+ {
+@@ -43,27 +55,64 @@ DarlingServer::Log::Log(std::string category):
+ 	}
+ };
+ 
++DarlingServer::Log::Type DarlingServer::Log::_minLevel() {
++	static const Type logMinLevel = []() {
++		auto val = getenv("DSERVER_LOG_LEVEL");
++		Type level = DEFAULT_LOG_CUTOFF;
++		if (val) {
++			if (strncmp(val, "err", 3) == 0) {
++				level = Type::Error;
++			} else if (strncmp(val, "warn", 4) == 0) {
++				level = Type::Warning;
++			} else if (strncmp(val, "info", 4) == 0) {
++				level = Type::Info;
++			} else if (strncmp(val, "debug", 5) == 0) {
++				level = Type::Debug;
++			}
++		}
++		return level;
++	}();
++	return logMinLevel;
++};
++
++void DarlingServer::Log::ensureInitialized() {
++	(void)ensureLogFile();
++	(void)_minLevel();
++};
++
+ DarlingServer::Log::Stream::Stream(Type type, const Log& log):
+ 	_type(type),
+-	_log(log)
+-	{};
++	_log(log),
++	_enabled(log.isEnabled(type))
++{
++	if (_enabled) {
++		_buffer.emplace();
++	}
++};
+ 
+ DarlingServer::Log::Stream::~Stream() {
+-	*this << endLog;
++	if (_enabled) {
++		*this << endLog;
++	}
+ };
+ 
+ DarlingServer::Log::Stream& DarlingServer::Log::Stream::operator<<(EndLog value) {
+-	auto str = _buffer.str();
++	if (!_enabled) {
++		return *this;
++	}
++	auto str = _buffer->str();
+ 	if (!str.empty()) {
+-		_log._log(_type, str);
+-		_buffer.str(std::string());
+-		_buffer.clear();
++		_log._log(_type, std::move(str));
++		_buffer->str(std::string());
++		_buffer->clear();
+ 	}
+ 	return *this;
+ };
+ 
+ DarlingServer::Log::Stream& DarlingServer::Log::Stream::operator<<(const Loggable& loggable) {
+-	loggable.logToStream(*this);
++	if (_enabled) {
++		loggable.logToStream(*this);
++	}
+ 	return *this;
+ };
+ 
+@@ -99,37 +148,14 @@ std::string DarlingServer::Log::_typeToString(Type type) {
+ };
+ 
+ void DarlingServer::Log::_log(Type type, std::string message) const {
+-	// NOTE: we use POSIX file APIs because we want to append each message to the log file atomically,
+-	//       and as far as i can tell, C++ fstreams provide no such guarantee (that they won't write in chunks).
+-	static int logFile = []() {
+-		std::filesystem::path path(Server::sharedInstance().prefix() + "/private/var/log/dserver.log");
+-		std::filesystem::create_directories(path.parent_path());
+-		return open(path.c_str(), O_WRONLY | O_APPEND | O_CREAT, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
+-	}();
++	int logFile = ensureLogFile();
+ 
+ 	static bool logToStderr = []() {
+ 		auto val = getenv("DSERVER_LOG_STDERR");
+ 		return val && strlen(val) >= 1 && (val[0] == 't' || val[0] == 'T' || val[0] == '1');
+ 	}();
+ 
+-	static Type logMinLevel = []() {
+-		auto val = getenv("DSERVER_LOG_LEVEL");
+-		Type level = DEFAULT_LOG_CUTOFF;
+-		if (val) {
+-			if (strncmp(val, "err", 3) == 0) {
+-				level = Type::Error;
+-			} else if (strncmp(val, "warn", 4) == 0) {
+-				level = Type::Warning;
+-			} else if (strncmp(val, "info", 4) == 0) {
+-				level = Type::Info;
+-			} else if (strncmp(val, "debug", 5) == 0) {
+-				level = Type::Debug;
+-			}
+-		}
+-		return level;
+-	}();
+-
+-	if ((type < logMinLevel && !_alwaysLog) || logFile < 0) {
++	if ((type < _minLevel() && !_alwaysLog) || logFile < 0) {
+ 		return;
+ 	}
+ 
+diff --git a/src/server.cpp b/src/server.cpp
+index 7e441e1..b572721 100644
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -123,6 +123,25 @@ struct DTapeHooks {
+ 
+ 	static void dtape_hook_log(dtape_log_level_t level, const char* message) {
+ 		static const auto log = DarlingServer::Log("dtape");
++		DarlingServer::Log::Type logType;
++		switch (level) {
++			case dtape_log_level_debug:
++				logType = DarlingServer::Log::Type::Debug;
++				break;
++			case dtape_log_level_info:
++				logType = DarlingServer::Log::Type::Info;
++				break;
++			case dtape_log_level_warning:
++				logType = DarlingServer::Log::Type::Warning;
++				break;
++			case dtape_log_level_error:
++			default:
++				logType = DarlingServer::Log::Type::Error;
++				break;
++		}
++		if (!log.isEnabled(logType)) {
++			return;
++		}
+ 		auto process = DarlingServer::Process::currentProcess();
+ 		auto thread = DarlingServer::Thread::currentThread();
+ 		pid_t pid = process ? process->id() : -1;
+@@ -577,6 +596,8 @@ DarlingServer::Server::~Server() {
+ };
+ 
+ void DarlingServer::Server::start() {
++	Log::ensureInitialized();
++
+ 	Thread::interruptDisable();
+ 	dtape_init(&DTapeHooks::dtape_hooks);
+ 	Thread::interruptEnable();
+diff --git a/src/thread.cpp b/src/thread.cpp
+index ab9c7b9..8b34525 100644
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -851,51 +851,39 @@ static std::queue<std::function<void()>> kernelAsyncRunnerQueue;
+ // we use libsimple_lock_t so we can pass it to `suspend` to unlock it after suspending.
+ // XXX: we could use a std::mutex if we add an overload to `suspend` for it.
+ static libsimple_lock_t kernelAsyncRunnerQueueLock;
+-static dtape_semaphore_t* kernelAsyncRunnerQueueSempahore = nullptr;
++static std::queue<std::shared_ptr<DarlingServer::Thread>> kernelAsyncWaiters;
+ static uint64_t kernelAsyncRunnersAvailable = 0;
+ static std::vector<std::shared_ptr<DarlingServer::Thread>> permanentKernelAsyncRunners;
+ 
+ #define MAX_PERMANENT_KERNEL_RUNNERS 10
+ 
+ static void kernelAsyncRunnerThreadWorker(bool permanent, std::shared_ptr<DarlingServer::Thread> self) {
++	bool counted = true;
+ 	do {
+-		// we're going to wait for work; we're available now.
+ 		libsimple_lock_lock(&kernelAsyncRunnerQueueLock);
+-		++kernelAsyncRunnersAvailable;
+-		libsimple_lock_unlock(&kernelAsyncRunnerQueueLock);
++		if (!counted) {
++			++kernelAsyncRunnersAvailable;
++			counted = true;
++		}
+ 
+-		if (!dtape_semaphore_down_simple(kernelAsyncRunnerQueueSempahore)) {
+-			// we were interrupted. go again if we're permanent; otherwise, die.
++		while (kernelAsyncRunnerQueue.empty() && permanent) {
++			kernelAsyncWaiters.push(self);
++			self->suspend(nullptr, &kernelAsyncRunnerQueueLock);
+ 			libsimple_lock_lock(&kernelAsyncRunnerQueueLock);
+-			--kernelAsyncRunnersAvailable;
+-			libsimple_lock_unlock(&kernelAsyncRunnerQueueLock);
+-
+-			if (permanent) {
+-				continue;
+-			} else {
+-				break;
+-			}
+ 		}
+ 
+-		libsimple_lock_lock(&kernelAsyncRunnerQueueLock);
+-
+ 		if (kernelAsyncRunnerQueue.empty()) {
+-			// we didn't find any work (we were probably awoken spuriously).
+-			// go again if we're permanent; otherwise, die.
+ 			--kernelAsyncRunnersAvailable;
++			counted = false;
+ 			libsimple_lock_unlock(&kernelAsyncRunnerQueueLock);
+-
+-			if (permanent) {
+-				continue;
+-			} else {
+-				break;
+-			}
++			break;
+ 		}
+ 
+ 		// we're going to perform some work; we're no longer available
+ 		--kernelAsyncRunnersAvailable;
++		counted = false;
+ 
+-		auto func = kernelAsyncRunnerQueue.front();
++		auto func = std::move(kernelAsyncRunnerQueue.front());
+ 		kernelAsyncRunnerQueue.pop();
+ 
+ 		libsimple_lock_unlock(&kernelAsyncRunnerQueueLock);
+@@ -914,31 +902,34 @@ static void kernelAsyncRunnerThreadWorker(bool permanent, std::shared_ptr<Darlin
+ };
+ 
+ void DarlingServer::Thread::kernelAsync(std::function<void()> fn) {
+-	static bool inited = []() {
+-		kernelAsyncRunnerQueueSempahore = dtape_semaphore_create(Process::kernelProcess()->_dtapeTask, 0);
+-		return true;
+-	}();
++	std::shared_ptr<Thread> wake = nullptr;
+ 
+ 	libsimple_lock_lock(&kernelAsyncRunnerQueueLock);
+-	kernelAsyncRunnerQueue.push(fn);
+-	// Available includes signaled runners until they actually dequeue work.
+-	// Pending jobs already reserve those runners; a later timer must not
+-	// wait behind a job that can itself block awaiting a timer or another job.
+-	if (kernelAsyncRunnerQueue.size() > kernelAsyncRunnersAvailable) {
++	kernelAsyncRunnerQueue.push(std::move(fn));
++	// Available includes parked and newly-woken/spawned runners until they
++	// actually dequeue work. Pending jobs already reserve those runners; a
++	// later timer must not wait behind a job that can itself block.
++	if (!kernelAsyncWaiters.empty()) {
++		wake = std::move(kernelAsyncWaiters.front());
++		kernelAsyncWaiters.pop();
++	} else if (kernelAsyncRunnerQueue.size() > kernelAsyncRunnersAvailable) {
+ 		// There is more pending work than the existing runners can accept.
+ 		// If we have less workers than the max permanent number of workers,
+ 		// let's spawn a permanent worker. otherwise, just spawn a temporary worker.
++		++kernelAsyncRunnersAvailable;
+ 		auto thread = std::make_shared<Thread>(KernelThreadConstructorTag());
+ 		auto permanent = permanentKernelAsyncRunners.size() < MAX_PERMANENT_KERNEL_RUNNERS;
+-		thread->startKernelThread(std::bind(kernelAsyncRunnerThreadWorker, permanent, thread));
++		thread->setupKernelThread(std::bind(kernelAsyncRunnerThreadWorker, permanent, thread));
+ 		if (permanent) {
+-			permanentKernelAsyncRunners.push_back(std::move(thread));
++			permanentKernelAsyncRunners.push_back(thread);
+ 		}
++		wake = std::move(thread);
+ 	}
+ 	libsimple_lock_unlock(&kernelAsyncRunnerQueueLock);
+ 
+-	// increment the semaphore to let workers know there's work available.
+-	dtape_semaphore_up(kernelAsyncRunnerQueueSempahore);
++	if (wake) {
++		wake->resume();
++	}
+ };
+ 
+ void DarlingServer::Thread::kernelSync(std::function<void()> fn) {

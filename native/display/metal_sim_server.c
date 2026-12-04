@@ -50,6 +50,9 @@ extern void *memcpy(void *, const void *, size_t);
 extern void *memset(void *, int, size_t);
 extern size_t strlen(const char *);
 extern int printf(const char *, ...), fflush(void *);
+extern int setvbuf(void *, char *, int, size_t);
+extern void *__stdoutp;
+extern const char *getenv(const char *);
 extern int snprintf(char *, size_t, const char *, ...);
 extern int strcmp(const char *, const char *);
 extern unsigned long long strtoull(const char *, char **, int);
@@ -145,7 +148,13 @@ static const char *cfg_dump_dir = 0;
 static const char *cfg_vulkan_socket = 0;
 static uint64_t cfg_version = 3;
 static uint64_t cfg_feature_profile = 0;
+static int g_fast_mode = 0;
 static int vulkan_fd = -1;
+
+static inline void maybe_flush(void)
+{
+    if (!g_fast_mode) fflush(0);
+}
 static uint64_t next_peer_id = 0;
 static uint64_t next_process_ref = 0;
 static uint64_t next_message_seq = 0;
@@ -295,9 +304,15 @@ static int open_map_file_fd(uint64_t seq, const void *addr, size_t len)
     *__error() = 0;
     int fd = open(path, DARWIN_O_RDWR);
     int err = (fd < 0) ? *__error() : 0;
-    printf("metal-sim-server map_files seq=%llu path=%s fd=%d errno=%d\n",
-           (unsigned long long)seq, path, fd, err);
-    fflush(0);
+    if (fd < 0 || !g_fast_mode) {
+        printf("metal-sim-server map_files seq=%llu path=%s fd=%d errno=%d\n",
+               (unsigned long long)seq, path, fd, err);
+        if (fd < 0) {
+            fflush(0);
+        } else {
+            maybe_flush();
+        }
+    }
     return fd;
 }
 
@@ -509,7 +524,7 @@ static void dump_blob(uint64_t seq, uint64_t msg_type, const char *tag,
     if (p && len) print_hex_prefix("head", p, len, 32);
     if (!cfg_dump_dir) {
         printf("\n");
-        fflush(0);
+        maybe_flush();
         return;
     }
     char safe_tag[128];
@@ -534,7 +549,7 @@ static void dump_blob(uint64_t seq, uint64_t msg_type, const char *tag,
     write_all_counted(fd, p, len, &off, &write_err);
     close(fd);
     printf(" dump_path=%s written=%zu write_err=%d\n", path, off, write_err);
-    fflush(0);
+    maybe_flush();
 }
 
 static size_t map_and_dump_shmem(uint64_t seq, uint64_t msg_type, const char *key,
@@ -546,24 +561,27 @@ static size_t map_and_dump_shmem(uint64_t seq, uint64_t msg_type, const char *ke
     size_t declared_len = xpc_shmem_get_length(obj);
     size_t mapped = xpc_shmem_map(obj, &addr);
     int err = mapped ? 0 : *__error();
-    printf("metal-sim-server shmem seq=%llu key=%s port=%u declared_len=%zu mapped_bytes=%zu addr=%p errno=%d",
-           (unsigned long long)seq, key, port, declared_len, mapped, addr, err);
-    if (addr && mapped) {
+    if (!addr || !mapped) {
+        printf("metal-sim-server shmem seq=%llu key=%s port=%u declared_len=%zu mapped_bytes=%zu addr=%p errno=%d\n",
+               (unsigned long long)seq, key, port, declared_len, mapped, addr, err);
+        fflush(0);
+        *out_addr = 0;
+        return 0;
+    }
+    if (!g_fast_mode) {
+        printf("metal-sim-server shmem seq=%llu key=%s port=%u declared_len=%zu mapped_bytes=%zu addr=%p errno=%d",
+               (unsigned long long)seq, key, port, declared_len, mapped, addr, err);
         print_hex_prefix("head", (const unsigned char *)addr, mapped, 32);
         printf("\n");
-        fflush(0);
-        if (cfg_dump_dir) {
-            char tag[128];
-            snprintf(tag, sizeof(tag), "shmem-%s", key);
-            dump_blob(seq, msg_type, tag, addr, mapped < 65536u ? mapped : 65536u);
-        }
-        *out_addr = addr;
-        return mapped;
+        maybe_flush();
     }
-    printf("\n");
-    fflush(0);
-    *out_addr = 0;
-    return 0;
+    if (cfg_dump_dir) {
+        char tag[128];
+        snprintf(tag, sizeof(tag), "shmem-%s", key);
+        dump_blob(seq, msg_type, tag, addr, mapped < 65536u ? mapped : 65536u);
+    }
+    *out_addr = addr;
+    return mapped;
 }
 
 static void inspect_shmem(uint64_t seq, uint64_t msg_type, const char *key, xpc_object_t obj)
@@ -581,39 +599,55 @@ static void inspect_request_fields(uint64_t seq, uint64_t msg_type,
     xpc_dictionary_apply(request, ^bool(const char *key, xpc_object_t val) {
         const void *type = xpc_get_type(val);
         if (type == &_xpc_type_uint64) {
-            printf("metal-sim-server field seq=%llu key=%s type=uint64 val=%llu (0x%llx)\n",
-                   (unsigned long long)seq, key,
-                   (unsigned long long)xpc_uint64_get_value(val),
-                   (unsigned long long)xpc_uint64_get_value(val));
+            if (!g_fast_mode) {
+                printf("metal-sim-server field seq=%llu key=%s type=uint64 val=%llu (0x%llx)\n",
+                       (unsigned long long)seq, key,
+                       (unsigned long long)xpc_uint64_get_value(val),
+                       (unsigned long long)xpc_uint64_get_value(val));
+            }
         } else if (type == &_xpc_type_int64) {
-            printf("metal-sim-server field seq=%llu key=%s type=int64 val=%lld\n",
-                   (unsigned long long)seq, key,
-                   (long long)xpc_int64_get_value(val));
+            if (!g_fast_mode) {
+                printf("metal-sim-server field seq=%llu key=%s type=int64 val=%lld\n",
+                       (unsigned long long)seq, key,
+                       (long long)xpc_int64_get_value(val));
+            }
         } else if (type == &_xpc_type_bool) {
-            printf("metal-sim-server field seq=%llu key=%s type=bool val=%d\n",
-                   (unsigned long long)seq, key, xpc_bool_get_value(val) ? 1 : 0);
+            if (!g_fast_mode) {
+                printf("metal-sim-server field seq=%llu key=%s type=bool val=%d\n",
+                       (unsigned long long)seq, key, xpc_bool_get_value(val) ? 1 : 0);
+            }
         } else if (type == &_xpc_type_string) {
-            printf("metal-sim-server field seq=%llu key=%s type=string val=\"%s\"\n",
-                   (unsigned long long)seq, key, xpc_string_get_string_ptr(val));
+            if (!g_fast_mode) {
+                printf("metal-sim-server field seq=%llu key=%s type=string val=\"%s\"\n",
+                       (unsigned long long)seq, key, xpc_string_get_string_ptr(val));
+            }
         } else if (type == &_xpc_type_data) {
             size_t len = xpc_data_get_length(val);
             const void *ptr = xpc_data_get_bytes_ptr(val);
-            printf("metal-sim-server field seq=%llu key=%s type=data len=%zu\n",
-                   (unsigned long long)seq, key, len);
-            dump_blob(seq, msg_type, key, ptr, len);
+            if (!g_fast_mode) {
+                printf("metal-sim-server field seq=%llu key=%s type=data len=%zu\n",
+                       (unsigned long long)seq, key, len);
+            }
+            if (!g_fast_mode || cfg_dump_dir) {
+                dump_blob(seq, msg_type, key, ptr, len);
+            }
         } else if (type == &_xpc_type_array) {
             size_t count = xpc_array_get_count(val);
-            printf("metal-sim-server field seq=%llu key=%s type=array count=%zu\n",
-                   (unsigned long long)seq, key, count);
+            if (!g_fast_mode) {
+                printf("metal-sim-server field seq=%llu key=%s type=array count=%zu\n",
+                       (unsigned long long)seq, key, count);
+            }
             for (size_t i = 0; i < count; ++i) {
                 xpc_object_t elem = xpc_array_get_value(val, i);
                 if (elem && xpc_get_type(elem) == &_xpc_type_data) {
-                    char tag[64];
-                    snprintf(tag, sizeof(tag), "%s-%zu", key, i);
-                    dump_blob(seq, msg_type, tag,
-                              xpc_data_get_bytes_ptr(elem),
-                              xpc_data_get_length(elem));
-                } else {
+                    if (!g_fast_mode || cfg_dump_dir) {
+                        char tag[64];
+                        snprintf(tag, sizeof(tag), "%s-%zu", key, i);
+                        dump_blob(seq, msg_type, tag,
+                                  xpc_data_get_bytes_ptr(elem),
+                                  xpc_data_get_length(elem));
+                    }
+                } else if (!g_fast_mode) {
                     char *desc = elem ? xpc_copy_description(elem) : 0;
                     printf("metal-sim-server array_elem seq=%llu key=%s idx=%zu desc=%s\n",
                            (unsigned long long)seq, key, i, desc ? desc : "<null>");
@@ -621,27 +655,33 @@ static void inspect_request_fields(uint64_t seq, uint64_t msg_type,
                 }
             }
         } else if (type == &_xpc_type_shmem) {
-            printf("metal-sim-server field seq=%llu key=%s type=shmem\n",
-                   (unsigned long long)seq, key);
-            if (!skip_shmem || strcmp(key, "sharedMem") != 0) {
+            if (!g_fast_mode) {
+                printf("metal-sim-server field seq=%llu key=%s type=shmem\n",
+                       (unsigned long long)seq, key);
+            }
+            if ((!g_fast_mode || cfg_dump_dir) &&
+                (!skip_shmem || strcmp(key, "sharedMem") != 0)) {
                 inspect_shmem(seq, msg_type, key, val);
             }
         } else if (type == &_xpc_type_dictionary) {
-            char *desc = xpc_copy_description(val);
-            printf("metal-sim-server field seq=%llu key=%s type=dictionary desc=%s\n",
-                   (unsigned long long)seq, key, desc ? desc : "<null>");
-            if (desc) free(desc);
-            if ((!skip_shmem || strcmp(key, "sharedMem") != 0) &&
+            if (!g_fast_mode) {
+                char *desc = xpc_copy_description(val);
+                printf("metal-sim-server field seq=%llu key=%s type=dictionary desc=%s\n",
+                       (unsigned long long)seq, key, desc ? desc : "<null>");
+                if (desc) free(desc);
+            }
+            if ((!g_fast_mode || cfg_dump_dir) &&
+                (!skip_shmem || strcmp(key, "sharedMem") != 0) &&
                 xpc_dictionary_get_value(val, "XsimPOSIXSharedMemory")) {
                 inspect_shmem(seq, msg_type, key, val);
             }
-        } else {
+        } else if (!g_fast_mode) {
             char *desc = xpc_copy_description(val);
             printf("metal-sim-server field seq=%llu key=%s type=%p desc=%s\n",
                    (unsigned long long)seq, key, type, desc ? desc : "<null>");
             if (desc) free(desc);
         }
-        fflush(0);
+        maybe_flush();
         return true;
     });
 }
@@ -809,7 +849,7 @@ static void handle_delete_object(struct Peer *peer, uint64_t seq, xpc_object_t e
                (unsigned long long)seq, (unsigned long long)peer->id,
                (unsigned long long)peer->process_ref,
                (unsigned)del_op, (unsigned)total_size, (unsigned)obj_ref);
-        fflush(0);
+        maybe_flush();
         if (del_op == 1000u && peer->process_ref != 0) {
             untrack_buffer(peer->process_ref, obj_ref);
         } else if (del_op == 1001u && peer->process_ref != 0) {
@@ -1427,29 +1467,33 @@ static void handle_vulkan_get_bytes(struct Peer *peer, uint64_t seq,
         out_len <= alloc_len && out_len <= mapped) {
         uint32_t tex_ref = 0;
         memcpy(&tex_ref, (const unsigned char *)cmd_ptr + 8, 4);
-        size_t tmp_first_nz = out_len;
-        size_t tmp_nz = out_len > 0
-            ? count_nonzero_bytes(tmp, out_len, &tmp_first_nz)
-            : 0;
-        size_t pre_first_nz = out_len;
-        size_t shmem_pre_nz = out_len > 0
-            ? count_nonzero_bytes((const unsigned char *)addr, out_len, &pre_first_nz)
-            : 0;
-        if (out_len > 0) {
+        if (!g_fast_mode) {
+            size_t tmp_first_nz = out_len;
+            size_t tmp_nz = out_len > 0
+                ? count_nonzero_bytes(tmp, out_len, &tmp_first_nz)
+                : 0;
+            size_t pre_first_nz = out_len;
+            size_t shmem_pre_nz = out_len > 0
+                ? count_nonzero_bytes((const unsigned char *)addr, out_len, &pre_first_nz)
+                : 0;
+            if (out_len > 0) {
+                memcpy(addr, tmp, out_len);
+            }
+            size_t post_first_nz = out_len;
+            size_t shmem_post_nz = out_len > 0
+                ? count_nonzero_bytes((const unsigned char *)addr, out_len, &post_first_nz)
+                : 0;
+            printf("metal-sim-server getbytes_stats seq=%llu tex=%u bytes=%zu tmp_nz=%zu tmp_first_nz=%zu shmem_pre_nz=%zu shmem_post_nz=%zu",
+                   (unsigned long long)seq, (unsigned)tex_ref, out_len,
+                   tmp_nz, tmp_first_nz, shmem_pre_nz, shmem_post_nz);
+            if (tmp_nz > 0 && tmp_first_nz < out_len) {
+                print_hex_prefix("nz_head", tmp + tmp_first_nz, out_len - tmp_first_nz, 16);
+            }
+            printf("\n");
+            fflush(0);
+        } else if (out_len > 0) {
             memcpy(addr, tmp, out_len);
         }
-        size_t post_first_nz = out_len;
-        size_t shmem_post_nz = out_len > 0
-            ? count_nonzero_bytes((const unsigned char *)addr, out_len, &post_first_nz)
-            : 0;
-        printf("metal-sim-server getbytes_stats seq=%llu tex=%u bytes=%zu tmp_nz=%zu tmp_first_nz=%zu shmem_pre_nz=%zu shmem_post_nz=%zu",
-               (unsigned long long)seq, (unsigned)tex_ref, out_len,
-               tmp_nz, tmp_first_nz, shmem_pre_nz, shmem_post_nz);
-        if (tmp_nz > 0 && tmp_first_nz < out_len) {
-            print_hex_prefix("nz_head", tmp + tmp_first_nz, out_len - tmp_first_nz, 16);
-        }
-        printf("\n");
-        fflush(0);
         if (cfg_dump_dir && out_len > 0 && getbytes_dumps_written < 6u) {
             char tag[64];
             snprintf(tag, sizeof(tag), "getbytes-tex%u", (unsigned)tex_ref);
@@ -1834,7 +1878,7 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
         size_t send_len = tb->logical_len <= XSIM_MVH_MAX_INLINE_BYTES
             ? tb->logical_len
             : XSIM_MVH_MAX_INLINE_BYTES;
-        if (sync_in_logs_written < 64u) {
+        if (!g_fast_mode && sync_in_logs_written < 64u) {
             size_t first_nz = send_len;
             size_t nz = (send_len && tb->addr)
                 ? count_nonzero_bytes((const unsigned char *)tb->addr, send_len, &first_nz)
@@ -1897,8 +1941,8 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
         }
         const unsigned char *base = (const unsigned char *)IOSurfaceGetBaseAddress(ti->surface);
         size_t first_nz = copy_bytes;
-        size_t nz = base ? count_nonzero_bytes(base, copy_bytes, &first_nz) : 0;
-        if (base && (cur_seed != ti->last_seed || nz > 0)) {
+        size_t nz = (!g_fast_mode && base) ? count_nonzero_bytes(base, copy_bytes, &first_nz) : 0;
+        if (base && (g_fast_mode || cur_seed != ti->last_seed || nz > 0)) {
             unsigned char *pkt = malloc(92u + copy_bytes);
             if (!pkt) {
                 IOSurfaceUnlock(ti->surface, 1u, 0);
@@ -1939,16 +1983,19 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                                  &sresp, ser_buf, sizeof(ser_buf) - 1, &ser_len);
             free(pkt);
             if (src == 0 && sresp.status == 0) {
-                printf("metal-sim-server iosurface_sync_in seq=%llu tex=%u bytes=%zu nz=%zu first_nz=%zu seed=%u\n",
-                       (unsigned long long)seq, (unsigned)ti->texture_ref, copy_bytes, nz, first_nz,
-                       (unsigned)cur_seed);
+                if (!g_fast_mode) {
+                    printf("metal-sim-server iosurface_sync_in seq=%llu tex=%u bytes=%zu nz=%zu first_nz=%zu seed=%u\n",
+                           (unsigned long long)seq, (unsigned)ti->texture_ref, copy_bytes, nz, first_nz,
+                           (unsigned)cur_seed);
+                    fflush(0);
+                }
             } else {
                 ser_buf[ser_len] = 0;
                 printf("metal-sim-server iosurface_sync_in_error seq=%llu tex=%u rc=%d status=%u msg=%s\n",
                        (unsigned long long)seq, (unsigned)ti->texture_ref, src,
                        (unsigned)sresp.status, ser_len ? ser_buf : "<none>");
+                fflush(0);
             }
-            fflush(0);
         }
         IOSurfaceUnlock(ti->surface, 1u, 0);
         ti->last_seed = cur_seed;
@@ -2096,18 +2143,25 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                         }
                         ti->last_seed = IOSurfaceGetSeed(ti->surface);
                         ti->synced_once = 1;
-                        size_t first_nz = read_len;
-                        size_t nz = count_nonzero_bytes(tmp_tex, read_len, &first_nz);
-                        printf("metal-sim-server iosurface_writeback seq=%llu tex=%u width=%lu height=%lu bpr=%lu fmt=0x%08x bytes=%zu nz=%zu first_nz=%zu",
-                               (unsigned long long)seq, (unsigned)ti->texture_ref,
-                               ti->width, ti->height, ti->bytes_per_row,
-                               (unsigned)ti->pixel_format, read_len, nz, first_nz);
-                        if (nz > 0 && first_nz < read_len) {
-                            print_hex_prefix("nz_head", tmp_tex + first_nz, read_len - first_nz, 16);
-                        }
-                        printf("\n");
-                        fflush(0);
-                        if (cfg_dump_dir && nz > 0 && iosurface_wb_dumps_written < 6u) {
+                        if (!g_fast_mode) {
+                            size_t first_nz = read_len;
+                            size_t nz = count_nonzero_bytes(tmp_tex, read_len, &first_nz);
+                            printf("metal-sim-server iosurface_writeback seq=%llu tex=%u width=%lu height=%lu bpr=%lu fmt=0x%08x bytes=%zu nz=%zu first_nz=%zu",
+                                   (unsigned long long)seq, (unsigned)ti->texture_ref,
+                                   ti->width, ti->height, ti->bytes_per_row,
+                                   (unsigned)ti->pixel_format, read_len, nz, first_nz);
+                            if (nz > 0 && first_nz < read_len) {
+                                print_hex_prefix("nz_head", tmp_tex + first_nz, read_len - first_nz, 16);
+                            }
+                            printf("\n");
+                            fflush(0);
+                            if (cfg_dump_dir && nz > 0 && iosurface_wb_dumps_written < 6u) {
+                                char tag[64];
+                                snprintf(tag, sizeof(tag), "iosurface-wb-tex%u", (unsigned)ti->texture_ref);
+                                dump_blob(seq, 6, tag, tmp_tex, read_len);
+                                iosurface_wb_dumps_written++;
+                            }
+                        } else if (cfg_dump_dir && iosurface_wb_dumps_written < 6u) {
                             char tag[64];
                             snprintf(tag, sizeof(tag), "iosurface-wb-tex%u", (unsigned)ti->texture_ref);
                             dump_blob(seq, 6, tag, tmp_tex, read_len);
@@ -2183,7 +2237,7 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
            (unsigned long long)cb_status,
            (unsigned long long)cb_error,
            sent_100_101);
-    fflush(0);
+    maybe_flush();
 }
 
 static void handle_peer_event(struct Peer *peer, xpc_object_t event)
@@ -2215,10 +2269,12 @@ static void handle_peer_event(struct Peer *peer, xpc_object_t event)
            has_msg_type, (unsigned long long)msg_type,
            (unsigned long long)conn_type, (unsigned long long)in_pref,
            (unsigned long long)in_ver);
-    fflush(0);
+    maybe_flush();
 
-    inspect_request_fields(seq, msg_type, event,
-                           vulkan_fd >= 0 && has_msg_type && (msg_type == 1 || msg_type == 10));
+    if (!g_fast_mode || cfg_dump_dir) {
+        inspect_request_fields(seq, msg_type, event,
+                               vulkan_fd >= 0 && has_msg_type && (msg_type == 1 || msg_type == 10));
+    }
 
     if (has_msg_type && msg_type == 14) {
         handle_delete_object(peer, seq, event);
@@ -2275,19 +2331,24 @@ static void handle_peer_event(struct Peer *peer, xpc_object_t event)
                    (unsigned long long)seq, (unsigned long long)msg_type);
         }
     }
-    fflush(0);
+    maybe_flush();
     xpc_connection_send_message(peer->connection, reply);
     xpc_release(reply);
 }
 
 static void usage(void)
 {
-    printf("Usage: metal-sim-server [--service NAME] [--version N] [--feature-profile N] [--dump-dir DIR] [--vulkan-socket PATH]\n");
+    printf("Usage: metal-sim-server [--service NAME] [--version N] [--feature-profile N] [--dump-dir DIR] [--vulkan-socket PATH] [--fast]\n");
     fflush(0);
 }
 
 int main(int argc, char **argv)
 {
+    const char *fast_env = getenv("XSIM_METAL_SERVER_FAST");
+    if (fast_env && !strcmp(fast_env, "1")) {
+        g_fast_mode = 1;
+    }
+
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--service") && i + 1 < argc) {
             cfg_service = argv[++i];
@@ -2299,10 +2360,16 @@ int main(int argc, char **argv)
             cfg_dump_dir = argv[++i];
         } else if (!strcmp(argv[i], "--vulkan-socket") && i + 1 < argc) {
             cfg_vulkan_socket = argv[++i];
+        } else if (!strcmp(argv[i], "--fast")) {
+            g_fast_mode = 1;
         } else {
             usage();
             return 2;
         }
+    }
+
+    if (g_fast_mode) {
+        setvbuf(__stdoutp, 0, 1, 0);
     }
 
     if (cfg_dump_dir) {
