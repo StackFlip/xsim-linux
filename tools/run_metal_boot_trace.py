@@ -236,6 +236,23 @@ def _append_colon_path(existing_raw: str, guest_item: str) -> str:
     return ":".join(items)
 
 
+def _replace_colon_basename(existing_raw: str, basename: str, replacement: str) -> str:
+    """Replace any segment matching basename with replacement while preserving order."""
+    items = [item for item in existing_raw.split(":") if item]
+    replaced = False
+    out: list[str] = []
+    suffix = f"/{basename}"
+    for item in items:
+        candidate = replacement if (item == basename or item.endswith(suffix)) else item
+        if candidate == replacement and (item == basename or item.endswith(suffix)):
+            replaced = True
+        if candidate not in out:
+            out.append(candidate)
+    if not replaced:
+        out = [replacement, *[item for item in out if item != replacement]]
+    return ":".join(out)
+
+
 def _target_includes_prog(target_prog: str, prog: str) -> bool:
     if not target_prog:
         return True
@@ -658,6 +675,49 @@ def _inject_diag_stderr_into_config_dir(
     return None
 
 
+def _replace_dylib_in_config_dir(
+    config_dir: Path,
+    basename: str,
+    guest_replacement: str,
+) -> str | None:
+    """Replace basename in DYLD_INSERT_LIBRARIES across bootstrap, env, and regular jobs."""
+    bp_path = config_dir / "launchd_bootstrap.plist"
+    if not bp_path.is_file():
+        return None
+    bp_data = plistlib.loads(bp_path.read_bytes())
+    child_env = bp_data["Bootstrap"]["Child"]
+    child_env["DYLD_INSERT_LIBRARIES"] = _replace_colon_basename(
+        child_env.get("DYLD_INSERT_LIBRARIES", ""), basename, guest_replacement
+    )
+    bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
+
+    env_json_path = config_dir / "environment.json"
+    if env_json_path.is_file():
+        env_data = json.loads(env_json_path.read_text())
+        if isinstance(env_data, dict):
+            env_data["DYLD_INSERT_LIBRARIES"] = _replace_colon_basename(
+                env_data.get("DYLD_INSERT_LIBRARIES", ""), basename, guest_replacement
+            )
+            env_json_path.write_text(json.dumps(env_data, indent=2) + "\n")
+
+    jobs_dir = config_dir / "jobs"
+    if jobs_dir.is_dir():
+        for job_plist in sorted(jobs_dir.glob("*.plist")):
+            if job_plist.is_symlink() or not job_plist.is_file():
+                continue
+            job_data = plistlib.loads(job_plist.read_bytes())
+            job_env = job_data.get("EnvironmentVariables")
+            if isinstance(job_env, dict) and "DYLD_INSERT_LIBRARIES" in job_env:
+                job_env["DYLD_INSERT_LIBRARIES"] = _replace_colon_basename(
+                    job_env["DYLD_INSERT_LIBRARIES"], basename, guest_replacement
+                )
+                job_plist.write_bytes(plistlib.dumps(job_data, sort_keys=False))
+
+    if (config_dir / "manifest.json").is_file():
+        return _refresh_manifest_hashes(config_dir)
+    return None
+
+
 def patch_boot_config_for_metal(
     root: Path,
     metal_dylib_path: Path,
@@ -666,6 +726,7 @@ def patch_boot_config_for_metal(
     *,
     diag_stderr_dylib: Path | None = None,
     diag_stderr_progs: str = "",
+    xpc_shmem_dylib: Path | None = None,
 ) -> dict:
     """Inject XsimMetalHostSim.dylib (and optional XsimDiagStderrSim.dylib) into boot launchd configs."""
     root = Path(root)
@@ -794,6 +855,39 @@ def patch_boot_config_for_metal(
         if ui_bp_path.is_file():
             ui_manifest_sha = _inject_diag_stderr_into_config_dir(
                 ui_config, guest_diag_dylib, guest_diag_dir, diag_progs
+            )
+            result["ui_launchd_bootstrap_sha256"] = sha256_file(ui_bp_path)
+            if ui_manifest_sha is not None:
+                result["ui_manifest_sha256"] = ui_manifest_sha
+            if enable_backboardd_metal:
+                bb_plist_path = ui_config / "jobs/com.apple.backboardd.plist"
+                if bb_plist_path.is_file():
+                    result["backboardd_plist_sha256"] = sha256_file(bb_plist_path)
+                sb_plist_path = ui_config / "jobs/com.apple.SpringBoard.plist"
+                if "springboard_plist_sha256" in result and sb_plist_path.is_file():
+                    result["springboard_plist_sha256"] = sha256_file(sb_plist_path)
+
+    if xpc_shmem_dylib is not None:
+        shmem_host_path = Path(xpc_shmem_dylib)
+        guest_xpc_shmem = "/Volumes/SystemRoot" + str(shmem_host_path.resolve())
+        cfg_manifest_sha = _replace_dylib_in_config_dir(
+            config, "XsimXPCShmemSim.dylib", guest_xpc_shmem
+        )
+        updated_cfg_bp = plistlib.loads(bp_path.read_bytes())["Bootstrap"]["Child"]
+        result.update(
+            {
+                "launchd_bootstrap_sha256": sha256_file(bp_path),
+                "manifest_sha256": cfg_manifest_sha or result["manifest_sha256"],
+                "dyld_insert_libraries": updated_cfg_bp["DYLD_INSERT_LIBRARIES"],
+                "xpc_shmem_dylib": guest_xpc_shmem,
+                "xpc_shmem_dylib_sha256": sha256_file(shmem_host_path),
+            }
+        )
+        ui_config = root / "ui-configuration"
+        ui_bp_path = ui_config / "launchd_bootstrap.plist"
+        if ui_bp_path.is_file():
+            ui_manifest_sha = _replace_dylib_in_config_dir(
+                ui_config, "XsimXPCShmemSim.dylib", guest_xpc_shmem
             )
             result["ui_launchd_bootstrap_sha256"] = sha256_file(ui_bp_path)
             if ui_manifest_sha is not None:
@@ -2247,6 +2341,8 @@ def run_boot_trace(
     iokitd_info = suppress_iokitd_override(tree, container=container)
 
     metal_dylib = step2_build / "XsimMetalHostSim.dylib"
+    shmem_candidate = step2_build / "XsimXPCShmemSim.dylib"
+    xpc_shmem_dylib = shmem_candidate if shmem_candidate.is_file() else None
     patch_info = patch_boot_config_for_metal(
         tree,
         metal_dylib,
@@ -2254,6 +2350,7 @@ def run_boot_trace(
         enable_backboardd_metal=enable_backboardd_metal,
         diag_stderr_dylib=diag_dylib if diag_progs else None,
         diag_stderr_progs=diag_progs,
+        xpc_shmem_dylib=xpc_shmem_dylib,
     )
     # prepare_clean_boot chowns tree to 1000:1000; match after editing plist/manifest.
     subprocess.run(["docker", "exec", "--user", "root", container, "chown", "-R", "1000:1000", str(tree)], check=True)

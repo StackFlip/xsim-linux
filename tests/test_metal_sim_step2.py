@@ -44,6 +44,7 @@ from tools.run_metal_boot_trace import (
     _collect_phase2_evidence,
     _copy_if_exists,
     _interactive_settings_worker,
+    _replace_colon_basename,
     build_vulkan_host_env,
     capture_icons_cache_inventory,
     collect_step6_original_jobs,
@@ -3048,6 +3049,178 @@ class Step6dBootSpeedupAndWave5Tests(unittest.TestCase):
                 meta["reseed_lsd_removed"],
                 [str(tree / "device/data/var/db/lsd/com.apple.LaunchServices-1-v2.csstore")],
             )
+
+    def test_replace_colon_basename_replaces_deduplicates_and_prepends(self):
+        self.assertEqual(
+            _replace_colon_basename(
+                "/Volumes/SystemRoot/v1/XsimXPCShmemSim.dylib:/Volumes/SystemRoot/v1/XsimHIDHostSim.dylib",
+                "XsimXPCShmemSim.dylib",
+                "/Volumes/SystemRoot/step2/XsimXPCShmemSim.dylib",
+            ),
+            "/Volumes/SystemRoot/step2/XsimXPCShmemSim.dylib:/Volumes/SystemRoot/v1/XsimHIDHostSim.dylib",
+        )
+        self.assertEqual(
+            _replace_colon_basename(
+                "/a/XsimXPCShmemSim.dylib:/b/Foo.dylib:/c/XsimXPCShmemSim.dylib",
+                "XsimXPCShmemSim.dylib",
+                "/new/XsimXPCShmemSim.dylib",
+            ),
+            "/new/XsimXPCShmemSim.dylib:/b/Foo.dylib",
+        )
+        self.assertEqual(
+            _replace_colon_basename(
+                "/b/Foo.dylib:/c/Bar.dylib",
+                "XsimXPCShmemSim.dylib",
+                "/new/XsimXPCShmemSim.dylib",
+            ),
+            "/new/XsimXPCShmemSim.dylib:/b/Foo.dylib:/c/Bar.dylib",
+        )
+        self.assertEqual(
+            _replace_colon_basename("", "XsimXPCShmemSim.dylib", "/new/XsimXPCShmemSim.dylib"),
+            "/new/XsimXPCShmemSim.dylib",
+        )
+
+    def test_patch_boot_config_replaces_xpc_shmem_in_both_configs_and_refreshes_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "tree"
+            cfg = root / "configuration"
+            ui_cfg = root / "ui-configuration"
+            (cfg / "jobs").mkdir(parents=True)
+            (ui_cfg / "jobs").mkdir(parents=True)
+
+            apple_icon = Path(tmp) / "com.apple.iconservices.iconservicesagent.plist"
+            apple_bytes = plistlib.dumps({"Label": "com.apple.iconservices.iconservicesagent"})
+            apple_icon.write_bytes(apple_bytes)
+            icon_link = cfg / "jobs/com.apple.iconservices.iconservicesagent.plist"
+            icon_link.symlink_to(os.path.relpath(apple_icon, cfg / "jobs"))
+
+            old_shmem = "/Volumes/SystemRoot/old/v1/b1/host-kit/bridge/XsimXPCShmemSim.dylib"
+            old_hid = "/Volumes/SystemRoot/old/v1/b1/host-kit/bridge/XsimHIDHostSim.dylib"
+            initial_insert = f"{old_shmem}:{old_hid}"
+
+            lsd_plist = cfg / "jobs/com.apple.lsd.plist"
+            lsd_plist.write_bytes(
+                plistlib.dumps(
+                    {
+                        "Label": "com.apple.lsd",
+                        "EnvironmentVariables": {
+                            "DYLD_INSERT_LIBRARIES": initial_insert,
+                            "XSIM_RUNTIME_HOST_INIT": "0",
+                        },
+                    },
+                    sort_keys=False,
+                )
+            )
+            (cfg / "launchd_bootstrap.plist").write_bytes(
+                plistlib.dumps(
+                    {"Bootstrap": {"Self": {}, "Child": {"DYLD_INSERT_LIBRARIES": initial_insert}}},
+                    sort_keys=False,
+                )
+            )
+            (cfg / "environment.json").write_text(json.dumps({"DYLD_INSERT_LIBRARIES": initial_insert}))
+            (cfg / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "generated_files": {
+                            "launchd_bootstrap.plist": "stale",
+                            "environment.json": "stale",
+                            "jobs/com.apple.lsd.plist": "stale",
+                            "jobs/com.apple.iconservices.iconservicesagent.plist": sha256(apple_icon),
+                        }
+                    }
+                )
+            )
+
+            (ui_cfg / "launchd_bootstrap.plist").write_bytes(
+                plistlib.dumps(
+                    {"Bootstrap": {"Self": {}, "Child": {"DYLD_INSERT_LIBRARIES": initial_insert}}},
+                    sort_keys=False,
+                )
+            )
+            (ui_cfg / "environment.json").write_text(json.dumps({"DYLD_INSERT_LIBRARIES": initial_insert}))
+            for lbl in ("com.apple.backboardd", "com.apple.SpringBoard"):
+                (ui_cfg / "jobs" / f"{lbl}.plist").write_bytes(
+                    plistlib.dumps(
+                        {
+                            "Label": lbl,
+                            "EnvironmentVariables": {
+                                "DYLD_INSERT_LIBRARIES": initial_insert,
+                                "XSIM_RUNTIME_HOST_INIT": "1",
+                            },
+                        },
+                        sort_keys=False,
+                    )
+                )
+            (ui_cfg / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "generated_files": {
+                            "launchd_bootstrap.plist": "stale",
+                            "environment.json": "stale",
+                            "jobs/com.apple.backboardd.plist": "stale",
+                            "jobs/com.apple.SpringBoard.plist": "stale",
+                        }
+                    }
+                )
+            )
+
+            step2_dir = Path(tmp) / "step2"
+            step2_dir.mkdir(parents=True)
+            metal_dylib = step2_dir / "XsimMetalHostSim.dylib"
+            shmem_dylib = step2_dir / "XsimXPCShmemSim.dylib"
+            metal_dylib.write_bytes(b"metal")
+            shmem_dylib.write_bytes(b"shmem-v2")
+
+            res1 = patch_boot_config_for_metal(
+                root,
+                metal_dylib,
+                target_prog="backboardd,iconservicesagent,SpringBoard,Preferences",
+                enable_backboardd_metal=True,
+                xpc_shmem_dylib=shmem_dylib,
+            )
+            res2 = patch_boot_config_for_metal(
+                root,
+                metal_dylib,
+                target_prog="backboardd,iconservicesagent,SpringBoard,Preferences",
+                enable_backboardd_metal=True,
+                xpc_shmem_dylib=shmem_dylib,
+            )
+            self.assertEqual(res1, res2)
+
+            expected_shmem = "/Volumes/SystemRoot" + str(shmem_dylib.resolve())
+            expected_metal = "/Volumes/SystemRoot" + str(metal_dylib.resolve())
+            self.assertEqual(res1["xpc_shmem_dylib"], expected_shmem)
+            self.assertEqual(res1["xpc_shmem_dylib_sha256"], sha256(shmem_dylib))
+            self.assertEqual(res1["dyld_insert_libraries"], f"{expected_shmem}:{old_hid}:{expected_metal}")
+
+            self.assertTrue(icon_link.is_symlink())
+            self.assertEqual(apple_icon.read_bytes(), apple_bytes)
+
+            for config_dir, job_names in (
+                (cfg, ("com.apple.lsd",)),
+                (ui_cfg, ("com.apple.backboardd", "com.apple.SpringBoard")),
+            ):
+                child = plistlib.loads((config_dir / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]["Child"]
+                self.assertEqual(child["DYLD_INSERT_LIBRARIES"], f"{expected_shmem}:{old_hid}:{expected_metal}")
+                env_json = json.loads((config_dir / "environment.json").read_text())
+                self.assertIn(expected_shmem, env_json["DYLD_INSERT_LIBRARIES"].split(":"))
+                self.assertNotIn(old_shmem, env_json["DYLD_INSERT_LIBRARIES"])
+                manifest = json.loads((config_dir / "manifest.json").read_text())["generated_files"]
+                self.assertEqual(
+                    manifest["launchd_bootstrap.plist"],
+                    hashlib.sha256((config_dir / "launchd_bootstrap.plist").read_bytes()).hexdigest(),
+                )
+                self.assertEqual(
+                    manifest["environment.json"],
+                    hashlib.sha256((config_dir / "environment.json").read_bytes()).hexdigest(),
+                )
+                for lbl in job_names:
+                    jp = config_dir / "jobs" / f"{lbl}.plist"
+                    jenv = plistlib.loads(jp.read_bytes())["EnvironmentVariables"]
+                    parts = jenv["DYLD_INSERT_LIBRARIES"].split(":")
+                    self.assertIn(expected_shmem, parts)
+                    self.assertNotIn(old_shmem, jenv["DYLD_INSERT_LIBRARIES"])
+                    self.assertEqual(manifest[f"jobs/{lbl}.plist"], hashlib.sha256(jp.read_bytes()).hexdigest())
 
 
 if __name__ == "__main__":
