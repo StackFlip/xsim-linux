@@ -1,8 +1,9 @@
 use metal2vulkan_runtime::{
-    BlitCommandEncoder, BlitOption, Buffer, BufferLayout, ClearColor, CommandBuffer, CullMode,
-    DepthClipMode, IndexBuffer, IndexType, LoadAction, MultisampleDepthResolveFilter,
-    MultisampleStencilResolveFilter, PrimitiveType, RenderCommandEncoder, RenderPassDescriptor,
-    Resource, ScissorRect, StoreAction, Texture, TexturePlace, TriangleFillMode, Viewport,
+    BindingAccess, BlitCommandEncoder, BlitOption, Buffer, BufferLayout, ClearColor, CommandBuffer,
+    ComputeCommandEncoder, CullMode, DepthClipMode, DispatchType, IndexBuffer, IndexType,
+    LoadAction, MultisampleDepthResolveFilter, MultisampleStencilResolveFilter, PrimitiveType,
+    Region, RenderCommandEncoder, RenderPassDescriptor, Resource, ResourceUsage, SamplerState,
+    ScissorRect, StoreAction, Texture, TexturePlace, TriangleFillMode, Viewport,
     VisibilityResultMode, Winding, MAX_COLOR_ATTACHMENTS,
 };
 
@@ -15,12 +16,21 @@ pub(crate) struct ExecutionReport {
     pub passes: usize,
     pub draws: usize,
     pub blits: usize,
+    pub dispatches: usize,
     pub gpu_written_buffers: Vec<u32>,
     pub gpu_written_textures: Vec<u32>,
 }
 
+struct ActiveComputeEncoder {
+    enc: ComputeCommandEncoder,
+    pipeline_ref: Option<u32>,
+    bound_buffers: [Option<u32>; 31],
+    bound_textures: [Option<u32>; 128],
+}
+
 enum ActiveEncoder {
     Render(RenderCommandEncoder),
+    Compute(ActiveComputeEncoder),
     Blit(BlitCommandEncoder),
 }
 
@@ -51,6 +61,7 @@ pub(crate) fn execute_segments(
         passes: 0,
         draws: 0,
         blits: 0,
+        dispatches: 0,
         gpu_written_buffers: Vec::new(),
         gpu_written_textures: Vec::new(),
     };
@@ -94,6 +105,7 @@ pub(crate) fn execute_segments(
 fn close_active_encoder(active: &mut Option<ActiveEncoder>) {
     match active.take() {
         Some(ActiveEncoder::Render(enc)) => enc.end_encoding(),
+        Some(ActiveEncoder::Compute(state)) => state.enc.end_encoding(),
         Some(ActiveEncoder::Blit(enc)) => enc.end_encoding(),
         None => {}
     }
@@ -144,6 +156,16 @@ fn execute_segment_blocks(
             active,
             report,
         )?,
+        1 => execute_compute_block(
+            cb,
+            proc,
+            seg_idx,
+            block,
+            is_continuation != 0,
+            keep_open != 0,
+            active,
+            report,
+        )?,
         2 => execute_blit_block(
             cb,
             proc,
@@ -154,7 +176,7 @@ fn execute_segment_blocks(
             active,
             report,
         )?,
-        1 | 3 => {
+        3 => {
             return Err(format!("unsupported encoder_type {encoder_type}"));
         }
         other => {
@@ -440,6 +462,11 @@ fn execute_render_block(
     let mut enc = if is_continuation {
         match active.take() {
             Some(ActiveEncoder::Render(enc)) => enc,
+            Some(ActiveEncoder::Compute(_)) => {
+                return Err(format!(
+                    "{ctx}: render continuation arrived while compute encoder is open"
+                ));
+            }
             Some(ActiveEncoder::Blit(_)) => {
                 return Err(format!(
                     "{ctx}: render continuation arrived while blit encoder is open"
@@ -518,12 +545,44 @@ fn read_scissor_rect(pay: &[u8], off: usize) -> ScissorRect {
     }
 }
 
-fn bind_buffers(
-    enc: &mut RenderCommandEncoder,
-    proc: &ProcessState,
-    stage: ShaderStage,
+fn lookup_opt_sampler<'a>(
+    proc: &'a ProcessState,
+    samp_ref: u32,
+    cmd_id: u32,
+) -> Result<Option<&'a SamplerState>, String> {
+    if samp_ref == 0 {
+        Ok(None)
+    } else {
+        Ok(Some(
+            &proc
+                .samplers
+                .get(&samp_ref)
+                .ok_or_else(|| format!("cmd {cmd_id}: unknown sampler ref {samp_ref}"))?
+                .sampler,
+        ))
+    }
+}
+
+fn validate_u32_list(
     cmd_id: u32,
     pay: &[u8],
+    header_bytes: usize,
+    what: &str,
+) -> Result<usize, String> {
+    require_len(pay, header_bytes, cmd_id)?;
+    let count = read_u32_le(pay, 0) as usize;
+    let need = count
+        .checked_mul(4)
+        .and_then(|n| n.checked_add(header_bytes))
+        .ok_or_else(|| format!("cmd {cmd_id}: {what} len overflow"))?;
+    require_len(pay, need, cmd_id)?;
+    Ok(count)
+}
+
+fn for_each_buffer_binding(
+    cmd_id: u32,
+    pay: &[u8],
+    mut f: impl FnMut(u32, u32, u64) -> Result<(), String>,
 ) -> Result<(), String> {
     require_len(pay, 8, cmd_id)?;
     let loc = read_u32_le(pay, 0);
@@ -540,22 +599,15 @@ fn bind_buffers(
         let slot = loc
             .checked_add(i as u32)
             .ok_or_else(|| format!("cmd {cmd_id}: buffer slot overflow"))?;
-        let buf = opt_buffer(proc, buf_ref, "setBuffers")?;
-        match stage {
-            ShaderStage::Vertex => enc.set_vertex_buffer(buf, offset, slot),
-            ShaderStage::Fragment => enc.set_fragment_buffer(buf, offset, slot),
-        }
-        .map_err(|e| format!("cmd {cmd_id} slot {slot}: {e}"))?;
+        f(slot, buf_ref, offset)?;
     }
     Ok(())
 }
 
-fn bind_samplers(
-    enc: &mut RenderCommandEncoder,
-    proc: &ProcessState,
-    stage: ShaderStage,
+fn for_each_sampler_binding(
     cmd_id: u32,
     pay: &[u8],
+    mut f: impl FnMut(u32, u32) -> Result<(), String>,
 ) -> Result<(), String> {
     require_len(pay, 8, cmd_id)?;
     let loc = read_u32_le(pay, 0);
@@ -570,32 +622,15 @@ fn bind_samplers(
         let slot = loc
             .checked_add(i as u32)
             .ok_or_else(|| format!("cmd {cmd_id}: sampler slot overflow"))?;
-        let samp = if samp_ref == 0 {
-            None
-        } else {
-            Some(
-                &proc
-                    .samplers
-                    .get(&samp_ref)
-                    .ok_or_else(|| format!("cmd {cmd_id}: unknown sampler ref {samp_ref}"))?
-                    .sampler,
-            )
-        };
-        match stage {
-            ShaderStage::Vertex => enc.set_vertex_sampler_state(samp, slot),
-            ShaderStage::Fragment => enc.set_fragment_sampler_state(samp, slot),
-        }
-        .map_err(|e| format!("cmd {cmd_id} slot {slot}: {e}"))?;
+        f(slot, samp_ref)?;
     }
     Ok(())
 }
 
-fn bind_samplers_lod(
-    enc: &mut RenderCommandEncoder,
-    proc: &ProcessState,
-    stage: ShaderStage,
+fn for_each_sampler_lod_binding(
     cmd_id: u32,
     pay: &[u8],
+    mut f: impl FnMut(u32, u32, f32, f32) -> Result<(), String>,
 ) -> Result<(), String> {
     require_len(pay, 8, cmd_id)?;
     let loc = read_u32_le(pay, 0);
@@ -613,17 +648,77 @@ fn bind_samplers_lod(
         let slot = loc
             .checked_add(i as u32)
             .ok_or_else(|| format!("cmd {cmd_id}: sampler slot overflow"))?;
-        let samp = if samp_ref == 0 {
-            None
-        } else {
-            Some(
-                &proc
-                    .samplers
-                    .get(&samp_ref)
-                    .ok_or_else(|| format!("cmd {cmd_id}: unknown sampler ref {samp_ref}"))?
-                    .sampler,
-            )
-        };
+        f(slot, samp_ref, min_lod, max_lod)?;
+    }
+    Ok(())
+}
+
+fn for_each_texture_binding(
+    cmd_id: u32,
+    pay: &[u8],
+    mut f: impl FnMut(u32, u32) -> Result<(), String>,
+) -> Result<(), String> {
+    require_len(pay, 8, cmd_id)?;
+    let loc = read_u32_le(pay, 0);
+    let len = read_u32_le(pay, 4) as usize;
+    let need = len
+        .checked_mul(4)
+        .and_then(|n| n.checked_add(8))
+        .ok_or_else(|| format!("cmd {cmd_id}: texture list len overflow"))?;
+    require_len(pay, need, cmd_id)?;
+    for i in 0..len {
+        let tex_ref = read_u32_le(pay, 8 + i * 4);
+        let slot = loc
+            .checked_add(i as u32)
+            .ok_or_else(|| format!("cmd {cmd_id}: texture slot overflow"))?;
+        f(slot, tex_ref)?;
+    }
+    Ok(())
+}
+
+fn bind_buffers(
+    enc: &mut RenderCommandEncoder,
+    proc: &ProcessState,
+    stage: ShaderStage,
+    cmd_id: u32,
+    pay: &[u8],
+) -> Result<(), String> {
+    for_each_buffer_binding(cmd_id, pay, |slot, buf_ref, offset| {
+        let buf = opt_buffer(proc, buf_ref, "setBuffers")?;
+        match stage {
+            ShaderStage::Vertex => enc.set_vertex_buffer(buf, offset, slot),
+            ShaderStage::Fragment => enc.set_fragment_buffer(buf, offset, slot),
+        }
+        .map_err(|e| format!("cmd {cmd_id} slot {slot}: {e}"))
+    })
+}
+
+fn bind_samplers(
+    enc: &mut RenderCommandEncoder,
+    proc: &ProcessState,
+    stage: ShaderStage,
+    cmd_id: u32,
+    pay: &[u8],
+) -> Result<(), String> {
+    for_each_sampler_binding(cmd_id, pay, |slot, samp_ref| {
+        let samp = lookup_opt_sampler(proc, samp_ref, cmd_id)?;
+        match stage {
+            ShaderStage::Vertex => enc.set_vertex_sampler_state(samp, slot),
+            ShaderStage::Fragment => enc.set_fragment_sampler_state(samp, slot),
+        }
+        .map_err(|e| format!("cmd {cmd_id} slot {slot}: {e}"))
+    })
+}
+
+fn bind_samplers_lod(
+    enc: &mut RenderCommandEncoder,
+    proc: &ProcessState,
+    stage: ShaderStage,
+    cmd_id: u32,
+    pay: &[u8],
+) -> Result<(), String> {
+    for_each_sampler_lod_binding(cmd_id, pay, |slot, samp_ref, min_lod, max_lod| {
+        let samp = lookup_opt_sampler(proc, samp_ref, cmd_id)?;
         match stage {
             ShaderStage::Vertex => {
                 enc.set_vertex_sampler_state_with_lod_clamps(samp, min_lod, max_lod, slot)
@@ -632,9 +727,8 @@ fn bind_samplers_lod(
                 enc.set_fragment_sampler_state_with_lod_clamps(samp, min_lod, max_lod, slot)
             }
         }
-        .map_err(|e| format!("cmd {cmd_id} slot {slot}: {e}"))?;
-    }
-    Ok(())
+        .map_err(|e| format!("cmd {cmd_id} slot {slot}: {e}"))
+    })
 }
 
 fn bind_single_sampler_lod(
@@ -650,17 +744,7 @@ fn bind_single_sampler_lod(
     let max_lod = read_f32_le(pay, 8);
     let _bias = read_f32_le(pay, 12);
     let index = read_u32_le(pay, 16);
-    let samp = if samp_ref == 0 {
-        None
-    } else {
-        Some(
-            &proc
-                .samplers
-                .get(&samp_ref)
-                .ok_or_else(|| format!("cmd {cmd_id}: unknown sampler ref {samp_ref}"))?
-                .sampler,
-        )
-    };
+    let samp = lookup_opt_sampler(proc, samp_ref, cmd_id)?;
     match stage {
         ShaderStage::Vertex => {
             enc.set_vertex_sampler_state_with_lod_clamps(samp, min_lod, max_lod, index)
@@ -679,27 +763,14 @@ fn bind_textures(
     cmd_id: u32,
     pay: &[u8],
 ) -> Result<(), String> {
-    require_len(pay, 8, cmd_id)?;
-    let loc = read_u32_le(pay, 0);
-    let len = read_u32_le(pay, 4) as usize;
-    let need = len
-        .checked_mul(4)
-        .and_then(|n| n.checked_add(8))
-        .ok_or_else(|| format!("cmd {cmd_id}: texture list len overflow"))?;
-    require_len(pay, need, cmd_id)?;
-    for i in 0..len {
-        let tex_ref = read_u32_le(pay, 8 + i * 4);
-        let slot = loc
-            .checked_add(i as u32)
-            .ok_or_else(|| format!("cmd {cmd_id}: texture slot overflow"))?;
+    for_each_texture_binding(cmd_id, pay, |slot, tex_ref| {
         let tex = opt_texture(proc, tex_ref, "setTextures")?;
         match stage {
             ShaderStage::Vertex => enc.set_vertex_texture(tex, slot),
             ShaderStage::Fragment => enc.set_fragment_texture(tex, slot),
         }
-        .map_err(|e| format!("cmd {cmd_id} slot {slot}: {e}"))?;
-    }
-    Ok(())
+        .map_err(|e| format!("cmd {cmd_id} slot {slot}: {e}"))
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1125,22 +1196,10 @@ fn execute_render_command(
                 .map_err(|e| format!("cmd 133 memory_barrier failed: {e}"))?;
         }
         134 => {
-            require_len(pay, 4, cmd_id)?;
-            let count = read_u32_le(pay, 0) as usize;
-            let need = count
-                .checked_mul(4)
-                .and_then(|n| n.checked_add(4))
-                .ok_or_else(|| "cmd 134: heap list len overflow".to_string())?;
-            require_len(pay, need, cmd_id)?;
+            validate_u32_list(cmd_id, pay, 4, "heap list")?;
         }
         135 | 137 => {
-            require_len(pay, 8, cmd_id)?;
-            let count = read_u32_le(pay, 0) as usize;
-            let need = count
-                .checked_mul(4)
-                .and_then(|n| n.checked_add(8))
-                .ok_or_else(|| format!("cmd {cmd_id}: resource list len overflow"))?;
-            require_len(pay, need, cmd_id)?;
+            validate_u32_list(cmd_id, pay, 8, "resource list")?;
         }
         136 => {
             require_len(pay, 4, cmd_id)?;
@@ -1154,6 +1213,310 @@ fn execute_render_command(
         142 => bind_single_sampler_lod(enc, proc, ShaderStage::Fragment, cmd_id, pay)?,
         other => {
             return Err(format!("unsupported render command {other}"));
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_compute_block(
+    cb: &CommandBuffer,
+    proc: &ProcessState,
+    seg_idx: usize,
+    block: &[u8],
+    is_continuation: bool,
+    keep_open: bool,
+    active: &mut Option<ActiveEncoder>,
+    report: &mut ExecutionReport,
+) -> Result<(), String> {
+    let ctx = format!("compute seg {seg_idx}");
+    let mut boff = 0usize;
+
+    let mut state = if is_continuation {
+        match active.take() {
+            Some(ActiveEncoder::Compute(state)) => state,
+            Some(ActiveEncoder::Render(_)) => {
+                return Err(format!(
+                    "{ctx}: compute continuation arrived while render encoder is open"
+                ));
+            }
+            Some(ActiveEncoder::Blit(_)) => {
+                return Err(format!(
+                    "{ctx}: compute continuation arrived while blit encoder is open"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "{ctx}: compute continuation with no active compute encoder"
+                ));
+            }
+        }
+    } else {
+        if active.is_some() {
+            return Err(format!(
+                "{ctx}: new compute encoder started while previous encoder is still open"
+            ));
+        }
+        report.passes += 1;
+        let enc = cb
+            .compute_command_encoder(DispatchType::Serial)
+            .map_err(|e| format!("{ctx}: compute_command_encoder failed: {e}"))?;
+        ActiveComputeEncoder {
+            enc,
+            pipeline_ref: None,
+            bound_buffers: [None; 31],
+            bound_textures: [None; 128],
+        }
+    };
+
+    while let Some((cmd_id, pay)) = next_command(block, &mut boff, &ctx)? {
+        execute_compute_command(&mut state, proc, cmd_id, pay, report)?;
+    }
+
+    if keep_open {
+        *active = Some(ActiveEncoder::Compute(state));
+    } else {
+        state.enc.end_encoding();
+    }
+    Ok(())
+}
+
+fn record_compute_written_resources(
+    state: &ActiveComputeEncoder,
+    proc: &ProcessState,
+    report: &mut ExecutionReport,
+) {
+    let Some(pipe_ref) = state.pipeline_ref else {
+        return;
+    };
+    let Some(cp) = proc.compute_pipelines.get(&pipe_ref) else {
+        return;
+    };
+    for (slot, access) in cp.state.buffer_accesses() {
+        if matches!(access, BindingAccess::WriteOnly | BindingAccess::ReadWrite) {
+            if let Some(buf_ref) = state.bound_buffers.get(slot as usize).copied().flatten() {
+                report.gpu_written_buffers.push(buf_ref);
+            }
+        }
+    }
+    for (slot, access) in cp.state.texture_accesses() {
+        if matches!(access, BindingAccess::WriteOnly | BindingAccess::ReadWrite) {
+            if let Some(tex_ref) = state.bound_textures.get(slot as usize).copied().flatten() {
+                report.gpu_written_textures.push(tex_ref);
+            }
+        }
+    }
+}
+
+fn parse_compute_resource_usage(raw: u32) -> Option<ResourceUsage> {
+    let mut usage: Option<ResourceUsage> = None;
+    let mut push = |flag: ResourceUsage| {
+        usage = Some(usage.map_or(flag, |u| u | flag));
+    };
+    if (raw & 1) != 0 {
+        push(ResourceUsage::READ);
+    }
+    if (raw & 2) != 0 {
+        push(ResourceUsage::WRITE);
+    }
+    if (raw & 4) != 0 {
+        push(ResourceUsage::SAMPLE);
+    }
+    usage
+}
+
+fn execute_compute_command(
+    state: &mut ActiveComputeEncoder,
+    proc: &ProcessState,
+    cmd_id: u32,
+    pay: &[u8],
+    report: &mut ExecutionReport,
+) -> Result<(), String> {
+    match cmd_id {
+        134 => {
+            validate_u32_list(cmd_id, pay, 4, "heap list")?;
+        }
+        135 => {
+            let count = validate_u32_list(cmd_id, pay, 8, "resource list")?;
+            let raw_usage = read_u32_le(pay, 4);
+            let usage = parse_compute_resource_usage(raw_usage);
+            let writes = (raw_usage & 2) != 0;
+            for i in 0..count {
+                let res_ref = read_u32_le(pay, 8 + i * 4);
+                if res_ref == 0 {
+                    continue;
+                }
+                if let Some(hosted) = proc.buffers.get(&res_ref) {
+                    if let Some(u) = usage {
+                        state
+                            .enc
+                            .use_resource(Resource::Buffer(&hosted.buffer), u)
+                            .map_err(|e| format!("cmd 135 use_resource(buffer {res_ref}): {e}"))?;
+                    }
+                    if writes {
+                        report.gpu_written_buffers.push(res_ref);
+                    }
+                } else if let Some(hosted) = proc.textures.get(&res_ref) {
+                    if let Some(u) = usage {
+                        state
+                            .enc
+                            .use_resource(Resource::Texture(&hosted.texture), u)
+                            .map_err(|e| format!("cmd 135 use_resource(texture {res_ref}): {e}"))?;
+                    }
+                    if writes {
+                        report.gpu_written_textures.push(res_ref);
+                    }
+                } else {
+                    return Err(format!("cmd 135: unknown resource ref {res_ref}"));
+                }
+            }
+        }
+        200 => {
+            require_len(pay, 48, cmd_id)?;
+            let tg = read_u64_triple_u32(pay, 0, "cmd 200.threadgroupsPerGrid")?;
+            let tptg = read_u64_triple_u32(pay, 24, "cmd 200.threadsPerThreadgroup")?;
+            state
+                .enc
+                .dispatch_threadgroups(tg, tptg)
+                .map_err(|e| format!("cmd 200 dispatch_threadgroups failed: {e}"))?;
+            record_compute_written_resources(state, proc, report);
+            report.dispatches += 1;
+        }
+        201 => {
+            require_len(pay, 36, cmd_id)?;
+            let tptg = read_u64_triple_u32(pay, 0, "cmd 201.threadsPerThreadgroup")?;
+            let ind_off = read_u64_le(pay, 24);
+            let ind_ref = read_u32_le(pay, 32);
+            let ind_buf = lookup_buffer(proc, ind_ref, "cmd 201.indirectBuffer")?;
+            state
+                .enc
+                .dispatch_threadgroups_with_indirect_buffer(ind_buf, ind_off, tptg)
+                .map_err(|e| {
+                    format!("cmd 201 dispatch_threadgroups_with_indirect_buffer failed: {e}")
+                })?;
+            record_compute_written_resources(state, proc, report);
+            report.dispatches += 1;
+        }
+        202 => {
+            require_len(pay, 48, cmd_id)?;
+            let tpg = read_u64_triple_u32(pay, 0, "cmd 202.threadsPerGrid")?;
+            let tptg = read_u64_triple_u32(pay, 24, "cmd 202.threadsPerThreadgroup")?;
+            state
+                .enc
+                .dispatch_threads(tpg, tptg)
+                .map_err(|e| format!("cmd 202 dispatch_threads failed: {e}"))?;
+            record_compute_written_resources(state, proc, report);
+            report.dispatches += 1;
+        }
+        203 => {
+            for_each_buffer_binding(cmd_id, pay, |slot, buf_ref, offset| {
+                let buf = opt_buffer(proc, buf_ref, "compute.setBuffers")?;
+                state
+                    .enc
+                    .set_buffer(buf, offset, slot)
+                    .map_err(|e| format!("cmd 203 slot {slot}: {e}"))?;
+                if let Some(entry) = state.bound_buffers.get_mut(slot as usize) {
+                    *entry = (buf_ref != 0).then_some(buf_ref);
+                }
+                Ok(())
+            })?;
+        }
+        204 => {
+            for_each_sampler_binding(cmd_id, pay, |slot, samp_ref| {
+                let samp = lookup_opt_sampler(proc, samp_ref, cmd_id)?;
+                state
+                    .enc
+                    .set_sampler_state(samp, slot)
+                    .map_err(|e| format!("cmd 204 slot {slot}: {e}"))
+            })?;
+        }
+        205 => {
+            for_each_sampler_lod_binding(cmd_id, pay, |slot, samp_ref, min_lod, max_lod| {
+                let samp = lookup_opt_sampler(proc, samp_ref, cmd_id)?;
+                state
+                    .enc
+                    .set_sampler_state_with_lod_clamps(samp, min_lod, max_lod, slot)
+                    .map_err(|e| format!("cmd 205 slot {slot}: {e}"))
+            })?;
+        }
+        206 => {
+            for_each_texture_binding(cmd_id, pay, |slot, tex_ref| {
+                let tex = opt_texture(proc, tex_ref, "compute.setTextures")?;
+                state
+                    .enc
+                    .set_texture(tex, slot)
+                    .map_err(|e| format!("cmd 206 slot {slot}: {e}"))?;
+                if let Some(entry) = state.bound_textures.get_mut(slot as usize) {
+                    *entry = (tex_ref != 0).then_some(tex_ref);
+                }
+                Ok(())
+            })?;
+        }
+        207 => {
+            require_len(pay, 12, cmd_id)?;
+            let index = read_u32_le(pay, 0);
+            let offset = read_u64_le(pay, 4);
+            state
+                .enc
+                .set_buffer_offset(offset, index)
+                .map_err(|e| format!("cmd 207 set_buffer_offset failed: {e}"))?;
+        }
+        208 => {
+            require_len(pay, 4, cmd_id)?;
+            let pipe_ref = read_u32_le(pay, 0);
+            let cp = proc
+                .compute_pipelines
+                .get(&pipe_ref)
+                .ok_or_else(|| format!("cmd 208: unknown computePipeline ref {pipe_ref}"))?;
+            state
+                .enc
+                .set_compute_pipeline_state(&cp.state)
+                .map_err(|e| format!("cmd 208 set_compute_pipeline_state failed: {e}"))?;
+            state.pipeline_ref = Some(pipe_ref);
+        }
+        209 => {
+            require_len(pay, 48, cmd_id)?;
+            let region = Region {
+                origin: read_u64_triple_u32(pay, 0, "cmd 209.origin")?,
+                size: read_u64_triple_u32(pay, 24, "cmd 209.size")?,
+            };
+            state.enc.set_stage_in_region(region);
+        }
+        210 => {
+            require_len(pay, 12, cmd_id)?;
+            let buf_ref = read_u32_le(pay, 0);
+            let offset = read_u64_le(pay, 4);
+            let buf = lookup_buffer(proc, buf_ref, "cmd 210.indirectBuffer")?;
+            state
+                .enc
+                .set_stage_in_region_with_indirect_buffer(buf, offset)
+                .map_err(|e| {
+                    format!("cmd 210 set_stage_in_region_with_indirect_buffer failed: {e}")
+                })?;
+        }
+        211 => {
+            require_len(pay, 12, cmd_id)?;
+            let len = u64_to_u32(read_u64_le(pay, 0), "cmd 211.threadgroupMemoryLength")?;
+            let index = read_u32_le(pay, 8);
+            state
+                .enc
+                .set_threadgroup_memory_length(len, index)
+                .map_err(|e| format!("cmd 211 set_threadgroup_memory_length failed: {e}"))?;
+        }
+        212 | 213 => {
+            require_len(pay, 4, cmd_id)?;
+            return Err(format!("unsupported compute fence command {cmd_id}"));
+        }
+        214 => {
+            validate_u32_list(cmd_id, pay, 4, "barrier resource list")?;
+            state.enc.memory_barrier();
+        }
+        215 => {
+            require_len(pay, 4, cmd_id)?;
+            state.enc.memory_barrier();
+        }
+        other => {
+            return Err(format!("unsupported compute command {other}"));
         }
     }
     Ok(())
@@ -1179,6 +1542,11 @@ fn execute_blit_block(
             Some(ActiveEncoder::Render(_)) => {
                 return Err(format!(
                     "{ctx}: blit continuation arrived while render encoder is open"
+                ));
+            }
+            Some(ActiveEncoder::Compute(_)) => {
+                return Err(format!(
+                    "{ctx}: blit continuation arrived while compute encoder is open"
                 ));
             }
             None => {

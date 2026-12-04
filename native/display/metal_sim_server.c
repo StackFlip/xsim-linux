@@ -1560,6 +1560,50 @@ static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
         }
         return;
     }
+    if (cmd_ptr && cmd_op == 11u) {
+        const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
+        uint32_t client_ref = 0;
+        uint32_t raw_len = 0;
+        int valid = (cmd_len >= 16u);
+        if (valid) {
+            memcpy(&client_ref, cmd_bytes + 8, 4);
+            memcpy(&raw_len, cmd_bytes + 12, 4);
+            valid = (raw_len > 0 &&
+                     (size_t)raw_len <= cmd_len - 16u &&
+                     (size_t)raw_len <= XSIM_MVH_MAX_INLINE_BYTES);
+        }
+        if (!valid) {
+            const char *emsg = "invalid newComputePipeline command";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=11 error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, emsg, -1, 1u);
+            return;
+        }
+        struct XsimMvhResp resp;
+        unsigned char reply_buf[512];
+        size_t reply_len = 0;
+        int rc = vulkan_rpc(XSIM_MVH_OP_NEW_COMPUTE_PIPELINE, peer->process_ref,
+                            (uint64_t)client_ref, 0, 0,
+                            XSIM_MVH_FLAG_INLINE_BYTES, -1,
+                            cmd_bytes + 16, (size_t)raw_len,
+                            &resp, reply_buf, sizeof(reply_buf) - 1, &reply_len);
+        if (rc == 0 && resp.status == 0 && resp.value0 != 0 &&
+            resp.value0 <= 0xffffffffULL && resp.payload_len == 24u && reply_len == 24u) {
+            xpc_dictionary_set_data(reply, "replyData", reply_buf, 24u);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=11 computePipelineRef=%llu replyData=24\n",
+                   (unsigned long long)seq, (unsigned long long)resp.value0);
+        } else {
+            reply_buf[reply_len] = 0;
+            const char *emsg = (reply_len > 0 && resp.status != 0)
+                ? (const char *)reply_buf
+                : "newComputePipeline failed";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=11 error=\"%s\" rc=%d status=%u payload_len=%u reply_len=%zu\n",
+                   (unsigned long long)seq, emsg, rc, (unsigned)resp.status,
+                   (unsigned)resp.payload_len, reply_len);
+        }
+        return;
+    }
     if (cmd_ptr && cmd_op == 14u) {
         const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
         uint32_t client_ref = 0;

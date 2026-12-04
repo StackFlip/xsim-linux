@@ -20,9 +20,10 @@ use backend::VulkanHost;
 use protocol::{
     recv_req, send_resp, MvhResp, FLAG_HAS_SHMEM_FD, FLAG_INLINE_BYTES, MAX_RESP_PAYLOAD,
     OP_COMPUTE_INFO, OP_DELETE_OBJECT, OP_GET_BYTES, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE,
-    OP_NEW_DEPTH_STENCIL, OP_NEW_FUNCTION, OP_NEW_PROCESS, OP_NEW_RENDER_PIPELINE,
-    OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_NEW_TEXTURE_VIEW, OP_PING, OP_RELEASE_PROCESS,
-    OP_REPLACE_REGION, OP_SUBMIT_COMMAND_BUFFER, OP_SYNC_BUFFER, OP_TEXTURE_ALIGNMENT,
+    OP_NEW_COMPUTE_PIPELINE, OP_NEW_DEPTH_STENCIL, OP_NEW_FUNCTION, OP_NEW_PROCESS,
+    OP_NEW_RENDER_PIPELINE, OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_NEW_TEXTURE_VIEW, OP_PING,
+    OP_RELEASE_PROCESS, OP_REPLACE_REGION, OP_SUBMIT_COMMAND_BUFFER, OP_SYNC_BUFFER,
+    OP_TEXTURE_ALIGNMENT,
 };
 
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
@@ -313,6 +314,33 @@ fn dispatch_request(
             }
             Err(msg) => err_resp(req, &msg),
         },
+        OP_NEW_COMPUTE_PIPELINE => match guard.new_compute_pipeline(req.process_ref, payload) {
+            Ok((ref_id, label, reply24)) => {
+                let max_threads = u16::from_le_bytes([reply24[8], reply24[9]]);
+                let exec_width =
+                    u32::from_le_bytes([reply24[10], reply24[11], reply24[12], reply24[13]]);
+                let static_tg_mem = u64::from_le_bytes([
+                    reply24[14],
+                    reply24[15],
+                    reply24[16],
+                    reply24[17],
+                    reply24[18],
+                    reply24[19],
+                    reply24[20],
+                    reply24[21],
+                ]);
+                log_line(&format!(
+                    "metal-vulkan-host new_compute_pipeline process_ref={} ref={ref_id} label=\"{label}\" max_threads={max_threads} exec_width={exec_width} static_tg_mem={static_tg_mem} bytes={}",
+                    req.process_ref,
+                    payload.len()
+                ));
+                (
+                    MvhResp::ok_payload(u64::from(ref_id), 0, reply24.len() as u32),
+                    reply24.to_vec(),
+                )
+            }
+            Err(msg) => err_resp(req, &msg),
+        },
         OP_REPLACE_REGION => match guard.replace_region(req.process_ref, payload) {
             Ok((tex_ref, written)) => {
                 log_line(&format!(
@@ -431,8 +459,8 @@ fn dispatch_request(
                         );
                     }
                     log_line(&format!(
-                        "metal-vulkan-host submit_command_buffer process_ref={} queue={queue_ref} cb={cb_ref} segs={seg_count} passes={} draws={} blits={} status={} error={} written_tex={}",
-                        req.process_ref, res.passes, res.draws, res.blits, res.status, res.error, res.gpu_written_textures.len()
+                        "metal-vulkan-host submit_command_buffer process_ref={} queue={queue_ref} cb={cb_ref} segs={seg_count} passes={} draws={} blits={} dispatches={} status={} error={} written_tex={}",
+                        req.process_ref, res.passes, res.draws, res.blits, res.dispatches, res.status, res.error, res.gpu_written_textures.len()
                     ));
                     (
                         MvhResp::ok_payload(
@@ -1539,14 +1567,28 @@ mod tests {
             0
         );
 
-        let bad_enc = pack_test_segments(&[build_test_segment_block(1, 0, 0, &[])]);
+        let empty_compute = pack_test_segments(&[build_test_segment_block(1, 0, 0, &[])]);
+        let (cresp, _) = rpc(
+            &mut client_stream,
+            OP_SUBMIT_COMMAND_BUFFER,
+            pref,
+            q_ref,
+            2,
+            1,
+            FLAG_INLINE_BYTES,
+            &empty_compute,
+        );
+        assert_eq!(cresp.status, 0);
+        assert_eq!(cresp.value0, 4);
+
+        let bad_enc = pack_test_segments(&[build_test_segment_block(3, 0, 0, &[])]);
         assert_ne!(
             rpc(
                 &mut client_stream,
                 OP_SUBMIT_COMMAND_BUFFER,
                 pref,
                 q_ref,
-                2,
+                3,
                 1,
                 FLAG_INLINE_BYTES,
                 &bad_enc,
