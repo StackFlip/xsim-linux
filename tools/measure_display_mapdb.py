@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.display_container import container_name
 from tools import run_display_owned_server as owner
 from tools import measure_bootstrap_springboard_mapdb as observer
+from tools.prepare_simulator_bootstrap import resolve_runtime_job_plist
 from tools.receive_bootstrap_stat_family import verify
 
 BASE = Path(os.environ.get('XSIM_FILESYSTEM_ROOT', '/mnt/DATA/xsim-linux-cache'))
@@ -79,7 +80,7 @@ def validate_composition():
         for label in labels:
             if label in ORIGINAL_SERVICE_LABELS:
                 path = config/'jobs'/(label+'.plist')
-                original = Path(manifest['runtime_root'])/'System/Library/LaunchDaemons'/path.name
+                original = resolve_runtime_job_plist(manifest['runtime_root'], label)
                 assert path.is_symlink() and not path.readlink().is_absolute()
                 assert path.resolve() == original.resolve()
                 assert sha(path) == sha(original)

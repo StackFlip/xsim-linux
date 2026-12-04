@@ -218,3 +218,109 @@ class PreparationTests(unittest.TestCase):
                     output, root, resume=False, enable_metal=False,
                     metal_snapshot=None, metal_target_prog='backboardd', require_metal=False,
                 )
+
+    def test_launchangels_resolution_and_validation_across_tools(self):
+        from tools import measure_display_mapdb as mapdb
+        from tools import prepare_clean_boot as subject
+        from tools.prepare_simulator_bootstrap import (
+            prepare,
+            regenerate_exception_logging,
+            regenerate_runtime_service,
+            resolve_runtime_job_plist,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            rt, data, profile, output = self._build_synthetic_inputs(tmp_path)
+            angels = rt / 'System/Library/LaunchAngels'
+            angels.mkdir(parents=True)
+            poster_bytes = plistlib.dumps({
+                'Label': 'com.apple.PosterBoard',
+                'ProgramArguments': ['/Applications/PosterBoard.app/PosterBoard'],
+                'ProcessType': 'App',
+                'POSIXSpawnType': 'App',
+                'RunAtLoad': False,
+                'MachServices': {
+                    'com.apple.posterboardservices.services': {'_ExperimentalNonLaunching': True},
+                },
+                '_AdditionalProperties': {'RunningBoard': {'Managed': True, 'Reported': True}},
+            })
+            poster_src = angels / 'com.apple.PosterBoard.plist'
+            poster_src.write_bytes(poster_bytes)
+
+            self.assertEqual(
+                resolve_runtime_job_plist(rt, 'com.apple.systemstatusd'),
+                rt / 'System/Library/LaunchDaemons/com.apple.systemstatusd.plist',
+            )
+            self.assertEqual(resolve_runtime_job_plist(rt, 'com.apple.PosterBoard'), poster_src)
+            self.assertEqual(
+                resolve_runtime_job_plist(rt, 'com.apple.missing.job'),
+                rt / 'System/Library/LaunchDaemons/com.apple.missing.job.plist',
+            )
+            with self.assertRaises(ValueError):
+                resolve_runtime_job_plist(rt, '../com.apple.bad')
+
+            # Default prepare_tree leaves LaunchAngels unstaged.
+            root_default = tmp_path / 't-default'
+            self._run_prepare(subject, rt, data, profile, output, root_default, enable_metal=False)
+            self.assertFalse((root_default / 'configuration/jobs/com.apple.PosterBoard.plist').exists())
+
+            # With extra_original_jobs, prepare_tree stages LaunchAngels via relative symlink.
+            root_angel = tmp_path / 't-angel'
+            self._run_prepare(
+                subject, rt, data, profile, output, root_angel,
+                enable_metal=False, extra_original_jobs=('com.apple.PosterBoard',),
+            )
+            staged_poster = root_angel / 'configuration/jobs/com.apple.PosterBoard.plist'
+            self.assertTrue(staged_poster.is_symlink())
+            self.assertFalse(staged_poster.readlink().is_absolute())
+            self.assertEqual(staged_poster.resolve(), poster_src.resolve())
+            self.assertEqual(staged_poster.read_bytes(), poster_bytes)
+
+            # prepare_simulator_bootstrap regenerate_runtime_service & regenerate_exception_logging also resolve LaunchAngels.
+            boot = prepare(
+                rt, tmp_path / 'dev2', '/Volumes/SystemRoot/ov', str(tmp_path / 'pfx2'),
+                'test-container', '01234567-89ab-cdef-0123-456789abcdef', 'bootstrap', '/home/sal',
+            )
+            with_angel = regenerate_runtime_service(
+                Path(boot['configuration']), tmp_path / 'cfg-angel',
+                'com.apple.PosterBoard', original_symlink=True,
+            )
+            self.assertEqual(
+                with_angel['source_files'][-1]['runtime_path'],
+                'System/Library/LaunchAngels/com.apple.PosterBoard.plist',
+            )
+            self.assertEqual(
+                mapdb.ORIGINAL_SERVICE_LABELS,
+                (),
+                'default ORIGINAL_SERVICE_LABELS must stay unchanged',
+            )
+            with (
+                patch.object(mapdb, 'ROOT', root_angel),
+                patch.object(
+                    mapdb,
+                    'SERVICE_LABELS',
+                    tuple(p.stem for p in sorted((root_angel / 'configuration/jobs').glob('*.plist'))),
+                ),
+                patch.object(
+                    mapdb,
+                    'ORIGINAL_SERVICE_LABELS',
+                    ('com.apple.systemstatusd', 'com.apple.iconservices.iconservicesagent', 'com.apple.PosterBoard'),
+                ),
+            ):
+                mapdb.validate_composition()
+
+            # regenerate_exception_logging resolves LaunchAngels plists when added explicitly.
+            (rt / 'System/Library/LaunchDaemons/com.apple.chronod.plist').write_bytes(
+                plistlib.dumps({'Label': 'com.apple.chronod', 'ProgramArguments': ['/usr/libexec/chronod']})
+            )
+            ui_base = prepare(
+                rt, tmp_path / 'dev3', '/Volumes/SystemRoot/ov', str(tmp_path / 'pfx3'),
+                'test-container', '01234567-89ab-cdef-0123-456789abcdef', 'ui', '/home/sal',
+            )
+            ex_manifest = regenerate_exception_logging(
+                Path(ui_base['configuration']), tmp_path / 'cfg-ex',
+                str(tmp_path / 'pfx3'), '/Volumes/SystemRoot/logs',
+                added_job_labels=('com.apple.PosterBoard',),
+            )
+            self.assertIn('jobs/com.apple.PosterBoard.plist', ex_manifest['generated_files'])

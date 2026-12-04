@@ -30,6 +30,7 @@ from tools.metal_host_config import (
     build_vulkan_host_env,
     validate_guest_socket_path,
 )
+from tools.prepare_simulator_bootstrap import RUNTIME_JOB_DIRS, resolve_runtime_job_plist
 
 CACHE_BASE = Path("/mnt/DATA/xsim-linux-cache")
 DEFAULT_BUILD = CACHE_BASE / "metal-dserver-runner-leak-fix-r2/b-fix"
@@ -37,6 +38,27 @@ DEFAULT_CONTROLLER = DEFAULT_BUILD / "controller"
 DEFAULT_STEP2_BUILD = CACHE_BASE / "metal-step2-build"
 DEFAULT_TREE = CACHE_BASE / "metal-boot-r1"
 DEFAULT_CONTAINER = "xsim-clean-metal-step2"
+HOST_RUNTIME_ROOT = (
+    CACHE_BASE
+    / "runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes"
+    / "iOS 26.5.simruntime/Contents/Resources/RuntimeRoot"
+)
+WIDGET_JOBS = ("com.apple.chronod", "com.apple.pluginkit.pkd")
+WALLPAPER_JOBS = ("com.apple.PosterBoard", "com.apple.pluginkit.pkd")
+DASD_JOBS = ("com.apple.dasd",)
+STEP6_LOG_TOKENS = (
+    "iconservices",
+    "SpringBoard",
+    "lsd",
+    "runningboard",
+    "backboard",
+    "Preferences",
+    "chronod",
+    "pkd",
+    "PosterBoard",
+    "WidgetRenderer",
+    "dasd",
+)
 DEFAULT_M2V_CLI = CACHE_BASE / "m2v-target/debug/metal2vulkan"
 DEFAULT_M2V_PROFILE = Path(
     "/home/sal/repo/steelbrain/metal2vulkan/crates/metal2vulkan-validation/profiles/lavapipe.json"
@@ -100,10 +122,11 @@ _SUBMIT_COMMAND_BUFFER_RE = re.compile(r"^metal-sim-server recv .*messageType=6\
 _REPLACE_REGION_OK_RE = re.compile(r"\bop=2\s+replaceRegion=ok\b")
 _GET_BYTES_OK_RE = re.compile(r"\bop=5\s+getBytes=ok\b")
 
-_ICONS_CACHE_REL = Path(
-    "device/data/Containers/Shared/SystemGroup/"
+_ICONS_CACHE_SUFFIX = Path(
+    "data/Containers/Shared/SystemGroup/"
     "systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache"
 )
+_ICONS_CACHE_REL = Path("device") / _ICONS_CACHE_SUFFIX
 _MAX_ISDATA_COPY_BYTES = 4 * 1024 * 1024
 
 _ICONS_CACHE_SCAN_SCRIPT = """
@@ -193,18 +216,274 @@ def _patch_job_plist_for_metal(
     return sha256_file(plist_path), env
 
 
-def _refresh_manifest_hashes(config_dir: Path) -> str:
+def _resolve_host_runtime_root(
+    manifest_runtime: Path,
+    runtime_root_override: Path | None = None,
+) -> Path:
+    if runtime_root_override is not None:
+        return Path(runtime_root_override)
+    if manifest_runtime.exists():
+        return manifest_runtime
+    raw = str(manifest_runtime)
+    if raw.startswith("/ios-mount-root/"):
+        mapped = CACHE_BASE / "runtime26-mount" / raw.removeprefix("/ios-mount-root/")
+        if mapped.exists():
+            return mapped
+    if HOST_RUNTIME_ROOT.exists():
+        return HOST_RUNTIME_ROOT
+    return manifest_runtime
+
+
+def _hash_manifest_entry(
+    config_dir: Path,
+    name: str,
+    *,
+    host_runtime: Path | None = None,
+    previous_digest: str | None = None,
+) -> str | None:
+    path = config_dir / name
+    if path.exists():
+        return sha256_file(path)
+    if path.is_symlink() and name.startswith("jobs/") and name.endswith(".plist"):
+        if host_runtime is not None and host_runtime.exists():
+            candidate = resolve_runtime_job_plist(host_runtime, path.stem)
+            if candidate.is_file():
+                return sha256_file(candidate)
+        if previous_digest:
+            return previous_digest
+    return None
+
+
+def _refresh_manifest_hashes(
+    config_dir: Path,
+    *,
+    runtime_root_override: Path | None = None,
+) -> str:
     manifest_path = config_dir / "manifest.json"
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Missing {manifest_path}")
     manifest = json.loads(manifest_path.read_text())
-    manifest["generated_files"] = {
-        name: sha256_file(config_dir / name)
-        for name in manifest["generated_files"]
-        if (config_dir / name).exists()
-    }
+    runtime_raw = manifest.get("runtime_root")
+    host_runtime = (
+        _resolve_host_runtime_root(Path(runtime_raw), runtime_root_override=runtime_root_override)
+        if runtime_raw
+        else None
+    )
+    refreshed: dict[str, str] = {}
+    for name, prev in manifest["generated_files"].items():
+        digest = _hash_manifest_entry(
+            config_dir,
+            name,
+            host_runtime=host_runtime,
+            previous_digest=prev if isinstance(prev, str) else None,
+        )
+        if digest is not None:
+            refreshed[name] = digest
+    manifest["generated_files"] = refreshed
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     return sha256_file(manifest_path)
+
+
+def collect_step6_original_jobs(
+    *,
+    stage_widgets: bool = False,
+    stage_wallpaper: bool = False,
+    stage_dasd: bool = False,
+    extra_original_jobs: str | list[str] | tuple[str, ...] | None = None,
+) -> list[str]:
+    """Build the ordered, deduplicated list of optional Step 6 original RuntimeRoot jobs."""
+    selected: list[str] = []
+
+    def add_label(raw: str) -> None:
+        label = raw.strip()
+        if not label:
+            return
+        if not label.startswith("com.apple.") or "/" in label:
+            raise ValueError(f"expected original Apple job label: {label}")
+        if label not in selected:
+            selected.append(label)
+
+    if stage_widgets:
+        for lbl in WIDGET_JOBS:
+            add_label(lbl)
+    if stage_wallpaper:
+        for lbl in WALLPAPER_JOBS:
+            add_label(lbl)
+    if stage_dasd:
+        for lbl in DASD_JOBS:
+            add_label(lbl)
+    if extra_original_jobs:
+        raw_items = (
+            extra_original_jobs.split(",")
+            if isinstance(extra_original_jobs, str)
+            else extra_original_jobs
+        )
+        for item in raw_items:
+            add_label(item)
+    return selected
+
+
+def stage_original_jobs_in_tree(
+    tree: Path,
+    labels: list[str] | tuple[str, ...],
+    *,
+    runtime_root_override: Path | None = None,
+) -> dict:
+    """Stage untouched relative symlinks across LaunchDaemons/LaunchAngels and update manifest."""
+    if not labels:
+        return {"staged_labels": [], "jobs": []}
+    tree = Path(tree)
+    config_dir = tree / "configuration"
+    manifest_path = config_dir / "manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing {manifest_path}")
+    manifest = json.loads(manifest_path.read_text())
+    if "runtime_root" not in manifest:
+        raise ValueError(f"Manifest {manifest_path} lacks runtime_root")
+
+    manifest_runtime = Path(manifest["runtime_root"])
+    host_runtime = _resolve_host_runtime_root(
+        manifest_runtime, runtime_root_override=runtime_root_override
+    )
+    jobs_dir = config_dir / "jobs"
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+
+    deduped = collect_step6_original_jobs(extra_original_jobs=list(labels))
+    staged_records: list[dict] = []
+    source_files = list(manifest.get("source_files", []))
+
+    for label in deduped:
+        host_source = resolve_runtime_job_plist(host_runtime, label)
+        if not host_source.is_file():
+            raise FileNotFoundError(f"Missing original runtime job plist for {label}: {host_source}")
+        original = host_source.read_bytes()
+        parsed = plistlib.loads(original)
+        if parsed.get("Label") != label:
+            raise ValueError(f"Unexpected Label {parsed.get('Label')!r} in {host_source}, expected {label!r}")
+        rel_from_runtime = host_source.relative_to(host_runtime)
+        symlink_abs = manifest_runtime / rel_from_runtime
+        link_rel = os.path.relpath(symlink_abs, jobs_dir)
+        job_link = jobs_dir / f"{label}.plist"
+        job_link.unlink(missing_ok=True)
+        job_link.symlink_to(link_rel)
+
+        digest = hashlib.sha256(original).hexdigest()
+        gen_rel = f"jobs/{label}.plist"
+        manifest.setdefault("generated_files", {})[gen_rel] = digest
+        source_entry = {
+            "runtime_path": rel_from_runtime.as_posix(),
+            "sha256": digest,
+            "label": label,
+            "changed_fields": [],
+            "symlink": link_rel,
+        }
+        replaced = False
+        for idx, existing in enumerate(source_files):
+            if existing.get("label") == label:
+                source_files[idx] = source_entry
+                replaced = True
+                break
+        if not replaced:
+            source_files.append(source_entry)
+        staged_records.append(source_entry)
+
+    manifest["source_files"] = source_files
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+    manifest_sha = _refresh_manifest_hashes(
+        config_dir, runtime_root_override=runtime_root_override
+    )
+    return {
+        "staged_labels": deduped,
+        "manifest_sha256": manifest_sha,
+        "jobs": staged_records,
+    }
+
+
+def seed_icons_cache_dir(
+    tree: Path,
+    seed_dir: Path,
+    *,
+    container: str | None = None,
+) -> dict:
+    """Seed warm com.apple.IconsCache files into device (and ui-device if present)."""
+    tree = Path(tree)
+    seed_dir = Path(seed_dir)
+    if not seed_dir.is_dir():
+        raise FileNotFoundError(f"Missing seed icons cache directory: {seed_dir}")
+
+    rel_files: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(seed_dir, followlinks=False):
+        dirnames.sort()
+        filenames.sort()
+        for fname in filenames:
+            src = Path(dirpath) / fname
+            if src.is_symlink() or not src.is_file():
+                continue
+            rel_files.append(src.relative_to(seed_dir).as_posix())
+    rel_set = set(rel_files)
+    nested_stores = {
+        rel.split("/", 1)[0]
+        for rel in rel_files
+        if rel.endswith("/store.index") and rel.count("/") == 1
+    }
+    has_flat_store = "store.index" in rel_set and "store-source-registry.map" in rel_set
+    has_nested_store = any(
+        f"{store_uuid}/store.index" in rel_set and f"{store_uuid}/store-source-registry.map" in rel_set
+        for store_uuid in nested_stores
+    )
+    has_isdata = any(rel.endswith(".isdata") for rel in rel_files)
+    if (not has_flat_store and not has_nested_store) or not has_isdata:
+        raise ValueError(
+            f"Seed icons cache {seed_dir} must contain .isdata files, store.index, and store-source-registry.map "
+            f"(flat={has_flat_store}, nested={has_nested_store}, has_isdata={has_isdata})"
+        )
+
+    targets = [tree / "device" / _ICONS_CACHE_SUFFIX]
+    if (tree / "ui-device").is_dir():
+        targets.append(tree / "ui-device" / _ICONS_CACHE_SUFFIX)
+
+    copied_total = 0
+    for dst_root in targets:
+        try:
+            dst_root.mkdir(parents=True, exist_ok=True)
+            for rel in rel_files:
+                src = seed_dir / rel
+                dst = dst_root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+                dst.chmod(0o644)
+                copied_total += 1
+        except PermissionError:
+            if not container:
+                raise
+            subprocess.run(
+                ["docker", "exec", "--user", "root", container, "mkdir", "-p", str(dst_root)],
+                check=True,
+            )
+            for rel in rel_files:
+                src = seed_dir / rel
+                dst = dst_root / rel
+                if "/" in rel:
+                    subprocess.run(
+                        ["docker", "exec", "--user", "root", container, "mkdir", "-p", str(dst.parent)],
+                        check=True,
+                    )
+                subprocess.run(
+                    ["docker", "cp", str(src), f"{container}:{dst}"],
+                    check=True,
+                )
+                subprocess.run(
+                    ["docker", "exec", "--user", "root", container, "chmod", "0644", str(dst)],
+                    check=True,
+                )
+                copied_total += 1
+
+    return {
+        "seed_dir": str(seed_dir),
+        "targets": [str(t) for t in targets],
+        "files": rel_files,
+        "copied_files_total": copied_total,
+    }
 
 
 def patch_boot_config_for_metal(
@@ -618,12 +897,12 @@ def _copy_if_exists(src: Path, dst: Path) -> bool:
         return False
 
 
-def _copy_via_container(container: str, src: Path, dst: Path) -> bool:
+def _copy_via_container(container: str, src: Path, dst: Path, *, allow_empty: bool = False) -> bool:
     proc = subprocess.run(
         ["docker", "exec", "--user", "root", container, "cat", str(src)],
         capture_output=True,
     )
-    if proc.returncode != 0 or not proc.stdout:
+    if proc.returncode != 0 or (not allow_empty and not proc.stdout):
         return False
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(proc.stdout)
@@ -795,11 +1074,9 @@ def _collect_phase2_evidence(
         for item in sorted(src_dir.iterdir()):
             if not item.is_file():
                 continue
-            if any(
-                k in item.name
-                for k in ("iconservices", "SpringBoard", "lsd", "runningboard", "backboard", "Preferences")
-            ):
-                _copy_if_exists(item, evidence_dir / log_dir_name / item.name)
+            if any(k in item.name for k in STEP6_LOG_TOKENS):
+                if not _copy_if_exists(item, evidence_dir / log_dir_name / item.name):
+                    _copy_via_container(container, item, evidence_dir / log_dir_name / item.name)
 
     for extra_name in (
         "interactive-settings.json",
@@ -818,7 +1095,7 @@ def _collect_phase2_evidence(
         dserver_present = True
     if dserver_present:
         if not _copy_if_exists(dserver_src, dserver_dst):
-            _copy_via_container(container, dserver_src, dserver_dst)
+            _copy_via_container(container, dserver_src, dserver_dst, allow_empty=True)
     for input_png in sorted(tree.glob("input-*.png")):
         if input_png.is_file():
             _copy_if_exists(input_png, evidence_dir / input_png.name)
@@ -910,6 +1187,7 @@ def _collect_phase2_evidence(
         if len(backboardd_metal_lines) >= 200:
             break
     summary["backboardd_metal_lines"] = backboardd_metal_lines
+    summary["dserver_log_archived"] = dserver_dst.is_file()
     (evidence_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
 
@@ -1182,6 +1460,34 @@ def _read_manifest_frames(tree: Path) -> list[dict]:
     return rows
 
 
+def _manifest_stat_key(manifest_path: Path) -> tuple[int, int] | None:
+    try:
+        st = manifest_path.stat()
+        return (st.st_size, st.st_mtime_ns)
+    except OSError:
+        return None
+
+
+def _wait_for_manifest_change(
+    manifest_path: Path,
+    seen_stat: tuple[int, int] | None,
+    stop_event: threading.Event,
+    *,
+    timeout: float = 3.0,
+    poll_interval: float = 0.2,
+) -> bool:
+    deadline = time.monotonic() + timeout
+    while not stop_event.is_set():
+        if _manifest_stat_key(manifest_path) != seen_stat:
+            return False
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return stop_event.is_set()
+        if stop_event.wait(min(poll_interval, remaining)):
+            return True
+    return True
+
+
 def _interactive_settings_worker(
     tree: Path,
     stop_event: threading.Event,
@@ -1192,6 +1498,7 @@ def _interactive_settings_worker(
 ) -> None:
     """Wait for full-color Home Screen, tap Settings, wait for Settings list, tap General."""
     state_path = tree / "interactive-settings.json"
+    manifest_path = tree / "frames/manifest.jsonl"
     state: dict = {
         "phase": "waiting_home",
         "started_unix": time.time(),
@@ -1213,11 +1520,13 @@ def _interactive_settings_worker(
     flush()
     started = time.monotonic()
     last_checked_file: str | None = None
+    seen_home_frames: set[tuple[object, str]] = set()
     try:
         # Stage 1: wait for viewer DISPLAY + full-color Home Screen frame with Settings icon.
         home_target: dict | None = None
         display: str | None = None
         while not stop_event.is_set() and (time.monotonic() - started) < home_timeout:
+            manifest_stat = _manifest_stat_key(manifest_path)
             vc_path = tree / "viewer-command.json"
             if vc_path.is_file():
                 try:
@@ -1226,9 +1535,12 @@ def _interactive_settings_worker(
                     display = None
             frames = _read_manifest_frames(tree)
             if display and frames:
-                latest = frames[-1]
-                fname = latest.get("file")
-                if fname and fname != last_checked_file:
+                for row in frames:
+                    fname = row.get("file")
+                    frame_key = (row.get("sequence"), fname)
+                    if not fname or frame_key in seen_home_frames:
+                        continue
+                    seen_home_frames.add(frame_key)
                     last_checked_file = fname
                     fpath = tree / "frames" / fname
                     if fpath.is_file():
@@ -1243,7 +1555,16 @@ def _interactive_settings_worker(
                                 state["phase"] = "tapping_settings"
                                 flush()
                                 break
-            stop_event.wait(3.0)
+                if home_target is not None:
+                    break
+            if _wait_for_manifest_change(
+                manifest_path,
+                manifest_stat,
+                stop_event,
+                timeout=3.0,
+                poll_interval=0.2,
+            ):
+                break
 
         if home_target is None or not display:
             state["phase"] = "failed_home_timeout"
@@ -1414,12 +1735,60 @@ def _wait_vulkan_host_ready(
     raise TimeoutError(f"Timed out after {timeout_seconds:.0f}s waiting for metal-vulkan-host ready: {tail}")
 
 
+_CONTAINER_VALIDATE_COMPOSITION_SCRIPT = """
+import hashlib, json, plistlib, sys
+from pathlib import Path
+
+cfg = json.loads(sys.argv[1])
+root = Path(cfg["root"])
+runtime_job_dirs = tuple(cfg["runtime_job_dirs"])
+original_labels = set(cfg["original_labels"])
+
+def sha(path):
+    with Path(path).open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+def resolve_job(runtime_root, label):
+    filename = label + ".plist"
+    for rel_dir in runtime_job_dirs:
+        candidate = Path(runtime_root) / rel_dir / filename
+        if candidate.exists() or candidate.is_symlink():
+            return candidate
+    return Path(runtime_root) / runtime_job_dirs[0] / filename
+
+for subdir, labels in (("configuration", cfg["service_labels"]), ("ui-configuration", cfg["ui_labels"])):
+    config = root / subdir
+    assert {p.stem for p in (config / "jobs").glob("*.plist")} == set(labels), (subdir, labels)
+    manifest = json.loads((config / "manifest.json").read_text())
+    for name, digest in manifest["generated_files"].items():
+        assert sha(config / name) == digest, name
+    for p in config.rglob("*"):
+        if p.is_file():
+            assert b"OS_ACTIVITY_DT_MODE" not in p.read_bytes(), str(p)
+    for label in labels:
+        if label in original_labels:
+            path = config / "jobs" / (label + ".plist")
+            original = resolve_job(manifest["runtime_root"], label)
+            assert path.is_symlink() and not path.readlink().is_absolute(), str(path)
+            assert path.resolve() == original.resolve(), (path, original)
+            assert sha(path) == sha(original), str(path)
+            continue
+        env = plistlib.loads((config / "jobs" / (label + ".plist")).read_bytes())["EnvironmentVariables"]
+        assert env["ACTIVITY_LOG_STDERR"] == "1"
+        assert env["DYLD_INSERT_LIBRARIES"]
+        assert env["XSIM_RUNTIME_HOST_INIT"] == ("0" if config.name == "configuration" else "1")
+""".strip()
+
+
 def resolve_trace_targeting(
     target_prog: str | None = None,
     enable_backboardd_metal: bool = False,
     service_name: str | None = None,
+    *,
+    stage_widgets: bool = False,
+    stage_wallpaper: bool = False,
 ) -> tuple[str, str]:
-    resolved_target = (
+    base_target = (
         target_prog
         if target_prog is not None
         else (
@@ -1433,7 +1802,14 @@ def resolve_trace_targeting(
         if service_name
         else ("com.apple.metal.simulator" if enable_backboardd_metal else METAL_SERVICE_NAME)
     )
-    return resolved_target, resolved_service
+    if base_target == "":
+        return "", resolved_service
+    tokens = [tok.strip() for tok in base_target.split(",") if tok.strip()]
+    if stage_widgets and "WidgetRenderer_Default" not in tokens:
+        tokens.append("WidgetRenderer_Default")
+    if stage_wallpaper and "PosterBoard" not in tokens:
+        tokens.append("PosterBoard")
+    return ",".join(tokens), resolved_service
 
 
 def run_boot_trace(
@@ -1456,6 +1832,12 @@ def run_boot_trace(
     lp_threads: int | None = None,
     enable_dumps: bool = True,
     tap_settings: bool = False,
+    stage_widgets: bool = False,
+    stage_wallpaper: bool = False,
+    stage_dasd: bool = False,
+    extra_original_jobs: str | None = None,
+    metal_fast: bool = False,
+    seed_icons_cache: Path | None = None,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -1464,10 +1846,18 @@ def run_boot_trace(
     evidence_dir = Path(evidence_dir)
     vulkan_host_bin = Path(vulkan_host_bin)
     m2v_cache_dir = Path(m2v_cache_dir)
+    step6_labels = collect_step6_original_jobs(
+        stage_widgets=stage_widgets,
+        stage_wallpaper=stage_wallpaper,
+        stage_dasd=stage_dasd,
+        extra_original_jobs=extra_original_jobs,
+    )
     resolved_target, resolved_service = resolve_trace_targeting(
         target_prog=target_prog,
         enable_backboardd_metal=enable_backboardd_metal,
         service_name=service_name,
+        stage_widgets=stage_widgets,
+        stage_wallpaper=stage_wallpaper,
     )
 
     sock_path: Path | None = None
@@ -1529,6 +1919,13 @@ def run_boot_trace(
             print(prep.stderr, file=sys.stderr, flush=True)
         prep.check_returncode()
 
+    step6_info = stage_original_jobs_in_tree(tree, step6_labels) if step6_labels else None
+    seed_info = (
+        seed_icons_cache_dir(tree, seed_icons_cache, container=container)
+        if seed_icons_cache is not None
+        else None
+    )
+
     metal_dylib = step2_build / "XsimMetalHostSim.dylib"
     patch_info = patch_boot_config_for_metal(
         tree,
@@ -1584,11 +1981,15 @@ def run_boot_trace(
                 ]
             ),
         ]
+        if metal_fast:
+            metal_env.append("XSIM_METAL_SERVER_FAST=1")
         metal_args = [
             guest(step2_build / "metal-sim-server"),
             "--service",
             resolved_service,
         ]
+        if metal_fast:
+            metal_args.append("--fast")
         if enable_dumps:
             dumps_dir = Path(self.out) / "metal-dumps"
             dumps_dir.mkdir(parents=True, exist_ok=True)
@@ -1651,6 +2052,79 @@ def run_boot_trace(
         if tap_settings
         else None
     )
+    lifecycle = minutetimer.display.lifecycle
+    orig_service_labels = getattr(lifecycle, "SERVICE_LABELS", None)
+    orig_original_labels = getattr(lifecycle, "ORIGINAL_SERVICE_LABELS", None)
+    orig_select_composition = getattr(minutetimer, "select_composition", None)
+    orig_select_lifecycle = getattr(minutetimer.display, "select_lifecycle", None)
+    orig_execute_passive = getattr(minutetimer.display, "execute_passive", None)
+    orig_validate_composition = getattr(lifecycle, "validate_composition", None)
+
+    def _append_step6_lifecycle_labels() -> None:
+        if not step6_labels:
+            return
+        cur_svc = list(getattr(lifecycle, "SERVICE_LABELS", ()))
+        cur_orig = list(getattr(lifecycle, "ORIGINAL_SERVICE_LABELS", ()))
+        for lbl in step6_labels:
+            if lbl not in cur_svc:
+                cur_svc.append(lbl)
+            if lbl not in cur_orig:
+                cur_orig.append(lbl)
+        lifecycle.SERVICE_LABELS = tuple(cur_svc)
+        lifecycle.ORIGINAL_SERVICE_LABELS = tuple(cur_orig)
+
+    def _validate_step6_in_container() -> None:
+        payload = {
+            "root": str(tree),
+            "service_labels": list(lifecycle.SERVICE_LABELS),
+            "ui_labels": list(lifecycle.UI_LABELS),
+            "original_labels": list(lifecycle.ORIGINAL_SERVICE_LABELS),
+            "runtime_job_dirs": list(RUNTIME_JOB_DIRS),
+        }
+        subprocess.run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "root",
+                container,
+                "python3",
+                "-B",
+                "-c",
+                _CONTAINER_VALIDATE_COMPOSITION_SCRIPT,
+                json.dumps(payload),
+            ],
+            check=True,
+        )
+
+    if step6_labels:
+        _append_step6_lifecycle_labels()
+        lifecycle.validate_composition = _validate_step6_in_container
+        if callable(orig_select_lifecycle):
+            def _wrapped_select_lifecycle():
+                orig_select_lifecycle()
+                _append_step6_lifecycle_labels()
+
+            minutetimer.display.select_lifecycle = _wrapped_select_lifecycle
+        if callable(orig_select_composition):
+            def _wrapped_select_composition():
+                orig_select_composition()
+                after_comp_select = minutetimer.display.select_lifecycle
+
+                def _wrapped_after_comp_select():
+                    after_comp_select()
+                    _append_step6_lifecycle_labels()
+
+                minutetimer.display.select_lifecycle = _wrapped_after_comp_select
+
+            minutetimer.select_composition = _wrapped_select_composition
+        if callable(orig_execute_passive):
+            def _wrapped_execute_passive():
+                lifecycle.validate_composition = _validate_step6_in_container
+                return orig_execute_passive()
+
+            minutetimer.display.execute_passive = _wrapped_execute_passive
+
     started = time.time()
     exec_error = None
     vulkan_proc = None
@@ -1679,6 +2153,19 @@ def run_boot_trace(
         exec_error = repr(exc)
         raise
     finally:
+        if step6_labels:
+            if orig_service_labels is not None:
+                lifecycle.SERVICE_LABELS = orig_service_labels
+            if orig_original_labels is not None:
+                lifecycle.ORIGINAL_SERVICE_LABELS = orig_original_labels
+            if orig_select_composition is not None:
+                minutetimer.select_composition = orig_select_composition
+            if orig_select_lifecycle is not None:
+                minutetimer.display.select_lifecycle = orig_select_lifecycle
+            if orig_execute_passive is not None:
+                minutetimer.display.execute_passive = orig_execute_passive
+            if orig_validate_composition is not None:
+                lifecycle.validate_composition = orig_validate_composition
         host_services.Services.start = orig_start
         host_services.Services.close = orig_close
         stop_event.set()
@@ -1713,6 +2200,13 @@ def run_boot_trace(
             "lp_threads": lp_threads,
             "enable_dumps": enable_dumps,
             "tap_settings": tap_settings,
+            "stage_widgets": stage_widgets,
+            "stage_wallpaper": stage_wallpaper,
+            "stage_dasd": stage_dasd,
+            "extra_original_jobs": step6_labels,
+            "metal_fast": metal_fast,
+            "seed_icons_cache": seed_info,
+            "step6_staging": step6_info,
             "guest_vulkan_socket": guest_sock,
             "metal_version": metal_version,
             "prepare_stdout": prep.stdout,
@@ -1745,6 +2239,12 @@ def main() -> None:
     parser.add_argument("--lp-threads", type=int, default=None)
     parser.add_argument("--no-dumps", action="store_false", dest="enable_dumps")
     parser.add_argument("--tap-settings", action="store_true")
+    parser.add_argument("--stage-widgets", action="store_true")
+    parser.add_argument("--stage-wallpaper", action="store_true")
+    parser.add_argument("--stage-dasd", action="store_true")
+    parser.add_argument("--extra-original-jobs", default=None)
+    parser.add_argument("--metal-fast", action="store_true")
+    parser.add_argument("--seed-icons-cache", type=Path, default=None)
     parser.add_argument("--metal-version", type=int, default=3)
     args = parser.parse_args()
 
@@ -1767,6 +2267,12 @@ def main() -> None:
         lp_threads=args.lp_threads,
         enable_dumps=args.enable_dumps,
         tap_settings=args.tap_settings,
+        stage_widgets=args.stage_widgets,
+        stage_wallpaper=args.stage_wallpaper,
+        stage_dasd=args.stage_dasd,
+        extra_original_jobs=args.extra_original_jobs,
+        metal_fast=args.metal_fast,
+        seed_icons_cache=args.seed_icons_cache,
     )
     print(json.dumps(summary, indent=2))
 

@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from tools.build_xsim import sha
 from tools.metal_host_config import DEFAULT_METAL_TARGET_PROG, verify_metal_snapshot
-from tools.prepare_simulator_bootstrap import prepare, regenerate_exception_logging
+from tools.prepare_simulator_bootstrap import prepare, regenerate_exception_logging, resolve_runtime_job_plist
 from tools.prepare_display_secondboot import fix_overlay_root, FIXED_OVERLAY
 
 BASE=Path('/mnt/DATA/xsim-linux-cache')
@@ -51,7 +51,7 @@ def resolve_metal_snapshot(output, enable_metal=True, metal_snapshot=None, requi
     return None
 
 
-def prepare_tree(output, root, resume=False, *, enable_metal=True, metal_snapshot=None, metal_target_prog=None, require_metal=False):
+def prepare_tree(output, root, resume=False, *, enable_metal=True, metal_snapshot=None, metal_target_prog=None, require_metal=False, extra_original_jobs=()):
     output,root=Path(output),Path(root)
     validate_prefix(root / "prefix")
     if not resume and root.exists():
@@ -144,14 +144,28 @@ def prepare_tree(output, root, resume=False, *, enable_metal=True, metal_snapsho
         bb=plistlib.loads(bb_path.read_bytes())
         bb.setdefault('EnvironmentVariables',{})['XSIM_CA_SOFTWARE_RENDERER']='0'
         bb_path.write_bytes(plistlib.dumps(bb,sort_keys=False))
-    # These two jobs are explicitly shipped unchanged in this composition.
-    for label in ('com.apple.systemstatusd','com.apple.iconservices.iconservicesagent'):
+    # Original jobs are explicitly shipped unchanged via relative symlinks across LaunchDaemons and LaunchAngels.
+    default_originals=('com.apple.systemstatusd','com.apple.iconservices.iconservicesagent')
+    original_labels=list(default_originals)
+    for label in (extra_original_jobs or ()):
+        if label not in original_labels:
+            original_labels.append(label)
+    extra_manifest_entries=[]
+    for label in original_labels:
+        source=resolve_runtime_job_plist(RT,label)
         p=root/'configuration/jobs'/(label+'.plist')
-        p.unlink()
-        p.symlink_to(os.path.relpath(RT/'System/Library/LaunchDaemons'/p.name,p.parent))
+        p.unlink(missing_ok=True)
+        p.symlink_to(os.path.relpath(source,p.parent))
+        if label not in default_originals:
+            extra_manifest_entries.append((label,source,f'jobs/{label}.plist',p))
     for dirname in ('configuration','ui-configuration'):
         cdir=root/dirname
         mpath=cdir/'manifest.json';m=json.loads(mpath.read_text())
+        if dirname=='configuration' and extra_manifest_entries:
+            for label,source,rel,link_path in extra_manifest_entries:
+                digest=sha(link_path)
+                m['generated_files'][rel]=digest
+                m.setdefault('source_files',[]).append(dict(runtime_path=str(source.relative_to(RT)),sha256=digest,label=label,changed_fields=[],symlink=os.readlink(link_path)))
         m['generated_files']={n:sha(cdir/n) for n in m['generated_files']}
         mpath.write_text(json.dumps(m,indent=2))
     fix_overlay_root(root)

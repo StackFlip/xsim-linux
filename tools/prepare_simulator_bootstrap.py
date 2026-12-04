@@ -18,6 +18,20 @@ LOGGING_DIRECTORIES = ("Library/Preferences/Logging", "Library/Preferences/Loggi
 INSTALLD_DIRECTORIES = ("Library/MobileInstallation", "Library/MobileInstallation/BackedUpState",
                        "Library/MobileInstallation/Journal", "Library/MobileInstallation/LaunchServicesOperations",
                        "Library/Caches", "Library/Logs/MobileInstallation")
+RUNTIME_JOB_DIRS = ("System/Library/LaunchDaemons", "System/Library/LaunchAngels")
+
+
+def resolve_runtime_job_plist(runtime_root, label):
+    """Resolve an original Apple job plist across LaunchDaemons and LaunchAngels."""
+    if not label or "/" in label or not label.startswith("com.apple."):
+        raise ValueError(f"expected original Apple job label: {label}")
+    root = Path(runtime_root)
+    filename = label + ".plist"
+    for rel_dir in RUNTIME_JOB_DIRS:
+        candidate = root / rel_dir / filename
+        if candidate.exists() or candidate.is_symlink():
+            return candidate
+    return root / RUNTIME_JOB_DIRS[0] / filename
 
 
 def regenerate_applications_scan(configuration, output, entries, *, directory_bind=None):
@@ -103,7 +117,7 @@ def regenerate_runtime_service(configuration, output, label, *, original_symlink
     for relative, digest in manifest["generated_files"].items():
         if hashlib.sha256((configuration / relative).read_bytes()).hexdigest() != digest:
             raise ValueError(f"generated file was edited: {relative}")
-    source = Path(manifest["runtime_root"]) / "System/Library/LaunchDaemons" / (label + ".plist")
+    source = resolve_runtime_job_plist(manifest["runtime_root"], label)
     original = source.read_bytes()
     job = plistlib.loads(original)
     if job.get("Label") != label:
@@ -274,12 +288,10 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
             data = repath(data.decode()).encode()
         files[name] = data
     for label in added_job_labels:
-        if "/" in label or not label.startswith("com.apple."):
-            raise ValueError(f"expected original Apple job label: {label}")
+        source = resolve_runtime_job_plist(manifest["runtime_root"], label)
         name = "jobs/" + label + ".plist"
         if name in files:
             raise ValueError(f"job already staged: {label}")
-        source = Path(manifest["runtime_root"]) / "System/Library/LaunchDaemons" / (label + ".plist")
         original = source.read_bytes()
         job = repath(plistlib.loads(original))
         if job.get("Label") != label:
@@ -467,9 +479,7 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
         sources.append({"runtime_path": executable, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
     if stage == "ui":
         for label_name in GUI_JOBS if job_labels is None else job_labels:
-            if "/" in label_name or not label_name.startswith("com.apple."):
-                raise ValueError(f"expected original Apple job label: {label_name}")
-            path = runtime / "System/Library/LaunchDaemons" / (label_name + ".plist")
+            path = resolve_runtime_job_plist(runtime, label_name)
             original = path.read_bytes()
             job = plistlib.loads(original)
             if job.get("Label") != label_name:
