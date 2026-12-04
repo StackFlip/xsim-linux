@@ -1,0 +1,2093 @@
+diff --git a/ApfsLib/BTree.cpp b/ApfsLib/BTree.cpp
+index 10c5639..a24b2d8 100644
+--- a/ApfsLib/BTree.cpp
++++ b/ApfsLib/BTree.cpp
+@@ -24,6 +24,7 @@
+ 
+ #include <iostream>
+ #include <iomanip>
++#include <mutex>
+ 
+ #include "ApfsContainer.h"
+ #include "ApfsVolume.h"
+@@ -178,7 +179,9 @@ BTree::BTree(ApfsContainer &container, ApfsVolume *volume) :
+ BTree::~BTree()
+ {
+ #ifdef BTREE_USE_MAP
++	std::unique_lock<std::shared_mutex> lock(m_mutex);
+ 	m_nodes.clear();
++	m_evict_order.clear();
+ #endif
+ }
+ 
+@@ -270,6 +273,9 @@ bool BTree::Lookup(BTreeEntry &result, const void *key, size_t key_size, BTCompa
+ 
+ bool BTree::GetIterator(BTreeIterator& it, const void* key, size_t key_size, BTCompareFunc func, void *context)
+ {
++	if (!m_root_node)
++		return false;
++
+ 	oid_t oid;
+ 	int index;
+ 
+@@ -297,6 +303,8 @@ bool BTree::GetIterator(BTreeIterator& it, const void* key, size_t key_size, BTC
+ 		}
+ 
+ 		node = GetNode(oid, node, index);
++		if (!node)
++			return false;
+ 	}
+ 
+ 	index = FindBin(node, key, key_size, func, context, FindMode::GE);
+@@ -329,6 +337,9 @@ bool BTree::GetIterator(BTreeIterator& it, const void* key, size_t key_size, BTC
+ 
+ bool BTree::GetIteratorBegin(BTreeIterator& it)
+ {
++	if (!m_root_node)
++		return false;
++
+ 	oid_t oid;
+ 
+ 	std::shared_ptr<BTreeNode> node(m_root_node);
+@@ -346,6 +357,8 @@ bool BTree::GetIteratorBegin(BTreeIterator& it)
+ 			oid = *reinterpret_cast<const oid_t *>(e.val);
+ 		}
+ 		node = GetNode(oid, node, 0);
++		if (!node)
++			return false;
+ 	}
+ 
+ 	it.Setup(this, node, 0);
+@@ -424,16 +437,14 @@ std::shared_ptr<BTreeNode> BTree::GetNode(oid_t oid, const std::shared_ptr<BTree
+ 	// printf("GetNode oid=%" PRIx64 "\n", oid);
+ 
+ #ifdef BTREE_USE_MAP
+-	m_mutex.lock();
+-	auto it = m_nodes.find(oid);
+-
+-	if (it != m_nodes.end())
+-		node = it->second;
+-
+-	m_mutex.unlock();
+-
+-	if (!node)
++	{
++		std::shared_lock<std::shared_mutex> rlock(m_mutex);
++		auto it = m_nodes.find(oid);
++		if (it != m_nodes.end())
++			return it->second;
++	}
+ #endif
++
+ 	{
+ 		omap_res_t omr;
+ 
+@@ -504,27 +515,38 @@ std::shared_ptr<BTreeNode> BTree::GetNode(oid_t oid, const std::shared_ptr<BTree
+ 
+ 		node = BTreeNode::CreateNode(*this, blk.data(), blk.size(), omr.paddr, parent, parent_index);
+ #ifdef BTREE_USE_MAP
+-		m_mutex.lock();
++		std::unique_lock<std::shared_mutex> wlock(m_mutex);
++
++		auto existing = m_nodes.find(oid);
++		if (existing != m_nodes.end())
++			return existing->second;
+ 
+-		if (m_nodes.size() > BTREE_MAP_MAX_NODES)
++		size_t checks = m_evict_order.size();
++		while (m_nodes.size() >= BTREE_MAP_MAX_NODES && checks > 0 && !m_evict_order.empty())
+ 		{
+-#if 0
+-			m_nodes.clear(); // TODO: Make this somewhat more intelligent ...
+-#else
+-			// This might be somewhat more intelligent ...
+-			for (it = m_nodes.begin(); it != m_nodes.end();)
++			uint64_t cand = m_evict_order.front();
++			m_evict_order.pop_front();
++			--checks;
++
++			auto ev = m_nodes.find(cand);
++			if (ev != m_nodes.end())
+ 			{
+-				if (it->second.use_count() == 1)
+-					it = m_nodes.erase(it);
++				if (ev->second.use_count() == 1)
++					m_nodes.erase(ev);
+ 				else
+-					++it;
++					m_evict_order.push_back(cand);
+ 			}
+-#endif
+ 		}
+ 
+-		m_nodes[oid] = node;
++		while (m_nodes.size() >= BTREE_MAP_MAX_NODES && !m_evict_order.empty())
++		{
++			uint64_t cand = m_evict_order.front();
++			m_evict_order.pop_front();
++			m_nodes.erase(cand);
++		}
+ 
+-		m_mutex.unlock();
++		m_nodes.emplace(oid, node);
++		m_evict_order.push_back(oid);
+ #endif
+ 	}
+ 
+diff --git a/ApfsLib/BTree.h b/ApfsLib/BTree.h
+index c517ece..2104541 100644
+--- a/ApfsLib/BTree.h
++++ b/ApfsLib/BTree.h
+@@ -20,9 +20,10 @@
+ #pragma once
+ 
+ #include <vector>
+-#include <map>
++#include <deque>
++#include <unordered_map>
+ #include <memory>
+-#include <mutex>
++#include <shared_mutex>
+ 
+ #include "Global.h"
+ #include "DiskStruct.h"
+@@ -181,8 +182,9 @@ private:
+ 	bool m_debug;
+ 
+ #ifdef BTREE_USE_MAP
+-	std::map<uint64_t, std::shared_ptr<BTreeNode>> m_nodes;
+-	std::mutex m_mutex;
++	std::unordered_map<uint64_t, std::shared_ptr<BTreeNode>> m_nodes;
++	std::deque<uint64_t> m_evict_order;
++	mutable std::shared_mutex m_mutex;
+ #endif
+ };
+ 
+diff --git a/ApfsLib/Crc32.cpp b/ApfsLib/Crc32.cpp
+index fa9b7f2..1ecfbd7 100644
+--- a/ApfsLib/Crc32.cpp
++++ b/ApfsLib/Crc32.cpp
+@@ -67,31 +67,46 @@ Crc32::~Crc32()
+ 
+ void Crc32::Calc(const uint8_t *data, size_t size)
+ {
+-	size_t i;
++	m_crc = Calc(m_crc, data, size);
++}
+ 
+-	for (i = 0; i < size; i++) {
+-		if (m_reflect) {
+-			CalcLE(data[i]);
+-		}
+-		else {
+-			CalcBE(data[i]);
+-		}
++uint32_t Crc32::Calc(uint32_t init_crc, const uint8_t *data, size_t size) const
++{
++	uint32_t crc = init_crc;
++
++	if (m_reflect) {
++		for (size_t i = 0; i < size; i++)
++			crc = StepLE(crc, data[i]);
++	}
++	else {
++		for (size_t i = 0; i < size; i++)
++			crc = StepBE(crc, data[i]);
+ 	}
++
++	return crc;
++}
++
++uint32_t Crc32::StepLE(uint32_t crc, uint8_t b) const
++{
++	return m_table[b ^ (crc & 0xFF)] ^ (crc >> 8);
++}
++
++uint32_t Crc32::StepBE(uint32_t crc, uint8_t b) const
++{
++	return m_table[b ^ ((crc >> 24) & 0xFF)] ^ (crc << 8);
+ }
+ 
+ void Crc32::CalcLE(uint8_t b)
+ {
+-	m_crc = m_table[b ^ (m_crc & 0xFF)] ^ (m_crc >> 8);
++	m_crc = StepLE(m_crc, b);
+ }
+ 
+ void Crc32::CalcBE(uint8_t b)
+ {
+-	m_crc = m_table[b ^ ((m_crc >> 24) & 0xFF)] ^ (m_crc << 8);
++	m_crc = StepBE(m_crc, b);
+ }
+ 
+-uint32_t Crc32::GetDataCRC(const uint8_t *data, size_t size, uint32_t initialXor, uint32_t finalXor)
++uint32_t Crc32::GetDataCRC(const uint8_t *data, size_t size, uint32_t initialXor, uint32_t finalXor) const
+ {
+-	m_crc = initialXor;
+-	Calc(data, size);
+-	return m_crc ^ finalXor;
++	return Calc(initialXor, data, size) ^ finalXor;
+ }
+diff --git a/ApfsLib/Crc32.h b/ApfsLib/Crc32.h
+index 21d0fbb..54ea64a 100644
+--- a/ApfsLib/Crc32.h
++++ b/ApfsLib/Crc32.h
+@@ -33,9 +33,12 @@ public:
+ 	uint32_t GetCRC() const { return m_crc; }
+ 	void Calc(const uint8_t *data, size_t size);
+ 
+-	uint32_t GetDataCRC(const uint8_t *data, size_t size, uint32_t initialXor, uint32_t finalXor);
++	uint32_t Calc(uint32_t init_crc, const uint8_t *data, size_t size) const;
++	uint32_t GetDataCRC(const uint8_t *data, size_t size, uint32_t initialXor, uint32_t finalXor) const;
+ 
+ private:
++	uint32_t StepLE(uint32_t crc, uint8_t b) const;
++	uint32_t StepBE(uint32_t crc, uint8_t b) const;
+ 	void CalcLE(uint8_t b);
+ 	void CalcBE(uint8_t b);
+ 
+diff --git a/ApfsLib/DeviceDMG.cpp b/ApfsLib/DeviceDMG.cpp
+index 4fe7259..8321132 100644
+--- a/ApfsLib/DeviceDMG.cpp
++++ b/ApfsLib/DeviceDMG.cpp
+@@ -17,12 +17,15 @@ You should have received a copy of the GNU General Public License
+ along with apfs-fuse.  If not, see <http://www.gnu.org/licenses/>.
+ */
+ 
++#include <algorithm>
++#include <cstdlib>
+ #include <cstring>
+ #include <vector>
+ #include <iostream>
+ #include <iomanip>
+ 
+ #include "Endian.h"
++#include "Global.h"
+ #include "Util.h"
+ #include "PList.h"
+ #include "DeviceDMG.h"
+@@ -110,35 +113,40 @@ DeviceDMG::DmgSection::DmgSection()
+ 	disk_length = 0;
+ 	dmg_offset = 0;
+ 	dmg_length = 0;
+-	cache = nullptr;
+ }
+ 
+ DeviceDMG::DmgSection::~DmgSection()
+ {
+-	delete[] cache;
+ }
+ 
+-DeviceDMG::DeviceDMG() : m_crc(true)
++DeviceDMG::DeviceDMG()
+ {
+ 	m_size = 0;
+ 	m_offset = 0;
+ 
+ 	m_is_raw = false;
+ 
+-#ifdef DMG_CACHE
+-	m_cache_base = 0;
+-	m_cache_size = 0;
+-	m_cache_data = 0;
+-#endif
++	m_cache_budget = kDefaultCacheBudgetBytes;
++	if (const char *env = std::getenv("APFS_FUSE_DMG_CACHE_MB"))
++	{
++		if (env[0] != '\0')
++		{
++			char *end = nullptr;
++			unsigned long long mb = std::strtoull(env, &end, 10);
++			if (end != env && *end == '\0')
++				m_cache_budget = static_cast<size_t>(mb) * 1024ULL * 1024ULL;
++		}
++	}
++	m_cache_bytes = 0;
++	m_cache_hits = 0;
++	m_cache_misses = 0;
++	m_cache_coalesced = 0;
++	m_cache_evictions = 0;
+ }
+ 
+ DeviceDMG::~DeviceDMG()
+ {
+ 	Close();
+-
+-#ifdef DMG_CACHE
+-	delete[] m_cache_data;
+-#endif
+ }
+ 
+ bool DeviceDMG::Open(const char * name)
+@@ -154,9 +162,20 @@ bool DeviceDMG::Open(const char * name)
+ 		return false;
+ 	}
+ 
++	if (m_img.GetContentSize() < sizeof(KolyHeader))
++	{
++		m_is_raw = true;
++		m_size = m_img.GetContentSize();
++		return true;
++	}
++
+ 	KolyHeader koly;
+ 
+-	m_img.Read(m_img.GetContentSize() - 0x200, &koly, sizeof(koly));
++	if (!m_img.ReadExact(m_img.GetContentSize() - 0x200, &koly, sizeof(koly)))
++	{
++		m_img.Close();
++		return false;
++	}
+ 
+ 	if (memcmp(koly.signature, "koly", 4))
+ 	{
+@@ -237,24 +256,181 @@ bool DeviceDMG::Open(const char * name)
+ 
+ void DeviceDMG::Close()
+ {
++	{
++		std::lock_guard<std::mutex> lock(m_cache_mutex);
++		m_lru_list.clear();
++		m_lru_map.clear();
++		m_inflight.clear();
++		m_cache_bytes = 0;
++	}
+ 	m_img.Close();
+ 	m_size = 0;
+ 	m_sections.clear();
+ 	m_is_raw = false;
+ }
+ 
++void DeviceDMG::SetCacheBudgetBytes(size_t budget_bytes)
++{
++	std::lock_guard<std::mutex> lock(m_cache_mutex);
++	m_cache_budget = budget_bytes;
++	EvictToBudgetLocked();
++}
++
++DeviceDMG::CacheStats DeviceDMG::GetCacheStats() const
++{
++	std::lock_guard<std::mutex> lock(m_cache_mutex);
++	return CacheStats{
++		m_cache_hits,
++		m_cache_misses,
++		m_cache_coalesced,
++		m_cache_evictions,
++		m_cache_bytes,
++		m_cache_budget,
++		m_lru_map.size()
++	};
++}
++
++void DeviceDMG::EvictToBudgetLocked()
++{
++	while (!m_lru_list.empty() && m_cache_bytes > m_cache_budget)
++	{
++		const CacheEntry &victim = m_lru_list.back();
++		m_cache_bytes -= victim.data->size();
++		m_lru_map.erase(victim.chunk_idx);
++		m_lru_list.pop_back();
++		++m_cache_evictions;
++	}
++}
++
++bool DeviceDMG::GetOrDecompressChunk(size_t chunk_idx, const DmgSection &sect, std::shared_ptr<const std::vector<uint8_t>> &out_chunk)
++{
++	std::shared_ptr<InFlight> flight;
++	bool is_owner = false;
++
++	{
++		std::lock_guard<std::mutex> lock(m_cache_mutex);
++
++		auto it = m_lru_map.find(chunk_idx);
++		if (it != m_lru_map.end())
++		{
++			m_lru_list.splice(m_lru_list.begin(), m_lru_list, it->second);
++			out_chunk = it->second->data;
++			++m_cache_hits;
++			return true;
++		}
++
++		auto fit = m_inflight.find(chunk_idx);
++		if (fit != m_inflight.end())
++		{
++			flight = fit->second;
++			++m_cache_coalesced;
++		}
++		else
++		{
++			flight = std::make_shared<InFlight>();
++			m_inflight.emplace(chunk_idx, flight);
++			++m_cache_misses;
++			is_owner = true;
++		}
++	}
++
++	if (!is_owner)
++	{
++		std::unique_lock<std::mutex> flock(flight->mtx);
++		flight->cv.wait(flock, [&flight] { return flight->done; });
++		if (!flight->ok)
++			return false;
++		out_chunk = flight->data;
++		return true;
++	}
++
++	bool ok = false;
++	std::shared_ptr<std::vector<uint8_t>> decomp;
++
++	try
++	{
++		std::vector<uint8_t> compr_buf(sect.dmg_length);
++		decomp = std::make_shared<std::vector<uint8_t>>(sect.disk_length, 0);
++
++		bool read_ok = (sect.dmg_length == 0) ? true : m_img.ReadExact(sect.dmg_offset + m_offset, compr_buf.data(), sect.dmg_length);
++		if (read_ok)
++		{
++			switch (sect.method)
++			{
++			case 0x80000004:
++				DecompressADC(decomp->data(), sect.disk_length, compr_buf.data(), sect.dmg_length);
++				ok = true;
++				break;
++			case 0x80000005:
++				DecompressZLib(decomp->data(), sect.disk_length, compr_buf.data(), sect.dmg_length);
++				ok = true;
++				break;
++			case 0x80000006:
++				DecompressBZ2(decomp->data(), sect.disk_length, compr_buf.data(), sect.dmg_length);
++				ok = true;
++				break;
++			case 0x80000007:
++				if (sect.disk_length == 0 || DecompressLZFSE(decomp->data(), sect.disk_length, compr_buf.data(), sect.dmg_length) > 0)
++					ok = true;
++				break;
++			default:
++				std::cerr << "DMG: invalid compression method " << sect.method << std::endl;
++				ok = false;
++				break;
++			}
++		}
++	}
++	catch (...)
++	{
++		ok = false;
++	}
++
++	{
++		std::lock_guard<std::mutex> lock(m_cache_mutex);
++		m_inflight.erase(chunk_idx);
++
++		if (ok && decomp && m_cache_budget > 0 && decomp->size() <= m_cache_budget)
++		{
++			if (m_lru_map.find(chunk_idx) == m_lru_map.end())
++			{
++				m_lru_list.push_front(CacheEntry{chunk_idx, decomp});
++				m_lru_map.emplace(chunk_idx, m_lru_list.begin());
++				m_cache_bytes += decomp->size();
++				EvictToBudgetLocked();
++			}
++		}
++
++		{
++			std::lock_guard<std::mutex> flock(flight->mtx);
++			flight->data = ok ? decomp : nullptr;
++			flight->ok = ok;
++			flight->done = true;
++		}
++		flight->cv.notify_all();
++	}
++
++	if (!ok)
++		return false;
++
++	out_chunk = std::move(decomp);
++	return true;
++}
++
+ bool DeviceDMG::Read(void * data, uint64_t offs, uint64_t len)
+ {
++	if (len == 0)
++		return true;
++
+ 	if (m_is_raw)
+ 	{
+-		m_img.Read(offs + m_offset, data, len);
+-		return true;
+-		// TODO: Error handling ...
++		if (offs > m_size || len > m_size - offs)
++			return false;
++		return m_img.ReadExact(offs + m_offset, data, len);
+ 	}
+ 
+ 	// Binary search start sector in m_sections
+ 	// Get data if necessary
+-	// Decompress: cache data
++	// Decompress: cache data in bounded LRU
+ 
+ 	size_t entry_idx = m_sections.size();
+ 	size_t rd_offs;
+@@ -263,7 +439,7 @@ bool DeviceDMG::Read(void * data, uint64_t offs, uint64_t len)
+ 	bool compressed = false;
+ 
+ 	ptrdiff_t beg = 0;
+-	ptrdiff_t end = m_sections.size() - 1;
++	ptrdiff_t end = static_cast<ptrdiff_t>(m_sections.size()) - 1;
+ 	ptrdiff_t mid;
+ 
+ 	while (beg <= end)
+@@ -272,7 +448,7 @@ bool DeviceDMG::Read(void * data, uint64_t offs, uint64_t len)
+ 
+ 		if (offs >= m_sections[mid].disk_offset && offs < (m_sections[mid].disk_offset + m_sections[mid].disk_length))
+ 		{
+-			entry_idx = mid;
++			entry_idx = static_cast<size_t>(mid);
+ 			break;
+ 		}
+ 		else if (offs < m_sections[mid].disk_offset)
+@@ -289,19 +465,21 @@ bool DeviceDMG::Read(void * data, uint64_t offs, uint64_t len)
+ 		if (entry_idx >= m_sections.size())
+ 			return false;
+ 
+-		DmgSection &sect = m_sections[entry_idx];
++		const DmgSection &sect = m_sections[entry_idx];
++
++		if (offs < sect.disk_offset || offs >= sect.disk_offset + sect.disk_length)
++			return false;
+ 
+-		rd_offs = offs - sect.disk_offset;
+-		rd_size = len;
+-		if (rd_offs + rd_size > sect.disk_length)
+-			rd_size = sect.disk_length - rd_offs;
++		rd_offs = static_cast<size_t>(offs - sect.disk_offset);
++		rd_size = static_cast<size_t>(std::min<uint64_t>(len, sect.disk_length - rd_offs));
+ 
+ 		compressed = false;
+ 
+ 		switch (sect.method)
+ 		{
+ 		case 1: // raw
+-			m_img.Read(rd_offs + sect.dmg_offset + m_offset, bdata, rd_size);
++			if (!m_img.ReadExact(rd_offs + sect.dmg_offset + m_offset, bdata, rd_size))
++				return false;
+ 			break;
+ 		case 0: // unsure ...
+ 		case 2: // ignore
+@@ -320,87 +498,13 @@ bool DeviceDMG::Read(void * data, uint64_t offs, uint64_t len)
+ 
+ 		if (compressed)
+ 		{
+-#ifdef DMG_CACHE
+-			if (m_cache_data == 0 || m_cache_base != sect.disk_offset || m_cache_size != sect.disk_length)
+-			{
+-				delete[] m_cache_data;
+-				m_cache_data = 0;
+-
+-				uint8_t *compr_buf = new uint8_t[sect.dmg_length];
+-
+-				m_cache_data = new uint8_t[sect.disk_length];
+-				m_cache_base = sect.disk_offset;
+-				m_cache_size = sect.disk_length;
+-
+-				m_img.Read(sect.dmg_offset + m_offset, compr_buf, sect.dmg_length);
+-
+-				switch (sect.method)
+-				{
+-				case 0x80000004:
+-					DecompressADC(m_cache_data, sect.disk_length, compr_buf, sect.dmg_length);
+-					break;
+-				case 0x80000005:
+-					DecompressZLib(m_cache_data, sect.disk_length, compr_buf, sect.dmg_length);
+-					break;
+-				case 0x80000006:
+-					DecompressBZ2(m_cache_data, sect.disk_length, compr_buf, sect.dmg_length);
+-					break;
+-				case 0x80000007:
+-					DecompressLZFSE(m_cache_data, sect.disk_length, compr_buf, sect.dmg_length);
+-					break;
+-				default:
+-					std::cerr << "DMG: invalid compression method " << sect.method << std::endl;
+-					return false;
+-					break;
+-				}
+-
+-				delete[] compr_buf;
+-			}
+-
+-			memcpy(bdata, m_cache_data + rd_offs, rd_size);
+-#else
++			std::shared_ptr<const std::vector<uint8_t>> chunk;
++			if (!GetOrDecompressChunk(entry_idx, sect, chunk))
++				return false;
+ 
+-			if (sect.cache == nullptr)
+-			{
+-				uint8_t *compr_buf = new uint8_t[sect.dmg_length];
+-
+-				sect.cache = new uint8_t[sect.disk_length];
+-
+-				m_img.Read(sect.dmg_offset + m_offset, compr_buf, sect.dmg_length);
+-
+-				switch (sect.method)
+-				{
+-				case 0x80000004:
+-					DecompressADC(sect.cache, sect.disk_length, compr_buf, sect.dmg_length);
+-					break;
+-				case 0x80000005:
+-					DecompressZLib(sect.cache, sect.disk_length, compr_buf, sect.dmg_length);
+-					break;
+-				case 0x80000006:
+-					DecompressBZ2(sect.cache, sect.disk_length, compr_buf, sect.dmg_length);
+-					break;
+-				case 0x80000007:
+-					DecompressLZFSE(sect.cache, sect.disk_length, compr_buf, sect.dmg_length);
+-					break;
+-				default:
+-					std::cerr << "DMG: invalid compression method " << sect.method << std::endl;
+-					return false;
+-					break;
+-				}
+-
+-				delete[] compr_buf;
+-
+-				memcpy(bdata, sect.cache + rd_offs, rd_size);
+-
+-#if 1 // TODO: figure out some intelligent cache mechanism ...
+-				delete[] sect.cache;
+-				sect.cache = nullptr;
+-#endif
+-			}
+-#endif
++			memcpy(bdata, chunk->data() + rd_offs, rd_size);
+ 		}
+ 
+-
+ 		bdata += rd_size;
+ 		offs += rd_size;
+ 		len -= rd_size;
+@@ -424,17 +528,20 @@ bool DeviceDMG::ProcessHeaderXML(uint64_t off, uint64_t size)
+ 	m_img.Read(off, xmldata.data(), size);
+ 
+ 	PListXmlParser parser(xmldata.data(), xmldata.size());
+-	const PLDict *plist = parser.Parse()->toDict();
++	std::unique_ptr<PLObject> root(parser.Parse());
++	const PLDict *plist = root ? root->toDict() : nullptr;
+ 
+ 	if (!plist)
+ 		return false;
+ 
+-	const PLDict *rsrc_fork = plist->get("resource-fork")->toDict();
++	const PLObject *rsrc_obj = plist->get("resource-fork");
++	const PLDict *rsrc_fork = rsrc_obj ? rsrc_obj->toDict() : nullptr;
+ 
+ 	if (!rsrc_fork)
+ 		return false;
+ 
+-	const PLArray *blkx = rsrc_fork->get("blkx")->toArray();
++	const PLObject *blkx_obj = rsrc_fork->get("blkx");
++	const PLArray *blkx = blkx_obj ? blkx_obj->toArray() : nullptr;
+ 
+ 	if (!blkx)
+ 		return false;
+@@ -445,12 +552,14 @@ bool DeviceDMG::ProcessHeaderXML(uint64_t off, uint64_t size)
+ 
+ 	for (k = 0; k < blkx->size(); k++)
+ 	{
+-		entry = blkx->get(k)->toDict();
++		const PLObject *entry_obj = blkx->get(k);
++		entry = entry_obj ? entry_obj->toDict() : nullptr;
+ 
+ 		if (!entry)
+ 			return false;
+ 
+-		mish = entry->get("Data")->toData();
++		const PLObject *mish_obj = entry->get("Data");
++		mish = mish_obj ? mish_obj->toData() : nullptr;
+ 
+ 		if (!mish)
+ 			return false;
+@@ -515,7 +624,6 @@ void DeviceDMG::ProcessMish(const uint8_t * data, size_t size)
+ 		section.disk_length = entry[k].sector_count * 0x200;
+ 		section.dmg_offset = entry[k].dmg_offset + mish->dmg_offset;
+ 		section.dmg_length = entry[k].dmg_length;
+-		section.cache = nullptr;
+ 
+ 		if (section.method != 0xFFFFFFFF && section.method != 0x7FFFFFFE)
+ 			m_sections.push_back(section);
+diff --git a/ApfsLib/DeviceDMG.h b/ApfsLib/DeviceDMG.h
+index c59c168..e9bb4fc 100644
+--- a/ApfsLib/DeviceDMG.h
++++ b/ApfsLib/DeviceDMG.h
+@@ -19,16 +19,19 @@ along with apfs-fuse.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ #pragma once
+ 
++#include <condition_variable>
+ #include <cstdint>
+ #include <fstream>
++#include <list>
++#include <memory>
++#include <mutex>
+ #include <string>
++#include <unordered_map>
+ #include <vector>
+ 
+ #include "Device.h"
+ #include "DiskImageFile.h"
+ 
+-#include "Crc32.h"
+-
+ #undef DMG_DEBUG
+ #define DMG_CACHE
+ 
+@@ -45,10 +48,22 @@ class DeviceDMG : public Device
+ 		uint64_t disk_length;
+ 		uint64_t dmg_offset;
+ 		uint64_t dmg_length;
+-		uint8_t *cache;
+ 	};
+ 
+ public:
++	static constexpr size_t kDefaultCacheBudgetBytes = 128ULL * 1024ULL * 1024ULL;
++
++	struct CacheStats
++	{
++		uint64_t hits;
++		uint64_t misses;
++		uint64_t coalesced;
++		uint64_t evictions;
++		size_t cached_bytes;
++		size_t budget_bytes;
++		size_t cached_chunks;
++	};
++
+ 	DeviceDMG();
+ 	~DeviceDMG();
+ 
+@@ -58,11 +73,31 @@ public:
+ 	bool Read(void *data, uint64_t offs, uint64_t len) override;
+ 	uint64_t GetSize() const override;
+ 
++	void SetCacheBudgetBytes(size_t budget_bytes);
++	CacheStats GetCacheStats() const;
++
+ private:
++	struct CacheEntry
++	{
++		size_t chunk_idx;
++		std::shared_ptr<const std::vector<uint8_t>> data;
++	};
++
++	struct InFlight
++	{
++		std::mutex mtx;
++		std::condition_variable cv;
++		bool done = false;
++		bool ok = false;
++		std::shared_ptr<const std::vector<uint8_t>> data;
++	};
++
+ 	bool ProcessHeaderXML(uint64_t off, uint64_t size);
+ 	bool ProcessHeaderRsrc(uint64_t off, uint64_t size);
+ 
+ 	void ProcessMish(const uint8_t *data, size_t size);
++	bool GetOrDecompressChunk(size_t chunk_idx, const DmgSection &sect, std::shared_ptr<const std::vector<uint8_t>> &out_chunk);
++	void EvictToBudgetLocked();
+ 
+ 	DiskImageFile m_img;
+ 	uint64_t m_size;
+@@ -70,16 +105,19 @@ private:
+ 
+ 	bool m_is_raw;
+ 
+-	Crc32 m_crc;
+-
+ 	std::vector<DmgSection> m_sections;
+ 
+ #ifdef DMG_DEBUG
+ 	std::ofstream m_dbg;
+ #endif
+-#ifdef DMG_CACHE
+-	uint64_t m_cache_base;
+-	uint64_t m_cache_size;
+-	uint8_t *m_cache_data;
+-#endif
++	mutable std::mutex m_cache_mutex;
++	size_t m_cache_budget;
++	size_t m_cache_bytes;
++	std::list<CacheEntry> m_lru_list;
++	std::unordered_map<size_t, std::list<CacheEntry>::iterator> m_lru_map;
++	std::unordered_map<size_t, std::shared_ptr<InFlight>> m_inflight;
++	uint64_t m_cache_hits;
++	uint64_t m_cache_misses;
++	uint64_t m_cache_coalesced;
++	uint64_t m_cache_evictions;
+ };
+diff --git a/ApfsLib/DiskImageFile.cpp b/ApfsLib/DiskImageFile.cpp
+index 192b609..33ca8c6 100644
+--- a/ApfsLib/DiskImageFile.cpp
++++ b/ApfsLib/DiskImageFile.cpp
+@@ -1,8 +1,17 @@
+ #include <cstring>
++#include <cerrno>
+ 
+ #include <vector>
+ #include <iostream>
+ 
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#ifdef __linux__
++#include <sys/ioctl.h>
++#include <linux/fs.h>
++#endif
++
+ #include "Global.h"
+ #include "Endian.h"
+ #include <Crypto/Crypto.h>
+@@ -98,28 +107,72 @@ struct DmgKeyData
+ 
+ DiskImageFile::DiskImageFile()
+ {
++	m_fd = -1;
++	m_file_size = 0;
+ 	m_is_encrypted = false;
+ 
+ 	m_crypt_offset = 0;
+ 	m_crypt_size = 0;
+ 	m_crypt_blocksize = 0;
++	memset(m_hmac_key, 0, sizeof(m_hmac_key));
+ }
+ 
+ DiskImageFile::~DiskImageFile()
+ {
++	Close();
++	Reset();
+ }
+ 
+ bool DiskImageFile::Open(const char * name)
+ {
+-	m_image.open(name, std::ios::binary);
++	Close();
++
++	int flags = O_RDONLY;
++#ifdef O_LARGEFILE
++	flags |= O_LARGEFILE;
++#endif
++	m_fd = open(name, flags);
++	if (m_fd < 0)
++		return false;
++
++	struct stat st;
++	if (fstat(m_fd, &st) != 0)
++	{
++		Close();
++		return false;
++	}
++
++	if (S_ISREG(st.st_mode))
++	{
++		m_file_size = static_cast<uint64_t>(st.st_size);
++	}
++#ifdef __linux__
++	else if (S_ISBLK(st.st_mode))
++	{
++		uint64_t blk_bytes = 0;
++		if (ioctl(m_fd, BLKGETSIZE64, &blk_bytes) == 0)
++			m_file_size = blk_bytes;
++	}
++#endif
++	else
++	{
++		off_t end_off = lseek(m_fd, 0, SEEK_END);
++		if (end_off >= 0)
++			m_file_size = static_cast<uint64_t>(end_off);
++	}
+ 
+-	return m_image.is_open();
++	return true;
+ }
+ 
+ void DiskImageFile::Close()
+ {
+-	m_image.close();
++	if (m_fd >= 0)
++	{
++		close(m_fd);
++		m_fd = -1;
++	}
+ 
++	m_file_size = 0;
+ 	m_crypt_blocksize = 0;
+ 	m_crypt_size = 0;
+ 	m_crypt_offset = 0;
+@@ -135,113 +188,171 @@ void DiskImageFile::Reset()
+ 	m_aes.CleanUp();
+ }
+ 
+-bool DiskImageFile::CheckSetupEncryption()
++bool DiskImageFile::ReadRaw(uint64_t off, void *data, size_t size) const
+ {
+-	char signature[8];
+-
+-	m_image.seekg(0, std::ios::end);
++	if (size == 0)
++		return true;
+ 
+-	m_is_encrypted = false;
+-	m_crypt_offset = 0;
+-	m_crypt_size = m_image.tellg();
++	if (m_fd < 0)
++	{
++		memset(data, 0, size);
++		return false;
++	}
+ 
+-	m_image.seekg(-8, std::ios::end);
+-	m_image.read(signature, 8);
++	uint8_t *dst = reinterpret_cast<uint8_t *>(data);
++	size_t remaining = size;
+ 
+-	if (!memcmp(signature, "cdsaencr", 8))
++	while (remaining > 0)
+ 	{
+-		m_is_encrypted = true;
+-
+-		if (!SetupEncryptionV1())
++		ssize_t n = pread(m_fd, dst, remaining, static_cast<off_t>(off));
++		if (n < 0)
+ 		{
+-			m_image.close();
+-			fprintf(stderr, "Error setting up decryption V1.\n");
++			if (errno == EINTR)
++				continue;
++			memset(dst, 0, remaining);
+ 			return false;
+ 		}
++		if (n == 0)
++		{
++			memset(dst, 0, remaining);
++			return false;
++		}
++		dst += n;
++		off += static_cast<uint64_t>(n);
++		remaining -= static_cast<size_t>(n);
+ 	}
+ 
+-	m_image.seekg(0);
+-	m_image.read(signature, 8);
++	return true;
++}
+ 
+-	if (!memcmp(signature, "encrcdsa", 8))
++bool DiskImageFile::CheckSetupEncryption()
++{
++	char signature[8] = {};
++
++	m_is_encrypted = false;
++	m_crypt_offset = 0;
++	m_crypt_size = m_file_size;
++
++	if (m_file_size >= 8 && ReadRaw(m_file_size - 8, signature, 8))
+ 	{
+-		m_is_encrypted = true;
++		if (!memcmp(signature, "cdsaencr", 8))
++		{
++			m_is_encrypted = true;
++
++			if (!SetupEncryptionV1())
++			{
++				Close();
++				fprintf(stderr, "Error setting up decryption V1.\n");
++				return false;
++			}
++		}
++	}
+ 
+-		if (!SetupEncryptionV2())
++	if (m_file_size >= 8 && ReadRaw(0, signature, 8))
++	{
++		if (!memcmp(signature, "encrcdsa", 8))
+ 		{
+-			m_image.close();
+-			fprintf(stderr, "Error setting up decryption V2.\n");
+-			return false;
++			m_is_encrypted = true;
++
++			if (!SetupEncryptionV2())
++			{
++				Close();
++				fprintf(stderr, "Error setting up decryption V2.\n");
++				return false;
++			}
+ 		}
+ 	}
+ 
+ 	return true;
+ }
+ 
+-void DiskImageFile::Read(uint64_t off, void * data, size_t size)
++void DiskImageFile::Read(uint64_t off, void *data, size_t size) const
++{
++	(void)ReadExact(off, data, size);
++}
++
++bool DiskImageFile::ReadExact(uint64_t off, void * data, size_t size) const
+ {
+ 	if (!m_is_encrypted)
++		return ReadRaw(off, data, size);
++
++	if (size == 0)
++		return true;
++
++	if (m_crypt_blocksize == 0 || (m_crypt_blocksize & (m_crypt_blocksize - 1)) != 0)
+ 	{
+-		m_image.seekg(off);
+-		m_image.read(reinterpret_cast<char *>(data), size);
++		memset(data, 0, size);
++		return false;
+ 	}
+-	else
++
++	uint8_t stack_buf[0x1000];
++	std::vector<uint8_t> heap_buf;
++	uint8_t *buffer = stack_buf;
++	if (m_crypt_blocksize > sizeof(stack_buf))
+ 	{
+-		uint8_t buffer[0x1000];
+-		uint64_t mask = m_crypt_blocksize - 1;
+-		uint32_t blkid;
+-		uint8_t iv[0x14];
+-		size_t rd_len;
+-		uint8_t *bdata = reinterpret_cast<uint8_t *>(data);
+-
+-		if (off & mask)
++		heap_buf.resize(m_crypt_blocksize);
++		buffer = heap_buf.data();
++	}
++
++	const uint64_t mask = static_cast<uint64_t>(m_crypt_blocksize) - 1;
++	uint32_t blkid;
++	uint8_t iv[0x14];
++	size_t rd_len;
++	uint8_t *bdata = reinterpret_cast<uint8_t *>(data);
++
++	if (off & mask)
++	{
++		blkid = static_cast<uint32_t>(off / m_crypt_blocksize);
++		blkid = bswap_be(blkid);
++
++		if (!ReadRaw(m_crypt_offset + (off & ~mask), buffer, m_crypt_blocksize))
+ 		{
+-			blkid = static_cast<uint32_t>(off / m_crypt_blocksize);
+-			blkid = bswap_be(blkid);
++			memset(bdata, 0, size);
++			return false;
++		}
+ 
+-			m_image.seekg(m_crypt_offset + (off & ~mask));
+-			m_image.read(reinterpret_cast<char *>(buffer), m_crypt_blocksize);
++		HMAC_SHA1(m_hmac_key, 0x14, reinterpret_cast<const uint8_t *>(&blkid), sizeof(uint32_t), iv);
+ 
+-			HMAC_SHA1(m_hmac_key, 0x14, reinterpret_cast<const uint8_t *>(&blkid), sizeof(uint32_t), iv);
++		m_aes.DecryptCBC(buffer, buffer, m_crypt_blocksize, iv);
+ 
+-			m_aes.SetIV(iv);
+-			m_aes.DecryptCBC(buffer, buffer, m_crypt_blocksize);
++		rd_len = m_crypt_blocksize - static_cast<size_t>(off & mask);
++		if (rd_len > size)
++			rd_len = size;
+ 
+-			rd_len = m_crypt_blocksize - (off & mask);
+-			if (rd_len > size)
+-				rd_len = size;
++		memcpy(bdata, buffer + (off & mask), rd_len);
+ 
+-			memcpy(bdata, buffer + (off & mask), rd_len);
++		bdata += rd_len;
++		off += rd_len;
++		size -= rd_len;
++	}
+ 
+-			bdata += rd_len;
+-			off += rd_len;
+-			size -= rd_len;
+-		}
++	while (size > 0)
++	{
++		blkid = static_cast<uint32_t>(off / m_crypt_blocksize);
++		blkid = bswap_be(blkid);
+ 
+-		while (size > 0)
++		if (!ReadRaw(m_crypt_offset + (off & ~mask), buffer, m_crypt_blocksize))
+ 		{
+-			blkid = static_cast<uint32_t>(off / m_crypt_blocksize);
+-			blkid = bswap_be(blkid);
+-
+-			m_image.seekg(m_crypt_offset + (off & ~mask));
+-			m_image.read(reinterpret_cast<char *>(buffer), m_crypt_blocksize);
++			memset(bdata, 0, size);
++			return false;
++		}
+ 
+-			HMAC_SHA1(m_hmac_key, 0x14, reinterpret_cast<const uint8_t *>(&blkid), sizeof(uint32_t), iv);
++		HMAC_SHA1(m_hmac_key, 0x14, reinterpret_cast<const uint8_t *>(&blkid), sizeof(uint32_t), iv);
+ 
+-			m_aes.SetIV(iv);
+-			m_aes.DecryptCBC(buffer, buffer, m_crypt_blocksize);
++		m_aes.DecryptCBC(buffer, buffer, m_crypt_blocksize, iv);
+ 
+-			rd_len = m_crypt_blocksize;
+-			if (rd_len > size)
+-				rd_len = size;
++		rd_len = m_crypt_blocksize;
++		if (rd_len > size)
++			rd_len = size;
+ 
+-			memcpy(bdata, buffer, rd_len);
++		memcpy(bdata, buffer, rd_len);
+ 
+-			bdata += rd_len;
+-			off += rd_len;
+-			size -= rd_len;
+-		}
++		bdata += rd_len;
++		off += rd_len;
++		size -= rd_len;
+ 	}
++
++	return true;
+ }
+ 
+ bool DiskImageFile::SetupEncryptionV1()
+@@ -251,7 +362,6 @@ bool DiskImageFile::SetupEncryptionV1()
+ 	std::string password;
+ 	uint8_t derived_key[0x18];
+ 	size_t n;
+-	uint64_t total_size;
+ 
+ 	static const uint8_t des_iv[8] = { 0x4A, 0xDD, 0xA2, 0x2C, 0x79, 0xE8, 0x21, 0x05 };
+ 	// uint8_t aes_key[0x10];
+@@ -262,11 +372,11 @@ bool DiskImageFile::SetupEncryptionV1()
+ 	uint8_t tmp_3[0x100];
+ 	size_t len;
+ 
+-	int64_t hdrsize = sizeof(DmgCryptHeaderV1);
++	if (m_file_size < sizeof(DmgCryptHeaderV1))
++		return false;
+ 
+-	m_image.seekg(-hdrsize, std::ios::end);
+-	total_size = m_image.tellg();
+-	m_image.read(reinterpret_cast<char *>(&hdr), sizeof(hdr));
++	if (!ReadRaw(m_file_size - sizeof(DmgCryptHeaderV1), &hdr, sizeof(hdr)))
++		return false;
+ 
+ 	if (g_debug & Dbg_Crypto)
+ 	{
+@@ -436,8 +546,8 @@ bool DiskImageFile::SetupEncryptionV2()
+ 
+ 	data.resize(0x1000);
+ 
+-	m_image.seekg(0);
+-	m_image.read(reinterpret_cast<char *>(data.data()), data.size());
++	if (!ReadRaw(0, data.data(), data.size()))
++		return false;
+ 
+ 	hdr = reinterpret_cast<const DmgCryptHeaderV2 *>(data.data());
+ 
+@@ -459,8 +569,8 @@ bool DiskImageFile::SetupEncryptionV2()
+ 		keyptr = reinterpret_cast<const DmgKeyPointer *>(data.data() + sizeof(DmgCryptHeaderV2) + key_id * sizeof(DmgKeyPointer));
+ 
+ 		kdata.resize(keyptr->key_length);
+-		m_image.seekg(keyptr->key_offset.get());
+-		m_image.read(reinterpret_cast<char *>(kdata.data()), kdata.size());
++		if (!ReadRaw(keyptr->key_offset.get(), kdata.data(), kdata.size()))
++			return false;
+ 
+ 		keydata = reinterpret_cast<const DmgKeyData *>(kdata.data());
+ 
+diff --git a/ApfsLib/DiskImageFile.h b/ApfsLib/DiskImageFile.h
+index 6bdfa68..3502e7a 100644
+--- a/ApfsLib/DiskImageFile.h
++++ b/ApfsLib/DiskImageFile.h
+@@ -1,7 +1,6 @@
+ #pragma once
+ 
+ #include <cstdint>
+-#include <fstream>
+ 
+ #include <Crypto/Aes.h>
+ #include "Device.h"
+@@ -12,22 +11,28 @@ public:
+ 	DiskImageFile();
+ 	~DiskImageFile();
+ 
++	DiskImageFile(const DiskImageFile &) = delete;
++	DiskImageFile &operator=(const DiskImageFile &) = delete;
++
+ 	bool Open(const char *name);
+ 	void Close();
+ 	void Reset();
+ 
+-	void Read(uint64_t off, void *data, size_t size);
++	void Read(uint64_t off, void *data, size_t size) const;
++	bool ReadExact(uint64_t off, void *data, size_t size) const;
+ 
+ 	uint64_t GetContentSize() const { return m_crypt_size; }
+ 
+ 	bool CheckSetupEncryption();
+ 
+ private:
++	bool ReadRaw(uint64_t off, void *data, size_t size) const;
+ 	bool SetupEncryptionV1();
+ 	bool SetupEncryptionV2();
+ 	size_t PkcsUnpad(const uint8_t *data, size_t size);
+ 
+-	std::ifstream m_image;
++	int m_fd;
++	uint64_t m_file_size;
+ 
+ 	bool m_is_encrypted;
+ 	uint64_t m_crypt_offset;
+diff --git a/ApfsLib/NegativeDentryCache.h b/ApfsLib/NegativeDentryCache.h
+new file mode 100644
+index 0000000..28a070c
+--- /dev/null
++++ b/ApfsLib/NegativeDentryCache.h
+@@ -0,0 +1,198 @@
++/*
++	This file is part of apfs-fuse, a read-only implementation of APFS
++	(Apple File System) for FUSE.
++	Copyright (C) 2017 Simon Gander
++
++	Apfs-fuse is free software: you can redistribute it and/or modify
++	it under the terms of the GNU General Public License as published by
++	the Free Software Foundation, either version 2 of the License, or
++	(at your option) any later version.
++
++	Apfs-fuse is distributed in the hope that it will be useful,
++	but WITHOUT ANY WARRANTY; without even the implied warranty of
++	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++	GNU General Public License for more details.
++
++	You should have received a copy of the GNU General Public License
++	along with apfs-fuse.  If not, see <http://www.gnu.org/licenses/>.
++*/
++
++#pragma once
++
++#include <chrono>
++#include <cstddef>
++#include <cstdint>
++#include <list>
++#include <mutex>
++#include <string>
++#include <unordered_map>
++
++// Thread-safe bounded LRU + TTL cache for negative dentry lookups on read-only mounts.
++class NegativeDentryCache
++{
++public:
++	struct Stats
++	{
++		uint64_t hits;
++		uint64_t misses;
++		uint64_t evictions;
++		uint64_t expirations;
++		size_t entries;
++		size_t max_entries;
++	};
++
++	explicit NegativeDentryCache(
++		size_t max_entries = 65536,
++		std::chrono::milliseconds ttl = std::chrono::hours(24))
++		: m_max_entries(max_entries),
++		  m_ttl(ttl),
++		  m_hits(0),
++		  m_misses(0),
++		  m_evictions(0),
++		  m_expirations(0)
++	{
++	}
++
++	void Configure(size_t max_entries, std::chrono::milliseconds ttl)
++	{
++		std::lock_guard<std::mutex> lock(m_mutex);
++		m_max_entries = max_entries;
++		m_ttl = ttl;
++		if (m_max_entries == 0 || m_ttl.count() <= 0)
++		{
++			m_map.clear();
++			m_lru.clear();
++			return;
++		}
++		while (m_map.size() > m_max_entries && !m_lru.empty())
++		{
++			m_map.erase(m_lru.back().key);
++			m_lru.pop_back();
++			++m_evictions;
++		}
++	}
++
++	bool Contains(uint64_t parent_ino, const char *name)
++	{
++		if (!name)
++			return false;
++
++		std::lock_guard<std::mutex> lock(m_mutex);
++		if (m_max_entries == 0 || m_ttl.count() <= 0)
++		{
++			++m_misses;
++			return false;
++		}
++
++		Key key{parent_ino, std::string(name)};
++		auto it = m_map.find(key);
++		if (it == m_map.end())
++		{
++			++m_misses;
++			return false;
++		}
++
++		const auto now = std::chrono::steady_clock::now();
++		if (now >= it->second->expires_at)
++		{
++			m_lru.erase(it->second);
++			m_map.erase(it);
++			++m_expirations;
++			++m_misses;
++			return false;
++		}
++
++		m_lru.splice(m_lru.begin(), m_lru, it->second);
++		++m_hits;
++		return true;
++	}
++
++	void Insert(uint64_t parent_ino, const char *name)
++	{
++		if (!name)
++			return;
++
++		std::lock_guard<std::mutex> lock(m_mutex);
++		if (m_max_entries == 0 || m_ttl.count() <= 0)
++			return;
++
++		const auto expires_at = std::chrono::steady_clock::now() + m_ttl;
++		Key key{parent_ino, std::string(name)};
++		auto it = m_map.find(key);
++		if (it != m_map.end())
++		{
++			it->second->expires_at = expires_at;
++			m_lru.splice(m_lru.begin(), m_lru, it->second);
++			return;
++		}
++
++		while (m_map.size() >= m_max_entries && !m_lru.empty())
++		{
++			m_map.erase(m_lru.back().key);
++			m_lru.pop_back();
++			++m_evictions;
++		}
++
++		m_lru.push_front(Entry{key, expires_at});
++		auto inserted = m_lru.begin();
++		m_map.emplace(inserted->key, inserted);
++	}
++
++	void Clear()
++	{
++		std::lock_guard<std::mutex> lock(m_mutex);
++		m_map.clear();
++		m_lru.clear();
++	}
++
++	Stats GetStats() const
++	{
++		std::lock_guard<std::mutex> lock(m_mutex);
++		return Stats{
++			m_hits,
++			m_misses,
++			m_evictions,
++			m_expirations,
++			m_map.size(),
++			m_max_entries
++		};
++	}
++
++private:
++	struct Key
++	{
++		uint64_t parent_ino;
++		std::string name;
++
++		bool operator==(const Key &o) const
++		{
++			return parent_ino == o.parent_ino && name == o.name;
++		}
++	};
++
++	struct KeyHash
++	{
++		size_t operator()(const Key &k) const noexcept
++		{
++			size_t h1 = std::hash<uint64_t>{}(k.parent_ino);
++			size_t h2 = std::hash<std::string>{}(k.name);
++			return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
++		}
++	};
++
++	struct Entry
++	{
++		Key key;
++		std::chrono::steady_clock::time_point expires_at;
++	};
++
++	mutable std::mutex m_mutex;
++	size_t m_max_entries;
++	std::chrono::milliseconds m_ttl;
++	std::list<Entry> m_lru;
++	std::unordered_map<Key, std::list<Entry>::iterator, KeyHash> m_map;
++	uint64_t m_hits;
++	uint64_t m_misses;
++	uint64_t m_evictions;
++	uint64_t m_expirations;
++};
+diff --git a/ApfsLib/Util.cpp b/ApfsLib/Util.cpp
+index f05de6a..14043b6 100644
+--- a/ApfsLib/Util.cpp
++++ b/ApfsLib/Util.cpp
+@@ -41,7 +41,7 @@ extern "C" {
+ #include <lzvn_decode_base.h>
+ }
+ 
+-static Crc32 g_crc(true, 0x1EDC6F41);
++static const Crc32 g_crc(true, 0x1EDC6F41);
+ 
+ uint64_t Fletcher64(const uint32_t *data, size_t cnt, uint64_t init)
+ {
+@@ -269,10 +269,7 @@ uint32_t HashFilename(const uint8_t* utf8str, uint16_t name_len, bool case_fold)
+ 	}
+ #endif
+ 
+-	g_crc.SetCRC(0xFFFFFFFF);
+-	g_crc.Calc(reinterpret_cast<const uint8_t *>(utf32_nfd.data()), utf32_nfd.size() * sizeof(char32_t));
+-
+-	hash = g_crc.GetCRC();
++	hash = g_crc.Calc(0xFFFFFFFF, reinterpret_cast<const uint8_t *>(utf32_nfd.data()), utf32_nfd.size() * sizeof(char32_t));
+ 
+ 	hash = ((hash & 0x3FFFFF) << 10) | (name_len & 0x3FF);
+ 
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 03acf26..19b1320 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -7,8 +7,13 @@ project(Apfs)
+ option(USE_FUSE3 "Use the FUSE 3 library (required on 32-bit systems)" ON)
+ 
+ set(CMAKE_C_STANDARD 99)
+-set(CMAKE_CXX_STANDARD 11)
++set(CMAKE_CXX_STANDARD 17)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++if(NOT CMAKE_BUILD_TYPE)
+ set(CMAKE_BUILD_TYPE Release)
++endif()
++
++find_package(Threads REQUIRED)
+ 
+ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra")
+ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra")
+@@ -99,13 +104,14 @@ add_library(apfs
+ 	ApfsLib/GptPartitionMap.h
+ 	ApfsLib/KeyMgmt.cpp
+ 	ApfsLib/KeyMgmt.h
++	ApfsLib/NegativeDentryCache.h
+ 	ApfsLib/PList.cpp
+ 	ApfsLib/PList.h
+ 	ApfsLib/Util.cpp
+ 	ApfsLib/Util.h
+ 	ApfsLib/Unicode.cpp
+ 	ApfsLib/Unicode.h)
+-target_link_libraries(apfs z bz2 lzfse crypto)
++target_link_libraries(apfs z bz2 lzfse crypto Threads::Threads)
+ target_compile_definitions(apfs PUBLIC _FILE_OFFSET_BITS=64 _DARWIN_USE_64_BIT_INODE)
+ 
+ add_executable(apfs-dump
+diff --git a/Crypto/Aes.cpp b/Crypto/Aes.cpp
+index 5c76b49..eb4c7c0 100644
+--- a/Crypto/Aes.cpp
++++ b/Crypto/Aes.cpp
+@@ -428,7 +428,7 @@ void AES::SetKey(const uint8_t *key, Mode mode)
+ 	SetIV(0);
+ }
+ 
+-void AES::Encrypt(const uint8_t *src, uint8_t *dst)
++void AES::Encrypt(const uint8_t *src, uint8_t *dst) const
+ {
+ 	uint32_t s0, s1, s2, s3, t0, t1, t2, t3;
+ 	int r, ki;
+@@ -464,7 +464,7 @@ void AES::Encrypt(const uint8_t *src, uint8_t *dst)
+ 	dst[12] = s3 >> 24; dst[13] = s3 >> 16; dst[14] = s3 >> 8; dst[15] = s3;
+ }
+ 
+-void AES::Decrypt(const uint8_t *src, uint8_t *dst)
++void AES::Decrypt(const uint8_t *src, uint8_t *dst) const
+ {
+ 	uint32_t s0, s1, s2, s3, t0, t1, t2, t3;
+ 	int r, ki;
+@@ -539,6 +539,27 @@ void AES::DecryptCBC(const uint8_t *src, uint8_t *dst, size_t size)
+ 	}
+ }
+ 
++void AES::DecryptCBC(const uint8_t *src, uint8_t *dst, size_t size, const uint8_t iv[16]) const
++{
++	size_t i, j;
++	uint8_t cur_iv[16];
++	uint8_t tmp[16];
++
++	if (iv == nullptr)
++		std::fill_n(cur_iv, 16, 0);
++	else
++		std::copy_n(iv, 16, cur_iv);
++
++	for (i = 0; i < size; i += 16) {
++		for (j = 0; j < 16; j++) tmp[j] = src[i+j];
++		Decrypt(&src[i], &dst[i]);
++		for (j = 0; j < 16; j++) {
++			dst[i+j] ^= cur_iv[j];
++			cur_iv[j] = tmp[j];
++		}
++	}
++}
++
+ void AES::EncryptCFB(const uint8_t *src, uint8_t *dst, size_t size)
+ {
+ 	size_t i;
+diff --git a/Crypto/Aes.h b/Crypto/Aes.h
+index 7db71a7..356e054 100644
+--- a/Crypto/Aes.h
++++ b/Crypto/Aes.h
+@@ -22,6 +22,8 @@ class AES
+ {
+ public:
+ 	AES();
++	AES(const AES &) = default;
++	AES &operator=(const AES &) = default;
+ 	~AES();
+ 
+ 	/**
+@@ -72,7 +74,7 @@ public:
+ 	 * @param src Plaintext block (128 bits, 16 bytes)
+ 	 * @param dst Encrypted block (128 bits, 16 bytes)
+ 	 */
+-	void Encrypt(const uint8_t *src, uint8_t *dst);
++	void Encrypt(const uint8_t *src, uint8_t *dst) const;
+ 
+ 	/**
+ 	 * @brief Decrypt Block
+@@ -82,7 +84,7 @@ public:
+ 	 * @param src Encrypted block (128 bits, 16 bytes)
+ 	 * @param dst Decrypted block (128 bits, 16 bytes)
+ 	 */
+-	void Decrypt(const uint8_t *src, uint8_t *dst);
++	void Decrypt(const uint8_t *src, uint8_t *dst) const;
+ 
+ 	/**
+ 	 * @brief Encrypt CBC
+@@ -106,6 +108,14 @@ public:
+ 	 */
+ 	void DecryptCBC(const uint8_t *src, uint8_t *dst, size_t size);
+ 
++	/**
++	 * @brief Stateless Decrypt CBC with caller-supplied IV.
++	 *
++	 * Thread-safe const CBC decryption using only the caller-provided IV
++	 * without mutating object state.
++	 */
++	void DecryptCBC(const uint8_t *src, uint8_t *dst, size_t size, const uint8_t iv[16]) const;
++
+ 	/**
+ 	 * @brief Encrypt CFB
+ 	 *
+diff --git a/Crypto/AesXts.cpp b/Crypto/AesXts.cpp
+index 6c0fc2b..dbc583a 100644
+--- a/Crypto/AesXts.cpp
++++ b/Crypto/AesXts.cpp
+@@ -25,7 +25,7 @@ void AesXts::SetKey(const uint8_t* key1, const uint8_t* key2)
+ 	m_aes_2.SetKey(key2, AES::AES_128);
+ }
+ 
+-void AesXts::Encrypt(uint8_t* cipher, const uint8_t* plain, std::size_t size, uint64_t unit_no)
++void AesXts::Encrypt(uint8_t* cipher, const uint8_t* plain, std::size_t size, uint64_t unit_no) const
+ {
+ 	uint8_t pp[0x10];
+ 	uint8_t cc[0x10];
+@@ -46,7 +46,7 @@ void AesXts::Encrypt(uint8_t* cipher, const uint8_t* plain, std::size_t size, ui
+ 	}
+ }
+ 
+-void AesXts::Decrypt(uint8_t* plain, const uint8_t* cipher, std::size_t size, uint64_t unit_no)
++void AesXts::Decrypt(uint8_t* plain, const uint8_t* cipher, std::size_t size, uint64_t unit_no) const
+ {
+ 	uint8_t pp[0x10];
+ 	uint8_t cc[0x10];
+diff --git a/Crypto/AesXts.h b/Crypto/AesXts.h
+index 5e09748..660f03c 100644
+--- a/Crypto/AesXts.h
++++ b/Crypto/AesXts.h
+@@ -14,12 +14,12 @@ public:
+ 
+ 	void SetKey(const uint8_t *key1, const uint8_t *key2);
+ 
+-	void Encrypt(uint8_t *cipher, const uint8_t *plain, size_t size, uint64_t unit_no);
+-	void Decrypt(uint8_t *plain, const uint8_t *cipher, size_t size, uint64_t unit_no);
++	void Encrypt(uint8_t *cipher, const uint8_t *plain, size_t size, uint64_t unit_no) const;
++	void Decrypt(uint8_t *plain, const uint8_t *cipher, size_t size, uint64_t unit_no) const;
+ 
+ private:
+-	void Xor128(void *out, const void *op1, const void *op2);
+-	void MultiplyTweak(uint64_t *tweak);
++	static void Xor128(void *out, const void *op1, const void *op2);
++	static void MultiplyTweak(uint64_t *tweak);
+ 
+ 	AES m_aes_1;
+ 	AES m_aes_2;
+diff --git a/apfsfuse/ApfsFuse.cpp b/apfsfuse/ApfsFuse.cpp
+index bf01558..8e77cd5 100644
+--- a/apfsfuse/ApfsFuse.cpp
++++ b/apfsfuse/ApfsFuse.cpp
+@@ -20,7 +20,7 @@
+ #ifdef USE_FUSE2
+ #define FUSE_USE_VERSION 26
+ #else
+-#define FUSE_USE_VERSION 30
++#define FUSE_USE_VERSION 32
+ #endif
+ 
+ #ifdef __linux__
+@@ -47,13 +47,21 @@
+ #include <ApfsLib/ApfsVolume.h>
+ #include <ApfsLib/ApfsDir.h>
+ #include <ApfsLib/Decmpfs.h>
++#include <ApfsLib/DeviceDMG.h>
+ #include <ApfsLib/DeviceLinux.h>
+ #include <ApfsLib/DeviceMac.h>
+ #include <ApfsLib/GptPartitionMap.h>
++#include <ApfsLib/NegativeDentryCache.h>
+ 
++#include <algorithm>
+ #include <cassert>
++#include <cerrno>
++#include <chrono>
++#include <cstdlib>
+ #include <cstring>
+ #include <cstddef>
++#include <memory>
++#include <mutex>
+ 
+ #include <iostream>
+ 
+@@ -75,13 +83,22 @@ static bool g_set_gid = false;
+ static int g_physblksize = 512;
+ static std::string g_password;
+ static xid_t g_snap_xid = 0;
++static int64_t g_dmg_cache_mb = -1;
++static uint64_t g_neg_ttl_ms = 86400000ULL;
++static size_t g_neg_max_entries = 65536;
++static unsigned int g_max_idle_threads = 10;
++static int g_clone_fd = 0;
++static bool g_single_thread = false;
++static NegativeDentryCache g_neg_cache;
+ 
+ struct Directory
+ {
+-	Directory() {}
++	Directory() : populated(false) {}
+ 	~Directory() {}
+ 
+-	std::vector<char> dirbuf;
++	std::mutex mtx;
++	bool populated;
++	std::shared_ptr<const std::vector<char>> dirbuf;
+ };
+ 
+ struct File
+@@ -253,8 +270,6 @@ static void apfs_getattr(fuse_req_t req, fuse_ino_t ino, fuse_file_info *fi)
+ {
+ 	(void)fi;
+ 
+-	ApfsDir dir(*g_volume);
+-	ApfsDir::Inode rec;
+ 	bool rc = false;
+ 	struct stat st;
+ 
+@@ -356,11 +371,42 @@ static void apfs_listxattr(fuse_req_t req, fuse_ino_t ino, size_t size)
+ 		fuse_reply_buf(req, reply.c_str(), reply.size());
+ }
+ 
++static void reply_negative_lookup(fuse_req_t req)
++{
++	if (g_neg_ttl_ms > 0)
++	{
++		fuse_entry_param neg;
++		memset(&neg, 0, sizeof(neg));
++		neg.ino = 0;
++		neg.entry_timeout = static_cast<double>(g_neg_ttl_ms) / 1000.0;
++		fuse_reply_entry(req, &neg);
++	}
++	else
++	{
++		fuse_reply_err(req, ENOENT);
++	}
++}
++
++static bool is_cacheable_negative_name(const char *name)
++{
++	return name != nullptr && name[0] != '\0' &&
++		std::strcmp(name, ".") != 0 && std::strcmp(name, "..") != 0;
++}
++
+ static void apfs_lookup(fuse_req_t req, fuse_ino_t ino, const char *name)
+ {
+ 	if (g_debug & Dbg_Info)
+ 		std::cout << "apfs_lookup: ino=" << ino << " name=" << name << " => ";
+ 
++	const bool cacheable = is_cacheable_negative_name(name);
++	if (cacheable && g_neg_cache.Contains(ino, name))
++	{
++		if (g_debug & Dbg_Info)
++			std::cout << "FAIL (neg cache)" << std::endl;
++		reply_negative_lookup(req);
++		return;
++	}
++
+ 	ApfsDir dir(*g_volume);
+ 	ApfsDir::DirRec res;
+ 	bool rc;
+@@ -372,11 +418,14 @@ static void apfs_lookup(fuse_req_t req, fuse_ino_t ino, const char *name)
+ 
+ 	if (!rc)
+ 	{
+-		fuse_reply_err(req, ENOENT);
++		if (cacheable)
++			g_neg_cache.Insert(ino, name);
++		reply_negative_lookup(req);
+ 	}
+ 	else
+ 	{
+ 		fuse_entry_param e;
++		memset(&e, 0, sizeof(e));
+ 
+ 		e.ino = res.file_id;
+ 		e.attr_timeout = FUSE_TIMEOUT;
+@@ -387,7 +436,10 @@ static void apfs_lookup(fuse_req_t req, fuse_ino_t ino, const char *name)
+ 		if (g_debug & Dbg_Info)
+ 			std::cout << "    apfs_stat_internal " << res.file_id << " => " << (rc ? "OK" : "FAIL") << std::endl;
+ 
+-		fuse_reply_entry(req, &e);
++		if (!rc)
++			fuse_reply_err(req, ENOENT);
++		else
++			fuse_reply_entry(req, &e);
+ 	}
+ }
+ 
+@@ -463,6 +515,12 @@ static void apfs_opendir(fuse_req_t req, fuse_ino_t ino, fuse_file_info *fi)
+ 
+ static void apfs_read(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, struct fuse_file_info *fi)
+ {
++	if (off < 0)
++	{
++		fuse_reply_err(req, EINVAL);
++		return;
++	}
++
+ 	ApfsDir dir(*g_volume);
+ 	File *file = reinterpret_cast<File *>(fi->fh);
+ 
+@@ -475,7 +533,7 @@ static void apfs_read(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, st
+ 		std::vector<char> buf(size, 0);
+ 
+ 		// rc =
+-		dir.ReadFile(buf.data(), file->ino.private_id, off, size);
++		dir.ReadFile(buf.data(), file->ino.private_id, static_cast<uint64_t>(off), size);
+ 
+ 		// std::cerr << "apfs_read: fuse_reply_buf(req, " << reinterpret_cast<uint64_t>(buf.data()) << ", " << size << ")" << std::endl;
+ 
+@@ -485,8 +543,8 @@ static void apfs_read(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, st
+ 	{
+ 		if (static_cast<size_t>(off) >= file->decomp_data.size())
+ 			size = 0;
+-		else if (off + size > file->decomp_data.size())
+-			size = file->decomp_data.size() - off;
++		else if (static_cast<size_t>(off) + size > file->decomp_data.size())
++			size = file->decomp_data.size() - static_cast<size_t>(off);
+ 
+ 		// std::cerr << "apfs_read: fuse_reply_buf(req, " << reinterpret_cast<uint64_t>(file->decomp_data.data()) + off << ", " << size << ")" << std::endl;
+ 
+@@ -507,12 +565,10 @@ static void dirbuf_add(fuse_req_t req, std::vector<char> &dirbuf, const char *na
+ 	fuse_add_direntry(req, &dirbuf[oldsize], dirbuf.size() - oldsize, name, &st, dirbuf.size());
+ }
+ 
+-#define min(x, y) ((x) < (y) ? (x) : (y))
+-
+ static int reply_buf_limited(fuse_req_t req, const char *buf, size_t bufsize, off_t off, size_t maxsize)
+ {
+-	if (static_cast<size_t>(off) < bufsize)
+-		return fuse_reply_buf(req, buf + off, min(bufsize - off, maxsize));
++	if (off >= 0 && static_cast<size_t>(off) < bufsize)
++		return fuse_reply_buf(req, buf + off, std::min<size_t>(bufsize - static_cast<size_t>(off), maxsize));
+ 	else
+ 		return fuse_reply_buf(req, NULL, 0);
+ }
+@@ -520,48 +576,41 @@ static int reply_buf_limited(fuse_req_t req, const char *buf, size_t bufsize, of
+ 
+ static void apfs_readdir(fuse_req_t req, fuse_ino_t ino, size_t size, off_t off, struct fuse_file_info *fi)
+ {
+-	ApfsDir dir(*g_volume);
+-	std::vector<ApfsDir::DirRec> dir_list;
+ 	Directory *dirptr = reinterpret_cast<Directory *>(fi->fh);
+-	std::vector<char> &dirbuf = dirptr->dirbuf;
+-	bool rc;
++	std::shared_ptr<const std::vector<char>> buf;
+ 
+ 	if (g_debug & Dbg_Info)
+ 		std::cout << "apfs_readdir: " << std::hex << ino << std::endl;
+ 
+-	if (dirbuf.size() == 0)
+ 	{
+-		dirbuf.reserve(0x1000);
++		std::unique_lock<std::mutex> lock(dirptr->mtx);
+ 
+-#if 0 // Not needed
+-		if (ino != 1)
++		if (!dirptr->populated)
+ 		{
+-			ApfsDir::Inode dirrec;
++			ApfsDir dir(*g_volume);
++			std::vector<ApfsDir::DirRec> dir_list;
+ 
+-			rc = dir.GetInode(dirrec, ino);
+-
+-			if (!rc)
++			if (!dir.ListDirectory(dir_list, ino))
+ 			{
++				lock.unlock();
+ 				fuse_reply_err(req, ENOENT);
+ 				return;
+ 			}
+ 
+-			dirbuf_add(req, dirbuf, ".", ino);
+-			dirbuf_add(req, dirbuf, "..", dirrec.ino.parent_id);
+-		}
+-#endif
+-		rc = dir.ListDirectory(dir_list, ino);
+-		if (!rc)
+-		{
+-			fuse_reply_err(req, ENOENT);
+-			return;
++			auto built = std::make_shared<std::vector<char>>();
++			built->reserve(0x1000);
++
++			for (size_t k = 0; k < dir_list.size(); k++)
++				dirbuf_add(req, *built, dir_list[k].name.c_str(), dir_list[k].file_id, (dir_list[k].flags & DREC_TYPE_MASK) << 12);
++
++			dirptr->dirbuf = std::move(built);
++			dirptr->populated = true;
+ 		}
+ 
+-		for (size_t k = 0; k < dir_list.size(); k++)
+-			dirbuf_add(req, dirbuf, dir_list[k].name.c_str(), dir_list[k].file_id, (dir_list[k].flags & DREC_TYPE_MASK) << 12);
++		buf = dirptr->dirbuf;
+ 	}
+ 
+-	reply_buf_limited(req, dirbuf.data(), dirbuf.size(), off, size);
++	reply_buf_limited(req, buf ? buf->data() : nullptr, buf ? buf->size() : 0, off, size);
+ }
+ 
+ static void apfs_readlink(fuse_req_t req, fuse_ino_t ino)
+@@ -574,7 +623,11 @@ static void apfs_readlink(fuse_req_t req, fuse_ino_t ino)
+ 	if (!rc)
+ 		fuse_reply_err(req, ENOENT);
+ 	else
++	{
++		if (data.empty() || data.back() != '\0')
++			data.push_back('\0');
+ 		fuse_reply_readlink(req, reinterpret_cast<const char *>(data.data()));
++	}
+ }
+ 
+ static void apfs_release(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info *fi)
+@@ -656,6 +709,10 @@ void usage(const char *name)
+ 	std::cout << "pass=...      : Specify volume passphrase (same as -r)." << std::endl;
+ 	std::cout << "xid=N         : Mount specific xid." << std::endl;
+ 	std::cout << "snap=N        : Mount snapshot with given id. Use apfsutil for getting the ids." << std::endl;
++	std::cout << "cache_mb=N    : Set DMG decompressed chunk LRU budget in MiB (default 128)." << std::endl;
++	std::cout << "neg_ttl=N     : Set read-only negative dentry TTL in seconds (default 86400)." << std::endl;
++	std::cout << "neg_max=N     : Set max userspace negative dentry entries (default 65536)." << std::endl;
++	std::cout << "single_thread : Run single-threaded FUSE loop instead of fuse_session_loop_mt." << std::endl;
+ 	std::cout << std::endl;
+ }
+ 
+@@ -673,8 +730,24 @@ bool add_option(std::string &optstr, const char *name, const char *value)
+ 	return true;
+ }
+ 
++static bool parse_u64_strict(const char *s, uint64_t &out)
++{
++	if (!s || s[0] == '\0' || s[0] == '-')
++		return false;
++	char *end = nullptr;
++	errno = 0;
++	unsigned long long val = std::strtoull(s, &end, 10);
++	if (errno != 0 || end == s || *end != '\0')
++		return false;
++	out = static_cast<uint64_t>(val);
++	return true;
++}
++
+ static int apfs_parse_fuse_opt(void *data, const char *arg, int key, struct fuse_args* outargs)
+ {
++	(void)data;
++	(void)outargs;
++
+ 	if (key == FUSE_OPT_KEY_OPT) {
+ 		if (!strncmp(arg, "uid=", 4)) {
+ 			g_uid = strtol(strchr(arg, '=') + sizeof(char), nullptr, 10);
+@@ -706,6 +779,52 @@ static int apfs_parse_fuse_opt(void *data, const char *arg, int key, struct fuse
+ 			g_snap_xid = strtoull(strchr(arg, '=') + sizeof(char), nullptr, 10);
+ 			return 0;
+ 		}
++		else if (!strncmp(arg, "cache_mb=", 9)) {
++			uint64_t mb = 0;
++			if (parse_u64_strict(arg + 9, mb))
++				g_dmg_cache_mb = static_cast<int64_t>(mb);
++			return 0;
++		}
++		else if (!strncmp(arg, "dmg_cache_mb=", 13)) {
++			uint64_t mb = 0;
++			if (parse_u64_strict(arg + 13, mb))
++				g_dmg_cache_mb = static_cast<int64_t>(mb);
++			return 0;
++		}
++		else if (!strncmp(arg, "neg_ttl=", 8)) {
++			uint64_t sec = 0;
++			if (parse_u64_strict(arg + 8, sec))
++				g_neg_ttl_ms = sec * 1000ULL;
++			return 0;
++		}
++		else if (!strncmp(arg, "neg_ttl_ms=", 11)) {
++			uint64_t ms = 0;
++			if (parse_u64_strict(arg + 11, ms))
++				g_neg_ttl_ms = ms;
++			return 0;
++		}
++		else if (!strncmp(arg, "neg_max=", 8)) {
++			uint64_t entries = 0;
++			if (parse_u64_strict(arg + 8, entries))
++				g_neg_max_entries = static_cast<size_t>(entries);
++			return 0;
++		}
++		else if (!strncmp(arg, "max_idle_threads=", 17)) {
++			uint64_t threads = 0;
++			if (parse_u64_strict(arg + 17, threads))
++				g_max_idle_threads = static_cast<unsigned int>(threads);
++			return 0;
++		}
++		else if (!strncmp(arg, "clone_fd=", 9)) {
++			uint64_t val = 0;
++			if (parse_u64_strict(arg + 9, val))
++				g_clone_fd = static_cast<int>(val);
++			return 0;
++		}
++		else if (!strcmp(arg, "single_thread")) {
++			g_single_thread = true;
++			return 0;
++		}
+ 	}
+ 	return 1;
+ }
+@@ -757,6 +876,36 @@ int main(int argc, char *argv[])
+ 	g_set_uid = false;
+ 	g_set_gid = false;
+ 
++	if (const char *env = std::getenv("APFS_FUSE_NEG_TTL_MS"))
++	{
++		uint64_t ms = 0;
++		if (parse_u64_strict(env, ms))
++			g_neg_ttl_ms = ms;
++	}
++	if (const char *env = std::getenv("APFS_FUSE_NEG_MAX_ENTRIES"))
++	{
++		uint64_t entries = 0;
++		if (parse_u64_strict(env, entries))
++			g_neg_max_entries = static_cast<size_t>(entries);
++	}
++	if (const char *env = std::getenv("APFS_FUSE_MAX_IDLE_THREADS"))
++	{
++		uint64_t threads = 0;
++		if (parse_u64_strict(env, threads))
++			g_max_idle_threads = static_cast<unsigned int>(threads);
++	}
++	if (const char *env = std::getenv("APFS_FUSE_CLONE_FD"))
++	{
++		uint64_t val = 0;
++		if (parse_u64_strict(env, val))
++			g_clone_fd = static_cast<int>(val);
++	}
++	if (const char *env = std::getenv("APFS_FUSE_SINGLE_THREAD"))
++	{
++		if (env[0] == '1')
++			g_single_thread = true;
++	}
++
+ 	while ((opt = getopt(argc, argv, "d:f:o:p:v:r:s:l")) != -1)
+ 	{
+ 		switch (opt)
+@@ -831,6 +980,17 @@ int main(int argc, char *argv[])
+ 		return 1;
+ 	}
+ 
++	if (g_dmg_cache_mb >= 0)
++	{
++		const size_t budget = static_cast<size_t>(g_dmg_cache_mb) * 1024ULL * 1024ULL;
++		if (auto *dmg = dynamic_cast<DeviceDMG *>(g_disk_main))
++			dmg->SetCacheBudgetBytes(budget);
++		if (auto *dmg2 = dynamic_cast<DeviceDMG *>(g_disk_tier2))
++			dmg2->SetCacheBudgetBytes(budget);
++	}
++
++	g_neg_cache.Configure(g_neg_max_entries, std::chrono::milliseconds(g_neg_ttl_ms));
++
+ 	main_size = g_disk_main->GetSize();
+ 	if (g_disk_tier2)
+ 		tier2_size = g_disk_tier2->GetSize();
+@@ -920,7 +1080,7 @@ int main(int argc, char *argv[])
+ 				if (g_debug == 0)
+ 					fuse_daemonize(0);
+ 				fuse_session_add_chan(se, ch);
+-				err = fuse_session_loop(se);
++				err = g_single_thread ? fuse_session_loop(se) : fuse_session_loop_mt(se);
+ 				fuse_remove_signal_handlers(se);
+ 				fuse_session_remove_chan(ch);
+ 			}
+@@ -939,7 +1099,18 @@ int main(int argc, char *argv[])
+ 				if (g_debug == 0)
+ 					fuse_daemonize(0);
+ 
+-				err = fuse_session_loop(se);
++				if (g_single_thread)
++				{
++					err = fuse_session_loop(se);
++				}
++				else
++				{
++					struct fuse_loop_config loop_cfg;
++					memset(&loop_cfg, 0, sizeof(loop_cfg));
++					loop_cfg.clone_fd = g_clone_fd;
++					loop_cfg.max_idle_threads = g_max_idle_threads;
++					err = fuse_session_loop_mt(se, &loop_cfg);
++				}
+ 
+ 				fuse_session_unmount(se);
+ 			}
