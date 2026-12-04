@@ -1,5 +1,14 @@
 """Own the real frozen display receivers in the authenticated host user context."""
 from tools.display_container import container_name
+from tools.metal_host_config import (
+    DEFAULT_M2V_CACHE_DIR,
+    DEFAULT_METAL_SERVICE,
+    DEFAULT_METAL_SNAPSHOT,
+    build_vulkan_host_env,
+    select_vk_icd,
+    validate_guest_socket_path,
+    verify_metal_snapshot,
+)
 import hashlib
 import json
 import os
@@ -21,9 +30,32 @@ PADDING_ADDON = owner.BASE/'display-sfb-iosurface-padding-addon-v2'
 # A replay may select another authenticated frozen display payload.
 if os.environ.get('XSIM_DISPLAY_HOST_PROVIDER'):
     LISTENER_SNAPSHOT = PADDING_ADDON = Path(os.environ['XSIM_DISPLAY_HOST_PROVIDER'])
+elif os.environ.get('XSIM_METAL_HOST_SNAPSHOT') and os.environ.get('XSIM_METAL_ENABLE') != '0':
+    LISTENER_SNAPSHOT = PADDING_ADDON = Path(os.environ['XSIM_METAL_HOST_SNAPSHOT']) / 'display-provider'
 if os.environ.get('XSIM_BUILD_OUTPUT'):
     KIT = Path(os.environ['XSIM_BUILD_OUTPUT'])/'host-kit'
 MODE_CONFIGURATION = PADDING_ADDON/'host-mode-configuration.json'
+METAL_SERVICE_LABEL = 'org.xsim.display.managed29.metal-sim-server'
+
+
+def _metal_settings():
+    raw_enable = os.environ.get('XSIM_METAL_ENABLE')
+    raw_snapshot = os.environ.get('XSIM_METAL_HOST_SNAPSHOT')
+    enabled = (raw_enable == '1') or (bool(raw_snapshot) and raw_enable != '0')
+    snapshot = Path(raw_snapshot) if raw_snapshot else (DEFAULT_METAL_SNAPSHOT if enabled else None)
+    lp_raw = os.environ.get('XSIM_LP_THREADS')
+    lp_threads = int(lp_raw) if lp_raw else None
+    vk_icd = select_vk_icd(os.environ.get('XSIM_VK_ICD')) if enabled else None
+    return dict(
+        enabled=enabled,
+        snapshot=snapshot,
+        service=os.environ.get('XSIM_METAL_SERVICE') or DEFAULT_METAL_SERVICE,
+        vk_icd=vk_icd,
+        lp_threads=lp_threads,
+        m2v_cache_dir=Path(os.environ.get('XSIM_M2V_CACHE_DIR') or DEFAULT_M2V_CACHE_DIR),
+        dumps=os.environ.get('XSIM_METAL_DUMPS', '0') == '1',
+    )
+
 
 def guest(path):
     return '/Volumes/SystemRoot'+str(Path(path).resolve())
@@ -47,13 +79,29 @@ def authenticate():
         assert hashlib.sha256(image.read_bytes()).hexdigest()==addon_files[name], image
         assert not image.stat().st_mode & 0o222, image
     mode=load_mode_configuration(MODE_CONFIGURATION)
-    return dict(snapshot=str(manifest),sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(),files=data['files'],
+    assets=dict(snapshot=str(manifest),sha256=hashlib.sha256(manifest.read_bytes()).hexdigest(),files=data['files'],
                 allocator=dict(path=str(PADDING_ADDON/'iosurface-remote-server'),
                     snapshot=str(addon_manifest),sha256=hashlib.sha256(addon_manifest.read_bytes()).hexdigest(),
                     files={n:addon_files[n] for n in ('iosurface-remote-server','XsimIOSurface.dylib',
                         'IOSurface.framework/IOSurface','IOSurface.framework/Versions/A/IOSurface')}),
                 listener=dict(path=str(listener),sha256=expected,snapshot=str(LISTENER_SNAPSHOT/'snapshot.json')),
                 mode=dict(path=str(MODE_CONFIGURATION),arguments=mode_arguments(mode)))
+    metal=_metal_settings()
+    if metal['enabled']:
+        metal_snap=Path(metal['snapshot']).resolve()
+        metal_manifest=verify_metal_snapshot(metal_snap)
+        assets['metal']=dict(
+            enabled=True,
+            snapshot=str(metal_snap),
+            snapshot_sha256=hashlib.sha256((metal_snap/'snapshot.json').read_bytes()).hexdigest(),
+            service=metal['service'],
+            vk_icd=metal['vk_icd'],
+            lp_threads=metal['lp_threads'],
+            m2v_cache_dir=str(metal['m2v_cache_dir']),
+            dumps=metal['dumps'],
+            files=metal_manifest['files'],
+        )
+    return assets
 
 def listener_arguments(arguments, mode):
     """The manifest's sfb-listener argv with the corrected listener and the measured mode.
@@ -86,14 +134,18 @@ def host_arguments(name, arguments, environment):
 
 def receiver_inventory():
     rows=[]
+    names=('iosurface-remote-server','sfb-listener','indigo-input-bridge')
+    images={guest(KIT/'bridge'/n):KIT/'bridge'/n for n in names}
+    images[guest(PADDING_ADDON/'iosurface-remote-server')]=PADDING_ADDON/'iosurface-remote-server'
+    images[guest(LISTENER_SNAPSHOT/'sfb-listener')]=LISTENER_SNAPSHOT/'sfb-listener'
+    metal=_metal_settings()
+    if metal['enabled'] and metal['snapshot'] is not None:
+        server_bin=Path(metal['snapshot']).resolve()/'metal-sim-server'
+        images[guest(server_bin)]=server_bin
     for p in Path('/proc').iterdir():
         if not p.name.isdecimal(): continue
         try:
             argv=(p/'cmdline').read_bytes().split(b'\0')
-            names=('iosurface-remote-server','sfb-listener','indigo-input-bridge')
-            images={guest(KIT/'bridge'/n):KIT/'bridge'/n for n in names}
-            images[guest(PADDING_ADDON/'iosurface-remote-server')]=PADDING_ADDON/'iosurface-remote-server'
-            images[guest(LISTENER_SNAPSHOT/'sfb-listener')]=LISTENER_SNAPSHOT/'sfb-listener'
             if not argv or os.fsdecode(argv[0]) not in images: continue
             status=(p/'status').read_text(); maps=(p/'maps').read_text()
             uid=next(l.split()[1:] for l in status.splitlines() if l.startswith('Uid:'))
@@ -122,6 +174,9 @@ class Services:
         socket_root=self.out.resolve() if os.environ.get('XSIM_BUILD_OUTPUT') else owner.BASE
         self.frame=socket_root/'display-m29f.sock'
         self.input=socket_root/'display-m29i.sock'
+        self.metal_sock=socket_root/'mvh.sock'
+        self.metal_enabled=False
+        self._metal_log_file=None
         self.prefix=Path(prefix) if prefix is not None else owner.BASE/'display-l10-prefix'
         self.d=['docker','exec','--user','root','--env','DPREFIX='+str(self.prefix),container_name(),'darling','shell']
         self.kit=KIT/'bridge'
@@ -139,13 +194,41 @@ class Services:
             time.sleep(.05)
         raise RuntimeError('actual readiness absent: '+str(path)+' '+marker)
 
+    def _wait_vulkan_ready(self, proc, path, seconds=20):
+        end=time.monotonic()+seconds
+        while time.monotonic()<end:
+            if proc.poll() is not None:
+                tail=path.read_text(errors='replace')[-2000:] if path.exists() else ''
+                raise RuntimeError(f'metal-vulkan-host exited early with code {proc.returncode}: {tail}')
+            if path.exists() and 'metal-vulkan-host ready ' in path.read_text(errors='replace'):
+                return
+            time.sleep(.05)
+        raise RuntimeError('actual readiness absent: '+str(path)+' metal-vulkan-host ready ')
+
+    def _receiver_record(self, service_name, metal_snapshot=None):
+        cmd=['docker','exec','--user','root','--env','PYTHONPATH='+str(owner.SOURCE_ROOT)]
+        if metal_snapshot is not None:
+            cmd.extend(['--env','XSIM_METAL_ENABLE=1','--env','XSIM_METAL_HOST_SNAPSHOT='+str(metal_snapshot)])
+        if os.environ.get('XSIM_DISPLAY_HOST_PROVIDER'):
+            cmd.extend(['--env','XSIM_DISPLAY_HOST_PROVIDER='+os.environ['XSIM_DISPLAY_HOST_PROVIDER']])
+        if os.environ.get('XSIM_BUILD_OUTPUT'):
+            cmd.extend(['--env','XSIM_BUILD_OUTPUT='+os.environ['XSIM_BUILD_OUTPUT']])
+        cmd.extend([container_name(),'python3','-B','-c','import json;from tools.run_display_host_services import receiver_inventory;print(json.dumps(receiver_inventory(),indent=2))'])
+        owner.record('receiver-'+service_name, cmd)
+
     def start(self):
         assets=authenticate()
         (self.out/'host-assets.json').write_text(json.dumps(assets,indent=2))
         mode=load_mode_configuration(MODE_CONFIGURATION) if assets else None
+        metal=_metal_settings()
+        self.metal_enabled=bool(metal['enabled'])
+        guest_metal_sock=None
         for p in (self.frame,self.input):
             if len(guest(p).encode()) >= 104: raise ValueError('Darwin socket path exceeds sockaddr_un')
             if p.exists(): raise RuntimeError('socket already owned: '+str(p))
+        if self.metal_enabled:
+            guest_metal_sock=validate_guest_socket_path(self.metal_sock)
+            if self.metal_sock.exists(): raise RuntimeError('socket already owned: '+str(self.metal_sock))
         self.sockets_owned=True
         desktop = os.environ.get('XSIM_DISPLAY_DESKTOP')
         if desktop:
@@ -168,6 +251,20 @@ class Services:
         while not(self.frame.is_socket() and self.input.is_socket()):
             if v.poll() is not None or time.monotonic()>end: raise RuntimeError('real Qt sockets absent')
             time.sleep(.05)
+        metal_snapshot=None
+        if self.metal_enabled:
+            metal_snapshot=Path(metal['snapshot']).resolve()
+            m2v_cache=Path(metal['m2v_cache_dir'])
+            m2v_cache.mkdir(parents=True, exist_ok=True)
+            mvh_log=self.out/'metal-vulkan-host.log'
+            self._metal_log_file=mvh_log.open('w', encoding='utf-8')
+            mvh_env=build_vulkan_host_env(vk_icd=metal['vk_icd'], lp_threads=metal['lp_threads'])
+            mvh=subprocess.Popen(
+                [str(metal_snapshot/'metal-vulkan-host'),'--socket',str(self.metal_sock),'--cache-dir',str(m2v_cache)],
+                stdout=self._metal_log_file,stderr=subprocess.STDOUT,env=mvh_env,
+            )
+            self.processes.append(mvh)
+            self._wait_vulkan_ready(mvh, mvh_log, seconds=20)
         manifest=json.loads((self.kit/'ui-bridge-manifest.json').read_text())
         selected=['iosurface-remote-server','sfb-listener','indigo-input-bridge']
         for name in selected:
@@ -191,7 +288,42 @@ class Services:
             except RuntimeError as error:
                 self.readiness_errors.append(dict(service=name,error=repr(error)))
             finally:
-                owner.record('receiver-'+name,['docker','exec','--user','root','--env','PYTHONPATH='+str(owner.SOURCE_ROOT),container_name(),'python3','-B','-c','import json;from tools.run_display_host_services import receiver_inventory;print(json.dumps(receiver_inventory(),indent=2))'])
+                self._receiver_record(name, metal_snapshot if self.metal_enabled else None)
+        if self.metal_enabled:
+            display_provider=metal_snapshot/'display-provider'
+            metal_env=[
+                'XSIM_HOST_BOOTSTRAP_CONTEXT=inherited',
+                'DYLD_FORCE_FLAT_NAMESPACE=1',
+                'XSIM_HOST_XPC_STRING_WIRE=1',
+                'XSIM_HOST_XPC_SHMEM_WIRE=1',
+                'DYLD_LIBRARY_PATH='+guest(display_provider),
+                'DYLD_FRAMEWORK_PATH='+guest(display_provider),
+                'DYLD_INSERT_LIBRARIES='+':'.join([
+                    guest(self.kit/'XsimUlock.dylib'),
+                    guest(self.kit/'XsimXPCStringWire.dylib'),
+                    guest(metal_snapshot/'XsimXPCShmemWire.dylib'),
+                ]),
+            ]
+            metal_args=[
+                guest(metal_snapshot/'metal-sim-server'),
+                '--service',metal['service'],
+                '--vulkan-socket',guest_metal_sock,
+                '--version','3',
+            ]
+            if metal['dumps']:
+                dumps_dir=self.out/'metal-dumps'
+                dumps_dir.mkdir(parents=True,exist_ok=True)
+                metal_args.extend(['--dump-dir',guest(dumps_dir)])
+            metal_log=self.out/'metal-sim-server.log'
+            metal_cmd=self.d+[guest(self.kit/'launchctl-context'),'submit','-l',METAL_SERVICE_LABEL,'-o',guest(metal_log),'-e',guest(metal_log),'--','/usr/bin/env',*metal_env,*metal_args]
+            self.jobs.append(METAL_SERVICE_LABEL)
+            self.command('submit-metal-sim-server',metal_cmd[len(self.d):])
+            try:
+                self.wait(metal_log,'metal-sim-server ready service='+metal['service'])
+            except RuntimeError as error:
+                self.readiness_errors.append(dict(service='metal-sim-server',error=repr(error)))
+            finally:
+                self._receiver_record('metal-sim-server', metal_snapshot)
         self.command('managed-job-list',[guest(self.kit/'launchctl-context'),'list'])
         (self.out/'managed-ready.json').write_text(json.dumps(dict(jobs=self.jobs,prefix=str(self.prefix),readiness_errors=self.readiness_errors,passed=not self.readiness_errors)))
 
@@ -204,6 +336,12 @@ class Services:
             if p.poll() is None: p.terminate()
             try: p.wait(timeout=10)
             except subprocess.TimeoutExpired: p.kill();p.wait(timeout=5)
+        if self._metal_log_file is not None:
+            self._metal_log_file.close()
+            self._metal_log_file=None
         if self.sockets_owned:
-            for p in (self.frame,self.input): p.unlink(missing_ok=True)
+            owned=[self.frame,self.input]
+            if self.metal_enabled:
+                owned.append(self.metal_sock)
+            for p in owned: p.unlink(missing_ok=True)
         (self.out/'managed-cleanup.json').write_text(json.dumps(dict(removal_errors=errors,process_exits=[p.returncode for p in self.processes])))

@@ -1,4 +1,5 @@
 """Prepare the clean boot tree, with all executable providers from one receipt."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -6,6 +7,7 @@ import plistlib
 import shutil
 import subprocess
 from tools.build_xsim import sha
+from tools.metal_host_config import DEFAULT_METAL_TARGET_PROG, verify_metal_snapshot
 from tools.prepare_simulator_bootstrap import prepare, regenerate_exception_logging
 from tools.prepare_display_secondboot import fix_overlay_root, FIXED_OVERLAY
 
@@ -31,9 +33,35 @@ def validate_prefix(prefix):
         )
 
 
-def prepare_tree(output, root, resume=False):
+def resolve_metal_snapshot(output, enable_metal=True, metal_snapshot=None, require_metal=False):
+    if not enable_metal:
+        return None
+    if metal_snapshot is not None:
+        return Path(metal_snapshot)
+    env_snap = os.environ.get('XSIM_METAL_HOST_SNAPSHOT')
+    if env_snap:
+        return Path(env_snap)
+    candidate = Path(output) / 'metal-host'
+    if candidate.exists() or candidate.is_symlink():
+        return candidate
+    if require_metal:
+        raise FileNotFoundError(
+            f'Metal requested (--metal) but no frozen Metal host snapshot found (checked XSIM_METAL_HOST_SNAPSHOT and {candidate})'
+        )
+    return None
+
+
+def prepare_tree(output, root, resume=False, *, enable_metal=True, metal_snapshot=None, metal_target_prog=None, require_metal=False):
     output,root=Path(output),Path(root)
     validate_prefix(root / "prefix")
+    if not resume and root.exists():
+        raise FileExistsError(root)
+    metal_snap = resolve_metal_snapshot(output, enable_metal=enable_metal, metal_snapshot=metal_snapshot, require_metal=require_metal)
+    target_prog = None
+    if metal_snap is not None:
+        verify_metal_snapshot(metal_snap)
+        metal_snap = metal_snap.resolve()
+        target_prog = metal_target_prog if metal_target_prog is not None else (os.environ.get('XSIM_METAL_HOST_TARGET_PROG') or DEFAULT_METAL_TARGET_PROG)
     root.mkdir(exist_ok=resume)
     prefix=root/'prefix'
     # A newly installed provider set gets a new prefix; initialise via its stock layout.
@@ -65,10 +93,18 @@ def prepare_tree(output, root, resume=False):
         target.unlink(missing_ok=True);shutil.copyfile(provider/name,target);target.chmod(0o555 if name in ('darlingserver','mldr','dyld','host-launchd') else 0o444)
         files[name]=dict(snapshot=str(provider/name),source=str(provider/name),installed_path=str(target),sha256=digest)
     bridge=output/'host-kit/bridge'
-    inject=':'.join('/Volumes/SystemRoot'+str(bridge/n) for n in ('XsimXPCShmemSim.dylib','XsimIOSurfaceHostSim.dylib','XsimHIDHostSim.dylib','XsimRuntimeHostInitSim.dylib','XsimCASoftwareSim.dylib'))
+    inject_paths=['/Volumes/SystemRoot'+str(bridge/n) for n in ('XsimXPCShmemSim.dylib','XsimIOSurfaceHostSim.dylib','XsimHIDHostSim.dylib','XsimRuntimeHostInitSim.dylib','XsimCASoftwareSim.dylib')]
+    if metal_snap is not None:
+        inject_paths.append('/Volumes/SystemRoot'+str(metal_snap/'XsimMetalHostSim.dylib'))
+    inject=':'.join(inject_paths)
     service=('com.apple.notifyd','com.apple.cfprefsd.xpc.daemon','com.apple.cfprefsd.xpc.daemon.system','com.apple.containermanagerd.system','com.apple.containermanagerd','com.apple.lsd','com.apple.diagnosticd','com.apple.mobile.installd','com.apple.systemstatusd','com.apple.iconservices.iconservicesagent')
     for dirname,data,labels in (('configuration','device',service),('ui-configuration','ui-device',('com.apple.runningboardd','com.apple.backboardd','com.apple.SpringBoard'))):
-        generated=prepare(RT,root/data,'/Volumes/SystemRoot'+str(overlay),str(prefix),os.environ.get('XSIM_DISPLAY_CONTAINER', 'xsim-clean-boot'),'43b7326b-fa62-45de-8bdf-7836e1d245ca','ui','/home/sal',framebuffer_framework='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/PrivateFrameworks/SimFramebuffer.framework/SimFramebuffer'),hid_system_manager='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/Frameworks/SimulatorHID.framework'),device_type_profile=PROFILE,device_name='iPhone 17e',job_labels=labels,container_user='root',child_environment={'DYLD_INSERT_LIBRARIES':inject,'XSIM_RUNTIME_HOST_INIT':'0' if data=='device' else '1','XSIM_IOSURFACE_HOST_BRIDGE':'1','XSIM_CA_SOFTWARE_RENDERER':'1'})
+        child_env={'DYLD_INSERT_LIBRARIES':inject,'XSIM_RUNTIME_HOST_INIT':'0' if data=='device' else '1','XSIM_IOSURFACE_HOST_BRIDGE':'1','XSIM_CA_SOFTWARE_RENDERER':'1'}
+        if metal_snap is not None:
+            child_env['XSIM_METAL_HOST_BRIDGE']='1'
+            if target_prog:
+                child_env['XSIM_METAL_HOST_TARGET_PROG']=target_prog
+        generated=prepare(RT,root/data,'/Volumes/SystemRoot'+str(overlay),str(prefix),os.environ.get('XSIM_DISPLAY_CONTAINER', 'xsim-clean-boot'),'43b7326b-fa62-45de-8bdf-7836e1d245ca','ui','/home/sal',framebuffer_framework='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/PrivateFrameworks/SimFramebuffer.framework/SimFramebuffer'),hid_system_manager='/Volumes/SystemRoot'+str(CS/'Resources/Platforms/iphoneos/Library/Frameworks/SimulatorHID.framework'),device_type_profile=PROFILE,device_name='iPhone 17e',job_labels=labels,container_user='root',child_environment=child_env)
         config=root/dirname
         regenerate_exception_logging(Path(generated['configuration']),config,str(prefix),'/Volumes/SystemRoot'+str(root/('logs' if data=='device' else 'ui-logs')),log_all_jobs=True,mirror_os_log=True)
         for p in config.rglob('*'):
@@ -99,22 +135,34 @@ def prepare_tree(output, root, resume=False):
         # launchd-wide defaults override per-job values. Each UI job selects
         # initialization itself; the global value must not disable it.
         v['Bootstrap']['Child'].pop('XSIM_RUNTIME_HOST_INIT', None)
+        if metal_snap is not None:
+            v['Bootstrap']['Child'].pop('XSIM_CA_SOFTWARE_RENDERER', None)
         bp.write_bytes(plistlib.dumps(v,sort_keys=False))
         shutil.rmtree(root/('device' if dirname=='configuration' else 'ui-device')/'ui')
+    if metal_snap is not None:
+        bb_path=root/'ui-configuration/jobs/com.apple.backboardd.plist'
+        bb=plistlib.loads(bb_path.read_bytes())
+        bb.setdefault('EnvironmentVariables',{})['XSIM_CA_SOFTWARE_RENDERER']='0'
+        bb_path.write_bytes(plistlib.dumps(bb,sort_keys=False))
     # These two jobs are explicitly shipped unchanged in this composition.
     for label in ('com.apple.systemstatusd','com.apple.iconservices.iconservicesagent'):
         p=root/'configuration/jobs'/(label+'.plist')
         p.unlink()
         p.symlink_to(os.path.relpath(RT/'System/Library/LaunchDaemons'/p.name,p.parent))
-    mpath=root/'configuration/manifest.json';m=json.loads(mpath.read_text())
-    m['generated_files']={n:sha(root/'configuration'/n) for n in m['generated_files']}
-    mpath.write_text(json.dumps(m,indent=2))
+    for dirname in ('configuration','ui-configuration'):
+        cdir=root/dirname
+        mpath=cdir/'manifest.json';m=json.loads(mpath.read_text())
+        m['generated_files']={n:sha(cdir/n) for n in m['generated_files']}
+        mpath.write_text(json.dumps(m,indent=2))
     fix_overlay_root(root)
     for n in ('logs','ui-logs'):(root/n).mkdir(exist_ok=True)
     report=dict(files=files,overlay=str(overlay),prefix=str(prefix))
     (root/'installed-report.json').write_text(json.dumps(report,indent=2))
     (root/'receiving.json').write_text(json.dumps(dict(provider_sha256=sha(provider/'snapshot.json'))))
-    (root/'composition.json').write_text(json.dumps(dict(prefix=str(prefix),data_source=str(DATA))))
+    composition=dict(prefix=str(prefix),data_source=str(DATA))
+    if metal_snap is not None:
+        composition['metal']=dict(snapshot=str(metal_snap),snapshot_sha256=sha(metal_snap/'snapshot.json'),target_prog=target_prog)
+    (root/'composition.json').write_text(json.dumps(composition,indent=2))
     (root/'server-log-level').write_text('warning\n')
     # --help initializes account files through Darling without starting its server.
     subprocess.run(['env', 'DPREFIX='+str(prefix), 'darling', '--help'], check=True)
@@ -124,6 +172,36 @@ def prepare_tree(output, root, resume=False):
     subprocess.run(['chown','-R','1000:1000',root],check=True)
 
 
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('root', type=Path)
+    parser.add_argument('--resume', action='store_true')
+    metal_group = parser.add_mutually_exclusive_group()
+    metal_group.add_argument('--metal', action='store_true')
+    metal_group.add_argument('--no-metal', action='store_true')
+    parser.add_argument('--metal-snapshot', type=Path, default=None)
+    parser.add_argument('--metal-target-prog', default=None)
+    args = parser.parse_args(argv)
+    if args.no_metal:
+        enable_metal = False
+        require_metal = False
+    elif args.metal:
+        enable_metal = True
+        require_metal = True
+    else:
+        enable_metal = os.environ.get('XSIM_METAL_ENABLE') != '0'
+        require_metal = False
+    prepare_tree(
+        args.output,
+        args.root,
+        resume=args.resume,
+        enable_metal=enable_metal,
+        metal_snapshot=args.metal_snapshot,
+        metal_target_prog=args.metal_target_prog,
+        require_metal=require_metal,
+    )
+
+
 if __name__=='__main__':
-    import sys
-    prepare_tree(*sys.argv[1:3], resume='--resume' in sys.argv[3:])
+    main()

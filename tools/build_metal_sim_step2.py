@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -12,10 +13,16 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.metal_host_config import verify_metal_snapshot
+
 DEFAULT_SYSROOT = Path("/mnt/DATA/xsim-linux-cache/v1/b1/display-sysroot")
 DEFAULT_DISPLAY_BASE = Path("/mnt/DATA/xsim-linux-cache/v1b-compare-claude/b-C/display")
 DEFAULT_RUNTIME = ROOT / ".cache/large/runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot"
 DEFAULT_OUTPUT = ROOT / ".cache/large/metal-step2-build"
+DEFAULT_VULKAN_HOST_BIN = Path("/mnt/DATA/xsim-linux-cache/m2v-target/release/metal-vulkan-host")
 
 XPC_UUID = "5c74d94fa65c39d3823c1f19b994db3d"
 XPC_GATES = {
@@ -596,25 +603,150 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
     return manifest
 
 
+def _unfreeze_tree(path: Path) -> None:
+    if not path.exists():
+        return
+    for item in [path, *path.rglob("*")]:
+        if not item.is_symlink():
+            item.chmod(0o755 if item.is_dir() else 0o644)
+
+
+def freeze_metal_host_snapshot(
+    build_dir: Path,
+    snapshot_dir: Path,
+    vulkan_host_bin: Path = DEFAULT_VULKAN_HOST_BIN,
+) -> Path:
+    """Copy Metal host binaries and display-provider into an immutable frozen snapshot."""
+    build_dir = Path(build_dir).resolve()
+    snapshot_dir = Path(snapshot_dir).resolve()
+    vulkan_host_bin = Path(vulkan_host_bin).resolve()
+
+    if snapshot_dir.exists() or snapshot_dir.is_symlink():
+        raise FileExistsError(f"Snapshot directory already exists: {snapshot_dir}")
+    if not vulkan_host_bin.is_file():
+        raise FileNotFoundError(f"Missing metal-vulkan-host binary: {vulkan_host_bin}")
+
+    top_sources: list[tuple[Path, str]] = []
+    for name in ("metal-sim-server", "XsimXPCShmemWire.dylib", "XsimMetalHostSim.dylib"):
+        src = build_dir / name
+        if not src.is_file():
+            raise FileNotFoundError(f"Missing built Metal artifact: {src}")
+        top_sources.append((src, name))
+    top_sources.append((vulkan_host_bin, "metal-vulkan-host"))
+
+    dp_src = build_dir / "display-provider"
+    if not (dp_src / "snapshot.json").is_file():
+        dp_src, _, _ = build_display_provider_snapshot(build_dir, DEFAULT_SYSROOT)
+
+    dp_snap = dp_src / "snapshot.json"
+    if dp_snap.is_symlink() or not dp_snap.is_file():
+        raise RuntimeError(f"Invalid display-provider snapshot.json: {dp_snap}")
+    if dp_snap.stat().st_mode & 0o222:
+        raise RuntimeError(f"display-provider/snapshot.json must be read-only: {dp_snap}")
+    for entry in dp_src.rglob("*"):
+        if not entry.is_symlink() and entry.is_file() and (entry.stat().st_mode & 0o222):
+            raise RuntimeError(f"Writable file in display-provider: {entry}")
+    dp_manifest = json.loads(dp_snap.read_text(encoding="utf-8"))
+    for rel, expected in dp_manifest.get("files", {}).items():
+        target = dp_src / rel
+        if not target.resolve().is_relative_to(dp_src.resolve()):
+            raise RuntimeError(f"display-provider link escapes root: {target}")
+        if sha256(target) != expected:
+            raise RuntimeError(f"display-provider hash mismatch: {target}")
+
+    snapshot_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging = snapshot_dir.parent / f".{snapshot_dir.name}.staging.{os.getpid()}"
+    if staging.exists():
+        _unfreeze_tree(staging)
+        shutil.rmtree(staging)
+
+    try:
+        staging.mkdir(parents=True, exist_ok=False)
+        for src, name in top_sources:
+            dst = staging / name
+            shutil.copy2(src, dst)
+            dst.chmod(0o555)
+
+        dp_dst = staging / "display-provider"
+        shutil.copytree(dp_src, dp_dst, symlinks=True)
+        for item in dp_dst.rglob("*"):
+            if item.is_symlink() or item.is_dir():
+                continue
+            item.chmod(0o444 if item.suffix == ".json" else 0o555)
+
+        files_map: dict[str, str] = {
+            name: sha256(staging / name) for _, name in top_sources
+        }
+        for rel in sorted(dp_manifest["files"]):
+            files_map[f"display-provider/{rel}"] = sha256(dp_dst / rel)
+        files_map["display-provider/snapshot.json"] = sha256(dp_dst / "snapshot.json")
+
+        build_manifest_path = build_dir / "manifest.json"
+        build_manifest = (
+            json.loads(build_manifest_path.read_text(encoding="utf-8"))
+            if build_manifest_path.is_file()
+            else {}
+        )
+        sources = dict(build_manifest.get("sources", {}))
+        sources["metal-vulkan-host"] = sha256(staging / "metal-vulkan-host")
+
+        snapshot_doc = {
+            "owner": "display",
+            "frozen": True,
+            "runtime_apple_files_modified": False,
+            "build_dir": str(build_dir),
+            "vulkan_host_source": str(vulkan_host_bin),
+            "display_provider_snapshot_sha256": sha256(dp_dst / "snapshot.json"),
+            "sources": sources,
+            "files": files_map,
+        }
+        snap_out = staging / "snapshot.json"
+        snap_out.write_text(json.dumps(snapshot_doc, indent=2) + "\n", encoding="utf-8")
+        snap_out.chmod(0o444)
+
+        for directory in sorted((p for p in staging.rglob("*") if p.is_dir() and not p.is_symlink()), reverse=True):
+            directory.chmod(0o555)
+        staging.chmod(0o555)
+        staging.rename(snapshot_dir)
+    except BaseException:
+        if staging.exists():
+            _unfreeze_tree(staging)
+            shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+    verify_metal_snapshot(snapshot_dir)
+    return snapshot_dir
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--sysroot", type=Path, default=DEFAULT_SYSROOT)
     parser.add_argument("--runtime", type=Path, default=DEFAULT_RUNTIME)
+    parser.add_argument("--freeze-snapshot", type=Path, default=None)
+    parser.add_argument("--vulkan-host-bin", type=Path, default=DEFAULT_VULKAN_HOST_BIN)
     args = parser.parse_args()
+    if args.freeze_snapshot is not None:
+        if args.freeze_snapshot.exists() or args.freeze_snapshot.is_symlink():
+            raise FileExistsError(f"Snapshot directory already exists: {args.freeze_snapshot}")
+        if not args.vulkan_host_bin.is_file():
+            raise FileNotFoundError(f"Missing metal-vulkan-host binary: {args.vulkan_host_bin}")
     manifest = build(args.output, args.sysroot, args.runtime)
-    print(
-        json.dumps(
-            {
-                "built": True,
-                "installed": False,
-                "output": manifest["output"],
-                "artifacts": {
-                    k: v["sha256"] for k, v in manifest["artifacts"].items()
-                },
-            }
+    result = {
+        "built": True,
+        "installed": False,
+        "output": manifest["output"],
+        "artifacts": {
+            k: v["sha256"] for k, v in manifest["artifacts"].items()
+        },
+    }
+    if args.freeze_snapshot is not None:
+        frozen_dir = freeze_metal_host_snapshot(
+            args.output, args.freeze_snapshot, args.vulkan_host_bin
         )
-    )
+        result["snapshot"] = str(frozen_dir)
+        result["snapshot_sha256"] = sha256(frozen_dir / "snapshot.json")
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":

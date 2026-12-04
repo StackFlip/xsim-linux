@@ -1,9 +1,14 @@
 """Real service staging validates frozen inputs and always owns partial submissions."""
+import json
+import os
+import socket
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock,patch
+from unittest.mock import Mock, patch
 from tools import run_display_host_services as services
+from tools.build_metal_sim_step2 import freeze_metal_host_snapshot
+from tests.test_metal_sim_step2 import make_synthetic_metal_build
 
 class ServiceTests(unittest.TestCase):
     def test_frozen_services_and_sources_authenticate(self):
@@ -82,3 +87,203 @@ class ServiceTests(unittest.TestCase):
     def test_listener_rpath_library_uses_selected_provider(self):
         args,env=services.host_arguments('sfb-listener',['listener'],dict(DYLD_FRAMEWORK_PATH='/framework'))
         self.assertEqual(env['DYLD_LIBRARY_PATH'],services.guest(services.PADDING_ADDON))
+
+    def _create_frozen_metal_snapshot(self, root: Path) -> Path:
+        build_dir, mvh_bin = make_synthetic_metal_build(root / 'm')
+        snap_dir = root / 'metal-snap'
+        freeze_metal_host_snapshot(build_dir, snap_dir, mvh_bin)
+        return snap_dir
+
+    def _unfreeze(self, snap_dir: Path) -> None:
+        for entry in [snap_dir, *snap_dir.rglob('*')]:
+            if not entry.is_symlink():
+                entry.chmod(0o755 if entry.is_dir() else 0o644)
+
+    def test_authenticate_verifies_metal_snapshot_and_records_vk_icd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = self._create_frozen_metal_snapshot(tmp_path)
+            try:
+                env = {
+                    'XSIM_METAL_HOST_SNAPSHOT': str(snap_dir),
+                    'XSIM_VK_ICD': '/usr/share/vulkan/icd.d/lvp_icd.json',
+                    'XSIM_LP_THREADS': '2',
+                    'XSIM_METAL_SERVICE': 'com.apple.metal.simulator.custom',
+                }
+                with patch.dict(os.environ, env):
+                    assets = services.authenticate()
+                self.assertTrue(assets['metal']['enabled'])
+                self.assertEqual(assets['metal']['snapshot'], str(snap_dir.resolve()))
+                self.assertEqual(assets['metal']['vk_icd'], '/usr/share/vulkan/icd.d/lvp_icd.json')
+                self.assertEqual(assets['metal']['lp_threads'], 2)
+                self.assertEqual(assets['metal']['service'], 'com.apple.metal.simulator.custom')
+
+                # XSIM_METAL_ENABLE=0 disables Metal even when XSIM_METAL_HOST_SNAPSHOT is set.
+                with patch.dict(os.environ, {'XSIM_METAL_HOST_SNAPSHOT': str(snap_dir), 'XSIM_METAL_ENABLE': '0'}):
+                    disabled = services.authenticate()
+                self.assertNotIn('metal', disabled)
+
+                # Invalid / missing snapshot fails authenticate().
+                with patch.dict(os.environ, {'XSIM_METAL_HOST_SNAPSHOT': str(tmp_path / 'missing')}):
+                    with self.assertRaises(RuntimeError):
+                        services.authenticate()
+            finally:
+                self._unfreeze(snap_dir)
+
+    def test_metal_existing_socket_refuses_without_unlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = self._create_frozen_metal_snapshot(tmp_path)
+            try:
+                with patch.dict(os.environ, {'XSIM_METAL_HOST_SNAPSHOT': str(snap_dir)}):
+                    s = services.Services(tmp_path)
+                    s.frame = tmp_path / 'f'
+                    s.input = tmp_path / 'i'
+                    s.metal_sock = tmp_path / 'mvh.sock'
+                    s.metal_sock.write_text('owned')
+                    with patch.object(services, 'authenticate', return_value={}):
+                        with self.assertRaisesRegex(RuntimeError, 'already owned'):
+                            s.start()
+                    self.assertTrue(s.metal_sock.exists())
+            finally:
+                self._unfreeze(snap_dir)
+
+    def test_services_start_and_close_with_metal_vulkan_host_and_server(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            snap_dir = self._create_frozen_metal_snapshot(tmp_path)
+            out_dir = tmp_path / 'out'
+            out_dir.mkdir()
+            kit_root = tmp_path / 'kit'
+            bridge_dir = kit_root / 'bridge'
+            bridge_dir.mkdir(parents=True)
+            (bridge_dir / 'ui-bridge-manifest.json').write_text(json.dumps({
+                'host_processes_in_order': [
+                    {
+                        'name': 'iosurface-remote-server',
+                        'environment': {'DYLD_FRAMEWORK_PATH': '/fw'},
+                        'arguments': ['/old/iosurface-remote-server'],
+                        'ready_marker': 'IOSurface.Remote ready',
+                    },
+                    {
+                        'name': 'sfb-listener',
+                        'environment': {'DYLD_FRAMEWORK_PATH': '/fw'},
+                        'arguments': ['/old/sfb-listener', '--runtime', '--width', '1', '--height', '2'],
+                        'ready_marker': 'presentation listener ready',
+                    },
+                    {
+                        'name': 'indigo-input-bridge',
+                        'environment': {'DYLD_FRAMEWORK_PATH': '/fw'},
+                        'arguments': ['/old/indigo-input-bridge'],
+                        'ready_marker': 'registration listener ready',
+                    },
+                ]
+            }))
+            cache_dir = tmp_path / 'm2v-cache'
+            env = {
+                'XSIM_BUILD_OUTPUT': str(tmp_path / 'b'),
+                'XSIM_METAL_HOST_SNAPSHOT': str(snap_dir),
+                'XSIM_METAL_ENABLE': '1',
+                'XSIM_VK_ICD': '/usr/share/vulkan/icd.d/lvp_icd.json',
+                'XSIM_LP_THREADS': '3',
+                'XSIM_M2V_CACHE_DIR': str(cache_dir),
+                'XSIM_METAL_DUMPS': '1',
+            }
+            events = []
+            popens = []
+            dummy_sockets = []
+
+            def fake_popen(cmd, **kw):
+                proc = Mock()
+                proc.returncode = None
+                proc.poll.return_value = None
+                proc.wait.return_value = 0
+                proc.cmd = cmd
+                proc.env = kw.get('env')
+                if Path(cmd[0]).name == 'Xvfb':
+                    proc.stdout = Mock()
+                    proc.stdout.readline.return_value = b'99\n'
+                elif Path(cmd[0]).name == 'xsim-display':
+                    for sock_path in (s_inst.frame, s_inst.input):
+                        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                        sock.bind(str(sock_path))
+                        dummy_sockets.append(sock)
+                elif Path(cmd[0]).name == 'metal-vulkan-host':
+                    kw['stdout'].write('metal-vulkan-host ready socket=/tmp/mvh.sock\n')
+                    kw['stdout'].flush()
+                    s_inst.metal_sock.write_text('sock')
+                def fake_term():
+                    events.append(('terminate', Path(cmd[0]).name))
+                    proc.returncode = -15
+                proc.terminate.side_effect = fake_term
+                popens.append(proc)
+                return proc
+
+            def fake_record(label, cmd, timeout=60):
+                events.append(('record', label, list(cmd)))
+                if label == 'submit-iosurface-remote-server':
+                    (out_dir / 'iosurface-remote-server.log').write_text('IOSurface.Remote ready\n')
+                elif label == 'submit-sfb-listener':
+                    (out_dir / 'sfb-listener.log').write_text('presentation listener ready\n')
+                elif label == 'submit-indigo-input-bridge':
+                    (out_dir / 'indigo-input-bridge.log').write_text('registration listener ready\n')
+                elif label == 'submit-metal-sim-server':
+                    (out_dir / 'metal-sim-server.log').write_text('metal-sim-server ready service=com.apple.metal.simulator\n')
+                return b''
+
+            try:
+                with (
+                    patch.dict(os.environ, env),
+                    patch.object(services, 'KIT', kit_root),
+                    patch.object(services, 'authenticate', return_value={}),
+                    patch.object(services.subprocess, 'Popen', side_effect=fake_popen),
+                    patch.object(services.owner, 'record', side_effect=fake_record),
+                ):
+                    s_inst = services.Services(out_dir, prefix=tmp_path / 'pfx')
+                    s_inst.frame = out_dir / 'f.sock'
+                    s_inst.input = out_dir / 'i.sock'
+                    s_inst.metal_sock = out_dir / 'mvh.sock'
+                    s_inst.start()
+
+                    self.assertIn('org.xsim.display.managed29.metal-sim-server', s_inst.jobs)
+                    ready = json.loads((out_dir / 'managed-ready.json').read_text())
+                    self.assertTrue(ready['passed'])
+                    self.assertIn('org.xsim.display.managed29.metal-sim-server', ready['jobs'])
+                    self.assertTrue((out_dir / 'metal-dumps').is_dir())
+
+                    mvh_proc = next(p for p in popens if Path(p.cmd[0]).name == 'metal-vulkan-host')
+                    self.assertEqual(
+                        mvh_proc.cmd,
+                        [
+                            str(snap_dir.resolve() / 'metal-vulkan-host'),
+                            '--socket',
+                            str(out_dir / 'mvh.sock'),
+                            '--cache-dir',
+                            str(cache_dir),
+                        ],
+                    )
+                    self.assertEqual(mvh_proc.env['VK_ICD_FILENAMES'], '/usr/share/vulkan/icd.d/lvp_icd.json')
+                    self.assertEqual(mvh_proc.env['LP_NUM_THREADS'], '3')
+
+                    submit_metal = next(ev for ev in events if ev[0] == 'record' and ev[1] == 'submit-metal-sim-server')
+                    cmd_str = ' '.join(str(x) for x in submit_metal[2])
+                    self.assertIn('XsimXPCShmemWire.dylib', cmd_str)
+                    self.assertIn('--vulkan-socket', submit_metal[2])
+                    self.assertIn('--dump-dir', submit_metal[2])
+                    self.assertIn('--version', submit_metal[2])
+                    self.assertIn(services.guest(snap_dir.resolve() / 'display-provider'), cmd_str)
+
+                    rec_metal = next(ev for ev in events if ev[0] == 'record' and ev[1] == 'receiver-metal-sim-server')
+                    self.assertIn(f'XSIM_METAL_HOST_SNAPSHOT={snap_dir.resolve()}', rec_metal[2])
+
+                    events.clear()
+                    s_inst.close()
+                    remove_idx = next(i for i, ev in enumerate(events) if ev[0] == 'record' and ev[1] == 'remove-org.xsim.display.managed29.metal-sim-server')
+                    term_idx = next(i for i, ev in enumerate(events) if ev[0] == 'terminate' and ev[1] == 'metal-vulkan-host')
+                    self.assertLess(remove_idx, term_idx)
+                    self.assertIsNone(s_inst._metal_log_file)
+                    self.assertFalse(s_inst.metal_sock.exists())
+            finally:
+                for sock in dummy_sockets:
+                    sock.close()
+                self._unfreeze(snap_dir)

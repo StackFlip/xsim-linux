@@ -20,8 +20,19 @@ import tempfile
 import threading
 import time
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from tools.metal_host_config import (
+    DEFAULT_VK_ICD_LAVAPIPE,
+    DEFAULT_VK_ICD_NVIDIA,
+    build_vulkan_host_env,
+    validate_guest_socket_path,
+)
+
 CACHE_BASE = Path("/mnt/DATA/xsim-linux-cache")
-DEFAULT_BUILD = CACHE_BASE / "v1b-compare-claude/b-C"
+DEFAULT_BUILD = CACHE_BASE / "metal-dserver-runner-leak-fix-r2/b-fix"
 DEFAULT_CONTROLLER = DEFAULT_BUILD / "controller"
 DEFAULT_STEP2_BUILD = CACHE_BASE / "metal-step2-build"
 DEFAULT_TREE = CACHE_BASE / "metal-boot-r1"
@@ -30,9 +41,9 @@ DEFAULT_M2V_CLI = CACHE_BASE / "m2v-target/debug/metal2vulkan"
 DEFAULT_M2V_PROFILE = Path(
     "/home/sal/repo/steelbrain/metal2vulkan/crates/metal2vulkan-validation/profiles/lavapipe.json"
 )
-DEFAULT_VULKAN_HOST_BIN = CACHE_BASE / "m2v-target/debug/metal-vulkan-host"
+DEFAULT_VULKAN_HOST_BIN = CACHE_BASE / "m2v-target/release/metal-vulkan-host"
 DEFAULT_M2V_CACHE_DIR = CACHE_BASE / "m2v-pipeline-cache"
-DEFAULT_VK_ICD = "/usr/share/vulkan/icd.d/lvp_icd.json"
+DEFAULT_VK_ICD = DEFAULT_VK_ICD_LAVAPIPE
 DEFAULT_EVIDENCE = (
     Path(__file__).resolve().parent.parent
     / ".cache/evidence/metal/20261203-step2b-shmem-and-iconservices-r1/phase2"
@@ -138,17 +149,6 @@ for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
 
 print(json.dumps({"exists": True, "cache_dir": str(root), "files": files}))
 """.strip()
-
-
-def validate_guest_socket_path(sock_path: Path) -> str:
-    """Validate that the guest /Volumes/SystemRoot AF_UNIX path fits in Darling sun_path (104B)."""
-    guest = "/Volumes/SystemRoot" + str(Path(sock_path))
-    byte_len = len(guest.encode("utf-8"))
-    if byte_len >= 104:
-        raise ValueError(
-            f"Guest AF_UNIX socket path must be < 104 UTF-8 bytes (got {byte_len}): {guest}"
-        )
-    return guest
 
 
 def sha256_file(path: Path) -> str:
@@ -801,8 +801,24 @@ def _collect_phase2_evidence(
             ):
                 _copy_if_exists(item, evidence_dir / log_dir_name / item.name)
 
-    for extra_name in ("interactive-settings.json", "viewer-command.json", "viewer-report.json"):
+    for extra_name in (
+        "interactive-settings.json",
+        "viewer-command.json",
+        "viewer-report.json",
+        "bridge.jsonl",
+        "retired-server-jobs.json",
+        "candidate/final.json",
+    ):
         _copy_if_exists(tree / extra_name, evidence_dir / extra_name)
+    dserver_src = tree / "prefix/private/var/log/dserver.log"
+    dserver_dst = evidence_dir / "dserver.log"
+    try:
+        dserver_present = dserver_src.exists()
+    except PermissionError:
+        dserver_present = True
+    if dserver_present:
+        if not _copy_if_exists(dserver_src, dserver_dst):
+            _copy_via_container(container, dserver_src, dserver_dst)
     for input_png in sorted(tree.glob("input-*.png")):
         if input_png.is_file():
             _copy_if_exists(input_png, evidence_dir / input_png.name)
@@ -820,6 +836,20 @@ def _collect_phase2_evidence(
             _copy_if_exists(frames_src / meta_name, evidence_dir / "frames" / meta_name)
         frame_limit = 25 if (tree / "interactive-settings.json").is_file() else 10
         pngs = sorted(p for p in frames_src.glob("*.png") if p.is_file())[-frame_limit:]
+        settings_report = tree / "interactive-settings.json"
+        if settings_report.is_file():
+            try:
+                settings_data = json.loads(settings_report.read_text())
+            except Exception:
+                settings_data = {}
+            seen_names = {item.name for item in pngs}
+            for key in ("home_frame", "settings_frame"):
+                raw_frame = settings_data.get(key)
+                if raw_frame:
+                    frame_path = Path(raw_frame)
+                    if frame_path.parent == frames_src and frame_path.is_file() and frame_path.name not in seen_names:
+                        pngs.insert(0, frame_path)
+                        seen_names.add(frame_path.name)
         if pngs:
             frames_dst = evidence_dir / "frames"
             frames_dst.mkdir(parents=True, exist_ok=True)
@@ -1335,23 +1365,6 @@ def _interactive_settings_worker(
         flush()
         if not (tree / "finish").exists():
             (tree / "finish").touch()
-
-
-def build_vulkan_host_env(
-    vk_icd: str = DEFAULT_VK_ICD,
-    lp_threads: int | None = None,
-    base_env: dict[str, str] | None = None,
-) -> dict[str, str]:
-    """Build host environment variables for launching metal-vulkan-host with the selected ICD."""
-    env = dict(os.environ if base_env is None else base_env)
-    env["VK_ICD_FILENAMES"] = vk_icd
-    if lp_threads is not None:
-        env["LP_NUM_THREADS"] = str(lp_threads)
-    elif "lvp_icd" in vk_icd:
-        env["LP_NUM_THREADS"] = "1"
-    else:
-        env.pop("LP_NUM_THREADS", None)
-    return env
 
 
 def _start_vulkan_host(

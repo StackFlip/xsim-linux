@@ -218,6 +218,55 @@ class SimulatorBootstrapTests(unittest.TestCase):
         notify = plistlib.loads((configuration / "jobs/com.apple.notifyd.plist").read_bytes())
         self.assertEqual(notify["LimitLoadToSessionType"], "System")
 
+    def test_child_environment_allows_metal_bridge_vars_and_rejects_unknown(self):
+        jobs = self.runtime / "System/Library/LaunchDaemons"
+        jobs.mkdir(parents=True)
+        for label in GUI_JOBS:
+            (jobs / (label + ".plist")).write_bytes(plistlib.dumps({
+                "Label": label, "ProgramArguments": ["/usr/libexec/test"], "UserName": "mobile", "KeepAlive": True
+            }))
+        result = prepare(
+            self.runtime,
+            self.output,
+            "/Volumes/SystemRoot/runtime-overlay",
+            self.prefix,
+            "test-container",
+            None,
+            "ui",
+            "/home/test",
+            child_environment={
+                "DYLD_INSERT_LIBRARIES": "/frozen/XsimMetalHostSim.dylib",
+                "XSIM_METAL_HOST_BRIDGE": "1",
+                "XSIM_METAL_HOST_TARGET_PROG": "backboardd,iconservicesagent,SpringBoard,Preferences",
+            },
+        )
+        configuration = Path(result["configuration"])
+        bootstrap = plistlib.loads((configuration / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]
+        self.assertEqual(bootstrap["Child"]["XSIM_METAL_HOST_BRIDGE"], "1")
+        self.assertEqual(
+            bootstrap["Child"]["XSIM_METAL_HOST_TARGET_PROG"],
+            "backboardd,iconservicesagent,SpringBoard,Preferences",
+        )
+        job = plistlib.loads((configuration / "jobs/com.apple.backboardd.plist").read_bytes())
+        self.assertEqual(job["EnvironmentVariables"]["XSIM_METAL_HOST_BRIDGE"], "1")
+        self.assertEqual(
+            job["EnvironmentVariables"]["XSIM_METAL_HOST_TARGET_PROG"],
+            "backboardd,iconservicesagent,SpringBoard,Preferences",
+        )
+        with self.assertRaisesRegex(ValueError, "source-owned runtime adapters"):
+            prepare(
+                self.runtime,
+                self.output,
+                "/Volumes/SystemRoot/runtime-overlay",
+                self.prefix,
+                "test-container",
+                None,
+                "ui",
+                "/home/test",
+                configuration_name="rejected-env",
+                child_environment={"XSIM_UNAPPROVED_KEY": "1"},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -455,7 +455,8 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
     runtime_environment = dict(environment)
     if child_environment:
         if any(key not in ("DYLD_INSERT_LIBRARIES", "XSIM_RUNTIME_HOST_INIT", "XSIM_IOSURFACE_HOST_BRIDGE",
-                           "XSIM_CA_SOFTWARE_RENDERER") or not isinstance(value, str)
+                           "XSIM_CA_SOFTWARE_RENDERER", "XSIM_METAL_HOST_BRIDGE",
+                           "XSIM_METAL_HOST_TARGET_PROG") or not isinstance(value, str)
                for key, value in child_environment.items()):
             raise ValueError("child_environment may select only source-owned runtime adapters")
         runtime_environment.update(child_environment)

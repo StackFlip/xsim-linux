@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -16,9 +17,25 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.build_metal_sim_step2 import DEFAULT_DISPLAY_BASE, DEFAULT_SYSROOT, sha256
+from tools.build_metal_sim_step2 import (
+    DEFAULT_DISPLAY_BASE,
+    DEFAULT_SYSROOT,
+    DEFAULT_VULKAN_HOST_BIN as BUILD_DEFAULT_VULKAN_HOST_BIN,
+    freeze_metal_host_snapshot,
+    sha256,
+)
+from tools.metal_host_config import (
+    DEFAULT_METAL_SERVICE,
+    DEFAULT_METAL_TARGET_PROG,
+    DEFAULT_VK_ICD_LAVAPIPE,
+    DEFAULT_VK_ICD_NVIDIA,
+    select_vk_icd,
+    verify_metal_snapshot,
+)
 from tools.run_metal_boot_trace import (
+    DEFAULT_BUILD,
     DEFAULT_VK_ICD,
+    DEFAULT_VULKAN_HOST_BIN,
     _collect_phase2_evidence,
     _copy_if_exists,
     build_vulkan_host_env,
@@ -1055,6 +1072,265 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             self.assertTrue((evidence / "ui-logs/com.apple.Preferences.stderr.log").is_file())
             copied_frames = sorted(p.name for p in (evidence / "frames").glob("*.png"))
             self.assertEqual(copied_frames, [f"{idx:06d}.png" for idx in range(5, 30)])
+
+    def test_collect_phase2_evidence_preserves_failure_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            evidence = Path(tmp) / "evidence"
+            (tree / "prefix/private/var/log").mkdir(parents=True)
+            (tree / "candidate").mkdir(parents=True)
+            (tree / "prefix/private/var/log/dserver.log").write_text("dserver log line\n")
+            (tree / "candidate/final.json").write_text(json.dumps({"echild": True}))
+            (tree / "bridge.jsonl").write_text('{"event":"ready"}\n')
+            (tree / "retired-server-jobs.json").write_text(json.dumps({"reason": "owned server already exited"}))
+
+            _collect_phase2_evidence(tree, evidence, container="unused")
+            self.assertEqual((evidence / "dserver.log").read_text(), "dserver log line\n")
+            self.assertEqual(json.loads((evidence / "candidate/final.json").read_text()), {"echild": True})
+            self.assertEqual((evidence / "bridge.jsonl").read_text(), '{"event":"ready"}\n')
+            self.assertEqual(
+                json.loads((evidence / "retired-server-jobs.json").read_text()),
+                {"reason": "owned server already exited"},
+            )
+
+    def test_collect_phase2_evidence_dserver_log_falls_back_to_container_on_permission_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            evidence = Path(tmp) / "evidence"
+            log_dir = tree / "prefix/private/var/log"
+            log_dir.mkdir(parents=True)
+            dserver_log = log_dir / "dserver.log"
+            dserver_log.write_bytes(b"container dserver log\n")
+            log_dir.chmod(0o000)
+            try:
+                with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                    mock_run.return_value = mock.Mock(returncode=0, stdout=b"container dserver log\n")
+                    _collect_phase2_evidence(tree, evidence, container="test-container")
+                    self.assertIn(
+                        mock.call(
+                            ["docker", "exec", "--user", "root", "test-container", "cat", str(dserver_log)],
+                            capture_output=True,
+                        ),
+                        mock_run.call_args_list,
+                    )
+                self.assertEqual((evidence / "dserver.log").read_bytes(), b"container dserver log\n")
+            finally:
+                log_dir.chmod(0o755)
+
+    def test_run_metal_boot_trace_step5c_defaults(self):
+        self.assertEqual(DEFAULT_BUILD, Path("/mnt/DATA/xsim-linux-cache/metal-dserver-runner-leak-fix-r2/b-fix"))
+        self.assertEqual(DEFAULT_VULKAN_HOST_BIN, Path("/mnt/DATA/xsim-linux-cache/m2v-target/release/metal-vulkan-host"))
+        self.assertEqual(BUILD_DEFAULT_VULKAN_HOST_BIN, Path("/mnt/DATA/xsim-linux-cache/m2v-target/release/metal-vulkan-host"))
+        self.assertEqual(DEFAULT_VK_ICD, DEFAULT_VK_ICD_LAVAPIPE)
+
+
+def make_synthetic_metal_build(root: Path) -> tuple[Path, Path]:
+    """Create a synthetic build directory and metal-vulkan-host binary for snapshot tests."""
+    build_dir = root / "build"
+    dp_dir = build_dir / "display-provider"
+    fw_a = dp_dir / "IOSurface.framework/Versions/A"
+    fw_a.mkdir(parents=True)
+    for name, content in (
+        ("metal-sim-server", b"sim-server"),
+        ("XsimXPCShmemWire.dylib", b"shmem-wire"),
+        ("XsimMetalHostSim.dylib", b"metal-host-sim"),
+    ):
+        (build_dir / name).write_bytes(content)
+
+    for name, content, mode in (
+        ("addon.json", b"{}\n", 0o444),
+        ("host-mode-configuration.json", b"{}\n", 0o444),
+        ("sfb-listener", b"listener", 0o555),
+        ("iosurface-remote-server", b"allocator", 0o555),
+        ("XsimIOSurface.dylib", b"iosurface", 0o555),
+    ):
+        p = dp_dir / name
+        p.write_bytes(content)
+        p.chmod(mode)
+    (fw_a / "IOSurface").symlink_to("../../../XsimIOSurface.dylib")
+    (dp_dir / "IOSurface.framework/IOSurface").symlink_to("Versions/A/IOSurface")
+    rels = (
+        "addon.json",
+        "host-mode-configuration.json",
+        "sfb-listener",
+        "iosurface-remote-server",
+        "XsimIOSurface.dylib",
+        "IOSurface.framework/IOSurface",
+        "IOSurface.framework/Versions/A/IOSurface",
+    )
+    dp_snap = dp_dir / "snapshot.json"
+    dp_snap.write_text(json.dumps({"files": {r: sha256(dp_dir / r) for r in rels}}, indent=2) + "\n")
+    dp_snap.chmod(0o444)
+
+    (build_dir / "manifest.json").write_text(
+        json.dumps({"sources": {"native/display/metal_sim_server.c": "a" * 64}})
+    )
+    mvh_bin = root / "metal-vulkan-host"
+    mvh_bin.write_bytes(b"vulkan-host")
+    mvh_bin.chmod(0o755)
+    return build_dir, mvh_bin
+
+
+class MetalHostConfigAndSnapshotTests(unittest.TestCase):
+    def test_constants_and_select_vk_icd(self):
+        self.assertEqual(DEFAULT_METAL_TARGET_PROG, "backboardd,iconservicesagent,SpringBoard,Preferences")
+        self.assertEqual(DEFAULT_METAL_SERVICE, "com.apple.metal.simulator")
+        self.assertEqual(DEFAULT_VK_ICD_LAVAPIPE, "/usr/share/vulkan/icd.d/lvp_icd.json")
+        self.assertEqual(DEFAULT_VK_ICD_NVIDIA, "/usr/share/vulkan/icd.d/nvidia_icd.json")
+
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(select_vk_icd(exists_fn=lambda _p: True), DEFAULT_VK_ICD_NVIDIA)
+            self.assertEqual(select_vk_icd(exists_fn=lambda _p: False), DEFAULT_VK_ICD_LAVAPIPE)
+        with mock.patch.dict(os.environ, {"XSIM_VK_ICD": "/custom/env.json"}, clear=True):
+            self.assertEqual(select_vk_icd(exists_fn=lambda _p: True), "/custom/env.json")
+            self.assertEqual(select_vk_icd("/explicit/icd.json", exists_fn=lambda _p: False), "/explicit/icd.json")
+
+    def test_freeze_and_verify_metal_snapshot_preserves_symlinks_and_strips_write_bits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_dir, mvh_bin = make_synthetic_metal_build(root)
+            snap_dir = root / "frozen-metal"
+
+            returned = freeze_metal_host_snapshot(build_dir, snap_dir, mvh_bin)
+            self.assertEqual(returned, snap_dir.resolve())
+            manifest = verify_metal_snapshot(snap_dir)
+            self.assertFalse(manifest["runtime_apple_files_modified"])
+            self.assertEqual(
+                manifest["sources"]["native/display/metal_sim_server.c"],
+                "a" * 64,
+            )
+            self.assertIn("metal-vulkan-host", manifest["sources"])
+            for rel in (
+                "metal-sim-server",
+                "XsimXPCShmemWire.dylib",
+                "XsimMetalHostSim.dylib",
+                "metal-vulkan-host",
+                "display-provider/sfb-listener",
+                "display-provider/IOSurface.framework/IOSurface",
+                "display-provider/IOSurface.framework/Versions/A/IOSurface",
+            ):
+                self.assertIn(rel, manifest["files"])
+            self.assertTrue((snap_dir / "display-provider/IOSurface.framework/IOSurface").is_symlink())
+            self.assertFalse((snap_dir / "display-provider/IOSurface.framework/IOSurface").readlink().is_absolute())
+            for entry in [snap_dir, *snap_dir.rglob("*")]:
+                if not entry.is_symlink():
+                    self.assertEqual(entry.stat().st_mode & 0o222, 0, f"writable: {entry}")
+
+            # Refusing existing snapshot
+            with self.assertRaises(FileExistsError):
+                freeze_metal_host_snapshot(build_dir, snap_dir, mvh_bin)
+
+            # Unfreeze for cleanup
+            for entry in [snap_dir, *snap_dir.rglob("*")]:
+                if not entry.is_symlink():
+                    entry.chmod(0o755 if entry.is_dir() else 0o644)
+
+    def test_freeze_rejects_writable_display_provider_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_dir, mvh_bin = make_synthetic_metal_build(root)
+            (build_dir / "display-provider/addon.json").chmod(0o644)
+            with self.assertRaisesRegex(RuntimeError, "Writable file in display-provider"):
+                freeze_metal_host_snapshot(build_dir, root / "frozen", mvh_bin)
+
+    def test_verify_metal_snapshot_rejects_tampering_writable_and_escaping_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_dir, mvh_bin = make_synthetic_metal_build(root)
+            snap_dir = root / "frozen"
+            freeze_metal_host_snapshot(build_dir, snap_dir, mvh_bin)
+            try:
+                # 1. Writable directory
+                snap_dir.chmod(0o755)
+                with self.assertRaisesRegex(RuntimeError, "writable"):
+                    verify_metal_snapshot(snap_dir)
+                snap_dir.chmod(0o555)
+
+                # 2. Writable payload file
+                srv = snap_dir / "metal-sim-server"
+                snap_dir.chmod(0o755)
+                srv.chmod(0o755)
+                snap_dir.chmod(0o555)
+                with self.assertRaisesRegex(RuntimeError, "Writable"):
+                    verify_metal_snapshot(snap_dir)
+
+                # 3. Hash mismatch
+                srv.write_bytes(b"tampered")
+                srv.chmod(0o555)
+                with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                    verify_metal_snapshot(snap_dir)
+                srv.chmod(0o755)
+                srv.write_bytes(b"sim-server")
+                srv.chmod(0o555)
+                self.assertFalse(verify_metal_snapshot(snap_dir)["runtime_apple_files_modified"])
+
+                # 4. runtime_apple_files_modified != False
+                snap_json = snap_dir / "snapshot.json"
+                data = json.loads(snap_json.read_text())
+                snap_dir.chmod(0o755)
+                snap_json.chmod(0o644)
+                snap_json.write_text(json.dumps({**data, "runtime_apple_files_modified": True}))
+                snap_json.chmod(0o444)
+                snap_dir.chmod(0o555)
+                with self.assertRaisesRegex(RuntimeError, "preserve runtime Apple files"):
+                    verify_metal_snapshot(snap_dir)
+
+                # 5. Escaping symlink inside display-provider
+                snap_dir.chmod(0o755)
+                snap_json.chmod(0o644)
+                snap_json.write_text(json.dumps(data))
+                snap_json.chmod(0o444)
+                fw_dir = snap_dir / "display-provider/IOSurface.framework"
+                fw_dir.chmod(0o755)
+                outside = root / "outside.bin"
+                outside.write_bytes(b"iosurface")
+                outside.chmod(0o555)
+                (fw_dir / "IOSurface").unlink()
+                (fw_dir / "IOSurface").symlink_to("../../../../outside.bin")
+                fw_dir.chmod(0o555)
+                snap_dir.chmod(0o555)
+                with self.assertRaisesRegex(RuntimeError, "Escaping symlink"):
+                    verify_metal_snapshot(snap_dir)
+            finally:
+                for entry in [snap_dir, *snap_dir.rglob("*")]:
+                    if not entry.is_symlink():
+                        entry.chmod(0o755 if entry.is_dir() else 0o644)
+
+    def test_build_cli_freeze_snapshot_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_dir, mvh_bin = make_synthetic_metal_build(root)
+            snap_dir = root / "cli-frozen"
+            fake_manifest = {
+                "output": str(build_dir),
+                "artifacts": {"metal-sim-server": {"sha256": sha256(build_dir / "metal-sim-server")}},
+            }
+            with mock.patch("tools.build_metal_sim_step2.build", return_value=fake_manifest) as mock_build:
+                with mock.patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "build_metal_sim_step2.py",
+                        "--output",
+                        str(build_dir),
+                        "--freeze-snapshot",
+                        str(snap_dir),
+                        "--vulkan-host-bin",
+                        str(mvh_bin),
+                    ],
+                ):
+                    buf = io.StringIO()
+                    with mock.patch("sys.stdout", buf):
+                        from tools.build_metal_sim_step2 import main as step2_main
+                        step2_main()
+                    mock_build.assert_called_once()
+                    out = json.loads(buf.getvalue())
+                    self.assertEqual(out["snapshot"], str(snap_dir.resolve()))
+                    self.assertEqual(out["snapshot_sha256"], sha256(snap_dir / "snapshot.json"))
+                    verify_metal_snapshot(snap_dir)
+            for entry in [snap_dir, *snap_dir.rglob("*")]:
+                if not entry.is_symlink():
+                    entry.chmod(0o755 if entry.is_dir() else 0o644)
 
 
 if __name__ == "__main__":
