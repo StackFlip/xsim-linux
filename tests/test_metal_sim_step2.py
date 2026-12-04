@@ -23,6 +23,8 @@ from tools.run_metal_boot_trace import (
     _copy_if_exists,
     build_vulkan_host_env,
     capture_icons_cache_inventory,
+    count_home_icon_color_pixels,
+    find_tap_target_point,
     patch_boot_config_for_metal,
     resolve_trace_targeting,
     summarize_metal_server_log,
@@ -979,6 +981,80 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             self.assertEqual(summary["dump_files"], [])
             self.assertEqual(summary["function_ir_translations"], [])
             self.assertFalse((ev / "metal-dumps").exists())
+
+    def test_find_tap_target_point_color_icon_and_text_mode(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            frame = Path(tmp) / "home.png"
+            img = Image.new("RGB", (1170, 2532), (0, 0, 0))
+            # Draw a full-color 192x192 icon above Settings label (left=919, top=1297, width=141)
+            for y in range(1083, 1275):
+                for x in range(900, 1080):
+                    img.putpixel((x, y), (40, 140, 230))
+            img.save(frame)
+            self.assertGreater(count_home_icon_color_pixels(frame), 10000)
+
+            tsv_home = "\n".join(
+                [
+                    "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+                    "5\t1\t1\t1\t1\t1\t919\t1297\t141\t34\t96.0\tSettings",
+                ]
+            )
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                mock_run.return_value = mock.Mock(returncode=0, stdout=tsv_home, stderr="")
+                target = find_tap_target_point(frame, "Settings", mode="icon")
+            self.assertIsNotNone(target)
+            self.assertEqual(target["mode"], "icon")
+            self.assertAlmostEqual(target["source_point"][0], 989.0)
+            self.assertAlmostEqual(target["source_point"][1], 1178.5)
+            # 1170x2532 aspect-fitted inside 480x800 -> fitted_w=369, offset_x=55, px ~= 55 + 989/1170*369 = 367
+            self.assertEqual(target["fitted_size"], [369, 800])
+            self.assertEqual(target["offset"], [55, 0])
+            self.assertEqual(target["point"], [367, 372])
+
+            # Text mode ignores status bar top < 150 and resolves the unique "General" row.
+            tsv_settings = "\n".join(
+                [
+                    "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+                    "5\t1\t1\t1\t1\t1\t100\t60\t80\t30\t90.0\tGeneral",
+                    "5\t1\t2\t1\t1\t1\t200\t1200\t160\t40\t96.0\tGeneral",
+                ]
+            )
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                mock_run.return_value = mock.Mock(returncode=0, stdout=tsv_settings, stderr="")
+                text_target = find_tap_target_point(frame, "General", mode="text")
+            self.assertIsNotNone(text_target)
+            self.assertEqual(text_target["mode"], "text")
+            self.assertEqual(text_target["source_point"], [280.0, 1220.0])
+            self.assertEqual(text_target["point"], [143, 385])
+
+    def test_collect_phase2_evidence_preserves_interactive_settings_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            evidence = Path(tmp) / "evidence"
+            (tree / "frames").mkdir(parents=True)
+            (tree / "ui-logs").mkdir(parents=True)
+            (tree / "interactive-settings.json").write_text(json.dumps({"passed": True}))
+            (tree / "viewer-command.json").write_text(json.dumps({"DISPLAY": ":99"}))
+            (tree / "viewer-report.json").write_text(json.dumps({"received_frames": "10"}))
+            (tree / "input-before-Settings.png").write_bytes(b"settings-win")
+            (tree / "frames/capture-result.json").write_text("{}")
+            (tree / "frames/manifest.jsonl").write_text("{}\n")
+            (tree / "ui-logs/com.apple.Preferences.stderr.log").write_text("Preferences launched\n")
+            for idx in range(30):
+                (tree / "frames" / f"{idx:06d}.png").write_bytes(f"png-{idx}".encode("ascii"))
+
+            _collect_phase2_evidence(tree, evidence, container="unused")
+            self.assertTrue((evidence / "interactive-settings.json").is_file())
+            self.assertTrue((evidence / "viewer-command.json").is_file())
+            self.assertTrue((evidence / "viewer-report.json").is_file())
+            self.assertEqual((evidence / "input-before-Settings.png").read_bytes(), b"settings-win")
+            self.assertTrue((evidence / "frames/capture-result.json").is_file())
+            self.assertTrue((evidence / "frames/manifest.jsonl").is_file())
+            self.assertTrue((evidence / "ui-logs/com.apple.Preferences.stderr.log").is_file())
+            copied_frames = sorted(p.name for p in (evidence / "frames").glob("*.png"))
+            self.assertEqual(copied_frames, [f"{idx:06d}.png" for idx in range(5, 30)])
 
 
 if __name__ == "__main__":

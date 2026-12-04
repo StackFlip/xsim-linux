@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import base64
+import csv
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -795,9 +797,15 @@ def _collect_phase2_evidence(
                 continue
             if any(
                 k in item.name
-                for k in ("iconservices", "SpringBoard", "lsd", "runningboard", "backboard")
+                for k in ("iconservices", "SpringBoard", "lsd", "runningboard", "backboard", "Preferences")
             ):
                 _copy_if_exists(item, evidence_dir / log_dir_name / item.name)
+
+    for extra_name in ("interactive-settings.json", "viewer-command.json", "viewer-report.json"):
+        _copy_if_exists(tree / extra_name, evidence_dir / extra_name)
+    for input_png in sorted(tree.glob("input-*.png")):
+        if input_png.is_file():
+            _copy_if_exists(input_png, evidence_dir / input_png.name)
 
     dumps_src = tree / "metal-dumps"
     dumps_dst = evidence_dir / "metal-dumps"
@@ -808,7 +816,10 @@ def _collect_phase2_evidence(
 
     frames_src = tree / "frames"
     if frames_src.is_dir():
-        pngs = sorted(p for p in frames_src.glob("*.png") if p.is_file())[-10:]
+        for meta_name in ("capture-result.json", "manifest.jsonl"):
+            _copy_if_exists(frames_src / meta_name, evidence_dir / "frames" / meta_name)
+        frame_limit = 25 if (tree / "interactive-settings.json").is_file() else 10
+        pngs = sorted(p for p in frames_src.glob("*.png") if p.is_file())[-frame_limit:]
         if pngs:
             frames_dst = evidence_dir / "frames"
             frames_dst.mkdir(parents=True, exist_ok=True)
@@ -952,6 +963,380 @@ def _monitor_metal_server(
         (tree / "finish").touch()
 
 
+def _validate_private_display(display: str) -> str:
+    """Validate that display refers to an owned private Xvfb screen and never :1."""
+    if not display.startswith(":") or not display[1:].isdigit() or int(display[1:]) == 1:
+        raise ValueError(
+            f"Interactive tap requires an owned private Xvfb display, never :1 (got {display!r})"
+        )
+    return display
+
+
+def count_home_icon_color_pixels(frame_path: Path) -> int:
+    """Count saturated pixels (max-min >= 40) in the Home Screen icon/dock vertical band."""
+    from PIL import Image
+    import numpy as np
+
+    with Image.open(frame_path) as raw:
+        im = raw.convert("RGB")
+    y0 = min(650, im.height)
+    y1 = min(2480, im.height)
+    if y1 <= y0:
+        return 0
+    arr = np.asarray(im, dtype=np.int16)[y0:y1, :]
+    chroma = arr.max(axis=2) - arr.min(axis=2)
+    return int((chroma >= 40).sum())
+
+
+def _ocr_tsv_rows(frame_path: Path) -> list[dict[str, str]]:
+    """Run tesseract TSV OCR on a frame image and return parsed rows."""
+    res = subprocess.run(
+        ["tesseract", str(frame_path), "stdout", "tsv"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return list(csv.DictReader(io.StringIO(res.stdout), delimiter="\t"))
+
+
+def _ocr_frame_words(frame_path: Path) -> list[str]:
+    """Return all non-empty OCR tokens found in frame_path."""
+    return [
+        text
+        for row in _ocr_tsv_rows(frame_path)
+        if (text := (row.get("text") or "").strip())
+    ]
+
+
+def find_tap_target_point(
+    frame_path: Path,
+    label: str,
+    *,
+    mode: str = "icon",
+    width: int = 480,
+    height: int = 800,
+) -> dict | None:
+    """Locate a unique OCR label and map either its icon or row center to Qt window coordinates."""
+    from PIL import Image
+
+    if mode not in ("icon", "text"):
+        raise ValueError(f"Unsupported tap target mode: {mode!r}")
+
+    frame_path = Path(frame_path)
+    rows = _ocr_tsv_rows(frame_path)
+    want = label.strip().lower()
+    hits = []
+    for row in rows:
+        text = (row.get("text") or "").strip().lower()
+        if text != want:
+            continue
+        if mode == "text" and int(row["top"]) < 150:
+            continue
+        hits.append(row)
+    if len(hits) != 1:
+        return None
+
+    row = hits[0]
+    left = int(row["left"])
+    top = int(row["top"])
+    bw = int(row["width"])
+    bh = int(row["height"])
+
+    with Image.open(frame_path) as raw:
+        im = raw.convert("RGB") if mode == "icon" else raw
+        im_w, im_h = im.size
+        if mode == "icon":
+            x = min(max(0, left + bw // 2), im_w - 1)
+            ys = []
+            for y in range(top - 1, max(0, top - int(im_w * 0.25)) - 1, -1):
+                if max(im.getpixel((x, y))) > 25:
+                    ys.append(y)
+                elif ys:
+                    break
+            if len(ys) < im_w * 0.08:
+                return None
+            x_src = float(left + bw // 2)
+            y_src = (min(ys) + max(ys)) / 2.0
+        else:
+            x_src = left + bw / 2.0
+            y_src = top + bh / 2.0
+
+    fitted_h = min(height, int(width * im_h / im_w))
+    fitted_w = min(width, int(height * im_w / im_h))
+    offset = [(width - fitted_w) // 2, (height - fitted_h) // 2]
+    px = round(offset[0] + x_src / im_w * fitted_w)
+    py = round(offset[1] + y_src / im_h * fitted_h)
+    return {
+        "label": label,
+        "mode": mode,
+        "frame": str(frame_path),
+        "frame_sha256": sha256_file(frame_path),
+        "source_size": [im_w, im_h],
+        "source_point": [x_src, y_src],
+        "label_box": dict(row),
+        "window_size": [width, height],
+        "fitted_size": [fitted_w, fitted_h],
+        "offset": offset,
+        "point": [px, py],
+        "normalized": [(px - offset[0]) / fitted_w, (py - offset[1]) / fitted_h],
+    }
+
+
+def _send_qt_tap(tree: Path, display: str, target: dict, step_name: str) -> dict:
+    """Send an XTEST tap via xdotool to the owned Qt window on a private Xvfb display."""
+    env = dict(os.environ, DISPLAY=_validate_private_display(display))
+    search = subprocess.run(
+        ["xdotool", "search", "--name", "^iOS runtime display"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    ids = search.stdout.split()
+    if len(ids) != 1:
+        raise RuntimeError(f"Expected 1 Qt viewer window on {display}, found {ids!r}")
+    wid = ids[0]
+    subprocess.run(
+        ["xdotool", "windowsize", wid, "480", "800", "windowmove", wid, "0", "0"],
+        env=env,
+        check=True,
+    )
+    geom = subprocess.run(
+        ["xdotool", "getwindowgeometry", "--shell", wid],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    before_png = tree / f"input-before-{step_name}.png"
+    subprocess.run(["import", "-window", wid, str(before_png)], env=env, check=True)
+    (tree / "input-frame-trigger").write_text(step_name)
+    px, py = map(str, target["point"])
+    subprocess.run(
+        ["xdotool", "mousemove", "--window", wid, px, py],
+        env=env,
+        check=True,
+    )
+    down_unix = time.time()
+    try:
+        subprocess.run(["xdotool", "mousedown", "1"], env=env, check=True)
+        time.sleep(0.1)
+    finally:
+        subprocess.run(["xdotool", "mouseup", "1"], env=env, check=True)
+    up_unix = time.time()
+    return {
+        "step": step_name,
+        "display": display,
+        "window_id": wid,
+        "window_geometry": geom.stdout.strip(),
+        "before_png": str(before_png),
+        "target": target,
+        "down_unix": down_unix,
+        "up_unix": up_unix,
+    }
+
+
+def _read_manifest_frames(tree: Path) -> list[dict]:
+    manifest_path = tree / "frames/manifest.jsonl"
+    if not manifest_path.is_file():
+        return []
+    rows = []
+    for line in manifest_path.read_text(errors="replace").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return rows
+
+
+def _interactive_settings_worker(
+    tree: Path,
+    stop_event: threading.Event,
+    *,
+    home_timeout: float = 480.0,
+    settings_timeout: float = 240.0,
+    general_wait: float = 75.0,
+) -> None:
+    """Wait for full-color Home Screen, tap Settings, wait for Settings list, tap General."""
+    state_path = tree / "interactive-settings.json"
+    state: dict = {
+        "phase": "waiting_home",
+        "started_unix": time.time(),
+        "display": None,
+        "home_frame": None,
+        "home_color_pixels": 0,
+        "settings_frame": None,
+        "general_frames": [],
+        "general_ocr_words": [],
+        "taps": [],
+        "error": None,
+        "passed": False,
+    }
+
+    def flush() -> None:
+        state["updated_unix"] = time.time()
+        state_path.write_text(json.dumps(state, indent=2) + "\n")
+
+    flush()
+    started = time.monotonic()
+    last_checked_file: str | None = None
+    try:
+        # Stage 1: wait for viewer DISPLAY + full-color Home Screen frame with Settings icon.
+        home_target: dict | None = None
+        display: str | None = None
+        while not stop_event.is_set() and (time.monotonic() - started) < home_timeout:
+            vc_path = tree / "viewer-command.json"
+            if vc_path.is_file():
+                try:
+                    display = json.loads(vc_path.read_text()).get("DISPLAY")
+                except json.JSONDecodeError:
+                    display = None
+            frames = _read_manifest_frames(tree)
+            if display and frames:
+                latest = frames[-1]
+                fname = latest.get("file")
+                if fname and fname != last_checked_file:
+                    last_checked_file = fname
+                    fpath = tree / "frames" / fname
+                    if fpath.is_file():
+                        color_px = count_home_icon_color_pixels(fpath)
+                        state["home_color_pixels"] = color_px
+                        if color_px >= 10000:
+                            cand = find_tap_target_point(fpath, "Settings", mode="icon")
+                            if cand is not None:
+                                home_target = cand
+                                state["display"] = display
+                                state["home_frame"] = str(fpath)
+                                state["phase"] = "tapping_settings"
+                                flush()
+                                break
+            stop_event.wait(3.0)
+
+        if home_target is None or not display:
+            state["phase"] = "failed_home_timeout"
+            state["error"] = "Full-color Home Screen with Settings icon did not appear before timeout"
+            flush()
+            return
+
+        if stop_event.wait(5.0):
+            return
+        tap1 = _send_qt_tap(tree, display, home_target, "Settings")
+        state["taps"].append(tap1)
+        state["phase"] = "waiting_settings"
+        flush()
+
+        # Stage 2: poll newly saved frames after Settings tap until "General" row appears.
+        settings_target: dict | None = None
+        settings_deadline = time.monotonic() + settings_timeout
+        poll_idx = 0
+        last_poll_trigger = 0.0
+        seen_after_tap = {Path(state["home_frame"]).name} if state["home_frame"] else set()
+        while not stop_event.is_set() and time.monotonic() < settings_deadline:
+            now = time.monotonic()
+            if (now - last_poll_trigger) >= 15.0:
+                poll_idx += 1
+                (tree / "input-frame-trigger").write_text(f"Settings-poll-{poll_idx}")
+                last_poll_trigger = now
+            for row in _read_manifest_frames(tree):
+                fname = row.get("file")
+                if not fname or fname in seen_after_tap:
+                    continue
+                if row.get("saved_unix", 0.0) < tap1["up_unix"]:
+                    seen_after_tap.add(fname)
+                    continue
+                fpath = tree / "frames" / fname
+                if not fpath.is_file():
+                    continue
+                seen_after_tap.add(fname)
+                cand = find_tap_target_point(fpath, "General", mode="text")
+                if cand is not None:
+                    settings_target = cand
+                    state["settings_frame"] = str(fpath)
+                    state["phase"] = "tapping_general"
+                    flush()
+                    break
+            if settings_target is not None:
+                break
+            stop_event.wait(5.0)
+
+        if settings_target is None:
+            state["phase"] = "failed_settings_timeout"
+            state["error"] = "Settings screen containing General row did not appear after Settings tap"
+            flush()
+            return
+
+        tap2 = _send_qt_tap(tree, display, settings_target, "General")
+        state["taps"].append(tap2)
+        state["phase"] = "waiting_general"
+        flush()
+
+        # Stage 3: wait and collect post-General frames to confirm continued rendering + OCR "About".
+        general_deadline = time.monotonic() + general_wait
+        g_poll = 0
+        last_g_trigger = 0.0
+        while not stop_event.is_set() and time.monotonic() < general_deadline:
+            now = time.monotonic()
+            if (now - last_g_trigger) >= 20.0:
+                g_poll += 1
+                (tree / "input-frame-trigger").write_text(f"General-poll-{g_poll}")
+                last_g_trigger = now
+            stop_event.wait(5.0)
+
+        post_frames = [
+            row
+            for row in _read_manifest_frames(tree)
+            if row.get("saved_unix", 0.0) >= tap2["up_unix"]
+            and row.get("file")
+            and (tree / "frames" / row["file"]).is_file()
+        ]
+        state["general_frames"] = [
+            {
+                "file": row["file"],
+                "sequence": row.get("sequence"),
+                "payload_sha256": row.get("payload_sha256"),
+                "saved_unix": row.get("saved_unix"),
+            }
+            for row in post_frames
+        ]
+        if post_frames:
+            latest_gen = tree / "frames" / post_frames[-1]["file"]
+            words = _ocr_frame_words(latest_gen)
+            state["general_ocr_words"] = words
+            words_lower = {w.lower() for w in words}
+            settings_payload = None
+            for row in _read_manifest_frames(tree):
+                if state["settings_frame"] and row.get("file") == Path(state["settings_frame"]).name:
+                    settings_payload = row.get("payload_sha256")
+                    break
+            distinct_payloads = {
+                row.get("payload_sha256")
+                for row in post_frames
+                if row.get("payload_sha256")
+            }
+            changed_from_settings = any(
+                p != settings_payload for p in distinct_payloads
+            )
+            state["passed"] = bool(
+                ("about" in words_lower) or (changed_from_settings and bool(distinct_payloads))
+            )
+            state["phase"] = "passed" if state["passed"] else "failed_general_verification"
+        else:
+            state["phase"] = "failed_no_general_frames"
+            state["error"] = "No post-General frames captured"
+        flush()
+        if state["passed"] and not (tree / "finish").exists():
+            (tree / "finish").touch()
+    except BaseException as exc:
+        state["phase"] = "error"
+        state["error"] = repr(exc)
+        flush()
+        if not (tree / "finish").exists():
+            (tree / "finish").touch()
+
+
 def build_vulkan_host_env(
     vk_icd: str = DEFAULT_VK_ICD,
     lp_threads: int | None = None,
@@ -1057,6 +1442,7 @@ def run_boot_trace(
     vk_icd: str = DEFAULT_VK_ICD,
     lp_threads: int | None = None,
     enable_dumps: bool = True,
+    tap_settings: bool = False,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -1159,6 +1545,8 @@ def run_boot_trace(
             "XSIM_DISPLAY_DATA_SNAPSHOTS": "1",
         }
     )
+    if tap_settings:
+        os.environ.setdefault("XSIM_FRAME_INTERVAL", "15")
 
     minutetimer, host_services = _import_controller_modules(controller)
     orig_start = host_services.Services.start
@@ -1241,11 +1629,21 @@ def run_boot_trace(
         args=(tree, stop_event, settle_seconds, max_seconds),
         daemon=True,
     )
+    interactive_thread = (
+        threading.Thread(
+            target=_interactive_settings_worker,
+            args=(tree, stop_event),
+            daemon=True,
+        )
+        if tap_settings
+        else None
+    )
     started = time.time()
     exec_error = None
     vulkan_proc = None
     vulkan_log_file = None
     monitor_started = False
+    interactive_started = False
     try:
         if enable_vulkan_host and sock_path is not None:
             vulkan_log_path = tree / "metal-vulkan-host.log"
@@ -1260,6 +1658,9 @@ def run_boot_trace(
             _wait_vulkan_host_ready(vulkan_proc, vulkan_log_path, timeout_seconds=20.0)
         monitor.start()
         monitor_started = True
+        if interactive_thread is not None:
+            interactive_thread.start()
+            interactive_started = True
         minutetimer.execute()
     except BaseException as exc:
         exec_error = repr(exc)
@@ -1268,6 +1669,8 @@ def run_boot_trace(
         host_services.Services.start = orig_start
         host_services.Services.close = orig_close
         stop_event.set()
+        if interactive_started and interactive_thread is not None:
+            interactive_thread.join(timeout=15)
         if monitor_started:
             monitor.join(timeout=15)
         if vulkan_proc is not None:
@@ -1296,6 +1699,7 @@ def run_boot_trace(
             "vk_icd": vk_icd,
             "lp_threads": lp_threads,
             "enable_dumps": enable_dumps,
+            "tap_settings": tap_settings,
             "guest_vulkan_socket": guest_sock,
             "metal_version": metal_version,
             "prepare_stdout": prep.stdout,
@@ -1327,6 +1731,7 @@ def main() -> None:
     parser.add_argument("--vk-icd", default=DEFAULT_VK_ICD)
     parser.add_argument("--lp-threads", type=int, default=None)
     parser.add_argument("--no-dumps", action="store_false", dest="enable_dumps")
+    parser.add_argument("--tap-settings", action="store_true")
     parser.add_argument("--metal-version", type=int, default=3)
     args = parser.parse_args()
 
@@ -1348,6 +1753,7 @@ def main() -> None:
         vk_icd=args.vk_icd,
         lp_threads=args.lp_threads,
         enable_dumps=args.enable_dumps,
+        tap_settings=args.tap_settings,
     )
     print(json.dumps(summary, indent=2))
 
