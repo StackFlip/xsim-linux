@@ -26,49 +26,80 @@ independent sign-off):
   private Xvfb, boot to home takes ~8.5 min, ~9 s SpringBoard log pauses
   remain, and the signature adapter does not enforce AMFI or page-in checks.
 
-Post-acceptance v1 work has focused on app icons and Metal-on-Vulkan:
+Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual/performance Simulator experience:
 
 - **Sandbox tokens, shmem masks, and faded icons (2026-11-20,
   [sandbox-token-service.md](sandbox-token-service.md)):** Build C cleared
   `_xpc_retain(NULL)` so `iconservicesagent` renders real cached `.isdata`
-  icons when finishing in time, rather than placeholders, though icons remain
-  pale/faded (e.g. News `2FD2BF17...`) because default boots still fail
-  `com.apple.metal.simulator*` lookups (24–30 per lifetime) and fall back to
-  IconRendering's software path.
-- **Metal host service in v1 scope (2026-11-20 decision,
-  [metal-plan.md](metal-plan.md)):** On 2026-11-20 the user decided Metal is
-  required for v1, and on 2026-12-03 confirmed the Vulkan/`metal2vulkan` + Mesa
-  `lavapipe` approach. **Step 4 verified (2026-12-04, trace harness on both
-  NVIDIA and Mesa `lavapipe`, full interactive `Check 4` Settings run on Metal
-  still pending):** With `darlingserver` thread-state atomics fix `b-fix`
-  (`cf9cf1e5`, eliminating 9–10 s server freezes), release `metal-vulkan-host`
-  (`d9fd307a`), `XsimMetalHostSim.dylib` + `XsimXPCShmemWire.dylib` +
-  `metal-sim-server`, and `display-provider` `0bf5f7ed`, targeting
-  `backboardd,iconservicesagent,SpringBoard` with `XSIM_CA_SOFTWARE_RENDERER=0`
-  on `backboardd` runs all three processes concurrently through Vulkan: NVIDIA
-  (`20261204-step4-nvidia-fix-r2`: `408/408` submits `status = 4, error = 0`,
-  `201/204` non-zero IOSurface writebacks, `107,868` saturated pixels in
-  `frames/000015-39-last.png`) and Mesa `lavapipe`
-  (`20261204-step4-lavapipe-fix-r1`: `401/401` submits `status = 4, error = 0`,
-  `204/207` non-zero IOSurface writebacks, `107,876` saturated pixels in
-  `frames/000014-47-last.png`). All 10 visible Home Screen icons render in
-  full Liquid Glass color (`SpringBoard` required Metal alongside `backboardd`
-  and `iconservicesagent` because `-[IFConcreteImage ICRIconLayer]` needs
-  `[RBDevice sharedDefaultDevice]`). **Step 5a interactive Settings -> General
-  on NVIDIA Vulkan passed (2026-12-04):** compute pipeline (`op = 11 / 1006`)
-  and compute encoder (`encoderType = 1`) support unblocked `backboardd`
-  `compute_average_luma` / `compute_sum_luma` (`30` dispatches, `419/419`
-  submits `status = 4, error = 0` across `backboardd`, `SpringBoard`,
-  `iconservicesagent`, and `Preferences[2292]`), and Qt + Indigo pointer input
-  navigated Home Screen -> **Settings** -> **General**
-  (`.cache/evidence/metal/20261204-step5a-settings-nvidia-r3/report.md`).
-- **Next Metal v1 milestones (Step 5b+):** Verify Mesa `lavapipe` parity for
-  interactive `Settings -> General`, promote `b-fix` and release
-  `metal-vulkan-host` into the default `xsim-display` boot path, add
-  `WidgetRenderer_Default` Metal / remaining `op = 8` support so the top two
-  `Waiting...` widgets (and `Preferences` row icons if gated by `op = 8` /
-  service targeting) populate, and clean up `darlingserver`'s `16.5M` throttled
-  mutex warnings.
+  icons when finishing in time, rather than placeholders, though icons stayed
+  pale/faded (e.g. News `2FD2BF17...`) while default boots lacked a Metal host
+  service and fell back to IconRendering's software path.
+- **Metal host service in v1 scope (Steps 1–5c + `op = 8` verified in trace and
+  clean-boot tooling through 2026-12-04, [metal-plan.md](metal-plan.md)):**
+  On 2026-11-20 the user decided Metal is required for v1, and on 2026-12-03
+  confirmed the Vulkan/`metal2vulkan` + Mesa `lavapipe` approach:
+  - **Step 4 (NVIDIA + Mesa `lavapipe`, 2026-12-04):** With `darlingserver`
+    thread-state atomics fix `b-fix` (`cf9cf1e5`, eliminating 9–10 s server
+    freezes), release `metal-vulkan-host` (`d9fd307a`), `XsimMetalHostSim.dylib`
+    + `XsimXPCShmemWire.dylib` + `metal-sim-server`, and `display-provider`
+    `0bf5f7ed`, targeting `backboardd,iconservicesagent,SpringBoard` with
+    `XSIM_CA_SOFTWARE_RENDERER=0` on `backboardd` runs all three concurrently
+    through Vulkan: NVIDIA (`20261204-step4-nvidia-fix-r2`: `408/408` submits
+    `status = 4, error = 0`, `201/204` non-zero IOSurface writebacks, `107,868`
+    color pixels) and Mesa `lavapipe` (`20261204-step4-lavapipe-fix-r1`: `401/401`
+    submits, `204/207` writebacks, `107,876` color pixels), displaying all 10
+    visible Home Screen icons in full Liquid Glass color.
+  - **Steps 5a & 5b (interactive `Settings -> General` on NVIDIA and Mesa
+    `lavapipe`, plus `darlingserver` runner stack-leak fix):** Added compute
+    pipeline (`op = 11 / 1006`) and compute encoder (`encoderType = 1`) support
+    (`20261204-step5a-settings-nvidia-r3`, `419/419` submits). After initial
+    `lavapipe` `r1` hit a host OOM kill from `1.95M` × `64 KiB` stack
+    allocations inside `darlingserver`'s `kernelAsyncRunnerThreadWorker`,
+    Claude Fable 5.2 landed `native/patches/darlingserver-kernel-runner-self-reference.patch`
+    (`00ff3bf8`, canonical server bundle
+    `/mnt/DATA/xsim-linux-cache/metal-dserver-runner-leak-fix-r2/b-fix`,
+    `darlingserver` `65b71ea5`, flat `VmData 0.03 -> 0.075 GiB`, `VmSwap: 0`).
+    Mesa `lavapipe` then passed interactive `Settings -> General`
+    (`.cache/evidence/metal/20261204-step5b-dserver-stack-pileup/fix-r2/harness/report.md`:
+    `392/392` submits `status = 4, error = 0`, `32` compute dispatches, `55`
+    frames, `interactive-settings.json` `passed: true`).
+  - **`op = 8` (`newTextureViewWithPixelFormat:textureType:levels:slices:`) &
+    Step 5c default display clean-boot integration:** Implemented
+    `XSIM_MVH_OP_NEW_TEXTURE_VIEW_EX = 19` (`26/26` `cargo test` passed; release
+    `metal-vulkan-host` `78a84937`, `metal-sim-server` `ed9f3311`); live NVIDIA
+    verification (`.cache/evidence/metal/20261204-step5c-op8-nvidia-r1/report.md`)
+    passed with `14/14` `op = 8` calls succeeding, `0` `unsupported_error_set=1`
+    across `8,138` messages, `413/413` submits `status = 4, error = 0`, and `48`
+    interactive frames. Step 5c wired frozen read-only
+    `/mnt/DATA/xsim-linux-cache/metal-host-snapshot-v1` (`f4a45fb6...`) into the
+    actual `xsim-display` clean-boot stack (`tools/metal_host_config.py`,
+    `tools/prepare_clean_boot.py`, `tools/run_display_host_services.py`,
+    `tools/run_clean_boot.py`), noting `tools/run_simulator_bootstrap.py` is
+    the separate legacy `xsim-bootstrap` runner and live default runs require a
+    refreshed container `controller/` snapshot or `--diagnostic`.
+- **Next — Step 6 (Full iOS Simulator polish & `<= 60 s` boot target):**
+  - **6a Settings & General row icons:** `Preferences` displays `[224..228]`
+    rounded light-grey placeholders (`84x84` / `180x180`) even though
+    `iconservicesagent` populates `IconsCache` with vivid color `.isdata` files
+    (`1E57EBFA`, `BCEDF686`). Offline decompile isolates `CacheMissIcon_iOS`
+    marked `placeholder == NO` from `_placeholderImageForError:descriptor:`
+    (blocking SwiftUI `AsyncIconImage` retries) or UIKit `_PSBlankIconImage`,
+    alongside `mldr` 100 s corking and `SecTaskLoadEntitlements` /
+    `RBSExecutablePathForPID` denials; next check captures `Preferences` stderr
+    (`OS_ACTIVITY_DT_MODE=1`) + warm `IconsCache`.
+  - **6b Widgets (`Waiting...`):** Stage `System/Library/LaunchDaemons/com.apple.chronod.plist`
+    (`com.apple.chronoservices`, 25 failed lookups) + `com.apple.pluginkit.pkd.plist`
+    and add `WidgetRenderer_Default` to Metal targeting.
+  - **6c Wallpaper (black background):** Add `System/Library/LaunchAngels` staging
+    support and stage `com.apple.PosterBoard.plist` (`com.apple.posterboardservices.services`)
+    + `pkd` / optional `dasd` + `PosterBoard` Metal targeting.
+  - **6d `<= 60 s` boot target & `darlingserver` stability:** Eliminate Thread-1
+    `kernelAsync` XNU semaphore wake (`33.26M` mutex warnings burning `810.5 CPU-s`
+    and `r2`'s waitq `SIGSEGV` race), merge/enable `XSIM_WORKLOOP_EVENT_WAIT`
+    (`perf-r11` `event5`) + event-driven `workqueue.c`, `-O2` `duct-tape` and
+    `libsystem_platform`, move Python signing off the worker thread, gate
+    `metal-sim-server` per-field `fflush(0)` / `count_nonzero_bytes`, and add
+    `dyld_sim` shared cache / lazy `apfs-fuse`.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their

@@ -4,22 +4,20 @@ Written 2026-11-20 so that a later thread can start this work without the
 conversation it came from. On 2026-12-03, Steps 1, 1b, 2, 2b, 3, 3a, and
 Step 3b Passes 1–4 completed (`iconservicesagent` full-color `.isdata` icons on
 Mesa `lavapipe`). On 2026-12-04, Step 4 completed on **both** NVIDIA and Mesa
-`lavapipe` after fixing a `darlingserver` thread-state atomic race (`b-fix`),
-building release `metal-vulkan-host`, and extending Metal targeting to
-`SpringBoard`: `backboardd`, `SpringBoard`, and `iconservicesagent` all render
-via Vulkan and display crisp full-color Liquid Glass Home Screen icons.
-**Step 5a is also verified on NVIDIA Vulkan** (`20261204-step5a-settings-nvidia-r3`):
-adding compute pipeline (`op = 11 / 1006`) and compute encoder (`encoderType = 1`)
-support unblocked `backboardd` (`compute_average_luma` / `compute_sum_luma`,
-`30` dispatches), and interactive Qt + Indigo pointer input tapped **Settings**
-to spawn untouched `Preferences[2292]` and navigated to **General**
-(`419/419` submits `status = 4, error = 0`).
+`lavapipe` after fixing a `darlingserver` thread-state atomic race (`b-fix`,
+`cf9cf1e5`), building release `metal-vulkan-host`, and extending Metal targeting
+to `SpringBoard`: `backboardd`, `SpringBoard`, and `iconservicesagent` all
+render via Vulkan and display crisp full-color Liquid Glass Home Screen icons.
+**Steps 5a (NVIDIA), 5b (Mesa `lavapipe` parity after `00ff3bf8` stack-leak fix),
+`op = 8` (`newTextureViewWithPixelFormat:textureType:levels:slices:`, NVIDIA),
+and Step 5c (default display clean-boot Metal integration + frozen
+`metal-host-snapshot-v1`) are now verified.**
 
 ## Status
 
-Blocker: Home Screen widgets in original `WidgetRenderer_Default` still fail `com.apple.metal.simulator*` lookup (`Waiting...`), `Preferences` row icons still show grey placeholders while `op = 8` returns unsupported in `metal-sim-server`, and default `xsim-display` interactive boots still run QuartzCore software rendering until `b-fix` and `metal-vulkan-host` are wired into `run_simulator_bootstrap.py`.
-Evidence: .cache/evidence/metal/20261204-step5a-settings-nvidia-r3/report.md
-Next: Verify Step 5b Mesa `lavapipe` interactive `Settings -> General` parity (plus `Check 4` acceptance recording), wire `b-fix` + release `metal-vulkan-host` into default `run_simulator_bootstrap.py`, and investigate `WidgetRenderer_Default`, `op = 8`, and `darlingserver` throttled mutex warnings.
+Blocker: Home Screen widgets show `Waiting...` because `com.apple.chronod` (`chronoservices`), `com.apple.pluginkit.pkd`, and `WidgetRenderer_Default` Metal targeting are missing, Home Screen wallpaper stays black without `LaunchAngels/com.apple.PosterBoard.plist`, `Preferences` shows `[224..228]` light-grey rounded placeholders even with vivid `.isdata` images in `IconsCache`, and cold boot takes `~188 s` under Thread-1 `kernelAsync` polling (`33.26M` mutex warnings / `810.5 CPU-s`).
+Evidence: .cache/evidence/metal/20261204-step5c-op8-nvidia-r1/report.md
+Next: Run the Step 6 tracks in parallel: capture `Preferences` stderr (`OS_ACTIVITY_DT_MODE=1`) + warm `IconsCache` for Settings icons (6a), stage `chronod` + `pkd` + `WidgetRenderer_Default` Metal targeting (6b), add `LaunchAngels` support for `PosterBoard` wallpaper (6c), and replace Thread-1 `kernelAsync` XNU semaphore wake + enable `XSIM_WORKLOOP_EVENT_WAIT` (`perf-r11` `event5`) + optimize dylib/IPC bottlenecks toward `<= 60 s` boot (6d).
 
 ## The decision
 
@@ -35,33 +33,34 @@ Step 2 handshake bringup, and Step 3 toolchain verification.
 
 ## What exists today
 
-- QuartzCore on `backboardd` is still made to decline Metal today. The adapter
-  `XsimCASoftwareSim.dylib` (enabled by `XSIM_CA_SOFTWARE_RENDERER=1`) returns
-  "no Metal context" at QuartzCore's `CAMetalContextCreate`, so the screen is
-  composited by QuartzCore's own software renderer. Record:
-  `docs/ui-bringup-plan.md:167`.
-- The screen path is: CoreAnimation commit, QuartzCore software renderer,
-  IOSurface, SimFramebuffer, Qt. All four acceptance checks passed on this path.
-- In the default boot composition, no process in the runtime gets a Metal
-  device: lookups of `com.apple.metal.simulator*` fail (24 to 30 failed lookups
-  per lifetime in the 2026-11-20 comparison runs,
-  `.cache/evidence/robustness/20261120-token-service-race/compare-claude/report.md`).
-- **Verified Step 4 Metal GUI compositing & full-color Home Screen icons (2026-12-04):**
-  With `darlingserver` `b-fix` (`cf9cf1e5`), release `metal-vulkan-host`
-  (`d9fd307a`), `XSIM_CA_SOFTWARE_RENDERER=0` on `backboardd`, and
-  `XSIM_METAL_HOST_TARGET_PROG=backboardd,iconservicesagent,SpringBoard`, all
-  three processes connect concurrently to `com.apple.metal.simulator` (`9`
-  peers) and render on **both** NVIDIA (`nvidia_icd.json`: `408/408` submits
-  `status = 4, error = 0`, `201/204` non-zero IOSurface writebacks,
-  `.cache/evidence/metal/20261204-step4-nvidia-fix-r2/report.md`) and CPU Mesa
-  `lavapipe` (`lvp_icd.json`: `401/401` submits `status = 4, error = 0`,
-  `204/207` non-zero IOSurface writebacks,
-  `.cache/evidence/metal/20261204-step4-lavapipe-fix-r1/report.md`). Both runs
-  display all 10 visible full-color Liquid Glass Home Screen icons (`107,868` /
-  `107,876` saturated pixels vs `0` in `nv-fix-r1` when `SpringBoard` was
-  excluded and fell back to `-[IFConcreteImage ICRIconLayer] == nil`). Interactive
-  Settings app navigation (`Check 4`) and `WidgetRenderer_Default` widgets on
-  Metal remain pending Step 5+ integration.
+- Historically, QuartzCore on `backboardd` declined Metal via
+  `XsimCASoftwareSim.dylib` (`XSIM_CA_SOFTWARE_RENDERER=1`) and the default
+  boot composition failed `com.apple.metal.simulator*` lookups (24–30 per
+  lifetime, `.cache/evidence/robustness/20261120-token-service-race/compare-claude/report.md`),
+  keeping all four initial acceptance checks on QuartzCore's software renderer.
+- **Step 5c default display clean-boot integration (2026-12-04):** Frozen
+  read-only `/mnt/DATA/xsim-linux-cache/metal-host-snapshot-v1` (`f4a45fb6...`)
+  and `tools/metal_host_config.py` are now wired into the default `xsim-display`
+  clean-boot stack (`tools/prepare_clean_boot.py`,
+  `tools/run_display_host_services.py`, `tools/run_clean_boot.py`; `74`
+  targeted unit tests passing). `tools/run_simulator_bootstrap.py` is the
+  separate legacy `xsim-bootstrap` runner, and live `run_clean_boot.py`
+  invocations against older frozen container `controller/` directories use
+  `--diagnostic` or a rebuilt controller snapshot.
+- **Verified Steps 4, 5a, 5b & `op = 8` (2026-12-04, trace harness on both
+  NVIDIA and Mesa `lavapipe`):** With leak-fixed `darlingserver` `b-fix`
+  (`/mnt/DATA/xsim-linux-cache/metal-dserver-runner-leak-fix-r2/b-fix`,
+  `00ff3bf8`, `65b71ea5`), release `metal-vulkan-host` (`78a84937`),
+  `metal-sim-server` (`ed9f3311`), `XSIM_CA_SOFTWARE_RENDERER=0`, and
+  `XSIM_METAL_HOST_TARGET_PROG=backboardd,iconservicesagent,SpringBoard,Preferences`,
+  all four processes render concurrently over Metal-on-Vulkan through interactive
+  Home Screen -> **Settings** -> **General** on **both** NVIDIA (`op = 8`
+  `r1`: `413/413` submits `status = 4, error = 0`, `14/14` `op = 8`, `0`
+  unsupported) and Mesa `lavapipe` (`fix-r2`: `392/392` submits
+  `status = 4, error = 0`, `32` compute dispatches, `VmData 0.03 -> 0.075 GiB`,
+  `interactive-settings.json` `passed: true`). Remaining full-Simulator gaps
+  (`Preferences` grey row icons, `Waiting...` widgets, black wallpaper, and
+  cutting `~188 s` boot to `<= 60 s`) form **Step 6a–6d** below.
 
 ## How Apple's simulator does Metal
 
@@ -248,7 +247,7 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      software `IconRendering` fallbacks, `107,876` color px in
      `frames/000014-47-last.png`) display all 10 visible full-color Liquid Glass
      Home Screen icons.
-5. **Step 5 — Interactive Settings on NVIDIA (5a done) & `lavapipe` / default wiring / widgets (next).**
+5. **Step 5 — Interactive Settings on NVIDIA + `lavapipe`, `op = 8`, and default integration (done 2026-12-04).**
    - **Step 5a (verified on NVIDIA, `.cache/evidence/metal/20261204-step5a-settings-nvidia-r3/report.md`):**
      Implemented Metal compute pipeline creation/deletion (`op = 11 / 1006`,
      `XSIM_MVH_OP_NEW_COMPUTE_PIPELINE`) and compute command encoding
@@ -260,13 +259,106 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      compute dispatches for `com.apple.coreanimation.compute_average_luma` and
      `compute_sum_luma`) and proved Qt + Indigo pointer navigation from Home Screen
      -> `Settings` (`Preferences[2292]`) -> `General` (`44` frames, OCR + visual
-     frame checks passed; `Preferences` row icons remain grey placeholders).
-   - **Step 5b+ (remaining):** Run Mesa `lavapipe` parity for interactive
-     `Settings -> General`, promote `b-fix` + release `metal-vulkan-host` into
-     the default `xsim-display` launch flow (`tools/run_simulator_bootstrap.py`),
-     and investigate `WidgetRenderer_Default` Metal + remaining `op = 8`
-     (`unsupported_error_set=1` in `17` messages) + `darlingserver` `~16.5M`
-     throttled mutex warnings from `Thread::kernelAsync()`.
+     frame checks passed).
+   - **Step 5b (verified on Mesa `lavapipe` after `darlingserver` stack-leak fix,
+     `.cache/evidence/metal/20261204-step5b-dserver-stack-pileup/fix-r2/harness/report.md`):**
+     Initial `lavapipe` run `r1` (`.cache/evidence/metal/20261204-step5b-settings-lavapipe-r1/report.md`)
+     hit host OOM kill after `darlingserver`'s `kernelAsyncRunnerThreadWorker`
+     leaked `1.95M` × `64 KiB` stacks (`17.8 GiB` RSS + `26.2 GiB` swap). Claude
+     Fable 5.2 fixed the self-reference leak (`00ff3bf8`,
+     `native/patches/darlingserver-kernel-runner-self-reference.patch`; canonical
+     bundle `/mnt/DATA/xsim-linux-cache/metal-dserver-runner-leak-fix-r2/b-fix`,
+     `darlingserver` `65b71ea5`, `snapshot.json` `55125897`), keeping `VmData`
+     flat at `31,544 -> 78,404 KiB` (`0.03 -> 0.075 GiB`, `VmSwap: 0`) across
+     `394 s`. Mesa `lavapipe` `fix-r2` passed interactive `Settings -> General`
+     in `402.91 s` (`12` peers across `SpringBoard`, `backboardd`,
+     `iconservicesagent`, `Preferences`, `7,582` messages, `392/392` submits
+     `status = 4, error = 0`, `32` compute dispatches, `0` host errors, `55`
+     frames, `interactive-settings.json` `passed: true`).
+   - **`op = 8` (`newTextureViewWithPixelFormat:textureType:levels:slices:`)
+     verified on NVIDIA (`.cache/evidence/metal/20261204-step5c-op8-nvidia-r1/report.md`):**
+     Added `XSIM_MVH_OP_NEW_TEXTURE_VIEW_EX = 19` (`xsim_mvh_texture_view_ex_req_t`,
+     52B serializer request -> 8B reply) across `native/display/metal_vulkan_ipc.h`,
+     `native/display/metal_sim_server.c`, and `native/metal-vulkan-host/src/{protocol.rs,backend.rs,main.rs}`
+     (`26/26` `cargo test` passed; release `metal-vulkan-host` `78a84937`,
+     `metal-sim-server` `ed9f3311`). Live NVIDIA interactive boot on `00ff3bf8`'s
+     `b-fix` passed in `454.65 s` (`12` peers, `8,138` messages, `14/14` `op = 8`
+     succeeded, `0` `unsupported_error_set=1`, `413/413` submits `status = 4, error = 0`,
+     `24` compute dispatches, `0` errors, `48` frames, `interactive-settings.json`
+     `passed: true`).
+   - **Step 5c (default display clean-boot Metal integration + frozen snapshot):**
+     Created `tools/metal_host_config.py`, updated
+     `tools/{build_metal_sim_step2.py,prepare_simulator_bootstrap.py,prepare_clean_boot.py,run_display_host_services.py,run_clean_boot.py,run_metal_boot_trace.py}`
+     and unit tests (`74` targeted Python tests passing), and froze read-only
+     `/mnt/DATA/xsim-linux-cache/metal-host-snapshot-v1` (`snapshot.json` SHA
+     `f4a45fb65164e01fafcfc5f81a8f808e4d48761b40466d67d1767baca34d0e20`, `12`
+     verified files). Note: `tools/run_simulator_bootstrap.py` is the legacy
+     `xsim-bootstrap` runner, whereas `xsim-display` boots through
+     `prepare_clean_boot.py` + `run_display_host_services.py` + `run_clean_boot.py`
+     (live default `run_clean_boot.py` runs use `--diagnostic` or a refreshed
+     bundle `controller/` snapshot).
+
+6. **Step 6 — Full iOS Simulator Polish & `<= 60 s` Boot Target (parallel tracks).**
+   - **6a Settings & General row icons (`Preferences` grey `[224..228]` squircles):**
+     Not Metal-specific (identical `[224,224,224]` placeholders appear on
+     QuartzCore software rendering). `iconservicesagent` already renders all `15`
+     Settings/General icons (`14` `87x87` `1E57EBFA` etc. + `1` `180x180`
+     General header `BCEDF686`, format `0x00200000`, `layerDataSize = 0`) in
+     vivid BGRA color over Metal and persists them to `IconsCache`, delivering via
+     direct XPC `reply:` + `IconsCache` mmap (not `distributed_notifications` /
+     `_notify_post`). Yet on-screen boxes (`84x84` rows, `180x180` header)
+     display `[224..228]` light-grey rounded gradients. Because `Preferences` and
+     `SettingsHostUI` use 2-arg `_IconServices_SwiftUI.AsyncIconImage` (placeholder
+     `questionmark.square.dashed`) and `Settings.SettingsIconView` uses
+     `Color.clear`, offline decompile isolates a concrete `IFImage` placeholder —
+     `-[ISConcreteIcon generateImageWithDescriptor:completion:]` falling back on
+     error to `_placeholderImageForError:descriptor:` (`0x2756b` ->
+     `+[IFImage _placeholderImageWithImageDescriptor:markAsPlaceholder:NO]`
+     returning `CacheMissIcon_iOS` with `placeholder == NO`, which
+     `AsyncIconImage.Inner.body` `0x6046..0x60dc` stores and never retries) or
+     UIKit `_PSBlankIconImage`, alongside `Preferences[2292]` `mldr` 100 s
+     corking and `SecTaskLoadEntitlements`/`procinfo` `error=45` +
+     `RBSExecutablePathForPID` denials. Next: decode `Assets.car` `blk 136`
+     (`GenericAppIcon_iOS`) vs `blk 148` (`CacheMissIcon_iOS`), then capture
+     `Preferences` stderr (`OS_ACTIVITY_DT_MODE=1`) + run a warm `IconsCache` boot.
+   - **6b Home Screen Widgets (`Waiting...` white cards):**
+     `WidgetRenderer_Default[1283]` already spawns cleanly and transitions all
+     `5` `CHUISWidgetScene`s to `ready`. Actual blockers: unstaged
+     `System/Library/LaunchDaemons/com.apple.chronod.plist`
+     (`com.apple.chronoservices`, 25 failed lookups) and
+     `com.apple.pluginkit.pkd.plist` (`PlugInKit Code=4`), plus omitting
+     `WidgetRenderer_Default` (and widget extensions) from Metal targeting (`6`
+     failed `com.apple.metal.simulator*` lookups).
+   - **6c Home Screen Wallpaper (black background):**
+     Blocked by unstaged `System/Library/LaunchAngels/com.apple.PosterBoard.plist`
+     (`com.apple.posterboardservices.services`, 3 failed lookups) — all staging
+     and composition-validation scripts currently scan
+     `System/Library/LaunchDaemons` only and ignore `System/Library/LaunchAngels`
+     — alongside `com.apple.pluginkit.pkd`, optional `com.apple.dasd`
+     (`com.apple.duetactivityscheduler`), and `PosterBoard`/extension Metal targeting.
+   - **6d `<= 60 s` Boot Target (Android Emulator parity) & `darlingserver` Stability:**
+     Cold boot to Home Screen currently takes `~188 s` (`Settings +91.6 s`) with
+     `33.26M` mutex warnings (`16.63M` lock + `16.63M` unlock, `810.5 CPU-s` across
+     2 server threads) and `>2.4M` `flavor=33` warnings, plus `r2`'s transient
+     `darlingserver` `SIGSEGV` waitq race (`raw_wait_status=139`), caused by
+     Thread 1 calling `Thread::kernelAsync()` -> `dtape_semaphore_up()` with
+     `current_thread() == NULL` while `XSIM_WORKLOOP_EVENT_WAIT` is disabled
+     (`483` 20 ms timerFDs + 1 ms `workqueue.c` poll):
+     - **Phase 1 (server/display/harness, expected `~100–125 s`):** Replace
+       Thread-1 `kernelAsync` XNU semaphore wake with native Linux mutex/eventfd
+       (eliminating all `33.26M` mutex warnings, `vsnprintf` + `std::map` sweep
+       overhead, and the `r2` waitq `SIGSEGV` race), compile `duct-tape/src/*.c`
+       with `-O2`, silence `flavor=33`, move Python `validate_*_signing.py` off
+       the single worker thread (`-3.5 s`), gate `metal-sim-server` per-field
+       `fflush(0)` + `11.85 MB` `count_nonzero_bytes()` scans behind `--verbose`,
+       stop host `/usr/sbin/iokitd` 10 s crash loop, trigger Home recognition on
+       frame arrival rather than 15 s periodic wait.
+     - **Phase 2 (`<= 60 s`, projected `~40–55 s` cold boot):** Merge/enable
+       `XSIM_WORKLOOP_EVENT_WAIT` (`perf-r11` `event5`) + event-driven
+       `workqueue.c`, `-O2` `libsystem_platform` (`277.16 CPU-s`) / Darling
+       client rebuild, attach `dyld_sim` shared cache (`SpringBoard` `13.2 s -> ~2–3 s`,
+       `Preferences` `10.1 s -> ~2 s`) / lazy `apfs-fuse`, and reuse warm-prefix
+       `IconsCache` + Vulkan pipeline cache.
 
 ## Step 1 / 1b / 2 / 2b / 3 readiness findings
 
