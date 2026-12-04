@@ -2,16 +2,18 @@
 
 Written 2026-11-20 so that a later thread can start this work without the
 conversation it came from. On 2026-12-03, Steps 1, 1b, 2, 2b, 3, 3a, and
-Step 3b Passes 1–4 completed: `iconservicesagent` now renders real full-color
-Liquid Glass `.isdata` icons on Mesa `lavapipe` with IOSurface writeback
-verified against the faded software baseline. QuartzCore Metal compositing on
-`backboardd` (Step 4) is not enabled yet.
+Step 3b Passes 1–4 completed (`iconservicesagent` full-color `.isdata` icons on
+Mesa `lavapipe`). On 2026-12-04, Step 4 completed on **both** NVIDIA and Mesa
+`lavapipe` after fixing a `darlingserver` thread-state atomic race (`b-fix`),
+building release `metal-vulkan-host`, and extending Metal targeting to
+`SpringBoard`: `backboardd`, `SpringBoard`, and `iconservicesagent` all render
+via Vulkan and display crisp full-color Liquid Glass Home Screen icons.
 
 ## Status
 
-Blocker: QuartzCore in `backboardd` still declines `MTLCreateSystemDefaultDevice()` via `XsimCASoftwareSim.dylib` (`XSIM_CA_SOFTWARE_RENDERER=1`) and runs CoreAnimation's software renderer (`CA::OGL::SWContext`), leaving full-screen UI composition on CPU while only `iconservicesagent` receives a `lavapipe`-backed `MTLSimDevice`.
-Evidence: .cache/evidence/metal/20261203-step3b-pass4-iosurface-r1/report.md
-Next: Step 4 — target `Metal` bridge coverage to `backboardd` (alongside `iconservicesagent`), gate or remove `XsimCASoftwareSim.dylib` so `backboardd` reaches `com.apple.metal.simulator.backboardd`, and trace/implement the QuartzCore `MTLSimDriver` + `IOSurface` compositor path on `metal-vulkan-host` (`lavapipe`).
+Blocker: Home Screen widgets in original `WidgetRenderer_Default` still render blank white cards (`Waiting...`) and default `xsim-display` interactive boots still start on QuartzCore software rendering without the Metal host service wired into `run_simulator_bootstrap.py`.
+Evidence: .cache/evidence/metal/20261204-step4-lavapipe-fix-r1/report.md
+Next: Wire the frozen `b-fix` server and release `metal-vulkan-host` into the default `xsim-display` flow, extend Metal targeting/ops (`WidgetRenderer`, `op = 8/11` if needed), and verify interactive Qt Settings navigation with full-color icons.
 
 ## The decision
 
@@ -38,20 +40,22 @@ Step 2 handshake bringup, and Step 3 toolchain verification.
   device: lookups of `com.apple.metal.simulator*` fail (24 to 30 failed lookups
   per lifetime in the 2026-11-20 comparison runs,
   `.cache/evidence/robustness/20261120-token-service-race/compare-claude/report.md`).
-- In the Step 2–3b trace harness (`XsimMetalHostSim.dylib` +
-  `XsimXPCShmemWire.dylib` + `metal-sim-server` + `metal-vulkan-host` on Mesa
-  `lavapipe` + updated `display-provider` snapshot `0bf5f7ed`), booted
-  `iconservicesagent[1040]` (`metal-boot-r8`) receives a real `lavapipe`-backed
-  `MTLSimDevice`, executes all `27/27` submitted command buffers (`status = 4`,
-  `error = 0`, `messageType = 100/101`), creates `20` IOSurface-backed
-  `RGhA` textures (`messageType = 13`), writes back `11/11` non-zero GPU render
-  targets to `IOSurface`, and persists **full-color `192x192` Liquid Glass
-  `.isdata` icons** (`Messages` `3D0A9CB9` + `Safari` `537BE18E`, `34,760/36,864`
-  non-zero fp16 pixels, non-empty `BOMStore` `layerData`, vibrant red Safari
-  needle `[255, 40, 61]` vs faded `[75, 173, 246]` and crisp white Messages glass
-  bubble `7,013` px `min>=220` vs `0` px faded,
-  `.cache/evidence/metal/20261203-step3b-pass4-iosurface-r1/report.md`).
-  QuartzCore `backboardd` Metal compositing (Step 4) is not enabled yet.
+- **Verified Step 4 Metal GUI compositing & full-color Home Screen icons (2026-12-04):**
+  With `darlingserver` `b-fix` (`cf9cf1e5`), release `metal-vulkan-host`
+  (`d9fd307a`), `XSIM_CA_SOFTWARE_RENDERER=0` on `backboardd`, and
+  `XSIM_METAL_HOST_TARGET_PROG=backboardd,iconservicesagent,SpringBoard`, all
+  three processes connect concurrently to `com.apple.metal.simulator` (`9`
+  peers) and render on **both** NVIDIA (`nvidia_icd.json`: `408/408` submits
+  `status = 4, error = 0`, `201/204` non-zero IOSurface writebacks,
+  `.cache/evidence/metal/20261204-step4-nvidia-fix-r2/report.md`) and CPU Mesa
+  `lavapipe` (`lvp_icd.json`: `401/401` submits `status = 4, error = 0`,
+  `204/207` non-zero IOSurface writebacks,
+  `.cache/evidence/metal/20261204-step4-lavapipe-fix-r1/report.md`). Both runs
+  display all 10 visible full-color Liquid Glass Home Screen icons (`107,868` /
+  `107,876` saturated pixels vs `0` in `nv-fix-r1` when `SpringBoard` was
+  excluded and fell back to `-[IFConcreteImage ICRIconLayer] == nil`). Interactive
+  Settings app navigation (`Check 4`) and `WidgetRenderer_Default` widgets on
+  Metal remain pending Step 5+ integration.
 
 ## How Apple's simulator does Metal
 
@@ -211,10 +215,40 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      Liquid Glass `.isdata` icons** (`Messages` `3D0A9CB9` + `Safari`
      `537BE18E` with `[255, 40, 61]` red needle and crisp `[255, 255, 255]`
      glass bubble).
-4. **Step 4 — Widen to QuartzCore (next).** Target `XsimMetalHostSim.dylib` to
-   `backboardd` and remove/gate the software selector (`XsimCASoftwareSim.dylib`)
-   so `backboardd` composites the whole screen through the Metal-on-Vulkan
-   service rather than QuartzCore's software renderer.
+4. **Step 4 — Widen to QuartzCore & SpringBoard (done 2026-12-04 on NVIDIA and
+   Mesa `lavapipe`).**
+   - Diagnosed and fixed two blockers discovered during initial Step 4 attempts:
+     (1) `Thread::kernelAsync()` / `dtape_thread_exiting` /
+     `dtape_thread_entering` non-atomic `xnu_thread.state` RMW race and
+     `dtape_mutex_try_lock` unbalanced unlock in `darlingserver`
+     (`native/patches/darlingserver-thread-state-atomics.patch`, frozen `b-fix`
+     `cf9cf1e5`, eliminating 9–10 s server freezes with `freeze_samples: 0`);
+     (2) `SpringBoardHome` / `IconFoundation` (`-[IFConcreteImage ICRIconLayer]`)
+     requires `[RBDevice sharedDefaultDevice]` **inside `SpringBoard`**, so
+     excluding `SpringBoard` from `XSIM_METAL_HOST_TARGET_PROG` left Home
+     Screen icons as grey placeholders (`0` color pixels in `nv-fix-r1` despite
+     60 full-color `.isdata` files on disk, compounded by slow `opt-level=0`
+     `debug` `metal-vulkan-host` taking `410.78 s` pre-caching).
+   - Updated `tools/run_metal_boot_trace.py` to include `SpringBoard`
+     (`backboardd,iconservicesagent,SpringBoard`), patch
+     `ui-configuration/jobs/com.apple.SpringBoard.plist`, and run `--release`
+     `metal-vulkan-host` (`d9fd307a`).
+   - Verified both **NVIDIA** (`20261204-step4-nvidia-fix-r2`: `8,292` messages,
+     `408/408` submits `status = 4, error = 0`, `201/204` non-zero IOSurface
+     writebacks, `0` software `IconRendering` fallbacks, `107,868` color px in
+     `frames/000015-39-last.png`) and **Mesa `lavapipe`**
+     (`20261204-step4-lavapipe-fix-r1`: `8,040` messages, `401/401` submits
+     `status = 4, error = 0`, `204/207` non-zero IOSurface writebacks, `0`
+     software `IconRendering` fallbacks, `107,876` color px in
+     `frames/000014-47-last.png`) display all 10 visible full-color Liquid Glass
+     Home Screen icons.
+5. **Step 5 — Default boot integration, interactive Settings & widgets (next).**
+   Promote `b-fix` + release `metal-vulkan-host` into the default `xsim-display`
+   launch flow (`tools/run_simulator_bootstrap.py`), investigate
+   `WidgetRenderer_Default` Metal + remaining `SpringBoard` `op = 8 / 11`
+   messages + `darlingserver` `~16.5M` throttled mutex warnings from
+   `Thread::kernelAsync()`, and re-verify interactive Qt Settings navigation
+   (`Check 4`) with Metal enabled.
 
 ## Step 1 / 1b / 2 / 2b / 3 readiness findings
 

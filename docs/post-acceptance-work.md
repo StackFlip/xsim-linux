@@ -107,7 +107,22 @@ not acceptable as the final answer), and on 2026-12-03 confirmed the
   warnings, and persisted full-color `192x192` Liquid Glass `.isdata` icons
   (`Messages` `3D0A9CB9` + `Safari` `537BE18E`,
   `.cache/evidence/metal/20261203-step3b-pass4-iosurface-r1/report.md`).
-- **Pending implementation:** **Step 4** (widen `XsimMetalHostSim.dylib` to
-  `backboardd`, remove/gate `XsimCASoftwareSim.dylib`, and execute QuartzCore's
-  `MTLSimDriver` + `IOSurface` compositor stream on `metal-vulkan-host`;
-  `backboardd` still uses QuartzCore software rendering today).
+- **Verified Step 4 Metal GUI compositing & full-color Home Screen icons
+  (2026-12-04, trace harness on both NVIDIA and Mesa `lavapipe`):** Fixed the
+  `darlingserver` thread-state atomic race + `dtape_mutex_try_lock` bug (`b-fix`,
+  `cf9cf1e5`), built `--release` `metal-vulkan-host` (`d9fd307a`), and widened
+  Metal targeting to `backboardd,iconservicesagent,SpringBoard` with
+  `XSIM_CA_SOFTWARE_RENDERER=0` on `backboardd`. Both **NVIDIA**
+  (`20261204-step4-nvidia-fix-r2`: `8,292` messages, `408/408` submits
+  `status = 4, error = 0`, `201/204` non-zero IOSurface writebacks, `107,868`
+  saturated pixels in `frames/000015-39-last.png`) and **Mesa `lavapipe`**
+  (`20261204-step4-lavapipe-fix-r1`: `8,040` messages, `401/401` submits
+  `status = 4, error = 0`, `204/207` non-zero IOSurface writebacks, `107,876`
+  saturated pixels in `frames/000014-47-last.png`) display all 10 visible
+  full-color Liquid Glass Home Screen icons (`0` software `IconRendering`
+  fallbacks, `0` real `darlingserver` freezes).
+- **Pending implementation (Step 5+):** Wire `b-fix` + release
+  `metal-vulkan-host` into the default `run_simulator_bootstrap.py` display
+  flow, investigate `WidgetRenderer_Default` Metal + remaining `SpringBoard`
+  `op = 8/11` + `darlingserver` `16.5M` throttled mutex warnings, and
+  re-verify interactive Qt Settings navigation (`Check 4`) with Metal active.

@@ -38,24 +38,28 @@ Post-acceptance v1 work has focused on app icons and Metal-on-Vulkan:
 - **Metal host service in v1 scope (2026-11-20 decision,
   [metal-plan.md](metal-plan.md)):** On 2026-11-20 the user decided Metal is
   required for v1, and on 2026-12-03 confirmed the Vulkan/`metal2vulkan` + Mesa
-  `lavapipe` approach. **Verified component milestones (2026-12-03, not full
-  Simulator Metal GUI compositing yet):** Steps 1–3b
-  (`XsimMetalHostSim.dylib` + `XsimXPCShmemWire.dylib` + `metal-sim-server` +
-  native Linux `metal-vulkan-host` on Mesa `lavapipe` + frozen
-  `display-provider` `0bf5f7ed`) now pass the **`iconservicesagent` icon
-  rendering check**: in live `metal-boot-r8`, `iconservicesagent[1040]`
-  completed `27/27` Vulkan command buffers (`status = 4, error = 0`),
-  `11/11` non-zero `RGhA` IOSurface writebacks (`messageType = 13`), `0`
-  SpringBoard `"layer data size zero"` warnings, and persisted **full-color
-  `192x192` Liquid Glass `.isdata` icons** (`Messages` `3D0A9CB9` crisp white
-  glass bubble `7,013` px `min>=220` vs `0` px faded; `Safari` `537BE18E`
-  vibrant red needle `[255, 40, 61]` vs faded `[75, 173, 246]`,
-  `.cache/evidence/metal/20261203-step3b-pass4-iosurface-r1/report.md`).
-- **Pending Metal v1 milestone:** **Step 4** (widen `XsimMetalHostSim.dylib` to
-  `backboardd`, remove/gate `XsimCASoftwareSim.dylib`, and implement
-  QuartzCore's `MTLSimDriver` + `IOSurface` compositor stream on
-  `metal-vulkan-host`; `backboardd` still uses QuartzCore software rendering
-  today).
+  `lavapipe` approach. **Step 4 verified (2026-12-04, trace harness on both
+  NVIDIA and Mesa `lavapipe`, full interactive `Check 4` Settings run on Metal
+  still pending):** With `darlingserver` thread-state atomics fix `b-fix`
+  (`cf9cf1e5`, eliminating 9–10 s server freezes), release `metal-vulkan-host`
+  (`d9fd307a`), `XsimMetalHostSim.dylib` + `XsimXPCShmemWire.dylib` +
+  `metal-sim-server`, and `display-provider` `0bf5f7ed`, targeting
+  `backboardd,iconservicesagent,SpringBoard` with `XSIM_CA_SOFTWARE_RENDERER=0`
+  on `backboardd` runs all three processes concurrently through Vulkan: NVIDIA
+  (`20261204-step4-nvidia-fix-r2`: `408/408` submits `status = 4, error = 0`,
+  `201/204` non-zero IOSurface writebacks, `107,868` saturated pixels in
+  `frames/000015-39-last.png`) and Mesa `lavapipe`
+  (`20261204-step4-lavapipe-fix-r1`: `401/401` submits `status = 4, error = 0`,
+  `204/207` non-zero IOSurface writebacks, `107,876` saturated pixels in
+  `frames/000014-47-last.png`). All 10 visible Home Screen icons render in
+  full Liquid Glass color (`SpringBoard` required Metal alongside `backboardd`
+  and `iconservicesagent` because `-[IFConcreteImage ICRIconLayer]` needs
+  `[RBDevice sharedDefaultDevice]`).
+- **Next Metal v1 milestones (Step 5+):** Promote `b-fix` and release
+  `metal-vulkan-host` into the default `xsim-display` boot path, add
+  `WidgetRenderer_Default` Metal / remaining `op = 8/11` support so the top two
+  `Waiting...` widgets populate, clean up `darlingserver`'s `16.5M` throttled
+  mutex warnings, and re-verify interactive Qt Settings navigation on Metal.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their
@@ -501,9 +505,11 @@ above remains our source for kernel semantics.
 The current target is the original Intel iOS 26.5/23F77 Simulator on this
 x86-64 Linux machine, with SpringBoard in Qt and real input. With the four
 2026-11-09/10 acceptance checks passed on QuartzCore software rendering, active
-v1 work is building the x86_64 Linux Vulkan Metal host service (`metal2vulkan` +
-Mesa `lavapipe`, Steps 3a/3b for `iconservicesagent` and Step 4 for QuartzCore
-per [metal-plan.md](metal-plan.md)) before and alongside future investigation of
+v1 work has implemented the x86_64 Linux Vulkan Metal host service
+(`metal2vulkan` on NVIDIA and Mesa `lavapipe`, Steps 1–4 verified for
+`iconservicesagent`, `backboardd`, and `SpringBoard` per
+[metal-plan.md](metal-plan.md), with Step 5 default-boot integration and
+interactive Metal `Check 4` next) before and alongside future investigation of
 Xcode 27 and an ARM Simulator on the same machine (possibly with ARM-to-x86
 translation). That future ARM stage has no qualified translator or runtime here.
 ARM64e comparisons inform research questions; they do not prove Intel behavior.

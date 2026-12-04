@@ -1,10 +1,59 @@
 ## Status
-Blocker: QuartzCore in original `backboardd` still declines `MTLCreateSystemDefaultDevice()` via `XsimCASoftwareSim.dylib` (`XSIM_CA_SOFTWARE_RENDERER=1`) and composits frames on its software renderer (`CA::OGL::SWContext`), while `iconservicesagent` now renders full-color Liquid Glass `.isdata` icons on Mesa `lavapipe`.
-Evidence: .cache/evidence/metal/20261203-step3b-pass4-iosurface-r1/report.md
-Next: Metal Step 4 — widen Metal host bridge targeting to `backboardd`, gate or remove `XsimCASoftwareSim.dylib` on the clean display path, and capture `backboardd`'s QuartzCore `MTLSimDriver` / `IOSurface` compositor stream on `metal-vulkan-host` (`lavapipe`).
+Blocker: Home Screen Chrono widgets in original `WidgetRenderer_Default` still show white `Waiting...` cards outside Metal targeting, and default interactive `xsim-display` boots still run QuartzCore software rendering until the Metal host service is wired into `run_simulator_bootstrap.py`.
+Evidence: .cache/evidence/metal/20261204-step4-lavapipe-fix-r1/report.md
+Next: Integrate frozen `b-fix` server + release `metal-vulkan-host` into default `xsim-display` boots, extend Metal support to `WidgetRenderer_Default` (and remaining `op = 8/11` / mutex warning cleanup), and re-verify interactive Qt Settings navigation on Metal.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
+
+## 2026-12-04 — Metal v1 Step 4 (NVIDIA + Mesa `lavapipe`) & `darlingserver` freeze fix
+
+- **Eliminated `darlingserver` 9–10 s server freezes (`b-fix`, `cf9cf1e5`):**
+  Diagnosed two root causes: (1) `Thread::kernelAsync()` (`src/thread.cpp`) calls
+  `dtape_semaphore_up()` on Thread 1 (`current_thread() == NULL`) concurrently
+  with `WorkQueue::worker`, letting non-atomic `xnu_thread.state` updates in
+  `dtape_thread_exiting`/`dtape_thread_entering` clobber `TH_WAIT` clears and
+  strand `PERM[7]`; (2) `dtape_mutex_try_lock` (`duct-tape/src/locks.c`) unlocked
+  `dtape_queue_lock` without locking it. Added
+  `native/patches/darlingserver-thread-state-atomics.patch`, host builder
+  `tools/build_dserver_state_race_fix.py` (`darlingserver` `97a515f8`),
+  `tools/observe_dserver_freeze.py`, and tests (`test_dserver_thread_state_atomics.py`,
+  `test_observe_dserver_freeze.py`). In `nv-fix-r1` (`20261204-step4-nvidia-fix-r1`),
+  `freeze_samples: 0` across `660.27 s` (`0` `XSIM_SEMAPHORE`/panic lines, max
+  active gap `3.211 s`).
+- **Root-caused & resolved grey Home Screen placeholders (`nv-fix-r1` -> `nv-fix-r2`):**
+  Disassembly of `SpringBoardHome` (`SBIconImageView`, `SBLeafIcon`,
+  `_SBHGetIconLayerFromIconServicesImage`) and `IconFoundation`
+  (`-[IFConcreteImage ICRIconLayer]`) proved `SpringBoard` requires
+  `[RBDevice sharedDefaultDevice]` (`MTLCreateSystemDefaultDevice()`) inside
+  `SpringBoard` itself or `ICRIconLayer` returns `nil` without falling back to
+  `[ifImage CGImage]` (leaving grey placeholders in `nv-fix-r1` even with 60
+  full-color `.isdata` files on disk, while `opt-level=0` debug
+  `metal-vulkan-host` dragged pre-caching to `410.78 s`). Built release
+  `metal-vulkan-host` (`d9fd307a`) and updated `tools/run_metal_boot_trace.py`
+  + `tests/test_metal_sim_step2.py` to target `backboardd,iconservicesagent,SpringBoard`
+  and patch `ui-configuration/jobs/com.apple.SpringBoard.plist`.
+- **Verified Step 4 on NVIDIA (`20261204-step4-nvidia-fix-r2/report.md`):**
+  All 3 processes connected (`9` peers across `backboardd[79]`,
+  `SpringBoard[80]`, `iconservicesagent[1116]`), `8,292` messages, `0`
+  `metal-vulkan-host` errors, `408/408` submits `status = 4, error = 0`,
+  `201/204` non-zero IOSurface writebacks, `0` software `IconRendering` fallback
+  lines, `0` real server freezes (`max gap = 4.697 s`), and `frames/000015-39-last.png`
+  (`456,984 B`) displays all 10 full-color Liquid Glass Home Screen icons
+  (`107,868` color pixels `chroma >= 40` in `y=[650..2480]`, `max_chroma = 255`
+  vs `0` in `nv-fix-r1`). Two Chrono widget slots remain white (`Waiting...`,
+  `WidgetRenderer_Default` outside `--target-prog`); 3 benign `SpringBoard`
+  `op = 8/11` replies returned `unsupported_error_set=1`.
+- **Verified Step 4 on Mesa `lavapipe` (`20261204-step4-lavapipe-fix-r1/report.md`):**
+  All 3 processes connected (`9` peers across `backboardd[79]`,
+  `SpringBoard[80]`, `iconservicesagent[1321]`), `8,040` messages, `0`
+  `metal-vulkan-host` errors, `401/401` submits `status = 4, error = 0`,
+  `204/207` non-zero IOSurface writebacks, `0` software `IconRendering` fallback
+  lines, `freeze_samples: 0` (`observer-summary.json`, max booted gap `5.560 s`),
+  and `frames/000014-47-last.png` (`460,156 B`) displays all 10 full-color
+  Liquid Glass Home Screen icons (`107,876` color pixels `chroma >= 40`).
+  Component/trace verification only; default boot integration & Metal `Check 4`
+  Settings verification remain Step 5+.
 
 ## 2026-12-03 — Metal v1 Steps 1–2b (component/trace milestones)
 
