@@ -8,12 +8,18 @@ Mesa `lavapipe`). On 2026-12-04, Step 4 completed on **both** NVIDIA and Mesa
 building release `metal-vulkan-host`, and extending Metal targeting to
 `SpringBoard`: `backboardd`, `SpringBoard`, and `iconservicesagent` all render
 via Vulkan and display crisp full-color Liquid Glass Home Screen icons.
+**Step 5a is also verified on NVIDIA Vulkan** (`20261204-step5a-settings-nvidia-r3`):
+adding compute pipeline (`op = 11 / 1006`) and compute encoder (`encoderType = 1`)
+support unblocked `backboardd` (`compute_average_luma` / `compute_sum_luma`,
+`30` dispatches), and interactive Qt + Indigo pointer input tapped **Settings**
+to spawn untouched `Preferences[2292]` and navigated to **General**
+(`419/419` submits `status = 4, error = 0`).
 
 ## Status
 
-Blocker: Home Screen widgets in original `WidgetRenderer_Default` still render blank white cards (`Waiting...`) and default `xsim-display` interactive boots still start on QuartzCore software rendering without the Metal host service wired into `run_simulator_bootstrap.py`.
-Evidence: .cache/evidence/metal/20261204-step4-lavapipe-fix-r1/report.md
-Next: Wire the frozen `b-fix` server and release `metal-vulkan-host` into the default `xsim-display` flow, extend Metal targeting/ops (`WidgetRenderer`, `op = 8/11` if needed), and verify interactive Qt Settings navigation with full-color icons.
+Blocker: Home Screen widgets in original `WidgetRenderer_Default` still fail `com.apple.metal.simulator*` lookup (`Waiting...`), `Preferences` row icons still show grey placeholders while `op = 8` returns unsupported in `metal-sim-server`, and default `xsim-display` interactive boots still run QuartzCore software rendering until `b-fix` and `metal-vulkan-host` are wired into `run_simulator_bootstrap.py`.
+Evidence: .cache/evidence/metal/20261204-step5a-settings-nvidia-r3/report.md
+Next: Verify Step 5b Mesa `lavapipe` interactive `Settings -> General` parity (plus `Check 4` acceptance recording), wire `b-fix` + release `metal-vulkan-host` into default `run_simulator_bootstrap.py`, and investigate `WidgetRenderer_Default`, `op = 8`, and `darlingserver` throttled mutex warnings.
 
 ## The decision
 
@@ -242,13 +248,25 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      software `IconRendering` fallbacks, `107,876` color px in
      `frames/000014-47-last.png`) display all 10 visible full-color Liquid Glass
      Home Screen icons.
-5. **Step 5 — Default boot integration, interactive Settings & widgets (next).**
-   Promote `b-fix` + release `metal-vulkan-host` into the default `xsim-display`
-   launch flow (`tools/run_simulator_bootstrap.py`), investigate
-   `WidgetRenderer_Default` Metal + remaining `SpringBoard` `op = 8 / 11`
-   messages + `darlingserver` `~16.5M` throttled mutex warnings from
-   `Thread::kernelAsync()`, and re-verify interactive Qt Settings navigation
-   (`Check 4`) with Metal enabled.
+5. **Step 5 — Interactive Settings on NVIDIA (5a done) & `lavapipe` / default wiring / widgets (next).**
+   - **Step 5a (verified on NVIDIA, `.cache/evidence/metal/20261204-step5a-settings-nvidia-r3/report.md`):**
+     Implemented Metal compute pipeline creation/deletion (`op = 11 / 1006`,
+     `XSIM_MVH_OP_NEW_COMPUTE_PIPELINE`) and compute command encoding
+     (`encoderType = 1`, commands `134, 135, 200..215`) across `metal-sim-server`
+     and `metal-vulkan-host` (fixing the `r1` `backboardd` `compute_average_luma`
+     `SIGABRT` blocker). Live NVIDIA Vulkan (`--target-prog
+     backboardd,iconservicesagent,SpringBoard,Preferences --tap-settings`)
+     completed `419/419` Vulkan submits (`status = 4, error = 0`, including `30`
+     compute dispatches for `com.apple.coreanimation.compute_average_luma` and
+     `compute_sum_luma`) and proved Qt + Indigo pointer navigation from Home Screen
+     -> `Settings` (`Preferences[2292]`) -> `General` (`44` frames, OCR + visual
+     frame checks passed; `Preferences` row icons remain grey placeholders).
+   - **Step 5b+ (remaining):** Run Mesa `lavapipe` parity for interactive
+     `Settings -> General`, promote `b-fix` + release `metal-vulkan-host` into
+     the default `xsim-display` launch flow (`tools/run_simulator_bootstrap.py`),
+     and investigate `WidgetRenderer_Default` Metal + remaining `op = 8`
+     (`unsupported_error_set=1` in `17` messages) + `darlingserver` `~16.5M`
+     throttled mutex warnings from `Thread::kernelAsync()`.
 
 ## Step 1 / 1b / 2 / 2b / 3 readiness findings
 

@@ -121,8 +121,19 @@ not acceptable as the final answer), and on 2026-12-03 confirmed the
   saturated pixels in `frames/000014-47-last.png`) display all 10 visible
   full-color Liquid Glass Home Screen icons (`0` software `IconRendering`
   fallbacks, `0` real `darlingserver` freezes).
-- **Pending implementation (Step 5+):** Wire `b-fix` + release
+- **Verified Step 5a NVIDIA interactive `Settings -> General` navigation
+  (`20261204-step5a-settings-nvidia-r3`):** Added Metal compute pipeline
+  creation/deletion (`op = 11 / 1006`) and compute command encoding
+  (`encoderType = 1`, commands `134, 135, 200..215`) across `metal-sim-server`
+  and `metal-vulkan-host`, unblocking `backboardd`'s `compute_average_luma` /
+  `compute_sum_luma` kernels (`30` compute dispatches across `8` command
+  buffers; `419/419` submits `status = 4, error = 0` across `backboardd`,
+  `SpringBoard`, `iconservicesagent`, and `Preferences[2292]`) and proving Qt +
+  Indigo pointer navigation from Home Screen -> `Settings` -> `General`
+  (`interactive-settings.json` `passed: true`, `44` viewer frames).
+- **Pending implementation (Step 5b+):** Verify Step 5b Mesa `lavapipe`
+  interactive `Settings -> General` parity, wire `b-fix` + release
   `metal-vulkan-host` into the default `run_simulator_bootstrap.py` display
-  flow, investigate `WidgetRenderer_Default` Metal + remaining `SpringBoard`
-  `op = 8/11` + `darlingserver` `16.5M` throttled mutex warnings, and
-  re-verify interactive Qt Settings navigation (`Check 4`) with Metal active.
+  flow, and investigate `WidgetRenderer_Default` Metal + remaining `op = 8`
+  (`17` non-fatal unsupported replies in `r3`, with `Preferences` row icons
+  still grey placeholders) + `darlingserver` `16.5M` throttled mutex warnings.

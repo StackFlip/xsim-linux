@@ -1,7 +1,7 @@
 ## Status
-Blocker: Home Screen Chrono widgets in original `WidgetRenderer_Default` still show white `Waiting...` cards outside Metal targeting, and default interactive `xsim-display` boots still run QuartzCore software rendering until the Metal host service is wired into `run_simulator_bootstrap.py`.
-Evidence: .cache/evidence/metal/20261204-step4-lavapipe-fix-r1/report.md
-Next: Integrate frozen `b-fix` server + release `metal-vulkan-host` into default `xsim-display` boots, extend Metal support to `WidgetRenderer_Default` (and remaining `op = 8/11` / mutex warning cleanup), and re-verify interactive Qt Settings navigation on Metal.
+Blocker: Home Screen Chrono widgets in original `WidgetRenderer_Default` still fail `com.apple.metal.simulator*` lookup (`Waiting...` white cards), `Preferences` row icons render as grey placeholders while `op = 8` returns unsupported in `metal-sim-server`, and default `xsim-display` interactive boots remain on QuartzCore software rendering until `b-fix` and release `metal-vulkan-host` are wired into `run_simulator_bootstrap.py`.
+Evidence: .cache/evidence/metal/20261204-step5a-settings-nvidia-r3/report.md
+Next: Run Mesa `lavapipe` Step 5b parity for interactive `Settings -> General`, wire frozen `b-fix` + release `metal-vulkan-host` into default `run_simulator_bootstrap.py` boots, and investigate `WidgetRenderer_Default`, `op = 8`, and `darlingserver` mutex warning cleanup.
 
 
 History before November 8: [archive](archive/native-display-progress-before-2026-11-08.md).
@@ -52,8 +52,16 @@ History before November 8: [archive](archive/native-display-progress-before-2026
   lines, `freeze_samples: 0` (`observer-summary.json`, max booted gap `5.560 s`),
   and `frames/000014-47-last.png` (`460,156 B`) displays all 10 full-color
   Liquid Glass Home Screen icons (`107,876` color pixels `chroma >= 40`).
-  Component/trace verification only; default boot integration & Metal `Check 4`
-  Settings verification remain Step 5+.
+  Component/trace verification only; **Step 5a (2026-12-04)** added compute
+  pipeline (`op = 11 / 1006`) + compute command encoder (`encoderType = 1`)
+  support and verified interactive Home Screen -> **Settings** (`Preferences[2292]`)
+  -> **General** navigation via Qt + Indigo input on NVIDIA Vulkan
+  (`.cache/evidence/metal/20261204-step5a-settings-nvidia-r3/report.md`:
+  `419/419` submits `status = 4, error = 0`, `30` compute dispatches for
+  `compute_average_luma` / `compute_sum_luma`, `44` viewer frames, visual + OCR
+  verified; pre-fix `r1` and `b-fix` `SIGSEGV` `r2` archived alongside `r3`).
+  Mesa `lavapipe` Step 5b parity, default boot integration, and
+  `WidgetRenderer_Default` / `op = 8` remain Step 5b+.
 
 ## 2026-12-03 — Metal v1 Steps 1–2b (component/trace milestones)
 

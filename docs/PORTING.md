@@ -54,12 +54,21 @@ Post-acceptance v1 work has focused on app icons and Metal-on-Vulkan:
   `frames/000014-47-last.png`). All 10 visible Home Screen icons render in
   full Liquid Glass color (`SpringBoard` required Metal alongside `backboardd`
   and `iconservicesagent` because `-[IFConcreteImage ICRIconLayer]` needs
-  `[RBDevice sharedDefaultDevice]`).
-- **Next Metal v1 milestones (Step 5+):** Promote `b-fix` and release
+  `[RBDevice sharedDefaultDevice]`). **Step 5a interactive Settings -> General
+  on NVIDIA Vulkan passed (2026-12-04):** compute pipeline (`op = 11 / 1006`)
+  and compute encoder (`encoderType = 1`) support unblocked `backboardd`
+  `compute_average_luma` / `compute_sum_luma` (`30` dispatches, `419/419`
+  submits `status = 4, error = 0` across `backboardd`, `SpringBoard`,
+  `iconservicesagent`, and `Preferences[2292]`), and Qt + Indigo pointer input
+  navigated Home Screen -> **Settings** -> **General**
+  (`.cache/evidence/metal/20261204-step5a-settings-nvidia-r3/report.md`).
+- **Next Metal v1 milestones (Step 5b+):** Verify Mesa `lavapipe` parity for
+  interactive `Settings -> General`, promote `b-fix` and release
   `metal-vulkan-host` into the default `xsim-display` boot path, add
-  `WidgetRenderer_Default` Metal / remaining `op = 8/11` support so the top two
-  `Waiting...` widgets populate, clean up `darlingserver`'s `16.5M` throttled
-  mutex warnings, and re-verify interactive Qt Settings navigation on Metal.
+  `WidgetRenderer_Default` Metal / remaining `op = 8` support so the top two
+  `Waiting...` widgets (and `Preferences` row icons if gated by `op = 8` /
+  service targeting) populate, and clean up `darlingserver`'s `16.5M` throttled
+  mutex warnings.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their
