@@ -520,6 +520,80 @@ def server_alive_for_cleanup():
     return any(row.split()[1:3] == ['darlingserver', str(PREFIX)] for row in rows)
 
 
+def _unload_parent_with_server_watch(
+    shell,
+    parent,
+    *,
+    timeout=20.0,
+    poll_interval=1.0,
+    server_alive_fn=None,
+):
+    """Run launchctl unload while polling server liveness; never abort finally cleanup."""
+    if server_alive_fn is None:
+        server_alive_fn = server_alive_for_cleanup
+    argv = list(map(str, list(shell) + ['/bin/launchctl', 'unload', parent]))
+    started = time.time()
+    mono_start = time.monotonic()
+    exit_code = None
+    failure = None
+    server_live = True
+    with (ROOT / 'unload-parent.stdout').open('wb') as out, (ROOT / 'unload-parent.stderr').open('wb') as err:
+        proc = subprocess.Popen(argv, stdout=out, stderr=err)
+        try:
+            while True:
+                rc = proc.poll()
+                if rc is not None:
+                    exit_code = rc
+                    break
+                elapsed = time.monotonic() - mono_start
+                if elapsed >= timeout:
+                    failure = f"TimeoutExpired({timeout}s)"
+                    break
+                try:
+                    alive = bool(server_alive_fn())
+                except Exception as exc:
+                    failure = f"server_check_error:{exc!r}"
+                    alive = False
+                if not alive:
+                    server_live = False
+                    failure = 'server_exited_during_unload'
+                    break
+                time.sleep(min(poll_interval, max(0.05, timeout - elapsed)))
+        finally:
+            if proc.poll() is None:
+                term = getattr(proc, 'terminate', None)
+                if callable(term):
+                    term()
+                    try:
+                        proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        killer = getattr(proc, 'kill', None)
+                        if callable(killer):
+                            killer()
+                        proc.wait(timeout=3)
+    save(
+        ROOT / 'unload-parent.json',
+        dict(
+            command=argv,
+            exit_code=exit_code,
+            started_unix=started,
+            finished_unix=time.time(),
+            elapsed_seconds=time.time() - started,
+            error=failure,
+            timeout_seconds=timeout,
+            server_live_after_unload=server_live,
+        ),
+    )
+    if not server_live:
+        return False
+    if failure is not None:
+        try:
+            return bool(server_alive_fn())
+        except Exception:
+            return False
+    return True
+
+
 def restore_accepted_providers(report, accepted):
     """Restore runtime payloads even when the candidate omits provenance files."""
     for name, row in accepted['files'].items():
@@ -723,7 +797,8 @@ def execute(observer_command=None):
         command('stop-observers',D+['touch',ROOT/'observer-stop'])
         if obs is not None:obs.wait(timeout=60)
         server_live = observer_command is None or server_alive_for_cleanup()
-        if loaded and server_live:command('unload-parent',shell+['/bin/launchctl','unload',parent],60,check=False)
+        if loaded and server_live:
+            server_live = _unload_parent_with_server_watch(shell, parent)
         if services is not None:
             if not server_live:
                 save(ROOT/'retired-server-jobs.json',dict(reason='owned server already exited',labels=services.jobs))

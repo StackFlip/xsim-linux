@@ -29,6 +29,9 @@ WAVE6_7_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darling
 WAVE6_8_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_8")
 WAVE6_8_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_8")
 WAVE6_8_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_8.patch"
+WAVE6_9_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_9")
+WAVE6_9_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_9")
+WAVE6_9_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_9.patch"
 DEFAULT_BUILDER_IMAGE = p1.DEFAULT_BUILDER_IMAGE
 EXPECTED_RPC_CALLNUMS = tuple(range(0x58530001, 0x5853000A))
 
@@ -247,6 +250,34 @@ def prepare_wave6_8_source(
     """Create isolated Wave 6.8 server source deterministically from Wave 6.7 + Wave 6.8 patch."""
     prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
     _verify_wave6_8_source(source)
+    return source
+
+
+def _verify_wave6_9_source(source: Path) -> None:
+    """Verify Wave 6.8 invariants plus Wave 6.9 kqchan callback synchronization and crash caller capture."""
+    _verify_wave6_8_source(source)
+    kq_hdr = (source / "duct-tape/internal-include/darlingserver/duct-tape/kqchan.h").read_text(encoding="utf-8")
+    if "callback_lock" not in kq_hdr:
+        raise RuntimeError(f"Wave 6.9 header missing callback_lock: {kq_hdr}")
+    kq_c = (source / "duct-tape/src/kqchan.c").read_text(encoding="utf-8")
+    for required in ("kqchan_callback_lock", "kqchan_invoke_callback"):
+        if required not in kq_c:
+            raise RuntimeError(f"Wave 6.9 duct-tape/src/kqchan.c missing {required!r}")
+    logging_cpp = (source / "src/logging.cpp").read_text(encoding="utf-8")
+    if "caller_at_rsp=0x" not in logging_cpp:
+        raise RuntimeError("Wave 6.9 src/logging.cpp missing caller_at_rsp=0x crash diagnostic")
+
+
+def prepare_wave6_9_source(
+    *,
+    base_source: Path = WAVE6_8_SOURCE,
+    source: Path = WAVE6_9_SOURCE,
+    patch_path: Path = WAVE6_9_PATCH,
+    force: bool = False,
+) -> Path:
+    """Create isolated Wave 6.9 server source deterministically from Wave 6.8 + Wave 6.9 patch."""
+    prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_9_source(source)
     return source
 
 
@@ -514,6 +545,43 @@ def build_wave6_8_dserver(
     )
 
 
+def build_wave6_9_dserver(
+    *,
+    source: Path = WAVE6_9_SOURCE,
+    base_source: Path = WAVE6_8_SOURCE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    base: Path = DEFAULT_BASE,
+    catalog: Path = DEFAULT_CATALOG,
+    entitlements: Path = DEFAULT_ENTITLEMENTS,
+    out_root: Path = WAVE6_9_OUT_ROOT,
+    patch_path: Path = WAVE6_9_PATCH,
+    builder_image: str = DEFAULT_BUILDER_IMAGE,
+    use_host_clang: bool = True,
+    prepare_source: bool = False,
+    force: bool = False,
+    startup_loader_sha256: str | None = None,
+) -> dict:
+    """Compile darlingserver from the Wave 6.9 source repo and verify Wave 6.9 invariants."""
+    if prepare_source or not source.exists():
+        prepare_wave6_9_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_9_source(source)
+    return build_wave4_dserver(
+        source=source,
+        base_source=base_source,
+        darling_src=darling_src,
+        base=base,
+        catalog=catalog,
+        entitlements=entitlements,
+        out_root=out_root,
+        patch_path=patch_path,
+        builder_image=builder_image,
+        use_host_clang=use_host_clang,
+        prepare_source=False,
+        force=force,
+        startup_loader_sha256=startup_loader_sha256,
+    )
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
@@ -529,15 +597,31 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--prepare-source", action="store_true")
     parser.add_argument("--wave6-7", action="store_true")
     parser.add_argument("--wave6-8", action="store_true")
+    parser.add_argument("--wave6-9", action="store_true")
     parser.add_argument("--force", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if args.wave6_7 and args.wave6_8:
-        raise ValueError("Cannot specify both --wave6-7 and --wave6-8")
-    if args.wave6_8:
+    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9) if flag) > 1:
+        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, and --wave6-9")
+    if args.wave6_9:
+        receipt = build_wave6_9_dserver(
+            source=WAVE6_9_SOURCE if args.source == DEFAULT_SOURCE else args.source,
+            base_source=WAVE6_8_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,
+            darling_src=args.darling_src,
+            base=args.base,
+            catalog=args.catalog,
+            entitlements=args.entitlements,
+            out_root=WAVE6_9_OUT_ROOT if args.out_root == DEFAULT_OUT_ROOT else args.out_root,
+            patch_path=WAVE6_9_PATCH if args.patch == DEFAULT_PATCH else args.patch,
+            use_host_clang=not args.use_docker,
+            prepare_source=args.prepare_source,
+            force=args.force,
+            startup_loader_sha256=args.startup_loader_sha256,
+        )
+    elif args.wave6_8:
         receipt = build_wave6_8_dserver(
             source=WAVE6_8_SOURCE if args.source == DEFAULT_SOURCE else args.source,
             base_source=WAVE6_7_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,

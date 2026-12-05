@@ -457,6 +457,82 @@ for full in sorted(root.glob("*com.apple.LaunchServices-*.csstore*")):
 print(json.dumps({"exists": True, "store_dir": str(root), "files": files}))
 """.strip()
 
+_POSTER_STORE_SCAN_SCRIPT = """
+import base64, hashlib, json, os, shutil, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+max_total_bytes = int(sys.argv[2])
+direct_dir_raw = sys.argv[3] if len(sys.argv) > 3 else ""
+direct_uid = int(sys.argv[4]) if len(sys.argv) > 4 else 1000
+direct_gid = int(sys.argv[5]) if len(sys.argv) > 5 else 1000
+direct_dir = Path(direct_dir_raw) if direct_dir_raw else None
+use_direct = direct_dir is not None and direct_dir.is_dir() and not direct_dir.is_symlink()
+
+if not root.is_dir():
+    print(json.dumps({"exists": False, "store_dir": str(root), "files": []}))
+    sys.exit(0)
+
+files = []
+collected_total = 0
+for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+    dirnames.sort()
+    dp = Path(dirpath)
+    for fname in sorted(filenames):
+        full = dp / fname
+        if full.is_symlink() or not full.is_file():
+            continue
+        rel = full.relative_to(root).as_posix()
+        h = hashlib.sha256()
+        size = 0
+        chunks = []
+        collect = not use_direct and (collected_total < max_total_bytes)
+        with full.open("rb") as fh:
+            while True:
+                block = fh.read(65536)
+                if not block:
+                    break
+                h.update(block)
+                size += len(block)
+                if collect:
+                    if collected_total + size <= max_total_bytes:
+                        chunks.append(block)
+                    else:
+                        collect = False
+                        chunks.clear()
+        item = {"rel_path": rel, "size": size, "sha256": h.hexdigest()}
+        if use_direct and collected_total + size <= max_total_bytes:
+            dst = direct_dir / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            for anc in [direct_dir, *dst.parent.parents]:
+                if anc == direct_dir.parent:
+                    break
+                try:
+                    os.chmod(anc, 0o755)
+                    os.chown(anc, direct_uid, direct_gid)
+                except OSError:
+                    pass
+                if anc == direct_dir:
+                    break
+            # Set intermediate dirs under direct_dir
+            cur = direct_dir
+            for part in Path(rel).parent.parts:
+                cur = cur / part
+                os.chmod(cur, 0o755)
+                os.chown(cur, direct_uid, direct_gid)
+            shutil.copy2(full, dst)
+            os.chmod(dst, 0o644)
+            os.chown(dst, direct_uid, direct_gid)
+            collected_total += size
+            item["direct_copied"] = True
+        elif collect and collected_total + size <= max_total_bytes:
+            collected_total += size
+            item["content_b64"] = base64.b64encode(b"".join(chunks)).decode("ascii")
+        files.append(item)
+
+print(json.dumps({"exists": True, "store_dir": str(root), "files": files}))
+""".strip()
+
 _CONTAINER_PREPARE_REUSED_TREE_SCRIPT = """
 import json, os, shutil, sys
 from pathlib import Path
@@ -2696,6 +2772,87 @@ def capture_lsd_store_snapshot(container: str, tree: Path, evidence_dir: Path) -
     return inventory
 
 
+_MAX_POSTER_STORE_COPY_BYTES = 64 * 1024 * 1024
+
+
+def capture_poster_store_snapshot(container: str, tree: Path, evidence_dir: Path) -> dict:
+    """Capture warm PRBPosterExtensionDataStore/61 snapshot and inventory."""
+    tree = Path(tree)
+    evidence_dir = Path(evidence_dir)
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    store_dir = tree / "device" / _POSTER_STORE_SUFFIX
+    out_dir = evidence_dir / "poster-store"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+
+    inventory: dict = {
+        "exists": False,
+        "store_dir": str(store_dir),
+        "files": [],
+        "copied_count": 0,
+    }
+    container_out_dir = _map_dir_to_container_path(out_dir)
+    if container_out_dir:
+        out_dir.mkdir(parents=True, exist_ok=True)
+    extra_args = (
+        (container_out_dir, str(os.getuid()), str(os.getgid()))
+        if container_out_dir
+        else ()
+    )
+    payload = _run_container_scan_script(
+        container,
+        _POSTER_STORE_SCAN_SCRIPT,
+        store_dir,
+        _MAX_POSTER_STORE_COPY_BYTES,
+        inventory,
+        extra_args=extra_args,
+    )
+    if payload is not None:
+        inventory["exists"] = bool(payload.get("exists", False))
+        inventory["store_dir"] = str(payload.get("store_dir", str(store_dir)))
+        clean_files: list[dict] = []
+        copied_count = 0
+        out_root_resolved = out_dir.resolve()
+        for item in payload.get("files") or []:
+            rel_path = str(item.get("rel_path", ""))
+            size = int(item["size"])
+            entry = {
+                "rel_path": rel_path,
+                "size": size,
+                "sha256": str(item["sha256"]),
+                "copied": False,
+            }
+            rel_obj = Path(rel_path)
+            safe_rel = bool(rel_path) and not rel_obj.is_absolute() and ".." not in rel_obj.parts and rel_path != "."
+            if item.get("direct_copied") and safe_rel:
+                dst = out_dir / rel_obj
+                if dst.resolve().is_relative_to(out_root_resolved) and dst.is_file():
+                    entry["copied"] = True
+                    entry["copied_path"] = str(Path("poster-store") / rel_obj)
+                    entry["direct_copied"] = True
+                    copied_count += 1
+            b64_data = item.get("content_b64")
+            if not entry["copied"] and b64_data is not None and safe_rel:
+                dst = out_dir / rel_obj
+                if dst.resolve().is_relative_to(out_root_resolved):
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    dst.write_bytes(base64.b64decode(b64_data))
+                    os.chmod(dst, 0o644)
+                    entry["copied"] = True
+                    entry["copied_path"] = str(Path("poster-store") / rel_obj)
+                    copied_count += 1
+            clean_files.append(entry)
+        inventory["files"] = clean_files
+        inventory["copied_count"] = copied_count
+    if out_dir.is_dir() and not any(out_dir.iterdir()):
+        out_dir.rmdir()
+
+    (evidence_dir / "poster-store-inventory.json").write_text(
+        json.dumps(inventory, indent=2) + "\n"
+    )
+    return inventory
+
+
 def _collect_phase2_evidence(
     tree: Path,
     evidence_dir: Path,
@@ -3039,6 +3196,56 @@ def count_home_icon_color_pixels(frame_path: Path) -> int:
     return int((chroma >= 40).sum())
 
 
+def is_home_frame_faded_in(frame_path: Path) -> bool:
+    """Return True once the Home Screen has faded in (not dimmed mid-transition)."""
+    from PIL import Image
+    import numpy as np
+
+    with Image.open(frame_path) as raw:
+        arr = np.asarray(raw.convert("RGB"))
+    return int((arr.max(axis=2) >= 210).sum()) >= 1000
+
+
+def check_home_visuals_ready(frame_path: Path) -> dict[str, object]:
+    """Check whether Home Screen wallpaper is non-black and Calendar widget has rendered content."""
+    from PIL import Image
+    import numpy as np
+
+    with Image.open(frame_path) as raw:
+        arr = np.asarray(raw.convert("RGB"))
+    h, w = arr.shape[:2]
+    wy0, wy1 = int(h * 2110 / 2532), int(h * 2170 / 2532)
+    lx0, lx1 = int(w * 60 / 1170), int(w * 460 / 1170)
+    rx0, rx1 = int(w * 710 / 1170), int(w * 1110 / 1170)
+    if wy1 > wy0 and lx1 > lx0 and rx1 > rx0:
+        wp_samples = np.concatenate(
+            [arr[wy0:wy1, lx0:lx1].reshape(-1, 3), arr[wy0:wy1, rx0:rx1].reshape(-1, 3)]
+        )
+        wp_mean_lum = float(wp_samples.mean())
+    else:
+        wp_mean_lum = 0.0
+    wallpaper_ready = wp_mean_lum >= 20.0
+
+    cx0, cx1 = int(w * 680 / 1170), int(w * 1020 / 1170)
+    cy0, cy1 = int(h * 260 / 2532), int(h * 600 / 2532)
+    if cy1 > cy0 and cx1 > cx0:
+        cal_roi = arr[cy0:cy1:2, cx0:cx1:2]
+        cal_unique = int(len(np.unique(cal_roi.reshape(-1, 3), axis=0)))
+        cal_dark_px = int((cal_roi.min(axis=2) <= 180).sum())
+    else:
+        cal_unique = 0
+        cal_dark_px = 0
+    calendar_ready = cal_unique >= 15 and cal_dark_px >= 20
+    return {
+        "wallpaper_ready": wallpaper_ready,
+        "wallpaper_mean_lum": round(wp_mean_lum, 2),
+        "calendar_ready": calendar_ready,
+        "calendar_unique_colors": cal_unique,
+        "calendar_dark_pixels": cal_dark_px,
+        "ready": wallpaper_ready and calendar_ready,
+    }
+
+
 _OCR_TSV_CACHE_VAR: contextvars.ContextVar[dict[tuple[str, str, bool], list[dict[str, str]]] | None] = (
     contextvars.ContextVar("xsim_ocr_tsv_cache", default=None)
 )
@@ -3337,6 +3544,7 @@ def _interactive_settings_worker(
     pre_tap_wait: float = 5.0,
     adaptive_general: bool = False,
     home_stabilize_seconds: float = 12.0,
+    wait_home_visuals: float = 0.0,
     on_before_finish=None,
 ) -> None:
     """Wait for full-color Home Screen, tap Settings, wait for Settings list, tap General."""
@@ -3348,6 +3556,7 @@ def _interactive_settings_worker(
         "display": None,
         "home_frame": None,
         "home_color_pixels": 0,
+        "home_visuals_ready": None,
         "settings_frame": None,
         "general_frames": [],
         "general_ocr_words": [],
@@ -3370,7 +3579,9 @@ def _interactive_settings_worker(
     best_home_target: dict | None = None
     best_home_frame: Path | None = None
     best_home_color_px = 0
+    best_home_visuals: dict[str, object] | None = None
     first_home_seen_at: float | None = None
+    first_visual_wait_at: float | None = None
     ocr_cache_token = _OCR_TSV_CACHE_VAR.set({})
     try:
         # Stage 1: wait for viewer DISPLAY + full-color Home Screen frame with Settings icon.
@@ -3406,30 +3617,65 @@ def _interactive_settings_worker(
                         seen_home_shas.add(p_sha)
                     if color_px < 10000:
                         continue
+                    if not is_home_frame_faded_in(fpath):
+                        continue
                     cand = find_tap_target_point(fpath, "Settings", mode="icon")
                     if cand is None:
                         continue
                     if first_home_seen_at is None:
                         first_home_seen_at = time.monotonic()
-                    if color_px >= best_home_color_px:
+                    vis = check_home_visuals_ready(fpath) if wait_home_visuals > 0.0 else None
+                    if color_px >= best_home_color_px or (vis is not None and vis["ready"]):
                         best_home_target = cand
                         best_home_frame = fpath
-                        best_home_color_px = color_px
+                        best_home_color_px = max(best_home_color_px, color_px)
+                        best_home_visuals = vis
                         state["display"] = display
                         state["home_frame"] = str(fpath)
                         state["home_color_pixels"] = color_px
+                        state["home_visuals_ready"] = vis
                     if color_px >= 30000:
-                        home_target = cand
-                        state["display"] = display
-                        state["home_frame"] = str(fpath)
-                        state["home_color_pixels"] = color_px
-                        state["phase"] = "tapping_settings"
-                        flush()
+                        if wait_home_visuals <= 0.0:
+                            home_target = cand
+                            state["display"] = display
+                            state["home_frame"] = str(fpath)
+                            state["home_color_pixels"] = color_px
+                            state["phase"] = "tapping_settings"
+                            flush()
+                        else:
+                            if first_visual_wait_at is None:
+                                first_visual_wait_at = time.monotonic()
+                            if vis is not None and (
+                                vis["ready"] or (time.monotonic() - first_visual_wait_at) >= wait_home_visuals
+                            ):
+                                home_target = cand
+                                state["display"] = display
+                                state["home_frame"] = str(fpath)
+                                state["home_color_pixels"] = color_px
+                                state["home_visuals_ready"] = vis
+                                state["phase"] = "tapping_settings"
+                                flush()
                     break
                 if home_target is not None:
                     break
             if (
-                best_home_target is not None
+                wait_home_visuals > 0.0
+                and best_home_target is not None
+                and best_home_frame is not None
+                and first_visual_wait_at is not None
+                and (time.monotonic() - first_visual_wait_at) >= wait_home_visuals
+            ):
+                home_target = best_home_target
+                state["display"] = display
+                state["home_frame"] = str(best_home_frame)
+                state["home_color_pixels"] = best_home_color_px
+                state["home_visuals_ready"] = best_home_visuals
+                state["phase"] = "tapping_settings"
+                flush()
+                break
+            if (
+                wait_home_visuals <= 0.0
+                and best_home_target is not None
                 and best_home_frame is not None
                 and first_home_seen_at is not None
                 and (time.monotonic() - first_home_seen_at) >= home_stabilize_seconds
@@ -3442,7 +3688,12 @@ def _interactive_settings_worker(
                 flush()
                 break
             wait_cap = 3.0
-            if first_home_seen_at is not None:
+            if first_visual_wait_at is not None and wait_home_visuals > 0.0:
+                wait_cap = min(
+                    wait_cap,
+                    max(0.05, wait_home_visuals - (time.monotonic() - first_visual_wait_at)),
+                )
+            elif first_home_seen_at is not None:
                 wait_cap = min(
                     wait_cap,
                     max(0.05, home_stabilize_seconds - (time.monotonic() - first_home_seen_at)),
@@ -3832,6 +4083,7 @@ def run_boot_trace(
     seed_poster_store: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
     reuse_tree: bool = False,
+    wait_home_visuals: float = 0.0,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -4108,35 +4360,22 @@ def run_boot_trace(
 
     icons_inventory: dict | None = None
     lsd_store_inventory: dict | None = None
+    poster_store_inventory: dict | None = None
     capture_lock = threading.Lock()
 
     def _capture_runtime_caches() -> None:
-        nonlocal icons_inventory, lsd_store_inventory
+        nonlocal icons_inventory, lsd_store_inventory, poster_store_inventory
         with capture_lock:
             if icons_inventory is None:
                 icons_inventory = capture_icons_cache_inventory(container, tree, evidence_dir)
             if lsd_store_inventory is None:
                 lsd_store_inventory = capture_lsd_store_snapshot(container, tree, evidence_dir)
+            if poster_store_inventory is None:
+                poster_store_inventory = capture_poster_store_snapshot(container, tree, evidence_dir)
 
     def _before_finish(_state: dict) -> None:
-        try:
-            subprocess.run(
-                [
-                    "docker",
-                    "exec",
-                    "--user",
-                    "root",
-                    container,
-                    "pkill",
-                    "-9",
-                    "-f",
-                    "/System/Library/CoreServices/iconservicesagent",
-                ],
-                capture_output=True,
-                check=False,
-            )
-        except (FileNotFoundError, subprocess.SubprocessError):
-            pass
+        # Leave iconservicesagent running until launchctl unload so in-flight .isdata writes flush.
+        return
 
     host_services.Services.start = wrapped_start
     stop_event = threading.Event()
@@ -4154,6 +4393,7 @@ def run_boot_trace(
                 "general_wait": resolved_general_wait,
                 "pre_tap_wait": resolved_pre_tap_wait,
                 "adaptive_general": adaptive_general,
+                "wait_home_visuals": wait_home_visuals,
                 "on_before_finish": _before_finish,
             },
             daemon=True,
@@ -4319,6 +4559,7 @@ def run_boot_trace(
             "adaptive_general": bool(adaptive_general),
             "pre_tap_wait": resolved_pre_tap_wait,
             "general_wait": resolved_general_wait,
+            "wait_home_visuals": float(wait_home_visuals),
             "reseed_lsd": bool(reseed_lsd),
             "reseed_lsd_removed": reseed_lsd_removed,
             "seed_lsd_store": seed_lsd_info,
@@ -4344,6 +4585,7 @@ def run_boot_trace(
             "exec_error": exec_error,
             "icons_cache": icons_inventory,
             "lsd_store": lsd_store_inventory,
+            "poster_store": poster_store_inventory,
             "summary": summary,
         }
         (evidence_dir / "run-meta.json").write_text(json.dumps(meta, indent=2) + "\n")
@@ -4380,6 +4622,7 @@ def main() -> None:
     parser.add_argument("--adaptive-general", action="store_true")
     parser.add_argument("--pre-tap-wait", type=float, default=None)
     parser.add_argument("--general-wait", type=float, default=None)
+    parser.add_argument("--wait-home-visuals", type=float, default=0.0)
     parser.add_argument("--reseed-lsd", action="store_true")
     parser.add_argument("--seed-lsd-store", type=Path, default=None)
     parser.add_argument("--seed-poster-store", type=Path, default=None)
@@ -4425,6 +4668,7 @@ def main() -> None:
         seed_poster_store=args.seed_poster_store,
         dyld_shared_cache_dir=args.dyld_shared_cache_dir,
         reuse_tree=args.reuse_tree,
+        wait_home_visuals=args.wait_home_visuals,
     )
     print(json.dumps(summary, indent=2))
 

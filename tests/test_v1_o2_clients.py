@@ -282,13 +282,17 @@ class V1O2ClientsUnitTests(unittest.TestCase):
 
             mldr_dir = fake_darling / "src/startup/mldr"
             mldr_dir.mkdir(parents=True)
-            commpage_lines = [f"/* pad {i} */\n" for i in range(44)] + [
+            commpage_lines = [f"/* pad {i} */\n" for i in range(15)] + [
+                "static const char* SIGNATURE32 = \"commpage 32-bit\";\n",
+                "static const char* SIGNATURE64 = \"commpage 64-bit\";\n",
+                "\n",
+                "static uint64_t get_cpu_caps(void);\n",
+                "\n",
+                "#define CGET(p) (commpage + ((p)-_COMM_PAGE_START_ADDRESS))\n",
+                "\n",
                 "void commpage_setup(bool _64bit)\n",
                 "{\n",
-                "\tversion = (uint16_t*)CGET(_COMM_PAGE_VERSION);\n",
-                "\tcpu_caps64 = (uint64_t*)CGET(_COMM_PAGE_CPU_CAPABILITIES64);\n",
-                "\tcpu_caps = (uint32_t*)CGET(_COMM_PAGE_CPU_CAPABILITIES);\n",
-                "\n",
+            ] + [f"/* decl {i} */\n" for i in range(24)] + [
                 "\tstrcpy(signature, _64bit ? SIGNATURE64 : SIGNATURE32);\n",
                 "\t*version = _COMM_PAGE_THIS_VERSION;\n",
                 "\n",
@@ -302,6 +306,18 @@ class V1O2ClientsUnitTests(unittest.TestCase):
                 "\tphyscpus = (uint8_t*)CGET(_COMM_PAGE_PHYSICAL_CPUS);\n",
                 "\tlogcpus = (uint8_t*)CGET(_COMM_PAGE_LOGICAL_CPUS);\n",
                 "\t*physcpus = *logcpus = *ncpus;\n",
+                "\n",
+            ] + [f"/* shift {i} */\n" for i in range(8)] + [
+                "\tmy_caps = get_cpu_caps();\n",
+                "\tif (*ncpus == 1)\n",
+                "\t\tmy_caps |= kUP;\n",
+                "\n",
+                "\t*cpu_caps = (uint32_t) my_caps;\n",
+                "\t*cpu_caps64 = my_caps;\n",
+                "\n",
+                "\tif (sysinfo(&si) == 0)\n",
+                "\t{\n",
+                "\t}\n",
                 "}\n",
             ]
             (mldr_dir / "commpage.c").write_text("".join(commpage_lines), encoding="utf-8")
@@ -313,7 +329,9 @@ class V1O2ClientsUnitTests(unittest.TestCase):
             stage_mldr = root / "stage-mldr"
             mldr_meta = o2.prepare_patched_mldr_source(fake_darling, stage_mldr)
             self.assertEqual(mldr_meta["patches"][0]["status"], "applied")
-            self.assertIn("conf_cpus < 1", (stage_mldr / "commpage.c").read_text(encoding="utf-8"))
+            patched_commpage = (stage_mldr / "commpage.c").read_text(encoding="utf-8")
+            for tok in ("conf_cpus < 1", "onln_cpus < 1", "kCache64", "kNumCPUsShift", "_COMM_PAGE_CACHE_LINESIZE", "_SC_LEVEL1_DCACHE_LINESIZE"):
+                self.assertIn(tok, patched_commpage)
             self.assertEqual(subprocess.check_output(["git", "-C", str(mldr_dir), "status", "--porcelain"], text=True), "")
 
     def test_parse_args_kernel_patch_and_no_sync_codesign(self) -> None:

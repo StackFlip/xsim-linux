@@ -4593,7 +4593,7 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             self.assertEqual(meta["patch"]["dyld_shared_cache_dir"], "/Volumes/SystemRoot" + str(dyld_cache.resolve()))
             self.assertEqual(len(meta["icons_cache_ownership"]["cache_dirs"]), 2)
             self.assertIn("_iconservices:*:240:", (tree / "prefix/private/etc/passwd").read_text())
-            self.assertIn(
+            self.assertNotIn(
                 ["docker", "exec", "--user", "root", "xsim-clean-test-ctr", "pkill", "-9", "-f", "/System/Library/CoreServices/iconservicesagent"],
                 subproc_cmds,
             )
@@ -4619,7 +4619,8 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
                 )
                 self.assertNotIn("DYLD_SHARED_CACHE_DIR", json.loads((cfg / "environment.json").read_text()))
 
-            # _before_finish tolerates FileNotFoundError from pkill gracefully.
+            self.assertEqual(meta["poster_store"]["exists"], False)
+
             def fake_subproc_missing_docker(cmd, **_kw):
                 if isinstance(cmd, list) and "pkill" in cmd:
                     raise FileNotFoundError("docker")
@@ -4826,6 +4827,151 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
                 self.assertNotIn("OS_ACTIVITY_MODE", bp["Bootstrap"]["Self"])
                 self.assertNotIn("OS_ACTIVITY_MODE", bp["Bootstrap"]["Child"])
                 self.assertNotIn("OS_ACTIVITY_MODE", json.loads((tree / cfg_name / "environment.json").read_text()))
+
+
+    def test_wave6_9_poster_capture_fade_in_visuals_and_unload_watch(self):
+        from PIL import Image
+        from tools import measure_display_mapdb as mapdb
+        from tools.run_metal_boot_trace import (
+            _POSTER_STORE_SUFFIX,
+            capture_poster_store_snapshot,
+            check_home_visuals_ready,
+            is_home_frame_faded_in,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "tree"
+            frames = tree / "frames"
+            frames.mkdir(parents=True)
+
+            # 1. is_home_frame_faded_in rejects dimmed RGB=(150,150,150) fade-in frames.
+            dim_path = frames / "dim.png"
+            Image.new("RGB", (117, 253), (150, 150, 150)).save(dim_path)
+            self.assertFalse(is_home_frame_faded_in(dim_path))
+
+            bright_black = frames / "bright_black.png"
+            im_bb = Image.new("RGB", (117, 253), (0, 0, 0))
+            for y in range(26, 60):
+                for x in range(68, 102):
+                    im_bb.putpixel((x, y), (255, 255, 255))
+            im_bb.save(bright_black)
+            self.assertTrue(is_home_frame_faded_in(bright_black))
+            vis_bb = check_home_visuals_ready(bright_black)
+            self.assertFalse(vis_bb["wallpaper_ready"])
+            self.assertFalse(vis_bb["calendar_ready"])
+            self.assertFalse(vis_bb["ready"])
+
+            # Rendered wallpaper + Calendar text passes check_home_visuals_ready.
+            ready_path = frames / "ready.png"
+            im_ok = Image.new("RGB", (117, 253), (146, 222, 212))
+            for y in range(26, 60):
+                for x in range(68, 102):
+                    im_ok.putpixel((x, y), (255, 255, 255) if y % 2 == 0 else (20, 20, 20 + (x % 30)))
+            im_ok.save(ready_path)
+            self.assertTrue(is_home_frame_faded_in(ready_path))
+            vis_ok = check_home_visuals_ready(ready_path)
+            self.assertTrue(vis_ok["wallpaper_ready"])
+            self.assertTrue(vis_ok["calendar_ready"])
+            self.assertTrue(vis_ok["ready"])
+
+            # 2. _interactive_settings_worker skips dimmed frame, waits up to wait_home_visuals,
+            #    and proceeds immediately once visuals become ready.
+            dim_home = frames / "000001-1-periodic.png"
+            im_dim_c = Image.new("RGB", (1170, 2532), (150, 150, 150))
+            for y in range(1083, 1275):
+                for x in range(900, 1080):
+                    im_dim_c.putpixel((x, y), (40, 120, 150))
+            im_dim_c.save(dim_home)
+
+            cal_home = frames / "000002-2-periodic.png"
+            im_cal = Image.new("RGB", (1170, 2532), (146, 222, 212))
+            for y in range(1083, 1275):
+                for x in range(900, 1080):
+                    im_cal.putpixel((x, y), (30, 140, 230))
+            for y in range(260, 600):
+                for x in range(680, 1020):
+                    im_cal.putpixel((x, y), (255, 255, 255) if y % 4 else (20, 20, 20 + (x % 40)))
+            im_cal.save(cal_home)
+
+            (tree / "viewer-command.json").write_text(json.dumps({"DISPLAY": ":99"}))
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text(json.dumps({"sequence": 1, "file": dim_home.name}) + "\n")
+            stop_ev = threading.Event()
+            with mock.patch("tools.run_metal_boot_trace.find_tap_target_point", return_value={"point": [100, 100]}):
+                wt = threading.Thread(
+                    target=_interactive_settings_worker,
+                    args=(tree, stop_ev),
+                    kwargs={"home_timeout": 4.0, "wait_home_visuals": 2.0},
+                    daemon=True,
+                )
+                wt.start()
+                time.sleep(0.2)
+                manifest.write_text(
+                    json.dumps({"sequence": 1, "file": dim_home.name}) + "\n"
+                    + json.dumps({"sequence": 2, "file": cal_home.name}) + "\n"
+                )
+                state_path = tree / "interactive-settings.json"
+                deadline = time.monotonic() + 2.5
+                st_data = {}
+                while time.monotonic() < deadline:
+                    if state_path.is_file():
+                        st_data = json.loads(state_path.read_text())
+                        if st_data.get("phase") == "tapping_settings":
+                            break
+                    time.sleep(0.03)
+                stop_ev.set()
+                wt.join(timeout=3.0)
+            self.assertEqual(st_data.get("phase"), "tapping_settings")
+            self.assertEqual(st_data.get("home_frame"), str(cal_home))
+            self.assertTrue((st_data.get("home_visuals_ready") or {}).get("ready"))
+
+            # 3. capture_poster_store_snapshot decodes inline payload safely and skips traversal.
+            ev = root / "evidence"
+            fake_payload = {
+                "exists": True,
+                "store_dir": str(tree / "device" / _POSTER_STORE_SUFFIX),
+                "files": [
+                    {
+                        "rel_path": "PBFPosterExtensionDataStoreSQLiteDatabase.sqlite3",
+                        "size": 6,
+                        "sha256": hashlib.sha256(b"sqlite").hexdigest(),
+                        "content_b64": base64.b64encode(b"sqlite").decode("ascii"),
+                    },
+                    {
+                        "rel_path": "../escape.txt",
+                        "size": 4,
+                        "sha256": hashlib.sha256(b"bad!").hexdigest(),
+                        "content_b64": base64.b64encode(b"bad!").decode("ascii"),
+                    },
+                ],
+            }
+            fake_proc = subprocess.CompletedProcess([], 0, stdout=json.dumps(fake_payload), stderr="")
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", return_value=fake_proc):
+                p_inv = capture_poster_store_snapshot("xsim-test", tree, ev)
+            self.assertTrue(p_inv["exists"])
+            self.assertEqual(p_inv["copied_count"], 1)
+            self.assertTrue((ev / "poster-store/PBFPosterExtensionDataStoreSQLiteDatabase.sqlite3").is_file())
+            self.assertFalse((ev / "escape.txt").exists())
+
+            # 4. measure_display_mapdb._unload_parent_with_server_watch stops early when server exits.
+            map_root = root / "mapdb-root"
+            map_root.mkdir()
+            with (
+                mock.patch.object(mapdb, "ROOT", map_root),
+                mock.patch("sys.argv", ["measure_display_mapdb.py", "execute"]),
+            ):
+                alive = mapdb._unload_parent_with_server_watch(
+                    [sys.executable, "-c", "import time; time.sleep(30)"],
+                    "parent",
+                    timeout=10.0,
+                    poll_interval=0.05,
+                    server_alive_fn=lambda: False,
+                )
+            self.assertFalse(alive)
+            up_meta = json.loads((map_root / "unload-parent.json").read_text())
+            self.assertEqual(up_meta["error"], "server_exited_during_unload")
+            self.assertLess(up_meta["elapsed_seconds"], 3.0)
 
 
 if __name__ == "__main__":

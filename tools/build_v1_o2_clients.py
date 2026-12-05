@@ -424,12 +424,19 @@ def prepare_patched_xnu_source(
 
 
 def _verify_mldr_source(mldr_dir: Path) -> None:
-    """Verify patched mldr commpage CPU count floor without modifying darling_src."""
+    """Verify patched mldr commpage CPU count, kNumCPUs, and cache-line capabilities."""
     commpage = mldr_dir / "commpage.c"
     if not commpage.is_file():
         raise FileNotFoundError(f"Missing mldr commpage.c: {commpage}")
     text = commpage.read_text(encoding="utf-8")
-    for token in ("conf_cpus < 1", "onln_cpus < 1"):
+    for token in (
+        "conf_cpus < 1",
+        "onln_cpus < 1",
+        "kCache64",
+        "kNumCPUsShift",
+        "_COMM_PAGE_CACHE_LINESIZE",
+        "_SC_LEVEL1_DCACHE_LINESIZE",
+    ):
         if token not in text:
             raise RuntimeError(f"mldr commpage.c missing {token!r}: {commpage}")
 
