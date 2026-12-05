@@ -598,9 +598,11 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
             v1_base = root / "v1"
             cmd_dir = v1_base / "logs/adapters/commands"
             cmd_dir.mkdir(parents=True)
+            kqueue_cmd_dir = v1_base / "logs/adapters/kqueue/commands"
+            kqueue_cmd_dir.mkdir(parents=True)
             work_dir = root / "work"
 
-            def write_compile_log(fname: str, unit: str, extra: list[str] | None = None) -> None:
+            def write_compile_log(fname: str, unit: str, extra: list[str] | None = None, *, target_dir: Path = cmd_dir) -> None:
                 cmd = [
                     "clang-19",
                     "-DXSIM_SOURCE_BINDINGS=1",
@@ -617,9 +619,10 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
                     "-o",
                     f"/old/{unit}.o",
                 ]
-                (cmd_dir / fname).write_text(json.dumps({"command": cmd}), encoding="utf-8")
+                (target_dir / fname).write_text(json.dumps({"command": cmd}), encoding="utf-8")
 
             write_compile_log("008-base-filesystem.json", "filesystem")
+            write_compile_log("021-kqueue-common_map.json", "common_map", target_dir=kqueue_cmd_dir)
             write_compile_log("014-base-kernel_init.json", "kernel_init")
             write_compile_log("015-base-spawnattr.json", "spawnattr")
             write_compile_log("016-base-spawn_ports.json", "spawn_ports")
@@ -627,6 +630,7 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
             write_compile_log("019-base-workloop.json", "workloop")
             write_compile_log("026-base-anonymous_vm.json", "anonymous_vm")
             write_compile_log("054-kernel-filesystem.json", "filesystem", ["-DXSIM_FILESYSTEM_IDENTITY"])
+            write_compile_log("055-kernel-filesystem_identity.json", "filesystem_identity", ["-DXSIM_FILESYSTEM_IDENTITY"])
             write_compile_log(
                 "056-kernel-filesystem_private_dispatch.json",
                 "filesystem_private_dispatch",
@@ -637,7 +641,7 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
 
             base_objs = [
                 f"/old/objects/{n}"
-                for n in ("anonymous_vm.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o", "voucher.o")
+                for n in ("anonymous_vm.o", "kqueue/common_map.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o", "voucher.o")
             ]
             (cmd_dir / "053-base-link.json").write_text(
                 json.dumps(
@@ -732,7 +736,21 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
             self.assertIn("-DXSIM_BULK_SEEK=test_seek", kern_fs_cmd)
             self.assertIn(str(REPO_ROOT / "native"), kern_fs_cmd)
 
+            kern_id_cmd = records["compile_kernel_filesystem_identity"]["command"]
+            self.assertEqual(
+                kern_id_cmd[kern_id_cmd.index("-c") + 1],
+                str(REPO_ROOT / "native/filesystem_identity.c"),
+            )
+            self.assertEqual(
+                kern_id_cmd[kern_id_cmd.index("-o") + 1],
+                str(work_dir / "kernel_filesystem_identity.o"),
+            )
+            self.assertIn(wave3.FILESYSTEM_IDENTITY_CACHE_DEFINE, kern_id_cmd)
+            self.assertIn(str(REPO_ROOT / "native"), kern_id_cmd)
+
             base_link_cmd = records["link_base"]["command"]
+            self.assertIn(str(work_dir / "common_map.o"), base_link_cmd)
+            self.assertNotIn("/old/objects/kqueue/common_map.o", base_link_cmd)
             self.assertIn(str(work_dir / "filesystem.o"), base_link_cmd)
             self.assertIn(str(work_dir / "spawnattr.o"), base_link_cmd)
             self.assertIn(str(work_dir / "spawn_ports.o"), base_link_cmd)
@@ -746,13 +764,14 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
             ):
                 lcmd = records[link_key]["command"]
                 self.assertIn(str(work_dir / "kernel_filesystem.o"), lcmd)
+                self.assertIn(str(work_dir / "kernel_filesystem_identity.o"), lcmd)
                 self.assertIn(str(work_dir / "kernel_dispatch.o"), lcmd)
                 self.assertIn(str(work_dir / expected_interpose), lcmd)
                 self.assertNotIn("/old/adapters/work/kernel/filesystem.o", lcmd)
+                self.assertNotIn("/old/adapters/work/kernel/filesystem_identity.o", lcmd)
                 self.assertNotIn("/old/adapters/work/kernel/filesystem_private_dispatch.o", lcmd)
                 self.assertNotIn("/old/adapters/work/kernel/interpose-host.o", lcmd)
                 self.assertNotIn("/old/adapters/work/kernel/interpose-sim.o", lcmd)
-                self.assertIn("/old/adapters/work/kernel/filesystem_identity.o", lcmd)
 
             with self.assertRaisesRegex(ValueError, "Unknown unit"):
                 wave3.build_kernel_adapters(
@@ -1130,3 +1149,332 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
                 "_xsim_identity_public_fstatx_np",
             ):
                 self.assertIn(sym, sim_syms)
+
+    def test_filesystem_identity_cache_behavior(self) -> None:
+        harness = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+#include "filesystem_identity.h"
+
+static uint64_t mock_mount_id[8];
+static uint64_t mock_f_type[8];
+static int mock_statfs_rc[8];
+static uint32_t mock_rpc_low[8];
+static uint32_t mock_rpc_high[8];
+static int mock_rpc_calls = 0;
+static int mock_syscalls = 0;
+static uint64_t mock_epoch = 0x1122334455667788ULL;
+
+int __linux_syscall(int nr, long a1, long a2, long a3, long a4, long a5, long a6) {
+    (void)a2;
+    (void)a3;
+    (void)a4;
+    (void)a6;
+    mock_syscalls++;
+    int fd = (int)a1;
+    if (nr == 332) {
+        if (fd < 0 || fd >= 8) return -9;
+        uint32_t *mask = (uint32_t *)(uintptr_t)a5;
+        uint64_t *mnt_id = (uint64_t *)((uintptr_t)a5 + 144U);
+        *mask = 0x4000U;
+        *mnt_id = mock_mount_id[fd];
+        return 0;
+    }
+    if (nr == 138) {
+        if (fd < 0 || fd >= 8) return -9;
+        if (mock_statfs_rc[fd] != 0) return mock_statfs_rc[fd];
+        uint64_t *fs = (uint64_t *)(uintptr_t)a2;
+        fs[0] = mock_f_type[fd];
+        return 0;
+    }
+    return -38;
+}
+
+int xsim_filesystem_identity_rpc(int fd, uint64_t expected, uint64_t *observed, uint32_t *low, uint32_t *high) {
+    (void)expected;
+    mock_rpc_calls++;
+    if (fd < 0 || fd >= 8) return -9;
+    if (mock_statfs_rc[fd] != 0) return -5;
+    *observed = mock_epoch;
+    *low = mock_rpc_low[fd];
+    *high = mock_rpc_high[fd];
+    return 0;
+}
+
+int main(void) {
+    mock_mount_id[3] = 0x80000001ULL;
+    mock_f_type[3] = 0x794c7630ULL;
+    mock_rpc_low[3] = 10;
+    mock_rpc_high[3] = 0x11223344U;
+
+    mock_mount_id[4] = 0x80000002ULL;
+    mock_f_type[4] = 0x9123683eULL;
+    mock_rpc_low[4] = 20;
+    mock_rpc_high[4] = 0x11223344U;
+
+    uint32_t pair[2] = {0, 0};
+    /* 5. NULL pair returns -14 without calling syscalls or RPC. */
+    assert(xsim_filesystem_identity(3, 0) == -14);
+    assert(mock_syscalls == 0);
+    assert(mock_rpc_calls == 0);
+
+    /* 1. First call misses and populates cache. */
+    assert(xsim_filesystem_identity(3, pair) == 0);
+    assert(pair[0] == 10 && pair[1] == 0x11223344U);
+    assert(mock_rpc_calls == 1);
+
+    /* 2. Second call with same mount_id + matching f_type hits cache. */
+    pair[0] = pair[1] = 0;
+    assert(xsim_filesystem_identity(3, pair) == 0);
+    assert(pair[0] == 10 && pair[1] == 0x11223344U);
+    assert(mock_rpc_calls == 1);
+
+    /* 3. Different mount_id misses, then hits independently. */
+    pair[0] = pair[1] = 0;
+    assert(xsim_filesystem_identity(4, pair) == 0);
+    assert(pair[0] == 20 && pair[1] == 0x11223344U);
+    assert(mock_rpc_calls == 2);
+    pair[0] = pair[1] = 0;
+    assert(xsim_filesystem_identity(4, pair) == 0);
+    assert(pair[0] == 20 && pair[1] == 0x11223344U);
+    assert(mock_rpc_calls == 2);
+
+    /* 4a. f_type mismatch bypasses cache and falls through to RPC. */
+    mock_f_type[3] = 0x65735546ULL;
+    mock_rpc_low[3] = 30;
+    pair[0] = pair[1] = 0;
+    assert(xsim_filesystem_identity(3, pair) == 0);
+    assert(pair[0] == 30 && pair[1] == 0x11223344U);
+    assert(mock_rpc_calls == 3);
+
+    /* 4b. Dead FUSE (fstatfs -> -EIO = -5) bypasses cache and falls through to RPC error. */
+    mock_statfs_rc[3] = -5;
+    pair[0] = pair[1] = 99;
+    assert(xsim_filesystem_identity(3, pair) == -5);
+    assert(mock_rpc_calls == 4);
+    assert(pair[0] == 99 && pair[1] == 99);
+    return 0;
+}
+"""
+        cc = shutil.which("cc") or shutil.which("clang-19")
+        if not cc:
+            self.skipTest("No C compiler available")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            harness_c = root / "harness.c"
+            out_bin = root / "harness"
+            harness_c.write_text(harness, encoding="utf-8")
+            subprocess.run(
+                [
+                    cc,
+                    "-std=c11",
+                    "-O2",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-DXSIM_FILESYSTEM_IDENTITY_CACHE",
+                    "-I",
+                    str(REPO_ROOT / "native"),
+                    str(REPO_ROOT / "native/filesystem_identity.c"),
+                    str(harness_c),
+                    "-o",
+                    str(out_bin),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run([str(out_bin)], check=True, capture_output=True, text=True)
+
+    def test_kqueue_map_fast_behavior(self) -> None:
+        harness = r"""
+#include <assert.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+struct map;
+struct map *map_new(size_t);
+int map_insert(struct map *, int, void *);
+int map_remove(struct map *, int, void *);
+int map_replace(struct map *, int, void *, void *);
+void *map_lookup(struct map *, int);
+void *map_delete(struct map *, int);
+void map_free(struct map *);
+void map_foreach(struct map *, void (*cb)(int, void *, void *), void *);
+
+struct visit_log {
+    int idxs[16];
+    void *ptrs[16];
+    size_t count;
+    int delete_inside;
+    struct map *m;
+};
+
+static void record_cb(int idx, void *val, void *priv) {
+    struct visit_log *log = (struct visit_log *)priv;
+    assert(log->count < 16U);
+    log->idxs[log->count] = idx;
+    log->ptrs[log->count] = val;
+    log->count++;
+    if (log->delete_inside == idx) {
+        assert(map_delete(log->m, idx) == val);
+    }
+}
+
+struct thread_arg {
+    struct map *m;
+    int base_fd;
+    int stride;
+};
+
+static void *stress_worker(void *argp) {
+    struct thread_arg *arg = (struct thread_arg *)argp;
+    for (int round = 0; round < 50; round++) {
+        for (int k = 0; k < 16; k++) {
+            int idx = arg->base_fd + k * arg->stride;
+            void *p = (void *)(uintptr_t)(0x100000ULL + (unsigned long long)idx);
+            assert(map_insert(arg->m, idx, p) == 0);
+            assert(map_lookup(arg->m, idx) == p);
+        }
+        struct visit_log noop = {.count = 0, .delete_inside = -1, .m = arg->m};
+        /* Also test concurrent foreach while peers insert/delete. */
+        (void)noop;
+        for (int k = 0; k < 16; k++) {
+            int idx = arg->base_fd + k * arg->stride;
+            void *p = (void *)(uintptr_t)(0x100000ULL + (unsigned long long)idx);
+            if (k & 1) {
+                assert(map_remove(arg->m, idx, p) == 0);
+            } else {
+                assert(map_delete(arg->m, idx) == p);
+            }
+            assert(map_lookup(arg->m, idx) == NULL);
+        }
+    }
+    return NULL;
+}
+
+static void noop_cb(int idx, void *val, void *priv) {
+    (void)idx;
+    (void)val;
+    int *hits = (int *)priv;
+    (*hits)++;
+}
+
+int main(void) {
+    struct map *empty = map_new(0);
+    assert(empty != NULL);
+    assert(map_insert(empty, 0, (void *)1) == -1);
+    assert(map_lookup(empty, 0) == NULL);
+    assert(map_delete(empty, 0) == (void *)-1);
+    map_foreach(empty, noop_cb, NULL);
+    map_free(empty);
+
+    const size_t cap = 524288U;
+    struct map *m = map_new(cap);
+    assert(m != NULL);
+
+    /* Out-of-bounds guards including cap exact off-by-one and negatives. */
+    assert(map_insert(m, -1, (void *)0x1) == -1);
+    assert(map_insert(m, (int)cap, (void *)0x1) == -1);
+    assert(map_lookup(m, -1) == NULL);
+    assert(map_lookup(m, (int)cap) == NULL);
+    assert(map_remove(m, (int)cap, (void *)0x1) == -1);
+    assert(map_replace(m, (int)cap, (void *)0x1, (void *)0x2) == -1);
+    assert(map_delete(m, -1) == (void *)-1);
+    assert(map_delete(m, (int)cap) == (void *)-1);
+
+    const int idxs[] = {0, 3, 63, 64, 4095, 4096, 123456, 524287};
+    const size_t n = sizeof(idxs) / sizeof(idxs[0]);
+    for (size_t i = 0; i < n; i++) {
+        void *p = (void *)(uintptr_t)(0x2000ULL + i * 8ULL);
+        assert(map_insert(m, idxs[i], p) == 0);
+        assert(map_insert(m, idxs[i], p) == -1);
+        assert(map_lookup(m, idxs[i]) == p);
+    }
+
+    /* Replace and wrong-old-value remove/replace checks. */
+    assert(map_replace(m, 4095, (void *)0x9999, (void *)0x8888) == -1);
+    assert(map_replace(m, 4095, (void *)(uintptr_t)(0x2000ULL + 4U * 8ULL), (void *)0xdeadbeefULL) == 0);
+    assert(map_remove(m, 64, (void *)0x7777) == -1);
+
+    struct visit_log vl = {.count = 0, .delete_inside = 4096, .m = m};
+    map_foreach(m, record_cb, &vl);
+    assert(vl.count == n);
+    for (size_t i = 0; i < n; i++) {
+        assert(vl.idxs[i] == idxs[i]);
+    }
+    assert(map_lookup(m, 4096) == NULL);
+
+    /* Remove and delete remaining entries; verify sticky-bit slots yield empty foreach. */
+    assert(map_remove(m, 64, (void *)(uintptr_t)(0x2000ULL + 3U * 8ULL)) == 0);
+    assert(map_delete(m, 4095) == (void *)0xdeadbeefULL);
+    for (size_t i = 0; i < n; i++) {
+        if (idxs[i] != 64 && idxs[i] != 4095 && idxs[i] != 4096) {
+            void *expected = (void *)(uintptr_t)(0x2000ULL + i * 8ULL);
+            assert(map_delete(m, idxs[i]) == expected);
+        }
+        assert(map_lookup(m, idxs[i]) == NULL);
+    }
+    vl.count = 0;
+    vl.delete_inside = -1;
+    map_foreach(m, record_cb, &vl);
+    assert(vl.count == 0);
+
+    /* Re-insert on already-marked sticky slots + 4-thread concurrent stress. */
+    pthread_t th[4];
+    struct thread_arg args[4];
+    for (int t = 0; t < 4; t++) {
+        args[t].m = m;
+        args[t].base_fd = t * 65 + 10;
+        args[t].stride = 1021;
+        assert(pthread_create(&th[t], NULL, stress_worker, &args[t]) == 0);
+    }
+    assert(map_insert(m, 500000, (void *)0x500000ULL) == 0);
+    for (int iter = 0; iter < 50; iter++) {
+        int hits = 0;
+        map_foreach(m, noop_cb, &hits);
+        assert(hits >= 1);
+    }
+    for (int t = 0; t < 4; t++) {
+        assert(pthread_join(th[t], NULL) == 0);
+    }
+    assert(map_delete(m, 500000) == (void *)0x500000ULL);
+    int final_hits = 0;
+    map_foreach(m, noop_cb, &final_hits);
+    assert(final_hits == 0);
+
+    map_free(m);
+    return 0;
+}
+"""
+        cc = shutil.which("clang-19") or shutil.which("cc")
+        if not cc:
+            self.skipTest("No C compiler available")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            harness_c = root / "map_harness.c"
+            out_bin = root / "map_harness"
+            harness_c.write_text(harness, encoding="utf-8")
+            subprocess.run(
+                [
+                    cc,
+                    "-std=c99",
+                    "-O2",
+                    "-pthread",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-DXSIM_KQUEUE_MAP_HOST_TEST",
+                    str(REPO_ROOT / "native/kqueue_map_fast.c"),
+                    str(harness_c),
+                    "-o",
+                    str(out_bin),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run([str(out_bin)], check=True, capture_output=True, text=True, timeout=30)

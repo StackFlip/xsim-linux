@@ -34,6 +34,9 @@ DEFAULT_KERNEL_PATCHES: tuple[Path, ...] = (
     REPO_ROOT / "native/patches/darling-libsystem-kernel-dyld-addfilesigs-rpc.patch",
 )
 DEFAULT_PATCHES = DEFAULT_KERNEL_PATCHES
+DEFAULT_LIBPLATFORM_PATCHES: tuple[Path, ...] = (
+    REPO_ROOT / "native/patches/darling-libplatform-fast-string.patch",
+)
 DEFAULT_MLDR_PATCHES: tuple[Path, ...] = (
     REPO_ROOT / "native/patches/mldr-commpage-ncpus-floor.patch",
     REPO_ROOT / "native/patches/mldr-copy-args-to-stack.patch",
@@ -441,6 +444,96 @@ def prepare_patched_xnu_source(
     }
 
 
+def _stage_and_apply_patches(
+    src_dir: Path,
+    stage_dir: Path,
+    patches: tuple[Path, ...],
+    *,
+    label: str,
+) -> list[dict]:
+    """Clone src_dir via reflink into stage_dir and apply patches idempotently."""
+    if not src_dir.is_dir():
+        raise FileNotFoundError(f"Missing Darling {label} checkout: {src_dir}")
+    for patch_path in patches:
+        if not patch_path.is_file():
+            raise FileNotFoundError(f"{label} patch file not found: {patch_path}")
+
+    if stage_dir.exists():
+        _unfreeze_tree(stage_dir)
+        shutil.rmtree(stage_dir)
+    stage_dir.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["cp", "-a", "--reflink=auto", str(src_dir), str(stage_dir)], check=True)
+
+    patch_records: list[dict] = []
+    for patch_path in patches:
+        rev = subprocess.run(
+            ["git", "-C", str(stage_dir), "apply", "--reverse", "--check", str(patch_path)],
+            capture_output=True,
+            text=True,
+        )
+        if rev.returncode == 0:
+            status = "already_applied"
+        else:
+            subprocess.run(
+                ["git", "-C", str(stage_dir), "apply", "--check", str(patch_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(stage_dir), "apply", str(patch_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            status = "applied"
+        patch_records.append(
+            {
+                "patch": str(patch_path),
+                "sha256": p1.sha256_file(patch_path),
+                "status": status,
+            }
+        )
+    return patch_records
+
+
+def _verify_libplatform_source(libplatform_dir: Path) -> None:
+    """Verify patched libplatform x86_64 fast-string invariants without modifying darling_src."""
+    checks = (
+        ("src/string/generic/bzero.c", ("rep stosq", "rep stosb", "defined(__x86_64__)")),
+        ("src/string/generic/memset_pattern.c", ("xsim_copy_lt16_safe", "rep stosq", "xsim_v16u")),
+        ("src/string/generic/memmove.c", ("rep movsb", "xsim_v16u", "diff >= length")),
+        ("src/string/generic/memcmp.c", ("__builtin_ctzll", "defined(__x86_64__)")),
+    )
+    for rel, needles in checks:
+        path = libplatform_dir / rel
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing libplatform source file: {path}")
+        text = path.read_text(encoding="utf-8")
+        for token in needles:
+            if token not in text:
+                raise RuntimeError(f"libplatform {rel} missing {token!r}: {path}")
+
+
+def prepare_patched_libplatform_source(
+    darling_src: Path,
+    stage_libplatform_dir: Path,
+    patches: tuple[Path, ...] = DEFAULT_LIBPLATFORM_PATCHES,
+) -> dict:
+    """Clone src/external/libplatform via reflink and apply fast-string patches cleanly."""
+    patch_records = _stage_and_apply_patches(
+        darling_src / "src/external/libplatform",
+        stage_libplatform_dir,
+        patches,
+        label="libplatform",
+    )
+    _verify_libplatform_source(stage_libplatform_dir)
+    return {
+        "stage_libplatform_dir": str(stage_libplatform_dir),
+        "patches": patch_records,
+    }
+
+
 def _verify_mldr_source(mldr_dir: Path) -> None:
     """Verify patched mldr commpage and Mach-O stack argv/envp copy invariants."""
     commpage = mldr_dir / "commpage.c"
@@ -538,6 +631,7 @@ def _bwrap_cmd(
     inner_cmd: list[str],
     *,
     xnu_src: Path | None = None,
+    libplatform_src: Path | None = None,
     mldr_src: Path | None = None,
 ) -> list[str]:
     cmd = [
@@ -556,6 +650,8 @@ def _bwrap_cmd(
     ]
     if xnu_src is not None:
         cmd.extend(["--ro-bind", str(xnu_src), "/src/darling/src/external/xnu"])
+    if libplatform_src is not None:
+        cmd.extend(["--ro-bind", str(libplatform_src), "/src/darling/src/external/libplatform"])
     if mldr_src is not None:
         cmd.extend(["--ro-bind", str(mldr_src), "/src/darling/src/startup/mldr"])
     cmd.extend([
@@ -578,6 +674,7 @@ def rebuild_darling_clients_o2(
     jobs: int = 12,
     rebuild_mldr: bool = True,
     xnu_src: Path | None = None,
+    libplatform_src: Path | None = None,
     mldr_src: Path | None = None,
 ) -> tuple[dict[str, Path], dict]:
     """Reflink v1/b1 darling/build, rewrite target flags.make to -O2, and build via bwrap."""
@@ -616,6 +713,7 @@ def rebuild_darling_clients_o2(
                 build_dir,
                 ["/usr/bin/make", f"-j{jobs}", "--output-sync=line", "VERBOSE=1", f"{spec.name}/fast"],
                 xnu_src=xnu_src,
+                libplatform_src=libplatform_src,
                 mldr_src=mldr_src,
             )
             res = subprocess.run(cmd, capture_output=True, text=True)
@@ -715,6 +813,7 @@ def build_v1_o2_clients(
     check_disk_floor: bool = True,
     rebuild_mldr: bool = True,
     kernel_patches: tuple[Path, ...] = DEFAULT_KERNEL_PATCHES,
+    libplatform_patches: tuple[Path, ...] = DEFAULT_LIBPLATFORM_PATCHES,
     mldr_patches: tuple[Path, ...] = DEFAULT_MLDR_PATCHES,
     sync_codesign: bool = True,
 ) -> dict:
@@ -728,13 +827,14 @@ def build_v1_o2_clients(
     parent_snap_sha, parent_manifest = p1.verify_bundle(v1_base)
 
     src_xnu_dir = out_root / "src-xnu"
+    src_libplatform_dir = out_root / "src-libplatform"
     src_mldr_dir = out_root / "src-mldr"
     build_dir = out_root / "build"
     host_work_dir = out_root / "host-launchd-work"
     bundle_dir = out_root / "b-o2"
     logs_dir = out_root / "logs"
 
-    for path in (src_xnu_dir, src_mldr_dir, build_dir, host_work_dir, bundle_dir):
+    for path in (src_xnu_dir, src_libplatform_dir, src_mldr_dir, build_dir, host_work_dir, bundle_dir):
         if path.exists():
             if not force:
                 raise FileExistsError(f"Output path already exists: {path} (use --force to replace)")
@@ -750,6 +850,11 @@ def build_v1_o2_clients(
         kernel_patches,
         codesign_source=DEFAULT_CODESIGN_SOURCE if sync_codesign else None,
     )
+    libplatform_stage_meta = prepare_patched_libplatform_source(
+        darling_src,
+        src_libplatform_dir,
+        libplatform_patches,
+    )
     mldr_stage_meta = (
         prepare_patched_mldr_source(darling_src, src_mldr_dir, mldr_patches)
         if rebuild_mldr
@@ -764,6 +869,7 @@ def build_v1_o2_clients(
         jobs=jobs,
         rebuild_mldr=rebuild_mldr,
         xnu_src=src_xnu_dir,
+        libplatform_src=src_libplatform_dir,
         mldr_src=src_mldr_dir if rebuild_mldr else None,
     )
     host_launchd_path, launchd_meta = rebuild_host_launchd_o2(v1_base, host_work_dir, logs_dir)
@@ -815,6 +921,7 @@ def build_v1_o2_clients(
         "darling_compiler_version": compiler_version,
         "host_launchd_compiler_version": launchd_compiler_version,
         "kernel_patches": xnu_stage_meta["patches"],
+        "libplatform_patches": libplatform_stage_meta["patches"],
         "codesign_sha256": xnu_stage_meta["codesign_sha256"],
         "qualification": "Wave 4 Track C -O2 client rebuild; source hooks (87/87) & RPC ABI verified",
     }
@@ -831,7 +938,7 @@ def build_v1_o2_clients(
     snap_sha, _ = p1.verify_bundle(bundle_dir)
 
     if not keep_build:
-        for temp_dir in (src_xnu_dir, src_mldr_dir, build_dir, host_work_dir):
+        for temp_dir in (src_xnu_dir, src_libplatform_dir, src_mldr_dir, build_dir, host_work_dir):
             if temp_dir.exists():
                 shutil.rmtree(temp_dir)
 
@@ -862,6 +969,7 @@ def build_v1_o2_clients(
         "rpc_abi_callnums": rpc_abi,
         "macho_headers": macho_info,
         "kernel_patches": xnu_stage_meta["patches"],
+        "libplatform_patches": libplatform_stage_meta["patches"],
         "codesign_sha256": xnu_stage_meta["codesign_sha256"],
         "darling_build": darling_meta,
         "host_launchd_build": launchd_meta,
@@ -888,6 +996,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--skip-disk-floor", action="store_true")
     parser.add_argument("--rebuild-mldr", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--kernel-patch", type=Path, action="append", default=None)
+    parser.add_argument("--libplatform-patch", type=Path, action="append", default=None)
     parser.add_argument("--mldr-patch", type=Path, action="append", default=None)
     parser.add_argument("--no-sync-codesign", action="store_true")
     return parser.parse_args(argv)
@@ -896,6 +1005,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     patches = tuple(args.kernel_patch) if args.kernel_patch is not None else DEFAULT_KERNEL_PATCHES
+    libplatform_patches = (
+        tuple(args.libplatform_patch) if args.libplatform_patch is not None else DEFAULT_LIBPLATFORM_PATCHES
+    )
     mldr_patches = tuple(args.mldr_patch) if args.mldr_patch is not None else DEFAULT_MLDR_PATCHES
     receipt = build_v1_o2_clients(
         v1_base=args.v1_base,
@@ -907,6 +1019,7 @@ def main(argv: list[str] | None = None) -> int:
         check_disk_floor=not args.skip_disk_floor,
         rebuild_mldr=args.rebuild_mldr,
         kernel_patches=patches,
+        libplatform_patches=libplatform_patches,
         mldr_patches=mldr_patches,
         sync_codesign=not args.no_sync_codesign,
     )

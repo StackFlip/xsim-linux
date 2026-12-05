@@ -318,6 +318,34 @@ class DisplayRenderPresentTests(unittest.TestCase):
             self.assertEqual(replay_environment['SIMULATOR_ROOT'], str(prior / 'overlay'))
             self.assertEqual(replay_environment['DYLD_ROOT_PATH'], str(replay / 'overlay'))
 
+    def test_execute_passive_skips_duplicate_disk_floor_in_fast_shutdown(self):
+        import os
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for fast_flag, expect_disk_floor in (('1', False), ('0', True)):
+                recorded_calls = []
+
+                def fake_recorded(label, argv, timeout=120, check=True):
+                    recorded_calls.append((label, list(argv)))
+
+                def fake_execute(observer_command=None):
+                    measurement.lifecycle.command('load-parent', ['env', 'darling', 'shell', '/bin/launchctl'])
+
+                with self.subTest(XSIM_FAST_SHUTDOWN=fast_flag), \
+                        patch.dict(os.environ, {'XSIM_FAST_SHUTDOWN': fast_flag}, clear=False), \
+                        patch.object(measurement, 'ROOT', root), \
+                        patch.object(measurement, 'PREFIX', root / 'prefix'), \
+                        patch.object(measurement, 'select_lifecycle'), \
+                        patch.object(measurement.lifecycle, 'command', side_effect=fake_recorded), \
+                        patch.object(measurement.lifecycle, 'execute', side_effect=fake_execute):
+                    measurement.execute_passive()
+
+                labels = [label for label, _argv in recorded_calls]
+                if expect_disk_floor:
+                    self.assertEqual(labels, ['load-parent-disk-floor', 'load-parent'])
+                else:
+                    self.assertEqual(labels, ['load-parent'])
+
 
 if __name__ == '__main__':
     unittest.main()

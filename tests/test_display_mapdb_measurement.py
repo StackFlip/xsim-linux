@@ -276,8 +276,10 @@ else:raise AssertionError('observer left a child')
                 (root / 'finish').touch()
 
                 events = []
+                cmd_labels = []
 
                 def fake_command(label, argv, timeout=120, check=True):
+                    cmd_labels.append(label)
                     if label == 'start-server':
                         (root / 'candidate/startup-completed').touch()
                     elif label == 'stop-candidate':
@@ -320,9 +322,20 @@ else:raise AssertionError('observer left a child')
                 ]
                 with contextlib.ExitStack() as stack:
                     for p in patches:
-                        stack.enter_context(p)
+                        entered = stack.enter_context(p)
+                        if getattr(p, 'attribute', None) == '_unload_parent_with_server_watch':
+                            mock_unload = entered
                     m.execute()
 
                 self.assertEqual(events, expected_order)
+                self.assertIn('disk-floor', cmd_labels)
+                if fast_flag == '1':
+                    mock_unload.assert_not_called()
+                    self.assertNotIn('disk-floor-server', cmd_labels)
+                    self.assertNotIn('disk-floor-original', cmd_labels)
+                else:
+                    mock_unload.assert_called_once()
+                    self.assertIn('disk-floor-server', cmd_labels)
+                    self.assertIn('disk-floor-original', cmd_labels)
 
 if __name__=='__main__':unittest.main()

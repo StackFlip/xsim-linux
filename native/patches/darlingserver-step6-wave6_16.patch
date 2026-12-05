@@ -1,0 +1,38 @@
+diff --git a/src/call.cpp b/src/call.cpp
+index 03efe06..31acf74 100644
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -940,6 +940,10 @@ void DarlingServer::Call::MachReplyPort::processCall() {
+ 
+ void DarlingServer::Call::Kprintf::processCall() {
+ 	static auto kprintfLog = Log("kprintf");
++	if (!kprintfLog.isEnabled(Log::Type::Info)) {
++		_sendReply(0);
++		return;
++	}
+ 	int code = 0;
+ 
+ 	if (auto thread = _thread.lock()) {
+diff --git a/src/thread.cpp b/src/thread.cpp
+index b8231f7..02093db 100644
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -89,6 +89,18 @@ static inline bool isInlineSafeCall(DarlingServer::Call::Number n) {
+ 		case Number::SemaphoreSignal:
+ 		case Number::MkTimerArm:
+ 		case Number::MkTimerCancel:
++		case Number::PsynchMutexdrop:
++		case Number::PsynchCvsignal:
++		case Number::PsynchCvbroad:
++		case Number::Kprintf:
++		case Number::ThreadGetSpecialReplyPort:
++		case Number::CsopsStatus:
++		case Number::MachPortRequestNotification:
++		case Number::MachPortType:
++		case Number::MachPortAllocate:
++		case Number::MachPortInsertRight:
++		case Number::MkTimerCreate:
++		case Number::MkTimerArmLeeway:
+ 			return true;
+ 		default:
+ 			return false;

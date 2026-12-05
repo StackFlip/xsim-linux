@@ -3716,20 +3716,28 @@ def _send_qt_tap(tree: Path, display: str, target: dict, step_name: str) -> dict
     if len(ids) != 1:
         raise RuntimeError(f"Expected 1 Qt viewer window on {display}, found {ids!r}")
     wid = ids[0]
-    subprocess.run(
-        ["xdotool", "windowsize", wid, "480", "800", "windowmove", wid, "0", "0"],
-        env=env,
-        check=True,
-    )
     geom = subprocess.run(
-        ["xdotool", "getwindowgeometry", "--shell", wid],
+        [
+            "xdotool",
+            "windowsize",
+            wid,
+            "480",
+            "800",
+            "windowmove",
+            wid,
+            "0",
+            "0",
+            "getwindowgeometry",
+            "--shell",
+            wid,
+        ],
         env=env,
         capture_output=True,
         text=True,
         check=True,
     )
     before_png = tree / f"input-before-{step_name}.png"
-    subprocess.run(["import", "-window", wid, str(before_png)], env=env, check=True)
+    subprocess.run(["import", "-window", wid, "-quality", "10", str(before_png)], env=env, check=True)
     (tree / "input-frame-trigger").write_text(step_name)
     px, py = map(str, target["point"])
     down_unix = time.time()
@@ -3739,7 +3747,7 @@ def _send_qt_tap(tree: Path, display: str, target: dict, step_name: str) -> dict
             env=env,
             check=True,
         )
-        time.sleep(0.06)
+        time.sleep(0.05)
     finally:
         subprocess.run(["xdotool", "mouseup", "1"], env=env, check=True)
     up_unix = time.time()
@@ -3890,7 +3898,7 @@ def _interactive_settings_worker(
                         "Settings",
                         mode="icon",
                         prefer_white_mask=use_white_mask,
-                        crop_y_frac=(0.28, 0.88) if use_white_mask else None,
+                        crop_y_frac=(0.28, 0.88) if use_white_mask else (0.40, 0.62),
                     )
                     if cand is None:
                         continue
@@ -4031,7 +4039,7 @@ def _interactive_settings_worker(
                 if isinstance(p_sha, str) and p_sha:
                     seen_settings_shas.add(p_sha)
                 cand = find_tap_target_point(
-                    fpath, "General", mode="text", crop_y_frac=(0.25, 0.90)
+                    fpath, "General", mode="text", crop_y_frac=(0.25, 0.60)
                 )
                 if cand is not None:
                     settings_target = cand
@@ -4797,7 +4805,11 @@ def run_boot_trace(
     if dyld_shared_cache_dir is not None:
         _validate_dyld_shared_cache_dir(dyld_shared_cache_dir)
     trim_self = bool(metal_fast and dyld_shared_cache_dir is not None)
-    resolved_pre_tap_wait = pre_tap_wait if pre_tap_wait is not None else (0.25 if adaptive_general else 5.0)
+    resolved_pre_tap_wait = (
+        pre_tap_wait
+        if pre_tap_wait is not None
+        else (0.05 if (metal_fast and adaptive_general) else (0.25 if adaptive_general else 5.0))
+    )
     resolved_general_wait = general_wait if general_wait is not None else 75.0
     diag_progs = _normalize_diag_progs(diag_stderr_progs)
     diag_dylib = step2_build / "XsimDiagStderrSim.dylib"
@@ -5298,8 +5310,13 @@ def run_boot_trace(
                     vulkan_proc.wait(timeout=5)
         if vulkan_log_file is not None:
             vulkan_log_file.close()
-        _capture_runtime_caches()
-        summary = _collect_phase2_evidence(tree, evidence_dir, container=container)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as post_pool:
+            cache_future = post_pool.submit(_capture_runtime_caches)
+            summary_future = post_pool.submit(
+                _collect_phase2_evidence, tree, evidence_dir, container=container
+            )
+            cache_future.result()
+            summary = summary_future.result()
         if profile_boot and profiler_jsonl is not None:
             boot_profile_summary = summarize_boot_profile(
                 profiler_jsonl,

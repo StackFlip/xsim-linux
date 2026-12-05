@@ -727,9 +727,11 @@ def execute(observer_command=None):
     services=None;obs=None;loaded=False
     shell=D+['env','DPREFIX='+str(PREFIX),'darling','shell']
     parent='/Volumes/SystemRoot'+str(ROOT/'configuration/parent-job.plist')
+    fast_shutdown=os.environ.get('XSIM_FAST_SHUTDOWN')=='1'
     try:
         command('install-providers',D+['python3','-c',_INSTALL_PROVIDERS_SCRIPT,str(ROOT/'installed-report.json')])
-        command('disk-floor-server',['python3',REPO/'tools/disk_floor.py'])
+        if not fast_shutdown:
+            command('disk-floor-server',['python3',REPO/'tools/disk_floor.py'])
         command('start-server',['docker','exec','--privileged','--user','root','-d',container_name(),'python3',REPO/'tools/run_display_owned_server.py','serve',ROOT,'candidate',PREFIX])
         deadline=time.monotonic()+60
         while not (ROOT/'candidate/startup-completed').exists():
@@ -760,7 +762,6 @@ def execute(observer_command=None):
             command('applications-mountinfo',D+['cat','/proc/'+str(pid)+'/mountinfo'])
             command('applications-prefix-stat',D+['python3','-c',
                 "import os,json,stat;from pathlib import Path;p=Path('/proc')/str("+str(pid)+")/'root'/"+repr(str(configured_apps).lstrip('/'))+"/'BarcodeScanner.app/Info.plist';s=p.lstat();assert stat.S_ISREG(s.st_mode);print(json.dumps(dict(path=str(p),mode=oct(s.st_mode),size=s.st_size,unix=__import__('time').time())))"])
-        fast_shutdown=os.environ.get('XSIM_FAST_SHUTDOWN')=='1'
         services=Services(ROOT,prefix=PREFIX)
         obs_cmd=D+(observer_command or ['python3',str(REPO/'tools/measure_display_mapdb.py'),'observe','--wire-client'])
         if fast_shutdown:
@@ -773,7 +774,8 @@ def execute(observer_command=None):
         while not(ROOT/'observer-ready').exists():
             if obs.poll() is not None:raise RuntimeError('observer discovery failed')
             time.sleep(.02)
-        command('disk-floor-original',['python3',REPO/'tools/disk_floor.py'])
+        if not fast_shutdown:
+            command('disk-floor-original',['python3',REPO/'tools/disk_floor.py'])
         command('load-parent',shell+['/bin/launchctl','load',parent],60);loaded=True
         env=json.loads((ROOT/'configuration/environment.json').read_text())
         env['XSIM_RUNTIME_HOST_INIT']='0'
@@ -809,9 +811,12 @@ def execute(observer_command=None):
     finally:
         command('stop-observers',D+['touch',ROOT/'observer-stop'])
         if obs is not None:obs.wait(timeout=60)
-        server_live = observer_command is None or server_alive_for_cleanup()
-        if loaded and server_live:
-            server_live = _unload_parent_with_server_watch(shell, parent)
+        if fast_shutdown:
+            server_live = True
+        else:
+            server_live = observer_command is None or server_alive_for_cleanup()
+            if loaded and server_live:
+                server_live = _unload_parent_with_server_watch(shell, parent)
         if services is not None:
             if not server_live:
                 save(ROOT/'retired-server-jobs.json',dict(reason='owned server already exited',labels=services.jobs))

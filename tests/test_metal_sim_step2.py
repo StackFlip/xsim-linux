@@ -5556,10 +5556,11 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
                 _ocr_tsv_rows(mask_frame, white_text_mask=True)
             self.assertEqual(observed_px, [(255, 0)])
 
-            # 2. Bright wallpaper Home skips white mask/crop, Stage 3 reuses cached About OCR,
+            # 2. Bright wallpaper Home uses tight icon-grid crop (0.40, 0.62) without white mask,
+            # Settings crops to (0.25, 0.60), Stage 3 reuses cached About OCR,
             # and on_before_finish state mutations are written by flush().
             for color_px, expected_white_mask, expected_crop in (
-                (450_000, False, None),
+                (450_000, False, (0.40, 0.62)),
                 (50_000, True, (0.28, 0.88)),
             ):
                 with self.subTest(color_px=color_px):
@@ -5660,6 +5661,8 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
                     settings_call = next(c for c in find_kwargs if c["label"] == "Settings")
                     self.assertEqual(settings_call["prefer_white_mask"], expected_white_mask)
                     self.assertEqual(settings_call["crop_y_frac"], expected_crop)
+                    general_call = next(c for c in find_kwargs if c["label"] == "General")
+                    self.assertEqual(general_call["crop_y_frac"], (0.25, 0.60))
                     final_state = json.loads(state_path.read_text())
                     self.assertTrue(final_state["passed"])
                     self.assertEqual(final_state["general_ocr_words"], ["About", "Software"])
@@ -5692,7 +5695,7 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
                 self.assertEqual(color_px, 40000)
                 self.assertTrue(faded_in)
 
-            # Combined xdotool mousemove + mousedown 1 -> mouseup 1.
+            # Combined xdotool windowsize+windowmove+getwindowgeometry and mousemove+mousedown -> mouseup 1.
             (root / "viewer-command.json").write_text(json.dumps({"DISPLAY": ":99"}))
             xdotool_cmds: list[list[str]] = []
 
@@ -5700,7 +5703,7 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
                 xdotool_cmds.append(list(cmd))
                 if cmd[:2] == ["xdotool", "search"]:
                     return mock.Mock(returncode=0, stdout="12345\n", stderr="")
-                if cmd[:2] == ["xdotool", "getwindowgeometry"]:
+                if "getwindowgeometry" in cmd:
                     return mock.Mock(returncode=0, stdout="WINDOW=12345\nX=0\nY=0\nWIDTH=480\nHEIGHT=800\n", stderr="")
                 return mock.Mock(returncode=0, stdout="", stderr="")
 
@@ -5717,9 +5720,8 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
                 xdotool_cmds,
                 [
                     ["xdotool", "search", "--name", "^iOS runtime display"],
-                    ["xdotool", "windowsize", "12345", "480", "800", "windowmove", "12345", "0", "0"],
-                    ["xdotool", "getwindowgeometry", "--shell", "12345"],
-                    ["import", "-window", "12345", str(root / "input-before-Settings.png")],
+                    ["xdotool", "windowsize", "12345", "480", "800", "windowmove", "12345", "0", "0", "getwindowgeometry", "--shell", "12345"],
+                    ["import", "-window", "12345", "-quality", "10", str(root / "input-before-Settings.png")],
                     ["xdotool", "mousemove", "--window", "12345", "120", "340", "mousedown", "1"],
                     ["xdotool", "mouseup", "1"],
                 ],
@@ -5746,6 +5748,68 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
         texts = [(row.get("text") or "").strip() for row in rows]
         self.assertIn('"', texts)
         self.assertIn("Settings", texts)
+
+    def test_wave6_16_metal_fast_adaptive_general_uses_short_pre_tap_wait(self):
+        import tools.run_metal_boot_trace as rmbt
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "tree"
+            build = root / "build"
+            step2_build = root / "step2"
+            evidence = root / "evidence"
+            vk_bin = root / "metal-vulkan-host"
+            for d in (tree, build / "controller", step2_build, evidence):
+                d.mkdir(parents=True)
+            (build / "controller/tools").mkdir(parents=True)
+            (step2_build / "XsimMetalHostSim.dylib").write_bytes(b"")
+            vk_bin.write_bytes(b"")
+
+            captured_kwargs: dict = {}
+            orig_thread = threading.Thread
+
+            def fake_thread(*a, **kw):
+                target = kw.get("target")
+                if target in (rmbt._interactive_settings_worker, rmbt._monitor_metal_server):
+                    if target is rmbt._interactive_settings_worker:
+                        captured_kwargs.update(kw.get("kwargs", {}))
+                    t = mock.Mock()
+                    t.start = mock.Mock()
+                    t.join = mock.Mock()
+                    return t
+                return orig_thread(*a, **kw)
+
+            fake_minutetimer = mock.Mock()
+            fake_minutetimer.display.lifecycle = mock.Mock(SERVICE_LABELS=(), ORIGINAL_SERVICE_LABELS=())
+            fake_services_mod = mock.Mock()
+
+            with (
+                mock.patch.dict(os.environ, {}, clear=False),
+                mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=[mock.Mock(returncode=0), mock.Mock(returncode=0, stdout="")]),
+                mock.patch("tools.run_metal_boot_trace.prepare_reused_boot_tree", return_value={"iokitd_suppressed": {}, "icons_cache_ownership": {}}),
+                mock.patch("tools.run_metal_boot_trace.patch_boot_config_for_metal", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.chown_post_prepare_paths"),
+                mock.patch("tools.run_metal_boot_trace._import_controller_modules", return_value=(fake_minutetimer, fake_services_mod)),
+                mock.patch("tools.run_metal_boot_trace.capture_icons_cache_inventory", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.capture_lsd_store_snapshot", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.capture_poster_store_snapshot", return_value={}),
+                mock.patch("tools.run_metal_boot_trace._collect_phase2_evidence", return_value={"diag_logs": []}),
+                mock.patch("tools.run_metal_boot_trace.threading.Thread", side_effect=fake_thread),
+            ):
+                rmbt.run_boot_trace(
+                    tree=tree,
+                    build=build,
+                    step2_build=step2_build,
+                    evidence_dir=evidence,
+                    vulkan_host_bin=vk_bin,
+                    enable_vulkan_host=False,
+                    reuse_tree=True,
+                    tap_settings=True,
+                    metal_fast=True,
+                    adaptive_general=True,
+                )
+
+        self.assertEqual(captured_kwargs.get("pre_tap_wait"), 0.05)
 
 
 

@@ -464,9 +464,10 @@ def passive_exit_reason(root, proc=Path('/proc')):
 def execute_passive():
     select_lifecycle()
     recorded = lifecycle.command
+    fast_shutdown = os.environ.get('XSIM_FAST_SHUTDOWN') == '1'
 
     def command(label, argv, timeout=120, check=True):
-        if 'darling' in argv:
+        if 'darling' in argv and not fast_shutdown:
             recorded(label + '-disk-floor', ['python3', lifecycle.REPO / 'tools/disk_floor.py'])
         return recorded(label, argv, timeout, check)
 

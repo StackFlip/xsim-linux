@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -20,8 +21,10 @@ PERSONA_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-person
 PTHREAD_CANCELED_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-pthread-canceled.patch"
 GETATTRLISTBULK_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-getattrlistbulk-xsim.patch"
 DYLD_ADDFILESIGS_RPC_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-dyld-addfilesigs-rpc.patch"
+LIBPLATFORM_FAST_STRING_PATCH_PATH = REPO_ROOT / "native/patches/darling-libplatform-fast-string.patch"
 MLDR_STACK_COPY_PATCH_PATH = REPO_ROOT / "native/patches/mldr-copy-args-to-stack.patch"
 XNU_SUBMODULE = Path("/mnt/DATA/xsim-linux-cache/rb1/darling/src/external/xnu")
+LIBPLATFORM_SUBMODULE = Path("/mnt/DATA/xsim-linux-cache/rb1/darling/src/external/libplatform")
 MLDR_SRC_DIR = Path("/mnt/DATA/xsim-linux-cache/rb1/darling/src/startup/mldr")
 LIVE_OUT_ROOT = o2.DEFAULT_OUT_ROOT
 LIVE_BO2 = LIVE_OUT_ROOT / "b-o2"
@@ -557,9 +560,333 @@ class V1O2ClientsUnitTests(unittest.TestCase):
         args = o2.parse_args([])
         self.assertIsNone(args.kernel_patch)
         self.assertFalse(args.no_sync_codesign)
-        custom = o2.parse_args(["--kernel-patch", str(PERSONA_PATCH_PATH), "--no-sync-codesign"])
+        custom = o2.parse_args(
+            [
+                "--kernel-patch",
+                str(PERSONA_PATCH_PATH),
+                "--libplatform-patch",
+                str(LIBPLATFORM_FAST_STRING_PATCH_PATH),
+                "--no-sync-codesign",
+            ]
+        )
         self.assertEqual(custom.kernel_patch, [PERSONA_PATCH_PATH])
+        self.assertEqual(custom.libplatform_patch, [LIBPLATFORM_FAST_STRING_PATCH_PATH])
         self.assertTrue(custom.no_sync_codesign)
+
+    def test_libplatform_fast_string_patch_wired_applies_and_passes_c_behavior(self) -> None:
+        self.assertTrue(LIBPLATFORM_FAST_STRING_PATCH_PATH.is_file(), f"Missing {LIBPLATFORM_FAST_STRING_PATCH_PATH}")
+        self.assertIn(LIBPLATFORM_FAST_STRING_PATCH_PATH, o2.DEFAULT_LIBPLATFORM_PATCHES)
+
+        cmd = o2._bwrap_cmd(
+            Path("/src/darling"),
+            Path("/tmp/build"),
+            ["make"],
+            libplatform_src=Path("/tmp/libplatform-stage"),
+        )
+        lp_idx = cmd.index("/src/darling/src/external/libplatform")
+        self.assertEqual(
+            cmd[lp_idx - 2:lp_idx + 1],
+            ["--ro-bind", "/tmp/libplatform-stage", "/src/darling/src/external/libplatform"],
+        )
+
+        if not LIBPLATFORM_SUBMODULE.is_dir():
+            self.skipTest(f"libplatform checkout absent: {LIBPLATFORM_SUBMODULE}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_darling = root / "darling"
+            fake_lp = fake_darling / "src/external/libplatform"
+            rels = (
+                "src/string/generic/bzero.c",
+                "src/string/generic/memset_pattern.c",
+                "src/string/generic/memmove.c",
+                "src/string/generic/memcmp.c",
+            )
+            for rel in rels:
+                dst = fake_lp / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(LIBPLATFORM_SUBMODULE / rel, dst)
+
+            subprocess.run(["git", "init", "-q"], cwd=fake_lp, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=fake_lp, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=fake_lp, check=True)
+            subprocess.run(["git", "add", "."], cwd=fake_lp, check=True)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=fake_lp, check=True)
+
+            stage_lp = root / "stage-libplatform"
+            meta = o2.prepare_patched_libplatform_source(fake_darling, stage_lp)
+            self.assertEqual([p["status"] for p in meta["patches"]], ["applied"])
+
+            subprocess.run(["git", "-C", str(fake_lp), "apply", str(LIBPLATFORM_FAST_STRING_PATCH_PATH)], check=True)
+            meta_idempotent = o2.prepare_patched_libplatform_source(fake_darling, root / "stage-libplatform-2")
+            self.assertEqual([p["status"] for p in meta_idempotent["patches"]], ["already_applied"])
+
+            inc_dir = root / "inc/platform"
+            inc_dir.mkdir(parents=True)
+            (inc_dir / "string.h").write_text(
+                "#ifndef _PLATFORM_STRING_H_\n"
+                "#define _PLATFORM_STRING_H_\n"
+                "#include <stddef.h>\n"
+                "#include <stdint.h>\n"
+                "#include <sys/types.h>\n"
+                "#define _PLATFORM_OPTIMIZED_BZERO 0\n"
+                "#define _PLATFORM_OPTIMIZED_MEMCMP 0\n"
+                "#define _PLATFORM_OPTIMIZED_MEMMOVE 0\n"
+                "#define _PLATFORM_OPTIMIZED_MEMSET 0\n"
+                "#define _PLATFORM_OPTIMIZED_MEMSET_PATTERN4 0\n"
+                "#define _PLATFORM_OPTIMIZED_MEMSET_PATTERN8 0\n"
+                "#define _PLATFORM_OPTIMIZED_MEMSET_PATTERN16 0\n"
+                "void *_platform_memset(void *b, int c, size_t len);\n"
+                "void _platform_bzero(void *s, size_t n);\n"
+                "void _platform_memset_pattern4(void *b, const void *pattern4, size_t len);\n"
+                "void _platform_memset_pattern8(void *b, const void *pattern8, size_t len);\n"
+                "void _platform_memset_pattern16(void *b, const void *pattern16, size_t len);\n"
+                "void *_platform_memmove(void *dst, const void *src, size_t n);\n"
+                "int _platform_memcmp(const void *s1, const void *s2, size_t n);\n"
+                "#endif\n",
+                encoding="utf-8",
+            )
+            harness_c = root / "harness.c"
+            harness_c.write_text(
+                r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "platform/string.h"
+
+#define GUARD 32U
+#define BUF_CAP (70000U + GUARD * 2U)
+
+static uint8_t buf[BUF_CAP];
+static uint8_t ref_src[BUF_CAP];
+static uint8_t work_a[BUF_CAP];
+static uint8_t ref_a[BUF_CAP];
+
+static void fill_guard(uint8_t *p, size_t n, uint8_t seed) {
+    for (size_t i = 0; i < n; i++) p[i] = (uint8_t)((i * 73U + seed) ^ 0xA5U);
+}
+
+static void check_guard(const uint8_t *p, size_t off, size_t len, uint8_t seed) {
+    for (size_t i = 0; i < off; i++) {
+        assert(p[i] == (uint8_t)((i * 73U + seed) ^ 0xA5U));
+    }
+    for (size_t i = off + len; i < off + len + GUARD; i++) {
+        assert(p[i] == (uint8_t)((i * 73U + seed) ^ 0xA5U));
+    }
+}
+
+static void naive_memmove(uint8_t *d, const uint8_t *s, size_t n) {
+    if (n == 0 || d == s) return;
+    if (d < s) {
+        for (size_t i = 0; i < n; i++) d[i] = s[i];
+    } else {
+        for (size_t i = n; i > 0; i--) d[i - 1] = s[i - 1];
+    }
+}
+
+static void test_memset_and_bzero(void) {
+    static const size_t extra_lens[] = {4096U, 4097U, 65536U, 65551U};
+    for (size_t off = 0; off < 16U; off++) {
+        for (size_t len = 0; len <= 512U; len++) {
+            uint8_t val = (uint8_t)((len + off * 13U) & 0xffU);
+            size_t total = GUARD + off + len + GUARD;
+            fill_guard(buf, total, 0x11U);
+            void *ret = _platform_memset(buf + GUARD + off, (int)val | 0x200, len);
+            assert(ret == buf + GUARD + off);
+            check_guard(buf, GUARD + off, len, 0x11U);
+            for (size_t i = 0; i < len; i++) assert(buf[GUARD + off + i] == val);
+
+            fill_guard(buf, total, 0x22U);
+            _platform_bzero(buf + GUARD + off, len);
+            check_guard(buf, GUARD + off, len, 0x22U);
+            for (size_t i = 0; i < len; i++) assert(buf[GUARD + off + i] == 0);
+        }
+        for (size_t k = 0; k < sizeof(extra_lens) / sizeof(extra_lens[0]); k++) {
+            size_t len = extra_lens[k];
+            size_t total = GUARD + off + len + GUARD;
+            fill_guard(buf, total, 0x33U);
+            assert(_platform_memset(buf + GUARD + off, 0x5d, len) == buf + GUARD + off);
+            check_guard(buf, GUARD + off, len, 0x33U);
+            for (size_t i = 0; i < len; i++) assert(buf[GUARD + off + i] == 0x5d);
+
+            fill_guard(buf, total, 0x44U);
+            _platform_bzero(buf + GUARD + off, len);
+            check_guard(buf, GUARD + off, len, 0x44U);
+            for (size_t i = 0; i < len; i++) assert(buf[GUARD + off + i] == 0);
+        }
+    }
+}
+
+static void test_memset_patterns(void) {
+    uint8_t pat16[16];
+    for (size_t i = 0; i < 16U; i++) pat16[i] = (uint8_t)(0x10U + i * 11U);
+
+    for (size_t off = 0; off < 16U; off++) {
+        for (size_t len = 0; len <= 512U; len++) {
+            size_t total = GUARD + off + len + GUARD;
+
+            fill_guard(buf, total, 0x51U);
+            _platform_memset_pattern4(buf + GUARD + off, pat16, len);
+            check_guard(buf, GUARD + off, len, 0x51U);
+            for (size_t i = 0; i < len; i++) assert(buf[GUARD + off + i] == pat16[i % 4U]);
+
+            fill_guard(buf, total, 0x52U);
+            _platform_memset_pattern8(buf + GUARD + off, pat16, len);
+            check_guard(buf, GUARD + off, len, 0x52U);
+            for (size_t i = 0; i < len; i++) assert(buf[GUARD + off + i] == pat16[i % 8U]);
+
+            fill_guard(buf, total, 0x53U);
+            _platform_memset_pattern16(buf + GUARD + off, pat16, len);
+            check_guard(buf, GUARD + off, len, 0x53U);
+            for (size_t i = 0; i < len; i++) assert(buf[GUARD + off + i] == pat16[i % 16U]);
+        }
+    }
+    /* Large 4096 test + overlapping pattern-inside-dest */
+    size_t len = 4096U;
+    fill_guard(buf, GUARD + len + GUARD, 0x54U);
+    _platform_memset_pattern4(buf + GUARD, pat16, len);
+    check_guard(buf, GUARD, len, 0x54U);
+    for (size_t i = 0; i < len; i++) assert(buf[GUARD + i] == pat16[i % 4U]);
+
+    fill_guard(buf, GUARD + len + GUARD, 0x55U);
+    _platform_memset_pattern8(buf + GUARD, pat16, len);
+    check_guard(buf, GUARD, len, 0x55U);
+    for (size_t i = 0; i < len; i++) assert(buf[GUARD + i] == pat16[i % 8U]);
+
+    fill_guard(buf, GUARD + len + GUARD, 0x56U);
+    _platform_memset_pattern16(buf + GUARD, pat16, len);
+    check_guard(buf, GUARD, len, 0x56U);
+    for (size_t i = 0; i < len; i++) assert(buf[GUARD + i] == pat16[i % 16U]);
+
+    /* Overlapping pattern placed inside destination buffer at multiple offsets */
+    uint8_t expect[128];
+    for (size_t po = 0; po <= 32U; po += 4U) {
+        fill_guard(buf, 256U, 0x61U);
+        naive_memmove(expect, buf + GUARD + po, 16U);
+        _platform_memset_pattern4(buf + GUARD, buf + GUARD + po, 97U);
+        for (size_t i = 0; i < 97U; i++) assert(buf[GUARD + i] == expect[i % 4U]);
+
+        fill_guard(buf, 256U, 0x62U);
+        naive_memmove(expect, buf + GUARD + po, 16U);
+        _platform_memset_pattern8(buf + GUARD, buf + GUARD + po, 97U);
+        for (size_t i = 0; i < 97U; i++) assert(buf[GUARD + i] == expect[i % 8U]);
+
+        fill_guard(buf, 256U, 0x63U);
+        naive_memmove(expect, buf + GUARD + po, 16U);
+        _platform_memset_pattern16(buf + GUARD, buf + GUARD + po, 97U);
+        for (size_t i = 0; i < 97U; i++) assert(buf[GUARD + i] == expect[i % 16U]);
+    }
+}
+
+static void test_memmove(void) {
+    static const size_t lens_short[] = {0U, 1U, 2U, 3U, 4U, 7U, 8U, 15U, 16U, 17U, 31U, 32U, 33U, 63U, 64U, 65U, 127U, 128U, 255U, 256U, 257U, 512U};
+    static const size_t lens_large[] = {4096U, 4099U, 65536U, 65553U};
+    for (size_t i = 0; i < BUF_CAP; i++) ref_src[i] = (uint8_t)((i * 29U + 7U) & 0xffU);
+
+    for (size_t sa = 0; sa < 16U; sa++) {
+        for (size_t da = 0; da < 16U; da++) {
+            for (size_t li = 0; li < sizeof(lens_short) / sizeof(lens_short[0]); li++) {
+                size_t len = lens_short[li];
+                size_t total = GUARD + da + len + GUARD;
+                fill_guard(buf, total, 0x71U);
+                void *ret = _platform_memmove(buf + GUARD + da, ref_src + GUARD + sa, len);
+                assert(ret == buf + GUARD + da);
+                check_guard(buf, GUARD + da, len, 0x71U);
+                for (size_t i = 0; i < len; i++) assert(buf[GUARD + da + i] == ref_src[GUARD + sa + i]);
+            }
+        }
+    }
+    for (size_t sa = 0; sa < 16U; sa += 3U) {
+        for (size_t da = 0; da < 16U; da += 5U) {
+            for (size_t li = 0; li < sizeof(lens_large) / sizeof(lens_large[0]); li++) {
+                size_t len = lens_large[li];
+                size_t total = GUARD + da + len + GUARD;
+                fill_guard(buf, total, 0x72U);
+                void *ret = _platform_memmove(buf + GUARD + da, ref_src + GUARD + sa, len);
+                assert(ret == buf + GUARD + da);
+                check_guard(buf, GUARD + da, len, 0x72U);
+                for (size_t i = 0; i < len; i++) assert(buf[GUARD + da + i] == ref_src[GUARD + sa + i]);
+            }
+        }
+    }
+    /* Exhaustive overlap tests for deltas in [-64..+64] across key lengths */
+    static const size_t overlap_lens[] = {0U, 1U, 3U, 7U, 15U, 16U, 17U, 31U, 32U, 33U, 48U, 64U, 95U, 256U, 257U, 512U, 4096U};
+    for (size_t li = 0; li < sizeof(overlap_lens) / sizeof(overlap_lens[0]); li++) {
+        size_t len = overlap_lens[li];
+        for (int delta = -64; delta <= 64; delta++) {
+            size_t base = 128U;
+            size_t total = base + len + 128U;
+            fill_guard(work_a, total, 0x81U);
+            naive_memmove(ref_a, work_a, total);
+            uint8_t *d = work_a + base + delta;
+            const uint8_t *s = work_a + base;
+            assert(_platform_memmove(d, s, len) == d);
+            naive_memmove(ref_a + base + delta, ref_a + base, len);
+            for (size_t i = 0; i < total; i++) assert(work_a[i] == ref_a[i]);
+        }
+    }
+}
+
+static void test_memcmp(void) {
+    uint8_t a[160], b[160];
+    for (size_t n = 0; n <= 128U; n++) {
+        for (size_t i = 0; i < sizeof(a); i++) {
+            a[i] = b[i] = (uint8_t)(i * 37U + 5U);
+        }
+        assert(_platform_memcmp(a, b, n) == 0);
+        for (size_t off = 0; off < 8U; off++) {
+            assert(_platform_memcmp(a + off, b + off, n) == 0);
+            for (size_t pos = 0; pos < n; pos++) {
+                a[off + pos] = 0x00U;
+                b[off + pos] = 0xffU;
+                assert(_platform_memcmp(a + off, b + off, n) < 0);
+                a[off + pos] = 0xffU;
+                b[off + pos] = 0x00U;
+                assert(_platform_memcmp(a + off, b + off, n) > 0);
+                a[off + pos] = b[off + pos] = (uint8_t)((off + pos) * 37U + 5U);
+            }
+        }
+    }
+}
+
+int main(void) {
+    test_memset_and_bzero();
+    test_memset_patterns();
+    test_memmove();
+    test_memcmp();
+    return 0;
+}
+""",
+                encoding="utf-8",
+            )
+            cc = shutil.which("clang-19") or shutil.which("/usr/bin/clang-18") or shutil.which("cc")
+            if not cc:
+                self.skipTest("No C compiler available")
+            out_bin = root / "harness"
+            subprocess.run(
+                [
+                    cc,
+                    "-O2",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-DVARIANT_STATIC=0",
+                    "-I",
+                    str(root / "inc"),
+                    str(stage_lp / "src/string/generic/bzero.c"),
+                    str(stage_lp / "src/string/generic/memset_pattern.c"),
+                    str(stage_lp / "src/string/generic/memmove.c"),
+                    str(stage_lp / "src/string/generic/memcmp.c"),
+                    str(harness_c),
+                    "-o",
+                    str(out_bin),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run([str(out_bin)], check=True, capture_output=True, text=True, timeout=60)
 
 
 @unittest.skipUnless(LIVE_BO2.is_dir() and LIVE_V1.is_dir(), "Frozen b-o2 or v1/b1 bundle not present")

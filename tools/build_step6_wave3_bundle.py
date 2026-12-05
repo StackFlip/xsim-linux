@@ -38,8 +38,8 @@ ADAPTER_DYLIB_NAMES = (
     "libxsim_kernel.dylib",
     "libxsim_kernel_sim.dylib",
 )
-REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o")
-REPLACED_KERNEL_OBJECTS = ("filesystem.o", "filesystem_private_dispatch.o", "interpose-host.o", "interpose-sim.o")
+REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "common_map.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o")
+REPLACED_KERNEL_OBJECTS = ("filesystem.o", "filesystem_identity.o", "filesystem_private_dispatch.o", "interpose-host.o", "interpose-sim.o")
 FILESYSTEM_SOURCE_BINDINGS = (
     ("XSIM_ATFD_POINTER_DELTA", "xsim_raw_atfd"),
     ("XSIM_VCHROOT_POINTER_DELTA", "xsim_raw_vchroot_expand"),
@@ -50,6 +50,7 @@ FILESYSTEM_SOURCE_BINDINGS = (
 WORKQUEUE_EVENT_DEFINE = "-DXSIM_WORKQUEUE_EVENT_WAIT"
 WORKLOOP_EVENT_DEFINE = "-DXSIM_WORKLOOP_EVENT_WAIT"
 WORKLOOP_HANDOFF_DEFINE = "-DXSIM_WORKLOOP_LOCAL_HANDOFF"
+FILESYSTEM_IDENTITY_CACHE_DEFINE = "-DXSIM_FILESYSTEM_IDENTITY_CACHE"
 
 
 def convert_filesystem_for_source_bindings(src_text: str) -> str:
@@ -110,6 +111,7 @@ def rewrite_compile_command(
     dep_path: Path,
     extra_defines: tuple[str, ...] = (),
     extra_includes: tuple[Path, ...] = (),
+    quote_includes: tuple[Path, ...] = (),
     opt_level: str = "-O2",
 ) -> list[str]:
     """Rewrite a recorded adapter compile command for local O2 rebuilds."""
@@ -121,6 +123,8 @@ def rewrite_compile_command(
 
     c_idx = cmd.index("-c")
     additions: list[str] = []
+    for qinc in quote_includes:
+        additions.extend(["-iquote", str(qinc)])
     for inc in extra_includes:
         additions.extend(["-I", str(inc)])
     for define in extra_defines:
@@ -292,6 +296,7 @@ def build_kernel_adapters(
     """Compile anonymous_vm, filesystem, kernel_init, workqueue, workloop, kernel_filesystem and link all 4 adapters."""
     work_dir.mkdir(parents=True, exist_ok=True)
     cmd_dir = v1_base / "logs/adapters/commands"
+    kqueue_cmd_dir = v1_base / "logs/adapters/kqueue/commands"
     native_dir = repo_root / "native"
 
     converted_kernel_init = work_dir / "kernel_init.c"
@@ -317,17 +322,19 @@ def build_kernel_adapters(
         workloop_defines.append(WORKLOOP_HANDOFF_DEFINE)
 
     compile_specs = (
-        ("anonymous_vm", "*base-anonymous_vm.json", native_dir / "anonymous_vm.c", (), (), "base", "anonymous_vm.o"),
-        ("filesystem", "*base-filesystem.json", converted_filesystem, (), (native_dir,), "base", "filesystem.o"),
-        ("kernel_init", "*base-kernel_init.json", converted_kernel_init, (), (native_dir,), "base", "kernel_init.o"),
-        ("spawnattr", "*base-spawnattr.json", native_dir / "spawnattr.c", (), (native_dir,), "base", "spawnattr.o"),
-        ("spawn_ports", "*base-spawn_ports.json", native_dir / "spawn_ports.c", (), (native_dir,), "base", "spawn_ports.o"),
-        ("workqueue", "*base-workqueue.json", native_dir / "workqueue.c", (WORKQUEUE_EVENT_DEFINE,), (native_dir,), "base", "workqueue.o"),
-        ("workloop", "*base-workloop.json", native_dir / "workloop.c", tuple(workloop_defines), (native_dir,), "base", "workloop.o"),
-        ("kernel_filesystem", "*kernel-filesystem.json", converted_filesystem, (), (native_dir,), "kernel", "filesystem.o"),
-        ("kernel_dispatch", "*kernel-filesystem_private_dispatch.json", converted_dispatch, (), (native_dir,), "kernel", "filesystem_private_dispatch.o"),
-        ("kernel_interpose_host", "*kernel-interpose-host.json", native_dir / "filesystem_api_interpose.c", (), (native_dir,), "kernel", "interpose-host.o"),
-        ("kernel_interpose_sim", "*kernel-interpose-sim.json", native_dir / "filesystem_api_interpose.c", (), (native_dir,), "kernel", "interpose-sim.o"),
+        ("anonymous_vm", cmd_dir, "*base-anonymous_vm.json", native_dir / "anonymous_vm.c", (), (), "base", "anonymous_vm.o"),
+        ("common_map", kqueue_cmd_dir, "*kqueue-common_map.json", native_dir / "kqueue_map_fast.c", (), (), "base", "common_map.o"),
+        ("filesystem", cmd_dir, "*base-filesystem.json", converted_filesystem, (), (native_dir,), "base", "filesystem.o"),
+        ("kernel_init", cmd_dir, "*base-kernel_init.json", converted_kernel_init, (), (native_dir,), "base", "kernel_init.o"),
+        ("spawnattr", cmd_dir, "*base-spawnattr.json", native_dir / "spawnattr.c", (), (native_dir,), "base", "spawnattr.o"),
+        ("spawn_ports", cmd_dir, "*base-spawn_ports.json", native_dir / "spawn_ports.c", (), (native_dir,), "base", "spawn_ports.o"),
+        ("workqueue", cmd_dir, "*base-workqueue.json", native_dir / "workqueue.c", (WORKQUEUE_EVENT_DEFINE,), (native_dir,), "base", "workqueue.o"),
+        ("workloop", cmd_dir, "*base-workloop.json", native_dir / "workloop.c", tuple(workloop_defines), (native_dir,), "base", "workloop.o"),
+        ("kernel_filesystem", cmd_dir, "*kernel-filesystem.json", converted_filesystem, (), (native_dir,), "kernel", "filesystem.o"),
+        ("kernel_filesystem_identity", cmd_dir, "*kernel-filesystem_identity.json", native_dir / "filesystem_identity.c", (FILESYSTEM_IDENTITY_CACHE_DEFINE,), (native_dir,), "kernel", "filesystem_identity.o"),
+        ("kernel_dispatch", cmd_dir, "*kernel-filesystem_private_dispatch.json", converted_dispatch, (), (native_dir,), "kernel", "filesystem_private_dispatch.o"),
+        ("kernel_interpose_host", cmd_dir, "*kernel-interpose-host.json", native_dir / "filesystem_api_interpose.c", (), (native_dir,), "kernel", "interpose-host.o"),
+        ("kernel_interpose_sim", cmd_dir, "*kernel-interpose-sim.json", native_dir / "filesystem_api_interpose.c", (), (native_dir,), "kernel", "interpose-sim.o"),
     )
 
     valid_units = {spec[0] for spec in compile_specs} | {"*"}
@@ -348,8 +355,13 @@ def build_kernel_adapters(
     records: dict[str, dict] = {}
     built_base_objects: dict[str, Path] = {}
     built_kernel_objects: dict[str, Path] = {}
-    for unit, pattern, src_path, extra_defs, extra_incs, link_group, obj_key in compile_specs:
-        recorded = _load_recorded_command(cmd_dir, pattern)
+    for unit, unit_cmd_dir, pattern, src_path, extra_defs, extra_incs, link_group, obj_key in compile_specs:
+        recorded = _load_recorded_command(unit_cmd_dir, pattern)
+        quote_incs: tuple[Path, ...] = ()
+        if unit == "common_map":
+            quote_incs = tuple(
+                Path(tok[2:]) for tok in recorded if tok.startswith("-I") and tok.endswith("/src/common")
+            )
         obj_path = work_dir / f"{unit}.o"
         dep_path = work_dir / f"{unit}.o.d"
         combined_defs = tuple(dict.fromkeys((*extra_defs, *_unit_extra_defines(unit))))
@@ -360,6 +372,7 @@ def build_kernel_adapters(
             dep_path=dep_path,
             extra_defines=combined_defs,
             extra_includes=extra_incs,
+            quote_includes=quote_incs,
             opt_level="-O2",
         )
         rec = _run_cmd(cmd)
@@ -393,11 +406,13 @@ def build_kernel_adapters(
     out_kernel_sim = work_dir / "libxsim_kernel_sim.dylib"
     host_kernel_objects = {
         "filesystem.o": built_kernel_objects["filesystem.o"],
+        "filesystem_identity.o": built_kernel_objects["filesystem_identity.o"],
         "filesystem_private_dispatch.o": built_kernel_objects["filesystem_private_dispatch.o"],
         "interpose-host.o": built_kernel_objects["interpose-host.o"],
     }
     sim_kernel_objects = {
         "filesystem.o": built_kernel_objects["filesystem.o"],
+        "filesystem_identity.o": built_kernel_objects["filesystem_identity.o"],
         "filesystem_private_dispatch.o": built_kernel_objects["filesystem_private_dispatch.o"],
         "interpose-sim.o": built_kernel_objects["interpose-sim.o"],
     }
