@@ -1,0 +1,24 @@
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
+index 8502bfd..6c54032 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
+@@ -25,6 +25,7 @@ extern void xsim_sys_setegid(void);
+ extern void xsim_sys_seteuid(void);
+ extern void xsim_sysctl_bootargs(void);
+ extern void xsim_sys_getattrlist(void);
++extern void xsim_sys_getattrlistbulk(void);
+ extern void xsim_sys_initgroups(void);
+ extern void xsim_sys_posix_spawn(void);
+ extern void xsim_sysctlbyname_bootargs(void);
+@@ -675,7 +676,11 @@ void* __bsd_syscall_table[600] = {
+ 	[441] = sys_guarded_open_np,
+ 	[442] = sys_guarded_close_np,
+ 	[443] = sys_guarded_kqueue_np,
++#ifndef VARIANT_DYLD
++	[461] = xsim_sys_getattrlistbulk,
++#else
+ 	[461] = sys_getattrlistbulk,
++#endif
+ 	[462] = sys_clonefileat,
+ 	[463] = sys_openat,
+ 	[464] = sys_openat_nocancel,

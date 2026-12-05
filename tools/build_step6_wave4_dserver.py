@@ -32,8 +32,13 @@ WAVE6_8_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darling
 WAVE6_9_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_9")
 WAVE6_9_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_9")
 WAVE6_9_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_9.patch"
+WAVE6_11_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_11")
+WAVE6_11_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_11")
+WAVE6_11_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_11.patch"
+CODESIGN_SOURCE = Path(__file__).resolve().parent.parent / "native/codesign.c"
 DEFAULT_BUILDER_IMAGE = p1.DEFAULT_BUILDER_IMAGE
 EXPECTED_RPC_CALLNUMS = tuple(range(0x58530001, 0x5853000A))
+EXPECTED_WAVE6_11_RPC_CALLNUMS = EXPECTED_RPC_CALLNUMS + (0x5853000A,)
 
 
 def _validate_sha256_hex(digest: str) -> str:
@@ -173,13 +178,17 @@ def _verify_catalog_pair(catalog: Path, entitlements: Path) -> tuple[str, str]:
     return catalog_sha, entitlements_sha
 
 
-def verify_rpc_callnums(binary: Path) -> list[str]:
-    """Verify all 9 xsim RPC call numbers 0x58530001..0x58530009 appear in binary."""
+def verify_rpc_callnums(
+    binary: Path,
+    *,
+    expected: tuple[int, ...] = EXPECTED_RPC_CALLNUMS,
+) -> list[str]:
+    """Verify expected xsim RPC call numbers appear in binary."""
     blob = binary.read_bytes()
-    missing = [hex(num) for num in EXPECTED_RPC_CALLNUMS if struct.pack("<I", num) not in blob]
+    missing = [hex(num) for num in expected if struct.pack("<I", num) not in blob]
     if missing:
         raise RuntimeError(f"Missing expected RPC callnums in {binary}: {missing}")
-    return [hex(num) for num in EXPECTED_RPC_CALLNUMS]
+    return [hex(num) for num in expected]
 
 
 def prepare_wave4_source(
@@ -281,6 +290,33 @@ def prepare_wave6_9_source(
     return source
 
 
+def _verify_wave6_11_source(source: Path) -> None:
+    """Verify Wave 6.9 invariants plus Wave 6.11 cached F_ADDFILESIGS RPC handler."""
+    _verify_wave6_9_source(source)
+    call_cpp = (source / "src/call.cpp").read_text(encoding="utf-8")
+    for required in (
+        "XSIM_DSERVER_CALLNUM_ADDFILESIGS",
+        "handleAddFileSigsCall",
+        "g_fileSigCache",
+        "xsim_validate_file_signature",
+    ):
+        if required not in call_cpp:
+            raise RuntimeError(f"Wave 6.11 src/call.cpp missing {required!r}")
+
+
+def prepare_wave6_11_source(
+    *,
+    base_source: Path = WAVE6_9_SOURCE,
+    source: Path = WAVE6_11_SOURCE,
+    patch_path: Path = WAVE6_11_PATCH,
+    force: bool = False,
+) -> Path:
+    """Create isolated Wave 6.11 server source deterministically from Wave 6.9 + Wave 6.11 patch."""
+    prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_11_source(source)
+    return source
+
+
 def _git_head(repo: Path) -> str | None:
     if not (repo / ".git").exists():
         return None
@@ -308,6 +344,8 @@ def build_wave4_dserver(
     prepare_source: bool = False,
     force: bool = False,
     startup_loader_sha256: str | None = None,
+    extra_c_sources: tuple[tuple[str, Path], ...] = (),
+    expected_rpc_callnums: tuple[int, ...] = EXPECTED_RPC_CALLNUMS,
 ) -> dict:
     """Compile darlingserver from the Wave 4 source repo and write binary + receipt."""
     if startup_loader_sha256 is not None:
@@ -395,6 +433,55 @@ def build_wave4_dserver(
         for row in rows
         if row.get("output", "").startswith(p1._DUCT_TAPE_SRC_PREFIX)
     ]
+    for obj_name, src_path in extra_c_sources:
+        if not src_path.is_file():
+            raise FileNotFoundError(f"Extra C source file not found: {src_path}")
+        if use_host_clang:
+            p1.run_host(
+                cwd=out_dir,
+                argv=[
+                    "/usr/bin/clang-18",
+                    "-O2",
+                    "-std=c11",
+                    "-Wall",
+                    "-Wextra",
+                    "-c",
+                    f"-I{src_path.parent}",
+                    str(src_path),
+                    "-o",
+                    str(out_dir / obj_name),
+                ],
+            )
+        else:
+            extra_src_dir = out_dir / "extra-c-src"
+            extra_src_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_path, extra_src_dir / src_path.name)
+            sibling_hdr = src_path.with_suffix(".h")
+            if sibling_hdr.is_file():
+                shutil.copy2(sibling_hdr, extra_src_dir / sibling_hdr.name)
+            p1.run_docker(
+                image=builder_image,
+                name=f"xsim-dserver-extra-{Path(obj_name).stem}",
+                darling_src=darling_src,
+                server_src=source,
+                build_dir=build_dir,
+                out_dir=out_dir,
+                cwd="/out",
+                argv=[
+                    "/usr/bin/clang",
+                    "-O2",
+                    "-std=c11",
+                    "-Wall",
+                    "-Wextra",
+                    "-c",
+                    "-I/out/extra-c-src",
+                    f"/out/extra-c-src/{src_path.name}",
+                    "-o",
+                    f"/out/{obj_name}",
+                ],
+            )
+        extra_objs.append(f"/out/{obj_name}")
+
     link_args = p1.build_link_args(
         build_dir / "src/external/darlingserver/CMakeFiles/darlingserver.dir/link.txt",
         extra_objs,
@@ -428,7 +515,7 @@ def build_wave4_dserver(
             raise RuntimeError(
                 f"Compiled darlingserver missing expected XSIM_STARTUP_LOADER_SHA256 {startup_loader_sha256}"
             )
-    rpc_callnums = verify_rpc_callnums(out_binary)
+    rpc_callnums = verify_rpc_callnums(out_binary, expected=expected_rpc_callnums)
 
     compile_flags = [
         "-O2",
@@ -582,6 +669,46 @@ def build_wave6_9_dserver(
     )
 
 
+def build_wave6_11_dserver(
+    *,
+    source: Path = WAVE6_11_SOURCE,
+    base_source: Path = WAVE6_9_SOURCE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    base: Path = DEFAULT_BASE,
+    catalog: Path = DEFAULT_CATALOG,
+    entitlements: Path = DEFAULT_ENTITLEMENTS,
+    out_root: Path = WAVE6_11_OUT_ROOT,
+    patch_path: Path = WAVE6_11_PATCH,
+    codesign_source: Path = CODESIGN_SOURCE,
+    builder_image: str = DEFAULT_BUILDER_IMAGE,
+    use_host_clang: bool = True,
+    prepare_source: bool = False,
+    force: bool = False,
+    startup_loader_sha256: str | None = None,
+) -> dict:
+    """Compile darlingserver from Wave 6.11 source with cached xsim_codesign.o RPC 0x5853000A."""
+    if prepare_source or not source.exists():
+        prepare_wave6_11_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_11_source(source)
+    return build_wave4_dserver(
+        source=source,
+        base_source=base_source,
+        darling_src=darling_src,
+        base=base,
+        catalog=catalog,
+        entitlements=entitlements,
+        out_root=out_root,
+        patch_path=patch_path,
+        builder_image=builder_image,
+        use_host_clang=use_host_clang,
+        prepare_source=False,
+        force=force,
+        startup_loader_sha256=startup_loader_sha256,
+        extra_c_sources=(("xsim_codesign.o", codesign_source),),
+        expected_rpc_callnums=EXPECTED_WAVE6_11_RPC_CALLNUMS,
+    )
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
@@ -598,15 +725,31 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--wave6-7", action="store_true")
     parser.add_argument("--wave6-8", action="store_true")
     parser.add_argument("--wave6-9", action="store_true")
+    parser.add_argument("--wave6-11", action="store_true")
     parser.add_argument("--force", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9) if flag) > 1:
-        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, and --wave6-9")
-    if args.wave6_9:
+    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9, args.wave6_11) if flag) > 1:
+        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, --wave6-9, and --wave6-11")
+    if args.wave6_11:
+        receipt = build_wave6_11_dserver(
+            source=WAVE6_11_SOURCE if args.source == DEFAULT_SOURCE else args.source,
+            base_source=WAVE6_9_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,
+            darling_src=args.darling_src,
+            base=args.base,
+            catalog=args.catalog,
+            entitlements=args.entitlements,
+            out_root=WAVE6_11_OUT_ROOT if args.out_root == DEFAULT_OUT_ROOT else args.out_root,
+            patch_path=WAVE6_11_PATCH if args.patch == DEFAULT_PATCH else args.patch,
+            use_host_clang=not args.use_docker,
+            prepare_source=args.prepare_source,
+            force=args.force,
+            startup_loader_sha256=args.startup_loader_sha256,
+        )
+    elif args.wave6_9:
         receipt = build_wave6_9_dserver(
             source=WAVE6_9_SOURCE if args.source == DEFAULT_SOURCE else args.source,
             base_source=WAVE6_8_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,

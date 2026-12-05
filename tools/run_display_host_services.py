@@ -186,6 +186,7 @@ class Services:
         self.kit=KIT/'bridge'
         self.sequence=0
         self._lock=threading.Lock()
+        self.extra_service_tasks=[]
 
     def command(self, name, arguments, timeout=60):
         with self._lock:
@@ -327,8 +328,12 @@ class Services:
             metal_cmd=self.d+[guest(self.kit/'launchctl-context'),'submit','-l',METAL_SERVICE_LABEL,'-o',guest(metal_log),'-e',guest(metal_log),'--','/usr/bin/env',*metal_env,*metal_args]
             self.jobs.append(METAL_SERVICE_LABEL)
             tasks.append(('metal-sim-server',metal_cmd[len(self.d):],metal_log,'metal-sim-server ready service='+metal['service']))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+        extra_tasks=list(getattr(self,'extra_service_tasks',()))
+        max_workers=max(1,len(tasks)+len(extra_tasks))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures=[pool.submit(_start_service,*task) for task in tasks]
+            for _,extra_fn in extra_tasks:
+                futures.append(pool.submit(extra_fn))
             for fut in futures:
                 fut.result()
         self._receiver_record('all', metal_snapshot if self.metal_enabled else None)

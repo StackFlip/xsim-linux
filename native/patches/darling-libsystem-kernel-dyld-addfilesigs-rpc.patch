@@ -1,0 +1,192 @@
+diff --git a/darling/src/libsystem_kernel/emulation/xsim/darling_fcntl.c b/darling/src/libsystem_kernel/emulation/xsim/darling_fcntl.c
+index aa82880..4c81959 100644
+--- a/darling/src/libsystem_kernel/emulation/xsim/darling_fcntl.c
++++ b/darling/src/libsystem_kernel/emulation/xsim/darling_fcntl.c
+@@ -3,6 +3,13 @@
+  * wrapper through a checked trampoline. See tools/patch_darling_dyld.py.
+  */
+ #include "codesign.h"
++#include <darling/emulation/linux_premigration/elfcalls_wrapper.h>
++#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include <darling/emulation/conversion/network/recvmsg.h>
++#include <darling/emulation/conversion/network/getsockopt.h>
++#include <sys/_types/_iovec_t.h>
++
++extern struct elf_calls* _elfcalls;
+ 
+ typedef long (*darling_pread)(int, void *, int, int64_t);
+ typedef long (*darling_fcntl)(int, int, long);
+@@ -13,16 +20,173 @@ long xsim_fcntl(int fd, int cmd, long argument);
+ extern long sys_pread_nocancel(int, void *, int, int64_t);
+ extern long xsim_dyld_fcntl_original(int, int, long);
+ 
++#define XSIM_DSERVER_CALLNUM_ADDFILESIGS 0x5853000AU
++
++struct xsim_addfilesigs_req {
++    uint32_t number;
++    int32_t pid;
++    int32_t tid;
++    uint32_t architecture;
++    uint32_t cmd;
++    int32_t fd_index;
++    int64_t file_start;
++    uint64_t blob_start;
++    uint64_t blob_size;
++};
++
++struct xsim_addfilesigs_reply {
++    uint32_t number;
++    int32_t code;
++    int64_t out_file_start;
++};
++
+ static long read_from_darling(void *context, void *buffer, int length, int64_t offset) {
+     darling_pread read_at = sys_pread_nocancel;
+     return read_at((int)(intptr_t)context, buffer, length, offset);
+ }
+ 
++#if defined(__x86_64__)
++static void close_unexpected_cmsg_fds(struct linux_msghdr *msg) {
++    if (!msg->msg_control || msg->msg_controllen < sizeof(struct linux_cmsghdr)) {
++        return;
++    }
++    struct linux_cmsghdr *cmsg = (struct linux_cmsghdr *)msg->msg_control;
++    if (cmsg->cmsg_level != LINUX_SOL_SOCKET || cmsg->cmsg_type != 1 ||
++        cmsg->cmsg_len <= LINUX_CMSG_LEN(0) ||
++        cmsg->cmsg_len > msg->msg_controllen) {
++        return;
++    }
++    size_t n = (cmsg->cmsg_len - LINUX_CMSG_LEN(0)) / sizeof(int);
++    for (size_t i = 0; i < n; ++i) {
++        int rfd = -1;
++        unsigned char *src = &cmsg->cmsg_data[i * sizeof(int)];
++        unsigned char *dst = (unsigned char *)&rfd;
++        for (size_t b = 0; b < sizeof(int); ++b) {
++            dst[b] = src[b];
++        }
++        if (rfd >= 0) {
++            LINUX_SYSCALL1(__NR_close, rfd);
++        }
++    }
++}
++
++static int try_dserver_addfilesigs(int fd, struct xsim_file_signature *sig, long *out_ret) {
++    if (!_elfcalls || !sig || fd < 0) {
++        return 0;
++    }
++    int sock = __dserver_per_thread_socket();
++    const void *addr = __dserver_socket_address();
++    if (sock < 0 || !addr) {
++        return 0;
++    }
++
++    struct xsim_addfilesigs_req req;
++    req.number = XSIM_DSERVER_CALLNUM_ADDFILESIGS;
++    req.pid = (int32_t)LINUX_SYSCALL0(__NR_getpid);
++    req.tid = (int32_t)LINUX_SYSCALL0(__NR_gettid);
++    req.architecture = 2u;
++    req.cmd = 97u;
++    req.fd_index = 0;
++    req.file_start = sig->file_start;
++    req.blob_start = (uint64_t)sig->blob_start;
++    req.blob_size = (uint64_t)sig->blob_size;
++
++    struct iovec call_iov;
++    call_iov.iov_base = &req;
++    call_iov.iov_len = sizeof(req);
++
++    unsigned char cmsg_buf[LINUX_CMSG_SPACE(sizeof(int))];
++    for (size_t i = 0; i < sizeof(cmsg_buf); ++i) {
++        cmsg_buf[i] = 0;
++    }
++    struct linux_cmsghdr *cmsg = (struct linux_cmsghdr *)&cmsg_buf[0];
++    cmsg->cmsg_len = LINUX_CMSG_LEN(sizeof(int));
++    cmsg->cmsg_level = LINUX_SOL_SOCKET;
++    cmsg->cmsg_type = 1;
++    const unsigned char *fd_bytes = (const unsigned char *)&fd;
++    for (size_t b = 0; b < sizeof(int); ++b) {
++        cmsg->cmsg_data[b] = fd_bytes[b];
++    }
++
++    struct linux_msghdr callmsg;
++    callmsg.msg_name = (void *)addr;
++    callmsg.msg_namelen = 110;
++    callmsg.msg_iov = &call_iov;
++    callmsg.msg_iovlen = 1;
++    callmsg.msg_control = cmsg_buf;
++    callmsg.msg_controllen = sizeof(cmsg_buf);
++    callmsg.msg_flags = 0;
++
++    long sret;
++    do {
++        sret = LINUX_SYSCALL(__NR_sendmsg, sock, &callmsg, 0);
++    } while (sret == -4);
++    if (sret != (long)sizeof(req)) {
++        return 0;
++    }
++
++    struct xsim_addfilesigs_reply reply;
++    reply.number = 0;
++    reply.code = 0;
++    reply.out_file_start = 0;
++
++    struct iovec reply_iov;
++    reply_iov.iov_base = &reply;
++    reply_iov.iov_len = sizeof(reply);
++
++    unsigned char ctrl_buf[64];
++    struct linux_msghdr replymsg;
++    replymsg.msg_name = NULL;
++    replymsg.msg_namelen = 0;
++    replymsg.msg_iov = &reply_iov;
++    replymsg.msg_iovlen = 1;
++    replymsg.msg_control = ctrl_buf;
++    replymsg.msg_controllen = sizeof(ctrl_buf);
++    replymsg.msg_flags = 0;
++
++    long rret;
++    do {
++        replymsg.msg_controllen = sizeof(ctrl_buf);
++        rret = LINUX_SYSCALL(__NR_recvmsg, sock, &replymsg, 0);
++    } while (rret == -4);
++    close_unexpected_cmsg_fds(&replymsg);
++
++    if (rret != (long)sizeof(reply) || reply.number != XSIM_DSERVER_CALLNUM_ADDFILESIGS) {
++        return 0;
++    }
++    if (reply.code == 0) {
++        sig->file_start = reply.out_file_start;
++        *out_ret = 0;
++        return 1;
++    }
++    if (reply.code != -78 && reply.code != -38) {
++        *out_ret = (long)reply.code;
++        return 1;
++    }
++    return 0;
++}
++#endif
++
+ long xsim_fcntl(int fd, int cmd, long argument) {
++#if defined(__x86_64__)
++    if (cmd == 97) {
++        long rpc_ret = 0;
++        if (try_dserver_addfilesigs(fd, (struct xsim_file_signature *)argument, &rpc_ret)) {
++            return rpc_ret;
++        }
++        return xsim_register_file_signature(read_from_darling, (void *)(intptr_t)fd,
++                                            (struct xsim_file_signature *)argument);
++    }
++    if (cmd == 83) {
++        return xsim_register_file_signature(read_from_darling, (void *)(intptr_t)fd,
++                                            (struct xsim_file_signature *)argument);
++    }
++#else
+     if (cmd == 83 || cmd == 97) {
+         return xsim_register_file_signature(read_from_darling, (void *)(intptr_t)fd,
+                                             (struct xsim_file_signature *)argument);
+     }
++#endif
+     darling_fcntl original = xsim_dyld_fcntl_original;
+     return original(fd, cmd, argument);
+ }

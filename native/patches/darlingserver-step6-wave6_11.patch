@@ -1,0 +1,261 @@
+diff --git a/src/call.cpp b/src/call.cpp
+index e28aa12..2a262e2 100644
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -36,17 +36,256 @@
+ #include <iomanip>
+ #include <sstream>
+ #include <string>
++#include <cerrno>
++#include <cstring>
++#include <iterator>
++#include <mutex>
++#include <sys/stat.h>
++#include <thread>
++#include <unistd.h>
++#include <unordered_map>
+ 
+ static DarlingServer::Log callLog("calls");
+ 
+ DarlingServer::Log DarlingServer::Call::rpcReplyLog("replies");
+ 
++extern "C" {
++typedef long (*xsim_read_at_fn)(void*, void*, int, int64_t);
++struct xsim_file_signature {
++	int64_t file_start;
++	uintptr_t blob_start;
++	size_t blob_size;
++};
++struct xsim_signature_info {
++	uint64_t end_offset;
++	uint8_t cdhash[20];
++	uint8_t hash_type;
++};
++long xsim_validate_file_signature(xsim_read_at_fn read_at, void* context,
++                                  const struct xsim_file_signature* signature,
++                                  struct xsim_signature_info* info);
++}
++
++namespace {
++
++constexpr uint32_t XSIM_DSERVER_CALLNUM_ADDFILESIGS = 0x5853000AU;
++constexpr uint32_t XSIM_F_ADDFILESIGS = 83U;
++constexpr uint32_t XSIM_F_ADDFILESIGS_RETURN = 97U;
++constexpr size_t XSIM_FILESIG_CACHE_MAX = 256;
++
++struct xsim_addfilesigs_req_t {
++	uint32_t number;
++	int32_t pid;
++	int32_t tid;
++	uint32_t architecture;
++	uint32_t cmd;
++	int32_t fd_index;
++	int64_t file_start;
++	uint64_t blob_start;
++	uint64_t blob_size;
++};
++
++struct xsim_addfilesigs_reply_t {
++	uint32_t number;
++	int32_t code;
++	int64_t out_file_start;
++};
++
++static_assert(sizeof(dserver_rpc_callhdr_t) == 16, "unexpected dserver_rpc_callhdr_t size");
++static_assert(sizeof(xsim_addfilesigs_req_t) == 48, "unexpected xsim_addfilesigs_req_t size");
++static_assert(sizeof(xsim_addfilesigs_reply_t) == 16, "unexpected xsim_addfilesigs_reply_t size");
++
++struct FileSigCacheKey {
++	uint64_t dev;
++	uint64_t ino;
++	int64_t size;
++	int64_t mtime_sec;
++	int64_t mtime_nsec;
++	int64_t ctime_sec;
++	int64_t ctime_nsec;
++	int64_t file_start;
++	uint64_t blob_start;
++	uint64_t blob_size;
++
++	bool operator==(const FileSigCacheKey& o) const {
++		return dev == o.dev && ino == o.ino && size == o.size &&
++		       mtime_sec == o.mtime_sec && mtime_nsec == o.mtime_nsec &&
++		       ctime_sec == o.ctime_sec && ctime_nsec == o.ctime_nsec &&
++		       file_start == o.file_start && blob_start == o.blob_start &&
++		       blob_size == o.blob_size;
++	}
++};
++
++struct FileSigCacheKeyHash {
++	size_t operator()(const FileSigCacheKey& k) const {
++		uint64_t h = 0x9e3779b97f4a7c15ULL;
++		auto mix = [&](uint64_t v) {
++			h ^= v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2);
++		};
++		mix(k.dev);
++		mix(k.ino);
++		mix(static_cast<uint64_t>(k.size));
++		mix(static_cast<uint64_t>(k.mtime_sec));
++		mix(static_cast<uint64_t>(k.mtime_nsec));
++		mix(static_cast<uint64_t>(k.ctime_sec));
++		mix(static_cast<uint64_t>(k.ctime_nsec));
++		mix(static_cast<uint64_t>(k.file_start));
++		mix(k.blob_start);
++		mix(k.blob_size);
++		return static_cast<size_t>(h);
++	}
++};
++
++struct FileSigCacheEntry {
++	int32_t code;
++	int64_t out_file_start;
++	uint64_t last_used;
++};
++
++std::mutex g_fileSigCacheMutex;
++std::unordered_map<FileSigCacheKey, FileSigCacheEntry, FileSigCacheKeyHash> g_fileSigCache;
++uint64_t g_fileSigCacheSeq = 0;
++
++FileSigCacheKey makeFileSigKey(const struct stat& st, const xsim_addfilesigs_req_t& req) {
++	return FileSigCacheKey{
++		static_cast<uint64_t>(st.st_dev),
++		static_cast<uint64_t>(st.st_ino),
++		static_cast<int64_t>(st.st_size),
++		static_cast<int64_t>(st.st_mtim.tv_sec),
++		static_cast<int64_t>(st.st_mtim.tv_nsec),
++		static_cast<int64_t>(st.st_ctim.tv_sec),
++		static_cast<int64_t>(st.st_ctim.tv_nsec),
++		req.file_start,
++		req.blob_start,
++		req.blob_size,
++	};
++}
++
++long xsim_linux_pread_cb(void* ctx, void* buf, int length, int64_t offset) {
++	if (!ctx || (!buf && length > 0) || length < 0 || offset < 0) {
++		return -22;
++	}
++	int fd = *static_cast<const int*>(ctx);
++	uint8_t* dst = static_cast<uint8_t*>(buf);
++	int remaining = length;
++	int64_t cur = offset;
++	while (remaining > 0) {
++		ssize_t n = ::pread(fd, dst, static_cast<size_t>(remaining), static_cast<off_t>(cur));
++		if (n < 0) {
++			if (errno == EINTR) {
++				continue;
++			}
++			return -static_cast<long>(errno);
++		}
++		if (n == 0) {
++			break;
++		}
++		dst += n;
++		cur += n;
++		remaining -= static_cast<int>(n);
++	}
++	return static_cast<long>(length - remaining);
++}
++
++void sendAddFileSigsReply(const DarlingServer::Address& replyAddr, int32_t code, int64_t outFileStart) {
++	DarlingServer::Message reply(sizeof(xsim_addfilesigs_reply_t), 0);
++	reply.setAddress(replyAddr);
++	xsim_addfilesigs_reply_t payload{
++		XSIM_DSERVER_CALLNUM_ADDFILESIGS,
++		code,
++		outFileStart,
++	};
++	std::memcpy(reply.data().data(), &payload, sizeof(payload));
++	DarlingServer::Server::sharedInstance().sendMessage(std::move(reply));
++}
++
++void handleAddFileSigsCall(DarlingServer::Message&& requestMessage) {
++	DarlingServer::Address replyAddr = requestMessage.address();
++	if (requestMessage.data().size() != sizeof(xsim_addfilesigs_req_t)) {
++		sendAddFileSigsReply(replyAddr, -22, 0);
++		return;
++	}
++	xsim_addfilesigs_req_t req{};
++	std::memcpy(&req, requestMessage.data().data(), sizeof(req));
++	if (req.fd_index != 0 ||
++	    (req.cmd != XSIM_F_ADDFILESIGS_RETURN && req.cmd != XSIM_F_ADDFILESIGS) ||
++	    requestMessage.descriptors().size() != 1) {
++		sendAddFileSigsReply(replyAddr, -22, 0);
++		return;
++	}
++	int fd = requestMessage.extractDescriptorAtIndex(0);
++	if (fd < 0) {
++		sendAddFileSigsReply(replyAddr, -9, 0);
++		return;
++	}
++
++	struct stat st{};
++	bool hasStat = (::fstat(fd, &st) == 0);
++	if (req.cmd == XSIM_F_ADDFILESIGS_RETURN && hasStat && S_ISREG(st.st_mode)) {
++		FileSigCacheKey key = makeFileSigKey(st, req);
++		std::lock_guard<std::mutex> lock(g_fileSigCacheMutex);
++		auto it = g_fileSigCache.find(key);
++		if (it != g_fileSigCache.end()) {
++			it->second.last_used = ++g_fileSigCacheSeq;
++			int64_t cachedEnd = it->second.out_file_start;
++			::close(fd);
++			if (callLog.isEnabled(DarlingServer::Log::Type::Debug)) {
++				callLog.debug() << "XSIM_ADDFILESIGS hit=1 cmd=97 ino=" << st.st_ino
++				                << " blob_size=" << req.blob_size << callLog.endLog;
++			}
++			sendAddFileSigsReply(replyAddr, 0, cachedEnd);
++			return;
++		}
++	}
++
++	std::thread([fd, replyAddr, req, hasStat, st]() {
++		struct xsim_file_signature sig{
++			req.file_start,
++			static_cast<uintptr_t>(req.blob_start),
++			static_cast<size_t>(req.blob_size),
++		};
++		struct xsim_signature_info info{};
++		long rc = xsim_validate_file_signature(xsim_linux_pread_cb, const_cast<int*>(&fd), &sig, &info);
++		if (req.cmd == XSIM_F_ADDFILESIGS_RETURN && rc == 0 && hasStat && S_ISREG(st.st_mode)) {
++			FileSigCacheKey key = makeFileSigKey(st, req);
++			std::lock_guard<std::mutex> lock(g_fileSigCacheMutex);
++			if (g_fileSigCache.size() >= XSIM_FILESIG_CACHE_MAX && g_fileSigCache.find(key) == g_fileSigCache.end()) {
++				auto oldest = g_fileSigCache.begin();
++				for (auto it = std::next(oldest); it != g_fileSigCache.end(); ++it) {
++					if (it->second.last_used < oldest->second.last_used) {
++						oldest = it;
++					}
++				}
++				g_fileSigCache.erase(oldest);
++			}
++			g_fileSigCache[key] = FileSigCacheEntry{
++				0,
++				static_cast<int64_t>(info.end_offset),
++				++g_fileSigCacheSeq,
++			};
++		}
++		::close(fd);
++		if (callLog.isEnabled(DarlingServer::Log::Type::Debug)) {
++			callLog.debug() << "XSIM_ADDFILESIGS hit=0 cmd=" << req.cmd << " rc=" << rc
++			                << " blob_size=" << req.blob_size << callLog.endLog;
++		}
++		sendAddFileSigsReply(replyAddr, static_cast<int32_t>(rc),
++		                     rc == 0 ? static_cast<int64_t>(info.end_offset) : 0);
++	}).detach();
++}
++
++} // namespace
++
+ std::shared_ptr<DarlingServer::Call> DarlingServer::Call::callFromMessage(Message&& requestMessage) {
+ 	if (requestMessage.data().size() < sizeof(dserver_rpc_callhdr_t)) {
+ 		throw std::invalid_argument("Message buffer was too small for call header");
+ 	}
+ 
+ 	dserver_rpc_callhdr_t* header = reinterpret_cast<dserver_rpc_callhdr_t*>(requestMessage.data().data());
++	if (header->number == XSIM_DSERVER_CALLNUM_ADDFILESIGS) {
++		handleAddFileSigsCall(std::move(requestMessage));
++		return nullptr;
++	}
+ 	std::shared_ptr<Call> result = nullptr;
+ 	std::shared_ptr<Process> process = nullptr;
+ 	std::shared_ptr<Thread> thread = nullptr;

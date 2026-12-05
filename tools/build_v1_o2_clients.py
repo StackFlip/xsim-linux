@@ -30,10 +30,13 @@ DEFAULT_KERNEL_PATCHES: tuple[Path, ...] = (
     REPO_ROOT / "native/patches/darling-libsystem-kernel-setattrlist-fndrinfo.patch",
     REPO_ROOT / "native/patches/darling-libsystem-kernel-pthread-canceled.patch",
     REPO_ROOT / "native/patches/darling-libsystem-kernel-persona-enosys.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-getattrlistbulk-xsim.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-dyld-addfilesigs-rpc.patch",
 )
 DEFAULT_PATCHES = DEFAULT_KERNEL_PATCHES
 DEFAULT_MLDR_PATCHES: tuple[Path, ...] = (
     REPO_ROOT / "native/patches/mldr-commpage-ncpus-floor.patch",
+    REPO_ROOT / "native/patches/mldr-copy-args-to-stack.patch",
 )
 DEFAULT_CODESIGN_SOURCE = REPO_ROOT / "native/codesign.c"
 
@@ -343,6 +346,13 @@ def _verify_xnu_source(xnu_dir: Path) -> None:
     table_text = syscall_table.read_text(encoding="utf-8")
     if "[494] = sys_persona," not in table_text or "return -ENOSYS;" not in table_text:
         raise RuntimeError(f"bsd_syscall_table.c missing syscall 494 persona -ENOSYS stub: {syscall_table}")
+    if (
+        "extern void xsim_sys_getattrlistbulk(void);" not in table_text
+        or "[461] = xsim_sys_getattrlistbulk," not in table_text
+    ):
+        raise RuntimeError(
+            f"bsd_syscall_table.c missing syscall 461 xsim_sys_getattrlistbulk wiring: {syscall_table}"
+        )
 
     pthread_canceled = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_canceled.c"
     if not pthread_canceled.is_file():
@@ -350,6 +360,14 @@ def _verify_xnu_source(xnu_dir: Path) -> None:
     pc_text = pthread_canceled.read_text(encoding="utf-8")
     if "return -ENOSYS;" not in pc_text or "dserver_rpc_pthread_canceled" in pc_text:
         raise RuntimeError(f"pthread_canceled.c missing -ENOSYS short-circuit: {pthread_canceled}")
+
+    darling_fcntl = xnu_dir / "darling/src/libsystem_kernel/emulation/xsim/darling_fcntl.c"
+    if not darling_fcntl.is_file():
+        raise FileNotFoundError(f"Missing darling_fcntl.c: {darling_fcntl}")
+    fcntl_text = darling_fcntl.read_text(encoding="utf-8")
+    for token in ("XSIM_DSERVER_CALLNUM_ADDFILESIGS", "try_dserver_addfilesigs"):
+        if token not in fcntl_text:
+            raise RuntimeError(f"darling_fcntl.c missing {token!r}: {darling_fcntl}")
 
 
 def prepare_patched_xnu_source(
@@ -424,7 +442,7 @@ def prepare_patched_xnu_source(
 
 
 def _verify_mldr_source(mldr_dir: Path) -> None:
-    """Verify patched mldr commpage CPU count, kNumCPUs, and cache-line capabilities."""
+    """Verify patched mldr commpage and Mach-O stack argv/envp copy invariants."""
     commpage = mldr_dir / "commpage.c"
     if not commpage.is_file():
         raise FileNotFoundError(f"Missing mldr commpage.c: {commpage}")
@@ -439,6 +457,22 @@ def _verify_mldr_source(mldr_dir: Path) -> None:
     ):
         if token not in text:
             raise RuntimeError(f"mldr commpage.c missing {token!r}: {commpage}")
+
+    mldr_c = mldr_dir / "mldr.c"
+    if not mldr_c.is_file():
+        raise FileNotFoundError(f"Missing mldr mldr.c: {mldr_c}")
+    mldr_text = mldr_c.read_text(encoding="utf-8")
+    for token in ("arg_env_bytes", "stack_reserve"):
+        if token not in mldr_text:
+            raise RuntimeError(f"mldr mldr.c missing {token!r}: {mldr_c}")
+
+    stack_c = mldr_dir / "stack.c"
+    if not stack_c.is_file():
+        raise FileNotFoundError(f"Missing mldr stack.c: {stack_c}")
+    stack_text = stack_c.read_text(encoding="utf-8")
+    for token in ("arg_env_str_bytes", "Insufficient stack space for argv/envp copy", "str_cursor"):
+        if token not in stack_text:
+            raise RuntimeError(f"mldr stack.c missing {token!r}: {stack_c}")
 
 
 def prepare_patched_mldr_source(

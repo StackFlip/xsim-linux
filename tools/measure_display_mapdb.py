@@ -792,7 +792,7 @@ def execute(observer_command=None):
                         enumeration_seen=time.monotonic()
                         save(ROOT/'enumeration-window.json',dict(seen_unix=time.time(),minimum_seconds=600))
             if enumeration_seen is not None and time.monotonic()-enumeration_seen>=610 and os.environ.get("XSIM_DISPLAY_KEEP_SERVING") != "1":break
-            time.sleep(.5)
+            time.sleep(.05)
     finally:
         command('stop-observers',D+['touch',ROOT/'observer-stop'])
         if obs is not None:obs.wait(timeout=60)

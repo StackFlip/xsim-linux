@@ -1,0 +1,136 @@
+diff --git a/mldr.c b/mldr.c
+index d46a614..1834a9b 100644
+--- a/mldr.c
++++ b/mldr.c
+@@ -888,8 +888,16 @@ static void setup_space(struct load_results* lr, bool is_64_bit) {
+ 
+ 	struct rlimit limit;
+ 	getrlimit(RLIMIT_STACK, &limit);
+-	// allocate a few pages 16 pages if it's less than the limit; otherwise, allocate the limit
+-	unsigned long size = PAGE_SIZE * 16;
++	size_t arg_env_bytes = 0;
++	for (size_t i = 0; i < lr->argc && lr->argv[i]; ++i) {
++		arg_env_bytes += strlen(lr->argv[i]) + 1;
++	}
++	for (size_t i = 0; i < lr->envc && lr->envp[i]; ++i) {
++		arg_env_bytes += strlen(lr->envp[i]) + 1;
++	}
++	size_t stack_reserve = arg_env_bytes + (lr->argc + lr->envc + 16) * sizeof(unsigned long) + 8192;
++	// allocate 16 pages plus space for copied argv/envp strings and pointers; otherwise, allocate the limit
++	unsigned long size = PAGE_SIZE * 16 + ((stack_reserve + PAGE_SIZE - 1) & ~(unsigned long)(PAGE_SIZE - 1));
+ 	if (limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur < size) {
+ 		size = limit.rlim_cur;
+ 	}
+diff --git a/stack.c b/stack.c
+index 6cb09ea..9322c11 100644
+--- a/stack.c
++++ b/stack.c
+@@ -74,9 +74,23 @@ void FUNCTION_NAME(const char* filepath, struct load_results* lr)
+ 	const bool nano_enabled = (lr->exec_spawn_flags & MLDR_EXEC_SPAWN_NANO) != 0;
+ 	const size_t applep_count = nano_enabled ? 5 : 4;
+ 	const size_t nano_size = nano_enabled ? sizeof(nano) : 0;
++	char __user* nano_user = NULL;
++	char __user* str_cursor = NULL;
++	size_t arg_env_str_bytes = 0;
++	size_t argc_eff = 0;
++	size_t envc_eff = 0;
+ 
+ #define user_long_count(_val) (((_val) + (sizeof(user_long_t) - 1)) / sizeof(user_long_t))
+ 
++	for (; argc_eff < lr->argc && lr->argv[argc_eff]; ++argc_eff) {
++		arg_env_str_bytes += strlen(lr->argv[argc_eff]) + 1;
++	}
++	lr->argc = argc_eff;
++	for (; envc_eff < lr->envc && lr->envp[envc_eff]; ++envc_eff) {
++		arg_env_str_bytes += strlen(lr->envp[envc_eff]) + 1;
++	}
++	lr->envc = envc_eff;
++
+ 	elfcalls_make(&_elfcalls);
+ 
+ 	// Produce executable_path=... for applep
+@@ -116,11 +130,9 @@ void FUNCTION_NAME(const char* filepath, struct load_results* lr)
+ 	// `argc`-count pointers for arguments (+1 for NULL)
+ 	// `envc`-count pointers for env vars (+1 for NULL)
+ 	// `applep_count`-count pointers for applep arguments (already includes NULL)
+-	// space for exepath, kernfd, elfcalls and the optional Nano request
+-	sp -= 1 + 1 + (lr->argc + 1) + (lr->envc + 1) + applep_count + user_long_count(exepath_len + sizeof(EXECUTABLE_PATH) + sizeof(kernfd) + sizeof(elfcalls) + nano_size);
+-	// Align the new Nano layout without changing ordinary-image placement.
+-	if (nano_enabled)
+-		sp = (user_long_t*)((uintptr_t)sp & ~(uintptr_t)15);
++	// space for exepath, kernfd, elfcalls, optional Nano request, and copied argv/envp strings
++	sp -= 1 + 1 + (lr->argc + 1) + (lr->envc + 1) + applep_count + user_long_count(exepath_len + sizeof(EXECUTABLE_PATH) + sizeof(kernfd) + sizeof(elfcalls) + nano_size + arg_env_str_bytes);
++	sp = (user_long_t*)((uintptr_t)sp & ~(uintptr_t)15);
+ 
+ 	exepath_user = (char __user*) lr->stack_top - exepath_len - sizeof(EXECUTABLE_PATH);
+ 	memcpy(exepath_user, EXECUTABLE_PATH, sizeof(EXECUTABLE_PATH)-1);
+@@ -144,12 +156,22 @@ void FUNCTION_NAME(const char* filepath, struct load_results* lr)
+ 	applep_contents[1] = kernfd_user;
+ 	applep_contents[2] = elfcalls_user;
+ 	if (nano_enabled) {
+-		char* nano_user = elfcalls_user - sizeof(nano);
++		nano_user = elfcalls_user - sizeof(nano);
+ 		memcpy(nano_user, nano, sizeof(nano));
+ 		applep_contents[3] = nano_user;
+ 		applep_contents[4] = NULL;
++		str_cursor = nano_user;
+ 	} else {
+ 		applep_contents[3] = NULL;
++		str_cursor = elfcalls_user;
++	}
++
++	{
++		uintptr_t ptr_array_end = (uintptr_t)(sp + 1 + 1 + (lr->argc + 1) + (lr->envc + 1) + applep_count);
++		if ((uintptr_t)str_cursor < arg_env_str_bytes || (uintptr_t)(str_cursor - arg_env_str_bytes) < ptr_array_end) {
++			fprintf(stderr, "Insufficient stack space for argv/envp copy\n");
++			exit(1);
++		}
+ 	}
+ 
+ 	lr->stack_top = (unsigned long) sp;
+@@ -166,15 +188,15 @@ void FUNCTION_NAME(const char* filepath, struct load_results* lr)
+ 		exit(1);
+ 	}
+ 
+-	// Fill in argv pointers
++	// Copy argv strings and pointers onto the dedicated Mach-O stack so Linux
++	// [stack] VA collisions with dyld_sim_shared_cache MAP_FIXED cannot overwrite them.
+ 	argv = sp;
+-	for (int i = 0; i < lr->argc; ++i)
++	for (size_t i = 0; i < lr->argc; ++i)
+ 	{
+-		if (!lr->argv[i]) {
+-			lr->argc = i;
+-			break;
+-		}
+-		if (__put_user((user_long_t) lr->argv[i], argv++))
++		size_t slen = strlen(lr->argv[i]) + 1;
++		str_cursor -= slen;
++		memcpy(str_cursor, lr->argv[i], slen);
++		if (__put_user((user_long_t)(uintptr_t)str_cursor, argv++))
+ 		{
+ 			fprintf(stderr, "Failed to copy an argument pointer to stack\n");
+ 			exit(1);
+@@ -186,16 +208,14 @@ void FUNCTION_NAME(const char* filepath, struct load_results* lr)
+ 		exit(1);
+ 	}
+ 
+-	// Fill in envp pointers
++	// Copy envp strings and pointers onto the dedicated Mach-O stack.
+ 	envp = argv;
+-	for (int i = 0; i < lr->envc; ++i)
++	for (size_t i = 0; i < lr->envc; ++i)
+ 	{
+-		if (!lr->envp[i]) {
+-			lr->envc = i;
+-			break;
+-		}
+-
+-		if (__put_user((user_long_t) lr->envp[i], envp++))
++		size_t slen = strlen(lr->envp[i]) + 1;
++		str_cursor -= slen;
++		memcpy(str_cursor, lr->envp[i], slen);
++		if (__put_user((user_long_t)(uintptr_t)str_cursor, envp++))
+ 		{
+ 			fprintf(stderr, "Failed to copy an environment variable pointer to stack\n");
+ 			exit(1);

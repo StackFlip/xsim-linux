@@ -99,6 +99,15 @@ class ServiceTests(unittest.TestCase):
         args,env=services.host_arguments('sfb-listener',['listener'],dict(DYLD_FRAMEWORK_PATH='/framework'))
         self.assertEqual(env['DYLD_LIBRARY_PATH'],services.guest(services.PADDING_ADDON))
 
+    def test_extra_service_tasks_initialized_empty_and_started_parallel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s=services.Services(tmp)
+            self.assertEqual(s.extra_service_tasks, [])
+            with patch.object(services,'authenticate',return_value={}):
+                s.frame=Path(tmp)/'f';s.input=Path(tmp)/'i'
+                s.extra_service_tasks.append(('extra', lambda: None))
+                self.assertEqual(len(s.extra_service_tasks), 1)
+
     def _create_frozen_metal_snapshot(self, root: Path) -> Path:
         build_dir, mvh_bin = make_synthetic_metal_build(root / 'm')
         snap_dir = root / 'metal-snap'

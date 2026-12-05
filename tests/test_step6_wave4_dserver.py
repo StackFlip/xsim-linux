@@ -606,6 +606,81 @@ class Step6Wave4DserverTests(unittest.TestCase):
             )
             builder._verify_wave6_9_source(copy_dir)
 
+    def test_wave6_11_patch_structure_cli_and_clean_apply_to_wave6_9(self) -> None:
+        w611_patch = builder.WAVE6_11_PATCH
+        self.assertTrue(w611_patch.is_file(), f"Missing patch {w611_patch}")
+        text = w611_patch.read_text(encoding="utf-8")
+        modified = {
+            line.split(" b/", 1)[1]
+            for line in text.splitlines()
+            if line.startswith("+++ b/")
+        }
+        self.assertEqual(modified, {"src/call.cpp"})
+        for expected in (
+            "XSIM_DSERVER_CALLNUM_ADDFILESIGS = 0x5853000AU",
+            "handleAddFileSigsCall",
+            "g_fileSigCache",
+            "xsim_validate_file_signature",
+        ):
+            self.assertIn(expected, text)
+
+        args = builder.parse_args(["--wave6-11", "--force"])
+        self.assertTrue(args.wave6_11)
+        self.assertTrue(args.force)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_bin = Path(tmp) / "bin"
+            fake_bin.write_bytes(
+                b"".join(struct.pack("<I", num) for num in builder.EXPECTED_WAVE6_11_RPC_CALLNUMS)
+            )
+            found = builder.verify_rpc_callnums(
+                fake_bin, expected=builder.EXPECTED_WAVE6_11_RPC_CALLNUMS
+            )
+            self.assertIn("0x5853000a", found)
+
+        w69_src = builder.WAVE6_9_SOURCE
+        if not w69_src.is_dir():
+            self.skipTest(f"Wave 6.9 source directory absent: {w69_src}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_dir = Path(tmp) / "server-wave6_11"
+            for rel in (
+                "src/sandbox.cpp",
+                "src/process.cpp",
+                "src/logging.cpp",
+                "src/message.cpp",
+                "src/sync-ipc-linux.cpp",
+                "src/call.cpp",
+                "internal-include/darlingserver/message.hpp",
+                "xsim/signature_catalog.hpp",
+                "duct-tape/internal-include/darlingserver/duct-tape/kqchan.h",
+                "duct-tape/src/thread.c",
+                "duct-tape/src/psynch.c",
+                "duct-tape/src/locks.c",
+                "duct-tape/src/kqchan.c",
+            ):
+                dst = copy_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(w69_src / rel, dst)
+
+            subprocess.run(["git", "init", "-q"], cwd=copy_dir, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=copy_dir, check=True)
+            subprocess.run(
+                ["git", "apply", "--check", str(w611_patch)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "apply", str(w611_patch)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            builder._verify_wave6_11_source(copy_dir)
+
 
 if __name__ == "__main__":
     unittest.main()

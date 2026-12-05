@@ -1548,25 +1548,39 @@ def _reconcile_dyld_shared_cache_in_config_dir(
     *,
     refresh_manifest: bool = True,
     runtime_root_override: Path | None = None,
+    trim_self_inserts: bool = False,
 ) -> str | None:
-    """Inject or strip DYLD_SHARED_CACHE_DIR in Bootstrap.Child and environment.json."""
+    """Inject or strip DYLD_SHARED_CACHE_DIR in Bootstrap.{Child,Self} and environment.json."""
     bp_path = config_dir / "launchd_bootstrap.plist"
     if not bp_path.is_file():
         return None
     changed = False
 
     bp_data = plistlib.loads(bp_path.read_bytes())
-    child_env = bp_data.get("Bootstrap", {}).get("Child")
-    if isinstance(child_env, dict):
-        if guest_dyld_cache_dir is not None:
-            if child_env.get("DYLD_SHARED_CACHE_DIR") != guest_dyld_cache_dir:
-                child_env["DYLD_SHARED_CACHE_DIR"] = guest_dyld_cache_dir
-                bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
-                changed = True
-        elif "DYLD_SHARED_CACHE_DIR" in child_env:
-            child_env.pop("DYLD_SHARED_CACHE_DIR", None)
-            bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
-            changed = True
+    bootstrap = bp_data.get("Bootstrap", {})
+    bp_changed = False
+    if isinstance(bootstrap, dict):
+        for role in ("Child", "Self"):
+            role_env = bootstrap.get(role)
+            if not isinstance(role_env, dict):
+                continue
+            if guest_dyld_cache_dir is not None:
+                if role_env.get("DYLD_SHARED_CACHE_DIR") != guest_dyld_cache_dir:
+                    role_env["DYLD_SHARED_CACHE_DIR"] = guest_dyld_cache_dir
+                    bp_changed = True
+                if (
+                    role == "Self"
+                    and trim_self_inserts
+                    and "DYLD_INSERT_LIBRARIES" in role_env
+                ):
+                    role_env.pop("DYLD_INSERT_LIBRARIES", None)
+                    bp_changed = True
+            elif "DYLD_SHARED_CACHE_DIR" in role_env:
+                role_env.pop("DYLD_SHARED_CACHE_DIR", None)
+                bp_changed = True
+    if bp_changed:
+        bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
+        changed = True
 
     env_json_path = config_dir / "environment.json"
     if env_json_path.is_file():
@@ -1719,6 +1733,7 @@ def _reconcile_reused_config_dir(
     step6_labels: list[str] | tuple[str, ...] | None = None,
     runtime_root_override: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
+    trim_self_inserts: bool = False,
 ) -> dict:
     """Reconcile ACTIVITY_LOG_STDERR, OS_ACTIVITY_MODE and optional Step 6 symlinks in a reused launchd config dir."""
     manifest_path = config_dir / "manifest.json"
@@ -1767,6 +1782,7 @@ def _reconcile_reused_config_dir(
         config_dir,
         guest_dyld_cache_dir,
         refresh_manifest=False,
+        trim_self_inserts=trim_self_inserts,
     )
 
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
@@ -1918,6 +1934,7 @@ def prepare_reused_boot_tree(
     step6_labels: list[str] | tuple[str, ...] = (),
     runtime_root_override: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
+    trim_self_inserts: bool = False,
 ) -> dict:
     """Validate and clean an existing boot tree in-place for warm-prefix reuse."""
     tree = Path(tree)
@@ -1973,6 +1990,7 @@ def prepare_reused_boot_tree(
         step6_labels=step6_labels,
         runtime_root_override=runtime_root_override,
         dyld_shared_cache_dir=dyld_shared_cache_dir,
+        trim_self_inserts=trim_self_inserts,
     )
     ui_config = tree / "ui-configuration"
     ui_config_reconcile = (
@@ -1983,6 +2001,7 @@ def prepare_reused_boot_tree(
             step6_labels=None,
             runtime_root_override=runtime_root_override,
             dyld_shared_cache_dir=dyld_shared_cache_dir,
+            trim_self_inserts=trim_self_inserts,
         )
         if ui_config.is_dir()
         else None
@@ -2050,10 +2069,16 @@ def _replace_dylib_in_config_dir(
     if not bp_path.is_file():
         return None
     bp_data = plistlib.loads(bp_path.read_bytes())
-    child_env = bp_data["Bootstrap"]["Child"]
+    bootstrap = bp_data["Bootstrap"]
+    child_env = bootstrap["Child"]
     child_env["DYLD_INSERT_LIBRARIES"] = _replace_colon_basename(
         child_env.get("DYLD_INSERT_LIBRARIES", ""), basename, guest_replacement
     )
+    self_env = bootstrap.get("Self")
+    if isinstance(self_env, dict) and "DYLD_INSERT_LIBRARIES" in self_env:
+        self_env["DYLD_INSERT_LIBRARIES"] = _replace_colon_basename(
+            self_env.get("DYLD_INSERT_LIBRARIES", ""), basename, guest_replacement
+        )
     bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
 
     env_json_path = config_dir / "environment.json"
@@ -2097,6 +2122,7 @@ def patch_boot_config_for_metal(
     dyld_shared_cache_dir: Path | None = None,
     os_activity_debug: bool = False,
     quiet_os_log: bool = False,
+    trim_self_inserts: bool = False,
 ) -> dict:
     """Inject XsimMetalHostSim.dylib (and optional XsimDiagStderrSim.dylib) into boot launchd configs."""
     root = Path(root)
@@ -2314,7 +2340,9 @@ def patch_boot_config_for_metal(
                     result["springboard_plist_sha256"] = sha256_file(sb_plist_path)
 
     cfg_cache_manifest = _reconcile_dyld_shared_cache_in_config_dir(
-        config, guest_dyld_cache_dir
+        config,
+        guest_dyld_cache_dir,
+        trim_self_inserts=trim_self_inserts,
     )
     if cfg_cache_manifest is not None:
         result["launchd_bootstrap_sha256"] = sha256_file(bp_path)
@@ -2324,7 +2352,9 @@ def patch_boot_config_for_metal(
     ui_bp_path = ui_config / "launchd_bootstrap.plist"
     if ui_bp_path.is_file():
         ui_cache_manifest = _reconcile_dyld_shared_cache_in_config_dir(
-            ui_config, guest_dyld_cache_dir
+            ui_config,
+            guest_dyld_cache_dir,
+            trim_self_inserts=trim_self_inserts,
         )
         if ui_cache_manifest is not None:
             result["ui_launchd_bootstrap_sha256"] = sha256_file(ui_bp_path)
@@ -3376,19 +3406,29 @@ def check_home_visuals_ready(frame_path: Path) -> dict[str, object]:
     }
 
 
-_OCR_TSV_CACHE_VAR: contextvars.ContextVar[dict[tuple[str, str, bool], list[dict[str, str]]] | None] = (
-    contextvars.ContextVar("xsim_ocr_tsv_cache", default=None)
-)
+_OCR_TSV_CACHE_VAR: contextvars.ContextVar[
+    dict[tuple[str, str, bool, tuple[float, float] | None], list[dict[str, str]]] | None
+] = contextvars.ContextVar("xsim_ocr_tsv_cache", default=None)
 
 
-def _ocr_tsv_rows(frame_path: Path, *, white_text_mask: bool = False) -> list[dict[str, str]]:
+def _ocr_tsv_rows(
+    frame_path: Path,
+    *,
+    white_text_mask: bool = False,
+    crop_y_frac: tuple[float, float] | None = None,
+) -> list[dict[str, str]]:
     """Run tesseract TSV OCR on a frame image, reusing per-worker cache when active."""
     frame_path = Path(frame_path)
+    crop_key = (
+        (round(float(crop_y_frac[0]), 4), round(float(crop_y_frac[1]), 4))
+        if crop_y_frac is not None
+        else None
+    )
     cache = _OCR_TSV_CACHE_VAR.get()
-    cache_key: tuple[str, str, bool] | None = None
+    cache_key: tuple[str, str, bool, tuple[float, float] | None] | None = None
     if cache is not None:
         try:
-            cache_key = (str(frame_path), sha256_file(frame_path), bool(white_text_mask))
+            cache_key = (str(frame_path), sha256_file(frame_path), bool(white_text_mask), crop_key)
         except OSError:
             cache_key = None
     if cache is not None and cache_key is not None:
@@ -3399,6 +3439,7 @@ def _ocr_tsv_rows(frame_path: Path, *, white_text_mask: bool = False) -> list[di
     ocr_input = frame_path
     scale_x = 1.0
     scale_y = 1.0
+    y_offset = 0
     tmp_path: Path | None = None
     try:
         from PIL import Image
@@ -3407,11 +3448,20 @@ def _ocr_tsv_rows(frame_path: Path, *, white_text_mask: bool = False) -> list[di
             im_w, im_h = raw.size
             prepared = raw
             needs_temp = False
+            if crop_y_frac is not None:
+                frac0, frac1 = crop_y_frac
+                crop_y0 = max(0, min(im_h - 1, int(im_h * float(frac0))))
+                crop_y1 = max(crop_y0 + 1, min(im_h, int(im_h * float(frac1))))
+                if crop_y0 > 0 or crop_y1 < im_h:
+                    prepared = raw.crop((0, crop_y0, im_w, crop_y1))
+                    y_offset = crop_y0
+                    needs_temp = True
+            cur_w, cur_h = prepared.size
             if white_text_mask:
                 import numpy as np
 
                 # Binarize bright white icon labels over colorful wallpaper to black text on white.
-                arr = np.asarray(raw.convert("RGB"))
+                arr = np.asarray(prepared.convert("RGB"))
                 mask = np.where(
                     (arr[:, :, 0] >= 225) & (arr[:, :, 1] >= 225) & (arr[:, :, 2] >= 225),
                     0,
@@ -3419,13 +3469,13 @@ def _ocr_tsv_rows(frame_path: Path, *, white_text_mask: bool = False) -> list[di
                 ).astype(np.uint8)
                 prepared = Image.fromarray(mask, mode="L")
                 needs_temp = True
-            if im_w > 800:
-                scaled_w = max(1, im_w // 2)
-                scaled_h = max(1, im_h // 2)
+            if cur_w > 800:
+                scaled_w = max(1, cur_w // 2)
+                scaled_h = max(1, cur_h // 2)
                 resample = getattr(getattr(Image, "Resampling", Image), "BILINEAR")
                 prepared = prepared.resize((scaled_w, scaled_h), resample=resample)
-                scale_x = im_w / scaled_w
-                scale_y = im_h / scaled_h
+                scale_x = cur_w / scaled_w
+                scale_y = cur_h / scaled_h
                 needs_temp = True
             if needs_temp:
                 with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
@@ -3436,6 +3486,7 @@ def _ocr_tsv_rows(frame_path: Path, *, white_text_mask: bool = False) -> list[di
         ocr_input = frame_path
         scale_x = 1.0
         scale_y = 1.0
+        y_offset = 0
 
     psm = "11" if white_text_mask else "6"
     try:
@@ -3450,14 +3501,17 @@ def _ocr_tsv_rows(frame_path: Path, *, white_text_mask: bool = False) -> list[di
             tmp_path.unlink(missing_ok=True)
 
     rows = list(csv.DictReader(io.StringIO(res.stdout), delimiter="\t"))
-    if scale_x != 1.0 or scale_y != 1.0:
+    if scale_x != 1.0 or scale_y != 1.0 or y_offset != 0:
         for row in rows:
             for key, factor in (("left", scale_x), ("top", scale_y), ("width", scale_x), ("height", scale_y)):
                 val = row.get(key)
                 if val is None:
                     continue
                 try:
-                    row[key] = str(round(int(val) * factor))
+                    mapped = round(int(val) * factor)
+                    if key == "top":
+                        mapped += y_offset
+                    row[key] = str(mapped)
                 except (TypeError, ValueError):
                     pass
     if cache is not None and cache_key is not None:
@@ -3502,6 +3556,8 @@ def find_tap_target_point(
     mode: str = "icon",
     width: int = 480,
     height: int = 800,
+    prefer_white_mask: bool = False,
+    crop_y_frac: tuple[float, float] | None = None,
 ) -> dict | None:
     """Locate a unique OCR label and map either its icon or row center to Qt window coordinates."""
     from PIL import Image
@@ -3510,13 +3566,21 @@ def find_tap_target_point(
         raise ValueError(f"Unsupported tap target mode: {mode!r}")
 
     frame_path = Path(frame_path)
-    hits = _match_ocr_label_rows(_ocr_tsv_rows(frame_path), label, mode=mode)
-    if not hits and mode == "icon":
-        hits = _match_ocr_label_rows(
-            _ocr_tsv_rows(frame_path, white_text_mask=True),
-            label,
-            mode=mode,
-        )
+    masks = ((True, False) if prefer_white_mask else (False, True)) if mode == "icon" else (False,)
+    crops = (crop_y_frac, None) if crop_y_frac is not None else (None,)
+    hits: list[dict[str, str]] = []
+    for crop in crops:
+        for w_mask in masks:
+            ocr_kwargs: dict[str, object] = {}
+            if w_mask:
+                ocr_kwargs["white_text_mask"] = True
+            if crop is not None:
+                ocr_kwargs["crop_y_frac"] = crop
+            hits = _match_ocr_label_rows(_ocr_tsv_rows(frame_path, **ocr_kwargs), label, mode=mode)
+            if hits:
+                break
+        if hits:
+            break
     if len(hits) != 1:
         return None
 
@@ -3749,7 +3813,9 @@ def _interactive_settings_worker(
                         continue
                     if not is_home_frame_faded_in(fpath):
                         continue
-                    cand = find_tap_target_point(fpath, "Settings", mode="icon")
+                    cand = find_tap_target_point(
+                        fpath, "Settings", mode="icon", prefer_white_mask=True
+                    )
                     if cand is None:
                         continue
                     if first_home_seen_at is None:
@@ -3888,7 +3954,9 @@ def _interactive_settings_worker(
                     continue
                 if isinstance(p_sha, str) and p_sha:
                     seen_settings_shas.add(p_sha)
-                cand = find_tap_target_point(fpath, "General", mode="text")
+                cand = find_tap_target_point(
+                    fpath, "General", mode="text", crop_y_frac=(0.25, 0.90)
+                )
                 if cand is not None:
                     settings_target = cand
                     state["settings_frame"] = str(fpath)
@@ -4176,6 +4244,372 @@ def resolve_trace_targeting(
     return ",".join(tokens), resolved_service
 
 
+_CONTAINER_BOOT_PROFILER_SCRIPT = r"""
+import json, os, time
+
+INTERVAL = float(os.environ.get("XSIM_PROFILE_INTERVAL", "0.25"))
+SELF_PID = os.getpid()
+CLK_TCK = os.sysconf("SC_CLK_TCK")
+
+
+def sample():
+    procs = []
+    now = time.time()
+    for name in os.listdir("/proc"):
+        if not name.isdigit():
+            continue
+        pid = int(name)
+        if pid == SELF_PID:
+            continue
+        try:
+            with open(f"/proc/{name}/stat", "r", errors="replace") as fh:
+                stat_raw = fh.read()
+            lp = stat_raw.find("(")
+            rp = stat_raw.rfind(")")
+            if lp < 0 or rp < 0:
+                continue
+            comm = stat_raw[lp + 1 : rp]
+            fields = stat_raw[rp + 2 :].split()
+            if len(fields) <= 19:
+                continue
+            state = fields[0]
+            ppid = int(fields[1])
+            utime = int(fields[11])
+            stime = int(fields[12])
+            starttime = int(fields[19])
+            with open(f"/proc/{name}/cmdline", "rb") as fh:
+                cmd_raw = fh.read(256)
+            cmd = cmd_raw.replace(b"\x00", b" ").decode("utf-8", "replace").strip()[:160]
+        except OSError:
+            continue
+        rchar = None
+        syscr = None
+        try:
+            with open(f"/proc/{name}/io", "r", errors="replace") as fh:
+                for line in fh:
+                    if line.startswith("rchar:"):
+                        rchar = int(line.split(":", 1)[1].strip())
+                    elif line.startswith("syscr:"):
+                        syscr = int(line.split(":", 1)[1].strip())
+        except OSError:
+            pass
+        procs.append(
+            {
+                "pid": pid,
+                "ppid": ppid,
+                "start": starttime,
+                "comm": comm,
+                "cmd": cmd,
+                "state": state,
+                "utime": utime,
+                "stime": stime,
+                "rchar": rchar,
+                "syscr": syscr,
+            }
+        )
+    return {"t_unix": now, "clk_tck": CLK_TCK, "procs": procs}
+
+
+while True:
+    t0 = time.monotonic()
+    try:
+        print(json.dumps(sample(), separators=(",", ":")), flush=True)
+    except BrokenPipeError:
+        break
+    dt = INTERVAL - (time.monotonic() - t0)
+    if dt > 0:
+        time.sleep(dt)
+""".strip()
+
+
+def _start_container_boot_profiler(
+    container: str,
+    evidence_dir: Path,
+    *,
+    interval_seconds: float = 0.25,
+) -> tuple[subprocess.Popen, object, Path]:
+    """Start one background container /proc sampler streaming JSON lines into evidence_dir."""
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    jsonl_path = evidence_dir / "boot-profile.jsonl"
+    out_fh = jsonl_path.open("w", encoding="utf-8")
+    proc = subprocess.Popen(
+        [
+            "docker",
+            "exec",
+            "--user",
+            "root",
+            "-e",
+            f"XSIM_PROFILE_INTERVAL={interval_seconds}",
+            container,
+            "python3",
+            "-B",
+            "-u",
+            "-c",
+            _CONTAINER_BOOT_PROFILER_SCRIPT,
+        ],
+        stdout=out_fh,
+        stderr=subprocess.PIPE,
+    )
+    return proc, out_fh, jsonl_path
+
+
+def _stop_container_boot_profiler(
+    proc: subprocess.Popen | None,
+    out_fh: object | None,
+) -> None:
+    """Terminate the background /proc sampler cleanly and close its output file."""
+    if proc is not None:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+        if proc.stderr is not None:
+            proc.stderr.close()
+    if out_fh is not None:
+        out_fh.flush()
+        out_fh.close()
+
+
+def summarize_boot_profile(
+    jsonl_path: Path,
+    summary_path: Path | None = None,
+    *,
+    phases: list[tuple[str, float, float]] | None = None,
+    evidence_dir: Path | None = None,
+) -> dict:
+    """Aggregate boot-profile.jsonl samples into CPU, I/O, xpcproxy_sim, and per-phase summaries."""
+    jsonl_path = Path(jsonl_path)
+    samples: list[dict] = []
+    if jsonl_path.is_file():
+        for raw_line in jsonl_path.read_text(errors="replace").splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(rec, dict) and isinstance(rec.get("procs"), list):
+                samples.append(rec)
+
+    if not samples:
+        empty = {
+            "sample_count": 0,
+            "t_start": None,
+            "t_end": None,
+            "duration_seconds": 0.0,
+            "top_by_cpu": [],
+            "top_by_rchar": [],
+            "top_by_wall": [],
+            "xpcproxy_sim": {
+                "spawn_count": 0,
+                "total_cpu_seconds": 0.0,
+                "total_wall_seconds": 0.0,
+                "max_wall_seconds": 0.0,
+                "avg_wall_seconds": 0.0,
+            },
+            "phases": [],
+        }
+        if summary_path is not None:
+            summary_path.write_text(json.dumps(empty, indent=2) + "\n")
+        return empty
+
+    t_start = float(samples[0]["t_unix"])
+    t_end = float(samples[-1]["t_unix"])
+    clk_tck = int(samples[0].get("clk_tck") or 100)
+    sample_interval = (
+        max(0.05, (t_end - t_start) / max(1, len(samples) - 1))
+        if len(samples) > 1
+        else 0.25
+    )
+
+    proc_stats: dict[tuple[int, int], dict] = {}
+    first_launchd_sim_t: float | None = None
+    for s_idx, s in enumerate(samples):
+        t_u = float(s["t_unix"])
+        s_clk = int(s.get("clk_tck") or clk_tck)
+        for p in s["procs"]:
+            key = (int(p["pid"]), int(p["start"]))
+            comm = str(p.get("comm") or "")
+            cmd = str(p.get("cmd") or "")
+            ticks = int(p.get("utime") or 0) + int(p.get("stime") or 0)
+            rchar = p.get("rchar")
+            syscr = p.get("syscr")
+            if first_launchd_sim_t is None and ("launchd_sim" in comm or "launchd_sim" in cmd):
+                first_launchd_sim_t = t_u
+            entry = proc_stats.get(key)
+            if entry is None:
+                entry = {
+                    "pid": key[0],
+                    "ppid": int(p.get("ppid") or 0),
+                    "start": key[1],
+                    "comm": comm,
+                    "cmd": cmd,
+                    "clk_tck": s_clk,
+                    "first_sample_idx": s_idx,
+                    "first_seen": t_u,
+                    "last_seen": t_u,
+                    "samples": 1,
+                    "first_ticks": ticks,
+                    "last_ticks": ticks,
+                    "max_rchar": int(rchar) if rchar is not None else 0,
+                    "max_syscr": int(syscr) if syscr is not None else 0,
+                    "timeline": [(t_u, ticks)],
+                }
+                proc_stats[key] = entry
+            else:
+                if not entry["cmd"] and cmd:
+                    entry["cmd"] = cmd
+                entry["last_seen"] = t_u
+                entry["samples"] += 1
+                entry["last_ticks"] = ticks
+                if rchar is not None and int(rchar) > entry["max_rchar"]:
+                    entry["max_rchar"] = int(rchar)
+                if syscr is not None and int(syscr) > entry["max_syscr"]:
+                    entry["max_syscr"] = int(syscr)
+                entry["timeline"].append((t_u, ticks))
+
+    records: list[dict] = []
+    xpc_entries: list[dict] = []
+    for entry in proc_stats.values():
+        ct = max(1, int(entry["clk_tck"]))
+        # Processes spawned after sample 0 include CPU accumulated before first sample.
+        cpu_ticks = (
+            entry["last_ticks"]
+            if entry["first_sample_idx"] > 0
+            else max(0, entry["last_ticks"] - entry["first_ticks"])
+        )
+        cpu_s = round(cpu_ticks / ct, 3)
+        cum_cpu_s = round(entry["last_ticks"] / ct, 3)
+        wall_s = round(max(sample_interval, entry["last_seen"] - entry["first_seen"]), 3)
+        item = {
+            "pid": entry["pid"],
+            "ppid": entry["ppid"],
+            "comm": entry["comm"],
+            "cmd": entry["cmd"],
+            "cpu_seconds": cpu_s,
+            "cumulative_cpu_seconds": cum_cpu_s,
+            "wall_seconds": wall_s,
+            "samples": entry["samples"],
+            "spawned_during_run": entry["first_sample_idx"] > 0,
+            "first_seen_offset_s": round(entry["first_seen"] - t_start, 3),
+            "last_seen_offset_s": round(entry["last_seen"] - t_start, 3),
+            "max_rchar": entry["max_rchar"],
+            "max_syscr": entry["max_syscr"],
+        }
+        records.append(item)
+        if entry["comm"] == "xpcproxy_sim" or "xpcproxy_sim" in entry["cmd"]:
+            xpc_entries.append(item)
+
+    if phases is None:
+        inferred: list[tuple[str, float, float]] = []
+        p_start = t_start
+        p_end = t_end
+        tap_settings_t: float | None = None
+        tap_general_t: float | None = None
+        if evidence_dir is not None:
+            pl_path = evidence_dir / "passive-lifecycle.json"
+            if pl_path.is_file():
+                try:
+                    pl = json.loads(pl_path.read_text())
+                    if pl.get("started_unix"):
+                        p_start = float(pl["started_unix"])
+                    if pl.get("finished_unix"):
+                        p_end = float(pl["finished_unix"])
+                except (OSError, json.JSONDecodeError, ValueError):
+                    pass
+            is_path = evidence_dir / "interactive-settings.json"
+            if is_path.is_file():
+                try:
+                    iset = json.loads(is_path.read_text())
+                    for tap in iset.get("taps") or ():
+                        step = tap.get("step")
+                        ts = tap.get("down_unix") or tap.get("up_unix")
+                        if step == "Settings" and ts:
+                            tap_settings_t = float(ts)
+                        elif step == "General" and ts:
+                            tap_general_t = float(ts)
+                except (OSError, json.JSONDecodeError, ValueError):
+                    pass
+        t_ld = first_launchd_sim_t or p_start
+        t_home = tap_settings_t or p_end
+        t_set = tap_general_t or p_end
+        if t_ld > p_start:
+            inferred.append(("0->launchd_sim", p_start, t_ld))
+        if t_home > t_ld:
+            inferred.append(("launchd_sim->Home ready", t_ld, t_home))
+        if tap_settings_t is not None and t_set > t_home:
+            inferred.append(("Settings tap->Settings ready", t_home, t_set))
+        if tap_general_t is not None and p_end > t_set:
+            inferred.append(("General tap->General ready", t_set, p_end))
+        if not inferred:
+            inferred.append(("full_run", t_start, t_end))
+        phases = inferred
+
+    phase_summaries: list[dict] = []
+    for p_name, w0, w1 in phases:
+        active: list[dict] = []
+        for entry in proc_stats.values():
+            tl = entry["timeline"]
+            if entry["last_seen"] < w0 or entry["first_seen"] > w1:
+                continue
+            in_win = [pt for pt in tl if w0 <= pt[0] <= w1]
+            if not in_win:
+                continue
+            before = [pt[1] for pt in tl if pt[0] < w0]
+            base_ticks = before[-1] if before else (0 if entry["first_sample_idx"] > 0 else in_win[0][1])
+            gained_ticks = max(0, in_win[-1][1] - base_ticks)
+            active.append(
+                {
+                    "pid": entry["pid"],
+                    "comm": entry["comm"],
+                    "cmd": entry["cmd"],
+                    "cpu_seconds": round(gained_ticks / max(1, int(entry["clk_tck"])), 3),
+                    "samples_in_phase": len(in_win),
+                }
+            )
+        active.sort(key=lambda r: (-r["cpu_seconds"], -r["samples_in_phase"], r["pid"]))
+        phase_summaries.append(
+            {
+                "name": p_name,
+                "duration_seconds": round(max(0.0, w1 - w0), 3),
+                "top_processes": active[:10],
+            }
+        )
+
+    spawned_only = [r for r in records if r["spawned_during_run"]]
+    top_wall_pool = spawned_only if spawned_only else records
+    xpc_count = len(xpc_entries)
+    xpc_total_cpu = round(sum(x["cpu_seconds"] for x in xpc_entries), 3)
+    xpc_total_wall = round(sum(x["wall_seconds"] for x in xpc_entries), 3)
+    xpc_max_wall = round(max((x["wall_seconds"] for x in xpc_entries), default=0.0), 3)
+    summary = {
+        "sample_count": len(samples),
+        "t_start": t_start,
+        "t_end": t_end,
+        "duration_seconds": round(max(0.0, t_end - t_start), 3),
+        "unique_processes": len(records),
+        "spawned_processes": len(spawned_only),
+        "top_by_cpu": sorted(records, key=lambda r: (-r["cpu_seconds"], -r["wall_seconds"]))[:20],
+        "top_by_rchar": sorted(records, key=lambda r: (-r["max_rchar"], -r["max_syscr"]))[:15],
+        "top_by_wall": sorted(top_wall_pool, key=lambda r: (-r["wall_seconds"], -r["cpu_seconds"]))[:15],
+        "xpcproxy_sim": {
+            "spawn_count": xpc_count,
+            "total_cpu_seconds": xpc_total_cpu,
+            "total_wall_seconds": xpc_total_wall,
+            "max_wall_seconds": xpc_max_wall,
+            "avg_wall_seconds": round(xpc_total_wall / xpc_count, 3) if xpc_count else 0.0,
+        },
+        "phases": phase_summaries,
+    }
+    if summary_path is not None:
+        summary_path.write_text(json.dumps(summary, indent=2) + "\n")
+    return summary
+
+
 def run_boot_trace(
     tree: Path = DEFAULT_TREE,
     build: Path = DEFAULT_BUILD,
@@ -4214,6 +4648,7 @@ def run_boot_trace(
     dyld_shared_cache_dir: Path | None = None,
     reuse_tree: bool = False,
     wait_home_visuals: float = 0.0,
+    profile_boot: bool = False,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -4230,6 +4665,7 @@ def run_boot_trace(
         _validate_seed_poster_store_dir(seed_poster_store)
     if dyld_shared_cache_dir is not None:
         _validate_dyld_shared_cache_dir(dyld_shared_cache_dir)
+    trim_self = bool(metal_fast and dyld_shared_cache_dir is not None)
     resolved_pre_tap_wait = pre_tap_wait if pre_tap_wait is not None else (0.25 if adaptive_general else 5.0)
     resolved_general_wait = general_wait if general_wait is not None else 75.0
     diag_progs = _normalize_diag_progs(diag_stderr_progs)
@@ -4290,6 +4726,7 @@ def run_boot_trace(
             os_activity_debug=os_activity_debug,
             step6_labels=step6_labels,
             dyld_shared_cache_dir=dyld_shared_cache_dir,
+            trim_self_inserts=trim_self,
         )
         prep_stdout = json.dumps(reuse_info)
     else:
@@ -4373,6 +4810,7 @@ def run_boot_trace(
         dyld_shared_cache_dir=dyld_shared_cache_dir,
         os_activity_debug=os_activity_debug,
         quiet_os_log=quiet_os_log,
+        trim_self_inserts=trim_self,
     )
     # prepare_clean_boot chowns tree to 1000:1000; match after editing plist/manifest.
     chown_post_prepare_paths(
@@ -4425,8 +4863,8 @@ def run_boot_trace(
     orig_start = host_services.Services.start
 
     def wrapped_start(self):
-        orig_start(self)
         if METAL_SERVICE_LABEL in self.jobs:
+            orig_start(self)
             return
         log = Path(self.out) / "metal-sim-server.log"
         guest = host_services.guest
@@ -4477,19 +4915,37 @@ def run_boot_trace(
             *metal_env,
             *metal_args,
         ]
-        self.jobs.append(METAL_SERVICE_LABEL)
-        self.command("submit-metal-sim-server", cmd[len(self.d) :])
-        self.wait(log, f"metal-sim-server ready service={resolved_service}")
-        (self.out / "managed-ready.json").write_text(
-            json.dumps(
-                {
-                    "jobs": self.jobs,
-                    "prefix": str(self.prefix),
-                    "readiness_errors": self.readiness_errors,
-                    "passed": not self.readiness_errors,
-                }
+
+        def _launch_metal_service() -> None:
+            lock = getattr(self, "_lock", None)
+            if lock is not None:
+                with lock:
+                    if METAL_SERVICE_LABEL in self.jobs:
+                        return
+                    self.jobs.append(METAL_SERVICE_LABEL)
+            else:
+                if METAL_SERVICE_LABEL in self.jobs:
+                    return
+                self.jobs.append(METAL_SERVICE_LABEL)
+            self.command("submit-metal-sim-server", cmd[len(self.d) :])
+            self.wait(log, f"metal-sim-server ready service={resolved_service}")
+
+        extra_tasks = getattr(self, "extra_service_tasks", None)
+        if isinstance(extra_tasks, list):
+            extra_tasks.append(("metal-sim-server", _launch_metal_service))
+        orig_start(self)
+        if METAL_SERVICE_LABEL not in self.jobs:
+            _launch_metal_service()
+            (self.out / "managed-ready.json").write_text(
+                json.dumps(
+                    {
+                        "jobs": self.jobs,
+                        "prefix": str(self.prefix),
+                        "readiness_errors": self.readiness_errors,
+                        "passed": not self.readiness_errors,
+                    }
+                )
             )
-        )
 
     icons_inventory: dict | None = None
     lsd_store_inventory: dict | None = None
@@ -4612,6 +5068,10 @@ def run_boot_trace(
     exec_error = None
     vulkan_proc = None
     vulkan_log_file = None
+    profiler_proc = None
+    profiler_fh = None
+    profiler_jsonl: Path | None = None
+    boot_profile_summary: dict | None = None
     monitor_started = False
     interactive_started = False
     try:
@@ -4627,6 +5087,10 @@ def run_boot_trace(
                 quiet=bool(metal_fast),
             )
             _wait_vulkan_host_ready(vulkan_proc, vulkan_log_path, timeout_seconds=20.0)
+        if profile_boot:
+            profiler_proc, profiler_fh, profiler_jsonl = _start_container_boot_profiler(
+                container, evidence_dir
+            )
         monitor.start()
         monitor_started = True
         if interactive_thread is not None:
@@ -4656,6 +5120,7 @@ def run_boot_trace(
             interactive_thread.join(timeout=15)
         if monitor_started:
             monitor.join(timeout=15)
+        _stop_container_boot_profiler(profiler_proc, profiler_fh)
         if vulkan_proc is not None:
             if vulkan_proc.poll() is None:
                 vulkan_proc.terminate()
@@ -4668,6 +5133,12 @@ def run_boot_trace(
             vulkan_log_file.close()
         _capture_runtime_caches()
         summary = _collect_phase2_evidence(tree, evidence_dir, container=container)
+        if profile_boot and profiler_jsonl is not None:
+            boot_profile_summary = summarize_boot_profile(
+                profiler_jsonl,
+                evidence_dir / "boot-profile-summary.json",
+                evidence_dir=evidence_dir,
+            )
         meta = {
             "container": container,
             "tree": str(tree),
@@ -4706,6 +5177,8 @@ def run_boot_trace(
             ),
             "reuse_tree": bool(reuse_tree),
             "reuse_tree_info": reuse_info,
+            "profile_boot": bool(profile_boot),
+            "boot_profile_summary": boot_profile_summary,
             "diag_stderr_progs": diag_progs,
             "diag_logs": summary.get("diag_logs", []),
             "iokitd_suppressed": iokitd_info,
@@ -4761,6 +5234,7 @@ def main() -> None:
     parser.add_argument("--seed-poster-store", type=Path, default=None)
     parser.add_argument("--seed-icons-cache", type=Path, default=None)
     parser.add_argument("--dyld-shared-cache-dir", type=Path, default=None)
+    parser.add_argument("--profile-boot", action="store_true")
     parser.add_argument("--diag-stderr-progs", default="")
     parser.add_argument("--metal-version", type=int, default=3)
     args = parser.parse_args()
@@ -4802,6 +5276,7 @@ def main() -> None:
         dyld_shared_cache_dir=args.dyld_shared_cache_dir,
         reuse_tree=args.reuse_tree,
         wait_home_visuals=args.wait_home_visuals,
+        profile_boot=args.profile_boot,
     )
     print(json.dumps(summary, indent=2))
 

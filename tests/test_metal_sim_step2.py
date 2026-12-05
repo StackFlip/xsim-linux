@@ -53,7 +53,9 @@ from tools.run_metal_boot_trace import (
     _map_dir_to_container_path,
     _monitor_metal_server,
     _ocr_tsv_rows,
+    _reconcile_dyld_shared_cache_in_config_dir,
     _replace_colon_basename,
+    _replace_dylib_in_config_dir,
     _start_vulkan_host,
     build_vulkan_host_env,
     capture_icons_cache_inventory,
@@ -72,6 +74,7 @@ from tools.run_metal_boot_trace import (
     seed_lsd_store_dir,
     seed_poster_store_dir,
     stage_original_jobs_in_tree,
+    summarize_boot_profile,
     summarize_metal_server_log,
     suppress_iokitd_override,
     translate_function_ir_blobs,
@@ -2002,7 +2005,7 @@ class RunMetalBootTraceWave3Tests(unittest.TestCase):
                 json.dumps({"sequence": 1, "file": "000001-1-milestone.png", "saved_unix": 10.0}) + "\n"
             )
 
-            def fake_find(_path, label, mode="settings"):
+            def fake_find(_path, label, mode="settings", **_kwargs):
                 if label == "Settings":
                     return {"point": [990, 1180]}
                 if label == "General":
@@ -2936,7 +2939,7 @@ class Step6dBootSpeedupAndWave5Tests(unittest.TestCase):
                 json.dumps({"sequence": 1, "file": img1.name, "saved_unix": 10.0, "payload_sha256": "s1"}) + "\n"
             )
 
-            def fake_find(_path, label, mode="icon"):
+            def fake_find(_path, label, mode="icon", **_kwargs):
                 if label == "Settings":
                     return {"point": [990, 1180]}
                 if label == "General":
@@ -4048,7 +4051,7 @@ class ReuseTreeAndOptimizationsWave65Tests(unittest.TestCase):
             find_calls: list[tuple[str, str]] = []
             finish_existed_in_callback: list[bool] = []
 
-            def fake_find(path, label, mode="icon"):
+            def fake_find(path, label, mode="icon", **_kwargs):
                 find_calls.append((Path(path).name, label))
                 if label == "Settings":
                     return {"point": [990, 1180]}
@@ -5189,6 +5192,225 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             self.assertEqual(ctr_srv.read_bytes(), b"new-dserver")
             self.assertEqual(ctr_srv.stat().st_mode & 0o777, 0o555)
             self.assertEqual(ctr_dlib.read_bytes(), b"new-sim-kernel")
+
+    def test_reconcile_bootstrap_self_shared_cache_and_trim_self_inserts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "configuration"
+            cfg.mkdir(parents=True)
+            bp_path = cfg / "launchd_bootstrap.plist"
+            bp_path.write_bytes(
+                plistlib.dumps(
+                    {
+                        "Bootstrap": {
+                            "Self": {
+                                "XPC_SIMULATOR_LAUNCHD_NAME": "org.test",
+                                "DYLD_INSERT_LIBRARIES": "/Volumes/SystemRoot/old/XsimXPCShmemSim.dylib:/Volumes/SystemRoot/old/Keep.dylib",
+                            },
+                            "Child": {
+                                "DYLD_INSERT_LIBRARIES": "/Volumes/SystemRoot/old/XsimXPCShmemSim.dylib",
+                            },
+                        }
+                    },
+                    sort_keys=False,
+                )
+            )
+            (cfg / "environment.json").write_text(
+                json.dumps({"DYLD_INSERT_LIBRARIES": "/Volumes/SystemRoot/old/XsimXPCShmemSim.dylib"})
+            )
+            (cfg / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "generated_files": {
+                            "launchd_bootstrap.plist": sha256(bp_path),
+                            "environment.json": sha256(cfg / "environment.json"),
+                        }
+                    }
+                )
+            )
+
+            # _replace_dylib_in_config_dir updates Bootstrap.Self too when not trimmed.
+            _replace_dylib_in_config_dir(
+                cfg,
+                "XsimXPCShmemSim.dylib",
+                "/Volumes/SystemRoot/new/XsimXPCShmemSim.dylib",
+            )
+            bp1 = plistlib.loads(bp_path.read_bytes())["Bootstrap"]
+            self.assertEqual(
+                bp1["Self"]["DYLD_INSERT_LIBRARIES"],
+                "/Volumes/SystemRoot/new/XsimXPCShmemSim.dylib:/Volumes/SystemRoot/old/Keep.dylib",
+            )
+            self.assertEqual(
+                bp1["Child"]["DYLD_INSERT_LIBRARIES"],
+                "/Volumes/SystemRoot/new/XsimXPCShmemSim.dylib",
+            )
+
+            # Inject DYLD_SHARED_CACHE_DIR + trim_self_inserts removes Self DYLD_INSERT_LIBRARIES only.
+            guest_cache = "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/dyld-sim-cache-ios26_5-nocmp"
+            _reconcile_dyld_shared_cache_in_config_dir(
+                cfg,
+                guest_cache,
+                trim_self_inserts=True,
+            )
+            bp2 = plistlib.loads(bp_path.read_bytes())["Bootstrap"]
+            self.assertEqual(bp2["Self"]["DYLD_SHARED_CACHE_DIR"], guest_cache)
+            self.assertEqual(bp2["Child"]["DYLD_SHARED_CACHE_DIR"], guest_cache)
+            self.assertNotIn("DYLD_INSERT_LIBRARIES", bp2["Self"])
+            self.assertEqual(
+                bp2["Child"]["DYLD_INSERT_LIBRARIES"],
+                "/Volumes/SystemRoot/new/XsimXPCShmemSim.dylib",
+            )
+            self.assertEqual(
+                json.loads((cfg / "environment.json").read_text())["DYLD_SHARED_CACHE_DIR"],
+                guest_cache,
+            )
+
+            # Passing None strips DYLD_SHARED_CACHE_DIR from both Self and Child.
+            _reconcile_dyld_shared_cache_in_config_dir(cfg, None)
+            bp3 = plistlib.loads(bp_path.read_bytes())["Bootstrap"]
+            self.assertNotIn("DYLD_SHARED_CACHE_DIR", bp3["Self"])
+            self.assertNotIn("DYLD_SHARED_CACHE_DIR", bp3["Child"])
+
+    def test_cropped_and_prefer_white_mask_ocr_mapping_and_fallback(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frame = root / "crop_test.png"
+            img = Image.new("RGB", (1170, 2000), (20, 60, 120))
+            for y in range(1080, 1270):
+                for x in range(900, 1080):
+                    img.putpixel((x, y), (40, 140, 230))
+            img.save(frame)
+
+            # 1. prefer_white_mask=True on icon runs --psm 11 first in a single tesseract call.
+            tsv_icon = (
+                "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+                "5\t1\t1\t1\t1\t1\t460\t649\t70\t16\t95.0\tSettings\n"
+            )
+            psms: list[str] = []
+
+            def fake_icon(cmd, **_kw):
+                psms.append(cmd[cmd.index("--psm") + 1])
+                return mock.Mock(returncode=0, stdout=tsv_icon, stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_icon):
+                hit = find_tap_target_point(frame, "Settings", mode="icon", prefer_white_mask=True)
+            self.assertIsNotNone(hit)
+            self.assertEqual(psms, ["11"])
+
+            # 2. Cropped text OCR adjusts top back by crop_y0 and falls back to full-frame when crop misses.
+            # Crop (0.25, 0.90) on 1170x2000 -> crop_y0=500, crop_h=1300 -> resized to 585x650 (2x).
+            tsv_cropped = (
+                "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+                "5\t1\t1\t1\t1\t1\t100\t150\t80\t20\t96.0\tGeneral\n"
+            )
+            observed_crop_sizes: list[tuple[int, int]] = []
+
+            def fake_crop(cmd, **_kw):
+                with Image.open(cmd[1]) as ci:
+                    observed_crop_sizes.append(ci.size)
+                return mock.Mock(returncode=0, stdout=tsv_cropped, stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_crop):
+                crop_hit = find_tap_target_point(
+                    frame, "General", mode="text", crop_y_frac=(0.25, 0.90)
+                )
+            self.assertIsNotNone(crop_hit)
+            self.assertEqual(observed_crop_sizes, [(585, 650)])
+            # y_in_crop = 150*2 = 300, plus crop_y0 = 500 -> top = 800, height = 40 -> y_src = 820.0
+            self.assertEqual(crop_hit["label_box"]["top"], "800")
+            self.assertAlmostEqual(crop_hit["source_point"][1], 820.0)
+
+            tsv_empty = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+            tsv_full = (
+                "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+                "5\t1\t1\t1\t1\t1\t100\t200\t80\t20\t96.0\tGeneral\n"
+            )
+            fallback_sizes: list[tuple[int, int]] = []
+
+            def fake_crop_fallback(cmd, **_kw):
+                with Image.open(cmd[1]) as ci:
+                    fallback_sizes.append(ci.size)
+                if len(fallback_sizes) == 1:
+                    return mock.Mock(returncode=0, stdout=tsv_empty, stderr="")
+                return mock.Mock(returncode=0, stdout=tsv_full, stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_crop_fallback):
+                fb_hit = find_tap_target_point(
+                    frame, "General", mode="text", crop_y_frac=(0.25, 0.90)
+                )
+            self.assertIsNotNone(fb_hit)
+            self.assertEqual(fallback_sizes, [(585, 650), (585, 1000)])
+            self.assertAlmostEqual(fb_hit["source_point"][1], 420.0)
+
+    def test_summarize_boot_profile_aggregates_cpu_rchar_phases_and_xpcproxy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = Path(tmp) / "ev"
+            ev.mkdir()
+            (ev / "passive-lifecycle.json").write_text(
+                json.dumps({"started_unix": 100.0, "finished_unix": 104.0})
+            )
+            (ev / "interactive-settings.json").write_text(
+                json.dumps(
+                    {
+                        "taps": [
+                            {"step": "Settings", "down_unix": 102.0, "up_unix": 102.1},
+                            {"step": "General", "down_unix": 103.0, "up_unix": 103.1},
+                        ]
+                    }
+                )
+            )
+            samples = [
+                {
+                    "t_unix": 100.0,
+                    "clk_tck": 100,
+                    "procs": [
+                        {"pid": 10, "ppid": 1, "start": 5, "comm": "darlingserver", "cmd": "darlingserver", "state": "S", "utime": 10, "stime": 10, "rchar": 1000, "syscr": 5},
+                    ],
+                },
+                {
+                    "t_unix": 101.0,
+                    "clk_tck": 100,
+                    "procs": [
+                        {"pid": 10, "ppid": 1, "start": 5, "comm": "darlingserver", "cmd": "darlingserver", "state": "R", "utime": 30, "stime": 30, "rchar": 5000, "syscr": 15},
+                        {"pid": 20, "ppid": 10, "start": 50, "comm": "launchd_sim", "cmd": "/sbin/launchd_sim", "state": "S", "utime": 20, "stime": 10, "rchar": 2000, "syscr": 8},
+                        {"pid": 30, "ppid": 20, "start": 60, "comm": "xpcproxy_sim", "cmd": "xpcproxy_sim com.apple.x", "state": "R", "utime": 40, "stime": 10, "rchar": 80000, "syscr": 40},
+                    ],
+                },
+                {
+                    "t_unix": 102.5,
+                    "clk_tck": 100,
+                    "procs": [
+                        {"pid": 10, "ppid": 1, "start": 5, "comm": "darlingserver", "cmd": "darlingserver", "state": "S", "utime": 50, "stime": 40, "rchar": 9000, "syscr": 25},
+                        {"pid": 40, "ppid": 20, "start": 90, "comm": "Preferences", "cmd": "Preferences", "state": "R", "utime": 120, "stime": 30, "rchar": 200000, "syscr": 90},
+                        {"pid": 31, "ppid": 20, "start": 95, "comm": "xpcproxy_sim", "cmd": "xpcproxy_sim com.apple.y", "state": "S", "utime": 25, "stime": 5, "rchar": 40000, "syscr": 20},
+                    ],
+                },
+                {
+                    "t_unix": 103.5,
+                    "clk_tck": 100,
+                    "procs": [
+                        {"pid": 10, "ppid": 1, "start": 5, "comm": "darlingserver", "cmd": "darlingserver", "state": "S", "utime": 60, "stime": 50, "rchar": 11000, "syscr": 30},
+                        {"pid": 40, "ppid": 20, "start": 90, "comm": "Preferences", "cmd": "Preferences", "state": "S", "utime": 150, "stime": 40, "rchar": 220000, "syscr": 99},
+                    ],
+                },
+            ]
+            jsonl = ev / "boot-profile.jsonl"
+            jsonl.write_text("".join(json.dumps(s) + "\n" for s in samples))
+            out_json = ev / "boot-profile-summary.json"
+            summary = summarize_boot_profile(jsonl, out_json, evidence_dir=ev)
+            self.assertTrue(out_json.is_file())
+            self.assertEqual(summary["sample_count"], 4)
+            self.assertEqual(summary["top_by_cpu"][0]["comm"], "Preferences")
+            self.assertAlmostEqual(summary["top_by_cpu"][0]["cpu_seconds"], 1.9)
+            self.assertEqual(summary["xpcproxy_sim"]["spawn_count"], 2)
+            self.assertAlmostEqual(summary["xpcproxy_sim"]["total_cpu_seconds"], 0.8)
+            self.assertEqual(summary["top_by_rchar"][0]["comm"], "Preferences")
+            phase_names = [p["name"] for p in summary["phases"]]
+            self.assertIn("0->launchd_sim", phase_names)
+            self.assertIn("launchd_sim->Home ready", phase_names)
+            self.assertIn("Settings tap->Settings ready", phase_names)
+            self.assertIn("General tap->General ready", phase_names)
 
 
 if __name__ == "__main__":

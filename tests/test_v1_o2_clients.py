@@ -18,7 +18,11 @@ from tools import check_source_hooks
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PERSONA_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-persona-enosys.patch"
 PTHREAD_CANCELED_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-pthread-canceled.patch"
+GETATTRLISTBULK_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-getattrlistbulk-xsim.patch"
+DYLD_ADDFILESIGS_RPC_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-dyld-addfilesigs-rpc.patch"
+MLDR_STACK_COPY_PATCH_PATH = REPO_ROOT / "native/patches/mldr-copy-args-to-stack.patch"
 XNU_SUBMODULE = Path("/mnt/DATA/xsim-linux-cache/rb1/darling/src/external/xnu")
+MLDR_SRC_DIR = Path("/mnt/DATA/xsim-linux-cache/rb1/darling/src/startup/mldr")
 LIVE_OUT_ROOT = o2.DEFAULT_OUT_ROOT
 LIVE_BO2 = LIVE_OUT_ROOT / "b-o2"
 LIVE_V1 = o2.DEFAULT_V1_BASE
@@ -212,6 +216,7 @@ class V1O2ClientsUnitTests(unittest.TestCase):
             xnu = fake_darling / "src/external/xnu"
             table_rel = "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c"
             pc_rel = "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_canceled.c"
+            fcntl_rel = "darling/src/libsystem_kernel/emulation/xsim/darling_fcntl.c"
             cs_rel = "darling/src/libsystem_kernel/emulation/xsim/codesign.c"
 
             (xnu / table_rel).parent.mkdir(parents=True, exist_ok=True)
@@ -219,6 +224,13 @@ class V1O2ClientsUnitTests(unittest.TestCase):
             (xnu / cs_rel).parent.mkdir(parents=True, exist_ok=True)
 
             (xnu / table_rel).write_text(
+                "extern void xsim_sys_setegid(void);\n"
+                "extern void xsim_sys_seteuid(void);\n"
+                "extern void xsim_sysctl_bootargs(void);\n"
+                "extern void xsim_sys_getattrlist(void);\n"
+                "extern void xsim_sys_initgroups(void);\n"
+                "extern void xsim_sys_posix_spawn(void);\n"
+                "extern void xsim_sysctlbyname_bootargs(void);\n"
                 "extern void xsim_sys_getattrlistat(void);\n"
                 "extern void xsim_sys_renameatx_np(void);\n"
                 "extern void xsim_sys_kqueue_workloop_ctl(void);\n"
@@ -227,6 +239,13 @@ class V1O2ClientsUnitTests(unittest.TestCase):
                 "#include <darling/emulation/xnu_syscall/bsd/impl/audit/audit_addr.h>\n"
                 "#include <darling/emulation/xnu_syscall/bsd/impl/audit/audit_session_join.h>\n"
                 "void* __bsd_syscall_table[600] = {\n"
+                "\t[441] = sys_guarded_open_np,\n"
+                "\t[442] = sys_guarded_close_np,\n"
+                "\t[443] = sys_guarded_kqueue_np,\n"
+                "\t[461] = sys_getattrlistbulk,\n"
+                "\t[462] = sys_clonefileat,\n"
+                "\t[463] = sys_openat,\n"
+                "\t[464] = sys_openat_nocancel,\n"
                 "#endif\n"
                 "\t[478] = sys_bsdthread_ctl,\n"
                 "\t[483] = sys_csrctl,\n"
@@ -238,6 +257,37 @@ class V1O2ClientsUnitTests(unittest.TestCase):
             )
             (xnu / pc_rel).write_text("long sys_pthread_canceled(int action) { return -ENOSYS; }\n", encoding="utf-8")
             (xnu / cs_rel).write_text("/* old codesign */\n", encoding="utf-8")
+            (xnu / fcntl_rel).write_text(
+                "/* Prototype adapter for Darling's statically linked dyld syscall wrapper.\n"
+                " * Only file-signature commands are changed. Other operations call the original\n"
+                " * wrapper through a checked trampoline. See tools/patch_darling_dyld.py.\n"
+                " */\n"
+                "#include \"codesign.h\"\n"
+                "\n"
+                "typedef long (*darling_pread)(int, void *, int, int64_t);\n"
+                "typedef long (*darling_fcntl)(int, int, long);\n"
+                "\n"
+                "\n"
+                "long xsim_fcntl(int fd, int cmd, long argument);\n"
+                "\n"
+                "extern long sys_pread_nocancel(int, void *, int, int64_t);\n"
+                "extern long xsim_dyld_fcntl_original(int, int, long);\n"
+                "\n"
+                "static long read_from_darling(void *context, void *buffer, int length, int64_t offset) {\n"
+                "    darling_pread read_at = sys_pread_nocancel;\n"
+                "    return read_at((int)(intptr_t)context, buffer, length, offset);\n"
+                "}\n"
+                "\n"
+                "long xsim_fcntl(int fd, int cmd, long argument) {\n"
+                "    if (cmd == 83 || cmd == 97) {\n"
+                "        return xsim_register_file_signature(read_from_darling, (void *)(intptr_t)fd,\n"
+                "                                            (struct xsim_file_signature *)argument);\n"
+                "    }\n"
+                "    darling_fcntl original = xsim_dyld_fcntl_original;\n"
+                "    return original(fd, cmd, argument);\n"
+                "}\n",
+                encoding="utf-8",
+            )
 
             subprocess.run(["git", "init", "-q"], cwd=xnu, check=True)
             subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=xnu, check=True)
@@ -249,26 +299,35 @@ class V1O2ClientsUnitTests(unittest.TestCase):
             meta = o2.prepare_patched_xnu_source(
                 fake_darling,
                 stage_xnu,
-                patches=(PERSONA_PATCH_PATH,),
+                patches=(PERSONA_PATCH_PATH, GETATTRLISTBULK_PATCH_PATH, DYLD_ADDFILESIGS_RPC_PATCH_PATH),
             )
-            self.assertEqual(meta["patches"][0]["status"], "applied")
+            self.assertEqual([p["status"] for p in meta["patches"]], ["applied", "applied", "applied"])
             self.assertEqual(
                 (stage_xnu / cs_rel).read_bytes(),
                 (REPO_ROOT / "native/codesign.c").read_bytes(),
             )
-            self.assertIn("[494] = sys_persona,", (stage_xnu / table_rel).read_text(encoding="utf-8"))
+            staged_table = (stage_xnu / table_rel).read_text(encoding="utf-8")
+            self.assertIn("[494] = sys_persona,", staged_table)
+            self.assertIn("extern void xsim_sys_getattrlistbulk(void);", staged_table)
+            self.assertIn("[461] = xsim_sys_getattrlistbulk,", staged_table)
+            self.assertIn("XSIM_DSERVER_CALLNUM_ADDFILESIGS", (stage_xnu / fcntl_rel).read_text(encoding="utf-8"))
             # Original darling_src checkout stays completely clean.
             status = subprocess.check_output(["git", "-C", str(xnu), "status", "--porcelain"], text=True)
             self.assertEqual(status, "")
 
             # Re-staging when patch is already applied succeeds via already_applied detection.
             subprocess.run(["git", "-C", str(xnu), "apply", str(PERSONA_PATCH_PATH)], check=True)
+            subprocess.run(["git", "-C", str(xnu), "apply", str(GETATTRLISTBULK_PATCH_PATH)], check=True)
+            subprocess.run(["git", "-C", str(xnu), "apply", str(DYLD_ADDFILESIGS_RPC_PATCH_PATH)], check=True)
             meta2 = o2.prepare_patched_xnu_source(
                 fake_darling,
                 stage_xnu,
-                patches=(PERSONA_PATCH_PATH,),
+                patches=(PERSONA_PATCH_PATH, GETATTRLISTBULK_PATCH_PATH, DYLD_ADDFILESIGS_RPC_PATCH_PATH),
             )
-            self.assertEqual(meta2["patches"][0]["status"], "already_applied")
+            self.assertEqual(
+                [p["status"] for p in meta2["patches"]],
+                ["already_applied", "already_applied", "already_applied"],
+            )
 
             cmd_mldr = o2._bwrap_cmd(
                 Path("/src/darling"),
@@ -321,6 +380,123 @@ class V1O2ClientsUnitTests(unittest.TestCase):
                 "}\n",
             ]
             (mldr_dir / "commpage.c").write_text("".join(commpage_lines), encoding="utf-8")
+            mldr_c_lines = [f"/* pad {i} */\n" for i in range(874)] + [
+                "static void setup_space(struct load_results* lr, bool is_64_bit) {\n",
+                *[f"/* space {i} */\n" for i in range(12)],
+                "\n",
+                "\tstruct rlimit limit;\n",
+                "\tgetrlimit(RLIMIT_STACK, &limit);\n",
+                "\t// allocate a few pages 16 pages if it's less than the limit; otherwise, allocate the limit\n",
+                "\tunsigned long size = PAGE_SIZE * 16;\n",
+                "\tif (limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur < size) {\n",
+                "\t\tsize = limit.rlim_cur;\n",
+                "\t}\n",
+                "}\n",
+            ]
+            (mldr_dir / "mldr.c").write_text("".join(mldr_c_lines), encoding="utf-8")
+            stack_lines = [f"/* pad {i} */\n" for i in range(72)] + [
+                "void FUNCTION_NAME(const char* filepath, struct load_results* lr)\n{\n",
+                "\tconst bool nano_enabled = (lr->exec_spawn_flags & MLDR_EXEC_SPAWN_NANO) != 0;\n",
+                "\tconst size_t applep_count = nano_enabled ? 5 : 4;\n",
+                "\tconst size_t nano_size = nano_enabled ? sizeof(nano) : 0;\n",
+                "\n",
+                "#define user_long_count(_val) (((_val) + (sizeof(user_long_t) - 1)) / sizeof(user_long_t))\n",
+                "\n",
+                "\telfcalls_make(&_elfcalls);\n",
+                "\n",
+                "\t// Produce executable_path=... for applep\n",
+                *[f"/* mid {i} */\n" for i in range(32)],
+                "\t// `argc`-count pointers for arguments (+1 for NULL)\n",
+                "\t// `envc`-count pointers for env vars (+1 for NULL)\n",
+                "\t// `applep_count`-count pointers for applep arguments (already includes NULL)\n",
+                "\t// space for exepath, kernfd, elfcalls and the optional Nano request\n",
+                "\tsp -= 1 + 1 + (lr->argc + 1) + (lr->envc + 1) + applep_count + user_long_count(exepath_len + sizeof(EXECUTABLE_PATH) + sizeof(kernfd) + sizeof(elfcalls) + nano_size);\n",
+                "\t// Align the new Nano layout without changing ordinary-image placement.\n",
+                "\tif (nano_enabled)\n",
+                "\t\tsp = (user_long_t*)((uintptr_t)sp & ~(uintptr_t)15);\n",
+                "\n",
+                "\texepath_user = (char __user*) lr->stack_top - exepath_len - sizeof(EXECUTABLE_PATH);\n",
+                "\tmemcpy(exepath_user, EXECUTABLE_PATH, sizeof(EXECUTABLE_PATH)-1);\n",
+                "\tmemcpy(exepath_user + sizeof(EXECUTABLE_PATH)-1, executable_path, exepath_len + 1);\n",
+                "\n",
+                "\tsnprintf(kernfd, sizeof(kernfd), \"kernfd=%d\", lr->kernfd);\n",
+                "\tkernfd_user = exepath_user - sizeof(kernfd);\n",
+                "\tmemcpy(kernfd_user, kernfd, sizeof(kernfd));\n",
+                "\n",
+                "#if defined(GEN_64BIT)\n",
+                "\t#define POINTER_FORMAT \"%lx\"\n",
+                "#elif defined(GEN_32BIT)\n",
+                "\t#define POINTER_FORMAT \"%x\"\n",
+                "#endif\n",
+                "\n",
+                "\tsnprintf(elfcalls, sizeof(elfcalls), \"elf_calls=\" POINTER_FORMAT, (unsigned long)(uintptr_t)&_elfcalls);\n",
+                "\telfcalls_user = kernfd_user - sizeof(elfcalls);\n",
+                "\tmemcpy(elfcalls_user, elfcalls, sizeof(elfcalls));\n",
+                "\n",
+                "\tapplep_contents[0] = exepath_user;\n",
+                "\tapplep_contents[1] = kernfd_user;\n",
+                "\tapplep_contents[2] = elfcalls_user;\n",
+                "\tif (nano_enabled) {\n",
+                "\t\tchar* nano_user = elfcalls_user - sizeof(nano);\n",
+                "\t\tmemcpy(nano_user, nano, sizeof(nano));\n",
+                "\t\tapplep_contents[3] = nano_user;\n",
+                "\t\tapplep_contents[4] = NULL;\n",
+                "\t} else {\n",
+                "\t\tapplep_contents[3] = NULL;\n",
+                "\t}\n",
+                "\n",
+                "\tlr->stack_top = (unsigned long) sp;\n",
+                "\n",
+                "\t// XXX: skip this for static executables, but we don't support them anyway...\n",
+                "\tif (__put_user((user_long_t) lr->mh, sp++))\n",
+                "\t{\n",
+                "\t\tfprintf(stderr, \"Failed to copy mach header address to stack\\n\");\n",
+                "\t\texit(1);\n",
+                "\t}\n",
+                "\tif (__put_user((user_long_t) lr->argc, sp++))\n",
+                "\t{\n",
+                "\t\tfprintf(stderr, \"Failed to copy argument count to stack\\n\");\n",
+                "\t\texit(1);\n",
+                "\t}\n",
+                "\n",
+                "\t// Fill in argv pointers\n",
+                "\targv = sp;\n",
+                "\tfor (int i = 0; i < lr->argc; ++i)\n",
+                "\t{\n",
+                "\t\tif (!lr->argv[i]) {\n",
+                "\t\t\tlr->argc = i;\n",
+                "\t\t\tbreak;\n",
+                "\t\t}\n",
+                "\t\tif (__put_user((user_long_t) lr->argv[i], argv++))\n",
+                "\t\t{\n",
+                "\t\t\tfprintf(stderr, \"Failed to copy an argument pointer to stack\\n\");\n",
+                "\t\t\texit(1);\n",
+                "\t\t}\n",
+                "\t}\n",
+                "\tif (__put_user((user_long_t) 0, argv++))\n",
+                "\t{\n",
+                "\t\tfprintf(stderr, \"Failed to null-terminate the argument pointer array\\n\");\n",
+                "\t\texit(1);\n",
+                "\t}\n",
+                "\n",
+                "\t// Fill in envp pointers\n",
+                "\tenvp = argv;\n",
+                "\tfor (int i = 0; i < lr->envc; ++i)\n",
+                "\t{\n",
+                "\t\tif (!lr->envp[i]) {\n",
+                "\t\t\tlr->envc = i;\n",
+                "\t\t\tbreak;\n",
+                "\t\t}\n",
+                "\n",
+                "\t\tif (__put_user((user_long_t) lr->envp[i], envp++))\n",
+                "\t\t{\n",
+                "\t\t\tfprintf(stderr, \"Failed to copy an environment variable pointer to stack\\n\");\n",
+                "\t\t\texit(1);\n",
+                "\t\t}\n",
+                "\t}\n",
+                "}\n",
+            ]
+            (mldr_dir / "stack.c").write_text("".join(stack_lines), encoding="utf-8")
             subprocess.run(["git", "init", "-q"], cwd=mldr_dir, check=True)
             subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=mldr_dir, check=True)
             subprocess.run(["git", "config", "user.name", "Test"], cwd=mldr_dir, check=True)
@@ -328,11 +504,54 @@ class V1O2ClientsUnitTests(unittest.TestCase):
             subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=mldr_dir, check=True)
             stage_mldr = root / "stage-mldr"
             mldr_meta = o2.prepare_patched_mldr_source(fake_darling, stage_mldr)
-            self.assertEqual(mldr_meta["patches"][0]["status"], "applied")
+            self.assertEqual([p["status"] for p in mldr_meta["patches"]], ["applied", "applied"])
             patched_commpage = (stage_mldr / "commpage.c").read_text(encoding="utf-8")
             for tok in ("conf_cpus < 1", "onln_cpus < 1", "kCache64", "kNumCPUsShift", "_COMM_PAGE_CACHE_LINESIZE", "_SC_LEVEL1_DCACHE_LINESIZE"):
                 self.assertIn(tok, patched_commpage)
+            self.assertIn("arg_env_bytes", (stage_mldr / "mldr.c").read_text(encoding="utf-8"))
+            self.assertIn("arg_env_str_bytes", (stage_mldr / "stack.c").read_text(encoding="utf-8"))
             self.assertEqual(subprocess.check_output(["git", "-C", str(mldr_dir), "status", "--porcelain"], text=True), "")
+
+    def test_mldr_stack_copy_patch_wired_and_applies_to_checkout(self) -> None:
+        self.assertTrue(MLDR_STACK_COPY_PATCH_PATH.is_file(), f"Missing {MLDR_STACK_COPY_PATCH_PATH}")
+        self.assertIn(MLDR_STACK_COPY_PATCH_PATH, o2.DEFAULT_MLDR_PATCHES)
+        patch_text = MLDR_STACK_COPY_PATCH_PATH.read_text(encoding="utf-8")
+        self.assertIn("Insufficient stack space for argv/envp copy", patch_text)
+        if MLDR_SRC_DIR.is_dir():
+            with tempfile.TemporaryDirectory() as tmp:
+                stage_mldr = Path(tmp) / "stage-mldr"
+                meta = o2.prepare_patched_mldr_source(MLDR_SRC_DIR.parents[2], stage_mldr)
+                self.assertEqual(len(meta["patches"]), len(o2.DEFAULT_MLDR_PATCHES))
+                self.assertTrue(all(p["status"] in ("applied", "already_applied") for p in meta["patches"]))
+
+    def test_dyld_addfilesigs_rpc_patch_wired_and_applies_to_checkout(self) -> None:
+        self.assertTrue(DYLD_ADDFILESIGS_RPC_PATCH_PATH.is_file(), f"Missing {DYLD_ADDFILESIGS_RPC_PATCH_PATH}")
+        self.assertIn(DYLD_ADDFILESIGS_RPC_PATCH_PATH, o2.DEFAULT_KERNEL_PATCHES)
+        patch_text = DYLD_ADDFILESIGS_RPC_PATCH_PATH.read_text(encoding="utf-8")
+        self.assertIn("XSIM_DSERVER_CALLNUM_ADDFILESIGS", patch_text)
+        self.assertIn("try_dserver_addfilesigs", patch_text)
+        if (XNU_SUBMODULE / ".git").exists():
+            res = subprocess.run(
+                ["git", "-C", str(XNU_SUBMODULE), "apply", "--check", str(DYLD_ADDFILESIGS_RPC_PATCH_PATH)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_getattrlistbulk_xsim_patch_wired_and_applies_to_checkout(self) -> None:
+        self.assertTrue(GETATTRLISTBULK_PATCH_PATH.is_file(), f"Missing {GETATTRLISTBULK_PATCH_PATH}")
+        self.assertIn(GETATTRLISTBULK_PATCH_PATH, o2.DEFAULT_KERNEL_PATCHES)
+        patch_text = GETATTRLISTBULK_PATCH_PATH.read_text(encoding="utf-8")
+        self.assertIn("extern void xsim_sys_getattrlistbulk(void);", patch_text)
+        self.assertIn("[461] = xsim_sys_getattrlistbulk,", patch_text)
+        self.assertIn("#ifndef VARIANT_DYLD", patch_text)
+        if (XNU_SUBMODULE / ".git").exists():
+            res = subprocess.run(
+                ["git", "-C", str(XNU_SUBMODULE), "apply", "--check", str(GETATTRLISTBULK_PATCH_PATH)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
 
     def test_parse_args_kernel_patch_and_no_sync_codesign(self) -> None:
         args = o2.parse_args([])
