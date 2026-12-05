@@ -1,0 +1,611 @@
+diff --git a/internal-include/darlingserver/message.hpp b/internal-include/darlingserver/message.hpp
+index 66ca488..a31b8f3 100644
+--- a/internal-include/darlingserver/message.hpp
++++ b/internal-include/darlingserver/message.hpp
+@@ -28,6 +28,7 @@
+ #include <mutex>
+ #include <optional>
+ #include <functional>
++#include <atomic>
+ 
+ namespace DarlingServer {
+ 	class Address {
+@@ -164,6 +165,7 @@ namespace DarlingServer {
+ 		mutable std::mutex _lock;
+ 		std::function<void()> _messageArrivalNotificationCallback = nullptr;
+ 		std::vector<Message> _recvScratch;
++		std::atomic<bool> _hasQueued{false};
+ 
+ 	public:
+ 		void setMessageArrivalNotificationCallback(std::function<void()> messageArrivalNotificationCallback);
+@@ -171,6 +173,8 @@ namespace DarlingServer {
+ 		void push(Message&& message);
+ 		std::optional<Message> pop();
+ 
++		bool hasQueuedFast() const { return _hasQueued.load(std::memory_order_acquire); };
++		bool trySendDirect(int socket, Message& message);
+ 		bool sendMany(int socket);
+ 		bool receiveMany(int socket);
+ 
+diff --git a/internal-include/darlingserver/registry.hpp b/internal-include/darlingserver/registry.hpp
+index 26bbb8f..cfadf8c 100644
+--- a/internal-include/darlingserver/registry.hpp
++++ b/internal-include/darlingserver/registry.hpp
+@@ -57,6 +57,17 @@ namespace DarlingServer {
+ 		using NSID = typename Entry::NSID;
+ 
+ 		std::shared_ptr<Entry> registerIfAbsent(NSID nsid, std::function<std::shared_ptr<Entry>()> entryFactory) {
++			{
++				std::shared_lock sharedLock(_rwlock, std::defer_lock);
++				if (!_registeringWithLockHeld) {
++					sharedLock.lock();
++				}
++				auto existing = _nsmap.find(nsid);
++				if (existing != _nsmap.end()) {
++					return (*existing).second;
++				}
++			}
++
+ 			std::unique_lock lock(_rwlock);
+ 
+ 			auto it2 = _nsmap.find(nsid);
+diff --git a/internal-include/darlingserver/thread.hpp b/internal-include/darlingserver/thread.hpp
+index e455bbb..74780c9 100644
+--- a/internal-include/darlingserver/thread.hpp
++++ b/internal-include/darlingserver/thread.hpp
+@@ -35,11 +35,34 @@
+ #include <darlingserver/stack-pool.hpp>
+ #include <darlingserver/registry.hpp>
+ 
++#ifdef __x86_64__
++#include <cstring>
++#else
+ #include <ucontext.h>
++#endif
+ 
+ struct DTapeHooks;
+ 
+ namespace DarlingServer {
++#ifdef __x86_64__
++	struct XsimFiberContext {
++		uint64_t rbx;
++		uint64_t rbp;
++		uint64_t r12;
++		uint64_t r13;
++		uint64_t r14;
++		uint64_t r15;
++		uint64_t rsp;
++		uint64_t rip;
++		uint32_t mxcsr;
++		uint16_t fcw;
++		uint16_t pad;
++	};
++	static_assert(sizeof(XsimFiberContext) == 72, "XsimFiberContext layout");
++	extern "C" int xsim_fiber_save(XsimFiberContext* ctx) __attribute__((returns_twice, noinline));
++	extern "C" [[noreturn]] void xsim_fiber_jump(const XsimFiberContext* ctx) __attribute__((noinline));
++#endif
++
+ 	class Process;
+ 	class Call;
+ 
+@@ -85,7 +108,11 @@ namespace DarlingServer {
+ 		mutable std::shared_mutex _rwlock;
+ 		StackPool::Stack _stack;
+ 		bool _suspended = false;
++#ifdef __x86_64__
++		XsimFiberContext _resumeContext;
++#else
+ 		ucontext_t _resumeContext;
++#endif
+ 		dtape_thread_t* _dtapeThread;
+ 		std::function<void()> _continuationCallback = nullptr;
+ 		bool _running = false;
+@@ -102,7 +129,11 @@ namespace DarlingServer {
+ 		uint32_t _bsdReturnValue = 0;
+ 		bool _interruptedForSignal = false;
+ 		std::function<void()> _interruptedContinuation = nullptr;
++#ifdef __x86_64__
++		XsimFiberContext _syscallReturnHereDuringInterrupt;
++#else
+ 		ucontext_t _syscallReturnHereDuringInterrupt;
++#endif
+ 		bool _didSyscallReturnDuringInterrupt = false;
+ 		bool _handlingInterruptedCall = false;
+ 		dtape_semaphore_t* _s2cInterruptEnterSemaphore = nullptr;
+diff --git a/src/message.cpp b/src/message.cpp
+index b9fa30a..6c1293e 100644
+--- a/src/message.cpp
++++ b/src/message.cpp
+@@ -476,6 +476,7 @@ void DarlingServer::Message::setSendNotificationCallback(std::function<void()> s
+ void DarlingServer::MessageQueue::push(Message&& message) {
+ 	std::unique_lock lock(_lock);
+ 	const bool wasEmpty = _messages.empty();
++	_hasQueued.store(true, std::memory_order_release);
+ 	_messages.push_back(std::move(message));
+ 
+ 	if (wasEmpty) {
+@@ -492,12 +493,50 @@ std::optional<DarlingServer::Message> DarlingServer::MessageQueue::pop() {
+ 	if (_messages.size() > 0) {
+ 		Message message = std::move(_messages.front());
+ 		_messages.pop_front();
++		_hasQueued.store(!_messages.empty(), std::memory_order_release);
+ 		return message;
+ 	} else {
+ 		return std::nullopt;
+ 	}
+ };
+ 
++bool DarlingServer::MessageQueue::trySendDirect(int socket, Message& message) {
++	if (hasQueuedFast()) {
++		return false;
++	}
++
++	struct msghdr hdr = message.rawHeader();
++	if (hdr.msg_name != nullptr) {
++		auto address = reinterpret_cast<const sockaddr_un*>(hdr.msg_name);
++		static constexpr char emptyPath[sizeof(address->sun_path)] = {};
++		if (memcmp(address->sun_path, emptyPath, sizeof(emptyPath)) == 0) {
++			hdr.msg_name = nullptr;
++			hdr.msg_namelen = 0;
++		}
++	}
++
++	for (;;) {
++		ssize_t ret = ::sendmsg(socket, &hdr, MSG_DONTWAIT | MSG_NOSIGNAL);
++		if (ret >= 0) {
++			auto cb = message.sendNotificationCallback();
++			if (cb) {
++				cb();
++			}
++			return true;
++		}
++		if (errno == EINTR) {
++			continue;
++		}
++		if (errno == EAGAIN || errno == EWOULDBLOCK) {
++			return false;
++		}
++		if (errno == EPIPE || errno == ECONNREFUSED) {
++			return true;
++		}
++		throw std::system_error(errno, std::generic_category(), "Failed to send message directly through socket");
++	}
++};
++
+ bool DarlingServer::MessageQueue::sendMany(int socket) {
+ 	bool canSendMore = true;
+ 	std::scoped_lock lock(_lock);
+@@ -554,13 +593,14 @@ bool DarlingServer::MessageQueue::sendMany(int socket) {
+ 		}
+ 	}
+ 
++	_hasQueued.store(!_messages.empty(), std::memory_order_release);
+ 	return canSendMore;
+ };
+ 
+ bool DarlingServer::MessageQueue::receiveMany(int socket) {
+ 	bool canReadMore = true;
+ 	std::unique_lock lock(_lock);
+-	static constexpr size_t kBatchSize = 16;
++	static constexpr size_t kBatchSize = 64;
+ 	if (_recvScratch.size() != kBatchSize) {
+ 		_recvScratch.resize(kBatchSize);
+ 	}
+diff --git a/src/server.cpp b/src/server.cpp
+index 47a1805..badb9d8 100644
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -903,5 +903,8 @@ std::shared_ptr<DarlingServer::FD> DarlingServer::Monitor::fd() const {
+ };
+ 
+ void DarlingServer::Server::sendMessage(Message&& message) {
++	if (_outbox.trySendDirect(_listenerSocket, message)) {
++		return;
++	}
+ 	_outbox.push(std::move(message));
+ };
+diff --git a/src/stack-pool.cpp b/src/stack-pool.cpp
+index af895be..5afd082 100644
+--- a/src/stack-pool.cpp
++++ b/src/stack-pool.cpp
+@@ -41,14 +41,16 @@ DarlingServer::StackPool::StackPool(size_t idleStackCount, size_t stackSize, boo
+ 	_stackSize(stackSize),
+ 	_useGuardPages(useGuardPages)
+ {
+-	for (size_t i = 0; i < _idleStackCount; ++i) {
++	_stacks.reserve(_idleStackCount);
++	const size_t initialCount = _idleStackCount < 16 ? _idleStackCount : 16;
++	for (size_t i = 0; i < initialCount; ++i) {
+ 		_stacks.push_back(_allocate(_stackSize, _useGuardPages));
+ 	}
+ };
+ 
+ void* DarlingServer::StackPool::_allocate(size_t stackSize, bool useGuardPages) {
+ 	void* stack = NULL;
+-	size_t pageSize = sysconf(_SC_PAGESIZE);
++	static const size_t pageSize = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+ 
+ 	if (useGuardPages) {
+ 		stack = mmap(NULL, stackSize + pageSize * 2, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+@@ -70,7 +72,7 @@ void* DarlingServer::StackPool::_allocate(size_t stackSize, bool useGuardPages)
+ };
+ 
+ void DarlingServer::StackPool::_free(void* stack, size_t stackSize, bool useGuardPages) {
+-	size_t pageSize = sysconf(_SC_PAGESIZE);
++	static const size_t pageSize = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+ 
+ 	if (useGuardPages) {
+ 		if (munmap((char*)stack - pageSize, stackSize + pageSize * 2) < 0) {
+@@ -109,7 +111,7 @@ void DarlingServer::StackPool::free(Stack& stack) {
+ 	assert(stack.size == _stackSize);
+ 	assert(stack.usesGuardPages == _useGuardPages);
+ 
+-	if (_stacks.size() > _idleStackCount) {
++	if (_stacks.size() >= _idleStackCount) {
+ 		// we have more stacks than we want;
+ 		// just free this one
+ 		_free(stack.base, stack.size, stack.usesGuardPages);
+diff --git a/src/thread.cpp b/src/thread.cpp
+index 37d2f44..66757d4 100644
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -55,11 +55,86 @@
+ // 64KiB should be enough for us
+ #define THREAD_STACK_SIZE (64 * 1024ULL)
+ #define USE_THREAD_GUARD_PAGES 1
+-#define IDLE_THREAD_STACK_COUNT 8
++#define IDLE_THREAD_STACK_COUNT 1024
+ 
+ static thread_local std::shared_ptr<DarlingServer::Thread> currentThreadVar = nullptr;
+ static thread_local bool returningToThreadTop = false;
++#ifdef __x86_64__
++static thread_local DarlingServer::XsimFiberContext backToThreadTopContext;
++
++extern "C" {
++__asm__(
++".text\n"
++".p2align 4\n"
++".globl xsim_fiber_save\n"
++".type xsim_fiber_save, @function\n"
++"xsim_fiber_save:\n"
++"  movq %rbx, 0(%rdi)\n"
++"  movq %rbp, 8(%rdi)\n"
++"  movq %r12, 16(%rdi)\n"
++"  movq %r13, 24(%rdi)\n"
++"  movq %r14, 32(%rdi)\n"
++"  movq %r15, 40(%rdi)\n"
++"  leaq 8(%rsp), %rax\n"
++"  movq %rax, 48(%rdi)\n"
++"  movq (%rsp), %rax\n"
++"  movq %rax, 56(%rdi)\n"
++"  stmxcsr 64(%rdi)\n"
++"  fnstcw 68(%rdi)\n"
++"  xorl %eax, %eax\n"
++"  ret\n"
++".size xsim_fiber_save, .-xsim_fiber_save\n"
++"\n"
++".p2align 4\n"
++".globl xsim_fiber_jump\n"
++".type xsim_fiber_jump, @function\n"
++"xsim_fiber_jump:\n"
++"  movq 0(%rdi), %rbx\n"
++"  movq 8(%rdi), %rbp\n"
++"  movq 16(%rdi), %r12\n"
++"  movq 24(%rdi), %r13\n"
++"  movq 32(%rdi), %r14\n"
++"  movq 40(%rdi), %r15\n"
++"  ldmxcsr 64(%rdi)\n"
++"  fldcw 68(%rdi)\n"
++"  movq 48(%rdi), %rsp\n"
++"  movq 56(%rdi), %rcx\n"
++"  movl $1, %eax\n"
++"  jmp *%rcx\n"
++".size xsim_fiber_jump, .-xsim_fiber_jump\n"
++);
++}
++
++static inline void xsim_fiber_make(
++	DarlingServer::XsimFiberContext* ctx,
++	void* stackBase,
++	size_t stackSize,
++	void (*entry)()
++) {
++	memset(ctx, 0, sizeof(*ctx));
++	uintptr_t top = (reinterpret_cast<uintptr_t>(stackBase) + stackSize) & ~uintptr_t(15);
++	top -= sizeof(uint64_t);
++	*reinterpret_cast<uint64_t*>(top) = 0;
++	ctx->rsp = static_cast<uint64_t>(top);
++	ctx->rip = reinterpret_cast<uint64_t>(entry);
++	ctx->mxcsr = 0x1F80u;
++	ctx->fcw = 0x037Fu;
++}
++
++__attribute__((noinline))
++static std::shared_ptr<DarlingServer::Thread>& xsimCurrentThreadVar() {
++	asm volatile("" ::: "memory");
++	return currentThreadVar;
++}
++
++__attribute__((noinline))
++static DarlingServer::XsimFiberContext* xsimBackToThreadTopContext() {
++	asm volatile("" ::: "memory");
++	return &backToThreadTopContext;
++}
++#else
+ static thread_local ucontext_t backToThreadTopContext;
++#endif
+ static thread_local libsimple_lock_t* unlockMeWhenSuspending = nullptr;
+ static thread_local std::function<void()> currentContinuation = nullptr;
+ 
+@@ -399,6 +474,21 @@ void DarlingServer::Thread::microthreadWorker() {
+ 	currentThreadVar->makePendingCallActive();
+ 	currentThreadVar->_activeCall->processCall();
+ 
++#ifdef __x86_64__
++	auto& curThread = xsimCurrentThreadVar();
++	if (curThread->_handlingInterruptedCall) {
++		curThread->_didSyscallReturnDuringInterrupt = true;
++#if DSERVER_ASAN
++		__sanitizer_start_switch_fiber(NULL, curThread->_stack.base, curThread->_stack.size);
++#endif
++		xsim_fiber_jump(&curThread->_syscallReturnHereDuringInterrupt);
++	} else {
++#if DSERVER_ASAN
++		__sanitizer_start_switch_fiber(NULL, asanOldStackBottom, asanOldStackSize);
++#endif
++		xsim_fiber_jump(xsimBackToThreadTopContext());
++	}
++#else
+ 	if (currentThreadVar->_handlingInterruptedCall) {
+ 		currentThreadVar->_didSyscallReturnDuringInterrupt = true;
+ #if DSERVER_ASAN
+@@ -413,6 +503,7 @@ void DarlingServer::Thread::microthreadWorker() {
+ 
+ 		setcontext(&backToThreadTopContext);
+ 	}
++#endif
+ 	__builtin_unreachable();
+ };
+ 
+@@ -422,6 +513,29 @@ void DarlingServer::Thread::microthreadContinuation() {
+ 	asanOldFakeStack = nullptr;
+ #endif
+ 
++#ifdef __x86_64__
++	auto& enterThread = xsimCurrentThreadVar();
++	currentContinuation = enterThread->_continuationCallback;
++	if (currentContinuation) {
++		enterThread->_continuationCallback = nullptr;
++		currentContinuation();
++		currentContinuation = nullptr;
++	}
++
++	auto& curThread = xsimCurrentThreadVar();
++	if (curThread->_handlingInterruptedCall) {
++		curThread->_didSyscallReturnDuringInterrupt = true;
++#if DSERVER_ASAN
++		__sanitizer_start_switch_fiber(NULL, curThread->_stack.base, curThread->_stack.size);
++#endif
++		xsim_fiber_jump(&curThread->_syscallReturnHereDuringInterrupt);
++	} else {
++#if DSERVER_ASAN
++		__sanitizer_start_switch_fiber(NULL, asanOldStackBottom, asanOldStackSize);
++#endif
++		xsim_fiber_jump(xsimBackToThreadTopContext());
++	}
++#else
+ 	currentContinuation = currentThreadVar->_continuationCallback;
+ 	// FIXME: we probably should never see `currentContinuation == nullptr`
+ 	if (currentContinuation) {
+@@ -438,11 +552,12 @@ void DarlingServer::Thread::microthreadContinuation() {
+ 		setcontext(&currentThreadVar->_syscallReturnHereDuringInterrupt);
+ 	} else {
+ #if DSERVER_ASAN
+-		// see microthreadWorker()
++		// see microthread()
+ 		__sanitizer_start_switch_fiber(NULL, asanOldStackBottom, asanOldStackSize);
+ #endif
+ 		setcontext(&backToThreadTopContext);
+ 	}
++#endif
+ 	__builtin_unreachable();
+ };
+ 
+@@ -486,7 +601,11 @@ void DarlingServer::Thread::doWork() {
+ 
+ 	_runningCondvar.notify_all();
+ 
++#ifdef __x86_64__
++	xsim_fiber_save(&backToThreadTopContext);
++#else
+ 	getcontext(&backToThreadTopContext);
++#endif
+ 
+ 	if (returningToThreadTop) {
+ 		// someone jumped back to the top of the microthread
+@@ -540,7 +659,9 @@ void DarlingServer::Thread::doWork() {
+ 			}
+ 			// we were in the middle of processing a call and we need to resume now
+ 			_suspended = false;
++#ifndef __x86_64__
+ 			_resumeContext.uc_link = &backToThreadTopContext;
++#endif
+ 			_rwlock.unlock();
+ 
+ 			if (_continuationCallback) {
+@@ -548,12 +669,16 @@ void DarlingServer::Thread::doWork() {
+ 				assert(!_stack.isValid());
+ 				stackPool.allocate(_stack);
+ 
++#ifdef __x86_64__
++				xsim_fiber_make(&_resumeContext, _stack.base, _stack.size, microthreadContinuation);
++#else
+ 				// we also ahve to set up the resume context properly with the new stack
+ 				_resumeContext.uc_stack.ss_sp = _stack.base;
+ 				_resumeContext.uc_stack.ss_size = _stack.size;
+ 				_resumeContext.uc_stack.ss_flags = 0;
+ 				_resumeContext.uc_link = &backToThreadTopContext;
+ 				makecontext(&_resumeContext, microthreadContinuation, 0);
++#endif
+ 			} else {
+ 				// otherwise, we expect to have a valid stack to continue where we left off
+ 				assert(_stack.isValid());
+@@ -563,7 +688,11 @@ void DarlingServer::Thread::doWork() {
+ 			__sanitizer_start_switch_fiber(&asanOldFakeStack, _stack.base, _stack.size);
+ #endif
+ 
++#ifdef __x86_64__
++			xsim_fiber_jump(&_resumeContext);
++#else
+ 			setcontext(&_resumeContext);
++#endif
+ 		} else {
+ 			if (!_pendingCall) {
+ 				// if we don't actually have a pending call, we have nothing to do
+@@ -579,6 +708,16 @@ void DarlingServer::Thread::doWork() {
+ 
+ 			stackPool.allocate(_stack);
+ 
++#ifdef __x86_64__
++			XsimFiberContext newContext;
++			xsim_fiber_make(&newContext, _stack.base, _stack.size, microthreadWorker);
++
++#if DSERVER_ASAN
++			__sanitizer_start_switch_fiber(&asanOldFakeStack, _stack.base, _stack.size);
++#endif
++
++			xsim_fiber_jump(&newContext);
++#else
+ 			ucontext_t newContext;
+ 			getcontext(&newContext);
+ 			newContext.uc_stack.ss_sp = _stack.base;
+@@ -592,6 +731,7 @@ void DarlingServer::Thread::doWork() {
+ #endif
+ 
+ 			setcontext(&newContext);
++#endif
+ 		}
+ 
+ 		// inform the compiler that it shouldn't do anything that would live past the setcontext calls
+@@ -671,7 +811,11 @@ void DarlingServer::Thread::suspend(std::function<void()> continuationCallback,
+ 
+ 	unlockMeWhenSuspending = unlockMe;
+ 
++#ifdef __x86_64__
++	xsim_fiber_save(&_resumeContext);
++#else
+ 	getcontext(&_resumeContext);
++#endif
+ 
+ 	_rwlock.lock();
+ 	if (_suspended) {
+@@ -689,7 +833,11 @@ void DarlingServer::Thread::suspend(std::function<void()> continuationCallback,
+ 		__sanitizer_start_switch_fiber((continuationCallback) ? nullptr : &asanOldFakeStack, asanOldStackBottom, asanOldStackSize);
+ #endif
+ 
++#ifdef __x86_64__
++		xsim_fiber_jump(xsimBackToThreadTopContext());
++#else
+ 		setcontext(&backToThreadTopContext);
++#endif
+ 		__builtin_unreachable();
+ 	} else {
+ 		// we've been resumed
+@@ -772,7 +920,11 @@ void DarlingServer::Thread::setupKernelThread(std::function<void()> startupCallb
+ 	std::unique_lock lock(_rwlock);
+ 	_continuationCallback = startupCallback;
+ 	_suspended = true;
++#ifdef __x86_64__
++	memset(&_resumeContext, 0, sizeof(_resumeContext));
++#else
+ 	getcontext(&_resumeContext);
++#endif
+ };
+ 
+ void DarlingServer::Thread::startKernelThread(std::function<void()> startupCallback) {
+@@ -843,6 +995,25 @@ void DarlingServer::Thread::syscallReturn(int resultCode) {
+ 		}
+ 	}
+ 
++#ifdef __x86_64__
++	auto& curThread = xsimCurrentThreadVar();
++	if (curThread->_interruptedForSignal) {
++		curThread->_didSyscallReturnDuringInterrupt = true;
++#if DSERVER_ASAN
++		if (curThread->_handlingInterruptedCall) {
++			__sanitizer_start_switch_fiber(nullptr, curThread->_stack.base, curThread->_stack.size);
++		}
++#endif
++		xsim_fiber_jump(&curThread->_syscallReturnHereDuringInterrupt);
++		__builtin_unreachable();
++	}
++
++	// jump back to the top of the thread
++#if DSERVER_ASAN
++	__sanitizer_start_switch_fiber(nullptr, asanOldStackBottom, asanOldStackSize);
++#endif
++	xsim_fiber_jump(xsimBackToThreadTopContext());
++#else
+ 	if (currentThreadVar->_interruptedForSignal) {
+ 		currentThreadVar->_didSyscallReturnDuringInterrupt = true;
+ #if DSERVER_ASAN
+@@ -859,6 +1030,7 @@ void DarlingServer::Thread::syscallReturn(int resultCode) {
+ 	__sanitizer_start_switch_fiber(nullptr, asanOldStackBottom, asanOldStackSize);
+ #endif
+ 	setcontext(&backToThreadTopContext);
++#endif
+ 	__builtin_unreachable();
+ };
+ 
+@@ -1583,7 +1755,11 @@ void DarlingServer::Thread::jumpToResume(void* stack, size_t stackSize) {
+ #if DSERVER_ASAN
+ 	__sanitizer_start_switch_fiber(&asanOldFakeStack, stack, stackSize);
+ #endif
++#ifdef __x86_64__
++	xsim_fiber_jump(&_resumeContext);
++#else
+ 	setcontext(&_resumeContext);
++#endif
+ 	__builtin_unreachable();
+ };
+ 
+@@ -1684,6 +1860,31 @@ void DarlingServer::Thread::_handleInterruptEnterForCurrentThread() {
+ 
+ 	dtape_thread_sigexc_enter(currentThreadVar->_dtapeThread);
+ 
++#ifdef __x86_64__
++	auto& saveThread = xsimCurrentThreadVar();
++	saveThread->_didSyscallReturnDuringInterrupt = false;
++	xsim_fiber_save(&saveThread->_syscallReturnHereDuringInterrupt);
++
++	auto& intrThread = xsimCurrentThreadVar();
++	if (!intrThread->_didSyscallReturnDuringInterrupt) {
++		if (interruptedContinuation) {
++			interruptedContinuation();
++		} else if (intrThread->_interrupts.top().interruptedCall) {
++			intrThread->_handlingInterruptedCall = true;
++			intrThread->_pendingCallOverride = true;
++			intrThread->jumpToResume(intrThread->_interrupts.top().savedStack.base, intrThread->_interrupts.top().savedStack.size);
++		}
++	} else if (intrThread->_handlingInterruptedCall) {
++#if DSERVER_ASAN
++		const void* dummy;
++		size_t dummy2;
++		__sanitizer_finish_switch_fiber(nullptr, &dummy, &dummy2);
++#endif
++
++		intrThread->_handlingInterruptedCall = false;
++		intrThread->_pendingCallOverride = false;
++	}
++#else
+ 	currentThreadVar->_didSyscallReturnDuringInterrupt = false;
+ 	getcontext(&currentThreadVar->_syscallReturnHereDuringInterrupt);
+ 
+@@ -1705,6 +1906,7 @@ void DarlingServer::Thread::_handleInterruptEnterForCurrentThread() {
+ 		currentThreadVar->_handlingInterruptedCall = false;
+ 		currentThreadVar->_pendingCallOverride = false;
+ 	}
++#endif
+ 
+ 	interruptedContinuation = nullptr;
+ 

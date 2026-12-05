@@ -38,6 +38,9 @@ WAVE6_11_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlin
 WAVE6_12_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_12")
 WAVE6_12_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_12")
 WAVE6_12_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_12.patch"
+WAVE6_13_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_13")
+WAVE6_13_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_13")
+WAVE6_13_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_13.patch"
 CODESIGN_SOURCE = Path(__file__).resolve().parent.parent / "native/codesign.c"
 DEFAULT_BUILDER_IMAGE = p1.DEFAULT_BUILDER_IMAGE
 EXPECTED_RPC_CALLNUMS = tuple(range(0x58530001, 0x5853000A))
@@ -370,6 +373,57 @@ def prepare_wave6_12_source(
     """Create isolated Wave 6.12 server source deterministically from Wave 6.11 + Wave 6.12 patch."""
     prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
     _verify_wave6_12_source(source)
+    return source
+
+
+def _verify_wave6_13_source(source: Path) -> None:
+    """Verify Wave 6.12 invariants plus Wave 6.13 fibers, 1024-stack pool, shared registry lookup, and direct reply."""
+    _verify_wave6_12_source(source)
+
+    thread_hpp = (source / "internal-include/darlingserver/thread.hpp").read_text(encoding="utf-8")
+    for required in ("XsimFiberContext", "xsim_fiber_save", "xsim_fiber_jump"):
+        if required not in thread_hpp:
+            raise RuntimeError(f"Wave 6.13 thread.hpp missing {required!r}")
+
+    thread_cpp = (source / "src/thread.cpp").read_text(encoding="utf-8")
+    for required in ("IDLE_THREAD_STACK_COUNT 1024", "xsim_fiber_make", "xsimCurrentThreadVar", "xsimBackToThreadTopContext"):
+        if required not in thread_cpp:
+            raise RuntimeError(f"Wave 6.13 src/thread.cpp missing {required!r}")
+
+    stack_cpp = (source / "src/stack-pool.cpp").read_text(encoding="utf-8")
+    for required in ("_stacks.reserve(_idleStackCount)", "initialCount"):
+        if required not in stack_cpp:
+            raise RuntimeError(f"Wave 6.13 src/stack-pool.cpp missing {required!r}")
+
+    registry_hpp = (source / "internal-include/darlingserver/registry.hpp").read_text(encoding="utf-8")
+    if "sharedLock" not in registry_hpp:
+        raise RuntimeError("Wave 6.13 registry.hpp missing shared_lock fastpath")
+
+    message_hpp = (source / "internal-include/darlingserver/message.hpp").read_text(encoding="utf-8")
+    for required in ("hasQueuedFast", "trySendDirect", "_hasQueued"):
+        if required not in message_hpp:
+            raise RuntimeError(f"Wave 6.13 message.hpp missing {required!r}")
+
+    message_cpp = (source / "src/message.cpp").read_text(encoding="utf-8")
+    for required in ("trySendDirect", "kBatchSize = 64"):
+        if required not in message_cpp:
+            raise RuntimeError(f"Wave 6.13 src/message.cpp missing {required!r}")
+
+    server_cpp = (source / "src/server.cpp").read_text(encoding="utf-8")
+    if "trySendDirect(_listenerSocket" not in server_cpp:
+        raise RuntimeError("Wave 6.13 src/server.cpp missing trySendDirect in sendMessage")
+
+
+def prepare_wave6_13_source(
+    *,
+    base_source: Path = WAVE6_12_SOURCE,
+    source: Path = WAVE6_13_SOURCE,
+    patch_path: Path = WAVE6_13_PATCH,
+    force: bool = False,
+) -> Path:
+    """Create isolated Wave 6.13 server source deterministically from Wave 6.12 + Wave 6.13 patch."""
+    prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_13_source(source)
     return source
 
 
@@ -805,6 +859,46 @@ def build_wave6_12_dserver(
     )
 
 
+def build_wave6_13_dserver(
+    *,
+    source: Path = WAVE6_13_SOURCE,
+    base_source: Path = WAVE6_12_SOURCE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    base: Path = DEFAULT_BASE,
+    catalog: Path = DEFAULT_CATALOG,
+    entitlements: Path = DEFAULT_ENTITLEMENTS,
+    out_root: Path = WAVE6_13_OUT_ROOT,
+    patch_path: Path = WAVE6_13_PATCH,
+    codesign_source: Path = CODESIGN_SOURCE,
+    builder_image: str = DEFAULT_BUILDER_IMAGE,
+    use_host_clang: bool = True,
+    prepare_source: bool = False,
+    force: bool = False,
+    startup_loader_sha256: str | None = None,
+) -> dict:
+    """Compile darlingserver from Wave 6.13 source with fiber switches, 1024-stack pool, and direct replies."""
+    if prepare_source or not source.exists():
+        prepare_wave6_13_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_13_source(source)
+    return build_wave4_dserver(
+        source=source,
+        base_source=base_source,
+        darling_src=darling_src,
+        base=base,
+        catalog=catalog,
+        entitlements=entitlements,
+        out_root=out_root,
+        patch_path=patch_path,
+        builder_image=builder_image,
+        use_host_clang=use_host_clang,
+        prepare_source=False,
+        force=force,
+        startup_loader_sha256=startup_loader_sha256,
+        extra_c_sources=(("xsim_codesign.o", codesign_source),),
+        expected_rpc_callnums=EXPECTED_WAVE6_11_RPC_CALLNUMS,
+    )
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
@@ -823,15 +917,31 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--wave6-9", action="store_true")
     parser.add_argument("--wave6-11", action="store_true")
     parser.add_argument("--wave6-12", action="store_true")
+    parser.add_argument("--wave6-13", action="store_true")
     parser.add_argument("--force", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9, args.wave6_11, args.wave6_12) if flag) > 1:
-        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, --wave6-9, --wave6-11, and --wave6-12")
-    if args.wave6_12:
+    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9, args.wave6_11, args.wave6_12, args.wave6_13) if flag) > 1:
+        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, --wave6-9, --wave6-11, --wave6-12, and --wave6-13")
+    if args.wave6_13:
+        receipt = build_wave6_13_dserver(
+            source=WAVE6_13_SOURCE if args.source == DEFAULT_SOURCE else args.source,
+            base_source=WAVE6_12_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,
+            darling_src=args.darling_src,
+            base=args.base,
+            catalog=args.catalog,
+            entitlements=args.entitlements,
+            out_root=WAVE6_13_OUT_ROOT if args.out_root == DEFAULT_OUT_ROOT else args.out_root,
+            patch_path=WAVE6_13_PATCH if args.patch == DEFAULT_PATCH else args.patch,
+            use_host_clang=not args.use_docker,
+            prepare_source=args.prepare_source,
+            force=args.force,
+            startup_loader_sha256=args.startup_loader_sha256,
+        )
+    elif args.wave6_12:
         receipt = build_wave6_12_dserver(
             source=WAVE6_12_SOURCE if args.source == DEFAULT_SOURCE else args.source,
             base_source=WAVE6_11_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,

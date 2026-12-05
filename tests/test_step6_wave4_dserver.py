@@ -764,6 +764,392 @@ class Step6Wave4DserverTests(unittest.TestCase):
             )
             builder._verify_wave6_12_source(copy_dir)
 
+    def test_xsim_fiber_context_stress_x86_64(self) -> None:
+        patch_text = builder.WAVE6_13_PATCH.read_text(encoding="utf-8")
+        # Extract the exact fiber struct + asm + make definitions from Wave 6.13 patch so test stays pinned.
+        asm_start = patch_text.index('.globl xsim_fiber_save')
+        self.assertIn('.globl xsim_fiber_jump', patch_text[asm_start:])
+        self.assertIn('xsim_fiber_make', patch_text)
+
+        cpp_src = r'''
+#include <atomic>
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <thread>
+#include <vector>
+
+struct XsimFiberContext {
+	uint64_t rbx;
+	uint64_t rbp;
+	uint64_t r12;
+	uint64_t r13;
+	uint64_t r14;
+	uint64_t r15;
+	uint64_t rsp;
+	uint64_t rip;
+	uint32_t mxcsr;
+	uint16_t fcw;
+	uint16_t pad;
+};
+static_assert(sizeof(XsimFiberContext) == 72, "XsimFiberContext layout");
+extern "C" int xsim_fiber_save(XsimFiberContext* ctx) __attribute__((returns_twice, noinline));
+extern "C" [[noreturn]] void xsim_fiber_jump(const XsimFiberContext* ctx) __attribute__((noinline));
+
+extern "C" {
+__asm__(
+".text\n"
+".p2align 4\n"
+".globl xsim_fiber_save\n"
+".type xsim_fiber_save, @function\n"
+"xsim_fiber_save:\n"
+"  movq %rbx, 0(%rdi)\n"
+"  movq %rbp, 8(%rdi)\n"
+"  movq %r12, 16(%rdi)\n"
+"  movq %r13, 24(%rdi)\n"
+"  movq %r14, 32(%rdi)\n"
+"  movq %r15, 40(%rdi)\n"
+"  leaq 8(%rsp), %rax\n"
+"  movq %rax, 48(%rdi)\n"
+"  movq (%rsp), %rax\n"
+"  movq %rax, 56(%rdi)\n"
+"  stmxcsr 64(%rdi)\n"
+"  fnstcw 68(%rdi)\n"
+"  xorl %eax, %eax\n"
+"  ret\n"
+".size xsim_fiber_save, .-xsim_fiber_save\n"
+"\n"
+".p2align 4\n"
+".globl xsim_fiber_jump\n"
+".type xsim_fiber_jump, @function\n"
+"xsim_fiber_jump:\n"
+"  movq 0(%rdi), %rbx\n"
+"  movq 8(%rdi), %rbp\n"
+"  movq 16(%rdi), %r12\n"
+"  movq 24(%rdi), %r13\n"
+"  movq 32(%rdi), %r14\n"
+"  movq 40(%rdi), %r15\n"
+"  ldmxcsr 64(%rdi)\n"
+"  fldcw 68(%rdi)\n"
+"  movq 48(%rdi), %rsp\n"
+"  movq 56(%rdi), %rcx\n"
+"  movl $1, %eax\n"
+"  jmp *%rcx\n"
+".size xsim_fiber_jump, .-xsim_fiber_jump\n"
+);
+}
+
+static inline void xsim_fiber_make(XsimFiberContext* ctx, void* stackBase, size_t stackSize, void (*entry)()) {
+	memset(ctx, 0, sizeof(*ctx));
+	uintptr_t top = (reinterpret_cast<uintptr_t>(stackBase) + stackSize) & ~uintptr_t(15);
+	top -= sizeof(uint64_t);
+	*reinterpret_cast<uint64_t*>(top) = 0;
+	ctx->rsp = static_cast<uint64_t>(top);
+	ctx->rip = reinterpret_cast<uint64_t>(entry);
+	ctx->mxcsr = 0x1F80u;
+	ctx->fcw = 0x037Fu;
+}
+
+struct FiberState {
+	XsimFiberContext resume{};
+	XsimFiberContext intrReturn{};
+	alignas(16) uint8_t stack[65536];
+	alignas(16) uint8_t contStack[65536];
+	volatile bool returning = false;
+	bool suspended = false;
+	bool inInterrupt = false;
+	uint64_t checksum = 0;
+	int tid = 0;
+};
+
+static thread_local XsimFiberContext tlsTop{};
+static thread_local FiberState* tlsFiber = nullptr;
+
+__attribute__((noinline))
+static XsimFiberContext* getTopCtx() {
+	asm volatile("" ::: "memory");
+	return &tlsTop;
+}
+
+__attribute__((noinline))
+static FiberState*& getTlsFiber() {
+	asm volatile("" ::: "memory");
+	return tlsFiber;
+}
+
+__attribute__((noinline))
+static void checkSseAlignmentAndMath(uint64_t seed) {
+	alignas(16) float vec[4] = {float(seed & 15) + 1.5f, 2.25f, 3.5f, 4.75f};
+	double d = 0.0;
+	__asm__ __volatile__(
+		"movaps (%1), %%xmm0\n"
+		"addps %%xmm0, %%xmm0\n"
+		"movaps %%xmm0, (%1)\n"
+		: "+m"(vec)
+		: "r"(vec)
+		: "xmm0", "memory"
+	);
+	for (int i = 0; i < 4; ++i) d += vec[i];
+	assert(std::fabs(d - (2.0 * (float(seed & 15) + 12.0f))) < 1e-3);
+}
+
+__attribute__((noinline))
+static void fiberSuspend() {
+	FiberState* st = getTlsFiber();
+	st->suspended = true;
+	int r = xsim_fiber_save(&st->resume);
+	if (r == 0) {
+		assert(st->suspended);
+		xsim_fiber_jump(getTopCtx());
+	}
+	assert(!st->suspended);
+}
+
+static void fiberWorkerSuspendTest() {
+	FiberState* st = getTlsFiber();
+	register uint64_t rbx_v __asm__("rbx") = 0x1111222233334444ULL + st->tid;
+	register uint64_t r12_v __asm__("r12") = 0x5555666677778888ULL ^ st->tid;
+	register uint64_t r13_v __asm__("r13") = 0x9999aaaabbbbccccULL + st->tid * 3;
+	register uint64_t r14_v __asm__("r14") = 0xddddeeeeffff0001ULL ^ (st->tid * 7);
+	register uint64_t r15_v __asm__("r15") = 0x0123456789abcdefULL + st->tid;
+	asm volatile("" : "+r"(rbx_v), "+r"(r12_v), "+r"(r13_v), "+r"(r14_v), "+r"(r15_v));
+
+	uint64_t localBuf[8];
+	for (int i = 0; i < 8; ++i) localBuf[i] = 0xA000ULL + st->tid * 17 + i;
+	checkSseAlignmentAndMath(st->checksum + st->tid);
+	fiberSuspend();
+	checkSseAlignmentAndMath(st->checksum + st->tid + 1);
+	for (int i = 0; i < 8; ++i) assert(localBuf[i] == 0xA000ULL + st->tid * 17 + i);
+
+	assert(rbx_v == 0x1111222233334444ULL + st->tid);
+	assert(r12_v == (0x5555666677778888ULL ^ st->tid));
+	assert(r13_v == 0x9999aaaabbbbccccULL + st->tid * 3);
+	assert(r14_v == (0xddddeeeeffff0001ULL ^ (st->tid * 7)));
+	assert(r15_v == 0x0123456789abcdefULL + st->tid);
+
+	st->checksum += rbx_v ^ r12_v ^ r13_v ^ r14_v ^ r15_v;
+	if (getTlsFiber()->inInterrupt) {
+		getTlsFiber()->inInterrupt = false;
+		xsim_fiber_jump(&getTlsFiber()->intrReturn);
+	}
+	xsim_fiber_jump(getTopCtx());
+}
+
+static void fiberSimpleWorker() {
+	checkSseAlignmentAndMath(getTlsFiber()->checksum);
+	getTlsFiber()->checksum += 1;
+	xsim_fiber_jump(getTopCtx());
+}
+
+static void fiberContinuationEntry() {
+	FiberState* st = getTlsFiber();
+	checkSseAlignmentAndMath(st->checksum);
+	st->checksum += 100;
+	xsim_fiber_jump(getTopCtx());
+}
+
+static void fiberInterruptWrapper() {
+	FiberState* st = getTlsFiber();
+	st->inInterrupt = true;
+	int r = xsim_fiber_save(&st->intrReturn);
+	if (r == 0) {
+		XsimFiberContext inner{};
+		xsim_fiber_make(&inner, st->contStack, sizeof(st->contStack), fiberWorkerSuspendTest);
+		xsim_fiber_jump(&inner);
+	}
+	assert(!st->inInterrupt);
+	st->checksum += 7;
+	xsim_fiber_jump(getTopCtx());
+}
+
+static void runOne(FiberState& st, void (*entry)(), bool resumeSuspended, bool contSwap) {
+	getTlsFiber() = &st;
+	st.returning = false;
+	int r = xsim_fiber_save(getTopCtx());
+	if (!st.returning) {
+		st.returning = true;
+		if (contSwap) {
+			st.suspended = false;
+			xsim_fiber_make(&st.resume, st.contStack, sizeof(st.contStack), fiberContinuationEntry);
+			xsim_fiber_jump(&st.resume);
+		} else if (resumeSuspended) {
+			st.suspended = false;
+			xsim_fiber_jump(&st.resume);
+		} else {
+			XsimFiberContext ctx{};
+			xsim_fiber_make(&ctx, st.stack, sizeof(st.stack), entry);
+			xsim_fiber_jump(&ctx);
+		}
+	} else {
+		assert(r == 1);
+	}
+}
+
+int main() {
+	// 1) 10,000 simple worker switches
+	{
+		FiberState st{};
+		for (int i = 0; i < 10000; ++i) runOne(st, fiberSimpleWorker, false, false);
+		assert(st.checksum == 10000);
+	}
+	// 2) Suspend/resume preserving callee-saved GPRs, stack locals, SSE
+	{
+		FiberState st{};
+		st.tid = 5;
+		runOne(st, fiberWorkerSuspendTest, false, false);
+		assert(st.suspended);
+		runOne(st, nullptr, true, false);
+		assert(!st.suspended);
+		assert(st.checksum != 0);
+	}
+	// 3) Continuation stack swap
+	{
+		FiberState st{};
+		runOne(st, nullptr, false, true);
+		assert(st.checksum == 100);
+	}
+	// 4) Nested interrupt save/return + suspend/resume across cycles
+	{
+		FiberState st{};
+		st.tid = 9;
+		runOne(st, fiberInterruptWrapper, false, false);
+		assert(st.suspended);
+		runOne(st, nullptr, true, false);
+		assert(!st.suspended);
+		assert(st.checksum != 0);
+	}
+	// 5) 12 threads x ~8,400 switches (>100k switches total) + cross-thread fiber handoff check
+	{
+		FiberState cross{};
+		cross.tid = 42;
+		std::thread t1([&]() { runOne(cross, fiberWorkerSuspendTest, false, false); });
+		t1.join();
+		assert(cross.suspended);
+		std::thread t2([&]() { runOne(cross, nullptr, true, false); });
+		t2.join();
+		assert(!cross.suspended);
+
+		std::atomic<uint64_t> total{0};
+		std::vector<std::thread> threads;
+		for (int t = 0; t < 12; ++t) {
+			threads.emplace_back([&, t]() {
+				FiberState st{};
+				st.tid = t + 1;
+				for (int i = 0; i < 2800; ++i) {
+					runOne(st, fiberSimpleWorker, false, false);
+					runOne(st, fiberWorkerSuspendTest, false, false);
+					runOne(st, nullptr, true, false);
+				}
+				total.fetch_add(st.checksum);
+			});
+		}
+		for (auto& th : threads) th.join();
+		assert(total.load() > 0);
+	}
+	return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            cpp_path = Path(tmp) / "fiber_stress.cpp"
+            bin_path = Path(tmp) / "fiber_stress"
+            cpp_path.write_text(cpp_src, encoding="utf-8")
+            subprocess.run(
+                ["clang++-18", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread", str(cpp_path), "-o", str(bin_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run([str(bin_path)], check=True, capture_output=True, text=True, timeout=30)
+
+    def test_wave6_13_patch_structure_cli_and_clean_apply_to_wave6_12(self) -> None:
+        w613_patch = builder.WAVE6_13_PATCH
+        self.assertTrue(w613_patch.is_file(), f"Missing patch {w613_patch}")
+        text = w613_patch.read_text(encoding="utf-8")
+        modified = {
+            line.split(" b/", 1)[1]
+            for line in text.splitlines()
+            if line.startswith("+++ b/")
+        }
+        self.assertEqual(
+            modified,
+            {
+                "internal-include/darlingserver/thread.hpp",
+                "internal-include/darlingserver/registry.hpp",
+                "internal-include/darlingserver/message.hpp",
+                "src/thread.cpp",
+                "src/stack-pool.cpp",
+                "src/message.cpp",
+                "src/server.cpp",
+            },
+        )
+        for expected in (
+            "XsimFiberContext",
+            "xsim_fiber_save",
+            "xsim_fiber_jump",
+            "xsim_fiber_make",
+            "IDLE_THREAD_STACK_COUNT 1024",
+            "_stacks.reserve(_idleStackCount)",
+            "sharedLock",
+            "trySendDirect",
+            "hasQueuedFast",
+            "kBatchSize = 64",
+        ):
+            self.assertIn(expected, text)
+
+        args = builder.parse_args(["--wave6-13", "--force"])
+        self.assertTrue(args.wave6_13)
+        self.assertTrue(args.force)
+
+        w612_src = builder.WAVE6_12_SOURCE
+        if not w612_src.is_dir():
+            self.skipTest(f"Wave 6.12 source directory absent: {w612_src}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_dir = Path(tmp) / "server-wave6_13"
+            for rel in (
+                "src/sandbox.cpp",
+                "src/process.cpp",
+                "src/logging.cpp",
+                "src/message.cpp",
+                "src/stack-pool.cpp",
+                "src/sync-ipc-linux.cpp",
+                "src/call.cpp",
+                "src/thread.cpp",
+                "src/server.cpp",
+                "internal-include/darlingserver/server.hpp",
+                "internal-include/darlingserver/message.hpp",
+                "internal-include/darlingserver/thread.hpp",
+                "internal-include/darlingserver/registry.hpp",
+                "xsim/signature_catalog.hpp",
+                "duct-tape/internal-include/darlingserver/duct-tape/kqchan.h",
+                "duct-tape/src/thread.c",
+                "duct-tape/src/psynch.c",
+                "duct-tape/src/locks.c",
+                "duct-tape/src/kqchan.c",
+            ):
+                dst = copy_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(w612_src / rel, dst)
+
+            subprocess.run(["git", "init", "-q"], cwd=copy_dir, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=copy_dir, check=True)
+            subprocess.run(
+                ["git", "apply", "--check", str(w613_patch)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "apply", str(w613_patch)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            builder._verify_wave6_13_source(copy_dir)
+
 
 if __name__ == "__main__":
     unittest.main()

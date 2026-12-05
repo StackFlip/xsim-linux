@@ -18,6 +18,13 @@ from PIL import Image
 HEADER = struct.Struct('<IIIIQIIIIQ')
 
 
+def _should_capture_frame_change(seq, last_seq, now, last_mono, enabled, min_interval=0.25):
+    """Return True when frame-change capture should enqueue seq after debounce."""
+    if not enabled or seq == last_seq:
+        return False
+    return last_seq is None or (now - last_mono) >= min_interval
+
+
 def decode(header, payload):
     magic, version, size, flags, seq, width, height, stride, fmt, count = HEADER.unpack(header)
     if (magic, version, size) != (0x46535358, 1, 48) or not 0 < width <= 16384 or not 0 < height <= 16384:
@@ -208,6 +215,9 @@ def run(root, command):
     policy = live_policy_reader(Path(os.environ.get('XSIM_RENDER_PREFIX', '/mnt/DATA/xsim-linux-cache/display-lookup-r2-prefix')) / 'private/var/log/dserver.log')
     (out / 'policy-start-offset.json').write_text(json.dumps(dict(path=str(policy.path), offset=policy.position, unix=time.time())))
     schedule = Schedule(float(os.environ.get("XSIM_FRAME_INTERVAL", "60")))
+    capture_on_change = os.environ.get('XSIM_CAPTURE_ON_FRAME_CHANGE') == '1'
+    last_change_seq = None
+    last_change_mono = 0.0
     latest = None
     springboard_pid = None
     incoming = None
@@ -269,7 +279,17 @@ def run(root, command):
                         for latest in relay.feed(chunk):
                             new_frame = True
                             if now <= schedule.until:
+                                if capture_on_change:
+                                    last_change_seq = HEADER.unpack(latest[0])[4]
                                 work.put((*latest, 'milestone', time.time()))
+                            elif capture_on_change:
+                                seq = HEADER.unpack(latest[0])[4]
+                                if _should_capture_frame_change(
+                                    seq, last_change_seq, now, last_change_mono, capture_on_change
+                                ):
+                                    last_change_seq = seq
+                                    last_change_mono = now
+                                    work.put((*latest, 'milestone', time.time()))
                 if eof and not relay.pending:
                     if relay.parsing and relay.buffer:
                         rejected.append(dict(error='truncated stream frame', offset=relay.offset,

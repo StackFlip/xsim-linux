@@ -525,15 +525,18 @@ def _unload_parent_with_server_watch(
     parent,
     *,
     timeout=20.0,
-    poll_interval=1.0,
+    poll_interval=0.1,
     server_alive_fn=None,
 ):
     """Run launchctl unload while polling server liveness; never abort finally cleanup."""
+    custom_fn = server_alive_fn is not None
     if server_alive_fn is None:
         server_alive_fn = server_alive_for_cleanup
+    liveness_interval = max(1.0, poll_interval)
     argv = list(map(str, list(shell) + ['/bin/launchctl', 'unload', parent]))
     started = time.time()
     mono_start = time.monotonic()
+    last_liveness_check = mono_start - liveness_interval
     exit_code = None
     failure = None
     server_live = True
@@ -545,20 +548,23 @@ def _unload_parent_with_server_watch(
                 if rc is not None:
                     exit_code = rc
                     break
-                elapsed = time.monotonic() - mono_start
+                now = time.monotonic()
+                elapsed = now - mono_start
                 if elapsed >= timeout:
                     failure = f"TimeoutExpired({timeout}s)"
                     break
-                try:
-                    alive = bool(server_alive_fn())
-                except Exception as exc:
-                    failure = f"server_check_error:{exc!r}"
-                    alive = False
-                if not alive:
-                    server_live = False
-                    failure = 'server_exited_during_unload'
-                    break
-                time.sleep(min(poll_interval, max(0.05, timeout - elapsed)))
+                if custom_fn or (now - last_liveness_check) >= liveness_interval:
+                    last_liveness_check = now
+                    try:
+                        alive = bool(server_alive_fn())
+                    except Exception as exc:
+                        failure = f"server_check_error:{exc!r}"
+                        alive = False
+                    if not alive:
+                        server_live = False
+                        failure = 'server_exited_during_unload'
+                        break
+                time.sleep(min(poll_interval, 0.05, max(0.05, timeout - elapsed)))
         finally:
             if proc.poll() is None:
                 term = getattr(proc, 'terminate', None)

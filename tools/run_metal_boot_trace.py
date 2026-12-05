@@ -182,6 +182,98 @@ _ICONS_CACHE_SUFFIX = Path(
     "systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache"
 )
 _ICONS_CACHE_REL = Path("device") / _ICONS_CACHE_SUFFIX
+
+
+def _quiesce_and_stop_iconservicesagent(
+    container: str,
+    tree: Path,
+    *,
+    stable_seconds: float = 0.30,
+    max_wait_seconds: float = 1.5,
+    poll_seconds: float = 0.10,
+) -> dict:
+    """Wait briefly for IconsCache writes to stabilize, then SIGKILL iconservicesagent."""
+    cache_roots = (
+        tree / "device" / _ICONS_CACHE_SUFFIX,
+        tree / "ui-device" / _ICONS_CACHE_SUFFIX,
+    )
+
+    def _snapshot() -> tuple[tuple[str, int, int], ...]:
+        items: list[tuple[str, int, int]] = []
+        for root in cache_roots:
+            if not root.exists():
+                continue
+            for path in sorted(root.rglob("*")):
+                try:
+                    if path.is_file():
+                        st = path.stat()
+                        items.append((str(path), st.st_size, st.st_mtime_ns))
+                except OSError:
+                    continue
+        return tuple(items)
+
+    started = time.monotonic()
+    deadline = started + max(0.0, float(max_wait_seconds))
+    last_snap = _snapshot()
+    last_change = started
+    while True:
+        now = time.monotonic()
+        if (now - last_change) >= stable_seconds or now >= deadline:
+            break
+        remaining_stable = max(0.0, stable_seconds - (now - last_change))
+        remaining_total = max(0.0, deadline - now)
+        time.sleep(min(max(0.01, float(poll_seconds)), remaining_stable, remaining_total))
+        cur_snap = _snapshot()
+        if cur_snap != last_snap:
+            last_snap = cur_snap
+            last_change = time.monotonic()
+
+    waited = round(time.monotonic() - started, 4)
+    kill_script = (
+        "import json, os, signal\n"
+        "self_pid = os.getpid()\n"
+        "killed = []\n"
+        "for name in os.listdir('/proc'):\n"
+        "    if not name.isdigit():\n"
+        "        continue\n"
+        "    pid = int(name)\n"
+        "    if pid == self_pid:\n"
+        "        continue\n"
+        "    try:\n"
+        "        with open(f'/proc/{name}/cmdline', 'rb') as fh:\n"
+        "            raw = fh.read(4096)\n"
+        "    except OSError:\n"
+        "        continue\n"
+        "    parts = [p for p in raw.split(b'\\x00') if p]\n"
+        "    if any(p == b'iconservicesagent' or p.endswith(b'/iconservicesagent') for p in parts):\n"
+        "        try:\n"
+        "            os.kill(pid, signal.SIGKILL)\n"
+        "            killed.append(pid)\n"
+        "        except ProcessLookupError:\n"
+        "            pass\n"
+        "        except OSError:\n"
+        "            pass\n"
+        "print(json.dumps({'killed': killed}))\n"
+    )
+    proc = subprocess.run(
+        ["docker", "exec", "--user", "root", container, "python3", "-c", kill_script],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    killed_pids: list[int] = []
+    if proc.returncode == 0 and proc.stdout.strip():
+        try:
+            killed_pids = list(json.loads(proc.stdout.strip().splitlines()[-1]).get("killed", []))
+        except Exception:
+            killed_pids = []
+    return {
+        "waited_seconds": waited,
+        "cache_file_count": len(last_snap),
+        "docker_rc": proc.returncode,
+        "killed_pids": killed_pids,
+    }
 _ICONS_CACHE_UUID_RE = re.compile(
     r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
 )
@@ -3824,7 +3916,11 @@ def _interactive_settings_worker(
                     if not is_home_frame_faded_in(fpath):
                         continue
                     cand = find_tap_target_point(
-                        fpath, "Settings", mode="icon", prefer_white_mask=True
+                        fpath,
+                        "Settings",
+                        mode="icon",
+                        prefer_white_mask=True,
+                        crop_y_frac=(0.28, 0.88),
                     )
                     if cand is None:
                         continue
@@ -3909,7 +4005,7 @@ def _interactive_settings_worker(
                 manifest_stat,
                 stop_event,
                 timeout=wait_cap,
-                poll_interval=0.2,
+                poll_interval=0.05,
             ):
                 break
 
@@ -3944,7 +4040,7 @@ def _interactive_settings_worker(
         while not stop_event.is_set() and time.monotonic() < settings_deadline:
             manifest_stat = _manifest_stat_key(manifest_path)
             now = time.monotonic()
-            if (now - last_poll_trigger) >= 1.5:
+            if (now - last_poll_trigger) >= 0.75:
                 poll_idx += 1
                 (tree / "input-frame-trigger").write_text(f"Settings-poll-{poll_idx}")
                 last_poll_trigger = now
@@ -3980,7 +4076,7 @@ def _interactive_settings_worker(
                 min(
                     1.0,
                     settings_deadline - time.monotonic(),
-                    1.5 - (time.monotonic() - last_poll_trigger),
+                    0.75 - (time.monotonic() - last_poll_trigger),
                 ),
             )
             if _wait_for_manifest_change(
@@ -3988,7 +4084,7 @@ def _interactive_settings_worker(
                 manifest_stat,
                 stop_event,
                 timeout=wait_cap,
-                poll_interval=0.2,
+                poll_interval=0.05,
             ):
                 break
 
@@ -4007,7 +4103,7 @@ def _interactive_settings_worker(
         general_deadline = time.monotonic() + general_wait
         g_poll = 0
         last_g_trigger = 0.0
-        g_trigger_interval = 2.0 if adaptive_general else 10.0
+        g_trigger_interval = 0.5 if adaptive_general else 10.0
         seen_general: set[str] = set()
         seen_general_shas: set[str] = set()
         about_found_at: float | None = None
@@ -4038,11 +4134,19 @@ def _interactive_settings_worker(
                         if isinstance(p_sha, str) and p_sha:
                             seen_general_shas.add(p_sha)
                         fpath = tree / "frames" / fname
-                        if find_tap_target_point(fpath, "About", mode="text") is not None:
+                        if (
+                            find_tap_target_point(
+                                fpath,
+                                "About",
+                                mode="text",
+                                crop_y_frac=(0.25, 0.85),
+                            )
+                            is not None
+                        ):
                             about_found_at = time.monotonic()
                             break
                 if about_found_at is not None and (
-                    len(cur_post) >= 2 or (time.monotonic() - about_found_at) >= 3.0
+                    len(cur_post) >= 2 or (time.monotonic() - about_found_at) >= 1.0
                 ):
                     break
             remaining = general_deadline - time.monotonic()
@@ -4050,13 +4154,13 @@ def _interactive_settings_worker(
                 break
             wait_cap = min(1.0, remaining)
             if adaptive_general and about_found_at is not None:
-                wait_cap = min(wait_cap, max(0.05, 3.0 - (time.monotonic() - about_found_at)))
+                wait_cap = min(wait_cap, max(0.05, 1.0 - (time.monotonic() - about_found_at)))
             if _wait_for_manifest_change(
                 manifest_path,
                 manifest_stat,
                 stop_event,
                 timeout=wait_cap,
-                poll_interval=0.2,
+                poll_interval=0.05,
             ):
                 break
 
@@ -4909,6 +5013,10 @@ def run_boot_trace(
         os.environ.pop("XSIM_SKIP_WINDOW_CAPTURE", None)
     if tap_settings:
         os.environ.setdefault("XSIM_FRAME_INTERVAL", "2" if metal_fast else "15")
+    if tap_settings and metal_fast:
+        os.environ["XSIM_CAPTURE_ON_FRAME_CHANGE"] = "1"
+    else:
+        os.environ.pop("XSIM_CAPTURE_ON_FRAME_CHANGE", None)
 
     minutetimer, host_services = _import_controller_modules(controller)
     orig_start = host_services.Services.start
@@ -5013,9 +5121,11 @@ def run_boot_trace(
             if poster_store_inventory is None:
                 poster_store_inventory = capture_poster_store_snapshot(container, tree, evidence_dir)
 
-    def _before_finish(_state: dict) -> None:
-        # Leave iconservicesagent running until launchctl unload so in-flight .isdata writes flush.
-        return
+    def _before_finish(state: dict) -> None:
+        if metal_fast:
+            state["iconservicesagent_quiesce"] = _quiesce_and_stop_iconservicesagent(
+                container, tree
+            )
 
     host_services.Services.start = wrapped_start
     stop_event = threading.Event()

@@ -165,3 +165,12 @@ class StreamRelayTests(unittest.TestCase):
                 self.assertEqual(mock_win.call_count, 3)
                 self.assertEqual(m4['window'], {'exit_code': 0})
                 self.assertEqual(last_sha, m4['payload_sha256'])
+
+    def test_capture_on_frame_change_helper_and_debouncing(self):
+        import capture_display_frames as cdf
+
+        self.assertFalse(cdf._should_capture_frame_change(1, None, 0.1, 0.0, False))
+        self.assertTrue(cdf._should_capture_frame_change(1, None, 0.1, 0.0, True))
+        self.assertFalse(cdf._should_capture_frame_change(1, 1, 1.0, 0.1, True))
+        self.assertFalse(cdf._should_capture_frame_change(2, 1, 0.2, 0.1, True))
+        self.assertTrue(cdf._should_capture_frame_change(2, 1, 0.36, 0.1, True))

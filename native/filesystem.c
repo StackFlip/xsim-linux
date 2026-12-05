@@ -994,6 +994,24 @@ done:
  * makes no libc/Mach calls and exits before returning into Darling. */
 extern long xsim_sys_getuid(void) __attribute__((weak)),xsim_sys_getgid(void) __attribute__((weak));
 extern long xsim_sys_gettid(uint32_t *,uint32_t *) __attribute__((weak)),xsim_sys_getgroups(uint32_t,uint32_t *) __attribute__((weak));
+static int accessx_probe(int directory,const char *path,int flags,int (*translate)(int))
+{
+    int answer=0;
+    long rc=__linux_syscall(439,directory,(long)path,0,0,0,0);
+    if(rc<0)return -translate(rc);
+    unsigned f=(unsigned)flags,mode=f&7;
+    if(f&0x3ffe00U) {
+        /* Linux R/W/X are equivalent for these three rights only.
+         * ACL deletion/append/metadata/ownership are not guessed. */
+        if(f&~0xe00U)answer=45;
+        mode=((f&0x200)?4:0)|((f&0x400)?2:0)|((f&0x800)?1:0);
+    } else if(f&~7U)answer=45;
+    if(!answer) {
+        rc=__linux_syscall(439,directory,(long)path,mode,0,0,0);
+        if(rc<0)answer=-translate(rc);
+    }
+    return answer;
+}
 static int accessx_check(const char *path,int flags)
 {
     struct xsim_vchroot_args a;
@@ -1027,6 +1045,7 @@ static int accessx_check(const char *path,int flags)
         for(int j=0;j<ln;j++)if(groups[i]==linux_groups[j])found=1;
         if(!found)same=0;
     }
+    if(same)return accessx_probe(a.directory,a.path,flags,translate);
     int pipefd[2];r=__linux_syscall(293,(long)pipefd,02000000,0,0,0,0);
     if(r<0)return -translate(r);
     unsigned long all_signals=~0UL,old_signals=0;
@@ -1040,27 +1059,11 @@ static int accessx_check(const char *path,int flags)
     if(r==0) {
         __linux_syscall(3,pipefd[0],0,0,0,0,0);
         int answer=0;
-        long rc=same?0:__linux_syscall(116,n,(long)groups,0,0,0,0);
-        if(!same && !rc)rc=__linux_syscall(119,gid,gid,gid,0,0,0);
-        if(!same && !rc)rc=__linux_syscall(117,uid,uid,uid,0,0,0);
+        long rc=__linux_syscall(116,n,(long)groups,0,0,0,0);
+        if(!rc)rc=__linux_syscall(119,gid,gid,gid,0,0,0);
+        if(!rc)rc=__linux_syscall(117,uid,uid,uid,0,0,0);
         if(rc<0)answer=45; /* credentials cannot be installed, not an access denial */
-        else {
-            rc=__linux_syscall(439,a.directory,(long)a.path,0,0,0,0);
-            if(rc<0)answer=-translate(rc);
-            else {
-                unsigned f=(unsigned)flags,mode=f&7;
-                if(f&0x3ffe00U) {
-                    /* Linux R/W/X are equivalent for these three rights only.
-                     * ACL deletion/append/metadata/ownership are not guessed. */
-                    if(f&~0xe00U)answer=45;
-                    mode=((f&0x200)?4:0)|((f&0x400)?2:0)|((f&0x800)?1:0);
-                } else if(f&~7U)answer=45;
-                if(!answer) {
-                    rc=__linux_syscall(439,a.directory,(long)a.path,mode,0,0,0);
-                    if(rc<0)answer=-translate(rc);
-                }
-            }
-        }
+        else answer=accessx_probe(a.directory,a.path,flags,translate);
         __linux_syscall(1,pipefd[1],(long)&answer,sizeof(answer),0,0,0);
         __linux_syscall(60,0,0,0,0,0,0);
         __builtin_unreachable();

@@ -53,8 +53,16 @@ static int copy(void *out,const void *in,size_t n,int write) {
 static int pin(int directory,const char *path,int nofollow) {
  struct path_args args;size_t i;
  if(!path)return -14;
- for(i=0;i<4096;i++) {if(copy(args.path+i,path+i,1,0))return -14;if(!args.path[i])break;}
- if(i==4096)return -63;
+ for(i=0;i<4096;) {
+  size_t n=4096-(((uintptr_t)path+i)&4095);
+  if(n>4096-i)n=4096-i;
+  if(copy(args.path+i,path+i,n,0))return -14;
+  size_t j=0;
+  for(;j<n;j++)if(!args.path[i+j])break;
+  if(j<n){i+=j;break;}
+  i+=n;
+ }
+ if(i>=4096)return -63;
  if(!i)return -2;
  int (*atfd)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ATFD_POINTER_DELTA);
  int (*expand)(void *)=(void *)((uintptr_t)&__linux_syscall+XSIM_VCHROOT_POINTER_DELTA);

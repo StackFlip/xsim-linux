@@ -2140,7 +2140,13 @@ class RunMetalBootTraceWave3Tests(unittest.TestCase):
                 fake_display = SimpleNamespace(
                     lifecycle=fake_lifecycle,
                     select_lifecycle=lambda: None,
-                    execute_passive=lambda: observed.setdefault("frame_interval", os.environ.get("XSIM_FRAME_INTERVAL")),
+                    execute_passive=lambda: (
+                        observed.setdefault("frame_interval", os.environ.get("XSIM_FRAME_INTERVAL")),
+                        observed.setdefault(
+                            "capture_on_change",
+                            os.environ.get("XSIM_CAPTURE_ON_FRAME_CHANGE"),
+                        ),
+                    ),
                 )
                 fake_minutetimer = SimpleNamespace(
                     display=fake_display,
@@ -2152,7 +2158,11 @@ class RunMetalBootTraceWave3Tests(unittest.TestCase):
                     guest=lambda p: "/Volumes/SystemRoot" + str(p),
                 )
 
-                clean_env = {k: v for k, v in os.environ.items() if k != "XSIM_FRAME_INTERVAL"}
+                clean_env = {
+                    k: v
+                    for k, v in os.environ.items()
+                    if k not in ("XSIM_FRAME_INTERVAL", "XSIM_CAPTURE_ON_FRAME_CHANGE")
+                }
                 with (
                     mock.patch.dict(os.environ, clean_env, clear=True),
                     mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_subproc),
@@ -2174,6 +2184,10 @@ class RunMetalBootTraceWave3Tests(unittest.TestCase):
                     )
 
                 self.assertEqual(observed["frame_interval"], expected_interval)
+                self.assertEqual(
+                    observed["capture_on_change"],
+                    "1" if metal_fast else None,
+                )
                 meta = json.loads((evidence / "run-meta.json").read_text())
                 self.assertEqual(meta["iokitd_suppressed"]["disabled_labels"], ["org.darlinghq.iokitd"])
                 overrides_path = tree / "prefix/private/var/db/launchd.db/com.apple.launchd/overrides.plist"
@@ -5471,6 +5485,52 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             argv = popen_mock.call_args.args[0]
             self.assertEqual(argv[:3], ["docker", "exec", "-i"])
             self.assertEqual(popen_mock.call_args.kwargs.get("stdin"), subprocess.PIPE)
+
+    def test_quiesce_and_stop_iconservicesagent_waits_and_sigkills(self):
+        import threading
+        import time as time_mod
+        import tools.run_metal_boot_trace as rmbt
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            cache_dir = tree / "device" / rmbt._ICONS_CACHE_SUFFIX
+            cache_dir.mkdir(parents=True)
+            (cache_dir / "item.isdata").write_bytes(b"icon-v1")
+
+            def bump_cache():
+                time_mod.sleep(0.025)
+                (cache_dir / "item2.isdata").write_bytes(b"icon-v2")
+
+            t = threading.Thread(target=bump_cache)
+            t.start()
+            calls = []
+
+            def fake_run(cmd, **kw):
+                calls.append((cmd, kw))
+                return mock.Mock(returncode=0, stdout='{"killed":[4321]}\n', stderr="")
+
+            try:
+                with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_run):
+                    res = rmbt._quiesce_and_stop_iconservicesagent(
+                        "xsim-test-ctr",
+                        tree,
+                        stable_seconds=0.05,
+                        max_wait_seconds=0.5,
+                        poll_seconds=0.01,
+                    )
+            finally:
+                t.join(timeout=2.0)
+
+            self.assertEqual(res["killed_pids"], [4321])
+            self.assertEqual(res["docker_rc"], 0)
+            self.assertEqual(res["cache_file_count"], 2)
+            self.assertGreaterEqual(res["waited_seconds"], 0.06)
+            self.assertEqual(len(calls), 1)
+            cmd = calls[0][0]
+            self.assertEqual(cmd[:6], ["docker", "exec", "--user", "root", "xsim-test-ctr", "python3"])
+            self.assertEqual(cmd[6], "-c")
+            self.assertIn("SIGKILL", cmd[7])
+            self.assertIn("iconservicesagent", cmd[7])
 
 
 
