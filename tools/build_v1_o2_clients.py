@@ -32,6 +32,9 @@ DEFAULT_KERNEL_PATCHES: tuple[Path, ...] = (
     REPO_ROOT / "native/patches/darling-libsystem-kernel-persona-enosys.patch",
 )
 DEFAULT_PATCHES = DEFAULT_KERNEL_PATCHES
+DEFAULT_MLDR_PATCHES: tuple[Path, ...] = (
+    REPO_ROOT / "native/patches/mldr-commpage-ncpus-floor.patch",
+)
 DEFAULT_CODESIGN_SOURCE = REPO_ROOT / "native/codesign.c"
 
 REBUILT_O2_FILES = (
@@ -420,12 +423,81 @@ def prepare_patched_xnu_source(
     }
 
 
+def _verify_mldr_source(mldr_dir: Path) -> None:
+    """Verify patched mldr commpage CPU count floor without modifying darling_src."""
+    commpage = mldr_dir / "commpage.c"
+    if not commpage.is_file():
+        raise FileNotFoundError(f"Missing mldr commpage.c: {commpage}")
+    text = commpage.read_text(encoding="utf-8")
+    for token in ("conf_cpus < 1", "onln_cpus < 1"):
+        if token not in text:
+            raise RuntimeError(f"mldr commpage.c missing {token!r}: {commpage}")
+
+
+def prepare_patched_mldr_source(
+    darling_src: Path,
+    stage_mldr_dir: Path,
+    patches: tuple[Path, ...] = DEFAULT_MLDR_PATCHES,
+) -> dict:
+    """Clone src/startup/mldr via reflink and apply missing mldr patches cleanly."""
+    src_mldr = darling_src / "src/startup/mldr"
+    if not src_mldr.is_dir():
+        raise FileNotFoundError(f"Missing Darling mldr checkout: {src_mldr}")
+    for patch_path in patches:
+        if not patch_path.is_file():
+            raise FileNotFoundError(f"mldr patch file not found: {patch_path}")
+
+    if stage_mldr_dir.exists():
+        _unfreeze_tree(stage_mldr_dir)
+        shutil.rmtree(stage_mldr_dir)
+    stage_mldr_dir.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["cp", "-a", "--reflink=auto", str(src_mldr), str(stage_mldr_dir)], check=True)
+
+    patch_records: list[dict] = []
+    for patch_path in patches:
+        rev = subprocess.run(
+            ["git", "-C", str(stage_mldr_dir), "apply", "--reverse", "--check", str(patch_path)],
+            capture_output=True,
+            text=True,
+        )
+        if rev.returncode == 0:
+            status = "already_applied"
+        else:
+            subprocess.run(
+                ["git", "-C", str(stage_mldr_dir), "apply", "--check", str(patch_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(stage_mldr_dir), "apply", str(patch_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            status = "applied"
+        patch_records.append(
+            {
+                "patch": str(patch_path),
+                "sha256": p1.sha256_file(patch_path),
+                "status": status,
+            }
+        )
+
+    _verify_mldr_source(stage_mldr_dir)
+    return {
+        "stage_mldr_dir": str(stage_mldr_dir),
+        "patches": patch_records,
+    }
+
+
 def _bwrap_cmd(
     darling_src: Path,
     build_dir: Path,
     inner_cmd: list[str],
     *,
     xnu_src: Path | None = None,
+    mldr_src: Path | None = None,
 ) -> list[str]:
     cmd = [
         "bwrap",
@@ -443,6 +515,8 @@ def _bwrap_cmd(
     ]
     if xnu_src is not None:
         cmd.extend(["--ro-bind", str(xnu_src), "/src/darling/src/external/xnu"])
+    if mldr_src is not None:
+        cmd.extend(["--ro-bind", str(mldr_src), "/src/darling/src/startup/mldr"])
     cmd.extend([
         "--bind", str(build_dir), "/build",
         "--setenv", "PATH", "/usr/bin:/bin",
@@ -461,8 +535,9 @@ def rebuild_darling_clients_o2(
     build_dir: Path,
     logs_dir: Path,
     jobs: int = 12,
-    rebuild_mldr: bool = False,
+    rebuild_mldr: bool = True,
     xnu_src: Path | None = None,
+    mldr_src: Path | None = None,
 ) -> tuple[dict[str, Path], dict]:
     """Reflink v1/b1 darling/build, rewrite target flags.make to -O2, and build via bwrap."""
     src_build = v1_base / "darling/build"
@@ -500,6 +575,7 @@ def rebuild_darling_clients_o2(
                 build_dir,
                 ["/usr/bin/make", f"-j{jobs}", "--output-sync=line", "VERBOSE=1", f"{spec.name}/fast"],
                 xnu_src=xnu_src,
+                mldr_src=mldr_src,
             )
             res = subprocess.run(cmd, capture_output=True, text=True)
             header = f"=== TARGET {spec.name}/fast (rc={res.returncode}) ===\n"
@@ -596,8 +672,9 @@ def build_v1_o2_clients(
     force: bool = False,
     keep_build: bool = False,
     check_disk_floor: bool = True,
-    rebuild_mldr: bool = False,
+    rebuild_mldr: bool = True,
     kernel_patches: tuple[Path, ...] = DEFAULT_KERNEL_PATCHES,
+    mldr_patches: tuple[Path, ...] = DEFAULT_MLDR_PATCHES,
     sync_codesign: bool = True,
 ) -> dict:
     """Rebuild the 5 hot v1/b1 client binaries (and optionally mldr) at -O2 and freeze into out_root/b-o2."""
@@ -610,12 +687,13 @@ def build_v1_o2_clients(
     parent_snap_sha, parent_manifest = p1.verify_bundle(v1_base)
 
     src_xnu_dir = out_root / "src-xnu"
+    src_mldr_dir = out_root / "src-mldr"
     build_dir = out_root / "build"
     host_work_dir = out_root / "host-launchd-work"
     bundle_dir = out_root / "b-o2"
     logs_dir = out_root / "logs"
 
-    for path in (src_xnu_dir, build_dir, host_work_dir, bundle_dir):
+    for path in (src_xnu_dir, src_mldr_dir, build_dir, host_work_dir, bundle_dir):
         if path.exists():
             if not force:
                 raise FileExistsError(f"Output path already exists: {path} (use --force to replace)")
@@ -631,6 +709,11 @@ def build_v1_o2_clients(
         kernel_patches,
         codesign_source=DEFAULT_CODESIGN_SOURCE if sync_codesign else None,
     )
+    mldr_stage_meta = (
+        prepare_patched_mldr_source(darling_src, src_mldr_dir, mldr_patches)
+        if rebuild_mldr
+        else None
+    )
 
     darling_outputs, darling_meta = rebuild_darling_clients_o2(
         v1_base=v1_base,
@@ -640,6 +723,7 @@ def build_v1_o2_clients(
         jobs=jobs,
         rebuild_mldr=rebuild_mldr,
         xnu_src=src_xnu_dir,
+        mldr_src=src_mldr_dir if rebuild_mldr else None,
     )
     host_launchd_path, launchd_meta = rebuild_host_launchd_o2(v1_base, host_work_dir, logs_dir)
 
@@ -696,6 +780,7 @@ def build_v1_o2_clients(
     if rebuild_mldr:
         snapshot_payload["mldr_rebuilt"] = True
         snapshot_payload["mldr_sha256"] = new_files["mldr"]
+        snapshot_payload["mldr_patches"] = mldr_stage_meta["patches"] if mldr_stage_meta else []
     snap_path = provider_dir / "snapshot.json"
     snap_path.write_text(json.dumps(snapshot_payload, indent=2) + "\n", encoding="utf-8")
     snap_path.chmod(0o444)
@@ -705,7 +790,7 @@ def build_v1_o2_clients(
     snap_sha, _ = p1.verify_bundle(bundle_dir)
 
     if not keep_build:
-        for temp_dir in (src_xnu_dir, build_dir, host_work_dir):
+        for temp_dir in (src_xnu_dir, src_mldr_dir, build_dir, host_work_dir):
             if temp_dir.exists():
                 shutil.rmtree(temp_dir)
 
@@ -746,6 +831,7 @@ def build_v1_o2_clients(
     if rebuild_mldr:
         receipt["mldr_rebuilt"] = True
         receipt["mldr_sha256"] = new_files["mldr"]
+        receipt["mldr_patches"] = mldr_stage_meta["patches"] if mldr_stage_meta else []
     (out_root / "build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return receipt
 
@@ -759,8 +845,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--keep-build", action="store_true")
     parser.add_argument("--skip-disk-floor", action="store_true")
-    parser.add_argument("--rebuild-mldr", action="store_true")
+    parser.add_argument("--rebuild-mldr", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--kernel-patch", type=Path, action="append", default=None)
+    parser.add_argument("--mldr-patch", type=Path, action="append", default=None)
     parser.add_argument("--no-sync-codesign", action="store_true")
     return parser.parse_args(argv)
 
@@ -768,6 +855,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     patches = tuple(args.kernel_patch) if args.kernel_patch is not None else DEFAULT_KERNEL_PATCHES
+    mldr_patches = tuple(args.mldr_patch) if args.mldr_patch is not None else DEFAULT_MLDR_PATCHES
     receipt = build_v1_o2_clients(
         v1_base=args.v1_base,
         darling_src=args.darling_src,
@@ -778,6 +866,7 @@ def main(argv: list[str] | None = None) -> int:
         check_disk_floor=not args.skip_disk_floor,
         rebuild_mldr=args.rebuild_mldr,
         kernel_patches=patches,
+        mldr_patches=mldr_patches,
         sync_codesign=not args.no_sync_codesign,
     )
     print(json.dumps(receipt, indent=2))

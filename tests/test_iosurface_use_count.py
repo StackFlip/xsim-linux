@@ -117,7 +117,13 @@ int IOSurfaceUnlock(const void *s, uint32_t o, uint32_t *seed) { (void)s; (void)
 const void *IOCFUnserializeBinary(const char *d, unsigned long l, const void *a, unsigned long o, const void **e) {
     (void)d; (void)l; (void)a; (void)o; if (e) *e = NULL; return NULL;
 }
-unsigned long CFGetTypeID(const void *v) { (void)v; return 1; }
+static const char *test_key_width = "IOSurfaceWidth";
+static const char *test_key_colorspace = "IOSurfaceColorSpace";
+static int cf_set_calls = 0;
+static const void *cf_last_key = NULL;
+unsigned long CFGetTypeID(const void *v) {
+    return (v == test_key_width || v == test_key_colorspace) ? 2 : 1;
+}
 unsigned long CFDictionaryGetTypeID(void) { return 1; }
 unsigned long CFStringGetTypeID(void) { return 2; }
 void CFRelease(const void *v) { (void)v; }
@@ -126,11 +132,24 @@ const unsigned char *CFDataGetBytePtr(const void *d) { (void)d; return NULL; }
 long CFDataGetLength(const void *d) { (void)d; return 0; }
 void *CFDictionaryCreateMutable(const void *a, long c, const void *k, const void *v) { (void)a; (void)c; (void)k; (void)v; return NULL; }
 const void *CFDictionaryGetValue(const void *d, const void *k) { (void)d; (void)k; return NULL; }
-void CFDictionarySetValue(void *d, const void *k, const void *v) { (void)d; (void)k; (void)v; }
+void CFDictionarySetValue(void *d, const void *k, const void *v) {
+    (void)d; (void)v;
+    cf_set_calls++;
+    cf_last_key = k;
+}
 void CFDictionaryRemoveValue(void *d, const void *k) { (void)d; (void)k; }
 void CFDictionaryRemoveAllValues(void *d) { (void)d; }
 void CFDictionaryApplyFunction(const void *d, void (*f)(const void *, const void *, void *), void *c) { (void)d; (void)f; (void)c; }
 const void *CFStringCreateWithCString(const void *a, const char *s, uint32_t e) { (void)a; (void)s; (void)e; return NULL; }
+unsigned char CFStringGetCString(const void *s, char *buf, long max_len, uint32_t enc) {
+    (void)enc;
+    if (!s || !buf || max_len <= 0) return 0;
+    const char *src = (const char *)s;
+    size_t len = strlen(src);
+    if ((long)(len + 1) > max_len) return 0;
+    memcpy(buf, src, len + 1);
+    return 1;
+}
 unsigned char CFEqual(const void *a, const void *b) { return a == b; }
 int mach_port_deallocate(uint32_t t, uint32_t p) { (void)t; (void)p; return 0; }
 struct xsim_surface_memory {
@@ -238,6 +257,13 @@ int main(void) {
     /* p2 drops reference -> allocation released cleanly */
     assert(handle(&p2, &req3, &reply) == 0);
     assert(allocations == NULL && allocated_bytes == 0);
+    (void)quiet_logging;
+    cf_set_calls = 0;
+    cf_last_key = NULL;
+    copy_creation_property(test_key_width, dummy_surface_ptr, (void *)1);
+    assert(cf_set_calls == 0);
+    copy_creation_property(test_key_colorspace, dummy_surface_ptr, (void *)1);
+    assert(cf_set_calls == 1 && cf_last_key == test_key_colorspace);
     return 0;
 }
 '''

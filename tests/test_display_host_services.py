@@ -39,6 +39,13 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(result,dict(DYLD_FRAMEWORK_PATH=addon+':'+kit,
             DYLD_LIBRARY_PATH=addon,DYLD_INSERT_LIBRARIES=kit+'/XsimUlock.dylib'))
         self.assertEqual(env['DYLD_FRAMEWORK_PATH'],kit)
+        with patch.dict(os.environ, {'XSIM_IOSURFACE_QUIET': '1'}):
+            _, quiet_env = services.host_arguments(
+                'iosurface-remote-server',
+                [kit+'/iosurface-remote-server','--service','com.apple.IOSurface.Remote'],
+                env,
+            )
+        self.assertEqual(quiet_env['XSIM_IOSURFACE_QUIET'], '1')
         assets=services.authenticate()['allocator']
         self.assertEqual(assets['files']['iosurface-remote-server'][:8],'2647ea6e')
         for name in ('XsimIOSurface.dylib','IOSurface.framework/IOSurface','IOSurface.framework/Versions/A/IOSurface'):

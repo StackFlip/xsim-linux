@@ -462,8 +462,78 @@ class Step6Wave4DserverTests(unittest.TestCase):
 
         default_args = builder.parse_args([])
         self.assertFalse(default_args.wave6_7)
+        self.assertFalse(default_args.wave6_8)
         w67_args = builder.parse_args(["--wave6-7"])
         self.assertTrue(w67_args.wave6_7)
+        w68_args = builder.parse_args(["--wave6-8"])
+        self.assertTrue(w68_args.wave6_8)
+
+    def test_wave6_8_patch_structure_and_clean_apply_to_wave6_7(self) -> None:
+        w68_patch = builder.WAVE6_8_PATCH
+        self.assertTrue(w68_patch.is_file(), f"Missing patch {w68_patch}")
+        text = w68_patch.read_text(encoding="utf-8")
+        modified = {
+            line.split(" b/", 1)[1]
+            for line in text.splitlines()
+            if line.startswith("+++ b/")
+        }
+        self.assertEqual(
+            modified,
+            {
+                "duct-tape/src/locks.c",
+                "internal-include/darlingserver/message.hpp",
+                "src/message.cpp",
+                "src/sync-ipc-linux.cpp",
+            },
+        )
+        for expected in (
+            "_recvScratch",
+            "donor->isDead()",
+            "SCHED_RR",
+            "SCHED_FIFO",
+            "dtape_log_debug(\"Trying to lock mutex without an active thread!\")",
+        ):
+            self.assertIn(expected, text)
+
+        w67_src = builder.WAVE6_7_SOURCE
+        if not w67_src.is_dir():
+            self.skipTest(f"Wave 6.7 source directory absent: {w67_src}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_dir = Path(tmp) / "server-wave6_8"
+            for rel in (
+                "src/sandbox.cpp",
+                "src/process.cpp",
+                "src/logging.cpp",
+                "src/message.cpp",
+                "src/sync-ipc-linux.cpp",
+                "internal-include/darlingserver/message.hpp",
+                "xsim/signature_catalog.hpp",
+                "duct-tape/src/thread.c",
+                "duct-tape/src/psynch.c",
+                "duct-tape/src/locks.c",
+            ):
+                dst = copy_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(w67_src / rel, dst)
+
+            subprocess.run(["git", "init", "-q"], cwd=copy_dir, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=copy_dir, check=True)
+            subprocess.run(
+                ["git", "apply", "--check", str(w68_patch)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "apply", str(w68_patch)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            builder._verify_wave6_8_source(copy_dir)
 
 
 if __name__ == "__main__":

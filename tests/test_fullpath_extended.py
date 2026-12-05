@@ -121,7 +121,7 @@ class FullpathExtendedTests(unittest.TestCase):
                 a=Attrs(5,0,0x8800000a,0,0,0,0)
                 setattr(a,group,getattr(a,group)|(1 << bit))
                 rc,b=self.call(attrs=a)
-                known={'common':0xffdfde0f,'volume':0,'directory':5,'file':0x3601,'fork':0x350}[group]
+                known={'common':0xffffde0f,'volume':0,'directory':5,'file':0x3601,'fork':0x350}[group]
                 expected=0 if known&(1<<bit) else -45
                 if group=='fork' and bit<2:expected=-22
                 self.assertEqual(rc,expected,(group,bit))

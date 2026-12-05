@@ -213,6 +213,9 @@ static void stats_exit(void)
 /* Named queues are per-process. Lock before the real kqueue barrier; child
  * cleanup drops copied metadata, never destroys a parent's Mach semaphore. */
 static _Atomic int fork_registration,registration_pid;
+static xsim_local_mutex preflight_lock = XSIM_LOCAL_MUTEX_INIT;
+static uint64_t preflight_ok[5];
+static _Atomic uintptr_t cached_outside_qos_state; /* 0=unresolved, 1=absent, else fn ptr */
 static void free_extra_slabs(struct loop *loop)
 {
     struct note_slab *slab=loop->first_slab.next;
@@ -242,6 +245,9 @@ void xsim_workloop_fork_child(void)
      * registering parent thread publishes its ready state. */
     atomic_store_explicit(&fork_registration,2,memory_order_release);
     xsim_local_reset(&state_lock);
+    xsim_local_reset(&preflight_lock);
+    for(int i=0;i<5;i++)preflight_ok[i]=0;
+    atomic_store_explicit(&cached_outside_qos_state,0,memory_order_relaxed);
     /* Immutable callback registration and base_nice remain valid in child. */
 }
 static void workloop_atfork_prepare(void){xsim_workloop_fork_prepare();xsim_kqueue_spawn_prepare();}
@@ -736,6 +742,16 @@ static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity
 /* This bridge lives in the pinned Darling pthread implementation. Never
  * guess the pthread bitfield layout or write a fake workloop TSD pointer. */
 typedef int (*outside_qos_fn)(int);
+static outside_qos_fn resolve_outside_qos(void)
+{
+    uintptr_t s=atomic_load_explicit(&cached_outside_qos_state,memory_order_acquire);
+    if(s==0) {
+        void *fn=dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos");
+        s=fn ? (uintptr_t)fn : (uintptr_t)1;
+        atomic_store_explicit(&cached_outside_qos_state,s,memory_order_release);
+    }
+    return s==(uintptr_t)1 ? (outside_qos_fn)0 : (outside_qos_fn)s;
+}
 struct scheduler_scope {int policy,priority,nice,policy_changed,nice_changed;};
 static int scheduler_error(int result){return result==-38?78:result==-95?45:-result;}
 static int scheduler_matches(int policy,int priority)
@@ -830,11 +846,27 @@ static void *check_schedule(void *context)
 }
 static int preflight_schedule(int policy,int priority)
 {
+    int cacheable=(policy>=0 && policy<5 && priority>=0 && priority<64);
+    if(cacheable) {
+        xsim_local_lock(&preflight_lock);
+        int seen=(preflight_ok[policy]&(1ULL<<priority))!=0;
+        xsim_local_unlock(&preflight_lock);
+        if(seen) {
+            if(priority && !dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos"))return 45;
+            return 0;
+        }
+    }
     struct schedule_check check={.policy=policy,.priority=priority};pthread_t thread;
     int result=xsim_workqueue_pthread_create(&thread,check_schedule,&check);
     if(result)return result;
     result=pthread_join(thread,0);
-    return result?result:check.error;
+    int error=result?result:check.error;
+    if(!error && cacheable) {
+        xsim_local_lock(&preflight_lock);
+        preflight_ok[policy]|=(1ULL<<priority);
+        xsim_local_unlock(&preflight_lock);
+    }
+    return error;
 }
 /* A parked worker refuses a job it cannot start the way a new worker would.
  * Nothing has changed yet; its manager retires it and starts one. */
@@ -854,7 +886,7 @@ static void *deliver(void *context)
     if(job->reused && job->start_nice!=job->fresh_nice && job->loop->sched_priority)return decline(job);
     outside_qos_fn outside=0;int previous_outside=0;struct scheduler_scope scope={0};
     if(job->loop->sched_priority) {
-        outside=(outside_qos_fn)dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos");
+        outside=resolve_outside_qos();
         if(!outside)job->error=45;
         else {
             previous_outside=outside(1);

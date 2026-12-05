@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextvars
 import csv
 import hashlib
 import io
@@ -52,6 +53,7 @@ WIDGET_TARGET_PROGS = (
     "WidgetRenderer_Default",
     "chronod",
     "GeneralMapsWidget",
+    "com.apple.MapKit.SnapshotService",
     "CalendarWidgetExtension",
     "BatteriesAvocadoWidgetExtension",
     "FitnessWidget",
@@ -167,7 +169,8 @@ _IOSURFACE_WRITEBACK_RE = re.compile(
 _SUBMIT_RESULT_RE = re.compile(
     r"^metal-sim-server submit seq=(\d+) commandBufferRef=(\d+) "
     r"commandQueue=(\d+) segments=(\d+) synced_bufs=(-?\d+) "
-    r"vulkan_rc=(-?\d+) status=(\d+) error=(\d+) sent_100_101=(-?\d+)\s*$"
+    r"vulkan_rc=(-?\d+) status=(\d+) error=(\d+) sent_100_101=(-?\d+)"
+    r"(?: skipped_bufs=(\d+))?\s*$"
 )
 _PEER_NULL_EVENT_RE = re.compile(r"^metal-sim-server peer_event .*type=0x0\b")
 _SUBMIT_COMMAND_BUFFER_RE = re.compile(r"^metal-sim-server recv .*messageType=6\b")
@@ -1510,15 +1513,138 @@ def _reconcile_dyld_shared_cache_in_config_dir(
     return None
 
 
+def _set_activity_env(
+    env_map: dict,
+    *,
+    quiet_os_log: bool,
+    os_activity_debug: bool,
+    set_activity_log: bool = True,
+) -> bool:
+    """Apply quiet_os_log / os_activity_debug env overrides; never touch OS_ACTIVITY_DT_MODE."""
+    changed = False
+    if quiet_os_log:
+        if "ACTIVITY_LOG_STDERR" in env_map:
+            env_map.pop("ACTIVITY_LOG_STDERR", None)
+            changed = True
+        if "OS_ACTIVITY_MODE" in env_map:
+            env_map.pop("OS_ACTIVITY_MODE", None)
+            changed = True
+        return changed
+    if (set_activity_log or os_activity_debug) and env_map.get("ACTIVITY_LOG_STDERR") != "1":
+        env_map["ACTIVITY_LOG_STDERR"] = "1"
+        changed = True
+    if os_activity_debug:
+        if env_map.get("OS_ACTIVITY_MODE") != "debug":
+            env_map["OS_ACTIVITY_MODE"] = "debug"
+            changed = True
+    elif "OS_ACTIVITY_MODE" in env_map:
+        env_map.pop("OS_ACTIVITY_MODE", None)
+        changed = True
+    return changed
+
+
+def _apply_activity_env_to_config_dir(
+    config_dir: Path,
+    manifest: dict | None,
+    *,
+    quiet_os_log: bool,
+    os_activity_debug: bool,
+    set_activity_log: bool = True,
+) -> int:
+    """Reconcile ACTIVITY_LOG_STDERR and OS_ACTIVITY_MODE across one launchd config dir."""
+    bp_path = config_dir / "launchd_bootstrap.plist"
+    if bp_path.is_file():
+        bp_data = plistlib.loads(bp_path.read_bytes())
+        bp_changed = False
+        for domain in ("Self", "Child"):
+            dom_map = bp_data.get("Bootstrap", {}).get(domain)
+            if isinstance(dom_map, dict) and _set_activity_env(
+                dom_map,
+                quiet_os_log=quiet_os_log,
+                os_activity_debug=os_activity_debug,
+                set_activity_log=set_activity_log,
+            ):
+                bp_changed = True
+        if bp_changed:
+            bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
+
+    parent_plist = config_dir / "parent-job.plist"
+    if parent_plist.is_file() and not parent_plist.is_symlink():
+        pdata = plistlib.loads(parent_plist.read_bytes())
+        penv = pdata.setdefault("EnvironmentVariables", {})
+        if _set_activity_env(
+            penv,
+            quiet_os_log=quiet_os_log,
+            os_activity_debug=os_activity_debug,
+            set_activity_log=set_activity_log,
+        ):
+            parent_plist.write_bytes(plistlib.dumps(pdata, sort_keys=False))
+
+    env_json_path = config_dir / "environment.json"
+    if env_json_path.is_file():
+        env_data = json.loads(env_json_path.read_text())
+        if isinstance(env_data, dict):
+            env_changed = False
+            if quiet_os_log:
+                if "ACTIVITY_LOG_STDERR" in env_data:
+                    env_data.pop("ACTIVITY_LOG_STDERR", None)
+                    env_changed = True
+                if "OS_ACTIVITY_MODE" in env_data:
+                    env_data.pop("OS_ACTIVITY_MODE", None)
+                    env_changed = True
+            elif os_activity_debug:
+                if env_data.get("ACTIVITY_LOG_STDERR") != "1":
+                    env_data["ACTIVITY_LOG_STDERR"] = "1"
+                    env_changed = True
+                if env_data.get("OS_ACTIVITY_MODE") != "debug":
+                    env_data["OS_ACTIVITY_MODE"] = "debug"
+                    env_changed = True
+            elif "OS_ACTIVITY_MODE" in env_data:
+                env_data.pop("OS_ACTIVITY_MODE", None)
+                env_changed = True
+            if env_changed:
+                env_json_path.write_text(json.dumps(env_data, indent=2) + "\n")
+
+    updated_jobs = 0
+    jobs_dir = config_dir / "jobs"
+    if jobs_dir.is_dir():
+        for job_plist in sorted(jobs_dir.glob("*.plist")):
+            if job_plist.is_symlink() or not job_plist.is_file():
+                continue
+            jdata = plistlib.loads(job_plist.read_bytes())
+            jenv = jdata.setdefault("EnvironmentVariables", {})
+            if _set_activity_env(
+                jenv,
+                quiet_os_log=quiet_os_log,
+                os_activity_debug=os_activity_debug,
+                set_activity_log=set_activity_log,
+            ):
+                job_plist.write_bytes(plistlib.dumps(jdata, sort_keys=False))
+                updated_jobs += 1
+
+    if isinstance(manifest, dict):
+        exc_log = manifest.get("exception_logging")
+        if isinstance(exc_log, dict):
+            if quiet_os_log:
+                exc_log.pop("os_log_environment", None)
+            elif set_activity_log or os_activity_debug:
+                os_log_env = {"ACTIVITY_LOG_STDERR": "1"}
+                if os_activity_debug:
+                    os_log_env["OS_ACTIVITY_MODE"] = "debug"
+                exc_log["os_log_environment"] = os_log_env
+    return updated_jobs
+
+
 def _reconcile_reused_config_dir(
     config_dir: Path,
     *,
     quiet_os_log: bool,
+    os_activity_debug: bool = False,
     step6_labels: list[str] | tuple[str, ...] | None = None,
     runtime_root_override: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
 ) -> dict:
-    """Reconcile ACTIVITY_LOG_STDERR and optional Step 6 symlinks in a reused launchd config dir."""
+    """Reconcile ACTIVITY_LOG_STDERR, OS_ACTIVITY_MODE and optional Step 6 symlinks in a reused launchd config dir."""
     manifest_path = config_dir / "manifest.json"
     bp_path = config_dir / "launchd_bootstrap.plist"
     if not manifest_path.is_file() or not bp_path.is_file():
@@ -1548,58 +1674,13 @@ def _reconcile_reused_config_dir(
         manifest["source_files"] = src_files
         manifest["step6_staged_labels"] = list(step6_labels)
 
-    def _set_activity_log(env_map: dict) -> bool:
-        if quiet_os_log:
-            if "ACTIVITY_LOG_STDERR" in env_map:
-                env_map.pop("ACTIVITY_LOG_STDERR", None)
-                return True
-            return False
-        if env_map.get("ACTIVITY_LOG_STDERR") != "1":
-            env_map["ACTIVITY_LOG_STDERR"] = "1"
-            return True
-        return False
-
-    bp_data = plistlib.loads(bp_path.read_bytes())
-    bp_changed = False
-    for domain in ("Self", "Child"):
-        dom_map = bp_data.get("Bootstrap", {}).get(domain)
-        if isinstance(dom_map, dict) and _set_activity_log(dom_map):
-            bp_changed = True
-    if bp_changed:
-        bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
-
-    parent_plist = config_dir / "parent-job.plist"
-    if parent_plist.is_file() and not parent_plist.is_symlink():
-        pdata = plistlib.loads(parent_plist.read_bytes())
-        penv = pdata.setdefault("EnvironmentVariables", {})
-        if _set_activity_log(penv):
-            parent_plist.write_bytes(plistlib.dumps(pdata, sort_keys=False))
-
-    env_json_path = config_dir / "environment.json"
-    if env_json_path.is_file():
-        env_data = json.loads(env_json_path.read_text())
-        if isinstance(env_data, dict) and quiet_os_log and "ACTIVITY_LOG_STDERR" in env_data:
-            env_data.pop("ACTIVITY_LOG_STDERR", None)
-            env_json_path.write_text(json.dumps(env_data, indent=2) + "\n")
-
-    updated_jobs = 0
-    jobs_dir = config_dir / "jobs"
-    if jobs_dir.is_dir():
-        for job_plist in sorted(jobs_dir.glob("*.plist")):
-            if job_plist.is_symlink() or not job_plist.is_file():
-                continue
-            jdata = plistlib.loads(job_plist.read_bytes())
-            jenv = jdata.setdefault("EnvironmentVariables", {})
-            if _set_activity_log(jenv):
-                job_plist.write_bytes(plistlib.dumps(jdata, sort_keys=False))
-                updated_jobs += 1
-
-    exc_log = manifest.get("exception_logging")
-    if isinstance(exc_log, dict):
-        if quiet_os_log:
-            exc_log.pop("os_log_environment", None)
-        else:
-            exc_log["os_log_environment"] = {"ACTIVITY_LOG_STDERR": "1"}
+    updated_jobs = _apply_activity_env_to_config_dir(
+        config_dir,
+        manifest,
+        quiet_os_log=quiet_os_log,
+        os_activity_debug=os_activity_debug,
+        set_activity_log=True,
+    )
 
     guest_dyld_cache_dir = (
         "/Volumes/SystemRoot" + str(_validate_dyld_shared_cache_dir(dyld_shared_cache_dir).resolve())
@@ -1619,6 +1700,7 @@ def _reconcile_reused_config_dir(
     return {
         "config_dir": str(config_dir),
         "quiet_os_log": bool(quiet_os_log),
+        "os_activity_debug": bool(os_activity_debug and not quiet_os_log),
         "removed_optional_jobs": removed_optional_jobs,
         "updated_job_plists": updated_jobs,
         "manifest_sha256": manifest_sha,
@@ -1631,6 +1713,7 @@ def prepare_reused_boot_tree(
     *,
     container: str = DEFAULT_CONTAINER,
     quiet_os_log: bool = False,
+    os_activity_debug: bool = False,
     step6_labels: list[str] | tuple[str, ...] = (),
     runtime_root_override: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
@@ -1683,6 +1766,7 @@ def prepare_reused_boot_tree(
     config_reconcile = _reconcile_reused_config_dir(
         tree / "configuration",
         quiet_os_log=quiet_os_log,
+        os_activity_debug=os_activity_debug,
         step6_labels=step6_labels,
         runtime_root_override=runtime_root_override,
         dyld_shared_cache_dir=dyld_shared_cache_dir,
@@ -1692,6 +1776,7 @@ def prepare_reused_boot_tree(
         _reconcile_reused_config_dir(
             ui_config,
             quiet_os_log=quiet_os_log,
+            os_activity_debug=os_activity_debug,
             step6_labels=None,
             runtime_root_override=runtime_root_override,
             dyld_shared_cache_dir=dyld_shared_cache_dir,
@@ -1805,6 +1890,8 @@ def patch_boot_config_for_metal(
     xpc_shmem_dylib: Path | None = None,
     runtime_host_init_dylib: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
+    os_activity_debug: bool = False,
+    quiet_os_log: bool = False,
 ) -> dict:
     """Inject XsimMetalHostSim.dylib (and optional XsimDiagStderrSim.dylib) into boot launchd configs."""
     root = Path(root)
@@ -2037,7 +2124,40 @@ def patch_boot_config_for_metal(
             result["ui_launchd_bootstrap_sha256"] = sha256_file(ui_bp_path)
             result["ui_manifest_sha256"] = ui_cache_manifest
 
+    if os_activity_debug or quiet_os_log:
+        for cfg_dir, is_ui in ((config, False), (ui_config, True)):
+            if not (cfg_dir / "launchd_bootstrap.plist").is_file():
+                continue
+            m_path = cfg_dir / "manifest.json"
+            m_data = json.loads(m_path.read_text()) if m_path.is_file() else None
+            _apply_activity_env_to_config_dir(
+                cfg_dir,
+                m_data,
+                quiet_os_log=quiet_os_log,
+                os_activity_debug=os_activity_debug,
+                set_activity_log=False,
+            )
+            if isinstance(m_data, dict):
+                m_path.write_text(json.dumps(m_data, indent=2) + "\n")
+            refreshed = _refresh_manifest_hashes(cfg_dir) if m_path.is_file() else None
+            if is_ui:
+                result["ui_launchd_bootstrap_sha256"] = sha256_file(ui_bp_path)
+                if refreshed is not None:
+                    result["ui_manifest_sha256"] = refreshed
+                if enable_backboardd_metal:
+                    bb_plist_path = cfg_dir / "jobs/com.apple.backboardd.plist"
+                    if bb_plist_path.is_file():
+                        result["backboardd_plist_sha256"] = sha256_file(bb_plist_path)
+                    sb_plist_path = cfg_dir / "jobs/com.apple.SpringBoard.plist"
+                    if "springboard_plist_sha256" in result and sb_plist_path.is_file():
+                        result["springboard_plist_sha256"] = sha256_file(sb_plist_path)
+            else:
+                result["launchd_bootstrap_sha256"] = sha256_file(bp_path)
+                if refreshed is not None:
+                    result["manifest_sha256"] = refreshed
+
     result["dyld_shared_cache_dir"] = guest_dyld_cache_dir
+    result["os_activity_debug"] = bool(os_activity_debug and not quiet_os_log)
     return result
 
 
@@ -2096,19 +2216,20 @@ def summarize_metal_server_log(log_text: str, dump_dir: Path | None = None) -> d
             continue
         sub_match = _SUBMIT_RESULT_RE.match(line)
         if sub_match:
-            vulkan_submit_results.append(
-                {
-                    "seq": int(sub_match.group(1)),
-                    "command_buffer_ref": int(sub_match.group(2)),
-                    "command_queue": int(sub_match.group(3)),
-                    "segments": int(sub_match.group(4)),
-                    "synced_bufs": int(sub_match.group(5)),
-                    "vulkan_rc": int(sub_match.group(6)),
-                    "status": int(sub_match.group(7)),
-                    "error": int(sub_match.group(8)),
-                    "sent_100_101": int(sub_match.group(9)),
-                }
-            )
+            sub_item = {
+                "seq": int(sub_match.group(1)),
+                "command_buffer_ref": int(sub_match.group(2)),
+                "command_queue": int(sub_match.group(3)),
+                "segments": int(sub_match.group(4)),
+                "synced_bufs": int(sub_match.group(5)),
+                "vulkan_rc": int(sub_match.group(6)),
+                "status": int(sub_match.group(7)),
+                "error": int(sub_match.group(8)),
+                "sent_100_101": int(sub_match.group(9)),
+            }
+            if sub_match.group(10) is not None:
+                sub_item["skipped_bufs"] = int(sub_match.group(10))
+            vulkan_submit_results.append(sub_item)
             continue
         rp_match = _RENDER_PIPELINE_REF_RE.match(line)
         if rp_match:
@@ -2918,9 +3039,26 @@ def count_home_icon_color_pixels(frame_path: Path) -> int:
     return int((chroma >= 40).sum())
 
 
+_OCR_TSV_CACHE_VAR: contextvars.ContextVar[dict[tuple[str, str, bool], list[dict[str, str]]] | None] = (
+    contextvars.ContextVar("xsim_ocr_tsv_cache", default=None)
+)
+
+
 def _ocr_tsv_rows(frame_path: Path, *, white_text_mask: bool = False) -> list[dict[str, str]]:
-    """Run tesseract TSV OCR on a frame image and return parsed rows."""
+    """Run tesseract TSV OCR on a frame image, reusing per-worker cache when active."""
     frame_path = Path(frame_path)
+    cache = _OCR_TSV_CACHE_VAR.get()
+    cache_key: tuple[str, str, bool] | None = None
+    if cache is not None:
+        try:
+            cache_key = (str(frame_path), sha256_file(frame_path), bool(white_text_mask))
+        except OSError:
+            cache_key = None
+    if cache is not None and cache_key is not None:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return [dict(row) for row in cached]
+
     ocr_input = frame_path
     scale_x = 1.0
     scale_y = 1.0
@@ -2985,6 +3123,10 @@ def _ocr_tsv_rows(frame_path: Path, *, white_text_mask: bool = False) -> list[di
                     row[key] = str(round(int(val) * factor))
                 except (TypeError, ValueError):
                     pass
+    if cache is not None and cache_key is not None:
+        if len(cache) >= 16:
+            cache.pop(next(iter(cache)))
+        cache[cache_key] = [dict(row) for row in rows]
     return rows
 
 
@@ -3229,6 +3371,7 @@ def _interactive_settings_worker(
     best_home_frame: Path | None = None
     best_home_color_px = 0
     first_home_seen_at: float | None = None
+    ocr_cache_token = _OCR_TSV_CACHE_VAR.set({})
     try:
         # Stage 1: wait for viewer DISPLAY + full-color Home Screen frame with Settings icon.
         home_target: dict | None = None
@@ -3510,6 +3653,8 @@ def _interactive_settings_worker(
         flush()
         if not (tree / "finish").exists():
             (tree / "finish").touch()
+    finally:
+        _OCR_TSV_CACHE_VAR.reset(ocr_cache_token)
 
 
 def _start_vulkan_host(
@@ -3678,6 +3823,7 @@ def run_boot_trace(
     seed_icons_cache: Path | None = None,
     diag_stderr_progs: str = "",
     quiet_os_log: bool = False,
+    os_activity_debug: bool = False,
     adaptive_general: bool = False,
     pre_tap_wait: float | None = None,
     general_wait: float | None = None,
@@ -3759,6 +3905,7 @@ def run_boot_trace(
             build,
             container=container,
             quiet_os_log=quiet_os_log,
+            os_activity_debug=os_activity_debug,
             step6_labels=step6_labels,
             dyld_shared_cache_dir=dyld_shared_cache_dir,
         )
@@ -3818,7 +3965,11 @@ def run_boot_trace(
         if seed_icons_cache is not None
         else None
     )
-    iokitd_info = suppress_iokitd_override(tree, container=container)
+    iokitd_info = (
+        reuse_info["iokitd_suppressed"]
+        if reuse_info is not None and seed_icons_cache is None
+        else suppress_iokitd_override(tree, container=container)
+    )
 
     metal_dylib = step2_build / "XsimMetalHostSim.dylib"
     shmem_candidate = step2_build / "XsimXPCShmemSim.dylib"
@@ -3835,6 +3986,8 @@ def run_boot_trace(
         xpc_shmem_dylib=xpc_shmem_dylib,
         runtime_host_init_dylib=runtime_host_init_dylib,
         dyld_shared_cache_dir=dyld_shared_cache_dir,
+        os_activity_debug=os_activity_debug,
+        quiet_os_log=quiet_os_log,
     )
     # prepare_clean_boot chowns tree to 1000:1000; match after editing plist/manifest.
     chown_post_prepare_paths(
@@ -3844,7 +3997,11 @@ def run_boot_trace(
         seed_lsd_targets=(seed_lsd_info or {}).get("targets", ()),
         seed_poster_targets=(seed_poster_info or {}).get("targets", ()),
     )
-    icons_own_info = ensure_icons_cache_ownership(tree, container=container)
+    icons_own_info = (
+        reuse_info["icons_cache_ownership"]
+        if reuse_info is not None and seed_icons_cache is None
+        else ensure_icons_cache_ownership(tree, container=container)
+    )
 
     display_provider = (
         step2_build / "display-provider"
@@ -3870,6 +4027,12 @@ def run_boot_trace(
         os.environ["XSIM_QUIET_OS_LOG"] = "1"
     else:
         os.environ.pop("XSIM_QUIET_OS_LOG", None)
+    if metal_fast:
+        os.environ["XSIM_IOSURFACE_QUIET"] = "1"
+        os.environ["XSIM_SKIP_WINDOW_CAPTURE"] = "1"
+    else:
+        os.environ.pop("XSIM_IOSURFACE_QUIET", None)
+        os.environ.pop("XSIM_SKIP_WINDOW_CAPTURE", None)
     if tap_settings:
         os.environ.setdefault("XSIM_FRAME_INTERVAL", "2" if metal_fast else "15")
 
@@ -3943,7 +4106,6 @@ def run_boot_trace(
             )
         )
 
-    orig_close = host_services.Services.close
     icons_inventory: dict | None = None
     lsd_store_inventory: dict | None = None
     capture_lock = threading.Lock()
@@ -3957,7 +4119,6 @@ def run_boot_trace(
                 lsd_store_inventory = capture_lsd_store_snapshot(container, tree, evidence_dir)
 
     def _before_finish(_state: dict) -> None:
-        _capture_runtime_caches()
         try:
             subprocess.run(
                 [
@@ -3977,12 +4138,7 @@ def run_boot_trace(
         except (FileNotFoundError, subprocess.SubprocessError):
             pass
 
-    def wrapped_close(self):
-        _capture_runtime_caches()
-        return orig_close(self)
-
     host_services.Services.start = wrapped_start
-    host_services.Services.close = wrapped_close
     stop_event = threading.Event()
     monitor = threading.Thread(
         target=_monitor_metal_server,
@@ -4122,7 +4278,6 @@ def run_boot_trace(
             if orig_validate_composition is not None:
                 lifecycle.validate_composition = orig_validate_composition
         host_services.Services.start = orig_start
-        host_services.Services.close = orig_close
         stop_event.set()
         if interactive_started and interactive_thread is not None:
             interactive_thread.join(timeout=15)
@@ -4160,6 +4315,7 @@ def run_boot_trace(
             "extra_original_jobs": step6_labels,
             "metal_fast": metal_fast,
             "quiet_os_log": bool(quiet_os_log),
+            "os_activity_debug": bool(os_activity_debug and not quiet_os_log),
             "adaptive_general": bool(adaptive_general),
             "pre_tap_wait": resolved_pre_tap_wait,
             "general_wait": resolved_general_wait,
@@ -4220,6 +4376,7 @@ def main() -> None:
     parser.add_argument("--extra-original-jobs", default=None)
     parser.add_argument("--metal-fast", action="store_true")
     parser.add_argument("--quiet-os-log", action="store_true")
+    parser.add_argument("--os-activity-debug", action="store_true")
     parser.add_argument("--adaptive-general", action="store_true")
     parser.add_argument("--pre-tap-wait", type=float, default=None)
     parser.add_argument("--general-wait", type=float, default=None)
@@ -4259,6 +4416,7 @@ def main() -> None:
         seed_icons_cache=args.seed_icons_cache,
         diag_stderr_progs=args.diag_stderr_progs,
         quiet_os_log=args.quiet_os_log,
+        os_activity_debug=args.os_activity_debug,
         adaptive_general=args.adaptive_general,
         pre_tap_wait=args.pre_tap_wait,
         general_wait=args.general_wait,

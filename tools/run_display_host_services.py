@@ -132,6 +132,8 @@ def host_arguments(name, arguments, environment):
         args[0]=guest(PADDING_ADDON/name)
         overrides=json.loads((PADDING_ADDON/'addon.json').read_text())['host_environment'][name]
         env.update({k:v.replace('<installed-bridge>',guest(PADDING_ADDON)) for k,v in overrides.items()})
+        if os.environ.get('XSIM_IOSURFACE_QUIET') == '1':
+            env['XSIM_IOSURFACE_QUIET'] = '1'
     return args,env
 
 def receiver_inventory():

@@ -126,8 +126,10 @@ class V1O2ClientsUnitTests(unittest.TestCase):
             found_mldr = o2.collect_target_outputs(root, (o2.MLDR_TARGET,))
             self.assertEqual(found_mldr, [mldr_obj, mldr_bin])
 
-            args = o2.parse_args(["--rebuild-mldr"])
+            args = o2.parse_args([])
             self.assertTrue(args.rebuild_mldr)
+            args_no_mldr = o2.parse_args(["--no-rebuild-mldr"])
+            self.assertFalse(args_no_mldr.rebuild_mldr)
             self.assertEqual(o2.MLDR_TARGET.name, "mldr")
             self.assertEqual(o2.MLDR_TARGET.output_rel, "src/startup/mldr/mldr")
 
@@ -267,6 +269,52 @@ class V1O2ClientsUnitTests(unittest.TestCase):
                 patches=(PERSONA_PATCH_PATH,),
             )
             self.assertEqual(meta2["patches"][0]["status"], "already_applied")
+
+            cmd_mldr = o2._bwrap_cmd(
+                Path("/src/darling"),
+                Path("/tmp/build"),
+                ["make"],
+                mldr_src=Path("/tmp/mldr-stage"),
+            )
+            self.assertIn("/src/darling/src/startup/mldr", cmd_mldr)
+            m_idx = cmd_mldr.index("/src/darling/src/startup/mldr")
+            self.assertEqual(cmd_mldr[m_idx - 2:m_idx + 1], ["--ro-bind", "/tmp/mldr-stage", "/src/darling/src/startup/mldr"])
+
+            mldr_dir = fake_darling / "src/startup/mldr"
+            mldr_dir.mkdir(parents=True)
+            commpage_lines = [f"/* pad {i} */\n" for i in range(44)] + [
+                "void commpage_setup(bool _64bit)\n",
+                "{\n",
+                "\tversion = (uint16_t*)CGET(_COMM_PAGE_VERSION);\n",
+                "\tcpu_caps64 = (uint64_t*)CGET(_COMM_PAGE_CPU_CAPABILITIES64);\n",
+                "\tcpu_caps = (uint32_t*)CGET(_COMM_PAGE_CPU_CAPABILITIES);\n",
+                "\n",
+                "\tstrcpy(signature, _64bit ? SIGNATURE64 : SIGNATURE32);\n",
+                "\t*version = _COMM_PAGE_THIS_VERSION;\n",
+                "\n",
+                "\tncpus = (uint8_t*)CGET(_COMM_PAGE_NCPUS);\n",
+                "\t*ncpus = sysconf(_SC_NPROCESSORS_CONF);\n",
+                "\n",
+                "\tnactivecpus = (uint8_t*)CGET(_COMM_PAGE_ACTIVE_CPUS);\n",
+                "\t*nactivecpus = sysconf(_SC_NPROCESSORS_ONLN);\n",
+                "\n",
+                "\t// Better imprecise information than no information\n",
+                "\tphyscpus = (uint8_t*)CGET(_COMM_PAGE_PHYSICAL_CPUS);\n",
+                "\tlogcpus = (uint8_t*)CGET(_COMM_PAGE_LOGICAL_CPUS);\n",
+                "\t*physcpus = *logcpus = *ncpus;\n",
+                "}\n",
+            ]
+            (mldr_dir / "commpage.c").write_text("".join(commpage_lines), encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=mldr_dir, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=mldr_dir, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=mldr_dir, check=True)
+            subprocess.run(["git", "add", "."], cwd=mldr_dir, check=True)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=mldr_dir, check=True)
+            stage_mldr = root / "stage-mldr"
+            mldr_meta = o2.prepare_patched_mldr_source(fake_darling, stage_mldr)
+            self.assertEqual(mldr_meta["patches"][0]["status"], "applied")
+            self.assertIn("conf_cpus < 1", (stage_mldr / "commpage.c").read_text(encoding="utf-8"))
+            self.assertEqual(subprocess.check_output(["git", "-C", str(mldr_dir), "status", "--porcelain"], text=True), "")
 
     def test_parse_args_kernel_patch_and_no_sync_codesign(self) -> None:
         args = o2.parse_args([])

@@ -137,7 +137,9 @@ def write_captured_frame(out, index, header, payload, why, received, last_period
     path = out / ('%06d-%s-%s.png' % (index, meta['sequence'], why))
     image.save(path, compress_level=1)
     payload_sha = meta['payload_sha256']
-    if why == 'periodic' and payload_sha == last_periodic_sha:
+    if os.environ.get('XSIM_SKIP_WINDOW_CAPTURE') == '1':
+        window_info = {'skipped': 'env_disabled', 'payload_sha256': payload_sha}
+    elif why == 'periodic' and payload_sha == last_periodic_sha:
         window_info = {'skipped': 'duplicate_periodic', 'payload_sha256': payload_sha}
     else:
         window_info = window_capture(path.with_suffix('.window.png'))
