@@ -14,8 +14,10 @@ from tools import build_step6_wave4_dserver as builder
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PATCH_PATH = REPO_ROOT / "native/patches/darlingserver-step6-wave4.patch"
+WAVE6_7_PATCH_PATH = REPO_ROOT / "native/patches/darlingserver-step6-wave6_7.patch"
 WAVE3_SRC = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave3")
 WAVE4_SRC = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave4")
+WAVE6_6B_SRC = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_6b")
 CATALOG_V2_DIR = Path("/mnt/DATA/xsim-linux-cache/v1s/catalog-v2")
 CATALOG_V2_PATH = CATALOG_V2_DIR / "server.v2.tsv"
 ENTITLEMENTS_V2_PATH = CATALOG_V2_DIR / "entitlements.bin"
@@ -381,6 +383,87 @@ class Step6Wave4DserverTests(unittest.TestCase):
         self.assertIn(receipt["catalog_sha256"].encode("utf-8"), blob)
         self.assertIn(receipt["entitlements_sha256"].encode("utf-8"), blob)
         self.assertNotIn(LEGACY_PUBLISH_IMAGE.encode("utf-8"), blob)
+
+    def test_wave6_7_patch_structure_and_clean_apply_to_wave6_6b(self) -> None:
+        self.assertTrue(WAVE6_7_PATCH_PATH.is_file(), f"Missing patch {WAVE6_7_PATCH_PATH}")
+        text = WAVE6_7_PATCH_PATH.read_text(encoding="utf-8")
+        modified = {
+            line.split(" b/", 1)[1]
+            for line in text.splitlines()
+            if line.startswith("+++ b/")
+        }
+        self.assertEqual(
+            modified,
+            {
+                "duct-tape/src/psynch.c",
+                "duct-tape/src/thread.c",
+                "src/process.cpp",
+                "src/sandbox.cpp",
+            },
+        )
+        for expected in (
+            'tokenLog.debug()<<"XSIM_TOKEN_WIRE call=5',
+            'tokenLog.debug()<<"XSIM_TOKEN_WIRE call=6',
+            'tokenLog.debug()<<"XSIM_TOKEN_WIRE call=7',
+            "if(result!=0 || authorityBit==0) logToken(tokenLog.warning());",
+            "else logToken(tokenLog.debug());",
+            'processLog.debug() << "XSIM_CATALOG_BIND pid="',
+            'dtape_log_warning("stub: thread_guard_violation fatal=1',
+            'dtape_log_debug("stub: thread_guard_violation fatal=0',
+            "#include <darlingserver/duct-tape/log.h>",
+            'dtape_log_debug("stub: shim___pthread_testcancel")',
+            'dtape_log_debug("stub: shim_uthread_is_cancelled")',
+        ):
+            self.assertIn(expected, text)
+
+        if not WAVE6_6B_SRC.is_dir():
+            self.skipTest(f"Wave 6.6b source directory absent: {WAVE6_6B_SRC}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_dir = Path(tmp) / "server-wave6_7"
+            for rel in (
+                "src/sandbox.cpp",
+                "src/process.cpp",
+                "src/logging.cpp",
+                "xsim/signature_catalog.hpp",
+                "duct-tape/src/thread.c",
+                "duct-tape/src/psynch.c",
+            ):
+                dst = copy_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(WAVE6_6B_SRC / rel, dst)
+
+            subprocess.run(["git", "init", "-q"], cwd=copy_dir, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=copy_dir, check=True)
+            subprocess.run(
+                ["git", "apply", "--check", str(WAVE6_7_PATCH_PATH)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "apply", str(WAVE6_7_PATCH_PATH)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            builder._verify_wave6_7_source(copy_dir)
+
+    def test_wave6_7_cli_and_defaults_preserve_wave4(self) -> None:
+        self.assertEqual(builder.DEFAULT_PATCH, PATCH_PATH)
+        self.assertEqual(builder.DEFAULT_SOURCE, WAVE4_SRC)
+        self.assertEqual(builder.DEFAULT_BASE_SOURCE, WAVE3_SRC)
+        self.assertEqual(builder.DEFAULT_OUT_ROOT, WAVE4_OUT_ROOT)
+        self.assertEqual(builder.WAVE6_7_PATCH, WAVE6_7_PATCH_PATH)
+        self.assertEqual(builder.WAVE6_6B_SOURCE, WAVE6_6B_SRC)
+        self.assertNotEqual(builder.WAVE6_7_OUT_ROOT, Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_6b"))
+
+        default_args = builder.parse_args([])
+        self.assertFalse(default_args.wave6_7)
+        w67_args = builder.parse_args(["--wave6-7"])
+        self.assertTrue(w67_args.wave6_7)
 
 
 if __name__ == "__main__":

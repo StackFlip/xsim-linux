@@ -87,6 +87,7 @@ static void forget(uint64_t address,uint64_t size)
     if(size>UINT64_MAX-address)size=UINT64_MAX-address;
     for(int i=0;i<COUNT;i++)if(overlaps(address,size,&objects[i]))objects[i]=(struct object){0};
 }
+#include "memory_entry_share.h"
 #include "private_vm_share.h"
 static struct share_snapshot fork_snapshots[COUNT];
 int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask,
@@ -207,7 +208,7 @@ int xsim_mach_make_memory_entry_64(uint32_t task,uint64_t *size,uint64_t offset,
     if(task!=mach_task_self_)return K_NOT_SUPPORTED;
     struct lock_token token=lock();
     int result=xsim_original_mach_make_memory_entry_64(task,size,offset,permission,handle,parent);
-    if(result==K_NOT_SUPPORTED&&!parent&&(permission==0x500003||permission==0x500001)){
+    if(result==K_NOT_SUPPORTED&&!parent&&xsim_share_flags_supported((unsigned int)permission)&&(permission&0x3)&&!(permission&0x4)){
         uint64_t requested=0;uint32_t initial=0;
         if(!copy_memory(&requested,(uintptr_t)size,sizeof(requested),0)||
            !copy_memory(&initial,(uintptr_t)handle,sizeof(initial),0)||

@@ -24,6 +24,15 @@ from tools import build_step6_wave3_bundle as w3
 DEFAULT_V1_BASE = Path("/mnt/DATA/xsim-linux-cache/v1/b1")
 DEFAULT_DARLING_SRC = Path("/mnt/DATA/xsim-linux-cache/rb1/darling")
 DEFAULT_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/v1-o2-clients")
+DEFAULT_KERNEL_PATCHES: tuple[Path, ...] = (
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-madvise-align.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-xattr-user.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-setattrlist-fndrinfo.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-pthread-canceled.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-persona-enosys.patch",
+)
+DEFAULT_PATCHES = DEFAULT_KERNEL_PATCHES
+DEFAULT_CODESIGN_SOURCE = REPO_ROOT / "native/codesign.c"
 
 REBUILT_O2_FILES = (
     "libsystem_platform.dylib",
@@ -323,8 +332,102 @@ def rebuild_host_launchd_o2(v1_base: Path, work_dir: Path, logs_dir: Path) -> tu
     }
 
 
-def _bwrap_cmd(darling_src: Path, build_dir: Path, inner_cmd: list[str]) -> list[str]:
-    return [
+def _verify_xnu_source(xnu_dir: Path) -> None:
+    """Verify patched libsystem_kernel source invariants without modifying darling_src."""
+    syscall_table = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c"
+    if not syscall_table.is_file():
+        raise FileNotFoundError(f"Missing bsd_syscall_table.c: {syscall_table}")
+    table_text = syscall_table.read_text(encoding="utf-8")
+    if "[494] = sys_persona," not in table_text or "return -ENOSYS;" not in table_text:
+        raise RuntimeError(f"bsd_syscall_table.c missing syscall 494 persona -ENOSYS stub: {syscall_table}")
+
+    pthread_canceled = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_canceled.c"
+    if not pthread_canceled.is_file():
+        raise FileNotFoundError(f"Missing pthread_canceled.c: {pthread_canceled}")
+    pc_text = pthread_canceled.read_text(encoding="utf-8")
+    if "return -ENOSYS;" not in pc_text or "dserver_rpc_pthread_canceled" in pc_text:
+        raise RuntimeError(f"pthread_canceled.c missing -ENOSYS short-circuit: {pthread_canceled}")
+
+
+def prepare_patched_xnu_source(
+    darling_src: Path,
+    stage_xnu_dir: Path,
+    patches: tuple[Path, ...] = DEFAULT_KERNEL_PATCHES,
+    *,
+    codesign_source: Path | None = DEFAULT_CODESIGN_SOURCE,
+) -> dict:
+    """Clone src/external/xnu via reflink and apply missing kernel patches + codesign.c cleanly."""
+    src_xnu = darling_src / "src/external/xnu"
+    if not src_xnu.is_dir():
+        raise FileNotFoundError(f"Missing Darling xnu checkout: {src_xnu}")
+    for patch_path in patches:
+        if not patch_path.is_file():
+            raise FileNotFoundError(f"Kernel patch file not found: {patch_path}")
+    if codesign_source is not None and not codesign_source.is_file():
+        raise FileNotFoundError(f"Codesign source file not found: {codesign_source}")
+
+    if stage_xnu_dir.exists():
+        _unfreeze_tree(stage_xnu_dir)
+        shutil.rmtree(stage_xnu_dir)
+    stage_xnu_dir.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["cp", "-a", "--reflink=auto", str(src_xnu), str(stage_xnu_dir)], check=True)
+
+    patch_records: list[dict] = []
+    for patch_path in patches:
+        rev = subprocess.run(
+            ["git", "-C", str(stage_xnu_dir), "apply", "--reverse", "--check", str(patch_path)],
+            capture_output=True,
+            text=True,
+        )
+        if rev.returncode == 0:
+            status = "already_applied"
+        else:
+            subprocess.run(
+                ["git", "-C", str(stage_xnu_dir), "apply", "--check", str(patch_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(stage_xnu_dir), "apply", str(patch_path)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            status = "applied"
+        patch_records.append(
+            {
+                "patch": str(patch_path),
+                "sha256": p1.sha256_file(patch_path),
+                "status": status,
+            }
+        )
+
+    _verify_xnu_source(stage_xnu_dir)
+
+    codesign_sha = None
+    if codesign_source is not None:
+        dst_codesign = stage_xnu_dir / "darling/src/libsystem_kernel/emulation/xsim/codesign.c"
+        if not dst_codesign.is_file():
+            raise FileNotFoundError(f"Missing xnu emulation/xsim/codesign.c: {dst_codesign}")
+        shutil.copyfile(codesign_source, dst_codesign)
+        codesign_sha = p1.sha256_file(dst_codesign)
+
+    return {
+        "stage_xnu_dir": str(stage_xnu_dir),
+        "patches": patch_records,
+        "codesign_sha256": codesign_sha,
+    }
+
+
+def _bwrap_cmd(
+    darling_src: Path,
+    build_dir: Path,
+    inner_cmd: list[str],
+    *,
+    xnu_src: Path | None = None,
+) -> list[str]:
+    cmd = [
         "bwrap",
         "--tmpfs", "/",
         "--ro-bind", "/usr", "/usr",
@@ -337,13 +440,18 @@ def _bwrap_cmd(darling_src: Path, build_dir: Path, inner_cmd: list[str]) -> list
         "--proc", "/proc",
         "--tmpfs", "/tmp",
         "--ro-bind", str(darling_src), "/src/darling",
+    ]
+    if xnu_src is not None:
+        cmd.extend(["--ro-bind", str(xnu_src), "/src/darling/src/external/xnu"])
+    cmd.extend([
         "--bind", str(build_dir), "/build",
         "--setenv", "PATH", "/usr/bin:/bin",
         "--setenv", "TMPDIR", "/tmp",
         "--setenv", "HOME", "/tmp",
         "--chdir", "/build",
         *inner_cmd,
-    ]
+    ])
+    return cmd
 
 
 def rebuild_darling_clients_o2(
@@ -354,6 +462,7 @@ def rebuild_darling_clients_o2(
     logs_dir: Path,
     jobs: int = 12,
     rebuild_mldr: bool = False,
+    xnu_src: Path | None = None,
 ) -> tuple[dict[str, Path], dict]:
     """Reflink v1/b1 darling/build, rewrite target flags.make to -O2, and build via bwrap."""
     src_build = v1_base / "darling/build"
@@ -390,6 +499,7 @@ def rebuild_darling_clients_o2(
                 darling_src,
                 build_dir,
                 ["/usr/bin/make", f"-j{jobs}", "--output-sync=line", "VERBOSE=1", f"{spec.name}/fast"],
+                xnu_src=xnu_src,
             )
             res = subprocess.run(cmd, capture_output=True, text=True)
             header = f"=== TARGET {spec.name}/fast (rc={res.returncode}) ===\n"
@@ -487,6 +597,8 @@ def build_v1_o2_clients(
     keep_build: bool = False,
     check_disk_floor: bool = True,
     rebuild_mldr: bool = False,
+    kernel_patches: tuple[Path, ...] = DEFAULT_KERNEL_PATCHES,
+    sync_codesign: bool = True,
 ) -> dict:
     """Rebuild the 5 hot v1/b1 client binaries (and optionally mldr) at -O2 and freeze into out_root/b-o2."""
     started = time.monotonic()
@@ -497,12 +609,13 @@ def build_v1_o2_clients(
 
     parent_snap_sha, parent_manifest = p1.verify_bundle(v1_base)
 
+    src_xnu_dir = out_root / "src-xnu"
     build_dir = out_root / "build"
     host_work_dir = out_root / "host-launchd-work"
     bundle_dir = out_root / "b-o2"
     logs_dir = out_root / "logs"
 
-    for path in (build_dir, host_work_dir, bundle_dir):
+    for path in (src_xnu_dir, build_dir, host_work_dir, bundle_dir):
         if path.exists():
             if not force:
                 raise FileExistsError(f"Output path already exists: {path} (use --force to replace)")
@@ -512,6 +625,13 @@ def build_v1_o2_clients(
     out_root.mkdir(parents=True, exist_ok=True)
     logs_dir.mkdir(parents=True, exist_ok=True)
 
+    xnu_stage_meta = prepare_patched_xnu_source(
+        darling_src,
+        src_xnu_dir,
+        kernel_patches,
+        codesign_source=DEFAULT_CODESIGN_SOURCE if sync_codesign else None,
+    )
+
     darling_outputs, darling_meta = rebuild_darling_clients_o2(
         v1_base=v1_base,
         darling_src=darling_src,
@@ -519,6 +639,7 @@ def build_v1_o2_clients(
         logs_dir=logs_dir,
         jobs=jobs,
         rebuild_mldr=rebuild_mldr,
+        xnu_src=src_xnu_dir,
     )
     host_launchd_path, launchd_meta = rebuild_host_launchd_o2(v1_base, host_work_dir, logs_dir)
 
@@ -568,6 +689,8 @@ def build_v1_o2_clients(
         "darling_targets_rebuilt": rebuilt_targets,
         "darling_compiler_version": compiler_version,
         "host_launchd_compiler_version": launchd_compiler_version,
+        "kernel_patches": xnu_stage_meta["patches"],
+        "codesign_sha256": xnu_stage_meta["codesign_sha256"],
         "qualification": "Wave 4 Track C -O2 client rebuild; source hooks (87/87) & RPC ABI verified",
     }
     if rebuild_mldr:
@@ -582,7 +705,7 @@ def build_v1_o2_clients(
     snap_sha, _ = p1.verify_bundle(bundle_dir)
 
     if not keep_build:
-        for temp_dir in (build_dir, host_work_dir):
+        for temp_dir in (src_xnu_dir, build_dir, host_work_dir):
             if temp_dir.exists():
                 shutil.rmtree(temp_dir)
 
@@ -612,6 +735,8 @@ def build_v1_o2_clients(
         "rpc_abi_verified": True,
         "rpc_abi_callnums": rpc_abi,
         "macho_headers": macho_info,
+        "kernel_patches": xnu_stage_meta["patches"],
+        "codesign_sha256": xnu_stage_meta["codesign_sha256"],
         "darling_build": darling_meta,
         "host_launchd_build": launchd_meta,
         "intermediates_cleaned": not keep_build,
@@ -635,11 +760,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--keep-build", action="store_true")
     parser.add_argument("--skip-disk-floor", action="store_true")
     parser.add_argument("--rebuild-mldr", action="store_true")
+    parser.add_argument("--kernel-patch", type=Path, action="append", default=None)
+    parser.add_argument("--no-sync-codesign", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    patches = tuple(args.kernel_patch) if args.kernel_patch is not None else DEFAULT_KERNEL_PATCHES
     receipt = build_v1_o2_clients(
         v1_base=args.v1_base,
         darling_src=args.darling_src,
@@ -649,6 +777,8 @@ def main(argv: list[str] | None = None) -> int:
         keep_build=args.keep_build,
         check_disk_floor=not args.skip_disk_floor,
         rebuild_mldr=args.rebuild_mldr,
+        kernel_patches=patches,
+        sync_codesign=not args.no_sync_codesign,
     )
     print(json.dumps(receipt, indent=2))
     return 0

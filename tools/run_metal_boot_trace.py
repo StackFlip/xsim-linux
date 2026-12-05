@@ -24,6 +24,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from tools.clean_prefix_accounts import ensure_system_accounts
 from tools.metal_host_config import (
     DEFAULT_VK_ICD_LAVAPIPE,
     DEFAULT_VK_ICD_NVIDIA,
@@ -251,6 +252,156 @@ print(json.dumps({"removed": removed}))
 _LSD_STORE_SUFFIX = Path("data/var/db/lsd")
 _LSD_STORE_REL = Path("device") / _LSD_STORE_SUFFIX
 _MAX_LSD_STORE_COPY_BYTES = 32 * 1024 * 1024
+_POSTER_STORE_SUFFIX = Path("data/Library/Application Support/PRBPosterExtensionDataStore/61")
+
+_ENSURE_ICONS_ACCOUNTS_SCRIPT = """
+import json, sys
+from pathlib import Path
+
+etc_dir = Path(sys.argv[1]) / "private/etc"
+entries = {
+    "passwd": "_iconservices:*:240:240:IconServices:/var/empty:/usr/bin/false",
+    "master.passwd": "_iconservices:*:240:240::0:0:IconServices:/var/empty:/usr/bin/false",
+    "group": "_iconservices:*:240:",
+}
+updated = []
+for name, entry in entries.items():
+    path = etc_dir / name
+    if not path.is_file():
+        continue
+    text = path.read_text()
+    lines = text.splitlines()
+    matches = [
+        line
+        for line in lines
+        if len(parts := line.split(":")) > 2
+        and (parts[0] == "_iconservices" or parts[2] == "240")
+    ]
+    if not matches:
+        prefix_nl = "\\n" if text and not text.endswith("\\n") else ""
+        with path.open("a") as stream:
+            stream.write(prefix_nl + entry + "\\n")
+        updated.append(str(path))
+print(json.dumps({"updated": updated}))
+""".strip()
+
+_ICONS_CACHE_OWNERSHIP_SCRIPT = """
+import json, os, shutil, subprocess, sys
+from pathlib import Path
+
+uid = int(sys.argv[1])
+gid = int(sys.argv[2])
+cache_dir = Path(sys.argv[3])
+if cache_dir.name != "com.apple.IconsCache" or cache_dir.is_symlink() or not cache_dir.is_dir():
+    print(json.dumps({"cache_dir": str(cache_dir), "exists": False, "dirs": 0, "files": 0}))
+    sys.exit(0)
+
+subprocess.run(["chown", "-Rh", f"{uid}:{gid}", str(cache_dir)], check=True)
+setfacl_bin = shutil.which("setfacl")
+if setfacl_bin:
+    subprocess.run([setfacl_bin, "-b", "-R", "-P", str(cache_dir)], capture_output=True, check=False)
+
+
+def _strip_acl_xattrs(target: Path) -> None:
+    for attr in ("system.posix_acl_access", "system.posix_acl_default"):
+        try:
+            os.removexattr(target, attr, follow_symlinks=False)
+        except OSError:
+            pass
+
+
+dirs_updated = 0
+files_updated = 0
+_strip_acl_xattrs(cache_dir)
+os.chmod(cache_dir, 0o775)
+dirs_updated += 1
+
+for dirpath, dirnames, filenames in os.walk(cache_dir, followlinks=False):
+    dirnames.sort()
+    filenames.sort()
+    dp = Path(dirpath)
+    for dname in dirnames:
+        dpath = dp / dname
+        if dpath.is_symlink() or not dpath.is_dir():
+            continue
+        _strip_acl_xattrs(dpath)
+        os.chmod(dpath, 0o775)
+        dirs_updated += 1
+    for fname in filenames:
+        fpath = dp / fname
+        if fpath.is_symlink() or not fpath.is_file():
+            continue
+        _strip_acl_xattrs(fpath)
+        os.chmod(fpath, 0o664)
+        files_updated += 1
+
+print(json.dumps({"cache_dir": str(cache_dir), "exists": True, "dirs": dirs_updated, "files": files_updated}))
+""".strip()
+
+_CONTAINER_SEED_POSTER_SCRIPT = """
+import json, os, shutil, sys
+from pathlib import Path
+
+src = Path(sys.argv[1])
+dst = Path(sys.argv[2])
+dst.parent.mkdir(parents=True, exist_ok=True)
+if dst.is_symlink():
+    dst.unlink()
+elif dst.exists():
+    shutil.rmtree(dst)
+shutil.copytree(src, dst, symlinks=True)
+
+os.chmod(dst, 0o755)
+copied_files = 0
+for dirpath, dirnames, filenames in os.walk(dst, followlinks=False):
+    dp = Path(dirpath)
+    for dname in dirnames:
+        dpath = dp / dname
+        if not dpath.is_symlink() and dpath.is_dir():
+            os.chmod(dpath, 0o755)
+    for fname in filenames:
+        fpath = dp / fname
+        if not fpath.is_symlink() and fpath.is_file():
+            os.chmod(fpath, 0o644)
+            copied_files += 1
+print(json.dumps({"copied_files": copied_files}))
+""".strip()
+
+_CONTAINER_CLEAR_POSTER_SCRIPT = """
+import shutil, sys
+from pathlib import Path
+
+dst = Path(sys.argv[1])
+dst.parent.mkdir(parents=True, exist_ok=True)
+if dst.is_symlink():
+    dst.unlink()
+elif dst.exists():
+    shutil.rmtree(dst)
+""".strip()
+
+_CONTAINER_CHMOD_POSTER_SCRIPT = """
+import json, os, sys
+from pathlib import Path
+
+dst = Path(sys.argv[1])
+if not dst.is_dir() or dst.is_symlink():
+    print(json.dumps({"copied_files": 0}))
+    sys.exit(0)
+os.chmod(dst, 0o755)
+copied_files = 0
+for dirpath, dirnames, filenames in os.walk(dst, followlinks=False):
+    dp = Path(dirpath)
+    for dname in dirnames:
+        dpath = dp / dname
+        if not dpath.is_symlink() and dpath.is_dir():
+            os.chmod(dpath, 0o755)
+    for fname in filenames:
+        fpath = dp / fname
+        if not fpath.is_symlink() and fpath.is_file():
+            os.chmod(fpath, 0o644)
+            copied_files += 1
+print(json.dumps({"copied_files": copied_files}))
+""".strip()
 
 _LSD_STORE_SCAN_SCRIPT = """
 import base64, hashlib, json, os, shutil, sys
@@ -862,6 +1013,250 @@ def seed_lsd_store_dir(
     }
 
 
+def _validate_seed_poster_store_dir(seed_dir: Path) -> Path:
+    seed_dir = Path(seed_dir)
+    if not seed_dir.is_dir():
+        raise FileNotFoundError(f"Missing seed poster store directory: {seed_dir}")
+    has_db = (seed_dir / "PBFPosterExtensionDataStoreSQLiteDatabase.sqlite3").is_file()
+    has_ext = (seed_dir / "Extensions").is_dir()
+    if not has_db and not has_ext:
+        raise ValueError(
+            f"Seed poster store {seed_dir} must contain "
+            "PBFPosterExtensionDataStoreSQLiteDatabase.sqlite3 or Extensions/"
+        )
+    return seed_dir
+
+
+def _chmod_poster_tree_and_count(root: Path) -> int:
+    os.chmod(root, 0o755)
+    copied_files = 0
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        dp = Path(dirpath)
+        for dname in dirnames:
+            dpath = dp / dname
+            if not dpath.is_symlink() and dpath.is_dir():
+                os.chmod(dpath, 0o755)
+        for fname in filenames:
+            fpath = dp / fname
+            if not fpath.is_symlink() and fpath.is_file():
+                os.chmod(fpath, 0o644)
+                copied_files += 1
+    return copied_files
+
+
+def _count_regular_files(root: Path) -> int:
+    count = 0
+    try:
+        for dirpath, _dirnames, filenames in os.walk(root, followlinks=False):
+            dp = Path(dirpath)
+            for fname in filenames:
+                fpath = dp / fname
+                if not fpath.is_symlink() and fpath.is_file():
+                    count += 1
+    except PermissionError:
+        return 0
+    return count
+
+
+def _is_permission_copytree_error(exc: Exception) -> bool:
+    if isinstance(exc, PermissionError):
+        return True
+    if isinstance(exc, shutil.Error) and exc.args:
+        return any("Permission denied" in str(item) or "Errno 13" in str(item) for item in exc.args[0])
+    return False
+
+
+def _seed_poster_store_via_container(container: str, seed_dir: Path, dst_root: Path) -> int:
+    container_seed = _map_dir_to_container_path(seed_dir)
+    if container_seed:
+        proc = subprocess.run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "root",
+                container,
+                "python3",
+                "-B",
+                "-c",
+                _CONTAINER_SEED_POSTER_SCRIPT,
+                container_seed,
+                str(dst_root),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if proc.stdout and proc.stdout.strip():
+            return int(json.loads(proc.stdout).get("copied_files", 0))
+        return _count_regular_files(seed_dir)
+
+    subprocess.run(
+        [
+            "docker",
+            "exec",
+            "--user",
+            "root",
+            container,
+            "python3",
+            "-B",
+            "-c",
+            _CONTAINER_CLEAR_POSTER_SCRIPT,
+            str(dst_root),
+        ],
+        check=True,
+    )
+    subprocess.run(
+        ["docker", "cp", str(seed_dir), f"{container}:{dst_root}"],
+        check=True,
+    )
+    proc = subprocess.run(
+        [
+            "docker",
+            "exec",
+            "--user",
+            "root",
+            container,
+            "python3",
+            "-B",
+            "-c",
+            _CONTAINER_CHMOD_POSTER_SCRIPT,
+            str(dst_root),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    if proc.stdout and proc.stdout.strip():
+        return int(json.loads(proc.stdout).get("copied_files", 0))
+    return _count_regular_files(seed_dir)
+
+
+def seed_poster_store_dir(
+    tree: Path,
+    seed_dir: Path,
+    *,
+    container: str | None = None,
+) -> dict:
+    """Seed warm PRBPosterExtensionDataStore/61 directory into device (and ui-device if present)."""
+    tree = Path(tree)
+    seed_dir = _validate_seed_poster_store_dir(seed_dir)
+
+    targets = [tree / "device" / _POSTER_STORE_SUFFIX]
+    if (tree / "ui-device").is_dir():
+        targets.append(tree / "ui-device" / _POSTER_STORE_SUFFIX)
+
+    copied_total = 0
+    for dst_root in targets:
+        try:
+            dst_root.parent.mkdir(parents=True, exist_ok=True)
+            if dst_root.is_symlink():
+                dst_root.unlink()
+            elif dst_root.exists():
+                shutil.rmtree(dst_root)
+            shutil.copytree(seed_dir, dst_root, symlinks=True)
+            copied_total += _chmod_poster_tree_and_count(dst_root)
+        except (PermissionError, shutil.Error) as exc:
+            if not _is_permission_copytree_error(exc) or not container:
+                raise
+            copied_total += _seed_poster_store_via_container(container, seed_dir, dst_root)
+
+    return {
+        "seed_dir": str(seed_dir),
+        "targets": [str(t) for t in targets],
+        "copied_files_total": copied_total,
+    }
+
+
+def ensure_icons_cache_ownership(
+    tree: Path,
+    *,
+    container: str,
+) -> dict:
+    """Ensure _iconservices (240:240) account exists and warm IconsCache dirs are 240:1000 without ACLs."""
+    tree = Path(tree)
+    prefix = tree / "prefix"
+    passwd_path = prefix / "private/etc/passwd"
+    accounts_updated: list[str] = []
+    accounts_via_container = False
+
+    try:
+        has_passwd = passwd_path.is_file()
+    except PermissionError:
+        has_passwd = True
+
+    if has_passwd:
+        try:
+            accounts_updated = ensure_system_accounts(prefix)
+        except PermissionError:
+            accounts_via_container = True
+            proc = subprocess.run(
+                [
+                    "docker",
+                    "exec",
+                    "--user",
+                    "root",
+                    container,
+                    "python3",
+                    "-B",
+                    "-c",
+                    _ENSURE_ICONS_ACCOUNTS_SCRIPT,
+                    str(prefix),
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            if proc.stdout and proc.stdout.strip():
+                accounts_updated = list(json.loads(proc.stdout).get("updated", []))
+
+    forbidden = {tree, tree / "device", tree / "ui-device"}
+    targets: list[Path] = []
+    for dev in ("device", "ui-device"):
+        cache_dir = tree / dev / _ICONS_CACHE_SUFFIX
+        if cache_dir in forbidden:
+            continue
+        try:
+            present = cache_dir.is_dir() and not cache_dir.is_symlink()
+        except PermissionError:
+            present = True
+        if present:
+            targets.append(cache_dir)
+
+    details: list[dict] = []
+    for cache_dir in targets:
+        proc = subprocess.run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "root",
+                container,
+                "python3",
+                "-B",
+                "-c",
+                _ICONS_CACHE_OWNERSHIP_SCRIPT,
+                "240",
+                "1000",
+                str(cache_dir),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if proc.stdout and proc.stdout.strip():
+            details.append(json.loads(proc.stdout))
+        else:
+            details.append({"cache_dir": str(cache_dir)})
+
+    return {
+        "accounts_updated": accounts_updated,
+        "accounts_via_container": accounts_via_container,
+        "cache_dirs": [str(t) for t in targets],
+        "details": details,
+    }
+
+
 def suppress_iokitd_override(
     tree: Path,
     *,
@@ -914,6 +1309,7 @@ def chown_post_prepare_paths(
     container: str,
     seed_icons_targets: list[str] | tuple[str, ...] = (),
     seed_lsd_targets: list[str] | tuple[str, ...] = (),
+    seed_poster_targets: list[str] | tuple[str, ...] = (),
 ) -> list[str]:
     """Chown only post-prepare modified subpaths, skipping untouched device/ui-device roots."""
     tree = Path(tree)
@@ -945,7 +1341,7 @@ def chown_post_prepare_paths(
         if chosen not in forbidden and chosen not in candidates:
             candidates.append(chosen)
 
-    for raw_target in seed_lsd_targets:
+    for raw_target in (*seed_lsd_targets, *seed_poster_targets):
         target = Path(raw_target)
         if target not in forbidden and target not in candidates:
             candidates.append(target)
@@ -1053,12 +1449,74 @@ def _strip_diag_stderr_from_config_dir(
     return None
 
 
+def _validate_dyld_shared_cache_dir(cache_dir: Path) -> Path:
+    cache_dir = Path(cache_dir)
+    if not cache_dir.is_dir():
+        raise FileNotFoundError(f"Missing dyld shared cache directory: {cache_dir}")
+    has_sim_cache = (cache_dir / "dyld_sim_shared_cache_x86_64").is_file()
+    has_host_cache = (cache_dir / "dyld_shared_cache_x86_64").is_file()
+    if not has_sim_cache and not has_host_cache:
+        raise ValueError(
+            f"dyld shared cache directory {cache_dir} must contain "
+            "dyld_sim_shared_cache_x86_64 or dyld_shared_cache_x86_64"
+        )
+    return cache_dir
+
+
+def _reconcile_dyld_shared_cache_in_config_dir(
+    config_dir: Path,
+    guest_dyld_cache_dir: str | None,
+    *,
+    refresh_manifest: bool = True,
+    runtime_root_override: Path | None = None,
+) -> str | None:
+    """Inject or strip DYLD_SHARED_CACHE_DIR in Bootstrap.Child and environment.json."""
+    bp_path = config_dir / "launchd_bootstrap.plist"
+    if not bp_path.is_file():
+        return None
+    changed = False
+
+    bp_data = plistlib.loads(bp_path.read_bytes())
+    child_env = bp_data.get("Bootstrap", {}).get("Child")
+    if isinstance(child_env, dict):
+        if guest_dyld_cache_dir is not None:
+            if child_env.get("DYLD_SHARED_CACHE_DIR") != guest_dyld_cache_dir:
+                child_env["DYLD_SHARED_CACHE_DIR"] = guest_dyld_cache_dir
+                bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
+                changed = True
+        elif "DYLD_SHARED_CACHE_DIR" in child_env:
+            child_env.pop("DYLD_SHARED_CACHE_DIR", None)
+            bp_path.write_bytes(plistlib.dumps(bp_data, sort_keys=False))
+            changed = True
+
+    env_json_path = config_dir / "environment.json"
+    if env_json_path.is_file():
+        env_data = json.loads(env_json_path.read_text())
+        if isinstance(env_data, dict):
+            env_changed = False
+            if guest_dyld_cache_dir is not None:
+                if env_data.get("DYLD_SHARED_CACHE_DIR") != guest_dyld_cache_dir:
+                    env_data["DYLD_SHARED_CACHE_DIR"] = guest_dyld_cache_dir
+                    env_changed = True
+            elif "DYLD_SHARED_CACHE_DIR" in env_data:
+                env_data.pop("DYLD_SHARED_CACHE_DIR", None)
+                env_changed = True
+            if env_changed:
+                env_json_path.write_text(json.dumps(env_data, indent=2) + "\n")
+                changed = True
+
+    if changed and refresh_manifest and (config_dir / "manifest.json").is_file():
+        return _refresh_manifest_hashes(config_dir, runtime_root_override=runtime_root_override)
+    return None
+
+
 def _reconcile_reused_config_dir(
     config_dir: Path,
     *,
     quiet_os_log: bool,
     step6_labels: list[str] | tuple[str, ...] | None = None,
     runtime_root_override: Path | None = None,
+    dyld_shared_cache_dir: Path | None = None,
 ) -> dict:
     """Reconcile ACTIVITY_LOG_STDERR and optional Step 6 symlinks in a reused launchd config dir."""
     manifest_path = config_dir / "manifest.json"
@@ -1143,6 +1601,17 @@ def _reconcile_reused_config_dir(
         else:
             exc_log["os_log_environment"] = {"ACTIVITY_LOG_STDERR": "1"}
 
+    guest_dyld_cache_dir = (
+        "/Volumes/SystemRoot" + str(_validate_dyld_shared_cache_dir(dyld_shared_cache_dir).resolve())
+        if dyld_shared_cache_dir is not None
+        else None
+    )
+    _reconcile_dyld_shared_cache_in_config_dir(
+        config_dir,
+        guest_dyld_cache_dir,
+        refresh_manifest=False,
+    )
+
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     manifest_sha = _refresh_manifest_hashes(
         config_dir, runtime_root_override=runtime_root_override
@@ -1164,6 +1633,7 @@ def prepare_reused_boot_tree(
     quiet_os_log: bool = False,
     step6_labels: list[str] | tuple[str, ...] = (),
     runtime_root_override: Path | None = None,
+    dyld_shared_cache_dir: Path | None = None,
 ) -> dict:
     """Validate and clean an existing boot tree in-place for warm-prefix reuse."""
     tree = Path(tree)
@@ -1215,6 +1685,7 @@ def prepare_reused_boot_tree(
         quiet_os_log=quiet_os_log,
         step6_labels=step6_labels,
         runtime_root_override=runtime_root_override,
+        dyld_shared_cache_dir=dyld_shared_cache_dir,
     )
     ui_config = tree / "ui-configuration"
     ui_config_reconcile = (
@@ -1223,12 +1694,14 @@ def prepare_reused_boot_tree(
             quiet_os_log=quiet_os_log,
             step6_labels=None,
             runtime_root_override=runtime_root_override,
+            dyld_shared_cache_dir=dyld_shared_cache_dir,
         )
         if ui_config.is_dir()
         else None
     )
     chowned = chown_post_prepare_paths(tree, container=container)
     iokitd_info = suppress_iokitd_override(tree, container=container)
+    icons_own_info = ensure_icons_cache_ownership(tree, container=container)
     return {
         "tree": str(tree),
         "provider_sha256": expected_sha,
@@ -1237,6 +1710,7 @@ def prepare_reused_boot_tree(
         "ui_config_reconcile": ui_config_reconcile,
         "chowned_paths": chowned,
         "iokitd_suppressed": iokitd_info,
+        "icons_cache_ownership": icons_own_info,
     }
 
 
@@ -1330,9 +1804,15 @@ def patch_boot_config_for_metal(
     diag_stderr_progs: str = "",
     xpc_shmem_dylib: Path | None = None,
     runtime_host_init_dylib: Path | None = None,
+    dyld_shared_cache_dir: Path | None = None,
 ) -> dict:
     """Inject XsimMetalHostSim.dylib (and optional XsimDiagStderrSim.dylib) into boot launchd configs."""
     root = Path(root)
+    guest_dyld_cache_dir = (
+        "/Volumes/SystemRoot" + str(_validate_dyld_shared_cache_dir(dyld_shared_cache_dir).resolve())
+        if dyld_shared_cache_dir is not None
+        else None
+    )
     config = root / "configuration"
     bp_path = config / "launchd_bootstrap.plist"
     manifest_path = config / "manifest.json"
@@ -1540,6 +2020,24 @@ def patch_boot_config_for_metal(
                 if "springboard_plist_sha256" in result and sb_plist_path.is_file():
                     result["springboard_plist_sha256"] = sha256_file(sb_plist_path)
 
+    cfg_cache_manifest = _reconcile_dyld_shared_cache_in_config_dir(
+        config, guest_dyld_cache_dir
+    )
+    if cfg_cache_manifest is not None:
+        result["launchd_bootstrap_sha256"] = sha256_file(bp_path)
+        result["manifest_sha256"] = cfg_cache_manifest
+
+    ui_config = root / "ui-configuration"
+    ui_bp_path = ui_config / "launchd_bootstrap.plist"
+    if ui_bp_path.is_file():
+        ui_cache_manifest = _reconcile_dyld_shared_cache_in_config_dir(
+            ui_config, guest_dyld_cache_dir
+        )
+        if ui_cache_manifest is not None:
+            result["ui_launchd_bootstrap_sha256"] = sha256_file(ui_bp_path)
+            result["ui_manifest_sha256"] = ui_cache_manifest
+
+    result["dyld_shared_cache_dir"] = guest_dyld_cache_dir
     return result
 
 
@@ -2420,15 +2918,74 @@ def count_home_icon_color_pixels(frame_path: Path) -> int:
     return int((chroma >= 40).sum())
 
 
-def _ocr_tsv_rows(frame_path: Path) -> list[dict[str, str]]:
+def _ocr_tsv_rows(frame_path: Path, *, white_text_mask: bool = False) -> list[dict[str, str]]:
     """Run tesseract TSV OCR on a frame image and return parsed rows."""
-    res = subprocess.run(
-        ["tesseract", str(frame_path), "stdout", "tsv"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return list(csv.DictReader(io.StringIO(res.stdout), delimiter="\t"))
+    frame_path = Path(frame_path)
+    ocr_input = frame_path
+    scale_x = 1.0
+    scale_y = 1.0
+    tmp_path: Path | None = None
+    try:
+        from PIL import Image
+
+        with Image.open(frame_path) as raw:
+            im_w, im_h = raw.size
+            prepared = raw
+            needs_temp = False
+            if white_text_mask:
+                import numpy as np
+
+                # Binarize bright white icon labels over colorful wallpaper to black text on white.
+                arr = np.asarray(raw.convert("RGB"))
+                mask = np.where(
+                    (arr[:, :, 0] >= 225) & (arr[:, :, 1] >= 225) & (arr[:, :, 2] >= 225),
+                    0,
+                    255,
+                ).astype(np.uint8)
+                prepared = Image.fromarray(mask, mode="L")
+                needs_temp = True
+            if im_w > 800:
+                scaled_w = max(1, im_w // 2)
+                scaled_h = max(1, im_h // 2)
+                resample = getattr(getattr(Image, "Resampling", Image), "BILINEAR")
+                prepared = prepared.resize((scaled_w, scaled_h), resample=resample)
+                scale_x = im_w / scaled_w
+                scale_y = im_h / scaled_h
+                needs_temp = True
+            if needs_temp:
+                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                    tmp_path = Path(tmp.name)
+                prepared.save(tmp_path, format="PNG")
+                ocr_input = tmp_path
+    except Exception:
+        ocr_input = frame_path
+        scale_x = 1.0
+        scale_y = 1.0
+
+    psm = "11" if white_text_mask else "6"
+    try:
+        res = subprocess.run(
+            ["tesseract", str(ocr_input), "stdout", "--oem", "1", "--psm", psm, "tsv"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+    rows = list(csv.DictReader(io.StringIO(res.stdout), delimiter="\t"))
+    if scale_x != 1.0 or scale_y != 1.0:
+        for row in rows:
+            for key, factor in (("left", scale_x), ("top", scale_y), ("width", scale_x), ("height", scale_y)):
+                val = row.get(key)
+                if val is None:
+                    continue
+                try:
+                    row[key] = str(round(int(val) * factor))
+                except (TypeError, ValueError):
+                    pass
+    return rows
 
 
 def _ocr_frame_words(frame_path: Path) -> list[str]:
@@ -2438,6 +2995,25 @@ def _ocr_frame_words(frame_path: Path) -> list[str]:
         for row in _ocr_tsv_rows(frame_path)
         if (text := (row.get("text") or "").strip())
     ]
+
+
+def _match_ocr_label_rows(
+    rows: list[dict[str, str]],
+    label: str,
+    *,
+    mode: str,
+) -> list[dict[str, str]]:
+    """Filter OCR TSV rows matching label, ignoring status-bar hits in text mode."""
+    want = label.strip().lower()
+    hits = []
+    for row in rows:
+        text = (row.get("text") or "").strip().lower()
+        if text != want:
+            continue
+        if mode == "text" and int(row["top"]) < 150:
+            continue
+        hits.append(row)
+    return hits
 
 
 def find_tap_target_point(
@@ -2455,16 +3031,13 @@ def find_tap_target_point(
         raise ValueError(f"Unsupported tap target mode: {mode!r}")
 
     frame_path = Path(frame_path)
-    rows = _ocr_tsv_rows(frame_path)
-    want = label.strip().lower()
-    hits = []
-    for row in rows:
-        text = (row.get("text") or "").strip().lower()
-        if text != want:
-            continue
-        if mode == "text" and int(row["top"]) < 150:
-            continue
-        hits.append(row)
+    hits = _match_ocr_label_rows(_ocr_tsv_rows(frame_path), label, mode=mode)
+    if not hits and mode == "icon":
+        hits = _match_ocr_label_rows(
+            _ocr_tsv_rows(frame_path, white_text_mask=True),
+            label,
+            mode=mode,
+        )
     if len(hits) != 1:
         return None
 
@@ -2480,7 +3053,7 @@ def find_tap_target_point(
         if mode == "icon":
             x = min(max(0, left + bw // 2), im_w - 1)
             ys = []
-            for y in range(top - 1, max(0, top - int(im_w * 0.25)) - 1, -1):
+            for y in range(min(im_h - 1, top - 1), max(0, top - int(im_w * 0.25)) - 1, -1):
                 if max(im.getpixel((x, y))) > 25:
                     ys.append(y)
                 elif ys:
@@ -3110,6 +3683,8 @@ def run_boot_trace(
     general_wait: float | None = None,
     reseed_lsd: bool = False,
     seed_lsd_store: Path | None = None,
+    seed_poster_store: Path | None = None,
+    dyld_shared_cache_dir: Path | None = None,
     reuse_tree: bool = False,
 ) -> dict:
     tree = Path(tree)
@@ -3123,6 +3698,10 @@ def run_boot_trace(
         raise ValueError("Cannot combine --clean and --reuse-tree")
     if reseed_lsd and seed_lsd_store is not None:
         raise ValueError("Cannot combine --reseed-lsd and --seed-lsd-store")
+    if seed_poster_store is not None:
+        _validate_seed_poster_store_dir(seed_poster_store)
+    if dyld_shared_cache_dir is not None:
+        _validate_dyld_shared_cache_dir(dyld_shared_cache_dir)
     resolved_pre_tap_wait = pre_tap_wait if pre_tap_wait is not None else (0.25 if adaptive_general else 5.0)
     resolved_general_wait = general_wait if general_wait is not None else 75.0
     diag_progs = _normalize_diag_progs(diag_stderr_progs)
@@ -3181,6 +3760,7 @@ def run_boot_trace(
             container=container,
             quiet_os_log=quiet_os_log,
             step6_labels=step6_labels,
+            dyld_shared_cache_dir=dyld_shared_cache_dir,
         )
         prep_stdout = json.dumps(reuse_info)
     else:
@@ -3227,6 +3807,11 @@ def run_boot_trace(
         if seed_lsd_store is not None
         else None
     )
+    seed_poster_info = (
+        seed_poster_store_dir(tree, seed_poster_store, container=container)
+        if seed_poster_store is not None
+        else None
+    )
     step6_info = stage_original_jobs_in_tree(tree, step6_labels) if step6_labels else None
     seed_info = (
         seed_icons_cache_dir(tree, seed_icons_cache, container=container)
@@ -3249,6 +3834,7 @@ def run_boot_trace(
         diag_stderr_progs=diag_progs,
         xpc_shmem_dylib=xpc_shmem_dylib,
         runtime_host_init_dylib=runtime_host_init_dylib,
+        dyld_shared_cache_dir=dyld_shared_cache_dir,
     )
     # prepare_clean_boot chowns tree to 1000:1000; match after editing plist/manifest.
     chown_post_prepare_paths(
@@ -3256,7 +3842,9 @@ def run_boot_trace(
         container=container,
         seed_icons_targets=(seed_info or {}).get("targets", ()),
         seed_lsd_targets=(seed_lsd_info or {}).get("targets", ()),
+        seed_poster_targets=(seed_poster_info or {}).get("targets", ()),
     )
+    icons_own_info = ensure_icons_cache_ownership(tree, container=container)
 
     display_provider = (
         step2_build / "display-provider"
@@ -3370,6 +3958,24 @@ def run_boot_trace(
 
     def _before_finish(_state: dict) -> None:
         _capture_runtime_caches()
+        try:
+            subprocess.run(
+                [
+                    "docker",
+                    "exec",
+                    "--user",
+                    "root",
+                    container,
+                    "pkill",
+                    "-9",
+                    "-f",
+                    "/System/Library/CoreServices/iconservicesagent",
+                ],
+                capture_output=True,
+                check=False,
+            )
+        except (FileNotFoundError, subprocess.SubprocessError):
+            pass
 
     def wrapped_close(self):
         _capture_runtime_caches()
@@ -3560,7 +4166,14 @@ def run_boot_trace(
             "reseed_lsd": bool(reseed_lsd),
             "reseed_lsd_removed": reseed_lsd_removed,
             "seed_lsd_store": seed_lsd_info,
+            "seed_poster_store": seed_poster_info,
             "seed_icons_cache": seed_info,
+            "icons_cache_ownership": icons_own_info,
+            "dyld_shared_cache_dir": (
+                str(Path(dyld_shared_cache_dir).resolve())
+                if dyld_shared_cache_dir is not None
+                else None
+            ),
             "reuse_tree": bool(reuse_tree),
             "reuse_tree_info": reuse_info,
             "diag_stderr_progs": diag_progs,
@@ -3612,7 +4225,9 @@ def main() -> None:
     parser.add_argument("--general-wait", type=float, default=None)
     parser.add_argument("--reseed-lsd", action="store_true")
     parser.add_argument("--seed-lsd-store", type=Path, default=None)
+    parser.add_argument("--seed-poster-store", type=Path, default=None)
     parser.add_argument("--seed-icons-cache", type=Path, default=None)
+    parser.add_argument("--dyld-shared-cache-dir", type=Path, default=None)
     parser.add_argument("--diag-stderr-progs", default="")
     parser.add_argument("--metal-version", type=int, default=3)
     args = parser.parse_args()
@@ -3649,6 +4264,8 @@ def main() -> None:
         general_wait=args.general_wait,
         reseed_lsd=args.reseed_lsd,
         seed_lsd_store=args.seed_lsd_store,
+        seed_poster_store=args.seed_poster_store,
+        dyld_shared_cache_dir=args.dyld_shared_cache_dir,
         reuse_tree=args.reuse_tree,
     )
     print(json.dumps(summary, indent=2))

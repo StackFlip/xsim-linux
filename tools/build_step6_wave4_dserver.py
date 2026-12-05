@@ -22,6 +22,10 @@ DEFAULT_CATALOG = Path("/mnt/DATA/xsim-linux-cache/v1s/catalog-v2/server.v2.tsv"
 DEFAULT_ENTITLEMENTS = Path("/mnt/DATA/xsim-linux-cache/v1s/catalog-v2/entitlements.bin")
 DEFAULT_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave4")
 DEFAULT_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave4.patch"
+WAVE6_6B_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_6b")
+WAVE6_7_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_7")
+WAVE6_7_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_7")
+WAVE6_7_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_7.patch"
 DEFAULT_BUILDER_IMAGE = p1.DEFAULT_BUILDER_IMAGE
 EXPECTED_RPC_CALLNUMS = tuple(range(0x58530001, 0x5853000A))
 
@@ -97,6 +101,53 @@ def _verify_wave4_source(source: Path) -> None:
         raise RuntimeError(f"Source logging.cpp missing Wave 3 crash logger: {logging_cpp}")
 
 
+def _verify_wave6_7_source(source: Path) -> None:
+    """Verify Wave 4 invariants plus Wave 6.7 quiet-logging guards."""
+    _verify_wave4_source(source)
+    sandbox_text = (source / "src/sandbox.cpp").read_text(encoding="utf-8")
+    for required in (
+        'tokenLog.debug()<<"XSIM_TOKEN_WIRE call=5',
+        'tokenLog.debug()<<"XSIM_TOKEN_WIRE call=6',
+        'tokenLog.debug()<<"XSIM_TOKEN_WIRE call=7',
+        "if(result!=0 || authorityBit==0) logToken(tokenLog.warning());",
+        "else logToken(tokenLog.debug());",
+    ):
+        if required not in sandbox_text:
+            raise RuntimeError(f"Source src/sandbox.cpp missing Wave 6.7 quiet logging token {required!r}")
+    if 'tokenLog.warning()<<"XSIM_TOKEN_WIRE' in sandbox_text:
+        raise RuntimeError("Source src/sandbox.cpp still logs XSIM_TOKEN_WIRE at warning level")
+
+    proc_text = (source / "src/process.cpp").read_text(encoding="utf-8")
+    if 'processLog.debug() << "XSIM_CATALOG_BIND pid="' not in proc_text:
+        raise RuntimeError("Source src/process.cpp missing Wave 6.7 debug XSIM_CATALOG_BIND")
+    if 'processLog.warning() << "XSIM_CATALOG_BIND pid="' in proc_text:
+        raise RuntimeError("Source src/process.cpp still logs XSIM_CATALOG_BIND at warning level")
+    for keep_warn in (
+        'processLog.warning() << "XSIM_SPRINGBOARD_LOAD_VALID pid="',
+        'processLog.warning() << "XSIM_INSTALLD_LOAD_VALID pid="',
+        'processLog.warning() << "XSIM_LSD_LOAD_VALID pid="',
+    ):
+        if keep_warn not in proc_text:
+            raise RuntimeError(f"Source src/process.cpp lost warning load-valid log {keep_warn!r}")
+
+    thread_text = (source / "duct-tape/src/thread.c").read_text(encoding="utf-8")
+    for required in (
+        'dtape_log_warning("stub: thread_guard_violation fatal=1',
+        'dtape_log_debug("stub: thread_guard_violation fatal=0',
+    ):
+        if required not in thread_text:
+            raise RuntimeError(f"Source duct-tape/src/thread.c missing {required!r}")
+
+    psynch_text = (source / "duct-tape/src/psynch.c").read_text(encoding="utf-8")
+    for required in (
+        "#include <darlingserver/duct-tape/log.h>",
+        'dtape_log_debug("stub: shim___pthread_testcancel")',
+        'dtape_log_debug("stub: shim_uthread_is_cancelled")',
+    ):
+        if required not in psynch_text:
+            raise RuntimeError(f"Source duct-tape/src/psynch.c missing {required!r}")
+
+
 def _verify_catalog_pair(catalog: Path, entitlements: Path) -> tuple[str, str]:
     if not catalog.is_file():
         raise FileNotFoundError(f"Catalog file not found: {catalog}")
@@ -145,6 +196,19 @@ def prepare_wave4_source(
     subprocess.run(["git", "-C", str(source), "apply", "--check", str(patch_path)], check=True)
     subprocess.run(["git", "-C", str(source), "apply", str(patch_path)], check=True)
     _verify_wave4_source(source)
+    return source
+
+
+def prepare_wave6_7_source(
+    *,
+    base_source: Path = WAVE6_6B_SOURCE,
+    source: Path = WAVE6_7_SOURCE,
+    patch_path: Path = WAVE6_7_PATCH,
+    force: bool = False,
+) -> Path:
+    """Create isolated Wave 6.7 server source deterministically from Wave 6.6b + Wave 6.7 patch."""
+    prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_7_source(source)
     return source
 
 
@@ -338,6 +402,43 @@ def build_wave4_dserver(
     return receipt
 
 
+def build_wave6_7_dserver(
+    *,
+    source: Path = WAVE6_7_SOURCE,
+    base_source: Path = WAVE6_6B_SOURCE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    base: Path = DEFAULT_BASE,
+    catalog: Path = DEFAULT_CATALOG,
+    entitlements: Path = DEFAULT_ENTITLEMENTS,
+    out_root: Path = WAVE6_7_OUT_ROOT,
+    patch_path: Path = WAVE6_7_PATCH,
+    builder_image: str = DEFAULT_BUILDER_IMAGE,
+    use_host_clang: bool = True,
+    prepare_source: bool = False,
+    force: bool = False,
+    startup_loader_sha256: str | None = None,
+) -> dict:
+    """Compile darlingserver from the Wave 6.7 source repo and verify Wave 6.7 quiet-logging guards."""
+    if prepare_source or not source.exists():
+        prepare_wave6_7_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_7_source(source)
+    return build_wave4_dserver(
+        source=source,
+        base_source=base_source,
+        darling_src=darling_src,
+        base=base,
+        catalog=catalog,
+        entitlements=entitlements,
+        out_root=out_root,
+        patch_path=patch_path,
+        builder_image=builder_image,
+        use_host_clang=use_host_clang,
+        prepare_source=False,
+        force=force,
+        startup_loader_sha256=startup_loader_sha256,
+    )
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
@@ -351,26 +452,43 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--startup-loader-sha256")
     parser.add_argument("--use-docker", action="store_true")
     parser.add_argument("--prepare-source", action="store_true")
+    parser.add_argument("--wave6-7", action="store_true")
     parser.add_argument("--force", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    receipt = build_wave4_dserver(
-        source=args.source,
-        base_source=args.base_source,
-        darling_src=args.darling_src,
-        base=args.base,
-        catalog=args.catalog,
-        entitlements=args.entitlements,
-        out_root=args.out_root,
-        patch_path=args.patch,
-        use_host_clang=not args.use_docker,
-        prepare_source=args.prepare_source,
-        force=args.force,
-        startup_loader_sha256=args.startup_loader_sha256,
-    )
+    if args.wave6_7:
+        receipt = build_wave6_7_dserver(
+            source=WAVE6_7_SOURCE if args.source == DEFAULT_SOURCE else args.source,
+            base_source=WAVE6_6B_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,
+            darling_src=args.darling_src,
+            base=args.base,
+            catalog=args.catalog,
+            entitlements=args.entitlements,
+            out_root=WAVE6_7_OUT_ROOT if args.out_root == DEFAULT_OUT_ROOT else args.out_root,
+            patch_path=WAVE6_7_PATCH if args.patch == DEFAULT_PATCH else args.patch,
+            use_host_clang=not args.use_docker,
+            prepare_source=args.prepare_source,
+            force=args.force,
+            startup_loader_sha256=args.startup_loader_sha256,
+        )
+    else:
+        receipt = build_wave4_dserver(
+            source=args.source,
+            base_source=args.base_source,
+            darling_src=args.darling_src,
+            base=args.base,
+            catalog=args.catalog,
+            entitlements=args.entitlements,
+            out_root=args.out_root,
+            patch_path=args.patch,
+            use_host_clang=not args.use_docker,
+            prepare_source=args.prepare_source,
+            force=args.force,
+            startup_loader_sha256=args.startup_loader_sha256,
+        )
     print(json.dumps(receipt, indent=2))
     return 0
 

@@ -51,7 +51,11 @@ class ServiceTests(unittest.TestCase):
             with patch.object(services.owner,'record',side_effect=RuntimeError('remove')) as record:
                 s.close()
             self.assertEqual(record.call_count,2);p.terminate.assert_called_once();p.wait.assert_called_once()
-            self.assertTrue((Path(tmp)/'managed-cleanup.json').exists())
+            cleanup = json.loads((Path(tmp)/'managed-cleanup.json').read_text())
+            self.assertEqual(len(cleanup['removal_errors']), 2)
+            # Empty job list closes cleanly without ThreadPoolExecutor(max_workers=0) error.
+            s_empty=services.Services(tmp);s_empty.jobs=[]
+            s_empty.close()
     def test_existing_socket_refuses_without_unlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             s=services.Services(tmp);s.frame=Path(tmp)/'f';s.input=Path(tmp)/'i';s.frame.touch()
@@ -266,6 +270,9 @@ class ServiceTests(unittest.TestCase):
                     self.assertEqual(mvh_proc.env['LP_NUM_THREADS'], '3')
 
                     submit_metal = next(ev for ev in events if ev[0] == 'record' and ev[1] == 'submit-metal-sim-server')
+                    submit_metal_idx = next(i for i, ev in enumerate(events) if ev[0] == 'record' and ev[1] == 'submit-metal-sim-server')
+                    rec_all_idx = next(i for i, ev in enumerate(events) if ev[0] == 'record' and ev[1] == 'receiver-all')
+                    self.assertLess(submit_metal_idx, rec_all_idx)
                     cmd_str = ' '.join(str(x) for x in submit_metal[2])
                     self.assertIn('XsimXPCShmemWire.dylib', cmd_str)
                     self.assertIn('--vulkan-socket', submit_metal[2])

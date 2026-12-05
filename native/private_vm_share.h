@@ -94,7 +94,8 @@ static int share_convert(uint64_t address,uint64_t size)
 {
     struct share_region region;
     if(!share_region_at(address,&region)||!region.anonymous||region.shared||
-       region.protection!=3||address+size>region.end)return K_NOT_SUPPORTED;
+       (region.protection!=3&&region.protection!=1)||size>UINT64_MAX-address||
+       address+size>region.end)return K_NOT_SUPPORTED;
     int slot=-1;
     for(int i=0;i<COUNT;i++){
         if(overlaps(address,size,&objects[i]))return K_NOT_SUPPORTED;
@@ -109,10 +110,14 @@ static int share_convert(uint64_t address,uint64_t size)
     if(share_error(staging)){staging=-1;goto done;}
     if(share_protect(uffd,address,size)){result=K_NOT_SUPPORTED;goto done;}
     if(!copy_memory((void *)(uintptr_t)staging,address,size,0)){result=K_INVALID_ADDRESS;goto done;}
+    if(region.protection!=3&&__linux_syscall(SYS_MPROTECT,staging,(long)size,region.protection,0,0,0)){
+        result=K_NOT_SUPPORTED;goto done;
+    }
     if(__linux_syscall(25,staging,(long)size,(long)size,3,(long)address,0)!=(long)address)
         goto done;
     staging=-1;
-    objects[slot]=(struct object){address,size,(int)__linux_syscall(SYS_GETPID,0,0,0,0,0,0),0,7,0,1};
+    objects[slot]=(struct object){address,size,(int)__linux_syscall(SYS_GETPID,0,0,0,0,0,0),0,
+        (region.protection==3)?7:region.protection,0,1};
     result=0;
 done:
     /* Closing UFFD removes WP and wakes blocked writers on the new pages.

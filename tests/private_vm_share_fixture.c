@@ -111,6 +111,18 @@ long __linux_syscall(long n,long a,long b,long c,long d,long e,long f)
     return result<0 ? -errno : result;
 }
 long xsim_original_sys_fork(void) { return __linux_syscall(57,0,0,0,0,0,0); }
+int xsim_original_mach_make_memory_entry_64(uint32_t task,uint64_t *size,uint64_t offset,int permission,uint32_t *handle,uint32_t parent)
+{
+    if(task!=mach_task_self_||parent!=0||!size||!handle)return K_NOT_SUPPORTED;
+    if(!xsim_share_flags_supported((unsigned int)permission))return K_NOT_SUPPORTED;
+    struct share_region region;
+    if(!share_region_at(offset,&region))return K_NOT_SUPPORTED;
+    unsigned int granted=0;
+    if(!xsim_share_grant((unsigned int)permission,(unsigned int)region.protection,&granted))return 2;
+    if(!region.shared)return K_NOT_SUPPORTED;
+    *handle=0x101;
+    return 0;
+}
 static int convert(void *start,size_t length,int *file_out)
 {
     if(unprotected_control){
@@ -251,6 +263,31 @@ int main(int argc, char **argv)
         pthread_join(writer,0);
         printf("deallocate_serialized=%d unmap=%d export_after_unmap=%d\n",deallocate_serialized,removed,export_result);
         return deallocate_serialized&&!removed&&export_result==K_NOT_SUPPORTED?0:46;
+    }
+    if(!strcmp(mode,"--memory-entry")){
+        static const struct {int prot,perm,expected_kr,expected_prot,expected_max;} cases[]={
+            {PROT_READ|PROT_WRITE,0x400043,0,3,7},
+            {PROT_READ|PROT_WRITE,0x400041,0,3,7},
+            {PROT_READ,0x400043,0,1,1},
+            {PROT_READ,0x400041,0,1,1},
+        };
+        for(size_t i=0;i<sizeof(cases)/sizeof(cases[0]);i++){
+            unsigned char *p=mmap(0,PAGE,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+            if(p==MAP_FAILED)return 47;
+            p[0]=(unsigned char)(0x50+i);p[PAGE-1]=(unsigned char)(0xa0+i);
+            if(cases[i].prot!=(PROT_READ|PROT_WRITE)&&mprotect(p,PAGE,cases[i].prot))return 48;
+            uint64_t sz=PAGE;uint32_t handle=0;
+            int r=xsim_mach_make_memory_entry_64(mach_task_self_,&sz,(uintptr_t)p,cases[i].perm,&handle,0);
+            struct share_region reg;
+            int ok=!r&&handle&&share_region_at((uintptr_t)p,&reg)&&reg.shared&&reg.protection==cases[i].expected_prot&&
+                p[0]==(unsigned char)(0x50+i)&&p[PAGE-1]==(unsigned char)(0xa0+i);
+            int slot_ok=0;
+            for(int j=0;j<COUNT;j++)if(objects[j].converted&&objects[j].address==(uintptr_t)p&&objects[j].maximum==cases[i].expected_max)slot_ok=1;
+            munmap(p,PAGE);forget((uintptr_t)p,PAGE);
+            if(!ok||!slot_ok)return 49;
+        }
+        printf("memory_entry_share_rw_ro=1\n");
+        return 0;
     }
     if(!strcmp(mode,"--unsupported")){
         struct {uint32_t version;int pid;} header={0x20080522,0};

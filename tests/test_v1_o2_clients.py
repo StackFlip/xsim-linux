@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
@@ -15,6 +16,9 @@ from tools import build_v1_o2_clients as o2
 from tools import check_source_hooks
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+PERSONA_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-persona-enosys.patch"
+PTHREAD_CANCELED_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-pthread-canceled.patch"
+XNU_SUBMODULE = Path("/mnt/DATA/xsim-linux-cache/rb1/darling/src/external/xnu")
 LIVE_OUT_ROOT = o2.DEFAULT_OUT_ROOT
 LIVE_BO2 = LIVE_OUT_ROOT / "b-o2"
 LIVE_V1 = o2.DEFAULT_V1_BASE
@@ -163,6 +167,114 @@ class V1O2ClientsUnitTests(unittest.TestCase):
             )
             self.assertIn("-L/mnt/DATA/xsim-linux-cache/v1/b1/adapters", rewritten_l)
             self.assertTrue(all(str(work / f"u{idx}.o") in rewritten_l for idx in range(15)))
+
+    def test_persona_enosys_patch_and_default_patches_wired(self) -> None:
+        self.assertTrue(PERSONA_PATCH_PATH.is_file(), f"Missing {PERSONA_PATCH_PATH}")
+        self.assertIn(PERSONA_PATCH_PATH, o2.DEFAULT_KERNEL_PATCHES)
+        self.assertIn(PTHREAD_CANCELED_PATCH_PATH, o2.DEFAULT_KERNEL_PATCHES)
+        self.assertEqual(o2.DEFAULT_PATCHES, o2.DEFAULT_KERNEL_PATCHES)
+
+        patch_text = PERSONA_PATCH_PATH.read_text(encoding="utf-8")
+        modified = re.findall(r"^\+\+\+ b/(\S+)", patch_text, re.M)
+        self.assertEqual(
+            modified,
+            ["darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c"],
+        )
+        self.assertIn("static long sys_persona(", patch_text)
+        self.assertIn("[494] = sys_persona,", patch_text)
+        self.assertIn("return -ENOSYS;", patch_text)
+
+        if (XNU_SUBMODULE / ".git").exists():
+            res = subprocess.run(
+                ["git", "-C", str(XNU_SUBMODULE), "apply", "--check", str(PERSONA_PATCH_PATH)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_prepare_patched_xnu_source_and_bwrap_xnu_overlay(self) -> None:
+        cmd = o2._bwrap_cmd(
+            Path("/src/darling"),
+            Path("/tmp/build"),
+            ["make"],
+            xnu_src=Path("/tmp/xnu-stage"),
+        )
+        darling_idx = cmd.index("/src/darling")
+        xnu_idx = cmd.index("/src/darling/src/external/xnu")
+        self.assertGreater(xnu_idx, darling_idx)
+        self.assertEqual(cmd[xnu_idx - 2:xnu_idx + 1], ["--ro-bind", "/tmp/xnu-stage", "/src/darling/src/external/xnu"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_darling = root / "darling"
+            xnu = fake_darling / "src/external/xnu"
+            table_rel = "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c"
+            pc_rel = "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_canceled.c"
+            cs_rel = "darling/src/libsystem_kernel/emulation/xsim/codesign.c"
+
+            (xnu / table_rel).parent.mkdir(parents=True, exist_ok=True)
+            (xnu / pc_rel).parent.mkdir(parents=True, exist_ok=True)
+            (xnu / cs_rel).parent.mkdir(parents=True, exist_ok=True)
+
+            (xnu / table_rel).write_text(
+                "extern void xsim_sys_getattrlistat(void);\n"
+                "extern void xsim_sys_renameatx_np(void);\n"
+                "extern void xsim_sys_kqueue_workloop_ctl(void);\n"
+                "#include <darling/emulation/xnu_syscall/bsd/bsd_syscall_table.h>\n"
+                "\n"
+                "#include <darling/emulation/xnu_syscall/bsd/impl/audit/audit_addr.h>\n"
+                "#include <darling/emulation/xnu_syscall/bsd/impl/audit/audit_session_join.h>\n"
+                "void* __bsd_syscall_table[600] = {\n"
+                "#endif\n"
+                "\t[478] = sys_bsdthread_ctl,\n"
+                "\t[483] = sys_csrctl,\n"
+                "\t[500] = sys_getentropy,\n"
+                "\t[515] = sys_ulock_wait,\n"
+                "\t[516] = sys_ulock_wake,\n"
+                "};\n",
+                encoding="utf-8",
+            )
+            (xnu / pc_rel).write_text("long sys_pthread_canceled(int action) { return -ENOSYS; }\n", encoding="utf-8")
+            (xnu / cs_rel).write_text("/* old codesign */\n", encoding="utf-8")
+
+            subprocess.run(["git", "init", "-q"], cwd=xnu, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=xnu, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=xnu, check=True)
+            subprocess.run(["git", "add", "."], cwd=xnu, check=True)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=xnu, check=True)
+
+            stage_xnu = root / "stage-xnu"
+            meta = o2.prepare_patched_xnu_source(
+                fake_darling,
+                stage_xnu,
+                patches=(PERSONA_PATCH_PATH,),
+            )
+            self.assertEqual(meta["patches"][0]["status"], "applied")
+            self.assertEqual(
+                (stage_xnu / cs_rel).read_bytes(),
+                (REPO_ROOT / "native/codesign.c").read_bytes(),
+            )
+            self.assertIn("[494] = sys_persona,", (stage_xnu / table_rel).read_text(encoding="utf-8"))
+            # Original darling_src checkout stays completely clean.
+            status = subprocess.check_output(["git", "-C", str(xnu), "status", "--porcelain"], text=True)
+            self.assertEqual(status, "")
+
+            # Re-staging when patch is already applied succeeds via already_applied detection.
+            subprocess.run(["git", "-C", str(xnu), "apply", str(PERSONA_PATCH_PATH)], check=True)
+            meta2 = o2.prepare_patched_xnu_source(
+                fake_darling,
+                stage_xnu,
+                patches=(PERSONA_PATCH_PATH,),
+            )
+            self.assertEqual(meta2["patches"][0]["status"], "already_applied")
+
+    def test_parse_args_kernel_patch_and_no_sync_codesign(self) -> None:
+        args = o2.parse_args([])
+        self.assertIsNone(args.kernel_patch)
+        self.assertFalse(args.no_sync_codesign)
+        custom = o2.parse_args(["--kernel-patch", str(PERSONA_PATCH_PATH), "--no-sync-codesign"])
+        self.assertEqual(custom.kernel_patch, [PERSONA_PATCH_PATH])
+        self.assertTrue(custom.no_sync_codesign)
 
 
 @unittest.skipUnless(LIVE_BO2.is_dir() and LIVE_V1.is_dir(), "Frozen b-o2 or v1/b1 bundle not present")

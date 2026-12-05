@@ -20,6 +20,11 @@ class PrivateVmShareTests(unittest.TestCase):
                             '-static', '-pthread', str(ROOT / 'tests/private_vm_share_fixture.c'),
                             '-o', str(binary)], check=True)
             container = os.environ.get('XSIM_OBSERVER_TEST_CONTAINER', 'xsim-native-aux')
+            mem_entry = subprocess.run(['docker', 'exec', '--user', '0', container,
+                                        str(binary), '--memory-entry'], capture_output=True,
+                                       text=True, timeout=10)
+            self.assertEqual(mem_entry.returncode, 0, mem_entry.stdout + mem_entry.stderr)
+            self.assertIn('memory_entry_share_rw_ro=1', mem_entry.stdout)
             refusal = subprocess.run(['docker', 'exec', '--user', '0', container,
                                       str(binary), '--unsupported'], capture_output=True,
                                      text=True, timeout=10)

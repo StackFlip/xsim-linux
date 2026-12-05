@@ -296,11 +296,6 @@ class Services:
             except RuntimeError as error:
                 with self._lock:
                     self.readiness_errors.append(dict(service=name,error=repr(error)))
-        with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as pool:
-            futures=[pool.submit(_start_service,*task) for task in tasks]
-            for fut in futures:
-                fut.result()
-        self._receiver_record('all', metal_snapshot if self.metal_enabled else None)
         if self.metal_enabled:
             display_provider=metal_snapshot/'display-provider'
             metal_env=[
@@ -329,21 +324,27 @@ class Services:
             metal_log=self.out/'metal-sim-server.log'
             metal_cmd=self.d+[guest(self.kit/'launchctl-context'),'submit','-l',METAL_SERVICE_LABEL,'-o',guest(metal_log),'-e',guest(metal_log),'--','/usr/bin/env',*metal_env,*metal_args]
             self.jobs.append(METAL_SERVICE_LABEL)
-            self.command('submit-metal-sim-server',metal_cmd[len(self.d):])
-            try:
-                self.wait(metal_log,'metal-sim-server ready service='+metal['service'])
-            except RuntimeError as error:
-                self.readiness_errors.append(dict(service='metal-sim-server',error=repr(error)))
-            finally:
-                self._receiver_record('metal-sim-server', metal_snapshot)
+            tasks.append(('metal-sim-server',metal_cmd[len(self.d):],metal_log,'metal-sim-server ready service='+metal['service']))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(tasks)) as pool:
+            futures=[pool.submit(_start_service,*task) for task in tasks]
+            for fut in futures:
+                fut.result()
+        self._receiver_record('all', metal_snapshot if self.metal_enabled else None)
+        if self.metal_enabled:
+            self._receiver_record('metal-sim-server', metal_snapshot)
         self.command('managed-job-list',[guest(self.kit/'launchctl-context'),'list'])
         (self.out/'managed-ready.json').write_text(json.dumps(dict(jobs=self.jobs,prefix=str(self.prefix),readiness_errors=self.readiness_errors,passed=not self.readiness_errors)))
 
     def close(self):
         errors=[]
-        for label in reversed(self.jobs):
-            try: self.command('remove-'+label,[guest(self.kit/'launchctl-context'),'remove',label],20)
-            except Exception as e: errors.append(repr(e))
+        if self.jobs:
+            def _remove_job(label):
+                self.command('remove-'+label,[guest(self.kit/'launchctl-context'),'remove',label],20)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(self.jobs)) as pool:
+                futures=[pool.submit(_remove_job,label) for label in reversed(self.jobs)]
+                for fut in futures:
+                    try: fut.result()
+                    except Exception as e: errors.append(repr(e))
         for p in reversed(self.processes):
             if p.poll() is None: p.terminate()
             try: p.wait(timeout=10)

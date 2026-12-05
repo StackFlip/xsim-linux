@@ -120,6 +120,66 @@ class CodesignTests(unittest.TestCase):
         damaged[signature.file_start + signature.blob_start + 20 + 37] = 1
         self.assertEqual(self.verify(damaged, signature), -85)
 
+    def test_single_pass_read_for_signatures_up_to_64kib(self):
+        # 1200 4 KiB pages -> 1200 * 32 = 38400 B of hashes (~38.5 KiB signature blob).
+        payload = bytes((i * 131) & 0xFF for i in range(4096 * 1200))
+        data, signature = signed_fixture(payload)
+        self.assertGreater(signature.blob_size, 32768)
+        self.assertLessEqual(signature.blob_size, 65536)
+
+        base = signature.file_start + signature.blob_start
+        reads = []
+
+        @READ
+        def reader(context, buffer, length, offset):
+            reads.append((offset, length))
+            if offset < base or offset + length > base + signature.blob_size:
+                return -22
+            piece = data[offset:offset + length]
+            ctypes.memmove(buffer, piece, len(piece))
+            return len(piece)
+
+        self.assertEqual(
+            self.library.xsim_register_file_signature(reader, None, ctypes.byref(signature)),
+            0,
+        )
+        self.assertEqual(signature.file_start, len(payload))
+        self.assertEqual(reads, [(base, signature.blob_size)])
+
+    def test_multi_chunk_blob_across_64kib_boundary_and_fault_precedence(self):
+        # 2100 4 KiB pages -> ~67.3 KiB signature blob (> 65536 B buffer).
+        payload = bytes((i * 73) & 0xFF for i in range(4096 * 2100))
+        data, signature = signed_fixture(payload)
+        self.assertGreater(signature.blob_size, 65536)
+
+        for max_read in (None, 37):
+            with self.subTest(max_read=max_read):
+                sig_copy = Signature(signature.file_start, signature.blob_start, signature.blob_size)
+                self.assertEqual(self.verify(data, sig_copy, max_read=max_read), 0)
+                self.assertEqual(sig_copy.file_start, len(payload))
+
+        # Corrupt early SuperBlob header byte and inject a late read fault beyond 64 KiB.
+        damaged = bytearray(data)
+        base = signature.file_start + signature.blob_start
+        damaged[base] ^= 1
+        fault_at = base + signature.blob_size - 64
+
+        @READ
+        def faulting_reader(context, buffer, length, offset):
+            if offset >= fault_at:
+                return -5
+            n = min(length, fault_at - offset)
+            piece = bytes(damaged[offset:offset + n])
+            ctypes.memmove(buffer, piece, len(piece))
+            return len(piece)
+
+        sig_fault = Signature(signature.file_start, signature.blob_start, signature.blob_size)
+        self.assertEqual(
+            self.library.xsim_register_file_signature(faulting_reader, None, ctypes.byref(sig_fault)),
+            -5,
+        )
+        self.assertEqual(sig_fault.file_start, signature.file_start)
+
 
 if __name__ == "__main__":
     unittest.main()

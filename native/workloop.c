@@ -70,6 +70,9 @@ struct loop {
 #endif
     unsigned long registrations[18][3],too_large[3],deliveries;
     uint64_t stats_at;
+    int sched_policy,cpu_percent,cpu_refill_ms;
+    int64_t cpu_tokens_ns;
+    uint64_t cpu_last_ns;
     struct loop *next; /* registry link; state_lock */
 };
 struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice,target_nice,nice_result,start_nice;xsim_handoff started;int reused,fresh_nice,declined;unsigned char data[32768];};
@@ -92,7 +95,7 @@ struct servicer {
     struct callback_job *job;   /* NULL tells a parked worker to exit */
     uint64_t idle_since;        /* CLOCK_MONOTONIC ns of the worker's last return */
 };
-/* Only the measured RR contract is supported by the candidate. */
+/* Supported KQ_WORKLOOP_CREATE flags: SCHED_PRI (1), SCHED_POL (2), CPU_PERCENT (4). */
 struct ctl_params {int version,flags;uint64_t id;int priority,policy,percent,refill;uint32_t work_interval;} __attribute__((packed));
 _Static_assert(sizeof(struct ctl_params)==36,"XNU ctl layout");
 /* Intrusive registry: allocation, lookup and removal hold state_lock.
@@ -138,6 +141,7 @@ extern int atexit(void (*)(void));
 static void stats_exit(void);
 static int stats_exit_registered;
 static uint64_t monotonic_ns(void);
+static int thread_cputime_ns(uint64_t *out);
 static int stats_class(unsigned flags){return flags&0x100?0:flags&0x20?1:2;}
 #ifdef XSIM_WORKLOOP_EVENT_WAIT
 static int unannounced_log_enabled(void)
@@ -732,7 +736,7 @@ static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity
 /* This bridge lives in the pinned Darling pthread implementation. Never
  * guess the pthread bitfield layout or write a fake workloop TSD pointer. */
 typedef int (*outside_qos_fn)(int);
-struct scheduler_scope {int policy,priority,changed;};
+struct scheduler_scope {int policy,priority,nice,policy_changed,nice_changed;};
 static int scheduler_error(int result){return result==-38?78:result==-95?45:-result;}
 static int scheduler_matches(int policy,int priority)
 {
@@ -743,47 +747,90 @@ static int scheduler_matches(int policy,int priority)
     if(result<0)return scheduler_error(result);
     return observed.priority==priority?0:5;
 }
-static int rr_schedule(int priority,struct scheduler_scope *scope)
+static int timeshare_nice(int priority)
 {
-    struct {int priority;} parameter={priority},before={0};
+    int nice=base_nice+(31-priority);
+    if(nice<-20)return -20;
+    if(nice>19)return 19;
+    return nice;
+}
+static int apply_schedule(int policy,int priority,struct scheduler_scope *scope,int *asked_nice,int *nice_result)
+{
+    struct {int priority;} before={0};
     int result=__linux_syscall(145,0,0,0,0,0,0);
     if(result<0)return scheduler_error(result);
     scope->policy=result;
     result=__linux_syscall(143,0,(long)&before,0,0,0,0);
     if(result<0)return scheduler_error(result);
     scope->priority=before.priority;
-    result=__linux_syscall(144,0,2,(long)&parameter,0,0,0);
-    if(result<0)return scheduler_error(result);
-    scope->changed=1;
-    return scheduler_matches(2,priority);
+    if(policy==2 || policy==4) {
+        int linux_policy=policy==4?1:2;
+        struct {int priority;} parameter={priority};
+        result=__linux_syscall(144,0,linux_policy,(long)&parameter,0,0,0);
+        if(result<0)return scheduler_error(result);
+        scope->policy_changed=1;
+        return scheduler_matches(linux_policy,priority);
+    }
+    if(policy!=1)return 22;
+    if(scope->policy!=0) {
+        struct {int priority;} zero={0};
+        result=__linux_syscall(144,0,0,(long)&zero,0,0,0);
+        if(result<0)return scheduler_error(result);
+        scope->policy_changed=1;
+        int matched=scheduler_matches(0,0);
+        if(matched)return matched;
+    }
+    if(priority>0) {
+        int current_nice=__linux_syscall(140,0,0,0,0,0,0);
+        if(current_nice<0)return scheduler_error(current_nice);
+        scope->nice=20-current_nice;
+        int target=timeshare_nice(priority);
+        result=__linux_syscall(141,0,0,target,0,0,0);
+        if(asked_nice)*asked_nice=target;
+        if(nice_result)*nice_result=result;
+        int nice_error=xsim_workloop_nice_error(result);
+        if(nice_error)return nice_error;
+        if(!result && target!=scope->nice)scope->nice_changed=1;
+    }
+    return 0;
 }
 static int restore_schedule(struct scheduler_scope *scope)
 {
-    if(!scope->changed)return 0;
-    struct {int priority;} parameter={scope->priority};
-    int result=__linux_syscall(144,0,scope->policy,(long)&parameter,0,0,0);
-    if(result<0)return scheduler_error(result);
-    return scheduler_matches(scope->policy,scope->priority);
+    if(scope->policy_changed) {
+        struct {int priority;} parameter={scope->priority};
+        int result=__linux_syscall(144,0,scope->policy,(long)&parameter,0,0,0);
+        if(result<0)return scheduler_error(result);
+        int matched=scheduler_matches(scope->policy,scope->priority);
+        if(matched)return matched;
+    }
+    if(scope->nice_changed) {
+        int result=__linux_syscall(141,0,0,scope->nice,0,0,0);
+        int nice_error=xsim_workloop_nice_error(result);
+        if(nice_error)return nice_error;
+    }
+    return 0;
 }
-struct schedule_check {int priority,error;};
+struct schedule_check {int policy,priority,error;};
 static void *check_schedule(void *context)
 {
     struct schedule_check *check=context;
     struct scheduler_scope scope={0};
-    check->error=rr_schedule(check->priority,&scope);
+    check->error=apply_schedule(check->policy,check->priority,&scope,0,0);
     if(check->error)return 0;
     int restored=restore_schedule(&scope);
     if(restored){check->error=restored;return 0;}
-    outside_qos_fn outside=(outside_qos_fn)dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos");
-    if(!outside){check->error=45;return 0;}
-    int old=outside(1);
-    if(old<0){check->error=45;return 0;}
-    if(outside(old)<0)check->error=5;
+    if(check->priority) {
+        outside_qos_fn outside=(outside_qos_fn)dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos");
+        if(!outside){check->error=45;return 0;}
+        int old=outside(1);
+        if(old<0){check->error=45;return 0;}
+        if(outside(old)<0)check->error=5;
+    }
     return 0;
 }
-static int preflight_schedule(int priority)
+static int preflight_schedule(int policy,int priority)
 {
-    struct schedule_check check={.priority=priority};pthread_t thread;
+    struct schedule_check check={.policy=policy,.priority=priority};pthread_t thread;
     int result=xsim_workqueue_pthread_create(&thread,check_schedule,&check);
     if(result)return result;
     result=pthread_join(thread,0);
@@ -811,7 +858,8 @@ static void *deliver(void *context)
         if(!outside)job->error=45;
         else {
             previous_outside=outside(1);
-            job->error=previous_outside<0?45:rr_schedule(job->loop->sched_priority,&scope);
+            int policy=job->loop->sched_policy?job->loop->sched_policy:2;
+            job->error=previous_outside<0?45:apply_schedule(policy,job->loop->sched_priority,&scope,&job->target_nice,&job->nice_result);
         }
     } else {
         int nice=job->nice;
@@ -874,6 +922,27 @@ static void *deliver(void *context)
     unlock();if(job->error)goto done;
     void *events=job->events;int count=job->count;uint64_t id=job->loop->id;
     int callback_pid=__linux_syscall(39,0,0,0,0,0,0);
+    int throttle=job->loop->cpu_percent>0 && job->loop->cpu_percent<100 && job->loop->cpu_refill_ms>0;
+    uint64_t cpu_before=0,wall_before=0,budget_ns=0,refill_ns=0;
+    if(throttle) {
+        refill_ns=(uint64_t)job->loop->cpu_refill_ms*1000000ULL;
+        budget_ns=(refill_ns*(uint64_t)job->loop->cpu_percent)/100ULL;
+        if(!budget_ns)budget_ns=1;
+        if(thread_cputime_ns(&cpu_before))throttle=0;
+        else {
+            wall_before=monotonic_ns();
+            lock();
+            if(!job->loop->cpu_last_ns)job->loop->cpu_tokens_ns=(int64_t)budget_ns;
+            else {
+                uint64_t idle_ns=wall_before>job->loop->cpu_last_ns?wall_before-job->loop->cpu_last_ns:0;
+                uint64_t earned=idle_ns>=refill_ns?budget_ns:(idle_ns*(uint64_t)job->loop->cpu_percent)/100ULL;
+                int64_t refilled=job->loop->cpu_tokens_ns+(int64_t)earned;
+                job->loop->cpu_tokens_ns=refilled>(int64_t)budget_ns?(int64_t)budget_ns:refilled;
+            }
+            job->loop->cpu_last_ns=wall_before;
+            unlock();
+        }
+    }
     callback(&id,&events,&count);
     if(__linux_syscall(39,0,0,0,0,0,0)!=callback_pid) {
         /* fork from inside the callback leaves only this real thread. The
@@ -886,6 +955,23 @@ static void *deliver(void *context)
             __linux_syscall(231,125,0,0,0,0,0);__builtin_trap();
         }
         return 0;
+    }
+    int64_t cpu_tokens=0;int cpu_stopping=0;
+    if(throttle) {
+        uint64_t cpu_after=0;
+        if(!thread_cputime_ns(&cpu_after)) {
+            uint64_t wall_after=monotonic_ns();
+            uint64_t cpu_used=cpu_after>cpu_before?cpu_after-cpu_before:0;
+            uint64_t wall_elapsed=wall_after>wall_before?wall_after-wall_before:0;
+            uint64_t earned_during=wall_elapsed>=refill_ns?budget_ns:(wall_elapsed*(uint64_t)job->loop->cpu_percent)/100ULL;
+            lock();
+            cpu_tokens=job->loop->cpu_tokens_ns+(int64_t)earned_during-(int64_t)cpu_used;
+            if(cpu_tokens>(int64_t)budget_ns)cpu_tokens=(int64_t)budget_ns;
+            job->loop->cpu_tokens_ns=cpu_tokens;
+            job->loop->cpu_last_ns=wall_after;
+            cpu_stopping=job->loop->stopping;
+            unlock();
+        } else throttle=0;
     }
     if(id!=job->loop->id || count<0 || count>EVENTS || (count && !events)){job->error=22;goto done;}
     if(count) {
@@ -902,6 +988,30 @@ static void *deliver(void *context)
                 for(int i=0;i<result;i++)job->loop->pending[job->loop->count++]=receipts[i];
                 if(wake_loop(job->loop))job->error=5;
             }
+            unlock();
+        }
+    }
+    if(throttle && !job->error && cpu_tokens<0 && !cpu_stopping) {
+        uint64_t deficit=(uint64_t)(-cpu_tokens);
+        uint64_t sleep_ns=(deficit<=UINT64_MAX/100ULL)?(deficit*100ULL)/(uint64_t)job->loop->cpu_percent:refill_ns;
+        if(sleep_ns) {
+            uint64_t sleep_start=monotonic_ns();
+            struct timespec req={(long)(sleep_ns/1000000000ULL),(long)(sleep_ns%1000000000ULL)},rem={0};
+            for(;;) {
+                int sr=__linux_syscall(35,(long)&req,(long)&rem,0,0,0,0);
+                if(sr==0 || sr!=-4)break;
+                lock();cpu_stopping=job->loop->stopping;unlock();
+                if(cpu_stopping)break;
+                req=rem;
+            }
+            uint64_t settled=monotonic_ns();
+            uint64_t slept=settled>sleep_start?settled-sleep_start:0;
+            uint64_t repaid=slept>=sleep_ns?deficit:(slept*(uint64_t)job->loop->cpu_percent)/100ULL;
+            lock();
+            int64_t updated=job->loop->cpu_tokens_ns+(int64_t)repaid;
+            if(updated>(int64_t)budget_ns)updated=(int64_t)budget_ns;
+            job->loop->cpu_tokens_ns=updated;
+            job->loop->cpu_last_ns=settled;
             unlock();
         }
     }
@@ -959,6 +1069,14 @@ static uint64_t monotonic_ns(void)
     struct {int64_t sec,nsec;} now={0};
     if(__linux_syscall(228,1,(long)&now,0,0,0,0))__builtin_trap();
     return (uint64_t)now.sec*1000000000ULL+(uint64_t)now.nsec;
+}
+static int thread_cputime_ns(uint64_t *out)
+{
+    struct {int64_t sec,nsec;} now={0};
+    int result=__linux_syscall(228,3,(long)&now,0,0,0,0);
+    if(result<0)return -result;
+    *out=(uint64_t)now.sec*1000000000ULL+(uint64_t)now.nsec;
+    return 0;
 }
 /* Every job after the first starts with the signal mask this thread was
  * created with, as a new worker inherits it from the manager. XNU resets a
@@ -1236,7 +1354,7 @@ static int create_manager_locked(struct loop *loop)
     if(creator_result)free(s);
     return creator_result;
 }
-static struct loop *allocate_loop_locked(uint64_t id,int retained,int priority,int *error)
+static struct loop *allocate_loop_locked(uint64_t id,int retained,int policy,int priority,int percent,int refill,int *error)
 {
     struct loop *loop=calloc(1,sizeof(*loop));if(!loop){*error=12;return 0;}
     loop->id=id;loop->slab_count=1;loop->descriptor=kqueue();
@@ -1247,6 +1365,7 @@ static struct loop *allocate_loop_locked(uint64_t id,int retained,int priority,i
     if(semaphore_create(mach_task_self_,&loop->wake,0,0)){close(loop->descriptor);free(loop);*error=12;return 0;}
 #endif
     loop->next=loops;loops=loop;loop->references=1+(retained?1:0);loop->ctl_retained=retained;loop->sched_priority=priority;
+    loop->sched_policy=policy;loop->cpu_percent=percent;loop->cpu_refill_ms=refill;
     loop->lineage.id=id;loop->lineage.requester_tid=__linux_syscall(186,0,0,0,0,0,0);
     loop->lineage.requester_nice=20-__linux_syscall(140,0,0,0,0,0,0);
     int result=create_manager_locked(loop);
@@ -1289,17 +1408,17 @@ long xsim_sys_kqueue_workloop_ctl(unsigned long command,unsigned long options,
         if((params.flags&4) && (params.percent<1 || params.percent>100 || params.refill<1 || params.refill>0xffffff))return -22;
         if(!params.id || params.id==UINT64_MAX)return -22;
         if(params.id>UINT64_MAX-4)return -45; /* backend-reserved identities */
-        if((params.flags&3U)!=3U || (params.flags&~7U) || params.policy!=2)return -45;
+        if(params.flags&~7U)return -45;
         int registration_error=register_fork_handlers();if(registration_error)return -registration_error;
         lock();int exists=find(params.id)!=0;unlock();if(exists)return -17;
-        /* Check real Linux SCHED_RR permission before rejecting unbacked CPU-percent
-         * throttling: an unprivileged caller truthfully fails with EPERM on SCHED_RR,
-         * avoiding libdispatch's broken ENOTSUP simulator fallback. */
-        int error=preflight_schedule(params.priority);if(error)return -error;
-        if(params.flags&4U)return -45;
+        int policy=(params.flags&2)?params.policy:1;
+        int priority=(params.flags&1)?params.priority:((policy==2||policy==4)?31:0);
+        int percent=(params.flags&4)?params.percent:0;
+        int refill=(params.flags&4)?params.refill:0;
+        int error=preflight_schedule(policy,priority);if(error)return -error;
         lock();
         if(find(params.id)){unlock();return -17;}
-        struct loop *loop=allocate_loop_locked(params.id,1,params.priority,&error);
+        struct loop *loop=allocate_loop_locked(params.id,1,policy,priority,percent,refill,&error);
         unlock();return loop?0:-error;
     }
     if(command==2) {
@@ -1353,7 +1472,7 @@ long xsim_sys_kevent_id(uint64_t id,const struct xsim_kevent_qos *changes,int nc
     if(loop && (flags&MUST_NOT_EXIST)){unlock();return -17;}
     if(!loop && (flags&MUST_EXIST)){unlock();return -2;}
     if(!loop) {
-        int error=0;loop=allocate_loop_locked(id,0,0,&error);
+        int error=0;loop=allocate_loop_locked(id,0,0,0,0,0,&error);
         if(!loop){unlock();return -error;}
     }
     if(loop->stopping||loop->error){int error=loop->error?loop->error:2;unlock();return -error;}

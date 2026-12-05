@@ -27,9 +27,44 @@ FIXTURE_C = textwrap.dedent(
     static int stub_next_prot;
     static int stub_next_fd = -1;
     static int stub_next_return;
+    static int mock_uffd_enabled;
+    static int mock_uffd_fd = -1;
+    static uint32_t next_entry_handle = 0x900;
 
     long __linux_syscall(long n, long a1, long a2, long a3, long a4, long a5, long a6) {
-        return syscall(n, a1, a2, a3, a4, a5, a6);
+        if (n == 323) {
+            long r = syscall(n, a1, a2, a3, a4, a5, a6);
+            if (r < 0 && errno == EPERM && mock_uffd_enabled) {
+                int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+                if (fd < 0) return -errno;
+                mock_uffd_fd = fd;
+                return fd;
+            }
+            return r < 0 ? -errno : r;
+        }
+        if (n == 16 && mock_uffd_fd >= 0 && a1 == mock_uffd_fd) {
+            unsigned long req = (unsigned long)a2;
+            if (req == 0xc018aa3fUL) {
+                struct share_api *api = (struct share_api *)(uintptr_t)a3;
+                api->features = SHARE_FEATURES;
+                api->ioctls = 0x7;
+                return 0;
+            }
+            if (req == 0xc020aa00UL) {
+                struct share_register *reg = (struct share_register *)(uintptr_t)a3;
+                reg->ioctls = 1ULL << 6;
+                return 0;
+            }
+            if (req == 0xc018aa06UL) {
+                return 0;
+            }
+            return -22;
+        }
+        if (n == SYS_CLOSE && mock_uffd_fd >= 0 && a1 == mock_uffd_fd) {
+            mock_uffd_fd = -1;
+        }
+        long r = syscall(n, a1, a2, a3, a4, a5, a6);
+        return r < 0 ? -errno : r;
     }
 
     uint32_t mach_task_self_ = 259;
@@ -49,8 +84,25 @@ FIXTURE_C = textwrap.dedent(
 
     int xsim_original_mach_make_memory_entry_64(uint32_t task, uint64_t *size,
         uint64_t offset, int permission, uint32_t *handle, uint32_t parent) {
-        (void)task; (void)size; (void)offset; (void)permission; (void)handle; (void)parent;
-        return 46;
+        if (task != mach_task_self_ || parent != 0 || !size || !handle) return 46;
+        if (!xsim_share_flags_supported((unsigned int)permission)) return 46;
+        struct share_region region;
+        if (!share_region_at(offset, &region)) return 46;
+        unsigned int granted = 0;
+        if (!xsim_share_grant((unsigned int)permission, (unsigned int)region.protection, &granted)) return 2;
+        if (!region.shared) return 46;
+        *handle = next_entry_handle++;
+        return 0;
+    }
+
+    static int find_converted_slot(uint64_t address, int *maximum_out) {
+        for (int i = 0; i < COUNT; i++) {
+            if (objects[i].converted && objects[i].address == address) {
+                if (maximum_out) *maximum_out = objects[i].maximum;
+                return 1;
+            }
+        }
+        return 0;
     }
 
     int xsim_original_mach_vm_protect(uint32_t task, uint64_t address, uint64_t size,
@@ -170,9 +222,68 @@ FIXTURE_C = textwrap.dedent(
         if (xsim_mach_vm_map(mach_task_self_, &addr_bad, 8192, 0, 1, 80, 0, 0, 0x01, 0x43, VM_INHERIT_NONE) != 46) return 42;
         if (stub_map_calls != before) return 43;
 
+        /* 6. Verify mach_make_memory_entry_64 converts MAP_PRIVATE anonymous RW and RO buffers
+         *    for 0x400043 (_xpc_shmem_create), 0x400041 (_xpc_shmem_create_readonly), and 0x500043/41. */
+        mock_uffd_enabled = 1;
+        static const struct {
+            int prot;
+            int perm;
+            int expected_kr;
+            int expect_shared;
+            int expect_prot;
+            int expect_max;
+            const char *tag;
+        } cases[] = {
+            { PROT_READ | PROT_WRITE, 0x400043, 0, 1, 3, 7, "RW_400043" },
+            { PROT_READ | PROT_WRITE, 0x400041, 0, 1, 3, 7, "RW_400041" },
+            { PROT_READ | PROT_WRITE, 0x500043, 0, 1, 3, 7, "RW_500043" },
+            { PROT_READ | PROT_WRITE, 0x500041, 0, 1, 3, 7, "RW_500041" },
+            { PROT_READ,              0x400043, 0, 1, 1, 1, "RO_400043" },
+            { PROT_READ,              0x400041, 0, 1, 1, 1, "RO_400041" },
+            { PROT_READ,              0x400001, 0, 1, 1, 1, "RO_400001" },
+            { PROT_READ,              0x400003, 2, 0, 1, 0, "RO_400003_PROT_FAIL" },
+            { PROT_READ | PROT_WRITE, 0x400047, 46, 0, 3, 0, "RW_400047_EXEC_REFUSED" },
+            { PROT_READ | PROT_WRITE, 0x200043, 46, 0, 3, 0, "RW_200043_COPY_REFUSED" },
+        };
+        for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+            void *buf = mmap(NULL, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (buf == MAP_FAILED) return 50;
+            snprintf((char *)buf, 64, "PAYLOAD_%s_%zu", cases[i].tag, i);
+            if (cases[i].prot != (PROT_READ | PROT_WRITE)) {
+                if (mprotect(buf, 8192, cases[i].prot) != 0) return 51;
+            }
+            uint64_t sz = 4096;
+            uint32_t handle = 0;
+            int r = xsim_mach_make_memory_entry_64(mach_task_self_, &sz, (uintptr_t)buf, cases[i].perm, &handle, 0);
+            if (r != cases[i].expected_kr) {
+                fprintf(stderr, "case %s kr=%d expected=%d\n", cases[i].tag, r, cases[i].expected_kr);
+                return 52;
+            }
+            struct share_region reg;
+            if (!share_region_at((uintptr_t)buf, &reg)) return 53;
+            if (reg.shared != cases[i].expect_shared || reg.protection != cases[i].expect_prot) {
+                fprintf(stderr, "case %s shared=%d prot=%d\n", cases[i].tag, reg.shared, reg.protection);
+                return 54;
+            }
+            char expected_payload[64];
+            snprintf(expected_payload, sizeof(expected_payload), "PAYLOAD_%s_%zu", cases[i].tag, i);
+            if (strcmp((const char *)buf, expected_payload) != 0) return 55;
+            if (cases[i].expect_shared) {
+                int recorded_max = -1;
+                if (!handle || !find_converted_slot((uintptr_t)buf, &recorded_max) || recorded_max != cases[i].expect_max) {
+                    fprintf(stderr, "case %s handle=%u max=%d\n", cases[i].tag, handle, recorded_max);
+                    return 56;
+                }
+                if (xsim_mach_vm_deallocate(mach_task_self_, (uintptr_t)buf, 8192) != 0) return 57;
+            } else {
+                if (handle != 0) return 58;
+                munmap(buf, 8192);
+            }
+        }
+
         close(ro_fd);
         close(rw_fd);
-        printf("shmem_vm_mask_ok=1 ro_max=1 rw_max=3\n");
+        printf("shmem_vm_mask_ok=1 ro_max=1 rw_max=3 make_entry_share=1\n");
         return 0;
     }
     """
@@ -197,7 +308,7 @@ class ShmemVmMaskTests(unittest.TestCase):
             )
             result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('shmem_vm_mask_ok=1 ro_max=1 rw_max=3', result.stdout)
+            self.assertIn('shmem_vm_mask_ok=1 ro_max=1 rw_max=3 make_entry_share=1', result.stdout)
 
 
 if __name__ == '__main__':

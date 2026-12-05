@@ -84,6 +84,21 @@ static void small_block(struct sha256 *s, unsigned type) {
 
 static void small_update(struct sha256 *s, const uint8_t *p, unsigned size, unsigned type) {
     s->bytes += size;
+    if (type != 1) {
+        if (s->used && s->used + size >= 64) {
+            unsigned fill_n = 64 - s->used;
+            for (unsigned i = 0; i < fill_n; ++i) s->block[s->used + i] = p[i];
+            sha256_block(s, s->block);
+            s->used = 0;
+            p += fill_n;
+            size -= fill_n;
+        }
+        while (size >= 64) {
+            sha256_block(s, p);
+            p += 64;
+            size -= 64;
+        }
+    }
     while (size--) {
         s->block[s->used++] = *p++;
         if (s->used == 64) { small_block(s, type); s->used=0; }
@@ -214,7 +229,7 @@ struct blob_reader {
     void *context;
     uint64_t base;
     uint32_t size, eof, offset, used;
-    uint8_t bytes[16384];
+    uint8_t bytes[65536];
 };
 
 static long fill(struct blob_reader *r, uint32_t offset) {
@@ -235,29 +250,40 @@ static long fill(struct blob_reader *r, uint32_t offset) {
     return 0;
 }
 
+static long ensure_window(struct blob_reader *r, uint32_t offset, unsigned *avail) {
+    if (offset<r->offset || offset-r->offset>=r->used) {
+        long error=fill(r,offset);
+        if (error) return error;
+    }
+    unsigned at=offset-r->offset;
+    *avail=r->used-at;
+    return 0;
+}
+
 static long read_blob(struct blob_reader *r, uint32_t offset, void *out, unsigned size) {
     if (offset>r->size || size>r->size-offset) return -XSIM_EBADEXEC;
     uint8_t *p=out;
     while (size) {
-        if (offset<r->offset || offset-r->offset>=r->used) {
-            long error=fill(r,offset);
-            if (error) return error;
-        }
-        unsigned at=offset-r->offset, n=r->used-at;
+        unsigned n=0;
+        long error=ensure_window(r,offset,&n);
+        if (error) return error;
         if (n>size) n=size;
-        for (unsigned i=0; i<n; ++i) p[i]=r->bytes[at+i];
+        const uint8_t *src=r->bytes+(offset-r->offset);
+        for (unsigned i=0; i<n; ++i) p[i]=src[i];
         p+=n; offset+=n; size-=n;
     }
     return 0;
 }
 
 static long terminated(struct blob_reader *r, uint32_t start, uint32_t length) {
-    uint8_t bytes[256];
+    if (start>r->size || length>r->size-start) return -XSIM_EBADEXEC;
     while (length) {
-        unsigned n=length>sizeof(bytes)?sizeof(bytes):length;
-        long error=read_blob(r,start,bytes,n);
+        unsigned n=0;
+        long error=ensure_window(r,start,&n);
         if (error) return error;
-        for (unsigned i=0; i<n; ++i) if (!bytes[i]) return 0;
+        if (n>length) n=length;
+        const uint8_t *p=r->bytes+(start-r->offset);
+        for (unsigned i=0; i<n; ++i) if (!p[i]) return 0;
         start+=n; length-=n;
     }
     return -XSIM_EBADEXEC;
@@ -314,14 +340,15 @@ static long validate_directory(struct blob_reader *r, uint32_t offset,
 
 static long hash_blob(struct blob_reader *r, uint32_t offset, uint32_t length,
                        unsigned type, uint8_t hash[48]) {
+    if (offset>r->size || length>r->size-offset) return -XSIM_EBADEXEC;
     struct digest digest;
-    uint8_t bytes[1024];
     digest_init(&digest,type);
     while (length) {
-        unsigned n=length>sizeof(bytes)?sizeof(bytes):length;
-        long error=read_blob(r,offset,bytes,n);
+        unsigned n=0;
+        long error=ensure_window(r,offset,&n);
         if (error) return error;
-        digest_update(&digest,bytes,n);
+        if (n>length) n=length;
+        digest_update(&digest,r->bytes+(offset-r->offset),n);
         offset+=n; length-=n;
     }
     digest_finish(&digest,hash);

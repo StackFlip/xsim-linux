@@ -42,12 +42,17 @@ from tools.run_metal_boot_trace import (
     WALLPAPER_TARGET_PROGS,
     WIDGET_TARGET_PROGS,
     _CONTAINER_VALIDATE_COMPOSITION_SCRIPT,
+    _ENSURE_ICONS_ACCOUNTS_SCRIPT,
+    _ICONS_CACHE_OWNERSHIP_SCRIPT,
+    _ICONS_CACHE_SUFFIX,
+    _POSTER_STORE_SUFFIX,
     _RESEED_LSD_SCRIPT,
     _collect_phase2_evidence,
     _copy_if_exists,
     _interactive_settings_worker,
     _map_dir_to_container_path,
     _monitor_metal_server,
+    _ocr_tsv_rows,
     _replace_colon_basename,
     _start_vulkan_host,
     build_vulkan_host_env,
@@ -56,6 +61,7 @@ from tools.run_metal_boot_trace import (
     chown_post_prepare_paths,
     collect_step6_original_jobs,
     count_home_icon_color_pixels,
+    ensure_icons_cache_ownership,
     find_tap_target_point,
     patch_boot_config_for_metal,
     prepare_reused_boot_tree,
@@ -64,6 +70,7 @@ from tools.run_metal_boot_trace import (
     run_boot_trace,
     seed_icons_cache_dir,
     seed_lsd_store_dir,
+    seed_poster_store_dir,
     stage_original_jobs_in_tree,
     summarize_metal_server_log,
     suppress_iokitd_override,
@@ -1057,15 +1064,21 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             img.save(frame)
             self.assertGreater(count_home_icon_color_pixels(frame), 10000)
 
+            # 1170x2532 frame is downscaled 2x (585x1266) for tesseract and TSV coords are scaled back x2.
             tsv_home = "\n".join(
                 [
                     "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
-                    "5\t1\t1\t1\t1\t1\t919\t1297\t141\t34\t96.0\tSettings",
+                    "5\t1\t1\t1\t1\t1\t459\t648\t71\t17\t96.0\tSettings",
                 ]
             )
             with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
                 mock_run.return_value = mock.Mock(returncode=0, stdout=tsv_home, stderr="")
                 target = find_tap_target_point(frame, "Settings", mode="icon")
+                tess_cmd = mock_run.call_args[0][0]
+                self.assertEqual(tess_cmd[0], "tesseract")
+                self.assertNotEqual(tess_cmd[1], str(frame))
+                self.assertEqual(tess_cmd[2:], ["stdout", "--oem", "1", "--psm", "6", "tsv"])
+                self.assertFalse(Path(tess_cmd[1]).exists())
             self.assertIsNotNone(target)
             self.assertEqual(target["mode"], "icon")
             self.assertAlmostEqual(target["source_point"][0], 989.0)
@@ -1079,8 +1092,8 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             tsv_settings = "\n".join(
                 [
                     "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
-                    "5\t1\t1\t1\t1\t1\t100\t60\t80\t30\t90.0\tGeneral",
-                    "5\t1\t2\t1\t1\t1\t200\t1200\t160\t40\t96.0\tGeneral",
+                    "5\t1\t1\t1\t1\t1\t50\t30\t40\t15\t90.0\tGeneral",
+                    "5\t1\t2\t1\t1\t1\t100\t600\t80\t20\t96.0\tGeneral",
                 ]
             )
             with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
@@ -1090,6 +1103,116 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             self.assertEqual(text_target["mode"], "text")
             self.assertEqual(text_target["source_point"], [280.0, 1220.0])
             self.assertEqual(text_target["point"], [143, 385])
+
+    def test_ocr_tsv_rows_scaling_small_image_and_fallback(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1. Image width > 800 -> 2x downscale temp PNG + --oem 1 --psm 6 + rescale coords
+            large = root / "large.png"
+            Image.new("RGB", (1001, 2001), (10, 20, 30)).save(large)
+            tsv_in = "\n".join(
+                [
+                    "level\tleft\ttop\twidth\theight\ttext",
+                    "5\t100\t200\t50\t20\tHello",
+                    "4\t\t\t\t\t",
+                ]
+            )
+            observed_sizes: list[tuple[int, int]] = []
+
+            def fake_large(cmd, **_kw):
+                with Image.open(cmd[1]) as scaled_im:
+                    observed_sizes.append(scaled_im.size)
+                return mock.Mock(returncode=0, stdout=tsv_in, stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_large) as mock_run:
+                rows = _ocr_tsv_rows(large)
+            self.assertEqual(observed_sizes, [(500, 1000)])
+            self.assertFalse(Path(mock_run.call_args[0][0][1]).exists())
+            self.assertEqual(rows[0]["left"], "200")
+            self.assertEqual(rows[0]["top"], "400")
+            self.assertEqual(rows[0]["width"], "100")
+            self.assertEqual(rows[0]["height"], "40")
+            self.assertEqual(rows[1]["left"], "")
+
+            # 2. Image width <= 800 -> no downscale, exact path passed
+            small = root / "small.png"
+            Image.new("RGB", (800, 1200), (10, 20, 30)).save(small)
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                mock_run.return_value = mock.Mock(returncode=0, stdout=tsv_in, stderr="")
+                small_rows = _ocr_tsv_rows(small)
+            self.assertEqual(
+                mock_run.call_args[0][0],
+                ["tesseract", str(small), "stdout", "--oem", "1", "--psm", "6", "tsv"],
+            )
+            self.assertEqual(small_rows[0]["left"], "100")
+
+            # 3. Unopenable dummy path -> direct fallback without scaling
+            dummy = root / "missing.png"
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                mock_run.return_value = mock.Mock(returncode=0, stdout=tsv_in, stderr="")
+                dummy_rows = _ocr_tsv_rows(dummy)
+            self.assertEqual(
+                mock_run.call_args[0][0],
+                ["tesseract", str(dummy), "stdout", "--oem", "1", "--psm", "6", "tsv"],
+            )
+            self.assertEqual(dummy_rows[0]["left"], "100")
+
+    def test_white_text_mask_ocr_fallback_for_wallpapered_icons(self):
+        from PIL import Image
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frame = root / "wallpaper_home.png"
+            img = Image.new("RGB", (1170, 2532), (30, 140, 210))
+            for y in range(1083, 1275):
+                for x in range(900, 1080):
+                    img.putpixel((x, y), (90, 120, 150))
+            # Paint white text pixels inside label box (left=919..1060, top=1297..1331).
+            for y in range(1300, 1320):
+                for x in range(930, 1040):
+                    img.putpixel((x, y), (245, 248, 250))
+            img.save(frame)
+
+            tsv_empty = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+            tsv_settings = "\n".join(
+                [
+                    "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+                    "5\t1\t1\t1\t1\t1\t460\t649\t70\t16\t95.0\tSettings",
+                ]
+            )
+            seen_calls: list[tuple[list[str], str, tuple[int, int], tuple[int, int]]] = []
+
+            def fake_run(cmd, **_kw):
+                with Image.open(cmd[1]) as inp:
+                    bg_px = inp.getpixel((10, 10))
+                    fg_px = inp.getpixel((980 // 2, 1310 // 2))
+                    seen_calls.append((list(cmd), inp.mode, (inp.width, inp.height), (bg_px if isinstance(bg_px, int) else bg_px[0], fg_px if isinstance(fg_px, int) else fg_px[0])))
+                if "--psm" in cmd and cmd[cmd.index("--psm") + 1] == "11":
+                    return mock.Mock(returncode=0, stdout=tsv_settings, stderr="")
+                return mock.Mock(returncode=0, stdout=tsv_empty, stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_run):
+                target = find_tap_target_point(frame, "Settings", mode="icon")
+            self.assertIsNotNone(target)
+            self.assertEqual(len(seen_calls), 2)
+            self.assertEqual(seen_calls[0][0][2:], ["stdout", "--oem", "1", "--psm", "6", "tsv"])
+            self.assertEqual(seen_calls[1][0][2:], ["stdout", "--oem", "1", "--psm", "11", "tsv"])
+            self.assertEqual(seen_calls[1][1], "L")
+            self.assertEqual(seen_calls[1][2], (585, 1266))
+            # White text at (980, 1310) inverted to 0 (black), blue wallpaper to 255 (white).
+            self.assertEqual(seen_calls[1][3], (255, 0))
+            self.assertEqual(target["label_box"]["left"], "920")
+            self.assertEqual(target["label_box"]["top"], "1298")
+
+            # text mode must not trigger the white-text wallpaper mask fallback.
+            seen_calls.clear()
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_run):
+                miss = find_tap_target_point(frame, "General", mode="text")
+            self.assertIsNone(miss)
+            self.assertEqual(len(seen_calls), 1)
+            self.assertEqual(seen_calls[0][0][2:], ["stdout", "--oem", "1", "--psm", "6", "tsv"])
 
     def test_collect_phase2_evidence_preserves_interactive_settings_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -4056,6 +4179,470 @@ class ReuseTreeAndOptimizationsWave65Tests(unittest.TestCase):
             self.assertIsNotNone(proc_quiet)
             self.assertNotIn("--quiet", popen_cmds[0])
             self.assertIn("--quiet", popen_cmds[1])
+
+
+class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
+    def test_ensure_icons_cache_ownership_updates_accounts_and_runs_container_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "tree"
+            etc = tree / "prefix/private/etc"
+            etc.mkdir(parents=True)
+            for fname in ("passwd", "master.passwd", "group"):
+                (etc / fname).write_text("root:*:0:0:root\n")
+
+            ext_target = root / "outside-target.txt"
+            ext_target.write_text("keep")
+            ext_target.chmod(0o600)
+
+            cache_dirs = []
+            for dev in ("device", "ui-device"):
+                cdir = tree / dev / _ICONS_CACHE_SUFFIX
+                uuid_dir = cdir / "5D50DD04-7F58-3BB9-9DDD-A29B17A7252D"
+                metal_dir = uuid_dir / "__METAL_CACHE__"
+                metal_dir.mkdir(parents=True)
+                cdir.chmod(0o700)
+                uuid_dir.chmod(0o700)
+                metal_dir.chmod(0o700)
+                isdata = uuid_dir / "item.isdata"
+                isdata.write_bytes(b"icon")
+                isdata.chmod(0o600)
+                (cdir / "link-out").symlink_to(ext_target)
+                cache_dirs.append(cdir)
+
+            chown_cmds: list[list[str]] = []
+            setfacl_cmds: list[list[str]] = []
+            script_calls: list[list[str]] = []
+
+            def fake_host_subproc(cmd, **_kw):
+                script_calls.append(list(cmd))
+                if "-c" in cmd and _ICONS_CACHE_OWNERSHIP_SCRIPT in cmd:
+                    args = cmd[cmd.index("-c") + 2 :]
+
+                    def fake_inner_run(inner_cmd, **_ikw):
+                        if inner_cmd[0] == "chown":
+                            chown_cmds.append(list(inner_cmd))
+                        elif "setfacl" in inner_cmd[0]:
+                            setfacl_cmds.append(list(inner_cmd))
+                        return mock.Mock(returncode=0, stdout="", stderr="")
+
+                    env_globals = {"__name__": "__main__"}
+                    with (
+                        mock.patch.object(sys, "argv", ["icons_own.py", *args]),
+                        mock.patch("subprocess.run", side_effect=fake_inner_run),
+                        mock.patch("shutil.which", return_value="/usr/bin/setfacl"),
+                        mock.patch("sys.stdout", io.StringIO()) as cap,
+                    ):
+                        exec(_ICONS_CACHE_OWNERSHIP_SCRIPT, env_globals)
+                    return mock.Mock(returncode=0, stdout=cap.getvalue(), stderr="")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_host_subproc):
+                info = ensure_icons_cache_ownership(tree, container="ctr")
+
+            self.assertFalse(info["accounts_via_container"])
+            self.assertEqual((etc / "passwd").read_text().count("_iconservices:*:240:"), 1)
+            self.assertEqual((etc / "master.passwd").read_text().count("_iconservices:*:240:"), 1)
+            self.assertEqual((etc / "group").read_text().count("_iconservices:*:240:"), 1)
+            self.assertEqual(len(script_calls), 2)
+            self.assertEqual(
+                chown_cmds,
+                [
+                    ["chown", "-Rh", "240:1000", str(cache_dirs[0])],
+                    ["chown", "-Rh", "240:1000", str(cache_dirs[1])],
+                ],
+            )
+            self.assertEqual(
+                setfacl_cmds,
+                [
+                    ["/usr/bin/setfacl", "-b", "-R", "-P", str(cache_dirs[0])],
+                    ["/usr/bin/setfacl", "-b", "-R", "-P", str(cache_dirs[1])],
+                ],
+            )
+            for cdir in cache_dirs:
+                self.assertEqual(cdir.stat().st_mode & 0o777, 0o775)
+                uuid_dir = cdir / "5D50DD04-7F58-3BB9-9DDD-A29B17A7252D"
+                self.assertEqual(uuid_dir.stat().st_mode & 0o777, 0o775)
+                self.assertEqual((uuid_dir / "__METAL_CACHE__").stat().st_mode & 0o777, 0o775)
+                self.assertEqual((uuid_dir / "item.isdata").stat().st_mode & 0o777, 0o664)
+                self.assertNotIn(str(tree), info["cache_dirs"])
+                self.assertNotIn(str(tree / "device"), info["cache_dirs"])
+                self.assertNotIn(str(tree / "ui-device"), info["cache_dirs"])
+            self.assertEqual(ext_target.stat().st_mode & 0o777, 0o600)
+
+            # PermissionError on host ensure_system_accounts falls back to container script.
+            with (
+                mock.patch("tools.run_metal_boot_trace.ensure_system_accounts", side_effect=PermissionError("ro")),
+                mock.patch("tools.run_metal_boot_trace.subprocess.run", return_value=mock.Mock(returncode=0, stdout=json.dumps({"updated": [str(etc / "passwd")]}), stderr="")) as mock_run,
+            ):
+                info_fb = ensure_icons_cache_ownership(tree, container="ctr")
+            self.assertTrue(info_fb["accounts_via_container"])
+            self.assertEqual(mock_run.call_args_list[0].args[0][-2], _ENSURE_ICONS_ACCOUNTS_SCRIPT)
+
+    def test_seed_poster_store_dir_validation_host_copy_container_fallback_and_chown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            missing = root / "missing"
+            with self.assertRaises(FileNotFoundError):
+                seed_poster_store_dir(root / "tree", missing)
+
+            bad_seed = root / "bad-poster"
+            bad_seed.mkdir()
+            (bad_seed / "unrelated.txt").write_text("nope")
+            with self.assertRaises(ValueError):
+                seed_poster_store_dir(root / "tree", bad_seed)
+
+            seed = root / "poster-seed"
+            ext_uuid = seed / "Extensions/com.apple.PosterBoard/versions/1"
+            ext_uuid.mkdir(parents=True)
+            (seed / "PBFPosterExtensionDataStoreSQLiteDatabase.sqlite3").write_bytes(b"sqlite")
+            (ext_uuid / "contents.plist").write_bytes(b"plist")
+            (ext_uuid / "contents.plist").chmod(0o444)
+
+            tree = root / "tree"
+            for dev in ("device", "ui-device"):
+                stale_dir = tree / dev / _POSTER_STORE_SUFFIX / "stale"
+                stale_dir.mkdir(parents=True)
+                (stale_dir / "old.txt").write_text("old")
+
+            info = seed_poster_store_dir(tree, seed)
+            self.assertEqual(info["copied_files_total"], 4)
+            self.assertEqual(len(info["targets"]), 2)
+            for dev in ("device", "ui-device"):
+                dst = tree / dev / _POSTER_STORE_SUFFIX
+                self.assertFalse((dst / "stale").exists())
+                self.assertEqual((dst / "PBFPosterExtensionDataStoreSQLiteDatabase.sqlite3").read_bytes(), b"sqlite")
+                copied_plist = dst / "Extensions/com.apple.PosterBoard/versions/1/contents.plist"
+                self.assertEqual(copied_plist.read_bytes(), b"plist")
+                self.assertEqual(copied_plist.stat().st_mode & 0o777, 0o644)
+
+            # chown_post_prepare_paths includes seed_poster_targets without exposing device roots
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                mock_run.return_value = mock.Mock(returncode=0)
+                chowned = chown_post_prepare_paths(
+                    tree,
+                    container="ctr",
+                    seed_poster_targets=info["targets"],
+                )
+            for target in info["targets"]:
+                self.assertIn(target, chowned)
+            self.assertNotIn(str(tree / "device"), chowned)
+            self.assertNotIn(str(tree / "ui-device"), chowned)
+
+            # Container fallback when seed_dir maps inside container vs outside (/tmp -> docker cp)
+            with (
+                mock.patch("tools.run_metal_boot_trace.shutil.copytree", side_effect=PermissionError("denied")),
+                mock.patch("tools.run_metal_boot_trace._map_dir_to_container_path", return_value="/workspace/.cache/poster"),
+                mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run,
+            ):
+                mock_run.return_value = mock.Mock(returncode=0, stdout=json.dumps({"copied_files": 2}), stderr="")
+                fb_mapped = seed_poster_store_dir(tree, seed, container="ctr")
+            self.assertEqual(fb_mapped["copied_files_total"], 4)
+            self.assertEqual(mock_run.call_count, 2)
+            self.assertIn("/workspace/.cache/poster", mock_run.call_args_list[0].args[0])
+
+            with (
+                mock.patch("tools.run_metal_boot_trace.shutil.copytree", side_effect=PermissionError("denied")),
+                mock.patch("tools.run_metal_boot_trace._map_dir_to_container_path", return_value=""),
+                mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run,
+            ):
+                mock_run.return_value = mock.Mock(returncode=0, stdout=json.dumps({"copied_files": 2}), stderr="")
+                fb_cp = seed_poster_store_dir(tree, seed, container="ctr")
+            self.assertEqual(fb_cp["copied_files_total"], 4)
+            cp_calls = [c.args[0] for c in mock_run.call_args_list if c.args[0][:2] == ["docker", "cp"]]
+            self.assertEqual(len(cp_calls), 2)
+
+    def test_patch_boot_config_and_reconcile_dyld_shared_cache_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rt = root / "rt"
+            daemons = rt / "System/Library/LaunchDaemons"
+            daemons.mkdir(parents=True)
+            icon_src = daemons / "com.apple.iconservices.iconservicesagent.plist"
+            icon_src.write_bytes(plistlib.dumps({"Label": "com.apple.iconservices.iconservicesagent"}))
+
+            tree = root / "tree"
+            for cfg_name in ("configuration", "ui-configuration"):
+                cfg = tree / cfg_name
+                (cfg / "jobs").mkdir(parents=True)
+                if cfg_name == "configuration":
+                    (cfg / "jobs/com.apple.iconservices.iconservicesagent.plist").symlink_to(
+                        os.path.relpath(icon_src, cfg / "jobs")
+                    )
+                else:
+                    (cfg / "jobs/com.apple.backboardd.plist").write_bytes(
+                        plistlib.dumps({"Label": "com.apple.backboardd", "EnvironmentVariables": {"ACTIVITY_LOG_STDERR": "1"}})
+                    )
+                (cfg / "launchd_bootstrap.plist").write_bytes(
+                    plistlib.dumps({"Bootstrap": {"Self": {}, "Child": {"DYLD_INSERT_LIBRARIES": "/base.dylib"}}})
+                )
+                (cfg / "environment.json").write_text(json.dumps({"DYLD_INSERT_LIBRARIES": "/base.dylib"}) + "\n")
+                (cfg / "manifest.json").write_text(
+                    json.dumps(
+                        {
+                            "runtime_root": str(rt),
+                            "generated_files": {
+                                "launchd_bootstrap.plist": "s",
+                                "environment.json": "s",
+                                **(
+                                    {"jobs/com.apple.iconservices.iconservicesagent.plist": sha256(icon_src)}
+                                    if cfg_name == "configuration"
+                                    else {"jobs/com.apple.backboardd.plist": "s"}
+                                ),
+                            },
+                        }
+                    )
+                )
+
+            step2 = root / "step2"
+            step2.mkdir()
+            metal_dylib = step2 / "XsimMetalHostSim.dylib"
+            metal_dylib.write_bytes(b"metal")
+
+            with self.assertRaises(FileNotFoundError):
+                patch_boot_config_for_metal(tree, metal_dylib, dyld_shared_cache_dir=root / "missing-cache")
+
+            bad_cache = root / "bad-cache"
+            bad_cache.mkdir()
+            with self.assertRaises(ValueError):
+                patch_boot_config_for_metal(tree, metal_dylib, dyld_shared_cache_dir=bad_cache)
+
+            cache_dir = root / "dyld-cache"
+            cache_dir.mkdir()
+            (cache_dir / "dyld_sim_shared_cache_x86_64").write_bytes(b"cache")
+            expected_guest = "/Volumes/SystemRoot" + str(cache_dir.resolve())
+
+            res_on = patch_boot_config_for_metal(
+                tree,
+                metal_dylib,
+                target_prog="iconservicesagent",
+                enable_backboardd_metal=False,
+                dyld_shared_cache_dir=cache_dir,
+            )
+            self.assertEqual(res_on["dyld_shared_cache_dir"], expected_guest)
+            for cfg_name in ("configuration", "ui-configuration"):
+                cfg = tree / cfg_name
+                bp_child = plistlib.loads((cfg / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]["Child"]
+                self.assertEqual(bp_child["DYLD_SHARED_CACHE_DIR"], expected_guest)
+                env_json = json.loads((cfg / "environment.json").read_text())
+                self.assertEqual(env_json["DYLD_SHARED_CACHE_DIR"], expected_guest)
+                manifest = json.loads((cfg / "manifest.json").read_text())
+                for name, digest in manifest["generated_files"].items():
+                    p = cfg / name
+                    if not p.is_symlink():
+                        self.assertEqual(sha256(p), digest, name)
+
+            # Passing dyld_shared_cache_dir=None strips stale DYLD_SHARED_CACHE_DIR and updates manifests.
+            res_off = patch_boot_config_for_metal(
+                tree,
+                metal_dylib,
+                target_prog="iconservicesagent",
+                enable_backboardd_metal=False,
+                dyld_shared_cache_dir=None,
+            )
+            self.assertIsNone(res_off["dyld_shared_cache_dir"])
+            for cfg_name in ("configuration", "ui-configuration"):
+                cfg = tree / cfg_name
+                bp_child = plistlib.loads((cfg / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]["Child"]
+                self.assertNotIn("DYLD_SHARED_CACHE_DIR", bp_child)
+                env_json = json.loads((cfg / "environment.json").read_text())
+                self.assertNotIn("DYLD_SHARED_CACHE_DIR", env_json)
+                manifest = json.loads((cfg / "manifest.json").read_text())
+                for name, digest in manifest["generated_files"].items():
+                    p = cfg / name
+                    if not p.is_symlink():
+                        self.assertEqual(sha256(p), digest, name)
+
+    def test_run_boot_trace_wires_poster_dyld_cache_icons_ownership_and_before_finish_pkill(self):
+        from types import SimpleNamespace
+        from tools.run_metal_boot_trace import main as boot_trace_main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rt = root / "rt"
+            daemons = rt / "System/Library/LaunchDaemons"
+            daemons.mkdir(parents=True)
+            (daemons / "com.apple.iconservices.iconservicesagent.plist").write_bytes(
+                plistlib.dumps({"Label": "com.apple.iconservices.iconservicesagent"})
+            )
+            tree = root / "tree"
+            step2_build = root / "step2"
+            step2_build.mkdir()
+            (step2_build / "metal-sim-server").write_bytes(b"srv")
+            (step2_build / "XsimXPCShmemWire.dylib").write_bytes(b"wire")
+            (step2_build / "XsimMetalHostSim.dylib").write_bytes(b"metal")
+            build = root / "build"
+            (build / "display").mkdir(parents=True)
+            (build / "controller").mkdir(parents=True)
+            evidence = root / "evidence"
+
+            poster_seed = root / "poster-seed"
+            (poster_seed / "Extensions/com.apple.Poster").mkdir(parents=True)
+            (poster_seed / "PBFPosterExtensionDataStoreSQLiteDatabase.sqlite3").write_bytes(b"db")
+            (poster_seed / "Extensions/com.apple.Poster/item.plist").write_bytes(b"p")
+
+            icons_seed = root / "icons-seed"
+            icons_seed.mkdir()
+            (icons_seed / "store.index").write_bytes(b"idx")
+            (icons_seed / "store-source-registry.map").write_bytes(b"reg")
+            (icons_seed / "app.isdata").write_bytes(b"icon")
+
+            dyld_cache = root / "dyld-cache"
+            dyld_cache.mkdir()
+            (dyld_cache / "dyld_shared_cache_x86_64").write_bytes(b"cache")
+
+            subproc_cmds: list[list[str]] = []
+
+            def fake_subproc(cmd, **_kw):
+                subproc_cmds.append(list(cmd) if isinstance(cmd, list) else [str(cmd)])
+                if isinstance(cmd, list) and "tools.prepare_clean_boot" in cmd:
+                    (tree / "configuration/jobs").mkdir(parents=True)
+                    (tree / "ui-configuration/jobs").mkdir(parents=True)
+                    (tree / "device").mkdir(parents=True)
+                    (tree / "ui-device").mkdir(parents=True)
+                    etc = tree / "prefix/private/etc"
+                    etc.mkdir(parents=True)
+                    for n in ("passwd", "master.passwd", "group"):
+                        (etc / n).write_text("root:*:0:0:root\n")
+                    icon_src = daemons / "com.apple.iconservices.iconservicesagent.plist"
+                    (tree / "configuration/jobs/com.apple.iconservices.iconservicesagent.plist").symlink_to(
+                        os.path.relpath(icon_src, tree / "configuration/jobs")
+                    )
+                    (tree / "configuration/launchd_bootstrap.plist").write_bytes(
+                        plistlib.dumps({"Bootstrap": {"Self": {}, "Child": {"DYLD_INSERT_LIBRARIES": "/base.dylib"}}})
+                    )
+                    (tree / "ui-configuration/launchd_bootstrap.plist").write_bytes(
+                        plistlib.dumps({"Bootstrap": {"Self": {}, "Child": {"DYLD_INSERT_LIBRARIES": "/base.dylib"}}})
+                    )
+                    (tree / "configuration/environment.json").write_text('{"DYLD_INSERT_LIBRARIES": "/base.dylib"}\n')
+                    (tree / "ui-configuration/environment.json").write_text('{"DYLD_INSERT_LIBRARIES": "/base.dylib"}\n')
+                    (tree / "ui-configuration/jobs/com.apple.backboardd.plist").write_bytes(
+                        plistlib.dumps({"Label": "com.apple.backboardd", "EnvironmentVariables": {}})
+                    )
+                    (tree / "configuration/manifest.json").write_text(
+                        json.dumps({"runtime_root": str(rt), "generated_files": {"launchd_bootstrap.plist": "s", "environment.json": "s"}, "source_files": []})
+                    )
+                    (tree / "ui-configuration/manifest.json").write_text(
+                        json.dumps({"runtime_root": str(rt), "generated_files": {"launchd_bootstrap.plist": "s", "environment.json": "s", "jobs/com.apple.backboardd.plist": "s"}})
+                    )
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            class FakeServices:
+                def __init__(self, out, prefix=None):
+                    self.out = out
+                    self.prefix = prefix
+                    self.kit = root / "kit"
+                    self.d = ["docker", "exec", "test"]
+                    self.jobs = []
+                    self.readiness_errors = []
+
+                def start(self):
+                    pass
+
+                def command(self, label, argv):
+                    pass
+
+                def wait(self, log, needle):
+                    Path(log).write_text(needle + "\n")
+
+                def close(self):
+                    pass
+
+            fake_lifecycle = SimpleNamespace(
+                SERVICE_LABELS=("com.apple.lsd",),
+                UI_LABELS=("com.apple.backboardd",),
+                ORIGINAL_SERVICE_LABELS=(),
+                validate_composition=lambda: None,
+            )
+            fake_display = SimpleNamespace(lifecycle=fake_lifecycle, select_lifecycle=lambda: None, execute_passive=lambda: None)
+            fake_minutetimer = SimpleNamespace(display=fake_display, select_composition=lambda: None, execute=lambda: FakeServices(tree).start())
+            fake_host = SimpleNamespace(Services=FakeServices, guest=lambda p: "/Volumes/SystemRoot" + str(p))
+
+            def fake_worker(_tree, _stop_ev, **kw):
+                kw["on_before_finish"]({"passed": True})
+
+            argv = [
+                "run_metal_boot_trace.py",
+                "--tree", str(tree),
+                "--build", str(build),
+                "--step2-build", str(step2_build),
+                "--evidence-dir", str(evidence),
+                "--container", "xsim-clean-test-ctr",
+                "--clean",
+                "--tap-settings",
+                "--seed-poster-store", str(poster_seed),
+                "--seed-icons-cache", str(icons_seed),
+                "--dyld-shared-cache-dir", str(dyld_cache),
+                "--settle-seconds", "0.1",
+                "--max-seconds", "0.5",
+            ]
+            with (
+                mock.patch.dict(os.environ, os.environ.copy(), clear=True),
+                mock.patch.object(sys, "argv", argv),
+                mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_subproc),
+                mock.patch("tools.run_metal_boot_trace._import_controller_modules", return_value=(fake_minutetimer, fake_host)),
+                mock.patch("tools.run_metal_boot_trace.capture_icons_cache_inventory", return_value={"exists": True, "files": []}),
+                mock.patch("tools.run_metal_boot_trace._interactive_settings_worker", side_effect=fake_worker),
+                mock.patch("sys.stdout", io.StringIO()),
+            ):
+                boot_trace_main()
+
+            meta = json.loads((evidence / "run-meta.json").read_text())
+            self.assertEqual(meta["seed_poster_store"]["copied_files_total"], 4)
+            self.assertEqual(meta["dyld_shared_cache_dir"], str(dyld_cache.resolve()))
+            self.assertEqual(meta["patch"]["dyld_shared_cache_dir"], "/Volumes/SystemRoot" + str(dyld_cache.resolve()))
+            self.assertEqual(len(meta["icons_cache_ownership"]["cache_dirs"]), 2)
+            self.assertIn("_iconservices:*:240:", (tree / "prefix/private/etc/passwd").read_text())
+            self.assertIn(
+                ["docker", "exec", "--user", "root", "xsim-clean-test-ctr", "pkill", "-9", "-f", "/System/Library/CoreServices/iconservicesagent"],
+                subproc_cmds,
+            )
+            icons_own_cmds = [c for c in subproc_cmds if _ICONS_CACHE_OWNERSHIP_SCRIPT in c]
+            self.assertEqual(len(icons_own_cmds), 2)
+
+            # prepare_reused_boot_tree(dyld_shared_cache_dir=None) strips stale DYLD_SHARED_CACHE_DIR,
+            # adds _iconservices, and returns icons_cache_ownership.
+            (build / "provider").mkdir(parents=True, exist_ok=True)
+            (build / "provider/snapshot.json").write_text('{"files": {}}\n')
+            (tree / "receiving.json").write_text(
+                json.dumps({"provider_sha256": sha256(build / "provider/snapshot.json")})
+            )
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_subproc):
+                reuse_info = prepare_reused_boot_tree(tree, build, container="xsim-clean-test-ctr", dyld_shared_cache_dir=None)
+            self.assertIn("icons_cache_ownership", reuse_info)
+            self.assertEqual(len(reuse_info["icons_cache_ownership"]["cache_dirs"]), 2)
+            for cfg_name in ("configuration", "ui-configuration"):
+                cfg = tree / cfg_name
+                self.assertNotIn(
+                    "DYLD_SHARED_CACHE_DIR",
+                    plistlib.loads((cfg / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]["Child"],
+                )
+                self.assertNotIn("DYLD_SHARED_CACHE_DIR", json.loads((cfg / "environment.json").read_text()))
+
+            # _before_finish tolerates FileNotFoundError from pkill gracefully.
+            def fake_subproc_missing_docker(cmd, **_kw):
+                if isinstance(cmd, list) and "pkill" in cmd:
+                    raise FileNotFoundError("docker")
+                return fake_subproc(cmd, **_kw)
+
+            with (
+                mock.patch.dict(os.environ, os.environ.copy(), clear=True),
+                mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_subproc_missing_docker),
+                mock.patch("tools.run_metal_boot_trace._import_controller_modules", return_value=(fake_minutetimer, fake_host)),
+                mock.patch("tools.run_metal_boot_trace.capture_icons_cache_inventory", return_value={"exists": True, "files": []}),
+                mock.patch("tools.run_metal_boot_trace._interactive_settings_worker", side_effect=fake_worker),
+            ):
+                run_boot_trace(
+                    tree=tree,
+                    build=build,
+                    step2_build=step2_build,
+                    evidence_dir=root / "evidence-fnf",
+                    container="xsim-clean-test-ctr",
+                    reuse_tree=True,
+                    tap_settings=True,
+                    settle_seconds=0.1,
+                    max_seconds=0.5,
+                )
 
 
 if __name__ == "__main__":

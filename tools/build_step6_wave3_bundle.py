@@ -286,7 +286,7 @@ def build_kernel_adapters(
     v1_base: Path,
     work_dir: Path,
     repo_root: Path = REPO_ROOT,
-    local_handoff: bool = False,
+    local_handoff: bool = True,
     extra_defines: Mapping[str, Sequence[str]] | Sequence[str] | None = None,
 ) -> tuple[dict[str, Path], dict[str, dict]]:
     """Compile anonymous_vm, filesystem, kernel_init, workqueue, workloop, kernel_filesystem and link all 4 adapters."""
@@ -620,7 +620,7 @@ def build_wave3_bundle(
     receipt_path: Path = DEFAULT_RECEIPT,
     out_root: Path = DEFAULT_OUT_ROOT,
     mldr_mode: str = "auto",
-    local_handoff: bool = False,
+    local_handoff: bool = True,
     extra_defines: Mapping[str, Sequence[str]] | Sequence[str] | None = None,
     controller_from_repo: bool = False,
     force: bool = False,
@@ -680,7 +680,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--receipt", type=Path, default=DEFAULT_RECEIPT)
     parser.add_argument("--out-root", type=Path, default=DEFAULT_OUT_ROOT)
     parser.add_argument("--mldr-source", choices=("auto", "v1", "client"), default="auto")
-    parser.add_argument("--local-handoff", action="store_true")
+    parser.add_argument("--local-handoff", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--controller-from-repo", action="store_true")
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--skip-disk-floor", action="store_true")

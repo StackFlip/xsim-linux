@@ -1,0 +1,108 @@
+diff --git a/duct-tape/src/psynch.c b/duct-tape/src/psynch.c
+index 748d083..19ab971 100644
+--- a/duct-tape/src/psynch.c
++++ b/duct-tape/src/psynch.c
+@@ -1,5 +1,6 @@
+ #include <darlingserver/duct-tape.h>
+ #include <darlingserver/duct-tape/stubs.h>
++#include <darlingserver/duct-tape/log.h>
+ #include <darlingserver/duct-tape/task.h>
+ #include <darlingserver/duct-tape/thread.h>
+ #include <darlingserver/duct-tape/hooks.internal.h>
+@@ -619,7 +620,7 @@ static kern_return_t shim_psynch_wait_wakeup(uintptr_t kwq, struct ksyn_waitq_el
+ //
+ 
+ static void shim___pthread_testcancel(int presyscall) {
+-	dtape_stub();
++	dtape_log_debug("stub: shim___pthread_testcancel");
+ };
+ 
+ static void* shim_uthread_get_uukwe(struct uthread* uthread) {
+@@ -628,7 +629,7 @@ static void* shim_uthread_get_uukwe(struct uthread* uthread) {
+ };
+ 
+ static int shim_uthread_is_cancelled(struct uthread* uthread) {
+-	dtape_stub();
++	dtape_log_debug("stub: shim_uthread_is_cancelled");
+ 	return 0;
+ };
+ 
+diff --git a/duct-tape/src/thread.c b/duct-tape/src/thread.c
+index d55e549..efbb1ad 100644
+--- a/duct-tape/src/thread.c
++++ b/duct-tape/src/thread.c
+@@ -1176,7 +1176,13 @@ thread_qos_t thread_user_promotion_qos_for_pri(int priority) {
+ };
+ 
+ void thread_guard_violation(thread_t thread, mach_exception_data_type_t code, mach_exception_data_type_t subcode, boolean_t fatal) {
+-	dtape_stub();
++	if (fatal) {
++		dtape_log_warning("stub: thread_guard_violation fatal=1 code=0x%llx subcode=0x%llx",
++				(unsigned long long)code, (unsigned long long)subcode);
++	} else {
++		dtape_log_debug("stub: thread_guard_violation fatal=0 code=0x%llx subcode=0x%llx",
++				(unsigned long long)code, (unsigned long long)subcode);
++	}
+ };
+ 
+ void thread_port_with_flavor_notify(mach_msg_header_t* msg) {
+diff --git a/src/process.cpp b/src/process.cpp
+index ff96f93..daeb1e0 100644
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -407,7 +407,7 @@ int DarlingServer::Process::commitMainImage(int fd, bool callerMain, uint64_t of
+             [&](int actualFD, pid_t actualPID, uint64_t actualOffset, uint64_t actualSize, uintptr_t actualHeader) {
+                 _catalogMain.bind(actualFD,actualPID,actualOffset,actualSize,actualHeader,_startupIdentityLocked());
+                 const auto* catalogRec = _catalogMain.current(_startupIdentityLocked(),Xsim::SignatureCatalog::get().generation);
+-                processLog.warning() << "XSIM_CATALOG_BIND pid=" << actualPID << " nspid=" << _nspid
++                processLog.debug() << "XSIM_CATALOG_BIND pid=" << actualPID << " nspid=" << _nspid
+                     << " epoch=" << _startupEpoch << " valid=" << bool(catalogRec) << processLog.endLog;
+                 joined = Xsim::inspectMainImage(actualFD, actualPID, actualOffset, actualSize, actualHeader,
+                     Xsim::approvedStartupMain);
+diff --git a/src/sandbox.cpp b/src/sandbox.cpp
+index 2fbc7f2..4ae6058 100644
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -161,7 +161,7 @@ void DarlingServer::Call::Sandbox::processCall() {
+    if(_body.request==5) {
+     IssueWire w{};
+     if(read(_body.address,&w,sizeof(w))) {
+-     tokenLog.warning()<<"XSIM_TOKEN_WIRE call=5 bytes=56 class_ptr="<<w.klass<<" type="<<w.type<<" path_ptr="<<w.path
++     tokenLog.debug()<<"XSIM_TOKEN_WIRE call=5 bytes=56 class_ptr="<<w.klass<<" type="<<w.type<<" path_ptr="<<w.path
+        <<" flags="<<w.flags<<" output="<<w.output<<" pid="<<w.pid<<" version="<<w.version<<tokenLog.endLog;
+      flags=w.flags;targetPid=w.pid;targetVersion=w.version;
+      result=string(w.klass,klass,256);
+@@ -201,7 +201,7 @@ void DarlingServer::Call::Sandbox::processCall() {
+    } else if(_body.request==6) {
+     ConsumeWire w{};std::string token;
+     if(read(_body.address,&w,sizeof(w))) {
+-     tokenLog.warning()<<"XSIM_TOKEN_WIRE call=6 bytes=24 length="<<w.length<<" output="<<w.output<<tokenLog.endLog;
++     tokenLog.debug()<<"XSIM_TOKEN_WIRE call=6 bytes=24 length="<<w.length<<" output="<<w.output<<tokenLog.endLog;
+      if(w.length<2 || w.length>0x800)result=-22;
+      else {
+       token.resize(w.length);
+@@ -214,15 +214,19 @@ void DarlingServer::Call::Sandbox::processCall() {
+    } else {
+     ReleaseWire w{};
+     if(read(_body.address,&w,sizeof(w))) {
+-     tokenLog.warning()<<"XSIM_TOKEN_WIRE call=7 bytes=24 handle="<<w.handle<<" reserved="<<w.reserved1<<":"<<w.reserved2<<tokenLog.endLog;
++     tokenLog.debug()<<"XSIM_TOKEN_WIRE call=7 bytes=24 handle="<<w.handle<<" reserved="<<w.reserved1<<":"<<w.reserved2<<tokenLog.endLog;
+      result=(w.reserved1||w.reserved2)?-22:Service::get().release(owner,w.handle,&seen);
+      klass=seen.klass;path=seen.path;
+     }
+    }
+-   tokenLog.warning()<<"XSIM_TOKEN call="<<_body.request<<" pid="<<process->nsid()<<" birth="<<owner.birth
+-     <<" generation="<<owner.generation<<" class="<<klass<<" path="<<path<<" flags="<<flags
+-     <<" target="<<targetPid<<":"<<targetVersion<<" predicted="<<result<<" publish="<<publish
+-     <<" authority="<<authorityBit<<" handle="<<seen.handle<<tokenLog.endLog;
++   auto logToken=[&](DarlingServer::Log::Stream&& stream) {
++    stream<<"XSIM_TOKEN call="<<_body.request<<" pid="<<process->nsid()<<" birth="<<owner.birth
++      <<" generation="<<owner.generation<<" class="<<klass<<" path="<<path<<" flags="<<flags
++      <<" target="<<targetPid<<":"<<targetVersion<<" predicted="<<result<<" publish="<<publish
++      <<" authority="<<authorityBit<<" handle="<<seen.handle<<tokenLog.endLog;
++   };
++   if(result!=0 || authorityBit==0) logToken(tokenLog.warning());
++   else logToken(tokenLog.debug());
+    send(publish?result:-78,0);return;
+   }
+   if(!code && (policy!="Sandbox" || _body.request!=2))code=-78;
