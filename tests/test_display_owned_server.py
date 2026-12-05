@@ -115,3 +115,56 @@ class Ownership(unittest.TestCase):
    with patch.object(module,'OUTPUT',out), patch.object(module,'host_restore') as restore:
     with self.assertRaises(AssertionError):module.recover_failed_start()
     restore.assert_not_called()
+
+ def test_save_skips_rewrite_when_unchanged(self):
+  import os
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory() as d:
+   tree=OwnedTree(Path(d)/'owned')
+   ownership_path=tree.output/'ownership.json'
+   first_stat=os.stat(ownership_path)
+   with patch.object(Path,'replace',side_effect=AssertionError('unexpected rewrite')) as replace_mock:
+    tree.save()
+    replace_mock.assert_not_called()
+   self.assertEqual(os.stat(ownership_path).st_ino,first_stat.st_ino)
+   tree.echild=True
+   tree.save()
+   self.assertNotEqual(os.stat(ownership_path).st_ino,first_stat.st_ino)
+   self.assertTrue(tree.finish()['echild'])
+
+ def test_drain_idle_scan_interval_detects_new_descendant(self):
+  import time
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory() as d:
+   tree=OwnedTree(Path(d)/'owned',idle_scan_interval=10.0)
+   now=100.0
+   with patch('run_display_owned_server.time.monotonic',side_effect=lambda: now):
+    with patch.object(tree,'descendants',wraps=tree.descendants) as desc_mock:
+     self.assertTrue(tree.drain())
+     self.assertEqual(desc_mock.call_count,1)
+     self.assertTrue(tree.drain())
+     self.assertEqual(desc_mock.call_count,1)
+     now=110.5
+     self.assertTrue(tree.drain())
+     self.assertEqual(desc_mock.call_count,2)
+
+ def test_drain_idle_scan_interval_scans_before_waitpid(self):
+  import time
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory() as d:
+   tree=OwnedTree(Path(d)/'owned',idle_scan_interval=60.0)
+   pid=tree.spawn(Command('short',(sys.executable,'-c','raise SystemExit(0)'),2))
+   for _ in range(200):
+    try:
+     ev=sys.modules['os'].waitid(sys.modules['os'].P_ALL,0,sys.modules['os'].WEXITED|sys.modules['os'].WNOHANG|sys.modules['os'].WNOWAIT)
+    except ChildProcessError:
+     ev=None
+    if ev is not None and ev.si_pid==pid:
+     break
+    time.sleep(.01)
+   tree._last_scan=time.monotonic()
+   with patch.object(tree,'descendants',wraps=tree.descendants) as desc_mock:
+    tree.drain()
+    self.assertGreaterEqual(desc_mock.call_count,1)
+   self.assertTrue(any(w['pid']==pid for w in tree.waits))
+   self.assertTrue(tree.finish()['echild'])

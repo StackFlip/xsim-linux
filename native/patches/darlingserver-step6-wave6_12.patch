@@ -1,0 +1,472 @@
+diff --git a/internal-include/darlingserver/server.hpp b/internal-include/darlingserver/server.hpp
+index 923a2c1..94d263c 100644
+--- a/internal-include/darlingserver/server.hpp
++++ b/internal-include/darlingserver/server.hpp
+@@ -49,6 +49,8 @@ namespace DarlingServer {
+ 		WorkQueue<std::shared_ptr<Thread>> _workQueue;
+ 		bool _canRead = false;
+ 		bool _canWrite = true;
++		bool _wakeupArmed = true;
++		bool _wakeupFired = false;
+ 		int _wakeupFD;
+ 		int _timerFD;
+ 		uint64_t _currentTimerDeadline = 0;
+diff --git a/src/call.cpp b/src/call.cpp
+index 2a262e2..c3f39a0 100644
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -30,8 +30,11 @@
+ #include <sys/syscall.h>
+ #include <darlingserver/kqchan.hpp>
+ #include <algorithm>
++#include <atomic>
+ #include <cstdint>
+ #include <cstdio>
++#include <cstdlib>
++#include <vector>
+ #include <fstream>
+ #include <iomanip>
+ #include <sstream>
+@@ -73,6 +76,130 @@ constexpr uint32_t XSIM_F_ADDFILESIGS = 83U;
+ constexpr uint32_t XSIM_F_ADDFILESIGS_RETURN = 97U;
+ constexpr size_t XSIM_FILESIG_CACHE_MAX = 256;
+ 
++constexpr size_t XSIM_CALL_STAT_LOW_LIMIT = 512;
++constexpr size_t XSIM_CALL_STAT_XSIM_BASE = XSIM_CALL_STAT_LOW_LIMIT;
++constexpr size_t XSIM_CALL_STAT_XSIM_COUNT = 16;
++constexpr size_t XSIM_CALL_STAT_S2C_SLOT = XSIM_CALL_STAT_XSIM_BASE + XSIM_CALL_STAT_XSIM_COUNT;
++constexpr size_t XSIM_CALL_STAT_PUSH_REPLY_SLOT = XSIM_CALL_STAT_S2C_SLOT + 1;
++constexpr size_t XSIM_CALL_STAT_OTHER_SLOT = XSIM_CALL_STAT_PUSH_REPLY_SLOT + 1;
++constexpr size_t XSIM_CALL_STAT_SLOTS = XSIM_CALL_STAT_OTHER_SLOT + 1;
++
++void dumpCallStats();
++
++struct xsim_call_stats_t {
++	bool enabled = false;
++	std::string output_path;
++	std::atomic<uint64_t> total{0};
++	std::atomic<uint64_t> counts[XSIM_CALL_STAT_SLOTS]{};
++	std::atomic<uint32_t> raw_callnums[XSIM_CALL_STAT_SLOTS]{};
++	std::mutex write_mutex;
++
++	xsim_call_stats_t() {
++		const char* path = std::getenv("XSIM_DSERVER_CALL_STATS");
++		if (path != nullptr && path[0] != '\0') {
++			enabled = true;
++			output_path = path;
++			std::atexit(dumpCallStats);
++		}
++	}
++};
++
++xsim_call_stats_t& getCallStats() {
++	static xsim_call_stats_t stats;
++	return stats;
++}
++
++const char* callStatName(uint32_t raw) {
++	if (raw == XSIM_DSERVER_CALLNUM_ADDFILESIGS) {
++		return "XSIM_DSERVER_CALLNUM_ADDFILESIGS";
++	}
++	if (raw == dserver_callnum_invalid) {
++		return "other";
++	}
++	const char* name = dserver_callnum_to_string(static_cast<dserver_callnum_t>(raw));
++	return (name != nullptr && name[0] != '\0') ? name : "unknown";
++}
++
++void dumpCallStats() {
++	auto& stats = getCallStats();
++	if (!stats.enabled || stats.output_path.empty()) {
++		return;
++	}
++	std::lock_guard<std::mutex> lock(stats.write_mutex);
++	struct StatEntry {
++		uint32_t raw;
++		uint64_t count;
++	};
++	std::vector<StatEntry> entries;
++	entries.reserve(64);
++	for (size_t i = 0; i < XSIM_CALL_STAT_OTHER_SLOT; ++i) {
++		uint64_t count = stats.counts[i].load(std::memory_order_relaxed);
++		if (count == 0) {
++			continue;
++		}
++		uint32_t raw = stats.raw_callnums[i].load(std::memory_order_relaxed);
++		entries.push_back(StatEntry{raw, count});
++	}
++	std::sort(entries.begin(), entries.end(), [](const StatEntry& a, const StatEntry& b) {
++		if (a.count != b.count) {
++			return a.count > b.count;
++		}
++		return a.raw < b.raw;
++	});
++	const uint64_t total = stats.total.load(std::memory_order_relaxed);
++	const uint64_t other = stats.counts[XSIM_CALL_STAT_OTHER_SLOT].load(std::memory_order_relaxed);
++	const std::string tmpPath = stats.output_path + ".tmp";
++	std::ofstream out(tmpPath, std::ios::out | std::ios::trunc);
++	if (!out.is_open()) {
++		return;
++	}
++	out << "{\n  \"total\": " << total << ",\n  \"other\": " << other << ",\n  \"calls\": [\n";
++	for (size_t i = 0; i < entries.size(); ++i) {
++		const auto& e = entries[i];
++		out << "    {\"number\": \"0x" << std::hex << e.raw << std::dec
++		    << "\", \"raw\": " << e.raw
++		    << ", \"name\": \"" << callStatName(e.raw)
++		    << "\", \"count\": " << e.count << "}";
++		if (i + 1 < entries.size()) {
++			out << ",";
++		}
++		out << "\n";
++	}
++	out << "  ]\n}\n";
++	out.close();
++	if (!out.good()) {
++		return;
++	}
++	::chmod(tmpPath.c_str(), 0644);
++	::rename(tmpPath.c_str(), stats.output_path.c_str());
++}
++
++inline void recordCallStat(uint32_t callnum) {
++	auto& stats = getCallStats();
++	if (__builtin_expect(!stats.enabled, 1)) {
++		return;
++	}
++	size_t slot = XSIM_CALL_STAT_OTHER_SLOT;
++	const uint32_t masked = callnum & 0x7fffffffU;
++	if (masked < XSIM_CALL_STAT_LOW_LIMIT) {
++		slot = masked;
++	} else if (callnum >= 0x58530001U && callnum < 0x58530001U + XSIM_CALL_STAT_XSIM_COUNT) {
++		slot = XSIM_CALL_STAT_XSIM_BASE + (callnum - 0x58530001U);
++	} else if (callnum == dserver_callnum_s2c) {
++		slot = XSIM_CALL_STAT_S2C_SLOT;
++	} else if (callnum == dserver_callnum_push_reply) {
++		slot = XSIM_CALL_STAT_PUSH_REPLY_SLOT;
++	}
++	if (slot != XSIM_CALL_STAT_OTHER_SLOT && stats.raw_callnums[slot].load(std::memory_order_relaxed) == 0) {
++		stats.raw_callnums[slot].store(callnum, std::memory_order_relaxed);
++	}
++	stats.counts[slot].fetch_add(1, std::memory_order_relaxed);
++	const uint64_t total = stats.total.fetch_add(1, std::memory_order_relaxed) + 1;
++	if (total == 1000 || total == 5000 || (total % 25000U) == 0) {
++		dumpCallStats();
++	}
++}
++
+ struct xsim_addfilesigs_req_t {
+ 	uint32_t number;
+ 	int32_t pid;
+@@ -282,6 +409,7 @@ std::shared_ptr<DarlingServer::Call> DarlingServer::Call::callFromMessage(Messag
+ 	}
+ 
+ 	dserver_rpc_callhdr_t* header = reinterpret_cast<dserver_rpc_callhdr_t*>(requestMessage.data().data());
++	recordCallStat(header->number);
+ 	if (header->number == XSIM_DSERVER_CALLNUM_ADDFILESIGS) {
+ 		handleAddFileSigsCall(std::move(requestMessage));
+ 		return nullptr;
+diff --git a/src/message.cpp b/src/message.cpp
+index 6e800e0..b9fa30a 100644
+--- a/src/message.cpp
++++ b/src/message.cpp
+@@ -475,9 +475,10 @@ void DarlingServer::Message::setSendNotificationCallback(std::function<void()> s
+ 
+ void DarlingServer::MessageQueue::push(Message&& message) {
+ 	std::unique_lock lock(_lock);
++	const bool wasEmpty = _messages.empty();
+ 	_messages.push_back(std::move(message));
+ 
+-	if (_messages.size() > 0) {
++	if (wasEmpty) {
+ 		auto callback = _messageArrivalNotificationCallback;
+ 		lock.unlock();
+ 		if (callback) {
+diff --git a/src/process.cpp b/src/process.cpp
+index daeb1e0..907f7d8 100644
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -28,7 +28,8 @@
+ #include <darlingserver/logging.hpp>
+ 
+ #include <fstream>
+-#include <regex>
++#include <cstdlib>
++#include <string_view>
+ #include <cstdio>
+ 
+ #include <sys/mman.h>
+@@ -1122,7 +1123,62 @@ DarlingServer::Process::MemoryInfo DarlingServer::Process::memoryInfo() const {
+ 	return info;
+ };
+ 
+-static const std::regex memoryRegionEntryRegex("([0-9a-fA-F]+)\\-([0-9a-fA-F]+)\\s+((?:r|w|x|p|s|\\-)+)\\s+([0-9a-fA-F]+)");
++static bool parseMapsLine(const std::string& line, uintptr_t& startAddress, uintptr_t& endAddress, std::string_view* permsOut, uint64_t* mapOffsetOut) {
++	const char* p = line.c_str();
++	char* endPtr = nullptr;
++
++	unsigned long long start = std::strtoull(p, &endPtr, 16);
++	if (endPtr == p || *endPtr != '-') {
++		return false;
++	}
++	p = endPtr + 1;
++	unsigned long long end = std::strtoull(p, &endPtr, 16);
++	if (endPtr == p) {
++		return false;
++	}
++
++	startAddress = static_cast<uintptr_t>(start);
++	endAddress = static_cast<uintptr_t>(end);
++
++	if (!permsOut && !mapOffsetOut) {
++		return true;
++	}
++
++	p = endPtr;
++	if (*p != ' ' && *p != '\t') {
++		return false;
++	}
++	while (*p == ' ' || *p == '\t') {
++		++p;
++	}
++
++	const char* permsStart = p;
++	while (*p == 'r' || *p == 'w' || *p == 'x' || *p == 'p' || *p == 's' || *p == '-') {
++		++p;
++	}
++	if (p == permsStart) {
++		return false;
++	}
++	if (permsOut) {
++		*permsOut = std::string_view(permsStart, static_cast<size_t>(p - permsStart));
++	}
++
++	if (*p != ' ' && *p != '\t') {
++		return false;
++	}
++	while (*p == ' ' || *p == '\t') {
++		++p;
++	}
++
++	unsigned long long offset = std::strtoull(p, &endPtr, 16);
++	if (endPtr == p) {
++		return false;
++	}
++	if (mapOffsetOut) {
++		*mapOffsetOut = static_cast<uint64_t>(offset);
++	}
++	return true;
++}
+ 
+ DarlingServer::Process::MemoryRegionInfo DarlingServer::Process::memoryRegionInfo(uintptr_t address) const {
+ 	if (isDead()) {
+@@ -1136,39 +1192,36 @@ DarlingServer::Process::MemoryRegionInfo DarlingServer::Process::memoryRegionInf
+ 	uintptr_t endAddress;
+ 
+ 	while (std::getline(file, line)) {
+-		std::smatch match;
++		std::string_view perms;
+ 
+-		if (!std::regex_search(line, match, memoryRegionEntryRegex)) {
++		if (!parseMapsLine(line, info.startAddress, endAddress, &perms, &info.mapOffset)) {
+ 			processLog.warning() << "Encountered malformed `/proc/<pid>/maps` entry? Definitely a bug (on our part)." << processLog.endLog;
+ 			continue;
+ 		}
+ 
+-		info.startAddress = std::stoul(match[1].str(), nullptr, 16);
+-		endAddress = std::stoul(match[2].str(), nullptr, 16);
++		if (info.startAddress > address) {
++			break;
++		}
+ 
+-		if (endAddress <= address || info.startAddress > address) {
++		if (endAddress <= address) {
+ 			continue;
+ 		}
+ 
+ 		info.pageCount = (endAddress - info.startAddress) / sysconf(_SC_PAGESIZE);
+ 
+-		info.mapOffset = std::stoul(match[4].str(), nullptr, 16);
+-
+-		auto perms = match[3].str();
+-
+ 		info.protection = 0;
+ 
+-		if (perms.find('r') != std::string::npos) {
++		if (perms.find('r') != std::string_view::npos) {
+ 			info.protection |= PROT_READ;
+ 		}
+-		if (perms.find('w') != std::string::npos) {
++		if (perms.find('w') != std::string_view::npos) {
+ 			info.protection |= PROT_WRITE;
+ 		}
+-		if (perms.find('x') != std::string::npos) {
++		if (perms.find('x') != std::string_view::npos) {
+ 			info.protection |= PROT_EXEC;
+ 		}
+ 
+-		info.shared = perms.find('s') != std::string::npos;
++		info.shared = perms.find('s') != std::string_view::npos;
+ 
+ 		return info;
+ 	}
+@@ -1336,8 +1389,6 @@ void DarlingServer::Process::syncMemory(uintptr_t address, size_t size, int sync
+ 	return thread->syncMemory(address, size, sync_flags);
+ };
+ 
+-static const std::regex memoryRegionEntryAddressRegex("([0-9a-fA-F]+)\\-([0-9a-fA-F]+)");
+-
+ uintptr_t DarlingServer::Process::getNextRegion(uintptr_t address) const {
+ 	if (isDead()) {
+ 		throw std::system_error(ESRCH, std::generic_category(), "dead process; can't call getNextRegion");
+@@ -1347,16 +1398,14 @@ uintptr_t DarlingServer::Process::getNextRegion(uintptr_t address) const {
+ 	std::string line;
+ 
+ 	while (std::getline(file, line)) {
+-		std::smatch match;
++		uintptr_t startAddress = 0;
++		uintptr_t endAddress = 0;
+ 
+-		if (!std::regex_search(line, match, memoryRegionEntryAddressRegex)) {
++		if (!parseMapsLine(line, startAddress, endAddress, nullptr, nullptr)) {
+ 			processLog.warning() << "Encountered malformed `/proc/<pid>/maps` entry? Definitely a bug (on our part)." << processLog.endLog;
+ 			continue;
+ 		}
+ 
+-		auto startAddress = std::stoul(match[1].str(), nullptr, 16);
+-		auto endAddress = std::stoul(match[2].str(), nullptr, 16);
+-
+ 		if (startAddress <= address) {
+ 			continue;
+ 		}
+diff --git a/src/server.cpp b/src/server.cpp
+index b572721..47a1805 100644
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -561,7 +561,7 @@ DarlingServer::Server::Server(std::string prefix):
+ 	}
+ 
+ 	settings.data.ptr = &_wakeupFD;
+-	settings.events = EPOLLIN | EPOLLONESHOT;
++	settings.events = EPOLLIN;
+ 
+ 	if (epoll_ctl(_epollFD, EPOLL_CTL_ADD, _wakeupFD, &settings) < 0) {
+ 		throw std::system_error(errno, std::generic_category(), "Failed to add eventfd to epoll context");
+@@ -623,20 +623,28 @@ void DarlingServer::Server::start() {
+ 			}
+ 		}
+ 
+-		// reset the eventfd by reading from it
+-		eventfd_t value;
+-		eventfd_read(_wakeupFD, &value);
++		if (_wakeupFired) {
++			// reset the eventfd only when it actually fired
++			_wakeupFired = false;
++			eventfd_t value;
++			eventfd_read(_wakeupFD, &value);
++		}
+ 
+ 		if (_canWrite) {
+ 			_canWrite = _outbox.sendMany(_listenerSocket);
+ 		}
+ 
+-		struct epoll_event settings;
+-		settings.data.ptr = &_wakeupFD;
+-		settings.events = (_canWrite) ? (EPOLLIN | EPOLLONESHOT) : 0;
++		const bool shouldArm = _canWrite;
++		if (shouldArm != _wakeupArmed) {
++			struct epoll_event settings;
++			settings.data.ptr = &_wakeupFD;
++			settings.events = shouldArm ? EPOLLIN : 0;
++
++			if (epoll_ctl(_epollFD, EPOLL_CTL_MOD, _wakeupFD, &settings) < 0) {
++				throw std::system_error(errno, std::generic_category(), "Failed to modify eventfd in epoll context");
++			}
+ 
+-		if (epoll_ctl(_epollFD, EPOLL_CTL_MOD, _wakeupFD, &settings) < 0) {
+-			throw std::system_error(errno, std::generic_category(), "Failed to modify eventfd in epoll context");
++			_wakeupArmed = shouldArm;
+ 		}
+ 
+ 		struct epoll_event events[16];
+@@ -662,8 +670,7 @@ void DarlingServer::Server::start() {
+ 					_canWrite = true;
+ 				}
+ 			} else if (event->data.ptr == &_wakeupFD) {
+-				// we allow the loop to go back to the top and try to send some messages
+-				// (if _canWrite is true, the eventfd will be reset; otherwise, there's no point in resetting it)
++				_wakeupFired = true;
+ 			} else if (event->data.ptr == &_timerFD) {
+ 				std::unique_lock lock(_timerLock);
+ 				uint64_t expirations = 0;
+diff --git a/src/thread.cpp b/src/thread.cpp
+index 8b34525..37d2f44 100644
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -27,6 +27,7 @@
+ #include <darlingserver/logging.hpp>
+ #include <filesystem>
+ #include <fstream>
++#include <cstdlib>
+ #include <unistd.h>
+ 
+ #include <sys/mman.h>
+@@ -88,32 +89,50 @@ DarlingServer::Thread::Thread(std::shared_ptr<Process> process, NSID nsid, void*
+ {
+ 	_tid = -1;
+ 
++	auto& tidRegistry = threadRegistry();
+ 	for (const auto& entry: std::filesystem::directory_iterator("/proc/" + std::to_string(process->id()) + "/task")) {
++		const std::string& filename = entry.path().filename().native();
++		char* nameEnd = nullptr;
++		long candidateTid = std::strtol(filename.c_str(), &nameEnd, 10);
++		if (nameEnd != filename.c_str() && *nameEnd == '\0' && candidateTid > 0) {
++			if (tidRegistry.lookupEntryByID(static_cast<ID>(candidateTid)).has_value()) {
++				continue;
++			}
++		}
++
+ 		std::ifstream statusFile(entry.path() / "status");
+ 		std::string line;
+ 
+ 		while (std::getline(statusFile, line)) {
+-			if (line.substr(0, sizeof("NSpid") - 1) == "NSpid") {
++			if (line.size() >= sizeof("NSpid") - 1 && line.compare(0, sizeof("NSpid") - 1, "NSpid") == 0) {
+ 				auto pos = line.find_last_of('\t');
+-				std::string id;
++				const char* idStr = (pos != line.npos) ? (line.c_str() + pos + 1) : "";
+ 
+-				if (pos != line.npos) {
+-					id = line.substr(pos + 1);
++				if (*idStr == '\0') {
++					throw std::runtime_error("Failed to parse thread ID");
+ 				}
+ 
+-				if (id.empty()) {
++				char* idEnd = nullptr;
++				long parsedNstid = std::strtol(idStr, &idEnd, 10);
++				if (idEnd == idStr) {
+ 					throw std::runtime_error("Failed to parse thread ID");
+ 				}
+ 
+-				if (std::stoi(id) != _nstid) {
+-					continue;
++				if (parsedNstid != _nstid) {
++					break;
+ 				}
+ 
+-				_tid = std::stoi(entry.path().filename().string());
++				_tid = (nameEnd != filename.c_str() && *nameEnd == '\0' && candidateTid > 0)
++					? static_cast<ID>(candidateTid)
++					: std::stoi(filename);
+ 
+ 				break;
+ 			}
+ 		}
++
++		if (_tid != -1) {
++			break;
++		}
+ 	}
+ 
+ 	// if we can't determine the thread id from procfs, try some other more costly methods.

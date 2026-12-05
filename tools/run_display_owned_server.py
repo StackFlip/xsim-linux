@@ -44,11 +44,14 @@ class OwnedTree:
     deadline is recorded, but the ancestor keeps ownership until ECHILD rather
     than abandoning an uninterruptible descendant.
     """
-    def __init__(self, output, term_grace=.2, kill_grace=2., parent_guard=False):
+    def __init__(self, output, term_grace=.2, kill_grace=2., parent_guard=False, idle_scan_interval=0.0):
         self.output = Path(output)
         self.output.mkdir(parents=True, exist_ok=False)
         self.owner = enable_subreaper()
         self.term_grace, self.kill_grace = term_grace, kill_grace
+        self.idle_scan_interval = float(idle_scan_interval)
+        self._last_scan = None
+        self._last_saved_payload = None
         self.children, self.known, self.waits, self.signals = {}, {}, [], []
         self.stop_signal = None
         self.parent_changed = False
@@ -82,10 +85,13 @@ class OwnedTree:
                       stop_signal=self.stop_signal,
                       parent_changed=self.parent_changed,
                       initial_parent=self.initial_parent)
-        p = self.output / 'ownership.json'
-        temp = p.with_suffix('.tmp')
-        temp.write_text(json.dumps(report, indent=2) + '\n')
-        temp.replace(p)
+        payload = json.dumps(report, indent=2) + '\n'
+        if payload != self._last_saved_payload:
+            p = self.output / 'ownership.json'
+            temp = p.with_suffix('.tmp')
+            temp.write_text(payload)
+            temp.replace(p)
+            self._last_saved_payload = payload
         return report
 
     def descendants(self):
@@ -107,11 +113,22 @@ class OwnedTree:
         result = [rows[pid] for pid in selected if pid != self.owner['pid'] and pid in rows]
         for row in result:
             self.known[(row['pid'], row['birth'])] = row
+        self._last_scan = time.monotonic()
         return result
+
+    def _scan_if_due(self, force=False):
+        if (
+            force
+            or self.idle_scan_interval <= 0
+            or self._last_scan is None
+            or (time.monotonic() - self._last_scan) >= self.idle_scan_interval
+        ):
+            return self.descendants()
+        return None
 
     def drain(self):
         """WNOWAIT permits a birth snapshot before the sole consuming waitpid."""
-        self.descendants()
+        self._scan_if_due()
         while True:
             try:
                 event = os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
@@ -125,6 +142,7 @@ class OwnedTree:
                 self.echild = False
                 self.save()
                 return False
+            self._scan_if_due(force=True)
             try:
                 row = identity(event.si_pid)
             except (FileNotFoundError, ProcessLookupError):
@@ -300,11 +318,20 @@ def serve(output,label,prefix):
     if label == 'candidate': prepare_validation_directory(E)
     resource.setrlimit(resource.RLIMIT_CORE,(0,0));resource.setrlimit(resource.RLIMIT_RTPRIO,(63,63))
     cap='-all,+chown,+dac_override,+fowner,+fsetid,+kill,+setgid,+setuid,+setpcap,+net_bind_service,+net_raw,+sys_chroot,+sys_ptrace,+sys_admin,+mknod,+audit_write,+setfcap'
-    tree=OwnedTree(out/'ownership');cmd=Command('server-start',('setpriv','--bounding-set='+cap,'timeout','--kill-after=5','40','darling','shell','/usr/bin/true'),50);pid=tree.spawn(cmd)
+    stats_file = E / 'dserver-call-stats-path'
+    stats_path = stats_file.read_text().strip() if stats_file.is_file() else ''
+    if stats_path:
+        os.environ['XSIM_DSERVER_CALL_STATS'] = stats_path
+    else:
+        os.environ.pop('XSIM_DSERVER_CALL_STATS', None)
+    tree=OwnedTree(out/'ownership',idle_scan_interval=1.0);cmd=Command('server-start',('setpriv','--bounding-set='+cap,'timeout','--kill-after=5','40','darling','shell','/usr/bin/true'),50);pid=tree.spawn(cmd)
     (out/'supervisor.json').write_text(json.dumps(tree.owner,indent=2)+'\n')
+    startup_completed = False
     while not(out/'stop').exists():
      tree.drain()
-     if any(w['pid']==pid for w in tree.waits): (out/'startup-completed').touch()
+     if not startup_completed and any(w['pid']==pid for w in tree.waits):
+      (out/'startup-completed').touch()
+      startup_completed = True
      time.sleep(.05)
     (out/'final.json').write_text(json.dumps(tree.finish(),indent=2)+'\n')
 

@@ -1616,8 +1616,8 @@ def _set_activity_env(
         if "ACTIVITY_LOG_STDERR" in env_map:
             env_map.pop("ACTIVITY_LOG_STDERR", None)
             changed = True
-        if "OS_ACTIVITY_MODE" in env_map:
-            env_map.pop("OS_ACTIVITY_MODE", None)
+        if env_map.get("OS_ACTIVITY_MODE") != "off":
+            env_map["OS_ACTIVITY_MODE"] = "off"
             changed = True
         return changed
     if (set_activity_log or os_activity_debug) and env_map.get("ACTIVITY_LOG_STDERR") != "1":
@@ -1679,8 +1679,8 @@ def _apply_activity_env_to_config_dir(
                 if "ACTIVITY_LOG_STDERR" in env_data:
                     env_data.pop("ACTIVITY_LOG_STDERR", None)
                     env_changed = True
-                if "OS_ACTIVITY_MODE" in env_data:
-                    env_data.pop("OS_ACTIVITY_MODE", None)
+                if env_data.get("OS_ACTIVITY_MODE") != "off":
+                    env_data["OS_ACTIVITY_MODE"] = "off"
                     env_changed = True
             elif os_activity_debug:
                 if env_data.get("ACTIVITY_LOG_STDERR") != "1":
@@ -3104,6 +3104,15 @@ def _collect_phase2_evidence(
     if dserver_present:
         if not _copy_if_exists(dserver_src, dserver_dst):
             _copy_via_container(container, dserver_src, dserver_dst, allow_empty=True)
+    stats_src = tree / "dserver-call-stats.json"
+    stats_dst = evidence_dir / "dserver-call-stats.json"
+    try:
+        stats_present = stats_src.exists()
+    except PermissionError:
+        stats_present = True
+    if stats_present:
+        if not _copy_if_exists(stats_src, stats_dst):
+            _copy_via_container(container, stats_src, stats_dst, allow_empty=True)
     for input_png in sorted(tree.glob("input-*.png")):
         if input_png.is_file():
             _copy_if_exists(input_png, evidence_dir / input_png.name)
@@ -3221,6 +3230,7 @@ def _collect_phase2_evidence(
             break
     summary["backboardd_metal_lines"] = backboardd_metal_lines
     summary["dserver_log_archived"] = dserver_dst.is_file()
+    summary["dserver_call_stats_archived"] = stats_dst.is_file()
     summary["diag_logs"] = diag_logs
     (evidence_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     return summary
@@ -4245,11 +4255,33 @@ def resolve_trace_targeting(
 
 
 _CONTAINER_BOOT_PROFILER_SCRIPT = r"""
-import json, os, time
+import json, os, select, sys, time
 
 INTERVAL = float(os.environ.get("XSIM_PROFILE_INTERVAL", "0.25"))
+MAX_SECONDS = float(os.environ.get("XSIM_PROFILE_MAX_SECONDS", "900"))
+START_MONO = time.monotonic()
 SELF_PID = os.getpid()
 CLK_TCK = os.sysconf("SC_CLK_TCK")
+
+
+def _should_stop(wait_s):
+    if time.monotonic() - START_MONO >= MAX_SECONDS:
+        return True
+    wait_s = max(0.0, float(wait_s))
+    try:
+        readable, _, _ = select.select([0], [], [], wait_s)
+    except (OSError, ValueError):
+        if wait_s > 0:
+            time.sleep(wait_s)
+        return False
+    if readable:
+        try:
+            chunk = os.read(0, 64)
+        except OSError:
+            return True
+        if not chunk or b"stop" in chunk:
+            return True
+    return False
 
 
 def sample():
@@ -4311,14 +4343,16 @@ def sample():
 
 
 while True:
+    if _should_stop(0.0):
+        break
     t0 = time.monotonic()
     try:
         print(json.dumps(sample(), separators=(",", ":")), flush=True)
     except BrokenPipeError:
         break
     dt = INTERVAL - (time.monotonic() - t0)
-    if dt > 0:
-        time.sleep(dt)
+    if _should_stop(dt):
+        break
 """.strip()
 
 
@@ -4336,6 +4370,7 @@ def _start_container_boot_profiler(
         [
             "docker",
             "exec",
+            "-i",
             "--user",
             "root",
             "-e",
@@ -4347,6 +4382,7 @@ def _start_container_boot_profiler(
             "-c",
             _CONTAINER_BOOT_PROFILER_SCRIPT,
         ],
+        stdin=subprocess.PIPE,
         stdout=out_fh,
         stderr=subprocess.PIPE,
     )
@@ -4359,6 +4395,21 @@ def _stop_container_boot_profiler(
 ) -> None:
     """Terminate the background /proc sampler cleanly and close its output file."""
     if proc is not None:
+        if proc.stdin is not None:
+            try:
+                proc.stdin.write(b"stop\n")
+                proc.stdin.flush()
+            except (BrokenPipeError, OSError):
+                pass
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                pass
         if proc.poll() is None:
             proc.terminate()
             try:
@@ -5087,6 +5138,15 @@ def run_boot_trace(
                 quiet=bool(metal_fast),
             )
             _wait_vulkan_host_ready(vulkan_proc, vulkan_log_path, timeout_seconds=20.0)
+        if tree.is_dir():
+            stats_cfg_path = tree / "dserver-call-stats-path"
+            stats_out_path = tree / "dserver-call-stats.json"
+            if profile_boot:
+                stats_out_path.unlink(missing_ok=True)
+                stats_cfg_path.write_text(str(stats_out_path) + "\n")
+            else:
+                stats_cfg_path.unlink(missing_ok=True)
+                stats_out_path.unlink(missing_ok=True)
         if profile_boot:
             profiler_proc, profiler_fh, profiler_jsonl = _start_container_boot_profiler(
                 container, evidence_dir

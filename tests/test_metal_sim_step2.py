@@ -3944,6 +3944,7 @@ class ReuseTreeAndOptimizationsWave65Tests(unittest.TestCase):
             )
             lsd_env = plistlib.loads((tree / "configuration/jobs/com.apple.lsd.plist").read_bytes())["EnvironmentVariables"]
             self.assertNotIn("ACTIVITY_LOG_STDERR", lsd_env)
+            self.assertEqual(lsd_env.get("OS_ACTIVITY_MODE"), "off")
 
             # Now test run_boot_trace with reuse_tree=True sets XSIM_DISPLAY_DATA_SNAPSHOTS=0 and does not call prepare_clean_boot
             observed = {}
@@ -4008,9 +4009,10 @@ class ReuseTreeAndOptimizationsWave65Tests(unittest.TestCase):
 
             self.assertEqual(observed["snapshots_env"], "0")
             self.assertFalse(any("tools.prepare_clean_boot" in str(c.args[0]) for c in mock_run.call_args_list))
-            # quiet_os_log=False restored ACTIVITY_LOG_STDERR="1"
+            # quiet_os_log=False restored ACTIVITY_LOG_STDERR="1" and cleared OS_ACTIVITY_MODE
             lsd_env2 = plistlib.loads((tree / "configuration/jobs/com.apple.lsd.plist").read_bytes())["EnvironmentVariables"]
             self.assertEqual(lsd_env2.get("ACTIVITY_LOG_STDERR"), "1")
+            self.assertNotIn("OS_ACTIVITY_MODE", lsd_env2)
             meta = json.loads((evidence / "run-meta.json").read_text())
             self.assertTrue(meta["reuse_tree"])
 
@@ -4812,7 +4814,7 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
                 self.assertNotIn("OS_ACTIVITY_DT_MODE", bp["Bootstrap"]["Child"])
                 self.assertEqual(json.loads((tree / cfg_name / "environment.json").read_text())["OS_ACTIVITY_MODE"], "debug")
 
-            # Reusing with --metal-fast --quiet-os-log strips OS_ACTIVITY_MODE and sets fast env vars.
+            # Reusing with --metal-fast --quiet-os-log sets OS_ACTIVITY_MODE=off and sets fast env vars.
             events.clear()
             argv_fast = [
                 "run_metal_boot_trace.py",
@@ -4843,9 +4845,9 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             self.assertEqual(seen_envs["XSIM_SKIP_WINDOW_CAPTURE"], "1")
             for cfg_name in ("configuration", "ui-configuration"):
                 bp = plistlib.loads((tree / cfg_name / "launchd_bootstrap.plist").read_bytes())
-                self.assertNotIn("OS_ACTIVITY_MODE", bp["Bootstrap"]["Self"])
-                self.assertNotIn("OS_ACTIVITY_MODE", bp["Bootstrap"]["Child"])
-                self.assertNotIn("OS_ACTIVITY_MODE", json.loads((tree / cfg_name / "environment.json").read_text()))
+                self.assertEqual(bp["Bootstrap"]["Self"].get("OS_ACTIVITY_MODE"), "off")
+                self.assertEqual(bp["Bootstrap"]["Child"].get("OS_ACTIVITY_MODE"), "off")
+                self.assertEqual(json.loads((tree / cfg_name / "environment.json").read_text()).get("OS_ACTIVITY_MODE"), "off")
 
 
     def test_wave6_9_poster_capture_fade_in_visuals_and_unload_watch(self):
@@ -5411,6 +5413,65 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             self.assertIn("launchd_sim->Home ready", phase_names)
             self.assertIn("Settings tap->Settings ready", phase_names)
             self.assertIn("General tap->General ready", phase_names)
+
+    def test_collect_phase2_evidence_archives_dserver_call_stats(self):
+        from tools.run_metal_boot_trace import _collect_phase2_evidence
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "tree"
+            ev = root / "ev"
+            tree.mkdir()
+            ev.mkdir()
+            payload = {"total": 42, "other": 0, "calls": [{"number": "0x5853000a", "raw": 1481834506, "name": "XSIM_DSERVER_CALLNUM_ADDFILESIGS", "count": 42}]}
+            (tree / "dserver-call-stats.json").write_text(json.dumps(payload))
+            summary = _collect_phase2_evidence(tree, ev, container="ctr")
+            self.assertTrue(summary["dserver_call_stats_archived"])
+            self.assertEqual(json.loads((ev / "dserver-call-stats.json").read_text())["total"], 42)
+
+    def test_container_boot_profiler_exits_on_stdin_eof(self):
+        from tools.run_metal_boot_trace import (
+            _CONTAINER_BOOT_PROFILER_SCRIPT,
+            _start_container_boot_profiler,
+            _stop_container_boot_profiler,
+        )
+
+        env = {**os.environ, "XSIM_PROFILE_INTERVAL": "0.05"}
+        proc = subprocess.Popen(
+            [sys.executable, "-B", "-u", "-c", _CONTAINER_BOOT_PROFILER_SCRIPT],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+        )
+        try:
+            line = proc.stdout.readline()
+            sample_obj = json.loads(line.decode("utf-8"))
+            self.assertIn("t_unix", sample_obj)
+            self.assertIsInstance(sample_obj["procs"], list)
+            t0 = time.monotonic()
+            _stop_container_boot_profiler(proc, None)
+            elapsed = time.monotonic() - t0
+            self.assertLess(elapsed, 2.0)
+            self.assertEqual(proc.returncode, 0)
+        finally:
+            if proc.stdout is not None:
+                proc.stdout.close()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_proc = mock.Mock()
+            with mock.patch("tools.run_metal_boot_trace.subprocess.Popen", return_value=fake_proc) as popen_mock:
+                ret_proc, out_fh, jsonl_path = _start_container_boot_profiler("ctr", Path(tmp))
+                out_fh.close()
+            self.assertIs(ret_proc, fake_proc)
+            self.assertEqual(jsonl_path, Path(tmp) / "boot-profile.jsonl")
+            argv = popen_mock.call_args.args[0]
+            self.assertEqual(argv[:3], ["docker", "exec", "-i"])
+            self.assertEqual(popen_mock.call_args.kwargs.get("stdin"), subprocess.PIPE)
+
 
 
 if __name__ == "__main__":
