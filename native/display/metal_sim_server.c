@@ -149,6 +149,8 @@ static const char *cfg_vulkan_socket = 0;
 static uint64_t cfg_version = 3;
 static uint64_t cfg_feature_profile = 0;
 static int g_fast_mode = 0;
+static char g_fast_stdout_buf[16384];
+static unsigned g_map_file_err_logs = 0;
 static int vulkan_fd = -1;
 
 static inline void maybe_flush(void)
@@ -304,9 +306,13 @@ static int open_map_file_fd(uint64_t seq, const void *addr, size_t len)
     *__error() = 0;
     int fd = open(path, DARWIN_O_RDWR);
     int err = (fd < 0) ? *__error() : 0;
-    if (fd < 0 || !g_fast_mode) {
+    int should_log = !g_fast_mode || (fd < 0 && g_map_file_err_logs < 8);
+    if (should_log) {
         printf("metal-sim-server map_files seq=%llu path=%s fd=%d errno=%d\n",
                (unsigned long long)seq, path, fd, err);
+        if (g_fast_mode && fd < 0 && ++g_map_file_err_logs == 8) {
+            printf("metal-sim-server map_files suppressing further fast-mode errors\n");
+        }
         if (fd < 0) {
             fflush(0);
         } else {
@@ -2369,7 +2375,7 @@ int main(int argc, char **argv)
     }
 
     if (g_fast_mode) {
-        setvbuf(__stdoutp, 0, 1, 0);
+        setvbuf(__stdoutp, g_fast_stdout_buf, 0, sizeof(g_fast_stdout_buf));
     }
 
     if (cfg_dump_dir) {

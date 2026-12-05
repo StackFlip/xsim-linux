@@ -23,7 +23,7 @@ def main() -> None:
     verify(xpc, "5c74d94fa65c39d3823c1f19b994db3d", {0x161ca: bytes.fromhex("554889e54883ec20488b059fe2020048")})
     verify(SFB, "2558e10ed0373bedabcdf81a7285e6c9", {
         0x9533: bytes.fromhex("554889e541565389fb"), 0x95a0: bytes.fromhex("554889e55350")})
-    symbols = ["_NDR_record", "___bzero", "_dlopen", "_dlsym", "_dladdr", "_getenv", "_getpid", "_getuid", "_geteuid",
+    symbols = ["_NDR_record", "___bzero", "_dlopen", "_dlsym", "_dladdr", "_getenv", "_getpid", "_getprogname", "_getuid", "_geteuid",
                "_printf", "_fflush", "___error", "__exit", "_mach_task_self_", "_task_get_special_port", "_mach_port_type",
                "_mach_port_get_refs", "_mach_port_deallocate", "_mach_port_destroy", "_mach_msg", "_mach_msg_destroy",
                "_mach_reply_port", "_memset", "_strcmp"]

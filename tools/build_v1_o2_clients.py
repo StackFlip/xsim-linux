@@ -35,7 +35,7 @@ REBUILT_O2_FILES = (
 
 _OPT_TOKEN_RE = re.compile(r"^-O(?:[0-9sgz]|fast)?$|^--optimize(?:=.*)?$")
 _FLAGS_LINE_RE = re.compile(r"^(C_FLAGS|CXX_FLAGS)\s*=\s*(.*)$")
-_BUILD_OUT_LINE_RE = re.compile(r"^(src/\S+\.(?:o|a|dylib)|src/\S+/dyld):")
+_BUILD_OUT_LINE_RE = re.compile(r"^(src/\S+\.(?:o|a|dylib)|src/\S+/(?:dyld|mldr)):")
 
 
 @dataclass(frozen=True)
@@ -113,6 +113,11 @@ DARLING_BUILD_PHASES: tuple[tuple[DarlingTargetSpec, ...], ...] = (
 
 ALL_DARLING_TARGETS: tuple[DarlingTargetSpec, ...] = tuple(
     spec for phase in DARLING_BUILD_PHASES for spec in phase
+)
+MLDR_TARGET = DarlingTargetSpec(
+    "mldr",
+    "src/startup/mldr/CMakeFiles/mldr.dir",
+    "src/startup/mldr/mldr",
 )
 
 
@@ -348,6 +353,7 @@ def rebuild_darling_clients_o2(
     build_dir: Path,
     logs_dir: Path,
     jobs: int = 12,
+    rebuild_mldr: bool = False,
 ) -> tuple[dict[str, Path], dict]:
     """Reflink v1/b1 darling/build, rewrite target flags.make to -O2, and build via bwrap."""
     src_build = v1_base / "darling/build"
@@ -358,8 +364,11 @@ def rebuild_darling_clients_o2(
     subprocess.run(["cp", "-a", "--reflink=auto", str(src_build), str(build_dir)], check=True)
     clone_seconds = round(time.monotonic() - t_clone, 3)
 
+    targeted_specs = ALL_DARLING_TARGETS + ((MLDR_TARGET,) if rebuild_mldr else ())
+    targeted_phases = DARLING_BUILD_PHASES + (((MLDR_TARGET,),) if rebuild_mldr else ())
+
     rewritten_flags: list[str] = []
-    for spec in ALL_DARLING_TARGETS:
+    for spec in targeted_specs:
         fm_path = build_dir / spec.cmake_dir / "flags.make"
         if not fm_path.is_file():
             raise FileNotFoundError(f"Missing flags.make: {fm_path}")
@@ -367,14 +376,14 @@ def rebuild_darling_clients_o2(
         fm_path.write_text(updated, encoding="utf-8")
         rewritten_flags.append(spec.cmake_dir)
 
-    removed = collect_target_outputs(build_dir, ALL_DARLING_TARGETS)
+    removed = collect_target_outputs(build_dir, targeted_specs)
     for path in removed:
         path.unlink()
 
     t_build = time.monotonic()
     combined_logs: list[str] = []
     target_timings: list[dict] = []
-    for phase in DARLING_BUILD_PHASES:
+    for phase in targeted_phases:
         for spec in phase:
             t_tgt = time.monotonic()
             cmd = _bwrap_cmd(
@@ -400,7 +409,8 @@ def rebuild_darling_clients_o2(
     compile_stats = verify_o2_build_log(log_text)
 
     outputs: dict[str, Path] = {}
-    for spec in DARLING_BUILD_PHASES[-1]:
+    final_specs = list(DARLING_BUILD_PHASES[-1]) + ([MLDR_TARGET] if rebuild_mldr else [])
+    for spec in final_specs:
         assert spec.output_rel is not None
         out_path = build_dir / spec.output_rel
         if not out_path.is_file():
@@ -476,8 +486,9 @@ def build_v1_o2_clients(
     force: bool = False,
     keep_build: bool = False,
     check_disk_floor: bool = True,
+    rebuild_mldr: bool = False,
 ) -> dict:
-    """Rebuild the 5 hot v1/b1 client binaries at -O2 and freeze into out_root/b-o2."""
+    """Rebuild the 5 hot v1/b1 client binaries (and optionally mldr) at -O2 and freeze into out_root/b-o2."""
     started = time.monotonic()
     if check_disk_floor:
         subprocess.run([sys.executable, str(REPO_ROOT / "tools/disk_floor.py")], check=True)
@@ -507,15 +518,18 @@ def build_v1_o2_clients(
         build_dir=build_dir,
         logs_dir=logs_dir,
         jobs=jobs,
+        rebuild_mldr=rebuild_mldr,
     )
     host_launchd_path, launchd_meta = rebuild_host_launchd_o2(v1_base, host_work_dir, logs_dir)
 
+    expected_rebuilt = [*REBUILT_O2_FILES, *(["mldr"] if rebuild_mldr else [])]
+    expected_rebuilt_set = set(expected_rebuilt)
     rebuilt_sources = {
         **darling_outputs,
         "host-launchd": host_launchd_path,
     }
-    if set(rebuilt_sources) != set(REBUILT_O2_FILES):
-        raise RuntimeError(f"Rebuilt file set mismatch: {sorted(rebuilt_sources)} != {sorted(REBUILT_O2_FILES)}")
+    if set(rebuilt_sources) != expected_rebuilt_set:
+        raise RuntimeError(f"Rebuilt file set mismatch: {sorted(rebuilt_sources)} != {sorted(expected_rebuilt_set)}")
 
     bundle_dir.mkdir(parents=True)
     provider_dir = bundle_dir / "provider"
@@ -530,8 +544,8 @@ def build_v1_o2_clients(
 
     new_files = {name: p1.sha256_file(provider_dir / name) for name in sorted(parent_manifest["files"])}
     changed = sorted(name for name in new_files if new_files[name] != parent_manifest["files"][name])
-    if set(changed) != set(REBUILT_O2_FILES):
-        raise RuntimeError(f"Expected changed files {sorted(REBUILT_O2_FILES)}, got {changed}")
+    if set(changed) != expected_rebuilt_set:
+        raise RuntimeError(f"Expected changed files {sorted(expected_rebuilt_set)}, got {changed}")
 
     hooks_summary = _run_source_hooks(provider_dir, logs_dir)
     rpc_abi = w3.verify_rpc_abi_alignment(provider_dir)
@@ -540,21 +554,25 @@ def build_v1_o2_clients(
     compiler_version = subprocess.check_output(["/usr/bin/clang", "--version"], text=True).splitlines()[0]
     launchd_compiler_version = subprocess.check_output(["clang-19", "--version"], text=True).splitlines()[0]
 
+    rebuilt_targets = [spec.name for spec in ALL_DARLING_TARGETS] + ([MLDR_TARGET.name] if rebuild_mldr else [])
     snapshot_payload = {
         "files": new_files,
         "runtime_apple_files_modified": False,
-        "rebuilt_o2_files": list(REBUILT_O2_FILES),
+        "rebuilt_o2_files": expected_rebuilt,
         "parent_v1_b1_snapshot_sha256": parent_snap_sha,
         "source_hooks_verified": True,
         "source_hooks_summary": hooks_summary,
         "rpc_abi_verified": True,
         "rpc_abi_callnums": rpc_abi,
         "opt_level": "-O2",
-        "darling_targets_rebuilt": [spec.name for spec in ALL_DARLING_TARGETS],
+        "darling_targets_rebuilt": rebuilt_targets,
         "darling_compiler_version": compiler_version,
         "host_launchd_compiler_version": launchd_compiler_version,
         "qualification": "Wave 4 Track C -O2 client rebuild; source hooks (87/87) & RPC ABI verified",
     }
+    if rebuild_mldr:
+        snapshot_payload["mldr_rebuilt"] = True
+        snapshot_payload["mldr_sha256"] = new_files["mldr"]
     snap_path = provider_dir / "snapshot.json"
     snap_path.write_text(json.dumps(snapshot_payload, indent=2) + "\n", encoding="utf-8")
     snap_path.chmod(0o444)
@@ -581,13 +599,13 @@ def build_v1_o2_clients(
             "b_o2": new_files[name],
             "changed": new_files[name] != parent_manifest["files"][name],
         }
-        for name in REBUILT_O2_FILES
+        for name in expected_rebuilt
     }
     receipt = {
         "bundle": str(bundle_dir),
         "provider_snapshot_sha256": snap_sha,
         "parent_v1_b1_snapshot_sha256": parent_snap_sha,
-        "rebuilt_o2_files": list(REBUILT_O2_FILES),
+        "rebuilt_o2_files": expected_rebuilt,
         "sha256_comparison": sha_comparison,
         "source_hooks_verified": True,
         "source_hooks_summary": hooks_summary,
@@ -600,6 +618,9 @@ def build_v1_o2_clients(
         "disk_floor": disk_floor_stdout,
         "elapsed_seconds": round(time.monotonic() - started, 3),
     }
+    if rebuild_mldr:
+        receipt["mldr_rebuilt"] = True
+        receipt["mldr_sha256"] = new_files["mldr"]
     (out_root / "build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return receipt
 
@@ -613,6 +634,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--keep-build", action="store_true")
     parser.add_argument("--skip-disk-floor", action="store_true")
+    parser.add_argument("--rebuild-mldr", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -626,6 +648,7 @@ def main(argv: list[str] | None = None) -> int:
         force=args.force,
         keep_build=args.keep_build,
         check_disk_floor=not args.skip_disk_floor,
+        rebuild_mldr=args.rebuild_mldr,
     )
     print(json.dumps(receipt, indent=2))
     return 0

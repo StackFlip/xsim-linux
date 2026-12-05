@@ -579,5 +579,50 @@ class GetattrlistCommonTests(unittest.TestCase):
                 lib.fixture_fail(0, 0)
                 lib.fixture_registry_shutdown()
 
+    def test_finderinfo_xattr_round_trip_and_absence(self):
+        with tempfile.TemporaryDirectory(dir=self.base) as sub:
+            d = Path(sub)
+            pkg = d / 'pkg'
+            pkg.mkdir()
+            req = Attrs(5, 0, RETURNED | 0x4008, 0, 0, 0, 0)
+
+            rc, out = self.call(pkg, req, options=0x25, size=1024)
+            self.assertEqual(rc, 0)
+            _, ret, fields, _ = self.decode_modern(out, req, 0x25)
+            self.assertEqual(ret[0] & 0x4000, 0)
+            self.assertNotIn(0x4000, fields)
+
+            fndr = bytearray(32)
+            fndr[8:10] = b'\x20\x00'
+            fndr_bytes = bytes(fndr)
+            try:
+                os.setxattr(pkg, 'user.com.apple.FinderInfo', fndr_bytes)
+            except OSError as exc:
+                if exc.errno in (errno.EOPNOTSUPP, errno.ENOTSUP):
+                    self.skipTest('filesystem lacks user xattrs')
+                raise
+
+            rc, out = self.call(pkg, req, options=0x25, size=1024)
+            self.assertEqual(rc, 0)
+            _, ret, fields, _ = self.decode_modern(out, req, 0x25)
+            self.assertEqual(ret[0] & 0x4000, 0x4000)
+            self.assertEqual(fields[0x4000], fndr_bytes)
+
+            # Wrong-length xattr or symlink omits ATTR_CMN_FNDRINFO with PACK_INVAL zero fill.
+            os.setxattr(pkg, 'user.com.apple.FinderInfo', b'short')
+            rc, out = self.call(pkg, req, options=0x2d, size=1024)
+            self.assertEqual(rc, 0)
+            _, ret, fields, _ = self.decode_modern(out, req, 0x2d)
+            self.assertEqual(ret[0] & 0x4000, 0)
+            self.assertEqual(fields[0x4000], bytes(32))
+
+            os.removexattr(pkg, 'user.com.apple.FinderInfo')
+            link = d / 'link'
+            link.symlink_to('pkg')
+            rc, out = self.call(link, req, options=0x25, size=1024)
+            self.assertEqual(rc, 0)
+            _, ret, fields, _ = self.decode_modern(out, req, 0x25)
+            self.assertEqual(ret[0] & 0x4000, 0)
+
 if __name__=='__main__':
     unittest.main()

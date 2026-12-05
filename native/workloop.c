@@ -46,11 +46,12 @@ extern void xsim_kqueue_closed_fd(int);
 #define kevent64 xsim_kevent64_impl
 #define close xsim_kqueue_close
 extern void _simple_dprintf(int,const char *,...);
-enum {CAPACITY=64,EVENTS=32,ADD=1,DELETE=2,ENABLE=4,DISABLE=8,RECEIPT=0x40,ERROR=0x4000,
+enum {SLAB_CAPACITY=64,MAX_NOTE_SLABS=64,EVENTS=32,ADD=1,DELETE=2,ENABLE=4,DISABLE=8,RECEIPT=0x40,ERROR=0x4000,
       WORKLOOP=0x400,IMMEDIATE=1,ERROR_EVENTS=2,MUST_EXIST=0x20000,MUST_NOT_EXIST=0x40000,
       REQUEST=1,SYNC_WAIT=4,SYNC_WAKE=8,UPDATE_QOS=0x10,END_OWNER=0x20,
       DISCOVER_OWNER=0x80,IGNORE_STALE=0x100,WORKLOOP_FILTER=-17};
 struct note {int used,signalled,waiting,vanish_requested,detached,disabled,deferred;uint32_t wake;uint16_t last_flags;uint64_t changed_ns;struct xsim_kevent_qos event;};
+struct note_slab {struct note notes[SLAB_CAPACITY];struct note_slab *next;};
 struct loop {
     uint64_t id;int descriptor,error,stopping,active,request_pending;
     uint32_t wake,owner,servicer;unsigned int references,callbacks;
@@ -59,7 +60,8 @@ struct loop {
     _Atomic uint64_t wake_generation;
 #endif
     int ctl_retained,sched_priority;
-    struct note notes[CAPACITY];
+    struct note_slab first_slab;
+    unsigned int slab_count;
     struct xsim_kevent_qos pending[EVENTS];int count;
     struct xsim_workloop_lineage lineage;
 #ifdef XSIM_SYNC_IPC_BACKEND
@@ -166,11 +168,12 @@ static void stats_dump(struct loop *loop,int force)
 }
 static void stats_registration(struct loop *loop,const struct xsim_kevent_qos *event)
 {
-    for(int i=0;i<CAPACITY;i++) {
-        struct note *n=&loop->notes[i];
-        if(n->used && n->event.ident==event->ident && n->event.filter==event->filter &&
-           n->event.udata==event->udata) {n->last_flags=event->flags;n->changed_ns=monotonic_ns();}
-    }
+    for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
+        for(int i=0;i<SLAB_CAPACITY;i++) {
+            struct note *n=&slab->notes[i];
+            if(n->used && n->event.ident==event->ident && n->event.filter==event->filter &&
+               n->event.udata==event->udata) {n->last_flags=event->flags;n->changed_ns=monotonic_ns();}
+        }
     if(!(event->flags&ADD) || (event->flags&DELETE))return;
     if(!getenv("XSIM_WORKLOOP_COUNTER_DIR"))return;
     /* Dyld forbids initializers in this low-level image, which does not
@@ -206,6 +209,13 @@ static void stats_exit(void)
 /* Named queues are per-process. Lock before the real kqueue barrier; child
  * cleanup drops copied metadata, never destroys a parent's Mach semaphore. */
 static _Atomic int fork_registration,registration_pid;
+static void free_extra_slabs(struct loop *loop)
+{
+    struct note_slab *slab=loop->first_slab.next;
+    loop->first_slab.next=0;
+    loop->slab_count=1;
+    while(slab){struct note_slab *next=slab->next;free(slab);slab=next;}
+}
 void xsim_workloop_fork_prepare(void){lock();}
 void xsim_workloop_fork_parent(void){unlock();}
 void xsim_workloop_fork_child(void)
@@ -214,6 +224,7 @@ void xsim_workloop_fork_child(void)
 #ifdef XSIM_WORKLOOP_EVENT_WAIT
         xsim_event_wait_close(&loops->event_wait);
 #endif
+        free_extra_slabs(loops);
         free(loops);loops=next;}
     atomic_store_explicit(&data_thread,0,memory_order_relaxed);
     /* Only the forking thread survives; the manager creator did not, nor did
@@ -277,17 +288,25 @@ static struct loop *find(uint64_t id)
 static void unlink_loop_locked(struct loop *loop)
 {for(struct loop **p=&loops;*p;p=&(*p)->next)if(*p==loop){*p=loop->next;return;}}
 static struct note *find_note(struct loop *loop,uint64_t ident,int filter)
-{for(int i=0;i<CAPACITY;i++)if(loop->notes[i].used&&loop->notes[i].event.ident==ident&&loop->notes[i].event.filter==filter)return &loop->notes[i];return 0;}
+{
+    for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
+        for(int i=0;i<SLAB_CAPACITY;i++)
+            if(slab->notes[i].used&&slab->notes[i].event.ident==ident&&slab->notes[i].event.filter==filter)
+                return &slab->notes[i];
+    return 0;
+}
 /* Udata-specific registrations retain their identity after fd detachment.
  * A recycled descriptor may have a new live registration alongside the old
  * terminal note; never let deleting the old one touch that new backend. */
 static struct note *find_ordinary(struct loop *loop,const struct xsim_kevent_qos *event)
 {
-    for(int i=0;i<CAPACITY;i++) {
-        struct note *note=&loop->notes[i];
-        if(!note->used || note->event.ident!=event->ident || note->event.filter!=event->filter)continue;
-        if((event->flags&0x80)!=(note->event.flags&0x80))continue;
-        if(!(event->flags&0x80) || event->udata==note->event.udata)return note;
+    for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next) {
+        for(int i=0;i<SLAB_CAPACITY;i++) {
+            struct note *note=&slab->notes[i];
+            if(!note->used || note->event.ident!=event->ident || note->event.filter!=event->filter)continue;
+            if((event->flags&0x80)!=(note->event.flags&0x80))continue;
+            if(!(event->flags&0x80) || event->udata==note->event.udata)return note;
+        }
     }
     return 0;
 }
@@ -300,20 +319,39 @@ void xsim_workloop_closed_fd(int fd)
     xsim_kqueue_closed_fd(fd);
     for(struct loop *loop=loops;loop;loop=loop->next) {
         int changed=0;
-        for(int j=0;j<CAPACITY;j++) {
-            struct note *note=&loop->notes[j];
-            if(!note->used || note->detached || note->event.ident!=(uint64_t)fd ||
-               (note->event.filter!=-1 && note->event.filter!=-2))continue;
-            if(note->vanish_requested)note->detached=1;
-            else *note=(struct note){0};
-            changed=1;
+        for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next) {
+            for(int j=0;j<SLAB_CAPACITY;j++) {
+                struct note *note=&slab->notes[j];
+                if(!note->used || note->detached || note->event.ident!=(uint64_t)fd ||
+                   (note->event.filter!=-1 && note->event.filter!=-2))continue;
+                if(note->vanish_requested)note->detached=1;
+                else *note=(struct note){0};
+                changed=1;
+            }
         }
         if(changed && wake_loop(loop))loop->error=5;
     }
     unlock();
 }
-static unsigned int note_count(struct loop *loop){unsigned int n=0;for(int i=0;i<CAPACITY;i++)n+=!!loop->notes[i].used;return n;}
-static struct note *empty_note(struct loop *loop){for(int i=0;i<CAPACITY;i++)if(!loop->notes[i].used)return &loop->notes[i];return 0;}
+static unsigned int note_count(struct loop *loop)
+{
+    unsigned int n=0;
+    for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
+        for(int i=0;i<SLAB_CAPACITY;i++)n+=!!slab->notes[i].used;
+    return n;
+}
+static struct note *empty_note(struct loop *loop)
+{
+    for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
+        for(int i=0;i<SLAB_CAPACITY;i++)if(!slab->notes[i].used)return &slab->notes[i];
+    if(loop->slab_count>=MAX_NOTE_SLABS)return 0;
+    struct note_slab *extra=calloc(1,sizeof(*extra));
+    if(!extra)return 0;
+    extra->next=loop->first_slab.next;
+    loop->first_slab.next=extra;
+    ++loop->slab_count;
+    return &extra->notes[0];
+}
 static void fill_error(struct xsim_kevent_qos *event,int error){event->flags|=ERROR;event->data=error;}
 static int owner_from_value(uint64_t value,uint32_t *owner)
 {
@@ -511,8 +549,9 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
     uint32_t current=pthread_mach_thread_np(pthread_self());
 #ifdef XSIM_SYNC_IPC_BACKEND
     if(new_owner && new_owner!=loop->servicer && new_owner!=loop->owner) {
-        for(int i=0;i<CAPACITY;i++)if(loop->notes[i].used &&
-            (loop->notes[i].event.fflags&0x8000000fU)==0x80000000U)return 45;
+        for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
+            for(int i=0;i<SLAB_CAPACITY;i++)if(slab->notes[i].used &&
+                (slab->notes[i].event.fflags&0x8000000fU)==0x80000000U)return 45;
     }
 #endif
     if((event->fflags&END_OWNER) && new_owner==current){loop->owner=0;
@@ -612,8 +651,9 @@ static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
     if(!note) {
         /* The linked engine keys live notes by ident/filter. Distinct live
          * udata registrations are unsupported, rather than silently merged. */
-        for(int i=0;i<CAPACITY;i++)if(loop->notes[i].used && !loop->notes[i].detached &&
-            loop->notes[i].event.ident==event->ident && loop->notes[i].event.filter==event->filter)return 45;
+        for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
+            for(int i=0;i<SLAB_CAPACITY;i++)if(slab->notes[i].used && !slab->notes[i].detached &&
+                slab->notes[i].event.ident==event->ident && slab->notes[i].event.filter==event->filter)return 45;
         note=empty_note(loop);if(!note)return 12;
     }
     struct event64 change={.ident=event->ident,.filter=event->filter,.flags=event->flags,
@@ -637,8 +677,9 @@ static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity
                    uint64_t address,uint64_t *residual)
 {
     int count=0;
-    for(int i=0;i<CAPACITY && count<capacity;i++) {
-        struct note *note=&loop->notes[i];
+    for(struct note_slab *slab=&loop->first_slab;slab && count<capacity;slab=slab->next)
+        for(int i=0;i<SLAB_CAPACITY && count<capacity;i++) {
+            struct note *note=&slab->notes[i];
         if(!note->used || !note->detached || note->disabled)continue;
         struct xsim_kevent_qos terminal={.ident=note->event.ident,.filter=note->event.filter,
             .flags=0x190|(note->deferred?DELETE:0x200),.udata=note->event.udata,.qos=note->event.qos};
@@ -728,15 +769,16 @@ struct schedule_check {int priority,error;};
 static void *check_schedule(void *context)
 {
     struct schedule_check *check=context;
+    struct scheduler_scope scope={0};
+    check->error=rr_schedule(check->priority,&scope);
+    if(check->error)return 0;
+    int restored=restore_schedule(&scope);
+    if(restored){check->error=restored;return 0;}
     outside_qos_fn outside=(outside_qos_fn)dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos");
     if(!outside){check->error=45;return 0;}
     int old=outside(1);
     if(old<0){check->error=45;return 0;}
-    struct scheduler_scope scope={0};
-    check->error=rr_schedule(check->priority,&scope);
-    int restored=restore_schedule(&scope);
-    if(!check->error)check->error=restored;
-    if(outside(old)<0 && !check->error)check->error=5;
+    if(outside(old)<0)check->error=5;
     return 0;
 }
 static int preflight_schedule(int priority)
@@ -890,7 +932,9 @@ static void free_loop(struct loop *loop)
 #ifdef XSIM_SYNC_IPC_BACKEND
     if(loop->sync_ipc_registered && sync_backend(5,loop->id,0,0,0))__builtin_trap();
 #endif
-    for(int i=0;i<CAPACITY;i++)if(loop->notes[i].wake)semaphore_destroy(mach_task_self_,loop->notes[i].wake);
+    for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
+        for(int i=0;i<SLAB_CAPACITY;i++)if(slab->notes[i].wake)semaphore_destroy(mach_task_self_,slab->notes[i].wake);
+    free_extra_slabs(loop);
     close(loop->descriptor);
 #ifdef XSIM_WORKLOOP_EVENT_WAIT
     xsim_event_wait_close(&loop->event_wait);
@@ -1104,7 +1148,8 @@ static void *manager(void *context)
         int error=loop->error;unlock();if(error)break;
     }
     lock();
-    if(loop->error)for(int i=0;i<CAPACITY;i++)if(loop->notes[i].waiting)semaphore_signal(loop->notes[i].wake);
+    if(loop->error)for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
+        for(int i=0;i<SLAB_CAPACITY;i++)if(slab->notes[i].waiting)semaphore_signal(slab->notes[i].wake);
     release_user_locked(loop);unlock();
     /* Stopped or failed loops end their manager as before. A worker that
      * returned an error is never handed another job. */
@@ -1194,7 +1239,7 @@ static int create_manager_locked(struct loop *loop)
 static struct loop *allocate_loop_locked(uint64_t id,int retained,int priority,int *error)
 {
     struct loop *loop=calloc(1,sizeof(*loop));if(!loop){*error=12;return 0;}
-    loop->id=id;loop->descriptor=kqueue();
+    loop->id=id;loop->slab_count=1;loop->descriptor=kqueue();
     if(loop->descriptor<0){int allocation_error=*__error();free(loop);*error=allocation_error;return 0;}
     #ifdef XSIM_WORKLOOP_EVENT_WAIT
     if(xsim_event_wait_init(&loop->event_wait,loop->descriptor)){close(loop->descriptor);free(loop);*error=12;return 0;}
@@ -1244,12 +1289,14 @@ long xsim_sys_kqueue_workloop_ctl(unsigned long command,unsigned long options,
         if((params.flags&4) && (params.percent<1 || params.percent>100 || params.refill<1 || params.refill>0xffffff))return -22;
         if(!params.id || params.id==UINT64_MAX)return -22;
         if(params.id>UINT64_MAX-4)return -45; /* backend-reserved identities */
-        if(params.flags!=3 || params.policy!=2)return -45;
+        if((params.flags&3U)!=3U || (params.flags&~7U) || params.policy!=2)return -45;
         int registration_error=register_fork_handlers();if(registration_error)return -registration_error;
         lock();int exists=find(params.id)!=0;unlock();if(exists)return -17;
-        /* The preflight thread publishes no queue. Permission or callback
-         * preparation failures must not leave a successful named handle. */
+        /* Check real Linux SCHED_RR permission before rejecting unbacked CPU-percent
+         * throttling: an unprivileged caller truthfully fails with EPERM on SCHED_RR,
+         * avoiding libdispatch's broken ENOTSUP simulator fallback. */
         int error=preflight_schedule(params.priority);if(error)return -error;
+        if(params.flags&4U)return -45;
         lock();
         if(find(params.id)){unlock();return -17;}
         struct loop *loop=allocate_loop_locked(params.id,1,params.priority,&error);
@@ -1356,7 +1403,8 @@ int xsim_workloop_destroy(uint64_t id)
     lock();struct loop *loop=find(id);if(!loop){unlock();return 2;}
     if(loop->stopping){unlock();return 16;}
     if(loop->servicer==pthread_mach_thread_np(pthread_self())){unlock();return 11;}
-    for(int i=0;i<CAPACITY;i++)if(loop->notes[i].waiting){unlock();return 16;}
+    for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
+        for(int i=0;i<SLAB_CAPACITY;i++)if(slab->notes[i].waiting){unlock();return 16;}
     if(loop->ctl_retained){loop->ctl_retained=0;release_locked(loop);}
     loop->stopping=1;wake_loop(loop);unlock();
     /* Manager holds one reference; callers and synchronous waiters hold their

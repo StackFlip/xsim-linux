@@ -1,0 +1,71 @@
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/xattr/setattrlist_generic.c b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/xattr/setattrlist_generic.c
+index 406d2a0..0ba94cd 100644
+--- a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/xattr/setattrlist_generic.c
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/xattr/setattrlist_generic.c
+@@ -2,6 +2,7 @@
+ #include <stddef.h>
+ 
+ #include <darling/emulation/common/base.h>
++#include <darling/emulation/conversion/duct_errno.h>
+ #include <darling/emulation/conversion/errno.h>
+ #include <darling/emulation/conversion/common_at.h>
+ #include <darling/emulation/linux_premigration/vchroot_expand.h>
+@@ -16,9 +17,10 @@ extern int do_linux_fchmodat(int fd, const char* path, int mode, int flag);
+ #define ATTR_CMN_MODTIME 0x400
+ #define ATTR_CMN_CHGTIME 0x800
+ #define ATTR_CMN_ACCTIME 0x1000
++#define ATTR_CMN_FNDRINFO 0x4000
+ #define ATTR_CMN_ACCESSMASK 0x20000
+ 
+-#define COMMON_SUPPORTED (ATTR_CMN_MODTIME|ATTR_CMN_ACCTIME|ATTR_CMN_ACCESSMASK)
++#define COMMON_SUPPORTED (ATTR_CMN_MODTIME|ATTR_CMN_ACCTIME|ATTR_CMN_FNDRINFO|ATTR_CMN_ACCESSMASK)
+ // Birth time is accepted and ignored, as XNU does when the filesystem cannot
+ // store it (bsd/vfs/kpi_vfs.c vnode_setattr, vnode_setattr_fallback).
+ #define COMMON_ACCEPTED (COMMON_SUPPORTED|ATTR_CMN_CRTIME)
+@@ -105,6 +107,8 @@ struct xnu_attrlist* alist, void *attributeBuffer, __SIZE_TYPE__ bufferSize, uns
+ 			needed += sizeof(struct timespec);
+ 		if (alist->commonattr & ATTR_CMN_ACCTIME)
+ 			needed += sizeof(struct timespec);
++		if (alist->commonattr & ATTR_CMN_FNDRINFO)
++			needed += 32;
+ 		if (alist->commonattr & ATTR_CMN_ACCESSMASK)
+ 			needed += sizeof(int);
+ 
+@@ -156,6 +160,37 @@ struct xnu_attrlist* alist, void *attributeBuffer, __SIZE_TYPE__ bufferSize, uns
+ 			return errno_linux_to_bsd(rv);
+ 		next += sizeof(struct timespec);
+ 	}
++	if (alist->commonattr & ATTR_CMN_FNDRINFO)
++	{
++		const unsigned char* fi = (const unsigned char*) next;
++		int all_zero = 1;
++		for (int i = 0; i < 32; ++i) {
++			if (fi[i] != 0) {
++				all_zero = 0;
++				break;
++			}
++		}
++		if (all_zero) {
++#if HAS_PATH
++			rv = LINUX_SYSCALL((options & FSOPT_NOFOLLOW) ? __NR_lremovexattr : __NR_removexattr,
++					vc.path, "user.com.apple.FinderInfo");
++#else
++			rv = LINUX_SYSCALL(__NR_fremovexattr, fd, "user.com.apple.FinderInfo");
++#endif
++			if (rv == -LINUX_ENODATA)
++				rv = 0;
++		} else {
++#if HAS_PATH
++			rv = LINUX_SYSCALL((options & FSOPT_NOFOLLOW) ? __NR_lsetxattr : __NR_setxattr,
++					vc.path, "user.com.apple.FinderInfo", fi, 32, 0);
++#else
++			rv = LINUX_SYSCALL(__NR_fsetxattr, fd, "user.com.apple.FinderInfo", fi, 32, 0);
++#endif
++		}
++		if (rv < 0)
++			return errno_linux_to_bsd(rv);
++		next += 32;
++	}
+     if (alist->commonattr & ATTR_CMN_ACCESSMASK)
+ 	{
+ 		int perms = *((int*) next);

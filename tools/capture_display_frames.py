@@ -131,6 +131,29 @@ def window_capture(path):
                 stderr=result.stderr, sha256=hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None)
 
 
+def write_captured_frame(out, index, header, payload, why, received, last_periodic_sha=None):
+    """Decode and save one captured PNG frame, skipping duplicate periodic X11 window captures."""
+    image, meta = decode(header, payload)
+    path = out / ('%06d-%s-%s.png' % (index, meta['sequence'], why))
+    image.save(path, compress_level=1)
+    payload_sha = meta['payload_sha256']
+    if why == 'periodic' and payload_sha == last_periodic_sha:
+        window_info = {'skipped': 'duplicate_periodic', 'payload_sha256': payload_sha}
+    else:
+        window_info = window_capture(path.with_suffix('.window.png'))
+    if why == 'periodic':
+        last_periodic_sha = payload_sha
+    meta.update(
+        reason=why,
+        received_unix=received,
+        saved_unix=time.time(),
+        file=path.name,
+        png_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        window=window_info,
+    )
+    return meta, last_periodic_sha
+
+
 def run(root, command):
     root = Path(root)
     out = root / 'frames'
@@ -152,6 +175,7 @@ def run(root, command):
 
     def writer():
         index = 0
+        last_periodic_sha = None
         while True:
             item = work.get()
             if item is None:
@@ -159,12 +183,9 @@ def run(root, command):
             header, payload, why, received = item
             index += 1
             try:
-                image, meta = decode(header, payload)
-                path = out / ('%06d-%s-%s.png' % (index, meta['sequence'], why))
-                image.save(path)
-                meta.update(reason=why, received_unix=received, saved_unix=time.time(), file=path.name,
-                            png_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
-                            window=window_capture(path.with_suffix('.window.png')))
+                meta, last_periodic_sha = write_captured_frame(
+                    out, index, header, payload, why, received, last_periodic_sha
+                )
                 report = root / 'viewer-report.json'
                 try:
                     meta['qt_report_at_window_capture'] = json.loads(report.read_text())

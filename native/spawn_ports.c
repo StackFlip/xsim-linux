@@ -155,7 +155,7 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
     /* Never alter a spawning parent's Task4 to emulate child inheritance. */
     if(!desc.attr_size||!((uint16_t)attr.flags&0x40)) {
 #ifdef XSIM_WATCHPORTS_ENABLED
-        if(!desc.attr_size||(attr.apptype!=0x100&&attr.apptype!=0x400&&attr.apptype!=0x600))return -45;
+        if(!desc.attr_size||(attr.apptype!=0x100&&attr.apptype!=0x200&&attr.apptype!=0x400&&attr.apptype!=0x600))return -45;
         /* Raw spawn submits Darwin roles 1..4 through metadata RPC 6 before exec, just
          * as for unwatched App spawns. No caller-fd diagnostic is safe here.
          * App and the measured stored daemon policies are supported; reject

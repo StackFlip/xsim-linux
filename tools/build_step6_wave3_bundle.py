@@ -38,8 +38,8 @@ ADAPTER_DYLIB_NAMES = (
     "libxsim_kernel.dylib",
     "libxsim_kernel_sim.dylib",
 )
-REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "filesystem.o", "kernel_init.o", "workqueue.o", "workloop.o")
-REPLACED_KERNEL_OBJECTS = ("filesystem.o",)
+REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o")
+REPLACED_KERNEL_OBJECTS = ("filesystem.o", "filesystem_private_dispatch.o", "interpose-host.o", "interpose-sim.o")
 FILESYSTEM_SOURCE_BINDINGS = (
     ("XSIM_ATFD_POINTER_DELTA", "xsim_raw_atfd"),
     ("XSIM_VCHROOT_POINTER_DELTA", "xsim_raw_vchroot_expand"),
@@ -304,6 +304,13 @@ def build_kernel_adapters(
         convert_filesystem_for_source_bindings((native_dir / "filesystem.c").read_text(encoding="utf-8")),
         encoding="utf-8",
     )
+    converted_dispatch = work_dir / "filesystem_private_dispatch.c"
+    converted_dispatch.write_text(
+        convert_filesystem_for_source_bindings(
+            (native_dir / "filesystem_private_dispatch.c").read_text(encoding="utf-8")
+        ),
+        encoding="utf-8",
+    )
 
     workloop_defines = [WORKLOOP_EVENT_DEFINE]
     if local_handoff:
@@ -313,9 +320,14 @@ def build_kernel_adapters(
         ("anonymous_vm", "*base-anonymous_vm.json", native_dir / "anonymous_vm.c", (), (), "base", "anonymous_vm.o"),
         ("filesystem", "*base-filesystem.json", converted_filesystem, (), (native_dir,), "base", "filesystem.o"),
         ("kernel_init", "*base-kernel_init.json", converted_kernel_init, (), (native_dir,), "base", "kernel_init.o"),
+        ("spawnattr", "*base-spawnattr.json", native_dir / "spawnattr.c", (), (native_dir,), "base", "spawnattr.o"),
+        ("spawn_ports", "*base-spawn_ports.json", native_dir / "spawn_ports.c", (), (native_dir,), "base", "spawn_ports.o"),
         ("workqueue", "*base-workqueue.json", native_dir / "workqueue.c", (WORKQUEUE_EVENT_DEFINE,), (native_dir,), "base", "workqueue.o"),
         ("workloop", "*base-workloop.json", native_dir / "workloop.c", tuple(workloop_defines), (native_dir,), "base", "workloop.o"),
         ("kernel_filesystem", "*kernel-filesystem.json", converted_filesystem, (), (native_dir,), "kernel", "filesystem.o"),
+        ("kernel_dispatch", "*kernel-filesystem_private_dispatch.json", converted_dispatch, (), (native_dir,), "kernel", "filesystem_private_dispatch.o"),
+        ("kernel_interpose_host", "*kernel-interpose-host.json", native_dir / "filesystem_api_interpose.c", (), (native_dir,), "kernel", "interpose-host.o"),
+        ("kernel_interpose_sim", "*kernel-interpose-sim.json", native_dir / "filesystem_api_interpose.c", (), (native_dir,), "kernel", "interpose-sim.o"),
     )
 
     valid_units = {spec[0] for spec in compile_specs} | {"*"}
@@ -379,6 +391,16 @@ def build_kernel_adapters(
 
     out_kernel = work_dir / "libxsim_kernel.dylib"
     out_kernel_sim = work_dir / "libxsim_kernel_sim.dylib"
+    host_kernel_objects = {
+        "filesystem.o": built_kernel_objects["filesystem.o"],
+        "filesystem_private_dispatch.o": built_kernel_objects["filesystem_private_dispatch.o"],
+        "interpose-host.o": built_kernel_objects["interpose-host.o"],
+    }
+    sim_kernel_objects = {
+        "filesystem.o": built_kernel_objects["filesystem.o"],
+        "filesystem_private_dispatch.o": built_kernel_objects["filesystem_private_dispatch.o"],
+        "interpose-sim.o": built_kernel_objects["interpose-sim.o"],
+    }
     records["link_kernel"] = _run_cmd(
         rewrite_kernel_link_command(
             _load_recorded_command(cmd_dir, "*kernel-link-libxsim_kernel.dylib.json"),
@@ -386,7 +408,7 @@ def build_kernel_adapters(
             new_base=out_base,
             out_dylib=out_kernel,
             work_dir=work_dir,
-            object_overrides=built_kernel_objects,
+            object_overrides=host_kernel_objects,
         )
     )
     records["link_kernel_sim"] = _run_cmd(
@@ -396,7 +418,7 @@ def build_kernel_adapters(
             new_base=platform1,
             out_dylib=out_kernel_sim,
             work_dir=work_dir,
-            object_overrides=built_kernel_objects,
+            object_overrides=sim_kernel_objects,
         )
     )
     set_platform(out_kernel_sim, 7)

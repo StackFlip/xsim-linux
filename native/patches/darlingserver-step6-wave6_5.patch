@@ -1,0 +1,348 @@
+diff --git a/duct-tape/src/sync-ipc-backend.c b/duct-tape/src/sync-ipc-backend.c
+index a22dc1e..ebcd9a2 100644
+--- a/duct-tape/src/sync-ipc-backend.c
++++ b/duct-tape/src/sync-ipc-backend.c
+@@ -276,7 +276,7 @@ bind_out:
+     if(loop)for(struct sync_note *p=loop->notes;p;p=p->next) {
+         if(p->kn.kn_id==name){error=17;ip_release(port);goto out;}++notes;
+     }
+-    if(loops>=64 || notes>=64){error=12;ip_release(port);goto out;}
++    if(loops>=4096 || notes>=4096){error=12;ip_release(port);goto out;}
+     struct sync_note *note=malloc(sizeof(*note));
+     if(!note){error=12;ip_release(port);goto out;}
+     memset(note,0,sizeof(*note));
+diff --git a/duct-tape/src/task.c b/duct-tape/src/task.c
+index 3d5bdcc..435bdce 100644
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -25,6 +25,10 @@
+ 
+ #include <stdlib.h>
+ 
++#ifndef TASK_APPTYPE_APP_NONUI
++#define TASK_APPTYPE_APP_NONUI TASK_APPTYPE_APP_TAL
++#endif
++
+ task_t kernel_task = NULL;
+ 
+ /* Real identities for this server namespace. Each actual fork/exec creates
+@@ -156,12 +160,11 @@ dtape_task_t* dtape_task_create(dtape_task_t* parent_task, uint32_t nsid, void*
+ 	/* Store the XNU daemon importance flags using the existing real IPC
+   * importance object. Scheduling remains the accepted uniform no-op model.
+   * xnu-12377.1.9 task_policy.c:2086-2112. */
+- /* Observed APP_DEFAULT (0x100): XNU task_policy.c:2073-2083 and
+-  * 1094-1117. This provider exposes no background/suppression setters;
+-  * the admitted default/UI role therefore computes a live donor. Update
+-  * the real IPC importance object, not just its eligibility bit. The task
+-  * is not published yet. Scheduler priority/QoS promotion remains absent. */
+- if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_APP_DEFAULT) {
++ /* Observed APP_DEFAULT (0x100) and APP_NONUI (0x200): XNU task_policy.c:2073-2084 and
++  * 1094-1107. Both share the live-donor/denap-receiver arm, while APP_NONUI keeps
++  * TASK_APPTYPE_APP_NONUI (TASK_APPTYPE_APP_TAL=6) as trp_apptype and role 0 when unspecified. */
++ if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_APP_DEFAULT ||
++     task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_APP_NONUI) {
+   ipc_importance_task_mark_donor(task->xnu_task.task_imp_base, false);
+   ipc_importance_task_mark_live_donor(task->xnu_task.task_imp_base, true);
+   ipc_importance_task_mark_receiver(task->xnu_task.task_imp_base, false);
+@@ -2471,11 +2474,12 @@ int dtape_task_ui_spawn_metadata(dtape_task_t* task, uint32_t operation,
+   if (task->spawn_metadata_pending) code = -16;
+   else if ((flags & ~UINT64_C(15)) ||
+            ((flags & 2) ? ((flags >> 2) > 2) : (flags & 12)) ||
+-           (apptype != 0 && apptype != 0x100 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) ||
++           (apptype != 0 && apptype != 0x100 && apptype != 0x200 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) ||
+            (role < 0 || role > 4)) code = -45;
+   else {
+    task->pending_nano = flags;
+    task->pending_apptype = apptype == 0x100 ? TASK_APPTYPE_APP_DEFAULT :
++     apptype == 0x200 ? TASK_APPTYPE_APP_NONUI :
+      apptype == 0x400 ? TASK_APPTYPE_DAEMON_INTERACTIVE :
+      apptype == 0x600 ? TASK_APPTYPE_DAEMON_ADAPTIVE :
+      apptype == 0x300 ? TASK_APPTYPE_DAEMON_STANDARD : 0;
+diff --git a/src/call.cpp b/src/call.cpp
+index 1135384..e28aa12 100644
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -29,6 +29,13 @@
+ #include <sys/fcntl.h>
+ #include <sys/syscall.h>
+ #include <darlingserver/kqchan.hpp>
++#include <algorithm>
++#include <cstdint>
++#include <cstdio>
++#include <fstream>
++#include <iomanip>
++#include <sstream>
++#include <string>
+ 
+ static DarlingServer::Log callLog("calls");
+ 
+@@ -754,7 +761,9 @@ void DarlingServer::Call::KqchanMachPortOpen::processCall() {
+ 				code = -ESRCH;
+ 			}
+ 
+-			process->registerKqchan(kqchan);
++			if (code == 0) {
++				process->registerKqchan(kqchan);
++			}
+ 		} else {
+ 			code = -ESRCH;
+ 		}
+@@ -782,7 +791,9 @@ void DarlingServer::Call::KqchanProcOpen::processCall() {
+ 				code = -ESRCH;
+ 			}
+ 
+-			process->registerKqchan(kqchan);
++			if (code == 0) {
++				process->registerKqchan(kqchan);
++			}
+ 		} else {
+ 			code = -ESRCH;
+ 		}
+@@ -811,6 +822,94 @@ void DarlingServer::Call::ForkWaitForChild::processCall() {
+ 	_sendReply(code);
+ };
+ 
++static void logFatalSignalForensics(
++	const std::shared_ptr<DarlingServer::Thread>& thread,
++	int bsdSignal,
++	int linuxSignal,
++	int sigCode,
++	uintptr_t signalAddress,
++	uintptr_t threadStateAddr
++) {
++	if (bsdSignal != 4 && bsdSignal != 5 && bsdSignal != 6 &&
++	    bsdSignal != 8 && bsdSignal != 10 && bsdSignal != 11) {
++		return;
++	}
++	try {
++		auto process = thread->process();
++		if (!process) {
++			return;
++		}
++		uint64_t regs[21] = {};
++		if (!threadStateAddr || !process->readMemory(threadStateAddr, regs, sizeof(regs))) {
++			return;
++		}
++		uint64_t rip = regs[16];
++		uint8_t insn[8] = {};
++		size_t insnLen = 0;
++		if (rip >= 4096) {
++			size_t maxPage = static_cast<size_t>(4096ULL - (rip & 0xfffULL));
++			size_t toRead = std::min<size_t>(sizeof(insn), maxPage);
++			int memErr = 0;
++			if (toRead > 0 && process->readMemory(rip, insn, toRead, &memErr)) {
++				insnLen = toRead;
++			}
++		}
++		std::ostringstream bytesHex;
++		bytesHex << std::hex << std::setfill('0');
++		for (size_t i = 0; i < insnLen; ++i) {
++			bytesHex << std::setw(2) << static_cast<unsigned>(insn[i]);
++		}
++		if (insnLen == 0) {
++			bytesHex << "unreadable";
++		}
++		std::string mapDesc = "<anon>";
++		std::ifstream mapsFile("/proc/" + std::to_string(process->id()) + "/maps");
++		std::string line;
++		while (std::getline(mapsFile, line)) {
++			std::istringstream iss(line);
++			std::string range, perms, offStr, dev, inode;
++			if (!(iss >> range >> perms >> offStr >> dev >> inode)) {
++				continue;
++			}
++			size_t dash = range.find('-');
++			if (dash == std::string::npos) {
++				continue;
++			}
++			uint64_t start = std::stoull(range.substr(0, dash), nullptr, 16);
++			uint64_t end = std::stoull(range.substr(dash + 1), nullptr, 16);
++			if (rip < start || rip >= end) {
++				continue;
++			}
++			uint64_t fileOff = std::stoull(offStr, nullptr, 16);
++			std::string mapPath;
++			std::getline(iss >> std::ws, mapPath);
++			if (!mapPath.empty()) {
++				std::ostringstream ms;
++				ms << mapPath << "+0x" << std::hex << (fileOff + (rip - start));
++				mapDesc = ms.str();
++			}
++			break;
++		}
++		std::ostringstream msg;
++		msg << "XSIM_FATAL_SIGNAL pid=" << process->id() << "(" << process->nsid() << ")"
++		    << " tid=" << thread->id() << "(" << thread->nsid() << ")"
++		    << " bsd=" << bsdSignal
++		    << " linux=" << linuxSignal
++		    << " code=" << sigCode
++		    << " addr=0x" << std::hex << static_cast<uint64_t>(signalAddress)
++		    << " rip=0x" << rip
++		    << " rsp=0x" << regs[7]
++		    << " rbp=0x" << regs[6]
++		    << " rax=0x" << regs[0]
++		    << " rdi=0x" << regs[4]
++		    << " rsi=0x" << regs[5]
++		    << " bytes=" << bytesHex.str()
++		    << " map=" << mapDesc;
++		callLog.warning() << msg.str() << callLog.endLog;
++	} catch (...) {
++	}
++}
++
+ void DarlingServer::Call::Sigprocess::processCall() {
+ 	int code = 0;
+ 	int newBSDSignal = 0;
+@@ -822,6 +921,16 @@ void DarlingServer::Call::Sigprocess::processCall() {
+ 		} catch (std::system_error e) {
+ 			code = -e.code().value();
+ 		}
++		if (code == 0 && newBSDSignal != 0) {
++			logFatalSignalForensics(
++				thread,
++				_body.bsd_signal_number,
++				_body.linux_signal_number,
++				_body.code,
++				_body.signal_address,
++				_body.thread_state
++			);
++		}
+ 	} else {
+ 		code = -ESRCH;
+ 	}
+diff --git a/src/darlingserver.cpp b/src/darlingserver.cpp
+index ff8c8a8..4a9276e 100644
+--- a/src/darlingserver.cpp
++++ b/src/darlingserver.cpp
+@@ -593,7 +593,14 @@ int main(int argc, char** argv) {
+ 
+ 		// now set our increased rlimit
+ 		if (setrlimit(RLIMIT_NOFILE, &increased_limit) != 0) {
+-			fprintf(stderr, "Warning: failed to increase FD rlimit: %s\n", strerror(errno));
++			struct rlimit fallback_limit = { default_limit.rlim_max, default_limit.rlim_max };
++			if (default_limit.rlim_max > default_limit.rlim_cur &&
++			    setrlimit(RLIMIT_NOFILE, &fallback_limit) == 0) {
++				fprintf(stderr, "Info: increased FD rlimit to hard max %lu\n",
++				        static_cast<unsigned long>(fallback_limit.rlim_max));
++			} else {
++				fprintf(stderr, "Warning: failed to increase FD rlimit: %s\n", strerror(errno));
++			}
+ 			//exit(1);
+ 		}
+ 
+diff --git a/src/sandbox.cpp b/src/sandbox.cpp
+index 13c4b72..2fbc7f2 100644
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -166,11 +166,13 @@ void DarlingServer::Call::Sandbox::processCall() {
+      flags=w.flags;targetPid=w.pid;targetVersion=w.version;
+      result=string(w.klass,klass,256);
+      if(!result)result=string(w.path,path,4096);
+-     if(!result && (w.type || (flags!=0 && flags!=0x30000) ||
+-          (flags==0 && (w.pid||w.version)) || (flags==0x30000 && (!w.pid||w.pid>INT32_MAX||w.version>UINT32_MAX))))result=-13;
++     bool machClass=isMachServiceClass(klass);
++     bool targeted=(flags&0x30000ULL)==0x30000ULL;
++     if(!result && ((machClass?(w.type!=1):(w.type!=0)) || !validFlags(flags,targeted) ||
++          (!targeted && (w.pid||w.version)) || (targeted && (!w.pid||w.pid>INT32_MAX||w.version>UINT32_MAX))))result=-13;
+      Identity target{};std::shared_ptr<Process> targetProcess;
+      std::shared_lock<std::shared_mutex> targetLock;
+-     if(!result && flags==0x30000) {
++     if(!result && targeted) {
+       auto found=processRegistry().lookupEntryByNSID(w.pid);targetProcess=found?*found:nullptr;
+       if(!targetProcess)result=-3;
+       else {
+@@ -180,12 +182,20 @@ void DarlingServer::Call::Sandbox::processCall() {
+       }
+      }
+      std::string normalized;
+-     if(!result)result=authorizePath(process->id(),thread->id(),process->_cachedVchrootPath,path,normalized);
++     if(!result) {
++      if(machClass) {
++       if(path.empty() || path.find('/')!=std::string::npos)result=-13;
++       else normalized=path;
++      } else {
++       bool needWrite=(klass=="com.apple.app-sandbox.read-write");
++       result=authorizePath(process->id(),thread->id(),process->_cachedVchrootPath,path,normalized,needWrite);
++      }
++     }
+      // This checks the verified record, independently of its publication selector.
+      // Replace this authority rule with authenticated entitlement policy later.
+      bool authority=process->_catalogMain.current(process->_startupIdentityLocked(),Xsim::SignatureCatalog::get().generation)!=nullptr;
+      authorityBit=authority;
+-     if(!result)result=Service::get().issue(owner,target,flags==0x30000,klass,normalized,flags,now(),authority,
++     if(!result)result=Service::get().issue(owner,target,targeted,klass,normalized,flags,now(),authority,
+        [&](const std::string& token){return !publish || copy(w.output,token.c_str(),token.size()+1);});
+     }
+    } else if(_body.request==6) {
+diff --git a/xsim/sandbox_token_path.hpp b/xsim/sandbox_token_path.hpp
+index 3035a2b..3b64a72 100644
+--- a/xsim/sandbox_token_path.hpp
++++ b/xsim/sandbox_token_path.hpp
+@@ -35,7 +35,7 @@ inline bool completeGroups(long pid,long tid,const XsimSandboxCall12::OperatingC
+  }
+  return false;
+ }
+-inline int authorizePath(long pid,long tid,const std::string& vroot,const std::string& path,std::string& normalized) {
++inline int authorizePath(long pid,long tid,const std::string& vroot,const std::string& path,std::string& normalized,bool needWrite=false) {
+  using namespace XsimSandboxCall12;
+  OperatingCredential before{},after{};
+  if(captureOperating(pid,tid,before) || !completeGroups(pid,tid,before))return -45;
+@@ -66,7 +66,7 @@ inline int authorizePath(long pid,long tid,const std::string& vroot,const std::s
+  if(!code && fstat(fd,&st))code=error(errno);
+  if(!code && !(S_ISREG(st.st_mode)||S_ISDIR(st.st_mode)))code=-45;
+  if(!code && visibleXattrs(fd)!=0)code=-45;
+- if(!code)code=pathPermission(before,st,S_ISDIR(st.st_mode)?5:4);
++ if(!code)code=pathPermission(before,st,S_ISDIR(st.st_mode)?(needWrite?7:5):(needWrite?6:4));
+  close(fd);
+  if(captureOperating(pid,tid,after)||!completeGroups(pid,tid,after)||!sameOperating(before,after))return -35;
+  return code;
+diff --git a/xsim/sandbox_tokens.hpp b/xsim/sandbox_tokens.hpp
+index 3cf80db..47ba2bf 100644
+--- a/xsim/sandbox_tokens.hpp
++++ b/xsim/sandbox_tokens.hpp
+@@ -33,8 +33,23 @@ static_assert(sizeof(ConsumeWire)==24 && offsetof(ConsumeWire,output)==16 && siz
+ inline bool outputShape(uint64_t at,size_t size) {
+  return at && at<=UINT64_MAX-size && size<=4096 && (at&4095)+size<=4096;
+ }
++inline bool isMachServiceClass(const std::string& klass) {
++ return klass=="com.apple.pluginkit.plugin-service";
++}
+ inline bool supportedClass(const std::string& klass) {
+- return klass=="com.apple.sandbox.system-group" || klass=="com.apple.sandbox.system-container";
++ return klass=="com.apple.sandbox.system-group" ||
++        klass=="com.apple.sandbox.system-container" ||
++        klass=="com.apple.sandbox.application-group" ||
++        klass=="com.apple.sandbox.container" ||
++        klass=="com.apple.app-sandbox.read" ||
++        klass=="com.apple.app-sandbox.read-write" ||
++        isMachServiceClass(klass);
++}
++inline bool validFlags(uint64_t flags,bool targeted) {
++ if(flags & ~0x30043ULL) return false;
++ uint64_t tbits=flags & 0x30000ULL;
++ if(tbits!=0 && tbits!=0x30000ULL) return false;
++ return targeted==(tbits==0x30000ULL);
+ }
+ // What a consume or release touched, for diagnostics only; never the secret.
+ struct Seen {std::string klass,path; uint64_t handle=0; bool targeted=false;};
+@@ -47,7 +62,7 @@ class Service {
+   if(it->second.expires<=now) it=records_.erase(it);else ++it;
+  }}
+ public:
+- explicit Service(size_t per=128,size_t total=4096):per_(per),total_(total) {
++ explicit Service(size_t per=2048,size_t total=32768):per_(per),total_(total) {
+   if(getrandom(&epoch_,sizeof(epoch_),0)!=sizeof(epoch_)) epoch_=0;
+  }
+  static bool random(std::array<unsigned char,32>& out) {
+@@ -58,8 +73,9 @@ public:
+            const std::function<bool(const std::string&)>& copy) {
+   std::lock_guard lock(mutex_);reap(now);
+   if(!authority) return -13;
+-  if(!supportedClass(klass) || (flags!=0 && flags!=0x30000) ||
+-     targeted!=(flags==0x30000) || path.empty() || path[0]!='/') return -13;
++  bool machClass=isMachServiceClass(klass);
++  if(!supportedClass(klass) || !validFlags(flags,targeted) || path.empty() ||
++     (machClass ? (path.find('/')!=std::string::npos) : (path[0]!='/'))) return -13;
+   size_t count=0;for(const auto& item:records_)if(item.second.issuer.birth==issuer.birth)++count;
+   if(count>=per_ || records_.size()>=total_ || !epoch_)return -12;
+   std::array<unsigned char,32> secret{};if(!random(secret))return -12;

@@ -1,0 +1,219 @@
+diff --git a/duct-tape/src/task.c b/duct-tape/src/task.c
+index 3d5bdcc..435bdce 100644
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -25,6 +25,10 @@
+ 
+ #include <stdlib.h>
+ 
++#ifndef TASK_APPTYPE_APP_NONUI
++#define TASK_APPTYPE_APP_NONUI TASK_APPTYPE_APP_TAL
++#endif
++
+ task_t kernel_task = NULL;
+ 
+ /* Real identities for this server namespace. Each actual fork/exec creates
+@@ -156,12 +160,11 @@ dtape_task_t* dtape_task_create(dtape_task_t* parent_task, uint32_t nsid, void*
+ 	/* Store the XNU daemon importance flags using the existing real IPC
+   * importance object. Scheduling remains the accepted uniform no-op model.
+   * xnu-12377.1.9 task_policy.c:2086-2112. */
+- /* Observed APP_DEFAULT (0x100): XNU task_policy.c:2073-2083 and
+-  * 1094-1117. This provider exposes no background/suppression setters;
+-  * the admitted default/UI role therefore computes a live donor. Update
+-  * the real IPC importance object, not just its eligibility bit. The task
+-  * is not published yet. Scheduler priority/QoS promotion remains absent. */
+- if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_APP_DEFAULT) {
++ /* Observed APP_DEFAULT (0x100) and APP_NONUI (0x200): XNU task_policy.c:2073-2084 and
++  * 1094-1107. Both share the live-donor/denap-receiver arm, while APP_NONUI keeps
++  * TASK_APPTYPE_APP_NONUI (TASK_APPTYPE_APP_TAL=6) as trp_apptype and role 0 when unspecified. */
++ if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_APP_DEFAULT ||
++     task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_APP_NONUI) {
+   ipc_importance_task_mark_donor(task->xnu_task.task_imp_base, false);
+   ipc_importance_task_mark_live_donor(task->xnu_task.task_imp_base, true);
+   ipc_importance_task_mark_receiver(task->xnu_task.task_imp_base, false);
+@@ -2471,11 +2474,12 @@ int dtape_task_ui_spawn_metadata(dtape_task_t* task, uint32_t operation,
+   if (task->spawn_metadata_pending) code = -16;
+   else if ((flags & ~UINT64_C(15)) ||
+            ((flags & 2) ? ((flags >> 2) > 2) : (flags & 12)) ||
+-           (apptype != 0 && apptype != 0x100 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) ||
++           (apptype != 0 && apptype != 0x100 && apptype != 0x200 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) ||
+            (role < 0 || role > 4)) code = -45;
+   else {
+    task->pending_nano = flags;
+    task->pending_apptype = apptype == 0x100 ? TASK_APPTYPE_APP_DEFAULT :
++     apptype == 0x200 ? TASK_APPTYPE_APP_NONUI :
+      apptype == 0x400 ? TASK_APPTYPE_DAEMON_INTERACTIVE :
+      apptype == 0x600 ? TASK_APPTYPE_DAEMON_ADAPTIVE :
+      apptype == 0x300 ? TASK_APPTYPE_DAEMON_STANDARD : 0;
+diff --git a/src/call.cpp b/src/call.cpp
+index 1135384..e28aa12 100644
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -29,6 +29,13 @@
+ #include <sys/fcntl.h>
+ #include <sys/syscall.h>
+ #include <darlingserver/kqchan.hpp>
++#include <algorithm>
++#include <cstdint>
++#include <cstdio>
++#include <fstream>
++#include <iomanip>
++#include <sstream>
++#include <string>
+ 
+ static DarlingServer::Log callLog("calls");
+ 
+@@ -754,7 +761,9 @@ void DarlingServer::Call::KqchanMachPortOpen::processCall() {
+ 				code = -ESRCH;
+ 			}
+ 
+-			process->registerKqchan(kqchan);
++			if (code == 0) {
++				process->registerKqchan(kqchan);
++			}
+ 		} else {
+ 			code = -ESRCH;
+ 		}
+@@ -782,7 +791,9 @@ void DarlingServer::Call::KqchanProcOpen::processCall() {
+ 				code = -ESRCH;
+ 			}
+ 
+-			process->registerKqchan(kqchan);
++			if (code == 0) {
++				process->registerKqchan(kqchan);
++			}
+ 		} else {
+ 			code = -ESRCH;
+ 		}
+@@ -811,6 +822,94 @@ void DarlingServer::Call::ForkWaitForChild::processCall() {
+ 	_sendReply(code);
+ };
+ 
++static void logFatalSignalForensics(
++	const std::shared_ptr<DarlingServer::Thread>& thread,
++	int bsdSignal,
++	int linuxSignal,
++	int sigCode,
++	uintptr_t signalAddress,
++	uintptr_t threadStateAddr
++) {
++	if (bsdSignal != 4 && bsdSignal != 5 && bsdSignal != 6 &&
++	    bsdSignal != 8 && bsdSignal != 10 && bsdSignal != 11) {
++		return;
++	}
++	try {
++		auto process = thread->process();
++		if (!process) {
++			return;
++		}
++		uint64_t regs[21] = {};
++		if (!threadStateAddr || !process->readMemory(threadStateAddr, regs, sizeof(regs))) {
++			return;
++		}
++		uint64_t rip = regs[16];
++		uint8_t insn[8] = {};
++		size_t insnLen = 0;
++		if (rip >= 4096) {
++			size_t maxPage = static_cast<size_t>(4096ULL - (rip & 0xfffULL));
++			size_t toRead = std::min<size_t>(sizeof(insn), maxPage);
++			int memErr = 0;
++			if (toRead > 0 && process->readMemory(rip, insn, toRead, &memErr)) {
++				insnLen = toRead;
++			}
++		}
++		std::ostringstream bytesHex;
++		bytesHex << std::hex << std::setfill('0');
++		for (size_t i = 0; i < insnLen; ++i) {
++			bytesHex << std::setw(2) << static_cast<unsigned>(insn[i]);
++		}
++		if (insnLen == 0) {
++			bytesHex << "unreadable";
++		}
++		std::string mapDesc = "<anon>";
++		std::ifstream mapsFile("/proc/" + std::to_string(process->id()) + "/maps");
++		std::string line;
++		while (std::getline(mapsFile, line)) {
++			std::istringstream iss(line);
++			std::string range, perms, offStr, dev, inode;
++			if (!(iss >> range >> perms >> offStr >> dev >> inode)) {
++				continue;
++			}
++			size_t dash = range.find('-');
++			if (dash == std::string::npos) {
++				continue;
++			}
++			uint64_t start = std::stoull(range.substr(0, dash), nullptr, 16);
++			uint64_t end = std::stoull(range.substr(dash + 1), nullptr, 16);
++			if (rip < start || rip >= end) {
++				continue;
++			}
++			uint64_t fileOff = std::stoull(offStr, nullptr, 16);
++			std::string mapPath;
++			std::getline(iss >> std::ws, mapPath);
++			if (!mapPath.empty()) {
++				std::ostringstream ms;
++				ms << mapPath << "+0x" << std::hex << (fileOff + (rip - start));
++				mapDesc = ms.str();
++			}
++			break;
++		}
++		std::ostringstream msg;
++		msg << "XSIM_FATAL_SIGNAL pid=" << process->id() << "(" << process->nsid() << ")"
++		    << " tid=" << thread->id() << "(" << thread->nsid() << ")"
++		    << " bsd=" << bsdSignal
++		    << " linux=" << linuxSignal
++		    << " code=" << sigCode
++		    << " addr=0x" << std::hex << static_cast<uint64_t>(signalAddress)
++		    << " rip=0x" << rip
++		    << " rsp=0x" << regs[7]
++		    << " rbp=0x" << regs[6]
++		    << " rax=0x" << regs[0]
++		    << " rdi=0x" << regs[4]
++		    << " rsi=0x" << regs[5]
++		    << " bytes=" << bytesHex.str()
++		    << " map=" << mapDesc;
++		callLog.warning() << msg.str() << callLog.endLog;
++	} catch (...) {
++	}
++}
++
+ void DarlingServer::Call::Sigprocess::processCall() {
+ 	int code = 0;
+ 	int newBSDSignal = 0;
+@@ -822,6 +921,16 @@ void DarlingServer::Call::Sigprocess::processCall() {
+ 		} catch (std::system_error e) {
+ 			code = -e.code().value();
+ 		}
++		if (code == 0 && newBSDSignal != 0) {
++			logFatalSignalForensics(
++				thread,
++				_body.bsd_signal_number,
++				_body.linux_signal_number,
++				_body.code,
++				_body.signal_address,
++				_body.thread_state
++			);
++		}
+ 	} else {
+ 		code = -ESRCH;
+ 	}
+diff --git a/src/darlingserver.cpp b/src/darlingserver.cpp
+index ff8c8a8..4a9276e 100644
+--- a/src/darlingserver.cpp
++++ b/src/darlingserver.cpp
+@@ -593,7 +593,14 @@ int main(int argc, char** argv) {
+ 
+ 		// now set our increased rlimit
+ 		if (setrlimit(RLIMIT_NOFILE, &increased_limit) != 0) {
+-			fprintf(stderr, "Warning: failed to increase FD rlimit: %s\n", strerror(errno));
++			struct rlimit fallback_limit = { default_limit.rlim_max, default_limit.rlim_max };
++			if (default_limit.rlim_max > default_limit.rlim_cur &&
++			    setrlimit(RLIMIT_NOFILE, &fallback_limit) == 0) {
++				fprintf(stderr, "Info: increased FD rlimit to hard max %lu\n",
++				        static_cast<unsigned long>(fallback_limit.rlim_max));
++			} else {
++				fprintf(stderr, "Warning: failed to increase FD rlimit: %s\n", strerror(errno));
++			}
+ 			//exit(1);
+ 		}
+ 

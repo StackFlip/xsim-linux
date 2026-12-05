@@ -1,0 +1,224 @@
+diff --git a/duct-tape/src/task.c b/duct-tape/src/task.c
+index 85ce886..3d5bdcc 100644
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -391,7 +391,7 @@ int task_pid(task_t task) {
+ };
+ 
+ void task_policy_update_complete_unlocked(task_t task, task_pend_token_t pend_token) {
+-	dtape_stub();
++	dtape_stub_safe();
+ };
+ 
+ void task_port_notify(mach_msg_header_t* msg) {
+@@ -408,7 +408,7 @@ boolean_t task_suspension_notify(mach_msg_header_t* request_header) {
+ };
+ 
+ void task_update_boost_locked(task_t task, boolean_t boost_active, task_pend_token_t pend_token) {
+-	dtape_stub();
++	dtape_stub_safe();
+ };
+ 
+ /* Ported from the pinned Darling XNU task watch implementation. Modern
+diff --git a/internal-include/darlingserver/sandbox-call12.hpp b/internal-include/darlingserver/sandbox-call12.hpp
+index a087d9d..09a5a20 100644
+--- a/internal-include/darlingserver/sandbox-call12.hpp
++++ b/internal-include/darlingserver/sandbox-call12.hpp
+@@ -17,6 +17,7 @@
+ #include <cstring>
+ #include <fcntl.h>
+ #include <linux/fs.h>
++#include <string>
+ #include <sys/ioctl.h>
+ #include <sys/stat.h>
+ #include <sys/statvfs.h>
+@@ -188,6 +189,38 @@ inline bool sameMetadata(const struct stat& a, const struct stat& b) {
+         a.st_ctim.tv_sec==b.st_ctim.tv_sec && a.st_ctim.tv_nsec==b.st_ctim.tv_nsec &&
+         a.st_mtim.tv_sec==b.st_mtim.tv_sec && a.st_mtim.tv_nsec==b.st_mtim.tv_nsec;
+ }
++// Non-user extended attributes on fd: 0 none (or only user.*), 1 non-user.* or malformed, -1 unanswerable.
++// A size-only flistxattr(fd,NULL,0) is an upper bound, not the list: on
++// overlayfs it counts the layer's private trusted.overlay.* names, which the
++// buffered call filters out (measured 2026-11-20 on the container root: size
++// 44, list empty). Only the buffered list says whether metadata exists that
++// this policy does not model; user.* holds guest Darwin xattrs without ACLs.
++template<class List>
++inline int visibleNonUserXattrs(int fd, List list) {
++    std::string names(256, '\0');
++    for (;;) {
++        ssize_t n=list(fd, names.data(), names.size());
++        if (n>=0) {
++            size_t total=static_cast<size_t>(n);
++            if (total>names.size()) return -1;
++            size_t pos=0;
++            while (pos<total) {
++                const void* nul=std::memchr(names.data()+pos, '\0', total-pos);
++                if (!nul) return 1;
++                size_t end=static_cast<const char*>(nul)-names.data();
++                size_t len=end-pos;
++                if (len<=5 || std::memcmp(names.data()+pos, "user.", 5)!=0) return 1;
++                pos=end+1;
++            }
++            return 0;
++        }
++        if (errno!=ERANGE || names.size()>=65536) return -1;
++        names.resize(names.size()*4);
++    }
++}
++inline int visibleNonUserXattrs(int fd) {
++    return visibleNonUserXattrs(fd, [](int f, char* b, size_t s){ return flistxattr(f, b, s); });
++}
+ inline int authorizeParent(int parent, long pid, long tid) {
+     struct stat before{}, after{}; struct statfs fs{}; struct statvfs mount{};
+     OperatingCredential operating{};
+@@ -200,9 +233,9 @@ inline int authorizeParent(int parent, long pid, long tid) {
+     // Do not translate Linux flags into invented Darwin immutability answers.
+     // The normal btrfs directory has zero flags; EXTENTS is non-policy metadata.
+     if (flags & ~long(FS_EXTENT_FL)) return -45;
+-    // ACLs, Apple security metadata and other policy extensions are unmodeled.
++    // ACLs, Apple security metadata and other non-user extensions are unmodeled.
+     // Refuse even when ordinary mode bits would grant the operation.
+-    if (flistxattr(parent,nullptr,0)!=0) return -45;
++    if (visibleNonUserXattrs(parent)!=0) return -45;
+     if (fstat(parent,&after)) return error(errno);
+     if (!sameMetadata(before,after)) return -35;
+     int result=writePermissionOperating(operating,after);
+diff --git a/src/process.cpp b/src/process.cpp
+index a6880a6..ff96f93 100644
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -597,12 +597,12 @@ int DarlingServer::Process::codeSigningStatus(std::shared_ptr<Process> caller, i
+             }
+             if(!bytes.empty() && (output||operation!=0) && !caller->_readOrWriteMemory(true,output,bytes.data(),bytes.size(),nullptr,true)) return -14;
+             if (operation == 7 || operation == 16) {
+-                processLog.warning() << "XSIM_CSOPS_ENTITLEMENTS caller=" << caller->id() << " target=" << target->id()
++                processLog.debug() << "XSIM_CSOPS_ENTITLEMENTS caller=" << caller->id() << " target=" << target->id()
+                     << " audit_pid=" << current.auditPid << " audit_version=" << current.auditVersion
+                     << " op=" << operation << " result=" << -result << " bytes=" << bytes.size()
+                     << " source=" << entSource << " identity=" << r->identifier << processLog.endLog;
+             }
+-            processLog.warning()<<"XSIM_CATALOG_REPLY caller="<<caller->id()<<" target="<<target->id()
++            processLog.debug()<<"XSIM_CATALOG_REPLY caller="<<caller->id()<<" target="<<target->id()
+                 <<" audit_pid="<<current.auditPid<<" audit_version="<<current.auditVersion<<" op="<<operation
+                 <<" result="<<-result<<" bytes="<<bytes.size()<<" image="<<r->image<<" identity="<<r->identifier<<processLog.endLog;
+             return -result;
+@@ -673,7 +673,7 @@ int DarlingServer::Process::codeSigningStatus(std::shared_ptr<Process> caller, i
+             }
+         }
+         else if(operation==0) shadowError=catalogRecord ? 0 : 45;
+-        processLog.warning() << "XSIM_CATALOG_SHADOW caller=" << caller->id() << " target=" << target->id()
++        processLog.debug() << "XSIM_CATALOG_SHADOW caller=" << caller->id() << " target=" << target->id()
+             << " target_nspid=" << target->nsid() << " audit_pid=" << targetIdentity.auditPid << " audit_version=" << targetIdentity.auditVersion
+             << " op=" << operation << " size=" << usersize << " shadow_result=" << -shadowError
+             << " catalog_valid=" << bool(catalogRecord) << " publish=" << catalogPublish
+@@ -761,7 +761,7 @@ int DarlingServer::Process::codeSigningStatus(std::shared_ptr<Process> caller, i
+         return -operationError;
+     }
+     if (operation == 7 || operation == 16) {
+-        processLog.warning() << "XSIM_CSOPS_ENTITLEMENTS caller=" << caller->id() << " target=" << target->id()
++        processLog.debug() << "XSIM_CSOPS_ENTITLEMENTS caller=" << caller->id() << " target=" << target->id()
+             << " audit_pid=" << targetIdentity.auditPid << " audit_version=" << targetIdentity.auditVersion
+             << " op=" << operation << " result=" << -operationError << " bytes=" << identityOutput.size()
+             << " source=" << entSource << " identity=" << entIdentity << processLog.endLog;
+@@ -787,7 +787,7 @@ int DarlingServer::Process::codeSigningStatus(std::shared_ptr<Process> caller, i
+     };
+     const int rawResult = perform();
+     if (true)
+-        processLog.warning() << "XSIM_CSOPS_RAW caller=" << (caller ? caller->id() : -1)
++        processLog.debug() << "XSIM_CSOPS_RAW caller=" << (caller ? caller->id() : -1)
+             << " target_nspid=" << pid << " op=" << operation << " usersize=" << usersize
+             << " with_audit=" << withAudit << " result=" << rawResult << processLog.endLog;
+     return rawResult;
+diff --git a/src/sync-ipc-linux.cpp b/src/sync-ipc-linux.cpp
+index c4cd93e..2fa38cb 100644
+--- a/src/sync-ipc-linux.cpp
++++ b/src/sync-ipc-linux.cpp
+@@ -3,10 +3,17 @@
+  * the backend admission mutex through this check and attachment publication.
+  * Guest BSD priority mutations remain unsupported, while internal callback
+  * scheduler changes precede BIND or follow UNBIND.
+- * v65: the same checks also report which one refused and the actual Linux
+- * values read, so a refused BIND names its cause. Answers are unchanged.
++ * v68: when a normal donor holds higher Linux priority (values[3] > values[1]),
++ * attempt setpriority(PRIO_PROCESS, values[0], 20 - values[3]) to boost the
++ * SCHED_OTHER servicer before refusing; map EACCES (-13) to 0 via
++ * xsim_workloop_nice_error(-errno) while still refusing ESRCH/other failures.
+  */
+ #include <darlingserver/thread.hpp>
++#if __has_include(<xsim/workloop_priority.h>)
++#include <xsim/workloop_priority.h>
++#else
++#include "workloop_priority.h"
++#endif
+ #include <sched.h>
+ #include <sys/resource.h>
+ #include <cerrno>
+@@ -32,7 +39,15 @@ extern "C" int dtape_sync_ipc_linux_check(void *owner_context,void *donor_contex
+     if(dtape_sync_ipc_linux_priority(owner_context,&values[0],&values[1]))return 3;
+     if(!donor_context)return 0;
+     if(dtape_sync_ipc_linux_priority(donor_context,&values[2],&values[3]))return 5;
+-    return values[3]>values[1] ? 6 : 0;
++    if(values[3]>values[1]) {
++        if(setpriority(PRIO_PROCESS,static_cast<id_t>(values[0]),20-values[3])==0) {
++            values[1]=values[3];
++            return 0;
++        }
++        int err=errno;
++        return (err && xsim_workloop_nice_error(-err)==0) ? 0 : 6;
++    }
++    return 0;
+ }
+ 
+ extern "C" int dtape_sync_ipc_linux_policy(void *owner_context,void *donor_context)
+diff --git a/xsim/sandbox_token_path.hpp b/xsim/sandbox_token_path.hpp
+index 2648ded..3035a2b 100644
+--- a/xsim/sandbox_token_path.hpp
++++ b/xsim/sandbox_token_path.hpp
+@@ -8,24 +8,13 @@
+ namespace XsimTokens {
+ // Conservative read/traverse subset using the issuer's real filesystem IDs
+ // and groups, not the server's authority. ACLs and symlink paths refuse.
+-// Visible extended attributes on fd: 0 none, 1 some, -1 unanswerable.
+-// A size-only flistxattr(fd,NULL,0) is an upper bound, not the list: on
+-// overlayfs it counts the layer's private trusted.overlay.* names, which the
+-// buffered call filters out (measured 2026-11-20 on the container root: size
+-// 44, list empty). Only the buffered list says whether metadata exists that
+-// this walker does not model.
++// Non-user extended attributes on fd: 0 none (or only user.*), 1 some non-user.*, -1 unanswerable.
+ template<class List>
+ inline int visibleXattrs(int fd,List list) {
+- std::string names(256,'\0');
+- for(;;) {
+-  ssize_t n=list(fd,names.data(),names.size());
+-  if(n>=0)return n>0?1:0;
+-  if(errno!=ERANGE || names.size()>=65536)return -1;
+-  names.resize(names.size()*4);
+- }
++ return XsimSandboxCall12::visibleNonUserXattrs(fd,list);
+ }
+ inline int visibleXattrs(int fd) {
+- return visibleXattrs(fd,[](int f,char* b,size_t s){return flistxattr(f,b,s);});
++ return XsimSandboxCall12::visibleNonUserXattrs(fd);
+ }
+ inline int pathPermission(const XsimSandboxCall12::OperatingCredential& c,const struct stat& st,int needed) {
+  if(c.uid[3]==0 && c.dacOverride)return 0;
+diff --git a/xsim/workloop_priority.h b/xsim/workloop_priority.h
+new file mode 100644
+index 0000000..9b1f7bc
+--- /dev/null
++++ b/xsim/workloop_priority.h
+@@ -0,0 +1,14 @@
++#ifndef XSIM_WORKLOOP_PRIORITY_H
++#define XSIM_WORKLOOP_PRIORITY_H
++/* XNU applies a servicer's workqueue priority with no failure path
++ * (osfmk/kern/thread_policy.c:864-898 thread_set_workq_pri is void), so a
++ * parked sync wait only ends with 0 or EINTR (bsd/kern/kern_event.c:2520-2550).
++ * Linux refuses to lower nice without CAP_SYS_NICE with EACCES and leaves the
++ * thread at its actual inherited nice. That refusal is not a workloop error.
++ * Every other setpriority error, and any real-time policy request, remains
++ * an error. */
++static inline int xsim_workloop_nice_error(int result)
++{
++    return result==-13 ? 0 : result<0 ? -result : 0;
++}
++#endif

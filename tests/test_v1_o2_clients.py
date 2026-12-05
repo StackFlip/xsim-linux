@@ -108,6 +108,25 @@ class V1O2ClientsUnitTests(unittest.TestCase):
             self.assertEqual(found, [obj, lib])
             self.assertNotIn(missing, found)
 
+            mldr_dir = root / o2.MLDR_TARGET.cmake_dir
+            mldr_dir.mkdir(parents=True)
+            mldr_obj = root / "src/startup/mldr/CMakeFiles/mldr.dir/mldr.c.o"
+            mldr_bin = root / "src/startup/mldr/mldr"
+            mldr_obj.write_bytes(b"mo")
+            mldr_bin.write_bytes(b"mldr-elf")
+            (mldr_dir / "build.make").write_text(
+                "src/startup/mldr/CMakeFiles/mldr.dir/mldr.c.o: /src/mldr.c\n"
+                "src/startup/mldr/mldr: src/startup/mldr/CMakeFiles/mldr.dir/mldr.c.o\n",
+                encoding="utf-8",
+            )
+            found_mldr = o2.collect_target_outputs(root, (o2.MLDR_TARGET,))
+            self.assertEqual(found_mldr, [mldr_obj, mldr_bin])
+
+            args = o2.parse_args(["--rebuild-mldr"])
+            self.assertTrue(args.rebuild_mldr)
+            self.assertEqual(o2.MLDR_TARGET.name, "mldr")
+            self.assertEqual(o2.MLDR_TARGET.output_rel, "src/startup/mldr/mldr")
+
             work = root / "launchd-work"
             work.mkdir()
             recorded_compile = [

@@ -1,0 +1,30 @@
+diff --git a/duct-tape/src/task.c b/duct-tape/src/task.c
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -902,7 +902,15 @@
+ };
+ 
+ kern_return_t task_info(task_t xtask, task_flavor_t flavor, task_info_t task_info_out, mach_msg_type_number_t* task_info_count) {
++	/* XNU xnu-12377.1.9 osfmk/kern/task.c:5403-5405 returns KERN_INVALID_ARGUMENT for TASK_NULL. */
++	if (xtask == TASK_NULL || task_info_count == NULL) {
++		return KERN_INVALID_ARGUMENT;
++	}
++
+ 	dtape_task_t* task = dtape_task_for_xnu_task(xtask);
++	if (task == NULL) {
++		return KERN_INVALID_ARGUMENT;
++	}
+ 
+ 	switch (flavor) {
+ 		case TASK_BASIC_INFO_32:
+@@ -1775,6 +1783,10 @@
+ 	} else {
+ 		task = convert_port_to_task_name(task_port);
+ 	}
++
++	if (task == TASK_NULL) {
++		return KERN_INVALID_ARGUMENT;
++	}
+ 
+ 	ret = task_info(task, flavor, task_info_out, task_info_count);
+ 

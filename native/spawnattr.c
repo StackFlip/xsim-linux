@@ -39,7 +39,7 @@ int xsim_spawnattr_check_description(const void *description)
     /* The stored Darwin roles 1..4 have exact category/role answers.
      * Current scheduler-policy queries remain explicitly unsupported.
      * Scheduling stays at the accepted uniform model (promotion: none). */
-    if (apptype && apptype != 0x100 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) return DARWIN_ENOTSUP;
+    if (apptype && apptype != 0x100 && apptype != 0x200 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) return DARWIN_ENOTSUP;
     if (role < 0 || role > 4) return DARWIN_ENOTSUP;
     uint64_t qos_clamp;
     __builtin_memcpy(&qos_clamp, prefix.object + offsetof(struct xsim_spawnattr_legacy, qos_clamp), sizeof(qos_clamp));

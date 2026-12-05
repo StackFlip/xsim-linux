@@ -440,7 +440,7 @@ class DarlingServerPerfPhase1Tests(unittest.TestCase):
         src = (REPO_ROOT / "native/display/metal_sim_server.c").read_text(encoding="utf-8")
         self.assertIn("XSIM_METAL_SERVER_FAST", src)
         self.assertIn("--fast", src)
-        self.assertIn("setvbuf(__stdoutp, 0, 1, 0);", src)
+        self.assertIn("setvbuf(__stdoutp, g_fast_stdout_buf, 0, sizeof(g_fast_stdout_buf));", src)
         self.assertIn("!g_fast_mode && sync_in_logs_written < 64u", src)
 
         fast_log = "\n".join(

@@ -76,9 +76,32 @@ int main(){
  assert(seen.klass=="com.apple.sandbox.system-container" && seen.path=="/c" && seen.handle>0 && seen.targeted);
  Seen dropped;assert(classes.release(b,seen.handle,&dropped)==0 && dropped.handle==seen.handle && dropped.klass==seen.klass);
  Seen unknown;assert(classes.release(b,0,&unknown)==-22 && unknown.handle==0 && unknown.klass.empty());
- assert(classes.issue(a,b,true,"com.apple.sandbox.container","/c",0x30000,1,true,save)==-13);
- assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0,1,true,save)==-13);
- assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0x42,1,true,save)==-13);
+ std::string kept;
+ auto keepToken=[&](const std::string& v){kept=v;return true;};
+ assert(classes.issue(a,b,true,"com.apple.sandbox.container","/c",0x30000,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[](auto){return true;},&seen)==0 &&
+        seen.klass=="com.apple.sandbox.container");
+ assert(classes.issue(a,b,true,"com.apple.sandbox.application-group","/g",0x30000,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[](auto){return true;},&seen)==0 &&
+        seen.klass=="com.apple.sandbox.application-group");
+ assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[](auto){return true;},&seen)==0 &&
+        seen.klass=="com.apple.app-sandbox.read" && !seen.targeted);
+ assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0x42,1,true,keepToken)==0);
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x30000,1,true,keepToken)==0);
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read-write","/c",0x30000,1,true,keepToken)==0);
+ assert(classes.issue(a,b,true,"com.apple.pluginkit.plugin-service","com.apple.Maps.GeneralMapsWidget.xpc",0x30000,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[](auto){return true;},&seen)==0 &&
+        seen.klass=="com.apple.pluginkit.plugin-service" && seen.path=="com.apple.Maps.GeneralMapsWidget.xpc");
+ // Continued refusals on unknown classes, malformed/half-targeted flags, or invalid paths.
+ assert(classes.issue(a,b,true,"com.apple.unknown","/c",0x30000,1,true,save)==-13);
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x10000,1,true,save)==-13);
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x20000,1,true,save)==-13);
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x30100,1,true,save)==-13);
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x42,1,true,save)==-13); // targeted!=true mismatches flags
+ assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0x30000,1,true,save)==-13);
+ assert(classes.issue(a,b,true,"com.apple.pluginkit.plugin-service","bad/slash",0x30000,1,true,save)==-13);
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","relative",0x30000,1,true,save)==-13);
  Seen forged;assert(classes.consume(b,container+"0",2,[](auto){return true;},&forged)==-22 && forged.klass.empty() && forged.handle==0);
 }
 '''
@@ -95,7 +118,7 @@ class PathTests(unittest.TestCase):
 #include "sandbox_token_path.hpp"
 #include <cassert>
 #include <sys/syscall.h>
-int main(int argc,char** argv){
+ int main(int argc,char** argv){
  assert(argc==2);std::string normalized;
  std::string path="/Volumes/SystemRoot"+std::string(argv[1]);
  assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",path,normalized)==0);
@@ -103,6 +126,14 @@ int main(int argc,char** argv){
  assert(chmod(argv[1],0000)==0);
  if(geteuid()!=0)assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",path,normalized)==-13);
  assert(chmod(argv[1],0700)==0);
+ std::string fpath=std::string(argv[1])+"/rw.txt";
+ FILE* f=fopen(fpath.c_str(),"w");assert(f);fclose(f);
+ assert(chmod(fpath.c_str(),0444)==0);
+ std::string vfile="/Volumes/SystemRoot"+fpath;
+ assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vfile,normalized,false)==0);
+ if(geteuid()!=0)assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vfile,normalized,true)==-13);
+ assert(chmod(fpath.c_str(),0644)==0);
+ assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vfile,normalized,true)==0);
  XsimSandboxCall12::OperatingCredential c{};struct stat st{};st.st_uid=10;st.st_gid=20;st.st_mode=0700;
  c.uid[3]=11;c.gid[3]=21;
  assert(XsimTokens::pathPermission(c,st,4)==-13);
@@ -128,18 +159,34 @@ int main(int argc,char** argv){
  // the container root) while the buffered list is empty.
  auto overlay=[](int,char*,size_t size)->ssize_t{return size?0:44;};
  assert(XsimTokens::visibleXattrs(0,overlay)==0);
- auto visible=[](int,char*,size_t size)->ssize_t{return size?9:9;};
- assert(XsimTokens::visibleXattrs(0,visible)==1);
+ // Non-user namespaces and empty/malformed entries refuse, while user.* is permitted.
+ auto checkList=[](const char* data,size_t len){
+  return XsimTokens::visibleXattrs(0,[data,len](int,char* b,size_t size)->ssize_t{
+   if(!size)return ssize_t(len);
+   if(size<len){errno=ERANGE;return -1;}
+   memcpy(b,data,len);return ssize_t(len);
+  });
+ };
+ assert(checkList("system.a\0",9)==1);
+ assert(checkList("security.foo\0",13)==1);
+ assert(checkList("user.ok\0trusted.x\0",18)==1);
  size_t calls=0;
- auto growing=[&](int,char*,size_t size)->ssize_t{++calls;if(size<4096){errno=ERANGE;return -1;}return 5;};
+ auto growing=[&](int,char* b,size_t size)->ssize_t{
+  ++calls;
+  if(size<4096){errno=ERANGE;return -1;}
+  memcpy(b,"system.b\0",9);
+  return 9;
+ };
  assert(XsimTokens::visibleXattrs(0,growing)==1 && calls==3);
+ assert(checkList("user.a\0user.foo\0",16)==0);
+ assert(checkList("user.\0",6)==1);
  auto huge=[](int,char*,size_t)->ssize_t{errno=ERANGE;return -1;};
  assert(XsimTokens::visibleXattrs(0,huge)==-1);
  auto broken=[](int,char*,size_t)->ssize_t{errno=EIO;return -1;};
  assert(XsimTokens::visibleXattrs(0,broken)==-1);
  int fd=open(argv[1],O_RDONLY|O_DIRECTORY);assert(fd>=0);
  assert(XsimTokens::visibleXattrs(fd)==0);
- if(fsetxattr(fd,"user.xsim","1",1,0)==0)assert(XsimTokens::visibleXattrs(fd)==1);
+ if(fsetxattr(fd,"user.xsim","1",1,0)==0)assert(XsimTokens::visibleXattrs(fd)==0);
  close(fd);
 }
 '''

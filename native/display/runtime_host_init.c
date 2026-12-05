@@ -10,7 +10,7 @@ extern int mach_port_type(uint32_t, uint32_t, uint32_t *);
 extern int mach_port_get_refs(uint32_t, uint32_t, int, uint32_t *);
 extern int mach_port_deallocate(uint32_t, uint32_t);
 extern void *dlopen(const char *, int), *dlsym(void *, const char *);
-extern const char *getenv(const char *);
+extern const char *getenv(const char *), *getprogname(void);
 extern int getpid(void), printf(const char *, ...), fflush(void *), *__error(void);
 extern unsigned getuid(void), geteuid(void);
 extern void _exit(int);
@@ -143,6 +143,7 @@ void xsim_runtime_host_clear(void)
 
 __attribute__((constructor)) static void configure_runtime_child(void)
 {
+    if (equal(getprogname(), "xpcproxy_sim")) return;
     const char *enabled = getenv("XSIM_RUNTIME_HOST_INIT");
     if (!enabled || equal(enabled, "0")) return;
     int result = equal(enabled, "1") ? xsim_runtime_host_initialize() : 22;

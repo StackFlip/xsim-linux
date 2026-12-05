@@ -39,22 +39,31 @@ from tools.run_metal_boot_trace import (
     DEFAULT_BUILD,
     DEFAULT_VK_ICD,
     DEFAULT_VULKAN_HOST_BIN,
+    WALLPAPER_TARGET_PROGS,
+    WIDGET_TARGET_PROGS,
     _CONTAINER_VALIDATE_COMPOSITION_SCRIPT,
     _RESEED_LSD_SCRIPT,
     _collect_phase2_evidence,
     _copy_if_exists,
     _interactive_settings_worker,
+    _map_dir_to_container_path,
+    _monitor_metal_server,
     _replace_colon_basename,
+    _start_vulkan_host,
     build_vulkan_host_env,
     capture_icons_cache_inventory,
+    capture_lsd_store_snapshot,
+    chown_post_prepare_paths,
     collect_step6_original_jobs,
     count_home_icon_color_pixels,
     find_tap_target_point,
     patch_boot_config_for_metal,
+    prepare_reused_boot_tree,
     reseed_lsd_in_tree,
     resolve_trace_targeting,
     run_boot_trace,
     seed_icons_cache_dir,
+    seed_lsd_store_dir,
     stage_original_jobs_in_tree,
     summarize_metal_server_log,
     suppress_iokitd_override,
@@ -1160,21 +1169,43 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
         self.assertEqual(DEFAULT_VK_ICD, DEFAULT_VK_ICD_LAVAPIPE)
 
     def test_resolve_trace_targeting_with_stage_widgets_and_wallpaper(self):
+        expected_widgets = ",".join(("backboardd,iconservicesagent,SpringBoard", *WIDGET_TARGET_PROGS))
+        expected_wallpaper = ",".join(("backboardd,iconservicesagent,SpringBoard", *WALLPAPER_TARGET_PROGS))
         self.assertEqual(
             resolve_trace_targeting(None, True, None, stage_widgets=True),
-            ("backboardd,iconservicesagent,SpringBoard,WidgetRenderer_Default", "com.apple.metal.simulator"),
+            (expected_widgets, "com.apple.metal.simulator"),
         )
         self.assertEqual(
             resolve_trace_targeting(None, True, None, stage_wallpaper=True),
-            ("backboardd,iconservicesagent,SpringBoard,PosterBoard", "com.apple.metal.simulator"),
+            (expected_wallpaper, "com.apple.metal.simulator"),
         )
         self.assertEqual(
-            resolve_trace_targeting("SpringBoard,PosterBoard", True, None, stage_widgets=True, stage_wallpaper=True),
-            ("SpringBoard,PosterBoard,WidgetRenderer_Default", "com.apple.metal.simulator"),
+            resolve_trace_targeting(None, True, None, tap_settings=True),
+            ("backboardd,iconservicesagent,SpringBoard,Preferences", "com.apple.metal.simulator"),
+        )
+        expected_combo = ",".join(
+            [
+                "SpringBoard",
+                "PosterBoard",
+                "Preferences",
+                *WIDGET_TARGET_PROGS,
+                *[p for p in WALLPAPER_TARGET_PROGS if p != "PosterBoard"],
+            ]
+        )
+        self.assertEqual(
+            resolve_trace_targeting(
+                "SpringBoard,PosterBoard",
+                True,
+                None,
+                tap_settings=True,
+                stage_widgets=True,
+                stage_wallpaper=True,
+            ),
+            (expected_combo, "com.apple.metal.simulator"),
         )
         # Empty --target-prog "" means all-process mode and must stay "".
         self.assertEqual(
-            resolve_trace_targeting("", True, None, stage_widgets=True, stage_wallpaper=True),
+            resolve_trace_targeting("", True, None, tap_settings=True, stage_widgets=True, stage_wallpaper=True),
             ("", "com.apple.metal.simulator"),
         )
 
@@ -1189,6 +1220,7 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             [
                 "com.apple.chronod",
                 "com.apple.pluginkit.pkd",
+                "com.apple.FileCoordination",
                 "com.apple.PosterBoard",
                 "com.apple.dasd",
                 "com.apple.InputUI",
@@ -1202,7 +1234,13 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             angels = rt / "System/Library/LaunchAngels"
             daemons.mkdir(parents=True)
             angels.mkdir(parents=True)
-            for lbl in ("com.apple.iconservices.iconservicesagent", "com.apple.chronod", "com.apple.pluginkit.pkd", "com.apple.dasd"):
+            for lbl in (
+                "com.apple.iconservices.iconservicesagent",
+                "com.apple.chronod",
+                "com.apple.pluginkit.pkd",
+                "com.apple.FileCoordination",
+                "com.apple.dasd",
+            ):
                 (daemons / f"{lbl}.plist").write_bytes(plistlib.dumps({"Label": lbl}))
             for lbl in ("com.apple.PosterBoard", "com.apple.InputUI"):
                 (angels / f"{lbl}.plist").write_bytes(plistlib.dumps({"Label": lbl}))
@@ -1241,6 +1279,7 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             for lbl, src_dir in (
                 ("com.apple.chronod", daemons),
                 ("com.apple.pluginkit.pkd", daemons),
+                ("com.apple.FileCoordination", daemons),
                 ("com.apple.dasd", daemons),
                 ("com.apple.PosterBoard", angels),
                 ("com.apple.InputUI", angels),
@@ -1261,7 +1300,13 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             angels = rt / "System/Library/LaunchAngels"
             daemons.mkdir(parents=True)
             angels.mkdir(parents=True)
-            for lbl in ("com.apple.iconservices.iconservicesagent", "com.apple.chronod", "com.apple.pluginkit.pkd", "com.apple.dasd"):
+            for lbl in (
+                "com.apple.iconservices.iconservicesagent",
+                "com.apple.chronod",
+                "com.apple.pluginkit.pkd",
+                "com.apple.FileCoordination",
+                "com.apple.dasd",
+            ):
                 (daemons / f"{lbl}.plist").write_bytes(plistlib.dumps({"Label": lbl}))
             (angels / "com.apple.PosterBoard.plist").write_bytes(plistlib.dumps({"Label": "com.apple.PosterBoard"}))
 
@@ -1402,7 +1447,13 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
 
             self.assertIn("XSIM_METAL_SERVER_FAST=1", observed["metal_cmd"])
             self.assertIn("--fast", observed["metal_cmd"])
-            for expected_lbl in ("com.apple.chronod", "com.apple.pluginkit.pkd", "com.apple.PosterBoard", "com.apple.dasd"):
+            for expected_lbl in (
+                "com.apple.chronod",
+                "com.apple.pluginkit.pkd",
+                "com.apple.FileCoordination",
+                "com.apple.PosterBoard",
+                "com.apple.dasd",
+            ):
                 self.assertIn(expected_lbl, observed["in_execute_service_labels"])
                 self.assertIn(expected_lbl, observed["in_execute_orig_labels"])
             # Validate script ran cleanly inside mocked docker exec
@@ -1417,11 +1468,11 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
                 self.assertEqual((dst / "store.index").read_bytes(), b"idx")
                 self.assertEqual((dst / "store-source-registry.map").read_bytes(), b"reg")
                 self.assertEqual((dst / "abcd.isdata").read_bytes(), b"isdata-bytes")
-            # Target prog includes WidgetRenderer_Default and PosterBoard
+            # Target prog includes expanded widget and wallpaper targets
             cfg_child = plistlib.loads((tree / "configuration/launchd_bootstrap.plist").read_bytes())["Bootstrap"]["Child"]
             self.assertEqual(
                 cfg_child["XSIM_METAL_HOST_TARGET_PROG"],
-                "backboardd,iconservicesagent,SpringBoard,WidgetRenderer_Default,PosterBoard",
+                ",".join(("backboardd,iconservicesagent,SpringBoard", *WIDGET_TARGET_PROGS, *WALLPAPER_TARGET_PROGS)),
             )
             meta = json.loads((evidence / "run-meta.json").read_text())
             self.assertTrue(meta["stage_widgets"])
@@ -2837,13 +2888,14 @@ class Step6dBootSpeedupAndWave5Tests(unittest.TestCase):
                 check=True,
             )
             removed = json.loads(proc.stdout)["removed"]
-            self.assertEqual(len(removed), 4)
+            self.assertEqual(len(removed), 6)
             self.assertTrue(ext_store.is_file())
+            self.assertTrue((reseed_tree / "device/data/var/db/lsd/com.apple.LaunchServices-ext-v2.csstore").is_symlink())
             for dev in ("device", "ui-device"):
                 lsd = reseed_tree / dev / "data/var/db/lsd"
                 self.assertFalse((lsd / f"com.apple.LaunchServices-{dev}-v2.csstore").exists())
                 self.assertFalse((lsd / f"com.apple.LaunchServices-{dev}-v2.csstore-wal").exists())
-                self.assertTrue((lsd / f"SystemDataOnly-com.apple.LaunchServices-{dev}-v2.csstore").is_file())
+                self.assertFalse((lsd / f"SystemDataOnly-com.apple.LaunchServices-{dev}-v2.csstore").exists())
                 self.assertTrue((lsd / "com.apple.LaunchServicesAppProtectionStore.plist").is_file())
 
             # 2. Verify CLI flags --quiet-os-log, --adaptive-general, --reseed-lsd, and validator script
@@ -3035,14 +3087,15 @@ class Step6dBootSpeedupAndWave5Tests(unittest.TestCase):
             self.assertTrue(observed["validate_payload"]["quiet_os_log"])
             self.assertEqual(observed["metal_enable_in_start"], "0")
             self.assertEqual(observed["quiet_env_in_start"], "1")
-            self.assertEqual(
-                worker_calls,
-                [{"general_wait": 75.0, "pre_tap_wait": 1.0, "adaptive_general": True}],
-            )
+            self.assertEqual(len(worker_calls), 1)
+            self.assertEqual(worker_calls[0]["general_wait"], 75.0)
+            self.assertEqual(worker_calls[0]["pre_tap_wait"], 0.25)
+            self.assertTrue(worker_calls[0]["adaptive_general"])
+            self.assertTrue(callable(worker_calls[0]["on_before_finish"]))
             meta = json.loads((evidence / "run-meta.json").read_text())
             self.assertTrue(meta["quiet_os_log"])
             self.assertTrue(meta["adaptive_general"])
-            self.assertEqual(meta["pre_tap_wait"], 1.0)
+            self.assertEqual(meta["pre_tap_wait"], 0.25)
             self.assertEqual(meta["general_wait"], 75.0)
             self.assertTrue(meta["reseed_lsd"])
             self.assertEqual(
@@ -3080,7 +3133,7 @@ class Step6dBootSpeedupAndWave5Tests(unittest.TestCase):
             "/new/XsimXPCShmemSim.dylib",
         )
 
-    def test_patch_boot_config_replaces_xpc_shmem_in_both_configs_and_refreshes_manifests(self):
+    def _assert_dual_config_dylib_override(self, *, override_kind: str):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "tree"
             cfg = root / "configuration"
@@ -3096,7 +3149,8 @@ class Step6dBootSpeedupAndWave5Tests(unittest.TestCase):
 
             old_shmem = "/Volumes/SystemRoot/old/v1/b1/host-kit/bridge/XsimXPCShmemSim.dylib"
             old_hid = "/Volumes/SystemRoot/old/v1/b1/host-kit/bridge/XsimHIDHostSim.dylib"
-            initial_insert = f"{old_shmem}:{old_hid}"
+            old_host_init = "/Volumes/SystemRoot/old/v1/b1/host-kit/bridge/XsimRuntimeHostInitSim.dylib"
+            initial_insert = f"{old_shmem}:{old_hid}:{old_host_init}"
 
             lsd_plist = cfg / "jobs/com.apple.lsd.plist"
             lsd_plist.write_bytes(
@@ -3168,30 +3222,52 @@ class Step6dBootSpeedupAndWave5Tests(unittest.TestCase):
             step2_dir.mkdir(parents=True)
             metal_dylib = step2_dir / "XsimMetalHostSim.dylib"
             shmem_dylib = step2_dir / "XsimXPCShmemSim.dylib"
+            host_init_dylib = step2_dir / "XsimRuntimeHostInitSim.dylib"
             metal_dylib.write_bytes(b"metal")
             shmem_dylib.write_bytes(b"shmem-v2")
+            host_init_dylib.write_bytes(b"host-init-v2")
+
+            kwargs = {}
+            expected_old = old_shmem
+            if override_kind == "xpc_shmem":
+                kwargs["xpc_shmem_dylib"] = shmem_dylib
+                expected_old = old_shmem
+                key_name = "xpc_shmem_dylib"
+                override_path = shmem_dylib
+            elif override_kind == "runtime_host_init":
+                kwargs["runtime_host_init_dylib"] = host_init_dylib
+                expected_old = old_host_init
+                key_name = "runtime_host_init_dylib"
+                override_path = host_init_dylib
+            else:
+                raise ValueError(override_kind)
 
             res1 = patch_boot_config_for_metal(
                 root,
                 metal_dylib,
                 target_prog="backboardd,iconservicesagent,SpringBoard,Preferences",
                 enable_backboardd_metal=True,
-                xpc_shmem_dylib=shmem_dylib,
+                **kwargs,
             )
             res2 = patch_boot_config_for_metal(
                 root,
                 metal_dylib,
                 target_prog="backboardd,iconservicesagent,SpringBoard,Preferences",
                 enable_backboardd_metal=True,
-                xpc_shmem_dylib=shmem_dylib,
+                **kwargs,
             )
             self.assertEqual(res1, res2)
 
-            expected_shmem = "/Volumes/SystemRoot" + str(shmem_dylib.resolve())
+            expected_override = "/Volumes/SystemRoot" + str(override_path.resolve())
             expected_metal = "/Volumes/SystemRoot" + str(metal_dylib.resolve())
-            self.assertEqual(res1["xpc_shmem_dylib"], expected_shmem)
-            self.assertEqual(res1["xpc_shmem_dylib_sha256"], sha256(shmem_dylib))
-            self.assertEqual(res1["dyld_insert_libraries"], f"{expected_shmem}:{old_hid}:{expected_metal}")
+            self.assertEqual(res1[key_name], expected_override)
+            self.assertEqual(res1[f"{key_name}_sha256"], sha256(override_path))
+            expected_insert = (
+                f"{expected_override}:{old_hid}:{old_host_init}:{expected_metal}"
+                if override_kind == "xpc_shmem"
+                else f"{old_shmem}:{old_hid}:{expected_override}:{expected_metal}"
+            )
+            self.assertEqual(res1["dyld_insert_libraries"], expected_insert)
 
             self.assertTrue(icon_link.is_symlink())
             self.assertEqual(apple_icon.read_bytes(), apple_bytes)
@@ -3201,10 +3277,10 @@ class Step6dBootSpeedupAndWave5Tests(unittest.TestCase):
                 (ui_cfg, ("com.apple.backboardd", "com.apple.SpringBoard")),
             ):
                 child = plistlib.loads((config_dir / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]["Child"]
-                self.assertEqual(child["DYLD_INSERT_LIBRARIES"], f"{expected_shmem}:{old_hid}:{expected_metal}")
+                self.assertEqual(child["DYLD_INSERT_LIBRARIES"], expected_insert)
                 env_json = json.loads((config_dir / "environment.json").read_text())
-                self.assertIn(expected_shmem, env_json["DYLD_INSERT_LIBRARIES"].split(":"))
-                self.assertNotIn(old_shmem, env_json["DYLD_INSERT_LIBRARIES"])
+                self.assertIn(expected_override, env_json["DYLD_INSERT_LIBRARIES"].split(":"))
+                self.assertNotIn(expected_old, env_json["DYLD_INSERT_LIBRARIES"])
                 manifest = json.loads((config_dir / "manifest.json").read_text())["generated_files"]
                 self.assertEqual(
                     manifest["launchd_bootstrap.plist"],
@@ -3218,9 +3294,768 @@ class Step6dBootSpeedupAndWave5Tests(unittest.TestCase):
                     jp = config_dir / "jobs" / f"{lbl}.plist"
                     jenv = plistlib.loads(jp.read_bytes())["EnvironmentVariables"]
                     parts = jenv["DYLD_INSERT_LIBRARIES"].split(":")
-                    self.assertIn(expected_shmem, parts)
-                    self.assertNotIn(old_shmem, jenv["DYLD_INSERT_LIBRARIES"])
+                    self.assertIn(expected_override, parts)
+                    self.assertNotIn(expected_old, jenv["DYLD_INSERT_LIBRARIES"])
                     self.assertEqual(manifest[f"jobs/{lbl}.plist"], hashlib.sha256(jp.read_bytes()).hexdigest())
+
+    def test_patch_boot_config_replaces_xpc_shmem_in_both_configs_and_refreshes_manifests(self):
+        self._assert_dual_config_dylib_override(override_kind="xpc_shmem")
+
+    def test_patch_boot_config_replaces_runtime_host_init_in_both_configs_and_refreshes_manifests(self):
+        self._assert_dual_config_dylib_override(override_kind="runtime_host_init")
+
+    def test_chown_post_prepare_paths_skips_device_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            (tree / "configuration").mkdir(parents=True)
+            (tree / "prefix/private/var/db/launchd.db").mkdir(parents=True)
+            (tree / "device/data/var/mobile").mkdir(parents=True)
+            (tree / "ui-device/data/var/mobile").mkdir(parents=True)
+            # Optional ui-configuration and diag-logs omitted first.
+            calls = []
+
+            def fake_run(cmd, check=False, **kwargs):
+                calls.append((cmd, check))
+                return mock.Mock(returncode=0)
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_run):
+                paths = chown_post_prepare_paths(tree, container="ctr")
+
+            self.assertEqual(len(calls), 1)
+            cmd, check = calls[0]
+            self.assertTrue(check)
+            self.assertEqual(cmd[:6], ["docker", "exec", "--user", "root", "ctr", "chown"])
+            self.assertEqual(cmd[6:8], ["-Rh", "1000:1000"])
+            expected_base = [
+                str(tree / "configuration"),
+                str(tree / "prefix/private/var/db/launchd.db"),
+            ]
+            self.assertEqual(paths, expected_base)
+            self.assertEqual(cmd[8:], expected_base)
+            self.assertNotIn(str(tree), cmd)
+            self.assertNotIn(str(tree / "device"), cmd)
+            self.assertNotIn(str(tree / "ui-device"), cmd)
+
+            # Now add ui-configuration, diag-logs, and seeded IconsCache targets.
+            (tree / "ui-configuration").mkdir(parents=True)
+            (tree / "diag-logs").mkdir(parents=True)
+            dev_icons = (
+                tree
+                / "device/data/Containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache"
+            )
+            ui_icons = (
+                tree
+                / "ui-device/data/Containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache"
+            )
+            dev_icons.mkdir(parents=True)
+            ui_icons.mkdir(parents=True)
+            calls.clear()
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_run):
+                paths2 = chown_post_prepare_paths(
+                    tree,
+                    container="ctr",
+                    seed_icons_targets=[str(dev_icons), str(ui_icons), str(tree / "device")],
+                )
+
+            self.assertEqual(len(calls), 1)
+            expected_seeded = [
+                str(tree / "configuration"),
+                str(tree / "ui-configuration"),
+                str(tree / "diag-logs"),
+                str(tree / "prefix/private/var/db/launchd.db"),
+                str(
+                    tree
+                    / "device/data/Containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache"
+                ),
+                str(
+                    tree
+                    / "ui-device/data/Containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache"
+                ),
+            ]
+            self.assertEqual(paths2, expected_seeded)
+            self.assertEqual(calls[0][0][8:], expected_seeded)
+            self.assertNotIn(str(tree), calls[0][0])
+            self.assertNotIn(str(tree / "device"), calls[0][0])
+            self.assertNotIn(str(tree / "ui-device"), calls[0][0])
+
+            # Adding seed_lsd_targets includes data/var/db/lsd without exposing device root.
+            dev_lsd = tree / "device/data/var/db/lsd"
+            ui_lsd = tree / "ui-device/data/var/db/lsd"
+            dev_lsd.mkdir(parents=True)
+            ui_lsd.mkdir(parents=True)
+            calls.clear()
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_run):
+                paths3 = chown_post_prepare_paths(
+                    tree,
+                    container="ctr",
+                    seed_lsd_targets=[str(dev_lsd), str(ui_lsd), str(tree / "device")],
+                )
+            self.assertIn(str(dev_lsd), paths3)
+            self.assertIn(str(ui_lsd), paths3)
+            self.assertNotIn(str(tree / "device"), calls[0][0])
+
+    def test_monitor_metal_server_interactive_settle_guard(self):
+        class FastStopEvent:
+            def __init__(self) -> None:
+                self._ev = threading.Event()
+
+            def wait(self, _timeout: float) -> bool:
+                return self._ev.wait(0.02)
+
+            def set(self) -> None:
+                self._ev.set()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            tree.mkdir()
+            (tree / "metal-sim-server.log").write_text("metal-sim-server peer_connected peer=1 client_pid=10\n")
+            (tree / "interactive-settings.json").write_text(json.dumps({"phase": "waiting_home"}))
+
+            stop_ev = FastStopEvent()
+            worker = threading.Thread(
+                target=_monitor_metal_server,
+                args=(tree, stop_ev, 0.05, 5.0),
+                kwargs={"wait_for_interactive": True},
+                daemon=True,
+            )
+            worker.start()
+            # Give it well past settle_seconds=0.05s while waiting_home is active.
+            time.sleep(0.18)
+            self.assertTrue(worker.is_alive(), "Monitor must not settle early while phase=waiting_home")
+            self.assertFalse((tree / "finish").exists())
+
+            # Now transition phase to failed_home_timeout -> settle must complete.
+            (tree / "interactive-settings.json").write_text(json.dumps({"phase": "failed_home_timeout"}))
+            worker.join(timeout=2.0)
+            self.assertFalse(worker.is_alive())
+            stop_info = json.loads((tree / "metal-monitor-stop.json").read_text())
+            self.assertTrue(stop_info["reason"].startswith("metal-trace-settled-"))
+            self.assertTrue((tree / "finish").exists())
+
+            # External finish marker still stops monitor even when phase=waiting_home.
+            tree2 = Path(tmp) / "tree2"
+            tree2.mkdir()
+            (tree2 / "metal-sim-server.log").write_text("metal-sim-server peer_connected peer=1 client_pid=10\n")
+            (tree2 / "interactive-settings.json").write_text(json.dumps({"phase": "waiting_home"}))
+            stop_ev2 = FastStopEvent()
+            worker2 = threading.Thread(
+                target=_monitor_metal_server,
+                args=(tree2, stop_ev2, 0.05, 5.0),
+                kwargs={"wait_for_interactive": True},
+                daemon=True,
+            )
+            worker2.start()
+            time.sleep(0.08)
+            self.assertTrue(worker2.is_alive())
+            (tree2 / "finish").touch()
+            worker2.join(timeout=2.0)
+            self.assertFalse(worker2.is_alive())
+            stop_info2 = json.loads((tree2 / "metal-monitor-stop.json").read_text())
+            self.assertEqual(stop_info2["reason"], "external-finish-marker")
+
+    def test_seed_lsd_store_dir_and_run_boot_trace_conflict_and_capture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seed = root / "lsd-seed"
+            seed.mkdir()
+            (seed / "com.apple.LaunchServices-6039-v2.csstore").write_bytes(b"csstore-main")
+            (seed / "SystemDataOnly-com.apple.LaunchServices-6039-v2.csstore").write_bytes(b"csstore-sys")
+            (seed / "unrelated.txt").write_text("ignore")
+
+            tree = root / "tree"
+            for dev in ("device", "ui-device"):
+                d = tree / dev / "data/var/db/lsd"
+                d.mkdir(parents=True)
+                (d / "com.apple.LaunchServices-old.csstore").write_bytes(b"stale")
+                (d / "com.apple.LaunchServices-old.csstore-wal").write_bytes(b"stale-wal")
+                (d / "keep.plist").write_bytes(b"keep")
+
+            info = seed_lsd_store_dir(tree, seed)
+            self.assertEqual(info["copied_files_total"], 4)
+            self.assertEqual(
+                sorted(info["files"]),
+                [
+                    "SystemDataOnly-com.apple.LaunchServices-6039-v2.csstore",
+                    "com.apple.LaunchServices-6039-v2.csstore",
+                ],
+            )
+            for dev in ("device", "ui-device"):
+                d = tree / dev / "data/var/db/lsd"
+                self.assertFalse((d / "com.apple.LaunchServices-old.csstore").exists())
+                self.assertFalse((d / "com.apple.LaunchServices-old.csstore-wal").exists())
+                self.assertEqual((d / "keep.plist").read_bytes(), b"keep")
+                self.assertEqual((d / "com.apple.LaunchServices-6039-v2.csstore").read_bytes(), b"csstore-main")
+                self.assertEqual((d / "SystemDataOnly-com.apple.LaunchServices-6039-v2.csstore").read_bytes(), b"csstore-sys")
+
+            # Empty or missing .csstore raises ValueError
+            bad_seed = root / "bad-lsd-seed"
+            bad_seed.mkdir()
+            (bad_seed / "com.apple.LaunchServices-6039-v2.csstore").write_bytes(b"")
+            with self.assertRaises(ValueError):
+                seed_lsd_store_dir(tree, bad_seed)
+
+            # Mutual exclusion in run_boot_trace
+            with self.assertRaisesRegex(ValueError, "Cannot combine --reseed-lsd and --seed-lsd-store"):
+                run_boot_trace(
+                    tree=tree,
+                    reseed_lsd=True,
+                    seed_lsd_store=seed,
+                )
+
+            # capture_lsd_store_snapshot extracts .csstore* cleanly
+            evidence = root / "evidence"
+            raw = b"CSSTORE-PAYLOAD"
+            payload = {
+                "exists": True,
+                "store_dir": str(tree / "device/data/var/db/lsd"),
+                "files": [
+                    {
+                        "name": "com.apple.LaunchServices-6039-v2.csstore",
+                        "size": len(raw),
+                        "sha256": hashlib.sha256(raw).hexdigest(),
+                        "content_b64": base64.b64encode(raw).decode("ascii"),
+                    }
+                ],
+            }
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as mock_run:
+                mock_run.return_value = mock.Mock(returncode=0, stdout=json.dumps(payload), stderr="")
+                inv = capture_lsd_store_snapshot("test-container", tree, evidence)
+            self.assertTrue(inv["exists"])
+            self.assertEqual(inv["copied_count"], 1)
+            self.assertEqual((evidence / "lsd-store/com.apple.LaunchServices-6039-v2.csstore").read_bytes(), raw)
+            self.assertTrue((evidence / "lsd-store-inventory.json").is_file())
+
+
+class ReuseTreeAndOptimizationsWave65Tests(unittest.TestCase):
+    def test_patch_boot_config_idempotent_and_strips_diag_stderr_when_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rt = root / "rt"
+            daemons = rt / "System/Library/LaunchDaemons"
+            daemons.mkdir(parents=True)
+            icon_src = daemons / "com.apple.iconservices.iconservicesagent.plist"
+            icon_src.write_bytes(plistlib.dumps({"Label": "com.apple.iconservices.iconservicesagent"}))
+
+            tree = root / "tree"
+            for cfg_name in ("configuration", "ui-configuration"):
+                cfg = tree / cfg_name
+                (cfg / "jobs").mkdir(parents=True)
+                if cfg_name == "configuration":
+                    (cfg / "jobs/com.apple.iconservices.iconservicesagent.plist").symlink_to(
+                        os.path.relpath(icon_src, cfg / "jobs")
+                    )
+                else:
+                    (cfg / "jobs/com.apple.backboardd.plist").write_bytes(
+                        plistlib.dumps({"Label": "com.apple.backboardd", "EnvironmentVariables": {"ACTIVITY_LOG_STDERR": "1"}})
+                    )
+                    (cfg / "jobs/com.apple.SpringBoard.plist").write_bytes(
+                        plistlib.dumps({"Label": "com.apple.SpringBoard", "EnvironmentVariables": {"ACTIVITY_LOG_STDERR": "1"}})
+                    )
+                (cfg / "launchd_bootstrap.plist").write_bytes(
+                    plistlib.dumps({"Bootstrap": {"Self": {}, "Child": {"DYLD_INSERT_LIBRARIES": "/base.dylib"}}})
+                )
+                (cfg / "environment.json").write_text(json.dumps({"DYLD_INSERT_LIBRARIES": "/base.dylib"}) + "\n")
+                (cfg / "manifest.json").write_text(
+                    json.dumps(
+                        {
+                            "runtime_root": str(rt),
+                            "generated_files": {
+                                "launchd_bootstrap.plist": "s",
+                                "environment.json": "s",
+                                **(
+                                    {"jobs/com.apple.iconservices.iconservicesagent.plist": sha256(icon_src)}
+                                    if cfg_name == "configuration"
+                                    else {"jobs/com.apple.backboardd.plist": "s", "jobs/com.apple.SpringBoard.plist": "s"}
+                                ),
+                            },
+                        }
+                    )
+                )
+
+            step2_a = root / "step2_a"
+            step2_b = root / "step2_b"
+            for d in (step2_a, step2_b):
+                d.mkdir()
+                (d / "XsimMetalHostSim.dylib").write_bytes(b"metal")
+                (d / "XsimDiagStderrSim.dylib").write_bytes(b"diag")
+
+            patch_boot_config_for_metal(
+                tree,
+                step2_a / "XsimMetalHostSim.dylib",
+                target_prog="backboardd,Preferences",
+                enable_backboardd_metal=True,
+                diag_stderr_dylib=step2_a / "XsimDiagStderrSim.dylib",
+                diag_stderr_progs="Preferences,PosterBoard",
+            )
+            res2 = patch_boot_config_for_metal(
+                tree,
+                step2_b / "XsimMetalHostSim.dylib",
+                target_prog="backboardd,Preferences",
+                enable_backboardd_metal=True,
+                diag_stderr_progs="",
+            )
+
+            dyld_parts = res2["dyld_insert_libraries"].split(":")
+            self.assertEqual(dyld_parts, ["/base.dylib", "/Volumes/SystemRoot" + str(step2_b / "XsimMetalHostSim.dylib")])
+            for cfg_name in ("configuration", "ui-configuration"):
+                cfg = tree / cfg_name
+                bp_child = plistlib.loads((cfg / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]["Child"]
+                self.assertNotIn("XSIM_DIAG_STDERR_DIR", bp_child)
+                self.assertNotIn("XSIM_DIAG_STDERR_PROGS", bp_child)
+                self.assertNotIn("XsimDiagStderrSim.dylib", bp_child.get("DYLD_INSERT_LIBRARIES", ""))
+                env_json = json.loads((cfg / "environment.json").read_text())
+                self.assertNotIn("XSIM_DIAG_STDERR_DIR", env_json)
+                self.assertNotIn("XsimDiagStderrSim.dylib", env_json.get("DYLD_INSERT_LIBRARIES", ""))
+                manifest = json.loads((cfg / "manifest.json").read_text())
+                for name, digest in manifest["generated_files"].items():
+                    p = cfg / name
+                    if not p.is_symlink():
+                        self.assertEqual(sha256(p), digest, name)
+
+    def test_prepare_reused_boot_tree_validation_pruning_reconciliation_and_run_boot_trace(self):
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rt = root / "rt"
+            daemons = rt / "System/Library/LaunchDaemons"
+            angels = rt / "System/Library/LaunchAngels"
+            daemons.mkdir(parents=True)
+            angels.mkdir(parents=True)
+            for lbl in (
+                "com.apple.lsd",
+                "com.apple.iconservices.iconservicesagent",
+                "com.apple.chronod",
+                "com.apple.pluginkit.pkd",
+                "com.apple.FileCoordination",
+            ):
+                (daemons / f"{lbl}.plist").write_bytes(plistlib.dumps({"Label": lbl}))
+            for lbl in ("com.apple.PosterBoard",):
+                (angels / f"{lbl}.plist").write_bytes(plistlib.dumps({"Label": lbl}))
+
+            build = root / "build"
+            (build / "provider").mkdir(parents=True)
+            (build / "display").mkdir(parents=True)
+            (build / "controller").mkdir(parents=True)
+            (build / "provider/snapshot.json").write_text('{"files": []}\n')
+            step2_build = root / "step2"
+            step2_build.mkdir()
+            (step2_build / "metal-sim-server").write_bytes(b"srv")
+            (step2_build / "XsimXPCShmemWire.dylib").write_bytes(b"wire")
+            (step2_build / "XsimMetalHostSim.dylib").write_bytes(b"metal")
+
+            tree = root / "tree"
+            for sub in ("device", "ui-device", "overlay", "prefix/private/var/db/launchd.db/com.apple.launchd"):
+                (tree / sub).mkdir(parents=True)
+            for keep_file in (
+                "installed-report.json",
+                "composition.json",
+                "host-account.json",
+                "server-log-level",
+            ):
+                (tree / keep_file).write_text("{}\n")
+            (tree / "receiving.json").write_text(json.dumps({"provider_sha256": "wrong-sha"}))
+
+            with self.assertRaisesRegex(ValueError, "provider_sha256 mismatch"):
+                prepare_reused_boot_tree(tree, build, container="ctr")
+
+            with self.assertRaisesRegex(ValueError, "Cannot combine --clean and --reuse-tree"):
+                run_boot_trace(tree=tree, build=build, step2_build=step2_build, clean=True, reuse_tree=True)
+
+            # Fix provider_sha256 and populate transient files + prior Step 6 symlinks
+            (tree / "receiving.json").write_text(
+                json.dumps({"provider_sha256": sha256(build / "provider/snapshot.json")})
+            )
+            (tree / "frames").mkdir()
+            (tree / "frames/000001.png").write_bytes(b"png")
+            (tree / "finish").touch()
+            (tree / "logs").mkdir()
+            (tree / "logs/stale.log").write_text("old")
+            (tree / "ui-logs").mkdir()
+            (tree / "prefix/.init.pid").write_text("123")
+            (tree / "prefix/.darlingserver.sock").write_text("")
+            (tree / "prefix/private/var/log").mkdir(parents=True)
+            (tree / "prefix/private/var/log/dserver.log").write_text("old")
+            (tree / "prefix/private/var/tmp/org.xsim.device.UUID.launchd_sim").mkdir(parents=True)
+            (tree / "prefix/private/var/tmp/org.xsim.device.UUID.launchd_sim/launchd.log").write_text("old")
+            (tree / "prefix/private/tmp/launchd-42.xyz").mkdir(parents=True)
+            (tree / "prefix/private/tmp/launchd-42.xyz/sock").write_text("")
+
+            for cfg_name in ("configuration", "ui-configuration"):
+                cfg = tree / cfg_name
+                (cfg / "jobs").mkdir(parents=True)
+                bp_env = {"DYLD_INSERT_LIBRARIES": "/base.dylib", "ACTIVITY_LOG_STDERR": "1"}
+                (cfg / "launchd_bootstrap.plist").write_bytes(
+                    plistlib.dumps({"Bootstrap": {"Self": dict(bp_env), "Child": dict(bp_env)}})
+                )
+                gen = {"launchd_bootstrap.plist": "s"}
+                if cfg_name == "configuration":
+                    lsd_plist = cfg / "jobs/com.apple.lsd.plist"
+                    lsd_plist.write_bytes(
+                        plistlib.dumps(
+                            {
+                                "Label": "com.apple.lsd",
+                                "EnvironmentVariables": {
+                                    "DYLD_INSERT_LIBRARIES": "/base.dylib",
+                                    "ACTIVITY_LOG_STDERR": "1",
+                                    "XSIM_RUNTIME_HOST_INIT": "0",
+                                },
+                            }
+                        )
+                    )
+                    gen["jobs/com.apple.lsd.plist"] = sha256(lsd_plist)
+                    icon_src = daemons / "com.apple.iconservices.iconservicesagent.plist"
+                    (cfg / "jobs/com.apple.iconservices.iconservicesagent.plist").symlink_to(
+                        os.path.relpath(icon_src, cfg / "jobs")
+                    )
+                    gen["jobs/com.apple.iconservices.iconservicesagent.plist"] = sha256(icon_src)
+                    manifest_data = {
+                        "runtime_root": str(rt),
+                        "receiving_selection": {"labels": ["com.apple.lsd", "com.apple.iconservices.iconservicesagent"]},
+                        "exception_logging": {"os_log_environment": {"ACTIVITY_LOG_STDERR": "1"}},
+                        "generated_files": gen,
+                        "source_files": [],
+                    }
+                else:
+                    bb = cfg / "jobs/com.apple.backboardd.plist"
+                    bb.write_bytes(
+                        plistlib.dumps(
+                            {
+                                "Label": "com.apple.backboardd",
+                                "EnvironmentVariables": {
+                                    "DYLD_INSERT_LIBRARIES": "/base.dylib",
+                                    "ACTIVITY_LOG_STDERR": "1",
+                                    "XSIM_RUNTIME_HOST_INIT": "1",
+                                },
+                            }
+                        )
+                    )
+                    gen["jobs/com.apple.backboardd.plist"] = sha256(bb)
+                    manifest_data = {
+                        "runtime_root": str(rt),
+                        "exception_logging": {"os_log_environment": {"ACTIVITY_LOG_STDERR": "1"}},
+                        "generated_files": gen,
+                        "source_files": [],
+                    }
+                (cfg / "manifest.json").write_text(json.dumps(manifest_data))
+
+            # Stage widgets + wallpaper first, then reuse WITHOUT them and with quiet_os_log=True
+            stage_original_jobs_in_tree(
+                tree,
+                collect_step6_original_jobs(stage_widgets=True, stage_wallpaper=True),
+            )
+            self.assertTrue((tree / "configuration/jobs/com.apple.chronod.plist").is_symlink())
+            self.assertTrue((tree / "configuration/jobs/com.apple.PosterBoard.plist").is_symlink())
+
+            def fake_subproc(cmd, **kw):
+                if isinstance(cmd, list) and "-c" in cmd:
+                    script = cmd[cmd.index("-c") + 1]
+                    args = cmd[cmd.index("-c") + 2 :]
+                    if "removed_top" in script:
+                        env_globals = {"__name__": "__main__"}
+                        with (
+                            mock.patch.object(sys, "argv", ["cleanup.py", *args]),
+                            mock.patch("os.chown"),
+                            mock.patch("sys.stdout", io.StringIO()) as cap,
+                        ):
+                            exec(script, env_globals)
+                        return mock.Mock(returncode=0, stdout=cap.getvalue(), stderr="")
+                    if "RuntimeJobDirs" in str(script) or "original_labels" in script:
+                        exec_globals = {"__name__": "__main__"}
+                        with mock.patch.object(sys, "argv", ["validate.py", *args]):
+                            exec(script, exec_globals)
+                        return mock.Mock(returncode=0, stdout="", stderr="")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_subproc):
+                info = prepare_reused_boot_tree(
+                    tree,
+                    build,
+                    container="ctr",
+                    quiet_os_log=True,
+                    step6_labels=(),
+                )
+
+            self.assertFalse((tree / "frames").exists())
+            self.assertFalse((tree / "finish").exists())
+            self.assertTrue((tree / "logs").is_dir())
+            self.assertFalse((tree / "logs/stale.log").exists())
+            self.assertTrue((tree / "ui-logs").is_dir())
+            self.assertFalse((tree / "prefix/.init.pid").exists())
+            self.assertFalse((tree / "prefix/.darlingserver.sock").exists())
+            self.assertFalse((tree / "prefix/private/var/log/dserver.log").exists())
+            self.assertFalse((tree / "prefix/private/var/tmp/org.xsim.device.UUID.launchd_sim/launchd.log").exists())
+            self.assertFalse((tree / "prefix/private/tmp/launchd-42.xyz").exists())
+            self.assertTrue((tree / "device").is_dir())
+            self.assertTrue((tree / "configuration/jobs/com.apple.iconservices.iconservicesagent.plist").is_symlink())
+            self.assertFalse((tree / "configuration/jobs/com.apple.chronod.plist").exists())
+            self.assertFalse((tree / "configuration/jobs/com.apple.PosterBoard.plist").exists())
+            self.assertEqual(
+                sorted(info["config_reconcile"]["removed_optional_jobs"]),
+                [
+                    "com.apple.FileCoordination",
+                    "com.apple.PosterBoard",
+                    "com.apple.chronod",
+                    "com.apple.pluginkit.pkd",
+                ],
+            )
+            lsd_env = plistlib.loads((tree / "configuration/jobs/com.apple.lsd.plist").read_bytes())["EnvironmentVariables"]
+            self.assertNotIn("ACTIVITY_LOG_STDERR", lsd_env)
+
+            # Now test run_boot_trace with reuse_tree=True sets XSIM_DISPLAY_DATA_SNAPSHOTS=0 and does not call prepare_clean_boot
+            observed = {}
+
+            class FakeServices:
+                def __init__(self, out, prefix=None):
+                    self.out = out
+                    self.prefix = prefix
+                    self.kit = root / "kit"
+                    self.d = ["docker", "exec", "test"]
+                    self.jobs = []
+                    self.readiness_errors = []
+
+                def start(self):
+                    pass
+
+                def command(self, label, argv):
+                    pass
+
+                def wait(self, log, needle):
+                    Path(log).write_text(needle + "\n")
+
+                def close(self):
+                    pass
+
+            fake_lifecycle = SimpleNamespace(
+                SERVICE_LABELS=("com.apple.lsd", "com.apple.iconservices.iconservicesagent"),
+                UI_LABELS=("com.apple.backboardd",),
+                ORIGINAL_SERVICE_LABELS=("com.apple.iconservices.iconservicesagent",),
+                validate_composition=lambda: None,
+            )
+
+            def fake_exec():
+                observed["snapshots_env"] = os.environ.get("XSIM_DISPLAY_DATA_SNAPSHOTS")
+                FakeServices(tree).start()
+                fake_lifecycle.validate_composition()
+
+            fake_display = SimpleNamespace(lifecycle=fake_lifecycle, select_lifecycle=lambda: None, execute_passive=fake_exec)
+            fake_minutetimer = SimpleNamespace(display=fake_display, select_composition=lambda: None, execute=fake_exec)
+            fake_host = SimpleNamespace(Services=FakeServices, guest=lambda p: "/Volumes/SystemRoot" + str(p))
+            evidence = root / "evidence-reuse"
+
+            with (
+                mock.patch.dict(os.environ, os.environ.copy(), clear=True),
+                mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_subproc) as mock_run,
+                mock.patch("tools.run_metal_boot_trace._import_controller_modules", return_value=(fake_minutetimer, fake_host)),
+                mock.patch("tools.run_metal_boot_trace.capture_icons_cache_inventory", return_value={"exists": False, "files": []}),
+            ):
+                run_boot_trace(
+                    tree=tree,
+                    build=build,
+                    step2_build=step2_build,
+                    evidence_dir=evidence,
+                    container="ctr",
+                    enable_backboardd_metal=True,
+                    stage_widgets=True,
+                    quiet_os_log=False,
+                    reuse_tree=True,
+                    settle_seconds=0.1,
+                    max_seconds=0.5,
+                )
+
+            self.assertEqual(observed["snapshots_env"], "0")
+            self.assertFalse(any("tools.prepare_clean_boot" in str(c.args[0]) for c in mock_run.call_args_list))
+            # quiet_os_log=False restored ACTIVITY_LOG_STDERR="1"
+            lsd_env2 = plistlib.loads((tree / "configuration/jobs/com.apple.lsd.plist").read_bytes())["EnvironmentVariables"]
+            self.assertEqual(lsd_env2.get("ACTIVITY_LOG_STDERR"), "1")
+            meta = json.loads((evidence / "run-meta.json").read_text())
+            self.assertTrue(meta["reuse_tree"])
+
+    def test_interactive_settings_worker_stage1_hold_ocr_dedup_and_before_finish(self):
+        from PIL import Image
+
+        def _make_frame(path: Path, colored_pixels: int) -> None:
+            im = Image.new("RGB", (1170, 2532), (0, 0, 0))
+            width = 180
+            rows = colored_pixels // width
+            rem = colored_pixels % width
+            for y in range(rows):
+                for x in range(width):
+                    im.putpixel((900 + x, 1083 + y), (30, 140, 230))
+            for x in range(rem):
+                im.putpixel((900 + x, 1083 + rows), (30, 140, 230))
+            im.save(path)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            frames_dir = tree / "frames"
+            frames_dir.mkdir(parents=True)
+            img1 = frames_dir / "000001-1-milestone.png"
+            _make_frame(img1, 12600)  # between 10000 and 30000 -> holds!
+            img2 = frames_dir / "000002-1-periodic.png"
+            img3 = frames_dir / "000003-2-periodic.png"
+            img4 = frames_dir / "000004-1-milestone.png"
+            img5 = frames_dir / "000005-2-milestone.png"
+            for p in (img2, img3, img4, img5):
+                Image.new("RGB", (1170, 2532), (245, 245, 245)).save(p)
+
+            (tree / "viewer-command.json").write_text(json.dumps({"DISPLAY": ":99"}))
+            manifest_path = frames_dir / "manifest.jsonl"
+            manifest_path.write_text(
+                json.dumps({"sequence": 1, "file": img1.name, "saved_unix": 10.0, "payload_sha256": "home-sha-1"}) + "\n"
+            )
+
+            find_calls: list[tuple[str, str]] = []
+            finish_existed_in_callback: list[bool] = []
+
+            def fake_find(path, label, mode="icon"):
+                find_calls.append((Path(path).name, label))
+                if label == "Settings":
+                    return {"point": [990, 1180]}
+                if label == "General":
+                    return {"point": [500, 1200]} if Path(path).name == img3.name else None
+                if label == "About":
+                    return {"point": [500, 300]}
+                return None
+
+            def before_finish_cb(_state):
+                finish_existed_in_callback.append((tree / "finish").exists())
+
+            stop_event = threading.Event()
+            with (
+                mock.patch("tools.run_metal_boot_trace.find_tap_target_point", side_effect=fake_find),
+                mock.patch(
+                    "tools.run_metal_boot_trace._send_qt_tap",
+                    side_effect=[{"up_unix": 100.0}, {"up_unix": 200.0}],
+                ),
+                mock.patch("tools.run_metal_boot_trace._ocr_frame_words", return_value=["About"]),
+            ):
+                t0 = time.monotonic()
+                worker = threading.Thread(
+                    target=_interactive_settings_worker,
+                    args=(tree, stop_event),
+                    kwargs={
+                        "home_timeout": 5.0,
+                        "settings_timeout": 5.0,
+                        "general_wait": 10.0,
+                        "pre_tap_wait": 0.02,
+                        "adaptive_general": True,
+                        "home_stabilize_seconds": 0.30,
+                        "on_before_finish": before_finish_cb,
+                    },
+                    daemon=True,
+                )
+                worker.start()
+
+                time.sleep(0.12)
+                state = json.loads((tree / "interactive-settings.json").read_text())
+                self.assertEqual(state["phase"], "waiting_home", "12600 px frame must hold until stabilize window elapses")
+
+                deadline = time.monotonic() + 2.0
+                while time.monotonic() < deadline:
+                    if json.loads((tree / "interactive-settings.json").read_text()).get("phase") == "waiting_settings":
+                        break
+                    time.sleep(0.02)
+                self.assertGreaterEqual(time.monotonic() - t0, 0.25)
+
+                # Two frames with identical payload_sha256="dup-sha" -> reversed checks newest, OCR called only once!
+                with manifest_path.open("a") as fh:
+                    fh.write(json.dumps({"sequence": 2, "file": img2.name, "saved_unix": 150.0, "payload_sha256": "dup-sha"}) + "\n")
+                    fh.write(json.dumps({"sequence": 3, "file": img3.name, "saved_unix": 151.0, "payload_sha256": "dup-sha"}) + "\n")
+
+                deadline2 = time.monotonic() + 2.0
+                while time.monotonic() < deadline2:
+                    if json.loads((tree / "interactive-settings.json").read_text()).get("phase") == "waiting_general":
+                        break
+                    time.sleep(0.02)
+
+                # Two General frames with duplicate sha -> OCR for About runs only once!
+                with manifest_path.open("a") as fh:
+                    fh.write(json.dumps({"sequence": 4, "file": img4.name, "saved_unix": 210.0, "payload_sha256": "gen-dup"}) + "\n")
+                    fh.write(json.dumps({"sequence": 5, "file": img5.name, "saved_unix": 211.0, "payload_sha256": "gen-dup"}) + "\n")
+
+                worker.join(timeout=3.0)
+
+            self.assertFalse(worker.is_alive())
+            self.assertEqual(finish_existed_in_callback, [False])
+            self.assertTrue((tree / "finish").exists())
+            settings_ocr_calls = [c for c in find_calls if c[1] == "General"]
+            about_ocr_calls = [c for c in find_calls if c[1] == "About"]
+            self.assertEqual(len(settings_ocr_calls), 1)
+            self.assertEqual(len(about_ocr_calls), 1)
+
+    def test_capture_lsd_store_snapshot_direct_copy_and_path_mapping(self):
+        self.assertEqual(
+            _map_dir_to_container_path(ROOT / ".cache/evidence/demo/lsd-store"),
+            "/workspace/.cache/evidence/demo/lsd-store",
+        )
+        self.assertEqual(
+            _map_dir_to_container_path(Path("/mnt/DATA/xsim-linux-cache/demo/lsd-store")),
+            "/mnt/DATA/xsim-linux-cache/demo/lsd-store",
+        )
+        self.assertEqual(_map_dir_to_container_path(Path("/tmp/some-dir")), "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "tree"
+            evidence = root / "evidence"
+            raw = b"DIRECT-CSSTORE-BYTES"
+            expected_out = evidence / "lsd-store"
+
+            def fake_scan(cmd, **_kw):
+                expected_out.mkdir(parents=True, exist_ok=True)
+                (expected_out / "com.apple.LaunchServices-6039-v2.csstore").write_bytes(raw)
+                payload = {
+                    "exists": True,
+                    "store_dir": str(tree / "device/data/var/db/lsd"),
+                    "files": [
+                        {
+                            "name": "com.apple.LaunchServices-6039-v2.csstore",
+                            "size": len(raw),
+                            "sha256": sha256(expected_out / "com.apple.LaunchServices-6039-v2.csstore"),
+                            "direct_copied": True,
+                        }
+                    ],
+                }
+                return mock.Mock(returncode=0, stdout=json.dumps(payload), stderr="")
+
+            with (
+                mock.patch("tools.run_metal_boot_trace._map_dir_to_container_path", return_value=str(expected_out)),
+                mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_scan) as mock_run,
+            ):
+                inv = capture_lsd_store_snapshot("test-ctr", tree, evidence)
+
+            self.assertTrue(inv["exists"])
+            self.assertEqual(inv["copied_count"], 1)
+            self.assertTrue(inv["files"][0]["direct_copied"])
+            self.assertEqual((expected_out / "com.apple.LaunchServices-6039-v2.csstore").read_bytes(), raw)
+            argv = mock_run.call_args_list[0].args[0]
+            self.assertEqual(argv[-3], str(expected_out))
+
+    def test_start_vulkan_host_quiet_flag_and_before_finish_no_sigkill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sock = root / "mvh.sock"
+            cache_dir = root / "cache"
+            log_path = root / "mvh.log"
+            bin_path = root / "metal-vulkan-host"
+            popen_cmds: list[list[str]] = []
+
+            def fake_popen(cmd, **_kw):
+                popen_cmds.append(list(cmd))
+                return mock.Mock(poll=lambda: None)
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.Popen", side_effect=fake_popen):
+                proc_plain, fh_plain = _start_vulkan_host(bin_path, sock, cache_dir, log_path)
+                fh_plain.close()
+                proc_quiet, fh_quiet = _start_vulkan_host(bin_path, sock, cache_dir, log_path, quiet=True)
+                fh_quiet.close()
+
+            self.assertIsNotNone(proc_plain)
+            self.assertIsNotNone(proc_quiet)
+            self.assertNotIn("--quiet", popen_cmds[0])
+            self.assertIn("--quiet", popen_cmds[1])
 
 
 if __name__ == "__main__":

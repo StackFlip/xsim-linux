@@ -155,6 +155,49 @@ static void attr_time(struct attr_record *r,struct attr_linux_time value)
     int64_t nano=value.nanoseconds;
     attr_bytes(r,&value.seconds,8);attr_bytes(r,&nano,8);
 }
+static void attr_fdpath(int fd,char path[48])
+{
+    static const char prefix[]="/proc/self/fd/";
+    size_t n=sizeof(prefix)-1,count=0;char digits[12];unsigned value=(unsigned)fd;
+    for(size_t i=0;i<n;i++)path[i]=prefix[i];
+    do {digits[count++]=(char)('0'+value%10);value/=10;}while(value);
+    while(count)path[n++]=digits[--count];
+    path[n]=0;
+}
+static void attr_volume_capabilities(int fd,uint32_t out[8])
+{
+    for(size_t i=0;i<8;i++)out[i]=0;
+    uint64_t fs[15]={0};
+    if(__linux_syscall(138,fd,(long)fs,0,0,0,0)<0)return;
+    char fdpath[48];attr_fdpath(fd,fdpath);
+    int held=__linux_syscall(257,-100,(long)fdpath,0x80800,0,0,0);
+    if(held<0)return;
+    if(fs[0]==0x9123683eULL) {
+        struct attr_linux_statx st={0};
+        if(__linux_syscall(332,held,(long)"",0x1000,0x100,(long)&st,0)==0 && (st.mask&0x100)) {
+            uint64_t probe_buf[64]={0};
+            struct {uint64_t inum,size,reserved[4],fspath;} args={
+                st.inode,sizeof(probe_buf),{0,0,0,0},(uint64_t)(uintptr_t)probe_buf};
+            _Static_assert(sizeof(args)==56,"btrfs_ioctl_ino_path_args");
+            int rc=__linux_syscall(16,held,0xc0389423UL,(long)&args,0,0,0);
+            if(rc==0 || rc==-75 || (rc==-2 && st.inode==256)) {
+                uint32_t fmt=0x00000001U|0x00000002U|0x00000004U|0x00000100U|
+                             0x00000200U|0x00004000U|0x00020000U;
+                out[0]=fmt;out[4]=fmt;
+            }
+        }
+    } else if(fs[0]==0x65735546ULL) {
+        char cap=0;
+        int rc=__linux_syscall(193,held,(long)"user.xsim.apfs.path_from_id_cap",(long)&cap,1,0,0);
+        if(rc==1 && (cap=='1' || cap=='2')) {
+            uint32_t fmt=0x00000001U|0x00000002U|0x00000004U|0x00000200U|
+                         0x00004000U|0x00020000U;
+            if(cap=='2')fmt|=0x00000100U;
+            out[0]=fmt;out[4]=fmt;
+        }
+    }
+    __linux_syscall(3,held,0,0,0,0,0);
+}
 /* Volume records follow XNU bsd/vfs/vfs_attrlist.c:370-432,1157-1178,
  * 1665-1691. Unknown mounted-volume metadata is never taken from file statx.
  * Descriptor presence does not assert any individual filesystem capability. */
@@ -178,16 +221,15 @@ static long attr_volume(int fd,struct xsim_attrs a,void *buffer,size_t capacity,
     if((a.common&~recognized) || (a.volume&~0xf0ffffffU) ||
        a.directory || a.file || a.fork)return -22;
     uint32_t actual=a.volume&0x20000U;
-    uint32_t identity[2]={0}, actual_common=0;
+    uint32_t identity[2]={0}, actual_common=0, vol_caps[8]={0};
 #ifdef XSIM_FILESYSTEM_IDENTITY
     if(a.common&4) {
         int error=xsim_filesystem_identity(fd,identity);
         if(error)return error;
         actual_common=4;
     }
-#else
-    (void)fd;
 #endif
+    if(actual&0x20000U)attr_volume_capabilities(fd,vol_caps);
     if(!(a.common&0x80000000U) &&
        ((a.common&~actual_common) || (a.volume&~(actual|0x80000000U))))return -22;
     struct attr_record r={{0},4};
@@ -206,6 +248,7 @@ static long attr_volume(int fd,struct xsim_attrs a,void *buffer,size_t capacity,
             if(!(mask&bit))continue;
             if(string)references[count++]=r.cursor;
             if(!group && bit==4 && (actual_common&4))attr_bytes(&r,identity,8);
+            else if(group && bit==0x20000U && (actual&0x20000U))attr_bytes(&r,vol_caps,32);
             else r.cursor+=width;
         }
     }
@@ -276,15 +319,6 @@ static int attr_same(const struct attr_linux_statx *a,const struct attr_linux_st
         a->uid==b->uid && a->gid==b->gid && a->change.seconds==b->change.seconds &&
         a->change.nanoseconds==b->change.nanoseconds && a->modify.seconds==b->modify.seconds &&
         a->modify.nanoseconds==b->modify.nanoseconds;
-}
-static void attr_fdpath(int fd,char path[48])
-{
-    static const char prefix[]="/proc/self/fd/";
-    size_t n=sizeof(prefix)-1,count=0;char digits[12];unsigned value=(unsigned)fd;
-    for(size_t i=0;i<n;i++)path[i]=prefix[i];
-    do {digits[count++]=(char)('0'+value%10);value/=10;}while(value);
-    while(count)path[n++]=digits[--count];
-    path[n]=0;
 }
 /* Generic inode flags. XNU kpi_vfs.c:2923-2924 defaults an unsupported
  * va_flags to zero. Only ENOTTY/EOPNOTSUPP mean no flag interface; other
@@ -360,6 +394,18 @@ static int attr_useraccess(int fd,uint32_t *perms)
     }
     return 0;
 }
+/* XNU vfs_attrlist.c:385,565,1929-1953 backs ATTR_CMN_FNDRINFO with the
+ * 32-byte FinderInfo extended attribute (user.com.apple.FinderInfo on Linux).
+ * Absence or wrong length is omitted via RETURNED_ATTRS rather than failing. */
+static int attr_finderinfo(int fd,const struct attr_linux_statx *st,unsigned char out[32])
+{
+    if((st->mode&0170000)==0120000)return 1;
+    char p[48];attr_fdpath(fd,p);
+    long rc=__linux_syscall(191,(long)p,(long)"user.com.apple.FinderInfo",(long)out,32,0,0);
+    if(rc==32)return 0;
+    if(rc>=0 || rc==-61 || rc==-95 || rc==-1 || rc==-13)return 1;
+    return (int)rc;
+}
 static void attr_patch_u32(struct attr_record *r,size_t at,uint32_t value)
 {
     for(size_t i=0;i<4;i++)r->bytes[at+i]=((const unsigned char *)&value)[i];
@@ -399,6 +445,7 @@ struct attr_values {
     uint32_t common,dirs,files,extended;
     uint32_t type,devid,flags,useraccess,children,mountstatus,realdev;
     uint32_t fsid[2];
+    unsigned char fndrinfo[32];
     const struct attr_linux_statx *st;
     const char *name;
     size_t namelen;
@@ -458,7 +505,10 @@ static void attr_pack_record(struct attr_record *r,const struct attr_values *v)
     if(pack&0x400)attr_time(r,(v->common&0x400)?v->st->modify:zero);
     if(pack&0x800)attr_time(r,(v->common&0x800)?v->st->change:zero);
     if(pack&0x1000)attr_time(r,(v->common&0x1000)?v->st->access:zero);
-    if(pack&0x4000)r->cursor+=32; /* invalid Finder info slot, zero initialized */
+    if(pack&0x4000) {
+        static const unsigned char zero32[32]={0};
+        attr_bytes(r,(v->common&0x4000U)?v->fndrinfo:zero32,32);
+    }
     if(pack&0x8000)attr_u32(r,(v->common&0x8000)?v->st->uid:0);
     if(pack&0x10000)attr_u32(r,(v->common&0x10000)?v->st->gid:0);
     if(pack&0x20000)attr_u32(r,(v->common&0x20000)?v->st->mode:0);
@@ -568,6 +618,11 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     /* XNU vfs_attrlist.c:1725-1728: successful nonbulk ERROR is packed
      * before NAME only without RETURNED_ATTRS or with PACK_INVAL. */
     if((a.common&0x20000000U) && (!(a.common&0x80000000U) || (options&8)))v.common|=0x20000000U;
+    if(a.common&0x4000U) {
+        error=attr_finderinfo(fd,&st,v.fndrinfo);
+        if(error<0){result=translate(error);goto out;}
+        if(!error)v.common|=0x4000U;
+    }
     if(a.common&0x40000U) {
         error=attr_flags(fd,&st,&v.flags);
         if(error<0){result=translate(error);goto out;}
@@ -802,7 +857,12 @@ static int bulk_packet(int directory,const char *name,size_t namelen,uint64_t in
     if(!error) {
         int rc;
         if((a->common&0x20000000U) && (options&8))v.common|=0x20000000U;
-        if(a->common&0x40000U) {
+        if(a->common&0x4000U) {
+            rc=attr_finderinfo(fd,&st,v.fndrinfo);
+            if(rc<0)error=(int)-translate(rc);
+            else if(!rc)v.common|=0x4000U;
+        }
+        if(!error && (a->common&0x40000U)) {
             rc=attr_flags(fd,&st,&v.flags);
             if(rc<0)error=(int)-translate(rc);
             else if(!rc)v.common|=0x40000U;

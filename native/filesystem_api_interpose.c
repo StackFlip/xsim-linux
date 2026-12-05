@@ -52,3 +52,31 @@ extern long xsim_sys_getattrlist(const char *,const void *,void *,size_t,unsigne
 extern long xsim_sys_getattrlistat(int,const char *,const void *,void *,size_t,unsigned long);
 WRAP(getattrlist,(const char *p,const void *a,void *b,size_t n,unsigned long o),xsim_sys_getattrlist(p,a,b,n,o))
 WRAP(getattrlistat,(int f,const char *p,const void *a,void *b,size_t n,unsigned long o),xsim_sys_getattrlistat(f,p,a,b,n,o))
+extern long original_fsgetpath(char *,size_t,const void *,uint64_t) __asm__("_fsgetpath");
+long xsim_identity_public_fsgetpath(char *b,size_t n,const void *fsid,uint64_t objid) {
+ long value=xsim_identity_fsgetpath(b,n,fsid,objid);
+ if(value<0){*__error()=(int)-value;return -1;}
+ return value;
+}
+EMIT_TUPLE(fsgetpath)
+#if defined(XSIM_SIMULATOR_PUBLIC) && (!defined(XSIM_DISABLE_PUBLIC_INTERPOSE) || defined(XSIM_TEST_STATX_NP))
+#define WRAP_STATX_PATH(name,atflags) \
+ extern int original_##name(const char *,void *,void *) __asm__("_" #name); \
+ int xsim_identity_public_##name(const char *p,void *b,void *fsec){ \
+  if(!fsec)return public_result(xsim_identity_statat(-2,p,b,(atflags),LEGACY_ABI)); \
+  int rc=original_##name(p,b,fsec); \
+  if(rc!=0)return rc; \
+  return b?public_result(xsim_identity_statat(-2,p,b,(atflags),LEGACY_ABI)):0; \
+ } \
+ EMIT_STAT_TUPLE(name)
+WRAP_STATX_PATH(statx_np,0)
+WRAP_STATX_PATH(lstatx_np,0x20)
+extern int original_fstatx_np(int,void *,void *) __asm__("_fstatx_np");
+int xsim_identity_public_fstatx_np(int f,void *b,void *fsec){
+ if(!fsec)return public_result(xsim_identity_fstat(f,b,LEGACY_ABI));
+ int rc=original_fstatx_np(f,b,fsec);
+ if(rc!=0)return rc;
+ return b?public_result(xsim_identity_fstat(f,b,LEGACY_ABI)):0;
+}
+EMIT_STAT_TUPLE(fstatx_np)
+#endif

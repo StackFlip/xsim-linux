@@ -621,14 +621,23 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
 
             write_compile_log("008-base-filesystem.json", "filesystem")
             write_compile_log("014-base-kernel_init.json", "kernel_init")
+            write_compile_log("015-base-spawnattr.json", "spawnattr")
+            write_compile_log("016-base-spawn_ports.json", "spawn_ports")
             write_compile_log("017-base-workqueue.json", "workqueue")
             write_compile_log("019-base-workloop.json", "workloop")
             write_compile_log("026-base-anonymous_vm.json", "anonymous_vm")
             write_compile_log("054-kernel-filesystem.json", "filesystem", ["-DXSIM_FILESYSTEM_IDENTITY"])
+            write_compile_log(
+                "056-kernel-filesystem_private_dispatch.json",
+                "filesystem_private_dispatch",
+                ["-DXSIM_FILESYSTEM_IDENTITY"],
+            )
+            write_compile_log("057-kernel-interpose-host.json", "filesystem_api_interpose", ["-DXSIM_DISABLE_PUBLIC_INTERPOSE"])
+            write_compile_log("058-kernel-interpose-sim.json", "filesystem_api_interpose", ["-DXSIM_SIMULATOR_PUBLIC"])
 
             base_objs = [
                 f"/old/objects/{n}"
-                for n in ("anonymous_vm.o", "filesystem.o", "kernel_init.o", "workqueue.o", "workloop.o", "voucher.o")
+                for n in ("anonymous_vm.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o", "voucher.o")
             ]
             (cmd_dir / "053-base-link.json").write_text(
                 json.dumps(
@@ -657,6 +666,8 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
                             "/old/adapters/libxsim_kernel.dylib",
                             "/old/adapters/work/kernel/filesystem.o",
                             "/old/adapters/work/kernel/filesystem_identity.o",
+                            "/old/adapters/work/kernel/filesystem_private_dispatch.o",
+                            "/old/adapters/work/kernel/interpose-host.o",
                         ]
                     }
                 ),
@@ -674,6 +685,8 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
                             "/old/adapters/libxsim_kernel_sim.dylib",
                             "/old/adapters/work/kernel/filesystem.o",
                             "/old/adapters/work/kernel/filesystem_identity.o",
+                            "/old/adapters/work/kernel/filesystem_private_dispatch.o",
+                            "/old/adapters/work/kernel/interpose-sim.o",
                         ]
                     }
                 ),
@@ -721,12 +734,24 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
 
             base_link_cmd = records["link_base"]["command"]
             self.assertIn(str(work_dir / "filesystem.o"), base_link_cmd)
+            self.assertIn(str(work_dir / "spawnattr.o"), base_link_cmd)
+            self.assertIn(str(work_dir / "spawn_ports.o"), base_link_cmd)
             self.assertNotIn("/old/objects/filesystem.o", base_link_cmd)
+            self.assertNotIn("/old/objects/spawnattr.o", base_link_cmd)
+            self.assertNotIn("/old/objects/spawn_ports.o", base_link_cmd)
 
-            for link_key in ("link_kernel", "link_kernel_sim"):
+            for link_key, expected_interpose in (
+                ("link_kernel", "kernel_interpose_host.o"),
+                ("link_kernel_sim", "kernel_interpose_sim.o"),
+            ):
                 lcmd = records[link_key]["command"]
                 self.assertIn(str(work_dir / "kernel_filesystem.o"), lcmd)
+                self.assertIn(str(work_dir / "kernel_dispatch.o"), lcmd)
+                self.assertIn(str(work_dir / expected_interpose), lcmd)
                 self.assertNotIn("/old/adapters/work/kernel/filesystem.o", lcmd)
+                self.assertNotIn("/old/adapters/work/kernel/filesystem_private_dispatch.o", lcmd)
+                self.assertNotIn("/old/adapters/work/kernel/interpose-host.o", lcmd)
+                self.assertNotIn("/old/adapters/work/kernel/interpose-sim.o", lcmd)
                 self.assertIn("/old/adapters/work/kernel/filesystem_identity.o", lcmd)
 
             with self.assertRaisesRegex(ValueError, "Unknown unit"):
@@ -1093,3 +1118,15 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
                 text=True,
             )
             self.assertIn("_xsim_filesystem_identity", kern_syms)
+            sim_syms = subprocess.check_output(
+                ["llvm-nm-19", str(outputs["libxsim_kernel_sim.dylib"])],
+                text=True,
+            )
+            for sym in (
+                "_xsim_identity_fsgetpath",
+                "_xsim_identity_public_fsgetpath",
+                "_xsim_identity_public_statx_np",
+                "_xsim_identity_public_lstatx_np",
+                "_xsim_identity_public_fstatx_np",
+            ):
+                self.assertIn(sym, sim_syms)

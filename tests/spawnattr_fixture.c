@@ -107,7 +107,12 @@ int main(void)
     request.qos_clamp=1;
     assert(xsim_spawnattr_check_description(&scoped)==45);
     request.qos_clamp=0;
-    int32_t unsupported_types[] = {0x500, 0x200, 0x700, -1};
+    request.apptype=0x200;
+    assert(xsim_spawnattr_check_description(&scoped)==0);
+    request.qos_clamp=1;
+    assert(xsim_spawnattr_check_description(&scoped)==45);
+    request.qos_clamp=0;
+    int32_t unsupported_types[] = {0x500, 0x700, -1};
     request.darwin_role = 0;
     for (int setexec_mode = 0; setexec_mode < 2; ++setexec_mode) {
         request.flags = setexec_mode ? 0x40 : 0;

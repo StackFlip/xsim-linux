@@ -82,10 +82,11 @@ struct Allocation {
     struct Peer *lock_owner;
     uint32_t id, references, lock_options;
     uint64_t bytes;
+    uint64_t use_count;
     void *values;              /* CF dictionary set through methods 9, 11 and 12 */
     xpc_object_t attachments;  /* validated bulk attachment fields from method 20 */
 };
-struct Reference { struct Reference *next; struct Allocation *allocation; unsigned count; };
+struct Reference { struct Reference *next; struct Allocation *allocation; unsigned count; uint64_t use_count[2]; };
 struct Peer { xpc_connection_t connection; struct Reference *references; };
 static struct Allocation *allocations;
 static uint64_t allocated_bytes;
@@ -120,6 +121,8 @@ static void release_reference(struct Peer *peer, struct Reference *r)
 {
     struct Allocation *a = r->allocation;
     if (--r->count == 0) {
+        uint64_t held = r->use_count[0] + r->use_count[1];
+        a->use_count = a->use_count > held ? a->use_count - held : 0;
         struct Reference **link = &peer->references;
         while (*link != r) link = &(*link)->next;
         *link = r->next; free(r);
@@ -350,6 +353,32 @@ static uint32_t create_or_lookup(struct Peer *peer, xpc_object_t request, xpc_ob
     return result;
 }
 
+static uint32_t handle_use_count(struct Allocation *a, struct Reference *r, uint64_t method,
+                                 xpc_object_t request, xpc_object_t reply)
+{
+    if (method == 17) {
+        xpc_dictionary_set_bool(reply, "IsInUse", a->use_count > 0);
+        return 0;
+    }
+    uint64_t cat = 0;
+    if (method == 22 || method == 23) {
+        xpc_object_t cat_obj = xpc_dictionary_get_value(request, "Category");
+        if (!cat_obj || xpc_get_type(cat_obj) != &_xpc_type_uint64) return BAD_ARGUMENT;
+        cat = xpc_dictionary_get_uint64(request, "Category");
+        if (cat >= 2) return BAD_ARGUMENT;
+    }
+    if (method == 15 || method == 22) {
+        ++r->use_count[cat];
+        ++a->use_count;
+        return 0;
+    }
+    if (r->use_count[cat] > 0) {
+        --r->use_count[cat];
+        if (a->use_count > 0) --a->use_count;
+    }
+    return 0;
+}
+
 static uint32_t handle(struct Peer *peer, xpc_object_t request, xpc_object_t reply)
 {
     uint64_t method = xpc_dictionary_get_uint64(request, "Method");
@@ -366,7 +395,8 @@ static uint32_t handle(struct Peer *peer, xpc_object_t request, xpc_object_t rep
     }
     if (method == 2) return create_or_lookup(peer, request, reply);
     if (method != 3 && method != 4 && method != 5 && method != 14 &&
-        (method < 9 || method > 12) && method != 20 && method != 21) return UNSUPPORTED;
+        (method < 9 || method > 12) && (method < 15 || method > 17) &&
+        (method < 20 || method > 23)) return UNSUPPORTED;
     uint64_t id = xpc_dictionary_get_uint64(request, "SurfaceID");
     struct Allocation *a = id <= UINT32_MAX ? find((uint32_t)id) : 0;
     struct Reference *r = a ? reference(peer, a) : 0;
@@ -378,6 +408,8 @@ static uint32_t handle(struct Peer *peer, xpc_object_t request, xpc_object_t rep
     if (method == 9) return set_value(a, request);
     if (method == 10) return copy_values(a, reply);
     if (method == 11 || method == 12) return remove_value(a, request, method == 12);
+    if ((method >= 15 && method <= 17) || method == 22 || method == 23)
+        return handle_use_count(a, r, method, request, reply);
     if (method == 20) return set_attachments(a, request);
     if (method == 21) return copy_attachments(a, reply);
     if (method == 14) {

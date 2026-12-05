@@ -307,6 +307,38 @@ class Step6Wave4DserverTests(unittest.TestCase):
         self.assertNotIn("-DXSIM_TOKEN_PUBLISH=1", args_dt)
         self.assertFalse(any("XSIM_CATALOG_PUBLISH_IMAGE" in item for item in args_dt))
 
+    def test_build_wave4_compile_args_startup_loader_sha256_override(self) -> None:
+        cat_sha = "a" * 64
+        ent_sha = "b" * 64
+        loader_sha = "c" * 64
+        cpp_row = {
+            "command": "/usr/bin/clang++ -O0 -std=c++17 -include /build/xsim-loader-hash.h -o x.o -c process.cpp",
+            "output": "src/external/darlingserver/CMakeFiles/darlingserver.dir/src/process.cpp.o",
+        }
+        _, args_cpp = builder.build_wave4_compile_args(
+            cpp_row,
+            catalog=CATALOG_V2_PATH,
+            catalog_sha=cat_sha,
+            entitlements=ENTITLEMENTS_V2_PATH,
+            entitlements_sha=ent_sha,
+            startup_loader_sha256=loader_sha,
+        )
+        self.assertIn("/out/xsim-loader-hash.h", args_cpp)
+        self.assertNotIn("/build/xsim-loader-hash.h", args_cpp)
+
+        args = builder.parse_args(["--startup-loader-sha256", loader_sha])
+        self.assertEqual(args.startup_loader_sha256, loader_sha)
+
+        with self.assertRaises(ValueError):
+            builder.build_wave4_compile_args(
+                cpp_row,
+                catalog=CATALOG_V2_PATH,
+                catalog_sha=cat_sha,
+                entitlements=ENTITLEMENTS_V2_PATH,
+                entitlements_sha=ent_sha,
+                startup_loader_sha256="not-a-sha256",
+            )
+
     def test_built_wave4_dserver_binary_and_receipt_if_present(self) -> None:
         bin_path = WAVE4_OUT_ROOT / "darlingserver"
         receipt_path = WAVE4_OUT_ROOT / "dserver-build-receipt.json"

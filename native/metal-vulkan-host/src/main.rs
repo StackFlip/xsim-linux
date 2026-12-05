@@ -27,6 +27,7 @@ use protocol::{
 };
 
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
+static QUIET_MODE: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn handle_signal(_sig: libc::c_int) {
     SHUTDOWN.store(true, Ordering::SeqCst);
@@ -58,15 +59,27 @@ fn log_line(msg: &str) {
     let _ = out.flush();
 }
 
+fn log_op(msg: &str) {
+    if !QUIET_MODE.load(Ordering::Relaxed) {
+        log_line(msg);
+    }
+}
+
 struct CliArgs {
     socket_path: PathBuf,
     cache_dir: Option<PathBuf>,
+    quiet: bool,
 }
 
-fn parse_args() -> Result<CliArgs, String> {
-    let mut args = env::args_os().skip(1);
+fn parse_args_from<I, T>(args: I, env_quiet: bool) -> Result<CliArgs, String>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString>,
+{
+    let mut args = args.into_iter().map(Into::into);
     let mut socket_path: Option<PathBuf> = None;
     let mut cache_dir: Option<PathBuf> = None;
+    let mut quiet = env_quiet;
 
     while let Some(arg) = args.next() {
         let s = arg.to_string_lossy();
@@ -83,8 +96,14 @@ fn parse_args() -> Result<CliArgs, String> {
                     .ok_or_else(|| "--cache-dir requires a path argument".to_string())?;
                 cache_dir = Some(PathBuf::from(val));
             }
+            "--quiet" => {
+                quiet = true;
+            }
             "--help" | "-h" => {
-                return Err("Usage: metal-vulkan-host --socket <path> [--cache-dir <path>]".to_string());
+                return Err(
+                    "Usage: metal-vulkan-host --socket <path> [--cache-dir <path>] [--quiet]"
+                        .to_string(),
+                );
             }
             other => {
                 return Err(format!("unknown argument: {other}"));
@@ -99,7 +118,13 @@ fn parse_args() -> Result<CliArgs, String> {
     Ok(CliArgs {
         socket_path,
         cache_dir,
+        quiet,
     })
+}
+
+fn parse_args() -> Result<CliArgs, String> {
+    let env_quiet = env::var_os("XSIM_METAL_QUIET").as_deref() == Some(std::ffi::OsStr::new("1"));
+    parse_args_from(env::args_os().skip(1), env_quiet)
 }
 
 fn bind_socket(socket_path: &Path) -> Result<UnixListener, String> {
@@ -201,7 +226,7 @@ fn dispatch_request(
             }
             match guard.new_buffer(req.process_ref, req.arg0, req.arg1, req.arg2, fd, payload) {
                 Ok((ref_id, mode)) => {
-                    log_line(&format!(
+                    log_op(&format!(
                         "metal-vulkan-host new_buffer process_ref={} ref={ref_id} len={} options=0x{:x} mode={mode}",
                         req.process_ref, req.arg0, req.arg1
                     ));
@@ -212,7 +237,7 @@ fn dispatch_request(
         }
         OP_NEW_COMMAND_QUEUE => match guard.new_command_queue(req.process_ref, req.arg0) {
             Ok(ref_id) => {
-                log_line(&format!(
+                log_op(&format!(
                     "metal-vulkan-host new_command_queue process_ref={} ref={ref_id} count={}",
                     req.process_ref, req.arg0
                 ));
@@ -222,7 +247,7 @@ fn dispatch_request(
         },
         OP_DELETE_OBJECT => match guard.delete_object(req.process_ref, req.arg0, req.arg1) {
             Ok(removed) => {
-                log_line(&format!(
+                log_op(&format!(
                     "metal-vulkan-host delete_object process_ref={} op={} obj={} removed={removed}",
                     req.process_ref, req.arg0, req.arg1
                 ));
@@ -244,7 +269,7 @@ fn dispatch_request(
             match guard.new_texture(req.process_ref, payload, is_iosurface) {
                 Ok((ref_id, desc, assigned_idx)) => {
                     if is_iosurface {
-                        log_line(&format!(
+                        log_op(&format!(
                             "metal-vulkan-host new_texture process_ref={} ref={ref_id} idx={assigned_idx:?} pf={:?} {}x{}x{} usage=0x{:x} iosurface=1",
                             req.process_ref,
                             desc.pixel_format,
@@ -254,7 +279,7 @@ fn dispatch_request(
                             desc.usage.as_raw()
                         ));
                     } else {
-                        log_line(&format!(
+                        log_op(&format!(
                             "metal-vulkan-host new_texture process_ref={} ref={ref_id} idx={assigned_idx:?} pf={:?} {}x{}x{} usage=0x{:x}",
                             req.process_ref,
                             desc.pixel_format,
@@ -274,7 +299,7 @@ fn dispatch_request(
         }
         OP_NEW_SAMPLER => match guard.new_sampler(req.process_ref, payload) {
             Ok((ref_id, idx)) => {
-                log_line(&format!(
+                log_op(&format!(
                     "metal-vulkan-host new_sampler process_ref={} ref={ref_id} idx={idx}",
                     req.process_ref
                 ));
@@ -284,7 +309,7 @@ fn dispatch_request(
         },
         OP_NEW_DEPTH_STENCIL => match guard.new_depth_stencil(req.process_ref, payload) {
             Ok(ref_id) => {
-                log_line(&format!(
+                log_op(&format!(
                     "metal-vulkan-host new_depth_stencil process_ref={} ref={ref_id}",
                     req.process_ref
                 ));
@@ -294,7 +319,7 @@ fn dispatch_request(
         },
         OP_NEW_FUNCTION => match guard.new_function(req.process_ref, payload) {
             Ok((ref_id, name, stage)) => {
-                log_line(&format!(
+                log_op(&format!(
                     "metal-vulkan-host new_function process_ref={} ref={ref_id} name=\"{name}\" stage={stage:?} bytes={}",
                     req.process_ref,
                     payload.len()
@@ -305,7 +330,7 @@ fn dispatch_request(
         },
         OP_NEW_RENDER_PIPELINE => match guard.new_render_pipeline(req.process_ref, payload) {
             Ok((ref_id, label)) => {
-                log_line(&format!(
+                log_op(&format!(
                     "metal-vulkan-host new_render_pipeline process_ref={} ref={ref_id} label=\"{label}\" bytes={}",
                     req.process_ref,
                     payload.len()
@@ -329,7 +354,7 @@ fn dispatch_request(
                     reply24[20],
                     reply24[21],
                 ]);
-                log_line(&format!(
+                log_op(&format!(
                     "metal-vulkan-host new_compute_pipeline process_ref={} ref={ref_id} label=\"{label}\" max_threads={max_threads} exec_width={exec_width} static_tg_mem={static_tg_mem} bytes={}",
                     req.process_ref,
                     payload.len()
@@ -343,7 +368,7 @@ fn dispatch_request(
         },
         OP_REPLACE_REGION => match guard.replace_region(req.process_ref, payload) {
             Ok((tex_ref, written)) => {
-                log_line(&format!(
+                log_op(&format!(
                     "metal-vulkan-host replace_region process_ref={} tex_ref={tex_ref} bytes={written}",
                     req.process_ref
                 ));
@@ -353,7 +378,7 @@ fn dispatch_request(
         },
         OP_GET_BYTES => match guard.get_bytes(req.process_ref, payload, req.arg0) {
             Ok((tex_ref, buf)) => {
-                log_line(&format!(
+                log_op(&format!(
                     "metal-vulkan-host get_bytes process_ref={} tex_ref={tex_ref} bytes={}",
                     req.process_ref,
                     buf.len()
@@ -376,7 +401,7 @@ fn dispatch_request(
             };
             match guard.new_texture_view(req.process_ref, base_ref, raw_pf) {
                 Ok((new_ref, idx, pf)) => {
-                    log_line(&format!(
+                    log_op(&format!(
                         "metal-vulkan-host new_texture_view process_ref={} base_ref={base_ref} ref={new_ref} idx={idx:?} pf={pf:?}",
                         req.process_ref
                     ));
@@ -395,7 +420,7 @@ fn dispatch_request(
             };
             match guard.new_texture_view_ex(req.process_ref, &view_req) {
                 Ok((new_ref, idx, desc)) => {
-                    log_line(&format!(
+                    log_op(&format!(
                         "metal-vulkan-host new_texture_view_ex process_ref={} base_ref={} ref={new_ref} idx={idx:?} pf={:?} tt={:?} {}x{}x{} mips={} len={} levels={}/{} slices={}/{}",
                         req.process_ref,
                         view_req.base_ref,
@@ -424,7 +449,7 @@ fn dispatch_request(
             match req.arg1 {
                 0 => match guard.sync_buffer_in(req.process_ref, buf_ref, req.arg2, payload) {
                     Ok(written) => {
-                        log_line(&format!(
+                        log_op(&format!(
                             "metal-vulkan-host sync_buffer process_ref={} buf_ref={buf_ref} dir=in off={} bytes={written}",
                             req.process_ref, req.arg2
                         ));
@@ -438,7 +463,7 @@ fn dispatch_request(
                     }
                     match guard.sync_buffer_out(req.process_ref, buf_ref, req.arg2) {
                         Ok(bytes) => {
-                            log_line(&format!(
+                            log_op(&format!(
                                 "metal-vulkan-host sync_buffer process_ref={} buf_ref={buf_ref} dir=out max={} bytes={}",
                                 req.process_ref, req.arg2, bytes.len()
                             ));
@@ -486,7 +511,7 @@ fn dispatch_request(
                             ),
                         );
                     }
-                    log_line(&format!(
+                    log_op(&format!(
                         "metal-vulkan-host submit_command_buffer process_ref={} queue={queue_ref} cb={cb_ref} segs={seg_count} passes={} draws={} blits={} dispatches={} status={} error={} written_tex={}",
                         req.process_ref, res.passes, res.draws, res.blits, res.dispatches, res.status, res.error, res.gpu_written_textures.len()
                     ));
@@ -513,7 +538,7 @@ fn dispatch_request(
             };
             match guard.texture_alignment(req.process_ref, kind, raw_pf) {
                 Ok(align) => {
-                    log_line(&format!(
+                    log_op(&format!(
                         "metal-vulkan-host texture_alignment process_ref={} kind={kind} pf={raw_pf} align={align}",
                         req.process_ref
                     ));
@@ -571,6 +596,7 @@ fn reap_finished(workers: &mut Vec<JoinHandle<()>>) {
 
 fn run() -> Result<ExitCode, String> {
     let args = parse_args()?;
+    QUIET_MODE.store(args.quiet, Ordering::Relaxed);
     install_signal_handlers()?;
 
     let host = VulkanHost::open(args.cache_dir)?;
@@ -1903,5 +1929,21 @@ mod tests {
             .into_inner()
             .unwrap();
         assert!(host.shutdown());
+    }
+
+    #[test]
+    fn parse_args_handles_quiet_flag_and_env() {
+        let plain = parse_args_from(["--socket", "/tmp/a.sock"], false).expect("plain args");
+        assert!(!plain.quiet);
+        let flagged = parse_args_from(["--socket", "/tmp/a.sock", "--quiet"], false)
+            .expect("quiet flag");
+        assert!(flagged.quiet);
+        let env_set = parse_args_from(["--socket", "/tmp/a.sock"], true).expect("env quiet");
+        assert!(env_set.quiet);
+        let help = match parse_args_from(["--help"], false) {
+            Ok(_) => panic!("--help should return usage Err"),
+            Err(msg) => msg,
+        };
+        assert!(help.contains("[--quiet]"));
     }
 }

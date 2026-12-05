@@ -83,12 +83,21 @@ int main(int argc,char** argv) {
         CHECK(writePermissionOperating(op,st)==0);
         op.dacOverride=0; // uid 0 without the override takes the ordinary bits
         CHECK(writePermissionOperating(op,st)==-13);
-        // Unmodeled policy metadata still refuses even when bits would grant.
+        // Guest user.* extended attributes are allowed; ACLs and non-user attributes still refuse.
         CHECK(fchmod(ad.get(),0722)==0);
-        CHECK(fsetxattr(ad.get(),"user.xsim-call12-unmodeled","x",1,0)==0);
-        CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==-45);
-        CHECK(fremovexattr(ad.get(),"user.xsim-call12-unmodeled")==0);
+        CHECK(fsetxattr(ad.get(),"user.xsim-call12-user","x",1,0)==0);
         CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==0);
+        auto nonUser=[](const char* list,size_t len){
+            return visibleNonUserXattrs(0,[=](int,char* b,size_t s)->ssize_t{
+                if(s<len){errno=ERANGE;return -1;}
+                memcpy(b,list,len);return ssize_t(len);
+            });
+        };
+        CHECK(nonUser("security.selinux\0",17)==1);
+        CHECK(nonUser("trusted.overlay.opaque\0",23)==1);
+        CHECK(nonUser("user.a\0system.posix_acl_access\0",31)==1);
+        CHECK(nonUser("user.a\0user.b\0",14)==0);
+        CHECK(nonUser("user.\0",6)==1);
         // A real POSIX ACL is also outside this backend. Linux changes the
         // mode's group bits when it installs the mask; no mode-only grant.
         unsigned char acl[]={2,0,0,0,1,0,7,0,255,255,255,255,
@@ -103,6 +112,7 @@ int main(int argc,char** argv) {
         CHECK(fgetxattr(ad.get(),"system.posix_acl_access",storedAcl,sizeof(storedAcl))==ssize_t(sizeof(acl)) &&
               memcmp(storedAcl,acl,sizeof(acl))==0);
         CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==-45);
+        CHECK(fremovexattr(ad.get(),"user.xsim-call12-user")==0);
         CHECK(fremovexattr(ad.get(),"system.posix_acl_access")==0);
         CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==0);
         CHECK(unlinkat(ad.get(),"file",0)==0);

@@ -48,6 +48,39 @@ int main(void)
     for(int i=0;i<1000 && !xsim_workloop_inspect(0x40000,&gone);i++)usleep(2000);
     CHECK(xsim_workloop_inspect(0x40000,&gone)==2,11);
     user_note(0x40000,1,0x15);CHECK(!xsim_workloop_destroy(0x40000),12);
+    /* More than 64 concurrent notes on one workloop allocate extra slabs cleanly. */
+    for(uint64_t i=1;i<=100;i++)user_note(0x60000,i,0x15);
+    struct xsim_workloop_snapshot slab_snap;
+    CHECK(!xsim_workloop_inspect(0x60000,&slab_snap),17);
+    CHECK(slab_snap.notes==100,18);
+    for(uint64_t i=1;i<=50;i++)remove_note(0x60000,i);
+    for(uint64_t i=101;i<=150;i++)user_note(0x60000,i,0x15);
+    CHECK(!xsim_workloop_inspect(0x60000,&slab_snap),19);
+    CHECK(slab_snap.notes==100,20);
+    CHECK(!xsim_workloop_destroy(0x60000),21);
+    CHECK(xsim_workloop_inspect(0x60000,&gone)==2,22);
+    puts("slab_notes_passed notes=100 churn=50");
+    /* Network.framework passes SCHED_PRI|SCHED_POL|CPU_PERCENT (flags=7, policy=2).
+     * Unprivileged callers must fail Linux SCHED_RR preflight with -EPERM (-1)
+     * rather than -ENOTSUP (-45), avoiding libdispatch's broken simulator fallback. */
+    struct __attribute__((packed)) {
+        int version,flags;uint64_t id;int priority,policy,percent,refill;uint32_t work_interval;
+    } ctl_req={.version=36,.flags=7,.id=0x70000,.priority=56,.policy=2,.percent=90,.refill=50};
+    long ctl_rc=xsim_sys_kqueue_workloop_ctl(1,0,&ctl_req,sizeof(ctl_req));
+    CHECK(ctl_rc==(geteuid()==0?-45L:-1L),23);
+    CHECK(xsim_workloop_inspect(0x70000,&gone)==2,24);
+    ctl_req.flags=1;ctl_req.policy=0;ctl_req.percent=0;ctl_req.refill=0;
+    CHECK(xsim_sys_kqueue_workloop_ctl(1,0,&ctl_req,sizeof(ctl_req))==-45L,25);
+    ctl_req.flags=7;ctl_req.policy=2;ctl_req.percent=0;ctl_req.refill=50;
+    CHECK(xsim_sys_kqueue_workloop_ctl(1,0,&ctl_req,sizeof(ctl_req))==-22L,26);
+    puts("workloop_ctl_cpupercent_eperm=1");
+    xsim_fixture_disable_outside_qos=1;
+    ctl_req.flags=3;ctl_req.policy=2;ctl_req.percent=0;ctl_req.refill=0;
+    CHECK(xsim_sys_kqueue_workloop_ctl(1,0,&ctl_req,sizeof(ctl_req))==(geteuid()==0?-45L:-1L),27);
+    ctl_req.flags=7;ctl_req.policy=2;ctl_req.percent=90;ctl_req.refill=50;
+    CHECK(xsim_sys_kqueue_workloop_ctl(1,0,&ctl_req,sizeof(ctl_req))==(geteuid()==0?-45L:-1L),28);
+    xsim_fixture_disable_outside_qos=0;
+    puts("workloop_ctl_missing_outside_qos_eperm=1");
     puts("registry_passed simultaneous=160 reused=1000 allocation_failure=ENOMEM idle_retirement=1");
     return 0;
 }

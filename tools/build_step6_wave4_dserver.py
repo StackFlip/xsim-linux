@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import shlex
 import shutil
 import struct
@@ -25,6 +26,12 @@ DEFAULT_BUILDER_IMAGE = p1.DEFAULT_BUILDER_IMAGE
 EXPECTED_RPC_CALLNUMS = tuple(range(0x58530001, 0x5853000A))
 
 
+def _validate_sha256_hex(digest: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError(f"Expected 64-char lowercase hex SHA-256, got {digest!r}")
+    return digest
+
+
 def build_wave4_compile_args(
     row: dict,
     *,
@@ -32,9 +39,13 @@ def build_wave4_compile_args(
     catalog_sha: str,
     entitlements: Path,
     entitlements_sha: str,
+    startup_loader_sha256: str | None = None,
 ) -> tuple[str, list[str]]:
     """Build container-form compiler argv for one Wave 4 darlingserver or duct-tape unit."""
     args = p1.ensure_opt_level(shlex.split(row["command"]), "-O2")
+    if startup_loader_sha256 is not None:
+        _validate_sha256_hex(startup_loader_sha256)
+        args = [tok.replace("/build/xsim-loader-hash.h", "/out/xsim-loader-hash.h") for tok in args]
     rel = row["output"].split("src/external/darlingserver/", 1)[1]
     args[args.index("-o") + 1] = "/out/" + rel
     args.extend(
@@ -163,8 +174,11 @@ def build_wave4_dserver(
     use_host_clang: bool = True,
     prepare_source: bool = False,
     force: bool = False,
+    startup_loader_sha256: str | None = None,
 ) -> dict:
     """Compile darlingserver from the Wave 4 source repo and write binary + receipt."""
+    if startup_loader_sha256 is not None:
+        _validate_sha256_hex(startup_loader_sha256)
     if prepare_source or not source.exists():
         prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
     _verify_wave4_source(source)
@@ -197,6 +211,11 @@ def build_wave4_dserver(
 
     out_root.mkdir(parents=True, exist_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if startup_loader_sha256 is not None:
+        (out_dir / "xsim-loader-hash.h").write_text(
+            f'#define XSIM_STARTUP_LOADER_SHA256 "{startup_loader_sha256}"\n',
+            encoding="utf-8",
+        )
 
     patch_sha = p1.sha256_file(patch_path)
     started = time.time()
@@ -214,6 +233,7 @@ def build_wave4_dserver(
             catalog_sha=catalog_sha,
             entitlements=entitlements,
             entitlements_sha=entitlements_sha,
+            startup_loader_sha256=startup_loader_sha256,
         )
         (out_dir / rel).parent.mkdir(parents=True, exist_ok=True)
         if use_host_clang:
@@ -270,6 +290,11 @@ def build_wave4_dserver(
     shutil.copy2(out_dir / "darlingserver", out_binary)
     out_binary.chmod(0o555)
     dserver_sha = p1.sha256_file(out_binary)
+    if startup_loader_sha256 is not None:
+        if startup_loader_sha256.encode("ascii") not in out_binary.read_bytes():
+            raise RuntimeError(
+                f"Compiled darlingserver missing expected XSIM_STARTUP_LOADER_SHA256 {startup_loader_sha256}"
+            )
     rpc_callnums = verify_rpc_callnums(out_binary)
 
     compile_flags = [
@@ -307,6 +332,8 @@ def build_wave4_dserver(
         "compiler_version": compiler_version,
         "elapsed_seconds": time.time() - started,
     }
+    if startup_loader_sha256 is not None:
+        receipt["startup_loader_sha256"] = startup_loader_sha256
     receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return receipt
 
@@ -321,6 +348,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--entitlements", type=Path, default=DEFAULT_ENTITLEMENTS)
     parser.add_argument("--out-root", type=Path, default=DEFAULT_OUT_ROOT)
     parser.add_argument("--patch", type=Path, default=DEFAULT_PATCH)
+    parser.add_argument("--startup-loader-sha256")
     parser.add_argument("--use-docker", action="store_true")
     parser.add_argument("--prepare-source", action="store_true")
     parser.add_argument("--force", action="store_true")
@@ -341,6 +369,7 @@ def main(argv: list[str] | None = None) -> int:
         use_host_clang=not args.use_docker,
         prepare_source=args.prepare_source,
         force=args.force,
+        startup_loader_sha256=args.startup_loader_sha256,
     )
     print(json.dumps(receipt, indent=2))
     return 0

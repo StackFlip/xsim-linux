@@ -109,13 +109,18 @@ int xsim_workloop_sync_ipc_rpc(uint32_t name, int *error, uint64_t *state) { (vo
 int xsim_workloop_sync_ipc_backend_rpc(uint32_t op, uint64_t id, uint32_t name, uint32_t servicer, uint64_t out)
 { (void)op; (void)id; (void)name; (void)servicer; (void)out; return 0; }
 static __thread int outside_state;
+static int xsim_fixture_disable_outside_qos;
 static int outside_qos(int enabled) { int previous = outside_state; outside_state = enabled; return previous; }
 void *dlsym(void *handle, const char *name)
-{ (void)handle; return strcmp(name, "xsim_pthread_workloop_outside_qos") ? 0 : (void *)outside_qos; }
+{
+    (void)handle;
+    if (xsim_fixture_disable_outside_qos) return 0;
+    return strcmp(name, "xsim_pthread_workloop_outside_qos") ? 0 : (void *)outside_qos;
+}
 
 /* A minimal engine: EVFILT_USER notes per queue, fired by the test. */
 struct kev { uint64_t ident; int16_t filter; uint16_t flags; uint32_t fflags; int64_t data; uint64_t udata, ext[2]; };
-enum { KQS = 256, KNOTES = 8 };
+enum { KQS = 256, KNOTES = 160 };
 static struct { int used, fd, wake; struct { int used, pending; struct kev ev; } notes[KNOTES]; } kqs[KQS];
 static pthread_mutex_t kq_lock = PTHREAD_MUTEX_INITIALIZER;
 int xsim_kqueue_impl(void)

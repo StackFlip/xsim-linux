@@ -1,0 +1,112 @@
+diff --git a/src/startup/mldr/mldr.c b/src/startup/mldr/mldr.c
+index d72f723d2..d46a614c4 100644
+--- a/src/startup/mldr/mldr.c
++++ b/src/startup/mldr/mldr.c
+@@ -629,6 +629,10 @@ static int socket_bitmap_get(socket_bitmap_t* bitmap) {
+ 		bitmap->highest = limit.rlim_cur - 1;
+ 	}
+ 
++	if (bitmap->highest < 0 || bitmap->next_index > (size_t)bitmap->highest) {
++		goto out;
++	}
++
+ 	if (bitmap->next_index >= bitmap->bit_length) {
+ 		// we need to grow the bitmap
+ 
+@@ -650,9 +654,9 @@ static int socket_bitmap_get(socket_bitmap_t* bitmap) {
+ 		++bitmap->bit_length;
+ 	}
+ 
+-	fd = bitmap->highest - bitmap->next_index;
++	fd = bitmap->highest - (int)bitmap->next_index;
+ 
+-	bitmap->bits[bitmap->next_index / 8] |= 1 << (bitmap->next_index % 8);
++	bitmap->bits[bitmap->next_index / 8] |= (uint8_t)(1u << (bitmap->next_index % 8));
+ 
+ 	// update the next available index
+ 	for (size_t i = bitmap->next_index + 1; i < bitmap->bit_length; ++i) {
+@@ -668,7 +672,7 @@ static int socket_bitmap_get(socket_bitmap_t* bitmap) {
+ 			}
+ 		}
+ 
+-		if ((bitmap->bits[byte] & (1 << bit)) == 0) {
++		if ((bitmap->bits[byte] & (1u << bit)) == 0) {
+ 			// this index is unused
+ 			bitmap->next_index = i;
+ 			updated = true;
+@@ -692,9 +696,16 @@ static void socket_bitmap_put(socket_bitmap_t* bitmap, int socket) {
+ 
+ 	pthread_mutex_lock(&bitmap->mutex);
+ 
+-	index = bitmap->highest - socket;
++	if (bitmap->highest < 0 || socket < 0 || socket > bitmap->highest) {
++		goto out;
++	}
++
++	index = (size_t)(bitmap->highest - socket);
++	if (index >= bitmap->bit_length) {
++		goto out;
++	}
+ 
+-	bitmap->bits[index / 8] &= ~(1 << (index % 8));
++	bitmap->bits[index / 8] &= (uint8_t)~(1u << (index % 8));
+ 
+ 	if (index < bitmap->next_index) {
+ 		bitmap->next_index = index;
+@@ -706,18 +717,15 @@ static void socket_bitmap_put(socket_bitmap_t* bitmap, int socket) {
+ 		size_t new_byte_size = old_byte_size;
+ 
+ 		while (bitmap->bit_length > 0) {
+-			size_t index = bitmap->bit_length - 1;
+-
+-			if ((bitmap->bit_length % 8) == 0) {
+-				// check the entire byte at once to avoid unnecessary iteration
+-				if (bitmap->bits[(bitmap->bit_length / 8) - 1] == 0) {
+-					// remove this entire byte
+-					bitmap->bit_length -= 8;
+-					continue;
+-				}
++			size_t tail = bitmap->bit_length - 1;
++
++			if ((bitmap->bit_length % 8) == 0 && bitmap->bits[(bitmap->bit_length / 8) - 1] == 0) {
++				// remove this entire byte
++				bitmap->bit_length -= 8;
++				continue;
+ 			}
+ 
+-			if ((bitmap->bits[index / 8] & (1 << (index % 8))) == 0) {
++			if ((bitmap->bits[tail / 8] & (1u << (tail % 8))) != 0) {
+ 				// this bit is in-use, so we can't shrink any further
+ 				break;
+ 			}
+@@ -725,16 +733,25 @@ static void socket_bitmap_put(socket_bitmap_t* bitmap, int socket) {
+ 			--bitmap->bit_length;
+ 		}
+ 
++		if (bitmap->next_index > bitmap->bit_length) {
++			bitmap->next_index = bitmap->bit_length;
++		}
++
+ 		new_byte_size = (bitmap->bit_length + 7) / 8;
+ 
+ 		if (old_byte_size != new_byte_size) {
+ 			// we can free one or more bytes from the bitmap
+-			void* ptr = realloc(bitmap->bits, new_byte_size);
+-			if (!ptr) {
+-				goto out;
+-			}
++			if (new_byte_size == 0) {
++				free(bitmap->bits);
++				bitmap->bits = NULL;
++			} else {
++				uint8_t* ptr = realloc(bitmap->bits, new_byte_size);
++				if (!ptr) {
++					goto out;
++				}
+ 
+-			bitmap->bits = ptr;
++				bitmap->bits = ptr;
++			}
+ 		}
+ 	}
+ 

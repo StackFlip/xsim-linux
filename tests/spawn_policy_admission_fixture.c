@@ -54,9 +54,34 @@ int main(void) {
  }
  puts("unknown_roles_rejected_before_ordinary_or_watched_actions=1");
  attr.darwin_role=0;
- attr.apptype=0;attr.flags=0;desc.file_size=0;desc.files=NULL;desc.port_size=0;desc.ports=NULL;
+ /* AppNonUI (0x200) is admitted on both ordinary and watched non-SETEXEC paths. */
+ attr.apptype=0x200;
+ attr.flags=0x400c;
+ attr.priority=attr.memlimit_active=attr.memlimit_inactive=-1;
+ for(int i=0;i<4;i++)attr.subcpuprefs[i]=-1;
+ desc.file_size=0;desc.files=NULL;desc.port_size=0;desc.ports=NULL;
+ effects=0;forbidden_reads=0;backend_calls=0;
+ assert(xsim_spawn_ports_invoke(backend,NULL,"app-nonui-ordinary",&desc,NULL,NULL)==-1);
+ assert(effects==1&&forbidden_reads==0&&backend_calls==0);
+ struct { int32_t allocated, count; struct { uint32_t type, mask, port, behavior, flavor; int32_t which; } action; } watch_ports = {
+  1, 1, {3, 0, 777, 0, 0, 0}
+ };
+ desc.port_size=sizeof(watch_ports);desc.ports=&watch_ports;
+ effects=0;forbidden_reads=0;backend_calls=0;
+ assert(xsim_spawn_ports_invoke(backend,NULL,"app-nonui-watched",&desc,NULL,NULL)==-1);
+ assert(effects==1&&forbidden_reads==0&&backend_calls==0);
+ attr.apptype=0x700;
+ {
+  int pid=717;
+  effects=0;forbidden_reads=0;backend_calls=0;
+  assert(xsim_spawn_ports_invoke(backend,&pid,"unsupported-driver-watched",&desc,NULL,NULL)==-45);
+  assert(pid==717&&!effects&&forbidden_reads==0&&!backend_calls);
+ }
+ memset(&attr,0,sizeof(attr));
+ desc.file_size=0;desc.files=NULL;desc.port_size=0;desc.ports=NULL;
+ effects=0;forbidden_reads=0;backend_calls=0;
  assert(xsim_spawn_ports_invoke(backend,NULL,"ordinary",&desc,NULL,NULL)==-2&&backend_calls==1);
  assert(!effects&&forbidden_reads==0);
- puts("daemon_policy_rejected_before_actions_and_rights=1 ordinary_default_delegates=1");
+ puts("daemon_policy_rejected_before_actions_and_rights=1 app_nonui_admitted=1 ordinary_default_delegates=1");
  return 0;
 }

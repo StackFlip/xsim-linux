@@ -130,3 +130,38 @@ class StreamRelayTests(unittest.TestCase):
             result = json.loads((root / 'frames/capture-result.json').read_text())
             self.assertIn('synthetic failure', result['errors'][0])
             self.assertFalse((root / 'socket').exists())
+
+    def test_write_captured_frame_periodic_dedup_and_valid_png(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from PIL import Image
+        from tools.capture_display_frames import write_captured_frame
+
+        payload_a = b'\x10\x20\x30\xff' * 4
+        payload_b = b'\x40\x50\x60\xff' * 4
+        hdr_a = HEADER.pack(0x46535358, 1, 48, 0, 1, 2, 2, 8, 0x52474241, len(payload_a))
+        hdr_b = HEADER.pack(0x46535358, 1, 48, 0, 2, 2, 2, 8, 0x52474241, len(payload_b))
+
+        with TemporaryDirectory() as directory:
+            out = Path(directory) / 'frames'
+            out.mkdir()
+            with patch('tools.capture_display_frames.window_capture', return_value={'exit_code': 0}) as mock_win:
+                m1, last_sha = write_captured_frame(out, 1, hdr_a, payload_a, 'periodic', 100.0, None)
+                self.assertEqual(mock_win.call_count, 1)
+                self.assertEqual(m1['window'], {'exit_code': 0})
+                with Image.open(out / m1['file']) as im:
+                    self.assertEqual(im.size, (2, 2))
+
+                m2, last_sha = write_captured_frame(out, 2, hdr_a, payload_a, 'periodic', 101.0, last_sha)
+                self.assertEqual(mock_win.call_count, 1)
+                self.assertEqual(m2['window']['skipped'], 'duplicate_periodic')
+
+                m3, last_sha = write_captured_frame(out, 3, hdr_a, payload_a, 'milestone', 102.0, last_sha)
+                self.assertEqual(mock_win.call_count, 2)
+                self.assertEqual(m3['window'], {'exit_code': 0})
+
+                m4, last_sha = write_captured_frame(out, 4, hdr_b, payload_b, 'periodic', 103.0, last_sha)
+                self.assertEqual(mock_win.call_count, 3)
+                self.assertEqual(m4['window'], {'exit_code': 0})
+                self.assertEqual(last_sha, m4['payload_sha256'])

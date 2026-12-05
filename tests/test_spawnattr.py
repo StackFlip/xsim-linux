@@ -30,4 +30,5 @@ class SpawnAttributeTests(unittest.TestCase):
             result = subprocess.run([str(binary)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("daemon_policy_rejected_before_actions_and_rights=1", result.stdout)
+            self.assertIn("app_nonui_admitted=1", result.stdout)
             self.assertIn("unknown_roles_rejected_before_ordinary_or_watched_actions=1", result.stdout)

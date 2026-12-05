@@ -1,0 +1,133 @@
+--- a/apfsfuse/ApfsFuse.cpp
++++ b/apfsfuse/ApfsFuse.cpp
+@@ -328,8 +328,130 @@
+ }
+ #endif
+ #ifdef __linux__
++static int apfs_resolve_path_from_id(uint64_t target_ino, std::string &out_path)
++{
++	if (target_ino == 0)
++		return EINVAL;
++	if (target_ino == ROOT_DIR_PARENT)
++	{
++		out_path = "/";
++		return 0;
++	}
++
++	ApfsDir dir(*g_volume);
++	std::vector<std::string> parts;
++	uint64_t cur = target_ino;
++	bool reached_root = false;
++
++	for (int depth = 0; depth < 256; ++depth)
++	{
++		ApfsDir::Inode rec;
++		if (!dir.GetInode(rec, cur))
++			return ENOENT;
++
++		std::string part;
++		if (rec.optional_present_flags & ApfsDir::Inode::INO_HAS_NAME)
++		{
++			part = rec.name;
++			while (!part.empty() && part.back() == '\0')
++				part.pop_back();
++		}
++		if (part.empty() && rec.parent_id != 0)
++		{
++			std::vector<ApfsDir::DirRec> entries;
++			if (dir.ListDirectory(entries, rec.parent_id))
++			{
++				for (const auto &entry : entries)
++				{
++					if (entry.file_id == cur)
++					{
++						part = entry.name;
++						while (!part.empty() && part.back() == '\0')
++							part.pop_back();
++						break;
++					}
++				}
++			}
++		}
++
++		if (part.empty() || part == "." || part == ".." || part.find('/') != std::string::npos)
++			return ENOENT;
++
++		parts.push_back(std::move(part));
++
++		if (rec.parent_id == ROOT_DIR_PARENT)
++		{
++			reached_root = true;
++			break;
++		}
++		if (rec.parent_id == 0 || rec.parent_id == cur)
++			return ENOENT;
++		cur = rec.parent_id;
++	}
++
++	if (!reached_root)
++		return ELOOP;
++
++	out_path.clear();
++	for (auto it = parts.rbegin(); it != parts.rend(); ++it)
++	{
++		out_path.push_back('/');
++		out_path.append(*it);
++	}
++	return 0;
++}
++
++static bool parse_u64_decimal(const char *s, uint64_t &out)
++{
++	if (!s || !*s)
++		return false;
++	uint64_t val = 0;
++	for (const char *p = s; *p; ++p)
++	{
++		if (*p < '0' || *p > '9')
++			return false;
++		uint64_t d = static_cast<uint64_t>(*p - '0');
++		if (val > (UINT64_MAX - d) / 10)
++			return false;
++		val = val * 10 + d;
++	}
++	out = val;
++	return true;
++}
++
+ static void apfs_getxattr(fuse_req_t req, fuse_ino_t ino, const char *name, size_t size)
+ {
++	if (std::strcmp(name, "user.xsim.apfs.path_from_id_cap") == 0)
++	{
++		const char cap = (g_volume->getTextFormat() & APFS_INCOMPAT_CASE_INSENSITIVE) ? '1' : '2';
++		if (size == 0)
++			fuse_reply_xattr(req, 1);
++		else
++			fuse_reply_buf(req, &cap, 1);
++		return;
++	}
++
++	if (std::strncmp(name, "user.xsim.apfs.path_from_id.", 28) == 0)
++	{
++		uint64_t target_ino = 0;
++		if (!parse_u64_decimal(name + 28, target_ino))
++		{
++			fuse_reply_err(req, EINVAL);
++			return;
++		}
++		std::string resolved;
++		int err = apfs_resolve_path_from_id(target_ino, resolved);
++		if (err != 0)
++			fuse_reply_err(req, err);
++		else if (size == 0)
++			fuse_reply_xattr(req, resolved.size());
++		else if (size < resolved.size())
++			fuse_reply_err(req, ERANGE);
++		else
++			fuse_reply_buf(req, resolved.data(), resolved.size());
++		return;
++	}
++
+ 	ApfsDir dir(*g_volume);
+ 	bool rc = false;
+ 	std::vector<uint8_t> data;

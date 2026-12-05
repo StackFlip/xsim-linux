@@ -1,0 +1,577 @@
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fgetxattr.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fgetxattr.c
+index 6dca738..2e438e1 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fgetxattr.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fgetxattr.c
+@@ -1,23 +1,25 @@
+ #include <darling/emulation/xnu_syscall/bsd/impl/xattr/fgetxattr.h>
+ 
+-#include <sys/errno.h>
+-
+-#include <darling/emulation/common/base.h>
+-#include <darling/emulation/conversion/errno.h>
+-#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include "xattr_user.h"
+ 
+ long sys_fgetxattr(int fd, const char* name, char* value,
+ 		unsigned long size, unsigned int pos, int options)
+ {
+ 	int ret;
+-	
++	char prefixed[XSIM_XATTR_NAME_BUF];
++
++	(void)options;
+ 	if (pos != 0)
+ 		return -ERANGE;
+ 
+-	ret = LINUX_SYSCALL(__NR_fgetxattr, fd, name, value, size);
++	ret = xsim_xattr_prefix_name(name, prefixed, sizeof(prefixed));
++	if (ret < 0)
++		return ret;
++
++	ret = LINUX_SYSCALL(__NR_fgetxattr, fd, prefixed, value, size);
+ 
+ 	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
++		return xsim_xattr_errno(ret);
+ 
+ 	return ret;
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/flistxattr.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/flistxattr.c
+index e3c303a..1077f0c 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/flistxattr.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/flistxattr.c
+@@ -2,31 +2,27 @@
+ 
+ #include <sys/stat.h>
+ 
+-#include <darling/emulation/common/base.h>
+-#include <darling/emulation/conversion/errno.h>
+-#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+-#include <darling/emulation/conversion/stat/common.h>
+-#include <darling/emulation/xnu_syscall/bsd/helper/misc/fdpath.h>
+ #include <darling/emulation/common/simple.h>
+ #include <darling/emulation/conversion/common_at.h>
++#include <darling/emulation/conversion/stat/common.h>
++#include <darling/emulation/xnu_syscall/bsd/helper/misc/fdpath.h>
++#include "xattr_user.h"
+ 
+ #ifdef __NR_fstat64
+ 	#define STAT_CALL __NR_fstat64
+ #else
+ 	#define STAT_CALL __NR_fstat
+ #endif
+-#ifndef MAXPATHLEN
+-#	define MAXPATHLEN 1024
+-#endif
+ 
+ long sys_flistxattr(int fd, char* namebuf, unsigned long size, int options)
+ {
+ 	int ret;
+-
+ 	struct linux_stat st;
++
++	(void)options;
+ 	ret = LINUX_SYSCALL(STAT_CALL, fd, &st);
+ 	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
++		return xsim_xattr_errno(ret);
+ 
+ 	if (S_ISLNK(st.st_mode)) {
+ 		// for links, we need to use `llistxattr`
+@@ -40,15 +36,10 @@ long sys_flistxattr(int fd, char* namebuf, unsigned long size, int options)
+ 			ret = LINUX_SYSCALL(__NR_readlinkat, LINUX_AT_FDCWD, buf, path, sizeof(path) - 1);
+ 		#endif
+ 		if (ret < 0)
+-			return errno_linux_to_bsd(ret);
++			return xsim_xattr_errno(ret);
+ 		path[ret] = '\0';
+-		ret = LINUX_SYSCALL(__NR_llistxattr, path, namebuf, size);
+-	} else {
+-		ret = LINUX_SYSCALL(__NR_flistxattr, fd, namebuf, size);
++		return xsim_xattr_fetch_and_filter(__NR_llistxattr, (long)path, namebuf, size);
+ 	}
+ 
+-	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
+-
+-	return ret;
++	return xsim_xattr_fetch_and_filter(__NR_flistxattr, (long)fd, namebuf, size);
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fremovexattr.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fremovexattr.c
+index adaff44..f7dfbde 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fremovexattr.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fremovexattr.c
+@@ -1,17 +1,21 @@
+ #include <darling/emulation/xnu_syscall/bsd/impl/xattr/fremovexattr.h>
+ 
+-#include <darling/emulation/common/base.h>
+-#include <darling/emulation/conversion/errno.h>
+-#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include "xattr_user.h"
+ 
+ long sys_fremovexattr(int fd, const char* name, int options)
+ {
+ 	int ret;
++	char prefixed[XSIM_XATTR_NAME_BUF];
+ 
+-	ret = LINUX_SYSCALL(__NR_fremovexattr, fd, name);
++	(void)options;
++	ret = xsim_xattr_prefix_name(name, prefixed, sizeof(prefixed));
++	if (ret < 0)
++		return ret;
++
++	ret = LINUX_SYSCALL(__NR_fremovexattr, fd, prefixed);
+ 
+ 	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
++		return xsim_xattr_errno(ret);
+ 
+ 	return ret;
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fsetxattr.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fsetxattr.c
+index 9aaef2c..9964587 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fsetxattr.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/fsetxattr.c
+@@ -1,23 +1,26 @@
+ #include <darling/emulation/xnu_syscall/bsd/impl/xattr/fsetxattr.h>
+ 
+-#include <sys/errno.h>
+-
+-#include <darling/emulation/common/base.h>
+-#include <darling/emulation/conversion/errno.h>
+-#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include "xattr_user.h"
+ 
+ long sys_fsetxattr(int fd, const char* name, const void* value,
+ 		unsigned long size, unsigned int pos, int options)
+ {
+ 	int ret;
++	int flags;
++	char prefixed[XSIM_XATTR_NAME_BUF];
+ 
+ 	if (pos != 0)
+ 		return -ERANGE;
+ 
+-	ret = LINUX_SYSCALL(__NR_fsetxattr, fd, name, value, size);
++	ret = xsim_xattr_prefix_name(name, prefixed, sizeof(prefixed));
++	if (ret < 0)
++		return ret;
++
++	flags = xsim_xattr_linux_flags(options);
++	ret = LINUX_SYSCALL(__NR_fsetxattr, fd, prefixed, value, size, flags);
+ 
+ 	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
++		return xsim_xattr_errno(ret);
+ 
+ 	return ret;
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/getxattr.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/getxattr.c
+index daca861..8cc4383 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/getxattr.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/getxattr.c
+@@ -1,38 +1,33 @@
+ #include <darling/emulation/xnu_syscall/bsd/impl/xattr/getxattr.h>
+ 
+-#include <sys/errno.h>
+-
+-extern char* strcpy(char* dst, const char* src);
+-
+-#include <darling/emulation/common/base.h>
+-#include <darling/emulation/conversion/errno.h>
+-#include <darling/emulation/conversion/xattr/getxattr.h>
+-#include <darling/emulation/linux_premigration/vchroot_expand.h>
+-#include <darling/emulation/common/bsdthread/per_thread_wd.h>
+-#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#define XSIM_XATTR_NEEDS_VCHROOT 1
++#include "xattr_user.h"
+ 
+ long sys_getxattr(const char* path, const char* name, char* value,
+ 		unsigned long size, unsigned int pos, int options)
+ {
+ 	int ret;
++	char prefixed[XSIM_XATTR_NAME_BUF];
++	struct vchroot_expand_args vc;
+ 
+ 	if (pos != 0)
+ 		return -ERANGE;
+ 
+-	struct vchroot_expand_args vc;
+-	vc.flags = (options & XATTR_NOFOLLOW) ? 0 : VCHROOT_FOLLOW;
+-	vc.dfd = get_perthread_wd();
+-
+-	strcpy(vc.path, path);
+-	ret = vchroot_expand(&vc);
++	ret = xsim_xattr_prefix_name(name, prefixed, sizeof(prefixed));
++	if (ret < 0)
++		return ret;
+ 
++	ret = xsim_xattr_expand_path(path, options, &vc);
+ 	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
++		return ret;
+ 
+-	ret = LINUX_SYSCALL(__NR_getxattr, vc.path, name, value, size);
++	if (options & XATTR_NOFOLLOW)
++		ret = LINUX_SYSCALL(__NR_lgetxattr, vc.path, prefixed, value, size);
++	else
++		ret = LINUX_SYSCALL(__NR_getxattr, vc.path, prefixed, value, size);
+ 
+ 	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
++		return xsim_xattr_errno(ret);
+ 
+-	return 0;
++	return ret;
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/listxattr.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/listxattr.c
+index fa89478..115e3e2 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/listxattr.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/listxattr.c
+@@ -1,34 +1,18 @@
+ #include <darling/emulation/xnu_syscall/bsd/impl/xattr/listxattr.h>
+ 
+-#include <darling/emulation/common/base.h>
+-#include <darling/emulation/conversion/errno.h>
+-#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+-#include <darling/emulation/linux_premigration/vchroot_expand.h>
+-#include <darling/emulation/common/bsdthread/per_thread_wd.h>
+-
+-#define XATTR_NOFOLLOW	1
++#define XSIM_XATTR_NEEDS_VCHROOT 1
++#include "xattr_user.h"
+ 
+ long sys_listxattr(const char* path, char* namebuf, unsigned long size, int options)
+ {
+ 	int ret;
++	int nr;
+ 	struct vchroot_expand_args vc;
+ 
+-	vc.flags = (options & XATTR_NOFOLLOW) ? 0 : VCHROOT_FOLLOW;
+-	vc.dfd = get_perthread_wd();
+-	
+-	strcpy(vc.path, path);
+-
+-	ret = vchroot_expand(&vc);
+-	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
+-
+-	if (options & XATTR_NOFOLLOW)
+-		ret = LINUX_SYSCALL(__NR_llistxattr, vc.path, namebuf, size);
+-	else
+-		ret = LINUX_SYSCALL(__NR_listxattr, vc.path, namebuf, size);
+-
++	ret = xsim_xattr_expand_path(path, options, &vc);
+ 	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
++		return ret;
+ 
+-	return ret;
++	nr = (options & XATTR_NOFOLLOW) ? __NR_llistxattr : __NR_listxattr;
++	return xsim_xattr_fetch_and_filter(nr, (long)vc.path, namebuf, size);
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/removexattr.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/removexattr.c
+index 628a4f7..8f92dfa 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/removexattr.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/removexattr.c
+@@ -1,22 +1,29 @@
+ #include <darling/emulation/xnu_syscall/bsd/impl/xattr/removexattr.h>
+ 
+-#include <darling/emulation/common/base.h>
+-#include <darling/emulation/conversion/errno.h>
+-#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+-
+-#define XATTR_NOFOLLOW	1
++#define XSIM_XATTR_NEEDS_VCHROOT 1
++#include "xattr_user.h"
+ 
+ long sys_removexattr(const char* path, const char* name, int options)
+ {
+ 	int ret;
++	char prefixed[XSIM_XATTR_NAME_BUF];
++	struct vchroot_expand_args vc;
++
++	ret = xsim_xattr_prefix_name(name, prefixed, sizeof(prefixed));
++	if (ret < 0)
++		return ret;
++
++	ret = xsim_xattr_expand_path(path, options, &vc);
++	if (ret < 0)
++		return ret;
+ 
+ 	if (options & XATTR_NOFOLLOW)
+-		ret = LINUX_SYSCALL(__NR_lremovexattr, path, name);
++		ret = LINUX_SYSCALL(__NR_lremovexattr, vc.path, prefixed);
+ 	else
+-		ret = LINUX_SYSCALL(__NR_removexattr, path, name);
++		ret = LINUX_SYSCALL(__NR_removexattr, vc.path, prefixed);
+ 
+ 	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
++		return xsim_xattr_errno(ret);
+ 
+ 	return ret;
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/setxattr.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/setxattr.c
+index c1b2d50..283cc24 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/setxattr.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/setxattr.c
+@@ -1,32 +1,35 @@
+ #include <darling/emulation/xnu_syscall/bsd/impl/xattr/setxattr.h>
+ 
+-#include <sys/errno.h>
+-
+-#include <darling/emulation/common/base.h>
+-#include <darling/emulation/conversion/errno.h>
+-#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+-
+-#define XATTR_NOFOLLOW	1
++#define XSIM_XATTR_NEEDS_VCHROOT 1
++#include "xattr_user.h"
+ 
+ long sys_setxattr(const char* path, const char* name, const void* value,
+ 		unsigned long size, unsigned int pos, int options)
+ {
+ 	int ret;
++	int flags;
++	char prefixed[XSIM_XATTR_NAME_BUF];
++	struct vchroot_expand_args vc;
+ 
+ 	if (pos != 0)
+ 		return -ERANGE;
+ 
++	ret = xsim_xattr_prefix_name(name, prefixed, sizeof(prefixed));
++	if (ret < 0)
++		return ret;
++
++	ret = xsim_xattr_expand_path(path, options, &vc);
++	if (ret < 0)
++		return ret;
++
++	flags = xsim_xattr_linux_flags(options);
+ 	if (options & XATTR_NOFOLLOW)
+-	{
+-		ret = LINUX_SYSCALL(__NR_lsetxattr, path, name, value, size);
+-	}
++		ret = LINUX_SYSCALL(__NR_lsetxattr, vc.path, prefixed, value, size, flags);
+ 	else
+-	{
+-		ret = LINUX_SYSCALL(__NR_setxattr, path, name, value, size);
+-	}
++		ret = LINUX_SYSCALL(__NR_setxattr, vc.path, prefixed, value, size, flags);
+ 
+ 	if (ret < 0)
+-		return errno_linux_to_bsd(ret);
++		return xsim_xattr_errno(ret);
+ 
+ 	return ret;
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/xattr_user.h b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/xattr_user.h
+new file mode 100644
+index 0000000..2e80279
+--- /dev/null
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/xattr/xattr_user.h
+@@ -0,0 +1,203 @@
++#ifndef DARLING_XATTR_USER_H
++#define DARLING_XATTR_USER_H
++
++#ifndef XSIM_XATTR_HOST_TEST
++#include <sys/errno.h>
++
++#include <darling/emulation/common/base.h>
++#include <darling/emulation/conversion/duct_errno.h>
++#include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/xattr/getxattr.h>
++#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#ifdef XSIM_XATTR_NEEDS_VCHROOT
++#include <darling/emulation/linux_premigration/vchroot_expand.h>
++#include <darling/emulation/common/bsdthread/per_thread_wd.h>
++#endif
++#endif
++
++#ifndef XATTR_NOFOLLOW
++#define XATTR_NOFOLLOW 0x0001
++#endif
++#ifndef XATTR_CREATE
++#define XATTR_CREATE 0x0002
++#endif
++#ifndef XATTR_REPLACE
++#define XATTR_REPLACE 0x0004
++#endif
++
++#define XSIM_LINUX_XATTR_CREATE 1
++#define XSIM_LINUX_XATTR_REPLACE 2
++#define XSIM_LINUX_PROT_RW 0x3
++#define XSIM_LINUX_MAP_PRIV_ANON 0x22
++#define XSIM_XATTR_USER_PREFIX "user."
++#define XSIM_XATTR_USER_PREFIX_LEN 5
++#define XSIM_XATTR_NAME_BUF 264
++#define XSIM_XATTR_STACK_LIST_BUF 4096
++#define XSIM_XATTR_MAX_LIST_BUF 65536
++
++static inline int xsim_xattr_errno(int err)
++{
++	if (err == -LINUX_ENODATA)
++		return -ENOATTR;
++	return errno_linux_to_bsd(err);
++}
++
++static inline int xsim_xattr_linux_flags(int options)
++{
++	int flags = 0;
++	if (options & XATTR_CREATE)
++		flags |= XSIM_LINUX_XATTR_CREATE;
++	if (options & XATTR_REPLACE)
++		flags |= XSIM_LINUX_XATTR_REPLACE;
++	return flags;
++}
++
++static inline int xsim_xattr_prefix_name(const char* name, char* out, unsigned long cap)
++{
++	unsigned long len = 0;
++
++	if (!name)
++		return -EFAULT;
++	if (!name[0])
++		return -EINVAL;
++	if (!out || cap <= (unsigned long)(XSIM_XATTR_USER_PREFIX_LEN + 1))
++		return -ENAMETOOLONG;
++
++	for (unsigned long i = 0; i < XSIM_XATTR_USER_PREFIX_LEN; ++i)
++		out[i] = XSIM_XATTR_USER_PREFIX[i];
++
++	while (name[len] != '\0') {
++		if ((unsigned long)XSIM_XATTR_USER_PREFIX_LEN + len + 1 >= cap)
++			return -ENAMETOOLONG;
++		out[XSIM_XATTR_USER_PREFIX_LEN + len] = name[len];
++		++len;
++	}
++	out[XSIM_XATTR_USER_PREFIX_LEN + len] = '\0';
++	return 0;
++}
++
++static inline int xsim_xattr_has_user_prefix(const char* name, unsigned long len)
++{
++	if (len <= XSIM_XATTR_USER_PREFIX_LEN)
++		return 0;
++	for (unsigned long i = 0; i < XSIM_XATTR_USER_PREFIX_LEN; ++i) {
++		if (name[i] != XSIM_XATTR_USER_PREFIX[i])
++			return 0;
++	}
++	return 1;
++}
++
++static inline long xsim_xattr_filter_user_list(
++		const char* raw, long raw_len, char* namebuf, unsigned long size)
++{
++	unsigned long pos = 0;
++	unsigned long needed = 0;
++	unsigned long out_pos = 0;
++
++	if (raw_len < 0)
++		return xsim_xattr_errno((int)raw_len);
++	if (raw_len == 0)
++		return 0;
++
++	while (pos < (unsigned long)raw_len) {
++		unsigned long end = pos;
++		while (end < (unsigned long)raw_len && raw[end] != '\0')
++			++end;
++		if (end >= (unsigned long)raw_len)
++			break;
++		unsigned long tok_len = end - pos;
++		if (xsim_xattr_has_user_prefix(raw + pos, tok_len))
++			needed += (tok_len - XSIM_XATTR_USER_PREFIX_LEN) + 1;
++		pos = end + 1;
++	}
++
++	if (!namebuf || size == 0)
++		return (long)needed;
++	if (needed > size)
++		return -ERANGE;
++
++	pos = 0;
++	while (pos < (unsigned long)raw_len) {
++		unsigned long end = pos;
++		while (end < (unsigned long)raw_len && raw[end] != '\0')
++			++end;
++		if (end >= (unsigned long)raw_len)
++			break;
++		unsigned long tok_len = end - pos;
++		if (xsim_xattr_has_user_prefix(raw + pos, tok_len)) {
++			for (unsigned long k = XSIM_XATTR_USER_PREFIX_LEN; k <= tok_len; ++k)
++				namebuf[out_pos++] = raw[pos + k];
++		}
++		pos = end + 1;
++	}
++	return (long)out_pos;
++}
++
++#if !defined(XSIM_XATTR_HOST_TEST) && defined(XSIM_XATTR_NEEDS_VCHROOT)
++static inline int xsim_xattr_expand_path(
++		const char* path, int options, struct vchroot_expand_args* vc)
++{
++	unsigned long i = 0;
++
++	if (!path)
++		return -EFAULT;
++	while (i < sizeof(vc->path) && path[i] != '\0') {
++		vc->path[i] = path[i];
++		++i;
++	}
++	if (i >= sizeof(vc->path))
++		return -ENAMETOOLONG;
++	vc->path[i] = '\0';
++
++	vc->flags = (options & XATTR_NOFOLLOW) ? 0 : VCHROOT_FOLLOW;
++	vc->dfd = get_perthread_wd();
++
++	int ret = vchroot_expand(vc);
++	if (ret < 0)
++		return xsim_xattr_errno(ret);
++	return 0;
++}
++#endif
++
++#ifndef XSIM_XATTR_HOST_TEST
++static inline long xsim_xattr_fetch_and_filter(
++		int nr, long arg0, char* namebuf, unsigned long size)
++{
++	char stack_buf[XSIM_XATTR_STACK_LIST_BUF];
++	long raw_len = LINUX_SYSCALL(nr, arg0, stack_buf, sizeof(stack_buf));
++	if (raw_len >= 0)
++		return xsim_xattr_filter_user_list(stack_buf, raw_len, namebuf, size);
++	if (raw_len != -LINUX_ERANGE)
++		return xsim_xattr_errno((int)raw_len);
++
++	for (int attempt = 0; attempt < 4; ++attempt) {
++		long need = LINUX_SYSCALL(nr, arg0, (char*)0, 0);
++		if (need < 0)
++			return xsim_xattr_errno((int)need);
++		if (need == 0)
++			return 0;
++		if ((unsigned long)need > (unsigned long)XSIM_XATTR_MAX_LIST_BUF)
++			return -ERANGE;
++
++		unsigned long cap = ((unsigned long)need + 4095UL) & ~4095UL;
++		long mapped = LINUX_SYSCALL(__NR_mmap, 0, cap,
++				XSIM_LINUX_PROT_RW, XSIM_LINUX_MAP_PRIV_ANON, -1, 0);
++		if ((unsigned long)mapped > (unsigned long)-4096UL)
++			return xsim_xattr_errno((int)mapped);
++
++		char* heap_buf = (char*)(unsigned long)mapped;
++		raw_len = LINUX_SYSCALL(nr, arg0, heap_buf, cap);
++		long result = (raw_len >= 0)
++			? xsim_xattr_filter_user_list(heap_buf, raw_len, namebuf, size)
++			: raw_len;
++		LINUX_SYSCALL(__NR_munmap, heap_buf, cap);
++		if (raw_len >= 0)
++			return result;
++		if (raw_len != -LINUX_ERANGE)
++			return xsim_xattr_errno((int)raw_len);
++	}
++	return -ERANGE;
++}
++#endif
++
++#endif // DARLING_XATTR_USER_H

@@ -135,6 +135,17 @@ static int flag_enabled(const char *name)
     return s && s[0] == '1' && !s[1];
 }
 
+static int prog_is_xpcproxy(void)
+{
+    const char *prog = getprogname();
+    static const char target[] = "xpcproxy_sim";
+    if (!prog) return 0;
+    size_t i = 0;
+    for (; target[i]; ++i)
+        if (prog[i] != target[i]) return 0;
+    return prog[i] == 0;
+}
+
 static int target_prog_matches(void)
 {
     const char *target = getenv("XSIM_METAL_HOST_TARGET_PROG");
@@ -312,6 +323,9 @@ static int resolve_parent_bootstrap(uint32_t *out_port, int *out_owned)
 
 __attribute__((constructor)) static void xsim_metal_host_early_iosurface_init(void)
 {
+    if (prog_is_xpcproxy()) {
+        return;
+    }
     (void)ensure_xpc_shmem_provider();
     if (!flag_enabled("XSIM_METAL_HOST_BRIDGE") ||
         flag_enabled("XSIM_METAL_HOST_STANDALONE") ||

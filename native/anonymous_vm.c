@@ -35,7 +35,7 @@ enum { K_INVALID_ADDRESS=1,K_RESOURCE_SHORTAGE=6,K_NOT_SUPPORTED=46 };
 enum { SYS_CLOSE=3,SYS_MMAP=9,SYS_MPROTECT=10,SYS_MUNMAP=11,SYS_MADVISE=28,SYS_GETPID=39,
        SYS_FTRUNCATE=77,SYS_FSTATFS=138,SYS_OPENAT=257,SYS_MEMFD_CREATE=319,MFD_CLOEXEC=1,MAP_SHARED=1,MADV_DONTFORK=10,
        VM_INHERIT_SHARE=0,VM_INHERIT_COPY=1,VM_INHERIT_NONE=2 };
-enum { PAGE=4096,COUNT=128 };
+enum { PAGE=4096,COUNT=4096 };
 struct object { uint64_t address,size;int pid,purgeable,maximum,named,converted; };
 struct xsim_vm_iovec { void *base;size_t size; };
 static struct object objects[COUNT];
@@ -88,6 +88,7 @@ static void forget(uint64_t address,uint64_t size)
     for(int i=0;i<COUNT;i++)if(overlaps(address,size,&objects[i]))objects[i]=(struct object){0};
 }
 #include "private_vm_share.h"
+static struct share_snapshot fork_snapshots[COUNT];
 int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask,
     int flags,uint32_t object,uint64_t offset,int copy,int current,int maximum,int inheritance)
 {
@@ -330,14 +331,14 @@ long xsim_sys_fork(void)
     xsim_sandbox_fork_prepare(&origin);
 #endif
     struct lock_token token=lock();
-    struct share_snapshot snapshots[COUNT];int snapshot_count=0;
-    long prepared=share_snapshots_prepare(snapshots,&snapshot_count);
+    int snapshot_count=0;
+    long prepared=share_snapshots_prepare(fork_snapshots,&snapshot_count);
     if(prepared){unlock(token);return prepared;}
 #ifdef XSIM_SANDBOX_BACKEND
     xsim_sandbox_fork_arm(&origin);
 #endif
     long result=xsim_original_sys_fork();
-    share_snapshots_finish(snapshots,snapshot_count,result==0);
+    share_snapshots_finish(fork_snapshots,snapshot_count,result==0);
 #ifdef XSIM_SANDBOX_BACKEND
     xsim_sandbox_fork_after(&origin,result);
 #endif

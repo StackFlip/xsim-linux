@@ -19,4 +19,7 @@ class WorkloopRegistryTests(unittest.TestCase):
                 '-lpthread','-o',str(tmp/'fixture')],check=True)
             result=subprocess.run([str(tmp/'fixture')],capture_output=True,text=True,timeout=90)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.assertIn('slab_notes_passed notes=100 churn=50',result.stdout)
+            self.assertIn('workloop_ctl_cpupercent_eperm=1',result.stdout)
+            self.assertIn('workloop_ctl_missing_outside_qos_eperm=1',result.stdout)
             self.assertIn('registry_passed simultaneous=160 reused=1000 allocation_failure=ENOMEM idle_retirement=1',result.stdout)
