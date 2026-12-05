@@ -36,6 +36,11 @@ DRIVER_GATES = {
     0x3259: bytes.fromhex("e8e40c0200"),
     0x3273: bytes.fromhex("e8d00c0200"),
 }
+IOSURFACE_UUID = "de6d901187273941ae180012fc708e0f"
+IOSURFACE_GATES = {
+    0x8AF5: bytes.fromhex("e80e600000"),
+    0x8B00: bytes.fromhex("e809600000"),
+}
 
 
 def sha256(path: Path) -> str:
@@ -104,10 +109,12 @@ def write_tbd_stubs(directory: Path) -> dict[str, Path]:
                 "_NDR_record",
                 "___bzero",
                 "___error",
+                "__exit",
                 "_bootstrap_look_up",
                 "_bootstrap_port",
                 "_close",
                 "_dladdr",
+                "_dlopen",
                 "_dlsym",
                 "_dup2",
                 "_fflush",
@@ -120,6 +127,7 @@ def write_tbd_stubs(directory: Path) -> dict[str, Path]:
                 "_mach_msg_destroy",
                 "_mach_port_deallocate",
                 "_mach_port_destroy",
+                "_mach_port_get_refs",
                 "_mach_port_mod_refs",
                 "_mach_port_type",
                 "_mach_reply_port",
@@ -562,6 +570,68 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
     subprocess.run(diag_link, check=True)
     commands.append(diag_link)
 
+    bootstrap_legacy_sim_obj = output / "bootstrap_legacy_sim.o"
+    extra_sim_specs = (
+        (
+            "runtime_host_init.c",
+            "runtime_host_init_sim.o",
+            "XsimRuntimeHostInitSim.dylib",
+            "@rpath/XsimRuntimeHostInitSim.dylib",
+            (stubs["libSystem"],),
+        ),
+        (
+            "iosurface_host_compat.c",
+            "iosurface_host_compat_sim.o",
+            "XsimIOSurfaceHostSim.dylib",
+            "@rpath/XsimIOSurfaceHostSim.dylib",
+            (stubs["libSystem"], stubs["libxpc"]),
+        ),
+    )
+    extra_sim_dylibs: dict[str, Path] = {}
+    for src_name, obj_name, dylib_name, install_name, link_stubs in extra_sim_specs:
+        obj_path = output / obj_name
+        c_cmd = [
+            "clang-19",
+            "--target=x86_64-apple-ios26.5-simulator",
+            "-ffreestanding",
+            "-O2",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-fno-stack-protector",
+            "-c",
+            str(source_dir / src_name),
+            "-o",
+            str(obj_path),
+        ]
+        subprocess.run(c_cmd, check=True)
+        commands.append(c_cmd)
+
+        dylib_path = output / dylib_name
+        l_cmd = [
+            "ld64.lld",
+            "-arch",
+            "x86_64",
+            "-platform_version",
+            "ios-simulator",
+            "26.5",
+            "26.5",
+            "-dylib",
+            "-install_name",
+            install_name,
+            "-o",
+            str(dylib_path),
+            str(obj_path),
+            str(bootstrap_legacy_sim_obj),
+            *[str(s) for s in link_stubs],
+        ]
+        subprocess.run(l_cmd, check=True)
+        commands.append(l_cmd)
+        extra_sim_dylibs[dylib_name] = dylib_path
+
+    host_init_dylib = extra_sim_dylibs["XsimRuntimeHostInitSim.dylib"]
+    iosurface_host_dylib = extra_sim_dylibs["XsimIOSurfaceHostSim.dylib"]
+
     runtime_images: dict[str, dict[str, str]] = {}
     verified_gates: dict[str, dict] = {}
     if runtime is not None:
@@ -569,6 +639,7 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
         for label, rel, expected_uuid, gates in (
             ("libxpc", "usr/lib/system/libxpc.dylib", XPC_UUID, XPC_GATES),
             ("MTLSimDriver", "System/Library/PrivateFrameworks/MTLSimDriver.framework/MTLSimDriver", DRIVER_UUID, DRIVER_GATES),
+            ("IOSurface", "System/Library/Frameworks/IOSurface.framework/IOSurface", IOSURFACE_UUID, IOSURFACE_GATES),
         ):
             img = rt / rel
             if img.exists():
@@ -580,6 +651,7 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
         for label, rel in (
             ("Metal", "System/Library/Frameworks/Metal.framework/Metal"),
             ("MTLSimDriver", "System/Library/PrivateFrameworks/MTLSimDriver.framework/MTLSimDriver"),
+            ("IOSurface", "System/Library/Frameworks/IOSurface.framework/IOSurface"),
             ("libxpc", "usr/lib/system/libxpc.dylib"),
         ):
             img = rt / rel
@@ -600,6 +672,8 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
                 for name in ("metal_sim_server.c", "metal_vulkan_ipc.h",
                              "metal_sim_probe.c", "metal_host_compat.c",
                              "metal_host_trampoline.S", "metal_host_compat.h",
+                             "runtime_host_init.c", "iosurface_host_compat.c",
+                             "iosurface_host_compat.h",
                              "xsim_diag_stderr.c",
                              "bootstrap_legacy.c", "bootstrap_host.c",
                              "xpc_abi.h", "bootstrap_legacy.h", "apple_image.h")
@@ -630,6 +704,18 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
                 "platform": "iOS Simulator",
                 "platform_id": 7,
                 "sha256": sha256(bridge_dylib),
+            },
+            "XsimRuntimeHostInitSim.dylib": {
+                "path": str(host_init_dylib),
+                "platform": "iOS Simulator",
+                "platform_id": 7,
+                "sha256": sha256(host_init_dylib),
+            },
+            "XsimIOSurfaceHostSim.dylib": {
+                "path": str(iosurface_host_dylib),
+                "platform": "iOS Simulator",
+                "platform_id": 7,
+                "sha256": sha256(iosurface_host_dylib),
             },
             "XsimDiagStderrSim.dylib": {
                 "path": str(diag_dylib),

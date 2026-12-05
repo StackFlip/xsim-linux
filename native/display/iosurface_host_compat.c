@@ -49,30 +49,54 @@ static int matches(const unsigned char *a, const unsigned char *b, size_t length
 static int enabled(void)
 { const char *s = getenv("XSIM_IOSURFACE_HOST_BRIDGE"); return s && s[0] == '1' && !s[1]; }
 
+static int segname_equals(const unsigned char *seg, const char *expected)
+{
+    size_t i = 0;
+    for (; i < 16 && expected[i]; ++i)
+        if (seg[i] != (unsigned char)expected[i]) return 0;
+    return expected[i] == 0 && (i == 16 || seg[i] == 0);
+}
+
 static int imageUUID(const unsigned char *base, const unsigned char *uuid, size_t offset, size_t length)
 {
     if (!base) return 0;
     const uint32_t *header = (const void *)base;
     if (header[0] != 0xfeedfacf || header[1] != 0x01000007 || header[4] > 256 || header[5] > 65536) return 0;
     size_t cursor = 32, end = cursor + header[5];
-    int foundUUID = 0, mapped = 0;
+    int foundUUID = 0, haveText = 0;
+    uint64_t textVMAddr = 0;
     for (uint32_t i = 0; i < header[4]; ++i) {
         if (cursor + 8 > end) return 0;
         const uint32_t *command = (const void *)(base + cursor);
         if (command[1] < 8 || cursor + command[1] > end) return 0;
         if (command[0] == 0x1b && command[1] == 24)
             foundUUID = matches(base + cursor + 8, uuid, 16);
-        if (command[0] == 0x19 && command[1] >= 72) {
+        if (command[0] == 0x19 && command[1] >= 72 && segname_equals(base + cursor + 8, "__TEXT")) {
             const uint64_t *segment = (const void *)(base + cursor + 24);
-            /* Original Intel framework images have __TEXT at VM address 0.
-             * Require the gate bytes inside the loaded executable segment. */
-            uint32_t protection = *(const uint32_t *)(base + cursor + 60);
-            if ((protection & 4) && segment[0] <= offset && segment[1] >= length &&
-                offset - segment[0] <= segment[1] - length) mapped = 1;
+            textVMAddr = segment[0];
+            haveText = 1;
         }
         cursor += command[1];
     }
-    return foundUUID && mapped;
+    if (!foundUUID || !haveText) return 0;
+    cursor = 32;
+    for (uint32_t i = 0; i < header[4]; ++i) {
+        const uint32_t *command = (const void *)(base + cursor);
+        if (command[0] == 0x19 && command[1] >= 72) {
+            const uint64_t *segment = (const void *)(base + cursor + 24);
+            /* Standalone images have __TEXT at VM address 0, while dyld
+             * shared-cache images place __TEXT at their cache VM base.
+             * Require the gate bytes inside the loaded executable segment. */
+            uint32_t protection = *(const uint32_t *)(base + cursor + 60);
+            if ((protection & 4u) && segment[0] >= textVMAddr) {
+                uint64_t rel = segment[0] - textVMAddr;
+                if (rel <= offset && segment[1] >= length && offset - rel <= segment[1] - length)
+                    return 1;
+            }
+        }
+        cursor += command[1];
+    }
+    return 0;
 }
 
 int xsim_iosurface_host_check_xpc_image(const void *base)
@@ -83,7 +107,8 @@ int xsim_iosurface_host_check_xpc_image(const void *base)
     static const unsigned char magic[] = {0x43,0x50,0x58,0x40,0x3f,0x63,0x70,0x78,0x21,0x43,0x50,0x58};
     const unsigned char *image = base;
     if (!imageUUID(image, uuid, 0xb541, sizeof(getter)) ||
-        !imageUUID(image, uuid, 0xe45e, sizeof(setter))) return -1;
+        !imageUUID(image, uuid, 0xe45e, sizeof(setter)) ||
+        !imageUUID(image, uuid, 0x36ca0, sizeof(magic))) return -1;
     return matches(image + 0xb541, getter, sizeof(getter)) &&
            matches(image + 0xe45e, setter, sizeof(setter)) &&
            matches(image + 0x36ca0, magic, sizeof(magic)) ? 0 : -1;

@@ -275,6 +275,22 @@ class MetalSimStep2BuildTests(unittest.TestCase):
                 or ("__DATA", "__mod_init_func") in diag_secs
             )
 
+            for dylib_name, expected_sym in (
+                ("XsimRuntimeHostInitSim.dylib", "_xsim_runtime_host_check_xpc_lookup_gate"),
+                ("XsimIOSurfaceHostSim.dylib", "_xsim_iosurface_host_check_xpc_image"),
+            ):
+                extra_path = out / dylib_name
+                self.assertTrue(extra_path.is_file(), dylib_name)
+                self.assertEqual(sha256(extra_path), manifest["artifacts"][dylib_name]["sha256"])
+                extra_macho = MachO.open(extra_path)
+                self.assertEqual(struct.unpack_from("<I", extra_macho.data, 12)[0], 6)
+                extra_vers = load_build_versions(extra_macho)
+                self.assertTrue(extra_vers)
+                self.assertEqual(extra_vers[0][0], 7)
+                self.assertEqual(extra_vers[0][1], (26 << 16) | (5 << 8))
+                self.assertIn(expected_sym, extra_macho.symbols)
+                self.assertIn("/usr/lib/libSystem.B.dylib", load_dylibs(extra_macho))
+
 
 class MetalBootTraceHelpersTests(unittest.TestCase):
     def test_patch_boot_config_updates_bootstrap_and_manifest_preserving_symlink(self):
@@ -4972,6 +4988,207 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             up_meta = json.loads((map_root / "unload-parent.json").read_text())
             self.assertEqual(up_meta["error"], "server_exited_during_unload")
             self.assertLess(up_meta["elapsed_seconds"], 3.0)
+
+    def test_patch_boot_config_replaces_iosurface_and_runtime_host_init_with_dyld_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rt = root / "rt"
+            daemons = rt / "System/Library/LaunchDaemons"
+            daemons.mkdir(parents=True)
+            for lbl in ("com.apple.iconservices.iconservicesagent", "com.apple.backboardd", "com.apple.SpringBoard"):
+                (daemons / f"{lbl}.plist").write_bytes(plistlib.dumps({"Label": lbl}))
+
+            old_inserts = (
+                "/Volumes/SystemRoot/old/XsimXPCShmemSim.dylib:"
+                "/Volumes/SystemRoot/old/XsimIOSurfaceHostSim.dylib:"
+                "/Volumes/SystemRoot/old/XsimHIDHostSim.dylib:"
+                "/Volumes/SystemRoot/old/XsimRuntimeHostInitSim.dylib:"
+                "/Volumes/SystemRoot/old/XsimCASoftwareSim.dylib"
+            )
+            tree = root / "tree"
+            for cfg_name in ("configuration", "ui-configuration"):
+                cfg = tree / cfg_name
+                (cfg / "jobs").mkdir(parents=True)
+                if cfg_name == "configuration":
+                    icon_src = daemons / "com.apple.iconservices.iconservicesagent.plist"
+                    (cfg / "jobs/com.apple.iconservices.iconservicesagent.plist").symlink_to(
+                        os.path.relpath(icon_src, cfg / "jobs")
+                    )
+                else:
+                    for lbl in ("com.apple.backboardd", "com.apple.SpringBoard"):
+                        (cfg / "jobs" / f"{lbl}.plist").write_bytes(
+                            plistlib.dumps(
+                                {
+                                    "Label": lbl,
+                                    "EnvironmentVariables": {"DYLD_INSERT_LIBRARIES": old_inserts},
+                                },
+                                sort_keys=False,
+                            )
+                        )
+                (cfg / "launchd_bootstrap.plist").write_bytes(
+                    plistlib.dumps({"Bootstrap": {"Self": {}, "Child": {"DYLD_INSERT_LIBRARIES": old_inserts}}})
+                )
+                (cfg / "environment.json").write_text(json.dumps({"DYLD_INSERT_LIBRARIES": old_inserts}) + "\n")
+                gen_files = {
+                    "launchd_bootstrap.plist": "s",
+                    "environment.json": "s",
+                }
+                if cfg_name == "configuration":
+                    gen_files["jobs/com.apple.iconservices.iconservicesagent.plist"] = sha256(
+                        daemons / "com.apple.iconservices.iconservicesagent.plist"
+                    )
+                else:
+                    for lbl in ("com.apple.backboardd", "com.apple.SpringBoard"):
+                        gen_files[f"jobs/{lbl}.plist"] = sha256(cfg / "jobs" / f"{lbl}.plist")
+                (cfg / "manifest.json").write_text(json.dumps({"runtime_root": str(rt), "generated_files": gen_files}))
+
+            step2 = root / "step2"
+            step2.mkdir()
+            metal = step2 / "XsimMetalHostSim.dylib"
+            host_init = step2 / "XsimRuntimeHostInitSim.dylib"
+            ios_host = step2 / "XsimIOSurfaceHostSim.dylib"
+            for p, content in ((metal, b"m"), (host_init, b"r"), (ios_host, b"i")):
+                p.write_bytes(content)
+
+            cache_dir = root / "sc"
+            cache_dir.mkdir()
+            (cache_dir / "dyld_sim_shared_cache_x86_64").write_bytes(b"sc")
+            expected_cache = "/Volumes/SystemRoot" + str(cache_dir.resolve())
+
+            res = patch_boot_config_for_metal(
+                tree,
+                metal,
+                target_prog="backboardd,SpringBoard",
+                enable_backboardd_metal=True,
+                runtime_host_init_dylib=host_init,
+                iosurface_host_dylib=ios_host,
+                dyld_shared_cache_dir=cache_dir,
+            )
+            self.assertEqual(res["dyld_shared_cache_dir"], expected_cache)
+            self.assertEqual(res["runtime_host_init_dylib"], "/Volumes/SystemRoot" + str(host_init.resolve()))
+            self.assertEqual(res["iosurface_host_dylib"], "/Volumes/SystemRoot" + str(ios_host.resolve()))
+
+            expected_rhi = "/Volumes/SystemRoot" + str(host_init.resolve())
+            expected_ios = "/Volumes/SystemRoot" + str(ios_host.resolve())
+            expected_met = "/Volumes/SystemRoot" + str(metal.resolve())
+            for cfg_name in ("configuration", "ui-configuration"):
+                cfg = tree / cfg_name
+                bp_child = plistlib.loads((cfg / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]["Child"]
+                self.assertEqual(bp_child["DYLD_SHARED_CACHE_DIR"], expected_cache)
+                parts = bp_child["DYLD_INSERT_LIBRARIES"].split(":")
+                self.assertIn(expected_rhi, parts)
+                self.assertIn(expected_ios, parts)
+                self.assertIn(expected_met, parts)
+                self.assertNotIn("/Volumes/SystemRoot/old/XsimRuntimeHostInitSim.dylib", parts)
+                self.assertNotIn("/Volumes/SystemRoot/old/XsimIOSurfaceHostSim.dylib", parts)
+
+            for lbl in ("com.apple.backboardd", "com.apple.SpringBoard"):
+                job_env = plistlib.loads((tree / "ui-configuration/jobs" / f"{lbl}.plist").read_bytes())["EnvironmentVariables"]
+                job_parts = job_env["DYLD_INSERT_LIBRARIES"].split(":")
+                self.assertIn(expected_rhi, job_parts)
+                self.assertIn(expected_ios, job_parts)
+                self.assertIn(expected_met, job_parts)
+                self.assertNotIn("/Volumes/SystemRoot/old/XsimRuntimeHostInitSim.dylib", job_parts)
+                self.assertNotIn("/Volumes/SystemRoot/old/XsimIOSurfaceHostSim.dylib", job_parts)
+
+    def test_reconcile_reused_tree_providers_validates_and_copies_missing_or_drifted(self):
+        from tools.run_metal_boot_trace import reconcile_reused_tree_providers
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "tree"
+            build = root / "build"
+            (build / "provider").mkdir(parents=True)
+            srv = build / "provider/darlingserver"
+            dlib = build / "provider/libxsim_kernel_sim.dylib"
+            srv.write_bytes(b"new-dserver")
+            dlib.write_bytes(b"new-sim-kernel")
+            (build / "provider/snapshot.json").write_text(
+                json.dumps(
+                    {
+                        "files": {
+                            "darlingserver": sha256(srv),
+                            "libxsim_kernel_sim.dylib": sha256(dlib),
+                        }
+                    }
+                )
+            )
+
+            tree.mkdir()
+            # 1. Missing installed-report.json skips cleanly without calling docker.
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run") as run_mock:
+                res_missing = reconcile_reused_tree_providers(tree, build, container="ctr")
+            self.assertTrue(res_missing["skipped"])
+            run_mock.assert_not_called()
+
+            # 2. Mismatched SHA vs snapshot.json raises ValueError before touching container.
+            (tree / "installed-report.json").write_text(
+                json.dumps(
+                    {
+                        "files": {
+                            "darlingserver": {
+                                "snapshot": str(srv),
+                                "installed_path": str(root / "ctr_usr/bin/darlingserver"),
+                                "sha256": "0" * 64,
+                            }
+                        }
+                    }
+                )
+            )
+            with self.assertRaisesRegex(ValueError, "Provider SHA mismatch"):
+                reconcile_reused_tree_providers(tree, build, container="ctr")
+
+            # 3. Valid report triggers single batched docker exec replicating accepted -> candidate drift.
+            ctr_srv = root / "ctr_usr/bin/darlingserver"
+            ctr_srv.parent.mkdir(parents=True)
+            ctr_srv.write_bytes(b"accepted-dserver")
+            ctr_dlib = root / "overlay/usr/lib/system/libxsim_kernel.dylib"
+            ctr_dlib.parent.mkdir(parents=True)
+            ctr_dlib.write_bytes(b"new-sim-kernel")  # already matches
+
+            (tree / "installed-report.json").write_text(
+                json.dumps(
+                    {
+                        "files": {
+                            "darlingserver": {
+                                "snapshot": str(srv),
+                                "installed_path": str(ctr_srv),
+                                "sha256": sha256(srv),
+                            },
+                            "libxsim_kernel_sim.dylib": {
+                                "snapshot": str(dlib),
+                                "installed_path": str(ctr_dlib),
+                                "sha256": sha256(dlib),
+                            },
+                        }
+                    }
+                )
+            )
+
+            seen_cmds = []
+
+            def fake_subproc(cmd, **kw):
+                seen_cmds.append(cmd)
+                script = cmd[cmd.index("-c") + 1]
+                args = cmd[cmd.index("-c") + 2 :]
+                with (
+                    mock.patch.object(sys, "argv", ["reconcile.py", *args]),
+                    mock.patch("sys.stdout", io.StringIO()) as cap,
+                ):
+                    exec(script, {"__name__": "__main__"})
+                return mock.Mock(returncode=0, stdout=cap.getvalue(), stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_subproc):
+                res = reconcile_reused_tree_providers(tree, build, container="ctr")
+
+            self.assertFalse(res["skipped"])
+            self.assertEqual(res["checked"], 2)
+            self.assertEqual(res["updated"], ["darlingserver"])
+            self.assertEqual(len(seen_cmds), 1)
+            self.assertEqual(seen_cmds[0][:5], ["docker", "exec", "--user", "root", "ctr"])
+            self.assertEqual(ctr_srv.read_bytes(), b"new-dserver")
+            self.assertEqual(ctr_srv.stat().st_mode & 0o777, 0o555)
+            self.assertEqual(ctr_dlib.read_bytes(), b"new-sim-kernel")
 
 
 if __name__ == "__main__":

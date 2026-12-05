@@ -1783,6 +1783,131 @@ def _reconcile_reused_config_dir(
     }
 
 
+_EXECUTABLE_PROVIDER_NAMES = frozenset({"darlingserver", "dyld", "mldr", "host-launchd"})
+
+_CONTAINER_RECONCILE_PROVIDERS_SCRIPT = """
+import hashlib, json, os, shutil, sys
+from pathlib import Path
+
+def sha256_path(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+plan = json.loads(sys.argv[1])
+updated = []
+for item in plan:
+    dst = Path(item["installed_path"])
+    src = Path(item["snapshot"])
+    want = item["sha256"]
+    cur = sha256_path(dst) if dst.is_file() else None
+    if cur != want:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.exists() or dst.is_symlink():
+            try:
+                dst.chmod(0o644)
+            except OSError:
+                pass
+        shutil.copyfile(src, dst)
+        os.chmod(dst, int(item["mode"]))
+        actual = sha256_path(dst)
+        if actual != want:
+            raise RuntimeError(f"Reconciled provider hash mismatch for {dst}: {actual} != {want}")
+        updated.append(item["name"])
+
+print(json.dumps({"checked": len(plan), "updated": updated}))
+""".strip()
+
+
+def reconcile_reused_tree_providers(
+    tree: Path,
+    build: Path,
+    *,
+    container: str = DEFAULT_CONTAINER,
+) -> dict:
+    """Ensure container and overlay provider paths match a reused tree's installed-report.json."""
+    tree = Path(tree)
+    build = Path(build)
+    report_path = tree / "installed-report.json"
+    if not report_path.is_file():
+        return {"skipped": True, "reason": "missing_installed_report", "updated": []}
+
+    report = json.loads(report_path.read_text())
+    report_files = report.get("files") if isinstance(report, dict) else None
+    if not isinstance(report_files, dict) or not report_files:
+        return {"skipped": True, "reason": "missing_installed_report", "updated": []}
+
+    snap_path = build / "provider/snapshot.json"
+    snap = json.loads(snap_path.read_text())
+    snap_files = snap.get("files") if isinstance(snap, dict) else None
+    if not isinstance(snap_files, dict):
+        raise ValueError(f"Invalid provider snapshot schema: {snap_path}")
+
+    provider_root = (build / "provider").resolve()
+    plan: list[dict] = []
+    for name, row in sorted(report_files.items()):
+        if name.endswith(".json"):
+            continue
+        if not isinstance(row, dict):
+            raise ValueError(f"Invalid installed-report entry for {name!r} in {report_path}")
+        installed_path = row.get("installed_path")
+        snapshot_raw = row.get("snapshot")
+        expected_sha = row.get("sha256")
+        if not installed_path or not snapshot_raw or not expected_sha:
+            raise ValueError(f"Incomplete installed-report entry for {name!r} in {report_path}")
+        snapshot_file = Path(snapshot_raw).resolve()
+        if not snapshot_file.is_relative_to(provider_root):
+            raise ValueError(
+                f"Provider snapshot path {snapshot_file} escapes frozen provider dir {provider_root}"
+            )
+        if not snapshot_file.is_file():
+            raise FileNotFoundError(f"Missing frozen provider file {snapshot_file} for {name!r}")
+        if snap_files.get(name) != expected_sha:
+            raise ValueError(
+                f"Provider SHA mismatch vs snapshot.json for {name!r}: "
+                f"report={expected_sha!r}, snapshot={snap_files.get(name)!r}"
+            )
+        actual_snap_sha = sha256_file(snapshot_file)
+        if actual_snap_sha != expected_sha:
+            raise ValueError(
+                f"Frozen provider file {snapshot_file} modified: {actual_snap_sha} != {expected_sha}"
+            )
+        plan.append(
+            {
+                "name": name,
+                "snapshot": str(snapshot_file),
+                "installed_path": str(installed_path),
+                "sha256": expected_sha,
+                "mode": 0o555 if name in _EXECUTABLE_PROVIDER_NAMES else 0o444,
+            }
+        )
+
+    if not plan:
+        return {"skipped": False, "checked": 0, "updated": []}
+
+    proc = subprocess.run(
+        [
+            "docker",
+            "exec",
+            "--user",
+            "root",
+            container,
+            "python3",
+            "-B",
+            "-c",
+            _CONTAINER_RECONCILE_PROVIDERS_SCRIPT,
+            json.dumps(plan),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    res = json.loads(proc.stdout) if proc.stdout.strip() else {"checked": len(plan), "updated": []}
+    return {"skipped": False, **res}
+
+
 def prepare_reused_boot_tree(
     tree: Path,
     build: Path,
@@ -1814,6 +1939,8 @@ def prepare_reused_boot_tree(
             f"Cannot reuse tree {tree}: provider_sha256 mismatch "
             f"(tree={actual_sha!r}, build={expected_sha!r})"
         )
+
+    providers_reconciled = reconcile_reused_tree_providers(tree, build, container=container)
 
     payload = {
         "root": str(tree),
@@ -1866,6 +1993,7 @@ def prepare_reused_boot_tree(
     return {
         "tree": str(tree),
         "provider_sha256": expected_sha,
+        "providers_reconciled": providers_reconciled,
         "cleanup": cleanup,
         "config_reconcile": config_reconcile,
         "ui_config_reconcile": ui_config_reconcile,
@@ -1965,6 +2093,7 @@ def patch_boot_config_for_metal(
     diag_stderr_progs: str = "",
     xpc_shmem_dylib: Path | None = None,
     runtime_host_init_dylib: Path | None = None,
+    iosurface_host_dylib: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
     os_activity_debug: bool = False,
     quiet_os_log: bool = False,
@@ -2148,6 +2277,7 @@ def patch_boot_config_for_metal(
     for override_dylib, basename, key_prefix in (
         (xpc_shmem_dylib, "XsimXPCShmemSim.dylib", "xpc_shmem_dylib"),
         (runtime_host_init_dylib, "XsimRuntimeHostInitSim.dylib", "runtime_host_init_dylib"),
+        (iosurface_host_dylib, "XsimIOSurfaceHostSim.dylib", "iosurface_host_dylib"),
     ):
         if override_dylib is None:
             continue
@@ -4228,6 +4358,8 @@ def run_boot_trace(
     xpc_shmem_dylib = shmem_candidate if shmem_candidate.is_file() else None
     host_init_candidate = step2_build / "XsimRuntimeHostInitSim.dylib"
     runtime_host_init_dylib = host_init_candidate if host_init_candidate.is_file() else None
+    iosurface_host_candidate = step2_build / "XsimIOSurfaceHostSim.dylib"
+    iosurface_host_dylib = iosurface_host_candidate if iosurface_host_candidate.is_file() else None
     patch_info = patch_boot_config_for_metal(
         tree,
         metal_dylib,
@@ -4237,6 +4369,7 @@ def run_boot_trace(
         diag_stderr_progs=diag_progs,
         xpc_shmem_dylib=xpc_shmem_dylib,
         runtime_host_init_dylib=runtime_host_init_dylib,
+        iosurface_host_dylib=iosurface_host_dylib,
         dyld_shared_cache_dir=dyld_shared_cache_dir,
         os_activity_debug=os_activity_debug,
         quiet_os_log=quiet_os_log,

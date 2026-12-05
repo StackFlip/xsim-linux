@@ -177,28 +177,52 @@ static int matches_metal_service(const char *name)
     return name[i] == 0 || (name[i] == '.' && name[i + 1] != 0);
 }
 
+static int segname_equals(const unsigned char *seg, const char *expected)
+{
+    size_t i = 0;
+    for (; i < 16 && expected[i]; ++i) {
+        if (seg[i] != (unsigned char)expected[i]) return 0;
+    }
+    return expected[i] == 0 && (i == 16 || seg[i] == 0);
+}
+
 static int image_uuid(const unsigned char *base, const unsigned char *uuid, size_t offset, size_t length)
 {
     if (!base) return 0;
     const uint32_t *header = (const void *)base;
     if (header[0] != 0xfeedfacfu || header[1] != 0x01000007u || header[4] > 256 || header[5] > 65536) return 0;
     size_t cursor = 32, end = cursor + header[5];
-    int found_uuid = 0, mapped = 0;
+    int found_uuid = 0, have_text = 0;
+    uint64_t text_vmaddr = 0;
     for (uint32_t i = 0; i < header[4]; ++i) {
         if (cursor + 8 > end) return 0;
         const uint32_t *command = (const void *)(base + cursor);
         if (command[1] < 8 || cursor + command[1] > end) return 0;
         if (command[0] == 0x1bu && command[1] == 24)
             found_uuid = matches(base + cursor + 8, uuid, 16);
-        if (command[0] == 0x19u && command[1] >= 72) {
+        if (command[0] == 0x19u && command[1] >= 72 && segname_equals(base + cursor + 8, "__TEXT")) {
             const uint64_t *segment = (const void *)(base + cursor + 24);
-            uint32_t protection = *(const uint32_t *)(base + cursor + 60);
-            if ((protection & 4u) && segment[0] <= offset && segment[1] >= length &&
-                offset - segment[0] <= segment[1] - length) mapped = 1;
+            text_vmaddr = segment[0];
+            have_text = 1;
         }
         cursor += command[1];
     }
-    return found_uuid && mapped;
+    if (!found_uuid || !have_text) return 0;
+    cursor = 32;
+    for (uint32_t i = 0; i < header[4]; ++i) {
+        const uint32_t *command = (const void *)(base + cursor);
+        if (command[0] == 0x19u && command[1] >= 72) {
+            const uint64_t *segment = (const void *)(base + cursor + 24);
+            uint32_t protection = *(const uint32_t *)(base + cursor + 60);
+            if ((protection & 4u) && segment[0] >= text_vmaddr) {
+                uint64_t rel = segment[0] - text_vmaddr;
+                if (rel <= offset && segment[1] >= length && offset - rel <= segment[1] - length)
+                    return 1;
+            }
+        }
+        cursor += command[1];
+    }
+    return 0;
 }
 
 int xsim_metal_host_check_xpc_image(const void *base)
