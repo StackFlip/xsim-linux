@@ -734,7 +734,7 @@ def execute(observer_command=None):
         deadline=time.monotonic()+60
         while not (ROOT/'candidate/startup-completed').exists():
             if time.monotonic()>deadline:raise RuntimeError('server startup timeout')
-            time.sleep(.1)
+            time.sleep(.02)
         command('candidate-installed',D+['python3',REPO/'tools/run_display_owned_server.py','audit',ROOT/'installed-report.json'])
         server=json.loads((ROOT/'candidate-installed.stdout').read_text())['server'][0]
         pid=server['pid']
@@ -760,12 +760,19 @@ def execute(observer_command=None):
             command('applications-mountinfo',D+['cat','/proc/'+str(pid)+'/mountinfo'])
             command('applications-prefix-stat',D+['python3','-c',
                 "import os,json,stat;from pathlib import Path;p=Path('/proc')/str("+str(pid)+")/'root'/"+repr(str(configured_apps).lstrip('/'))+"/'BarcodeScanner.app/Info.plist';s=p.lstat();assert stat.S_ISREG(s.st_mode);print(json.dumps(dict(path=str(p),mode=oct(s.st_mode),size=s.st_size,unix=__import__('time').time())))"])
-        services=Services(ROOT,prefix=PREFIX);services.start()
+        fast_shutdown=os.environ.get('XSIM_FAST_SHUTDOWN')=='1'
+        services=Services(ROOT,prefix=PREFIX)
+        obs_cmd=D+(observer_command or ['python3',str(REPO/'tools/measure_display_mapdb.py'),'observe','--wire-client'])
+        if fast_shutdown:
+            obs=subprocess.Popen(obs_cmd,stdout=(ROOT/'observer-launch.stdout').open('wb'),stderr=(ROOT/'observer-launch.stderr').open('wb'))
+            services.start()
+        else:
+            services.start()
+            obs=subprocess.Popen(obs_cmd,stdout=(ROOT/'observer-launch.stdout').open('wb'),stderr=(ROOT/'observer-launch.stderr').open('wb'))
         assert not services.readiness_errors
-        obs=subprocess.Popen(D+(observer_command or ['python3',str(REPO/'tools/measure_display_mapdb.py'),'observe','--wire-client']),stdout=(ROOT/'observer-launch.stdout').open('wb'),stderr=(ROOT/'observer-launch.stderr').open('wb'))
         while not(ROOT/'observer-ready').exists():
             if obs.poll() is not None:raise RuntimeError('observer discovery failed')
-            time.sleep(.1)
+            time.sleep(.02)
         command('disk-floor-original',['python3',REPO/'tools/disk_floor.py'])
         command('load-parent',shell+['/bin/launchctl','load',parent],60);loaded=True
         env=json.loads((ROOT/'configuration/environment.json').read_text())
@@ -798,7 +805,7 @@ def execute(observer_command=None):
                         enumeration_seen=time.monotonic()
                         save(ROOT/'enumeration-window.json',dict(seen_unix=time.time(),minimum_seconds=600))
             if enumeration_seen is not None and time.monotonic()-enumeration_seen>=610 and os.environ.get("XSIM_DISPLAY_KEEP_SERVING") != "1":break
-            time.sleep(.05)
+            time.sleep(.02)
     finally:
         command('stop-observers',D+['touch',ROOT/'observer-stop'])
         if obs is not None:obs.wait(timeout=60)
@@ -815,7 +822,7 @@ def execute(observer_command=None):
             deadline=time.monotonic()+90
             while not(ROOT/'candidate/final.json').exists():
                 if time.monotonic()>deadline:raise RuntimeError('candidate not reaped')
-                time.sleep(.1)
+                time.sleep(.02)
         if not os.environ.get('XSIM_BUILD_OUTPUT'):
             restore_accepted_providers(report, json.loads((BASE/'display-ofd-r7-provider/snapshot.json').read_text()))
         command('closing-audit',D+['python3',REPO/'tools/run_display_owned_server.py','audit',ROOT/'installed-report.json' if os.environ.get('XSIM_BUILD_OUTPUT') else BASE/'display-ofd-r7-provider/snapshot.json'])

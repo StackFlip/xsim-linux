@@ -1,0 +1,601 @@
+diff --git a/duct-tape/src/locks.c b/duct-tape/src/locks.c
+index dd17a8c2..e10a4140 100644
+--- a/duct-tape/src/locks.c
++++ b/duct-tape/src/locks.c
+@@ -72,7 +72,9 @@ void dtape_mutex_lock(dtape_mutex_t* mutex) {
+ 		}
+ 	}
+ 
+-	dtape_mutex_assert(mutex, false);
++	if (mutex->dtape_owner == (uintptr_t)xthread) {
++		panic("Lock assertion failed (owned but expected not to be owned)");
++	}
+ 
+ 	while (true) {
+ 		libsimple_lock_lock(&mutex->dtape_queue_lock);
+@@ -109,7 +111,9 @@ bool dtape_mutex_try_lock(dtape_mutex_t* mutex) {
+ 		return FALSE;
+ 	}
+ 
+-	dtape_mutex_assert(mutex, false);
++	if (mutex->dtape_owner == (uintptr_t)xthread) {
++		panic("Lock assertion failed (owned but expected not to be owned)");
++	}
+ 
+ 	if (!libsimple_lock_try_lock(&mutex->dtape_queue_lock)) {
+ 		return FALSE;
+@@ -139,7 +143,9 @@ void dtape_mutex_unlock(dtape_mutex_t* mutex) {
+ 		return libsimple_lock_unlock(&mutex->dtape_queue_lock);
+ 	}
+ 
+-	dtape_mutex_assert(mutex, true);
++	if (mutex->dtape_owner != (uintptr_t)xcurr_thread) {
++		panic("Lock assertion failed (not owned but expected to be owned)");
++	}
+ 
+ 	libsimple_lock_lock(&mutex->dtape_queue_lock);
+ 	mutex->dtape_owner = 0;
+diff --git a/duct-tape/src/misc.c b/duct-tape/src/misc.c
+index afe60fc5..b14e041c 100644
+--- a/duct-tape/src/misc.c
++++ b/duct-tape/src/misc.c
+@@ -47,7 +47,12 @@ int vsnprintf(char* buffer, size_t buffer_size, const char* format, va_list args
+ ssize_t getrandom(void* buf, size_t buflen, unsigned int flags);
+ 
+ 
++int dtape_min_log_level = dtape_log_level_debug;
++
+ void dtape_logv(dtape_log_level_t level, const char* format, va_list args) {
++	if ((int)level < dtape_min_log_level) {
++		return;
++	}
+ 	char message[4096];
+ 	vsnprintf(message, sizeof(message), format, args);
+ 	dtape_hooks->log(level, message);
+@@ -85,6 +90,9 @@ int scnprintf(char* buffer, size_t buffer_size, const char* format, ...) {
+ };
+ 
+ void (ipc_kmsg_trace_send)(ipc_kmsg_t kmsg, mach_msg_option_t option) {
++	if ((int)dtape_log_level_debug < dtape_min_log_level) {
++		return;
++	}
+ 	pid_t dest_pid = -1;
+ 	ipc_port_t dest = kmsg->ikm_header->msgh_remote_port;
+ 
+diff --git a/duct-tape/src/psynch.c b/duct-tape/src/psynch.c
+index 19ab9715..219ff39c 100644
+--- a/duct-tape/src/psynch.c
++++ b/duct-tape/src/psynch.c
+@@ -12,7 +12,7 @@ lck_grp_attr_t* pthread_lck_grp_attr = LCK_GRP_ATTR_NULL;
+ lck_grp_t* pthread_lck_grp = LCK_GRP_NULL;
+ lck_attr_t* pthread_lck_attr = LCK_ATTR_NULL;
+ 
+-uint32_t pthread_debug_tracing = 1;
++uint32_t pthread_debug_tracing = 0;
+ 
+ extern int _psynch_cvbroad(proc_t p, user_addr_t cv, uint64_t cvlsgen, uint64_t cvudgen, uint32_t flags, user_addr_t mutex, uint64_t mugen, uint64_t tid, uint32_t* retval);
+ extern int _psynch_cvclrprepost(proc_t p, user_addr_t cv, uint32_t cvgen, uint32_t cvugen, uint32_t cvsgen, uint32_t prepocnt, uint32_t preposeq, uint32_t flags, int* retval);
+diff --git a/duct-tape/src/sync-ipc-backend.c b/duct-tape/src/sync-ipc-backend.c
+index ebcd9a23..25969cef 100644
+--- a/duct-tape/src/sync-ipc-backend.c
++++ b/duct-tape/src/sync-ipc-backend.c
+@@ -195,7 +195,9 @@ int dtape_workloop_sync_ipc_backend(uint32_t op,uint64_t id,uint32_t name,
+         if(!*note){error=2;goto out;}
+         struct sync_note *old=*note;*note=old->next;
+         if(!loop->notes && loop->queue.kqwl_owner){assert(bound_loops);--bound_loops;}
+-        filt_wldetach_sync_ipc(&old->kn);free(old);goto out;
++        filt_wldetach_sync_ipc(&old->kn);free(old);
++        if(!loop->notes && !loop->queue.kqwl_owner){*slot=loop->next;release_loop(loop);}
++        goto out;
+     }
+     if(op!=ATTACH && op!=BIND){error=45;goto out;}
+     /* Unbound attach: no inheritor, so no donation is applied to any thread
+diff --git a/duct-tape/xnu/osfmk/kern/waitq.c b/duct-tape/xnu/osfmk/kern/waitq.c
+index f79894f8..f73c9a2f 100644
+--- a/duct-tape/xnu/osfmk/kern/waitq.c
++++ b/duct-tape/xnu/osfmk/kern/waitq.c
+@@ -94,7 +94,8 @@
+ 
+ #ifdef __DARLING__
+ #include <darlingserver/duct-tape/log.h>
+-#define wqdbg(fmt, ...) dtape_log_debug("WQ[%s]: " fmt, __func__, ## __VA_ARGS__)
++extern int dtape_min_log_level;
++#define wqdbg(fmt, ...) do { if (dtape_min_log_level <= dtape_log_level_debug) dtape_log_debug("WQ[%s]: " fmt, __func__, ## __VA_ARGS__); } while (0)
+ #define wqdbg_v(fmt, ...) wqdbg(fmt, ## __VA_ARGS__)
+ #define wqinfo(fmt, ...) dtape_log_info("WQ[%s]: " fmt, __func__, ## __VA_ARGS__)
+ #define wqerr(fmt, ...) dtape_log_error("WQ[%s]: " fmt, __func__, ## __VA_ARGS__)
+diff --git a/internal-include/darlingserver/message.hpp b/internal-include/darlingserver/message.hpp
+index a31b8f39..26f837e0 100644
+--- a/internal-include/darlingserver/message.hpp
++++ b/internal-include/darlingserver/message.hpp
+@@ -124,6 +124,7 @@ namespace DarlingServer {
+ 		 *
+ 		 * See extractDescriptor() for a method that will transfer ownership of a descriptor to the caller.
+ 		 */
++		size_t descriptorCount() const;
+ 		std::vector<int> descriptors() const;
+ 
+ 		/**
+diff --git a/internal-include/darlingserver/thread.hpp b/internal-include/darlingserver/thread.hpp
+index 74780c9f..c889173d 100644
+--- a/internal-include/darlingserver/thread.hpp
++++ b/internal-include/darlingserver/thread.hpp
+@@ -24,6 +24,7 @@
+ #include <darlingserver/saved_reply_ring.hpp>
+ #include <sys/types.h>
+ #include <mutex>
++#include <atomic>
+ #include <shared_mutex>
+ #include <condition_variable>
+ #include <stack>
+@@ -125,6 +126,8 @@ namespace DarlingServer {
+ 		dtape_semaphore_t* _s2cReplySempahore = nullptr;
+ 		std::optional<Message> _s2cReply = std::nullopt;
+ 		std::condition_variable_any _runningCondvar;
++		std::atomic<uint32_t> _runningWaiters{0};
++		static inline void _syncDtapeCurrentCache(Thread* th);
+ 		DeferralState _deferralState = DeferralState::NotDeferred;
+ 		uint32_t _bsdReturnValue = 0;
+ 		bool _interruptedForSignal = false;
+@@ -308,6 +311,9 @@ namespace DarlingServer {
+ 		static void syscallReturn(int resultCode);
+ 
+ 		static std::shared_ptr<Thread> currentThread();
++		static dtape_thread_t* currentDtapeThread();
++		static dtape_task_t* currentDtapeTask();
++		static void refreshCurrentDtapeCache();
+ 
+ 		/**
+ 		 * Returns the Thread that corresponds to the given thread port in the current port space.
+diff --git a/internal-include/darlingserver/workers.hpp b/internal-include/darlingserver/workers.hpp
+index 2f6e7aaa..a34f11a2 100644
+--- a/internal-include/darlingserver/workers.hpp
++++ b/internal-include/darlingserver/workers.hpp
+@@ -170,7 +170,7 @@ namespace DarlingServer {
+ 
+ 				// note that we don't need to notify anyone in this case, since we want the new worker thread
+ 				// to take care of the new work item (it's not a problem if another thread gets to it first, though).
+-			} else {
++			} else if (_threadsAvailable > 0) {
+ 				// otherwise, notify one of the available threads that there's work available
+ 				lock.unlock();
+ 				_cv.notify_one();
+diff --git a/src/kqchan.cpp b/src/kqchan.cpp
+index a07ac3c3..6cf6a205 100644
+--- a/src/kqchan.cpp
++++ b/src/kqchan.cpp
+@@ -69,22 +69,16 @@ int DarlingServer::Kqchan::setup() {
+ 
+ 	std::weak_ptr<Kqchan> weakThis = sharedFromRoot();
+ 
+-	_outbox.setMessageArrivalNotificationCallback([weakThis]() {
+-		auto self = weakThis.lock();
+-
+-		if (!self) {
+-			return;
+-		}
+-
+-		std::unique_lock lock(self->_sendingMutex);
++	_outbox.setMessageArrivalNotificationCallback([this]() {
++		std::unique_lock lock(_sendingMutex);
+ 
+-		kqchanLog.debug() << *self << ": Got messages to send, attempting to send them" << kqchanLog.endLog;
++		kqchanLog.debug() << *this << ": Got messages to send, attempting to send them" << kqchanLog.endLog;
+ 
+ 		// we probably won't be sending very many messages at once;
+ 		// we can send all the messages in the same context that they were pushed
+ 		do {
+-			self->_canSend = self->_outbox.sendMany(self->_socket->fd());
+-		} while (self->_canSend && !self->_outbox.empty());
++			_canSend = _outbox.sendMany(_socket->fd());
++		} while (_canSend && !_outbox.empty());
+ 	});
+ 
+ 	_monitor = std::make_shared<Monitor>(_socket, Monitor::Event::Readable | Monitor::Event::Writable | Monitor::Event::HangUp, true, false, [weakThis](std::shared_ptr<Monitor> monitor, Monitor::Event event) {
+diff --git a/src/message.cpp b/src/message.cpp
+index 6c1293e8..8a45135a 100644
+--- a/src/message.cpp
++++ b/src/message.cpp
+@@ -221,6 +221,23 @@ void DarlingServer::Message::setAddress(Address address) {
+ 	_header.msg_namelen = _socketAddress.rawSize();
+ };
+ 
++size_t DarlingServer::Message::descriptorCount() const {
++	size_t count = 0;
++	auto fdHeader = _descriptorHeader();
++
++	if (fdHeader) {
++		for (size_t i = 0; i < _descriptorSpace(); ++i) {
++			int fd = -1;
++			memcpy(&fd, CMSG_DATA(fdHeader) + (sizeof(int) * i), sizeof(int));
++			if (fd != -1) {
++				++count;
++			}
++		}
++	}
++
++	return count;
++};
++
+ std::vector<int> DarlingServer::Message::descriptors() const {
+ 	std::vector<int> descriptors;
+ 	auto fdHeader = _descriptorHeader();
+@@ -506,6 +523,10 @@ bool DarlingServer::MessageQueue::trySendDirect(int socket, Message& message) {
+ 	}
+ 
+ 	struct msghdr hdr = message.rawHeader();
++	if (message.descriptorCount() == 0) {
++		hdr.msg_control = nullptr;
++		hdr.msg_controllen = 0;
++	}
+ 	if (hdr.msg_name != nullptr) {
+ 		auto address = reinterpret_cast<const sockaddr_un*>(hdr.msg_name);
+ 		static constexpr char emptyPath[sizeof(address->sun_path)] = {};
+diff --git a/src/process.cpp b/src/process.cpp
+index 907f7d84..82060c01 100644
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -236,6 +236,13 @@ bool DarlingServer::Process::_readOrWriteMemory(bool isWrite, uintptr_t remoteAd
+ 		return false;
+ 	}
+ 
++	if (length == 0) {
++		if (errorCode) {
++			*errorCode = 0;
++		}
++		return true;
++	}
++
+ 	local.iov_base = localBuffer;
+ 	local.iov_len = length;
+ 
+@@ -273,18 +280,20 @@ bool DarlingServer::Process::_readOrWriteMemory(bool isWrite, uintptr_t remoteAd
+ 		}
+ 		return false;
+ 	} else {
+-		processMemoryAccessLog.debug()
+-			<< "Successfully "
+-			<< (isWrite ? "wrote " : "read ")
+-			<< length
+-			<< " byte(s) at 0x"
+-			<< std::hex << remoteAddress << std::dec
+-			<< " in process "
+-			<< id()
+-			<< " ("
+-			<< nsid()
+-			<< ")"
+-			<< processMemoryAccessLog.endLog;
++		if (processMemoryAccessLog.isEnabled(Log::Type::Debug)) {
++			processMemoryAccessLog.debug()
++				<< "Successfully "
++				<< (isWrite ? "wrote " : "read ")
++				<< length
++				<< " byte(s) at 0x"
++				<< std::hex << remoteAddress << std::dec
++				<< " in process "
++				<< id()
++				<< " ("
++				<< nsid()
++				<< ")"
++				<< processMemoryAccessLog.endLog;
++		}
+ 		if (errorCode) {
+ 			*errorCode = 0;
+ 		}
+@@ -870,6 +879,7 @@ int DarlingServer::Process::notifyCheckin(Architecture architecture, bool mainTh
+ 		auto oldTask = _dtapeTask;
+ 		auto newTask = dtape_task_create(oldTask, _nspid, this, static_cast<dserver_rpc_architecture_t>(_architecture));
+ 		_dtapeTask = newTask;
++		Thread::refreshCurrentDtapeCache();
+ 		if (_execCredentialSet) dtape_task_exec_credentials(newTask, &_execCredential);
+ 		_execCredentialSet = false;
+ 
+@@ -877,6 +887,7 @@ int DarlingServer::Process::notifyCheckin(Architecture architecture, bool mainTh
+ 		auto oldThread = mainThread->_dtapeThread;
+ 		auto newThread = dtape_thread_create(_dtapeTask, mainThread->_nstid, mainThread.get());
+ 		mainThread->_dtapeThread = newThread;
++		Thread::refreshCurrentDtapeCache();
+ 		dtape_watchports_transfer(oldTask, newTask, newThread);
+   if (_pendingSpawnWatches) {
+    // This is the actual exec replacement main thread. Preparation reserved
+diff --git a/src/sandbox.cpp b/src/sandbox.cpp
+index 4ae6058b..92af3e05 100644
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -72,7 +72,23 @@ void DarlingServer::Call::Sandbox::processCall() {
+   auto read=[&](uint64_t address,void* data,size_t count){return process->_readOrWriteMemory(false,address,data,count,nullptr,true);};
+   auto string=[&](uint64_t address,std::string& output,size_t limit){
+    if(!address)return -14;
+-   for(size_t i=0;i<limit;i++) {char c;if(address+i<address || !read(address+i,&c,1))return -14;if(!c)return 0;output+=c;}
++   output.clear();
++   size_t i=0;
++   while(i<limit) {
++    if(address+i<address)return -14;
++    size_t pageRem=4096-((address+i)&4095);
++    size_t want=limit-i;
++    if(want>256)want=256;
++    if(want>pageRem)want=pageRem;
++    char buf[256];
++    if(!read(address+i,buf,want))return -14;
++    if(const void* nul=memchr(buf,0,want)) {
++     output.append(buf,static_cast<const char*>(nul)-buf);
++     return 0;
++    }
++    output.append(buf,want);
++    i+=want;
++   }
+    return -63;
+   };
+   struct PassthroughArguments {uint64_t descriptor, mode;} arguments{};
+diff --git a/src/server.cpp b/src/server.cpp
+index badb9d82..9735c173 100644
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -68,29 +68,11 @@ struct DTapeHooks {
+ 	};
+ 
+ 	static dtape_task_t* dtape_hook_current_task(void) {
+-		auto thread = DarlingServer::Thread::currentThread();
+-		if (!thread) {
+-			return NULL;
+-		}
+-		if (auto fakeThread = thread->impersonatingThread()) {
+-			thread = fakeThread;
+-		}
+-		auto process = thread->process();
+-		if (!process) {
+-			return NULL;
+-		}
+-		return process->_dtapeTask;
++		return DarlingServer::Thread::currentDtapeTask();
+ 	};
+ 
+ 	static dtape_thread_t* dtape_hook_current_thread(void) {
+-		auto thread = DarlingServer::Thread::currentThread();
+-		if (!thread) {
+-			return NULL;
+-		}
+-		if (auto fakeThread = thread->impersonatingThread()) {
+-			thread = fakeThread;
+-		}
+-		return thread->_dtapeThread;
++		return DarlingServer::Thread::currentDtapeThread();
+ 	};
+ 
+ 	static void dtape_hook_timer_arm(uint64_t deadline_ns, bool override) {
+@@ -595,8 +577,22 @@ DarlingServer::Server::~Server() {
+ 	unlink(_socketPath.c_str());
+ };
+ 
++extern "C" int dtape_min_log_level;
++
+ void DarlingServer::Server::start() {
+ 	Log::ensureInitialized();
++	{
++		const auto dtapeLog = DarlingServer::Log("dtape");
++		if (dtapeLog.isEnabled(Log::Type::Debug)) {
++			dtape_min_log_level = dtape_log_level_debug;
++		} else if (dtapeLog.isEnabled(Log::Type::Info)) {
++			dtape_min_log_level = dtape_log_level_info;
++		} else if (dtapeLog.isEnabled(Log::Type::Warning)) {
++			dtape_min_log_level = dtape_log_level_warning;
++		} else {
++			dtape_min_log_level = dtape_log_level_error;
++		}
++	}
+ 
+ 	Thread::interruptDisable();
+ 	dtape_init(&DTapeHooks::dtape_hooks);
+@@ -630,7 +626,7 @@ void DarlingServer::Server::start() {
+ 			eventfd_read(_wakeupFD, &value);
+ 		}
+ 
+-		if (_canWrite) {
++		if (_canWrite && _outbox.hasQueuedFast()) {
+ 			_canWrite = _outbox.sendMany(_listenerSocket);
+ 		}
+ 
+diff --git a/src/thread.cpp b/src/thread.cpp
+index 66757d46..98fd320c 100644
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -58,6 +58,8 @@
+ #define IDLE_THREAD_STACK_COUNT 1024
+ 
+ static thread_local std::shared_ptr<DarlingServer::Thread> currentThreadVar = nullptr;
++static thread_local dtape_thread_t* xsimCachedDtapeThread = nullptr;
++static thread_local dtape_task_t* xsimCachedDtapeTask = nullptr;
+ static thread_local bool returningToThreadTop = false;
+ #ifdef __x86_64__
+ static thread_local DarlingServer::XsimFiberContext backToThreadTopContext;
+@@ -156,6 +158,29 @@ static thread_local uint64_t interruptDisableCount = 0;
+ 
+ static DarlingServer::Log threadLog("thread");
+ 
++inline void DarlingServer::Thread::_syncDtapeCurrentCache(Thread* th) {
++	if (!th) {
++		xsimCachedDtapeThread = nullptr;
++		xsimCachedDtapeTask = nullptr;
++		return;
++	}
++	Thread* effective = th->_impersonating ? th->_impersonating.get() : th;
++	xsimCachedDtapeThread = effective->_dtapeThread;
++	xsimCachedDtapeTask = effective->_process ? effective->_process->_dtapeTask : nullptr;
++};
++
++namespace {
++	struct RunningWaiterGuard {
++		std::atomic<uint32_t>& counter;
++		explicit RunningWaiterGuard(std::atomic<uint32_t>& c): counter(c) {
++			counter.fetch_add(1, std::memory_order_seq_cst);
++		}
++		~RunningWaiterGuard() {
++			counter.fetch_sub(1, std::memory_order_seq_cst);
++		}
++	};
++};
++
+ DarlingServer::StackPool DarlingServer::Thread::stackPool(IDLE_THREAD_STACK_COUNT, THREAD_STACK_SIZE, USE_THREAD_GUARD_PAGES);
+ 
+ DarlingServer::Thread::Thread(std::shared_ptr<Process> process, NSID nsid, void* stackHint):
+@@ -582,6 +607,7 @@ void DarlingServer::Thread::doWork() {
+ 		return;
+ 	}
+ 
++	bool notifyRunning = false;
+ 	if (_terminating) {
+ 		goto doneWorking;
+ 	}
+@@ -594,12 +620,16 @@ void DarlingServer::Thread::doWork() {
+ 
+ 	_running = true;
+ 	currentThreadVar = shared_from_this();
++	_syncDtapeCurrentCache(this);
+ 	dtape_thread_entering(_dtapeThread);
+ 
+ 	returningToThreadTop = false;
++	notifyRunning = _runningWaiters.load(std::memory_order_seq_cst) > 0;
+ 	_rwlock.unlock();
+ 
+-	_runningCondvar.notify_all();
++	if (notifyRunning) {
++		_runningCondvar.notify_all();
++	}
+ 
+ #ifdef __x86_64__
+ 	xsim_fiber_save(&backToThreadTopContext);
+@@ -743,6 +773,7 @@ doneWorking:
+ 	if (_running) {
+ 		dtape_thread_exiting(_dtapeThread);
+ 		currentThreadVar = nullptr;
++		_syncDtapeCurrentCache(nullptr);
+ 		_running = false;
+ 	}
+ 	bool canRelease = false;
+@@ -755,6 +786,7 @@ doneWorking:
+ 		_terminating = true;
+ 		canRelease = true;
+ 	}
++	const bool notifyWaiters = _runningWaiters.load(std::memory_order_seq_cst) > 0;
+ 	bool notifyDeadAfterUnlock = _terminating && !_dead;
+ 	if (notifyDeadAfterUnlock) {
+ 		// this will not destroy our thread immediately;
+@@ -789,7 +821,9 @@ doneWorking:
+ 	if (notifyDeadAfterUnlock) {
+ 		notifyDead();
+ 	}
+-	_runningCondvar.notify_all();
++	if (notifyWaiters) {
++		_runningCondvar.notify_all();
++	}
+ 	if (canRelease) {
+ 		_scheduleRelease();
+ 	}
+@@ -916,6 +950,33 @@ std::shared_ptr<DarlingServer::Thread> DarlingServer::Thread::currentThread() {
+ 	return currentThreadVar;
+ };
+ 
++dtape_thread_t* DarlingServer::Thread::currentDtapeThread() {
++	return xsimCachedDtapeThread;
++};
++
++dtape_task_t* DarlingServer::Thread::currentDtapeTask() {
++	if (xsimCachedDtapeTask) {
++		return xsimCachedDtapeTask;
++	}
++	if (!xsimCachedDtapeThread) {
++		return nullptr;
++	}
++	if (auto th = currentThreadVar) {
++		if (auto fake = th->impersonatingThread()) {
++			th = fake;
++		}
++		if (auto proc = th->process()) {
++			xsimCachedDtapeTask = proc->_dtapeTask;
++			return xsimCachedDtapeTask;
++		}
++	}
++	return nullptr;
++};
++
++void DarlingServer::Thread::refreshCurrentDtapeCache() {
++	_syncDtapeCurrentCache(currentThreadVar.get());
++};
++
+ void DarlingServer::Thread::setupKernelThread(std::function<void()> startupCallback) {
+ 	std::unique_lock lock(_rwlock);
+ 	_continuationCallback = startupCallback;
+@@ -939,27 +1000,38 @@ void DarlingServer::Thread::impersonate(std::shared_ptr<Thread> thread) {
+ 		// prevent the thread from running while we're impersonating it
+ 		// FIXME: this may lead to blocking natively while we're on a microthread.
+ 		//        we would prefer to block using duct-taped facilities instead.
++		bool notifyTarget = false;
+ 		{
+ 			std::unique_lock lock(thread->_rwlock);
+ 			thread->_deferLocked(true, lock);
+ 			thread->_running = true;
++			notifyTarget = thread->_runningWaiters.load(std::memory_order_seq_cst) > 0;
++		}
++		if (notifyTarget) {
++			thread->_runningCondvar.notify_all();
+ 		}
+-		thread->_runningCondvar.notify_all();
+ 	}
+ 
+ 	{
+ 		std::unique_lock lock(_rwlock);
+ 		oldThread = _impersonating;
+ 		_impersonating = thread;
++		if (this == currentThreadVar.get()) {
++			_syncDtapeCurrentCache(this);
++		}
+ 	}
+ 
+ 	if (oldThread) {
++		bool notifyOld = false;
+ 		{
+ 			std::unique_lock lock(oldThread->_rwlock);
+ 			oldThread->_running = false;
+ 			oldThread->_undeferLocked(lock);
++			notifyOld = oldThread->_runningWaiters.load(std::memory_order_seq_cst) > 0;
++		}
++		if (notifyOld) {
++			oldThread->_runningCondvar.notify_all();
+ 		}
+-		oldThread->_runningCondvar.notify_all();
+ 	}
+ };
+ 
+@@ -1615,6 +1687,7 @@ void DarlingServer::Thread::syncMemory(uintptr_t address, size_t size, int sync_
+ 
+ void DarlingServer::Thread::waitUntilRunning() {
+ 	std::shared_lock lock(_rwlock);
++	RunningWaiterGuard guard(_runningWaiters);
+ 	_runningCondvar.wait(lock, [&]() {
+ 		return _running;
+ 	});
+@@ -1622,6 +1695,7 @@ void DarlingServer::Thread::waitUntilRunning() {
+ 
+ void DarlingServer::Thread::waitUntilNotRunning() {
+ 	std::shared_lock lock(_rwlock);
++	RunningWaiterGuard guard(_runningWaiters);
+ 	_runningCondvar.wait(lock, [&]() {
+ 		return !_running;
+ 	});
+@@ -1633,6 +1707,7 @@ void DarlingServer::Thread::_deferLocked(bool wait, std::unique_lock<std::shared
+ 	}
+ 
+ 	if (wait) {
++		RunningWaiterGuard guard(_runningWaiters);
+ 		_runningCondvar.wait(lock, [&]() {
+ 			return !_running;
+ 		});
+@@ -1933,7 +2008,7 @@ void DarlingServer::Thread::_recordReply(const char* kind, const Message* messag
+  e.call=_pendingCall?int(_pendingCall->number()):-1;
+  e.interrupted=(!_interrupts.empty() && _interrupts.top().interruptedCall)?int(_interrupts.top().interruptedCall->number()):-1;
+  if(message) {
+-  e.length=message->data().size(); e.descriptors=message->descriptors().size();
++  e.length=message->data().size(); e.descriptors=message->descriptorCount();
+   if(e.length>=8) {e.header=true; memcpy(&e.number,message->data().data(),4); memcpy(&e.code,message->data().data()+4,4);}
+   auto address=message->address(); e.addressSize=address.rawSize();
+   memcpy(e.address.data(),&address.raw(),std::min(e.addressSize,e.address.size()));

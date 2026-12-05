@@ -174,3 +174,14 @@ class StreamRelayTests(unittest.TestCase):
         self.assertFalse(cdf._should_capture_frame_change(1, 1, 1.0, 0.1, True))
         self.assertFalse(cdf._should_capture_frame_change(2, 1, 0.2, 0.1, True))
         self.assertTrue(cdf._should_capture_frame_change(2, 1, 0.36, 0.1, True))
+
+    def test_should_enqueue_periodic_skips_duplicate_when_change_capture_enabled(self):
+        import capture_display_frames as cdf
+
+        frame_a = (b'hdr-a', b'pay-a')
+        frame_b = (b'hdr-b', b'pay-b')
+        self.assertFalse(cdf._should_enqueue_periodic(None, None, True))
+        self.assertTrue(cdf._should_enqueue_periodic(frame_a, None, True))
+        self.assertFalse(cdf._should_enqueue_periodic(frame_a, frame_a, True))
+        self.assertTrue(cdf._should_enqueue_periodic(frame_b, frame_a, True))
+        self.assertTrue(cdf._should_enqueue_periodic(frame_a, frame_a, False))

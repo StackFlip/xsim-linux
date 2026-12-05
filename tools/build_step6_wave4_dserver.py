@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
@@ -41,6 +42,16 @@ WAVE6_12_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlin
 WAVE6_13_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_13")
 WAVE6_13_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_13")
 WAVE6_13_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_13.patch"
+WAVE6_14_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_14")
+WAVE6_14_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_14")
+WAVE6_14_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_14.patch"
+WAVE6_15_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_15")
+WAVE6_15_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_15")
+WAVE6_15_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_15.patch"
+DEFAULT_WAVE6_15_SRC_DIR = WAVE6_15_SOURCE
+DEFAULT_WAVE6_15_OUT_DIR = WAVE6_15_OUT_ROOT
+_DUCT_TAPE_ALL_PREFIX = "src/external/darlingserver/duct-tape/CMakeFiles/darlingserver_duct_tape.dir/"
+_LIBSIMPLE_ALL_PREFIX = "src/libsimple-linux/CMakeFiles/libsimple_darlingserver.dir/"
 CODESIGN_SOURCE = Path(__file__).resolve().parent.parent / "native/codesign.c"
 DEFAULT_BUILDER_IMAGE = p1.DEFAULT_BUILDER_IMAGE
 EXPECTED_RPC_CALLNUMS = tuple(range(0x58530001, 0x5853000A))
@@ -424,6 +435,100 @@ def prepare_wave6_13_source(
     """Create isolated Wave 6.13 server source deterministically from Wave 6.12 + Wave 6.13 patch."""
     prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
     _verify_wave6_13_source(source)
+    return source
+
+
+def collect_wave6_14_all_rows(compile_commands_path: Path) -> tuple[list[dict], list[dict], list[dict]]:
+    """Return all server (17), duct-tape (106), and libsimple (1) compile_commands rows."""
+    commands = json.loads(compile_commands_path.read_text(encoding="utf-8"))
+    server_rows = [
+        row for row in commands if row.get("output", "").startswith(p1._SERVER_OBJ_PREFIX)
+    ]
+    dt_rows = [
+        row for row in commands if row.get("output", "").startswith(_DUCT_TAPE_ALL_PREFIX)
+    ]
+    ls_rows = [
+        row for row in commands if row.get("output", "").startswith(_LIBSIMPLE_ALL_PREFIX)
+    ]
+    if len(server_rows) != 17 or len(dt_rows) != 106 or len(ls_rows) != 1:
+        raise RuntimeError(
+            f"Unexpected Wave 6.14 compile row counts: server={len(server_rows)} duct_tape={len(dt_rows)} libsimple={len(ls_rows)}"
+        )
+    return server_rows, dt_rows, ls_rows
+
+
+def _verify_wave6_14_source(source: Path) -> None:
+    """Verify Wave 6.13 invariants plus Wave 6.14 dtape -O2/log/TLS/queue/reply optimizations."""
+    _verify_wave6_13_source(source)
+
+    checks = (
+        ("duct-tape/src/misc.c", ("dtape_min_log_level", "(int)level < dtape_min_log_level")),
+        ("duct-tape/xnu/osfmk/kern/waitq.c", ("extern int dtape_min_log_level;",)),
+        ("duct-tape/src/psynch.c", ("pthread_debug_tracing = 0",)),
+        ("duct-tape/src/locks.c", ("mutex->dtape_owner == (uintptr_t)xthread",)),
+        ("duct-tape/src/sync-ipc-backend.c", ("!loop->notes && !loop->queue.kqwl_owner",)),
+        ("internal-include/darlingserver/thread.hpp", ("_runningWaiters", "currentDtapeThread", "currentDtapeTask", "refreshCurrentDtapeCache")),
+        ("src/thread.cpp", ("_syncDtapeCurrentCache", "RunningWaiterGuard", "descriptorCount()")),
+        ("src/server.cpp", ("dtape_min_log_level", "if (_canWrite && _outbox.hasQueuedFast())")),
+        ("src/sandbox.cpp", ("memchr(buf,0,want)",)),
+        ("src/process.cpp", ("if (length == 0)", "processMemoryAccessLog.isEnabled", "refreshCurrentDtapeCache")),
+        ("internal-include/darlingserver/message.hpp", ("descriptorCount()",)),
+        ("src/message.cpp", ("message.descriptorCount() == 0",)),
+        ("internal-include/darlingserver/workers.hpp", ("_threadsAvailable > 0",)),
+        ("src/kqchan.cpp", ("_outbox.setMessageArrivalNotificationCallback([this]()",)),
+    )
+    for rel, needles in checks:
+        text = (source / rel).read_text(encoding="utf-8")
+        for needle in needles:
+            if needle not in text:
+                raise RuntimeError(f"Wave 6.14 {rel} missing {needle!r}")
+
+
+def prepare_wave6_14_source(
+    *,
+    base_source: Path = WAVE6_13_SOURCE,
+    source: Path = WAVE6_14_SOURCE,
+    patch_path: Path = WAVE6_14_PATCH,
+    force: bool = False,
+) -> Path:
+    """Create isolated Wave 6.14 server source deterministically from Wave 6.13 + Wave 6.14 patch."""
+    prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_14_source(source)
+    return source
+
+
+def _verify_wave6_15_source(source: Path) -> None:
+    """Verify Wave 6.14 invariants plus Wave 6.15 inline RPC/control/log/batching fast paths."""
+    _verify_wave6_14_source(source)
+
+    checks = (
+        ("src/call.cpp", ("xsimTranslateFilesystemErrno", "dserver_callnum_filesystem_identity", "requestMessage.descriptorCount() == 1")),
+        ("internal-include/darlingserver/message.hpp", ("_inlineControl[64]", "_controlInline", "drainTo(")),
+        ("src/message.cpp", ("_controlInline", "drainTo(", "mmsgs[i].msg_hdr.msg_control = nullptr")),
+        ("internal-include/darlingserver/saved_reply_ring.hpp", ("message.descriptorCount()",)),
+        ("internal-include/darlingserver/logging.hpp", ("_cachedMinLevel", "_flushEnabled()")),
+        ("src/logging.cpp", ("Log::Stream::_flushEnabled()", "_cachedMinLevel.store")),
+        ("internal-include/darlingserver/workers.hpp", ("pushMany(", "localBatch", "--_threadsAvailable;")),
+        ("src/server.cpp", ("_inbox.drainTo(inboxBatch)", "_workQueue.pushMany(workBatch)")),
+        ("src/thread.cpp", ("isInlineSafeCall", "inlineCallActive", "Attempt to suspend during inline call")),
+    )
+    for rel, needles in checks:
+        text = (source / rel).read_text(encoding="utf-8")
+        for needle in needles:
+            if needle not in text:
+                raise RuntimeError(f"Wave 6.15 {rel} missing {needle!r}")
+
+
+def prepare_wave6_15_source(
+    *,
+    base_source: Path = WAVE6_14_SOURCE,
+    source: Path = WAVE6_15_SOURCE,
+    patch_path: Path = WAVE6_15_PATCH,
+    force: bool = False,
+) -> Path:
+    """Create isolated Wave 6.15 server source deterministically from Wave 6.14 + Wave 6.15 patch."""
+    prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_15_source(source)
     return source
 
 
@@ -899,6 +1004,358 @@ def build_wave6_13_dserver(
     )
 
 
+def _build_wave6_all_o2_dserver(
+    *,
+    wave_tag: str,
+    prepare_fn,
+    verify_fn,
+    source: Path,
+    base_source: Path,
+    darling_src: Path,
+    base: Path,
+    catalog: Path,
+    entitlements: Path,
+    out_root: Path,
+    patch_path: Path,
+    codesign_source: Path,
+    builder_image: str,
+    use_host_clang: bool,
+    prepare_source: bool,
+    force: bool,
+    startup_loader_sha256: str | None,
+) -> dict:
+    """Compile a Wave 6.14+ darlingserver binary with all 106 duct-tape TUs and libsimple at -O2."""
+    if startup_loader_sha256 is not None:
+        _validate_sha256_hex(startup_loader_sha256)
+    if prepare_source or not source.exists():
+        prepare_fn(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    verify_fn(source)
+    if not patch_path.is_file():
+        raise FileNotFoundError(f"Patch file not found: {patch_path}")
+    if not codesign_source.is_file():
+        raise FileNotFoundError(f"Codesign source file not found: {codesign_source}")
+    catalog_sha, entitlements_sha = _verify_catalog_pair(catalog, entitlements)
+
+    build_dir = base / "darling/build"
+    server_rows, dt_rows, ls_rows = collect_wave6_14_all_rows(build_dir / "compile_commands.json")
+
+    out_dir = out_root / f"objects-{wave_tag}"
+    out_binary = out_root / "darlingserver"
+    receipt_path = out_root / "dserver-build-receipt.json"
+    if not force and (out_dir.exists() or out_binary.exists() or receipt_path.exists()):
+        raise FileExistsError(f"Output already exists under {out_root}; pass --force or pick a fresh root")
+    if force:
+        if out_dir.exists():
+            shutil.rmtree(out_dir)
+        if out_binary.exists():
+            out_binary.chmod(0o644)
+            out_binary.unlink()
+        if receipt_path.exists():
+            receipt_path.chmod(0o644)
+            receipt_path.unlink()
+
+    out_root.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if startup_loader_sha256 is not None:
+        (out_dir / "xsim-loader-hash.h").write_text(
+            f'#define XSIM_STARTUP_LOADER_SHA256 "{startup_loader_sha256}"\n',
+            encoding="utf-8",
+        )
+
+    patch_sha = p1.sha256_file(patch_path)
+    started = time.time()
+    builder_mode = "host-clang-18" if use_host_clang else "docker"
+    compiler_version = (
+        subprocess.check_output(["/usr/bin/clang++-18", "--version"], text=True).splitlines()[0]
+        if use_host_clang
+        else builder_image
+    )
+
+    tasks: list[tuple[int, str, str, list[str]]] = []
+    dt_rel_objs: list[str] = []
+    ls_rel_objs: list[str] = []
+
+    for row in server_rows + dt_rows:
+        is_dt = row.get("output", "").startswith(_DUCT_TAPE_ALL_PREFIX)
+        rel, args = build_wave4_compile_args(
+            row,
+            catalog=catalog,
+            catalog_sha=catalog_sha,
+            entitlements=entitlements,
+            entitlements_sha=entitlements_sha,
+            startup_loader_sha256=startup_loader_sha256,
+        )
+        if is_dt:
+            args.append("-fno-strict-aliasing")
+            dt_rel_objs.append(rel)
+        (out_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        tasks.append((len(tasks), row["directory"], rel, args))
+
+    for row in ls_rows:
+        args = p1.ensure_opt_level(shlex.split(row["command"]), "-O2") + ["-fno-strict-aliasing"]
+        rel = "libsimple/" + row["output"].rsplit("/", 1)[-1]
+        args[args.index("-o") + 1] = "/out/" + rel
+        ls_rel_objs.append(rel)
+        (out_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        tasks.append((len(tasks), row["directory"], rel, args))
+
+    if use_host_clang:
+        def _compile_host(task: tuple[int, str, str, list[str]]) -> None:
+            _idx, _cwd, _rel, argv = task
+            host_args = p1.rewrite_args_for_host(
+                argv,
+                source=source,
+                darling_src=darling_src,
+                build_dir=build_dir,
+                out_dir=out_dir,
+            )
+            p1.run_host(cwd=out_dir, argv=host_args)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(_compile_host, tasks))
+
+        p1.run_host(
+            cwd=out_dir,
+            argv=[
+                "/usr/bin/clang-18",
+                "-O2",
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-c",
+                f"-I{codesign_source.parent}",
+                str(codesign_source),
+                "-o",
+                str(out_dir / "xsim_codesign.o"),
+            ],
+        )
+    else:
+        for idx, cwd, _rel, argv in tasks:
+            p1.run_docker(
+                image=builder_image,
+                name=f"xsim-dserver-{wave_tag}-{idx}",
+                darling_src=darling_src,
+                server_src=source,
+                build_dir=build_dir,
+                out_dir=out_dir,
+                cwd=cwd,
+                argv=argv,
+            )
+        extra_src_dir = out_dir / "extra-c-src"
+        extra_src_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(codesign_source, extra_src_dir / codesign_source.name)
+        sibling_hdr = codesign_source.with_suffix(".h")
+        if sibling_hdr.is_file():
+            shutil.copy2(sibling_hdr, extra_src_dir / sibling_hdr.name)
+        p1.run_docker(
+            image=builder_image,
+            name=f"xsim-dserver-{wave_tag}-codesign",
+            darling_src=darling_src,
+            server_src=source,
+            build_dir=build_dir,
+            out_dir=out_dir,
+            cwd="/out",
+            argv=[
+                "/usr/bin/clang",
+                "-O2",
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-c",
+                "-I/out/extra-c-src",
+                f"/out/extra-c-src/{codesign_source.name}",
+                "-o",
+                "/out/xsim_codesign.o",
+            ],
+        )
+
+    dt_archive = out_dir / "libdarlingserver_duct_tape_o2.a"
+    ls_archive = out_dir / "liblibsimple_darlingserver_o2.a"
+    dt_archive.unlink(missing_ok=True)
+    ls_archive.unlink(missing_ok=True)
+    subprocess.run(["ar", "rcs", str(dt_archive), *dt_rel_objs], cwd=out_dir, check=True)
+    subprocess.run(["ar", "rcs", str(ls_archive), *ls_rel_objs], cwd=out_dir, check=True)
+
+    link_args = shlex.split(
+        (build_dir / "src/external/darlingserver/CMakeFiles/darlingserver.dir/link.txt").read_text(encoding="utf-8")
+    )
+    dt_idx = next(i for i, a in enumerate(link_args) if a.endswith("duct-tape/libdarlingserver_duct_tape.a"))
+    link_args[dt_idx] = "/out/" + dt_archive.name
+    ls_idx = next(i for i, a in enumerate(link_args) if a.endswith("liblibsimple_darlingserver.a"))
+    link_args[ls_idx] = "/out/" + ls_archive.name
+    link_args = link_args[:dt_idx] + ["/out/xsim_codesign.o"] + link_args[dt_idx:]
+
+    if use_host_clang:
+        host_link_args = p1.rewrite_args_for_host(
+            link_args,
+            source=source,
+            darling_src=darling_src,
+            build_dir=build_dir,
+            out_dir=out_dir,
+        )
+        p1.run_host(cwd=out_dir, argv=host_link_args)
+    else:
+        p1.run_docker(
+            image=builder_image,
+            name=f"xsim-dserver-{wave_tag}-link",
+            darling_src=darling_src,
+            server_src=source,
+            build_dir=build_dir,
+            out_dir=out_dir,
+            cwd="/out",
+            argv=link_args,
+        )
+
+    shutil.copy2(out_dir / "darlingserver", out_binary)
+    out_binary.chmod(0o555)
+    dserver_sha = p1.sha256_file(out_binary)
+    if startup_loader_sha256 is not None:
+        if startup_loader_sha256.encode("ascii") not in out_binary.read_bytes():
+            raise RuntimeError(
+                f"Compiled darlingserver missing expected XSIM_STARTUP_LOADER_SHA256 {startup_loader_sha256}"
+            )
+    rpc_callnums = verify_rpc_callnums(out_binary, expected=EXPECTED_WAVE6_11_RPC_CALLNUMS)
+
+    compile_flags = [
+        "-O2",
+        "-fno-strict-aliasing",
+        f'-DXSIM_CATALOG_PATH="{catalog}"',
+        f'-DXSIM_CATALOG_SHA="{catalog_sha}"',
+        f'-DXSIM_ENTITLEMENTS_PATH="{entitlements}"',
+        f'-DXSIM_ENTITLEMENTS_SHA="{entitlements_sha}"',
+        "-DXSIM_CATALOG_PUBLISH_ALL=1",
+        "-DXSIM_TOKEN_PUBLISH=1",
+        "-DXSIM_ENTITLEMENT_SIM_SECTION_POLICY=1",
+    ]
+    receipt = {
+        "darlingserver": str(out_binary),
+        "darlingserver_sha256": dserver_sha,
+        "source": str(source),
+        "source_head": _git_head(source),
+        "base_source": str(base_source),
+        "catalog": str(catalog),
+        "catalog_sha256": catalog_sha,
+        "entitlements": str(entitlements),
+        "entitlements_sha256": entitlements_sha,
+        "patch": str(patch_path),
+        "patch_sha256": patch_sha,
+        "opt_level": "-O2",
+        "all_duct_tape_o2": True,
+        "duct_tape_compile_units": len(dt_rows),
+        "libsimple_compile_units": len(ls_rows),
+        "publish_all": True,
+        "token_publish": True,
+        "sim_section_policy": True,
+        "publish_image": None,
+        "compile_flags": compile_flags,
+        "compile_units": len(server_rows) + len(dt_rows) + len(ls_rows),
+        "duct_tape_overrides": sorted(Path(p).name.removesuffix(".o") for p in dt_rel_objs),
+        "rpc_callnums": rpc_callnums,
+        "builder_mode": builder_mode,
+        "compiler_version": compiler_version,
+        "elapsed_seconds": time.time() - started,
+    }
+    if startup_loader_sha256 is not None:
+        receipt["startup_loader_sha256"] = startup_loader_sha256
+    receipt_path.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    return receipt
+
+
+def build_wave6_14_dserver(
+    *,
+    source: Path = WAVE6_14_SOURCE,
+    base_source: Path = WAVE6_13_SOURCE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    base: Path = DEFAULT_BASE,
+    catalog: Path = DEFAULT_CATALOG,
+    entitlements: Path = DEFAULT_ENTITLEMENTS,
+    out_root: Path = WAVE6_14_OUT_ROOT,
+    patch_path: Path = WAVE6_14_PATCH,
+    codesign_source: Path = CODESIGN_SOURCE,
+    builder_image: str = DEFAULT_BUILDER_IMAGE,
+    use_host_clang: bool = True,
+    prepare_source: bool = False,
+    force: bool = False,
+    startup_loader_sha256: str | None = None,
+) -> dict:
+    """Compile Wave 6.14 darlingserver with all 106 duct-tape TUs and libsimple at -O2."""
+    return _build_wave6_all_o2_dserver(
+        wave_tag="wave6_14",
+        prepare_fn=prepare_wave6_14_source,
+        verify_fn=_verify_wave6_14_source,
+        source=source,
+        base_source=base_source,
+        darling_src=darling_src,
+        base=base,
+        catalog=catalog,
+        entitlements=entitlements,
+        out_root=out_root,
+        patch_path=patch_path,
+        codesign_source=codesign_source,
+        builder_image=builder_image,
+        use_host_clang=use_host_clang,
+        prepare_source=prepare_source,
+        force=force,
+        startup_loader_sha256=startup_loader_sha256,
+    )
+
+
+def build_wave6_15_dserver(
+    *,
+    source: Path = WAVE6_15_SOURCE,
+    base_source: Path = WAVE6_14_SOURCE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    base: Path = DEFAULT_BASE,
+    catalog: Path = DEFAULT_CATALOG,
+    entitlements: Path = DEFAULT_ENTITLEMENTS,
+    out_root: Path = WAVE6_15_OUT_ROOT,
+    patch_path: Path = WAVE6_15_PATCH,
+    codesign_source: Path = CODESIGN_SOURCE,
+    builder_image: str = DEFAULT_BUILDER_IMAGE,
+    use_host_clang: bool = True,
+    prepare_source: bool = False,
+    force: bool = False,
+    startup_loader_sha256: str | None = None,
+) -> dict:
+    """Compile Wave 6.15 darlingserver with inline RPC/control/logging/batching fast paths."""
+    return _build_wave6_all_o2_dserver(
+        wave_tag="wave6_15",
+        prepare_fn=prepare_wave6_15_source,
+        verify_fn=_verify_wave6_15_source,
+        source=source,
+        base_source=base_source,
+        darling_src=darling_src,
+        base=base,
+        catalog=catalog,
+        entitlements=entitlements,
+        out_root=out_root,
+        patch_path=patch_path,
+        codesign_source=codesign_source,
+        builder_image=builder_image,
+        use_host_clang=use_host_clang,
+        prepare_source=prepare_source,
+        force=force,
+        startup_loader_sha256=startup_loader_sha256,
+    )
+
+
+build_step6_wave6_15_dserver = build_wave6_15_dserver
+
+
+def _resolve_container_loader_sha256(container: str) -> str:
+    out = subprocess.check_output(
+        [
+            "docker",
+            "exec",
+            container,
+            "sha256sum",
+            "/usr/libexec/darling/usr/libexec/darling/mldr",
+        ],
+        text=True,
+    )
+    return _validate_sha256_hex(out.split()[0])
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
@@ -909,6 +1366,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--entitlements", type=Path, default=DEFAULT_ENTITLEMENTS)
     parser.add_argument("--out-root", type=Path, default=DEFAULT_OUT_ROOT)
     parser.add_argument("--patch", type=Path, default=DEFAULT_PATCH)
+    parser.add_argument("--container")
     parser.add_argument("--startup-loader-sha256")
     parser.add_argument("--use-docker", action="store_true")
     parser.add_argument("--prepare-source", action="store_true")
@@ -918,15 +1376,50 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--wave6-11", action="store_true")
     parser.add_argument("--wave6-12", action="store_true")
     parser.add_argument("--wave6-13", action="store_true")
+    parser.add_argument("--wave6-14", action="store_true")
+    parser.add_argument("--wave6-15", action="store_true")
     parser.add_argument("--force", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9, args.wave6_11, args.wave6_12, args.wave6_13) if flag) > 1:
-        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, --wave6-9, --wave6-11, --wave6-12, and --wave6-13")
-    if args.wave6_13:
+    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9, args.wave6_11, args.wave6_12, args.wave6_13, args.wave6_14, args.wave6_15) if flag) > 1:
+        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, --wave6-9, --wave6-11, --wave6-12, --wave6-13, --wave6-14, and --wave6-15")
+    startup_loader_sha256 = args.startup_loader_sha256
+    if startup_loader_sha256 is None and args.container:
+        startup_loader_sha256 = _resolve_container_loader_sha256(args.container)
+    if args.wave6_15:
+        receipt = build_wave6_15_dserver(
+            source=WAVE6_15_SOURCE if args.source == DEFAULT_SOURCE else args.source,
+            base_source=WAVE6_14_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,
+            darling_src=args.darling_src,
+            base=args.base,
+            catalog=args.catalog,
+            entitlements=args.entitlements,
+            out_root=WAVE6_15_OUT_ROOT if args.out_root == DEFAULT_OUT_ROOT else args.out_root,
+            patch_path=WAVE6_15_PATCH if args.patch == DEFAULT_PATCH else args.patch,
+            use_host_clang=not args.use_docker,
+            prepare_source=args.prepare_source,
+            force=args.force,
+            startup_loader_sha256=startup_loader_sha256,
+        )
+    elif args.wave6_14:
+        receipt = build_wave6_14_dserver(
+            source=WAVE6_14_SOURCE if args.source == DEFAULT_SOURCE else args.source,
+            base_source=WAVE6_13_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,
+            darling_src=args.darling_src,
+            base=args.base,
+            catalog=args.catalog,
+            entitlements=args.entitlements,
+            out_root=WAVE6_14_OUT_ROOT if args.out_root == DEFAULT_OUT_ROOT else args.out_root,
+            patch_path=WAVE6_14_PATCH if args.patch == DEFAULT_PATCH else args.patch,
+            use_host_clang=not args.use_docker,
+            prepare_source=args.prepare_source,
+            force=args.force,
+            startup_loader_sha256=startup_loader_sha256,
+        )
+    elif args.wave6_13:
         receipt = build_wave6_13_dserver(
             source=WAVE6_13_SOURCE if args.source == DEFAULT_SOURCE else args.source,
             base_source=WAVE6_12_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,

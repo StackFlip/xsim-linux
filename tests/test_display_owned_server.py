@@ -168,3 +168,20 @@ class Ownership(unittest.TestCase):
     self.assertGreaterEqual(desc_mock.call_count,1)
    self.assertTrue(any(w['pid']==pid for w in tree.waits))
    self.assertTrue(tree.finish()['echild'])
+
+ def test_save_skips_json_dumps_when_clean_and_handles_external_mutation(self):
+  from unittest.mock import patch
+  import run_display_owned_server as module
+  with tempfile.TemporaryDirectory() as d:
+   tree=OwnedTree(Path(d)/'owned')
+   first_report=tree.save()
+   with patch.object(module.json,'dumps',side_effect=AssertionError('unexpected json.dumps')) as dumps_mock:
+    self.assertEqual(tree.save(),first_report)
+    with patch.object(module.os,'waitid',return_value=None):
+     self.assertFalse(tree.drain())
+     self.assertFalse(tree.drain())
+   dumps_mock.assert_not_called()
+   tree.echild=True
+   saved=tree.save()
+   self.assertTrue(saved['echild'])
+   self.assertTrue(tree.finish()['echild'])

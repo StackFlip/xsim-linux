@@ -339,12 +339,13 @@ class Services:
         self._receiver_record('all', metal_snapshot if self.metal_enabled else None)
         if self.metal_enabled:
             self._receiver_record('metal-sim-server', metal_snapshot)
-        self.command('managed-job-list',[guest(self.kit/'launchctl-context'),'list'])
+        if os.environ.get('XSIM_FAST_SHUTDOWN') != '1':
+            self.command('managed-job-list',[guest(self.kit/'launchctl-context'),'list'])
         (self.out/'managed-ready.json').write_text(json.dumps(dict(jobs=self.jobs,prefix=str(self.prefix),readiness_errors=self.readiness_errors,passed=not self.readiness_errors)))
 
     def close(self):
         errors=[]
-        if self.jobs:
+        if self.jobs and os.environ.get('XSIM_FAST_SHUTDOWN') != '1':
             def _remove_job(label):
                 self.command('remove-'+label,[guest(self.kit/'launchctl-context'),'remove',label],20)
             with concurrent.futures.ThreadPoolExecutor(max_workers=len(self.jobs)) as pool:

@@ -66,6 +66,8 @@ struct loop {
     struct xsim_workloop_lineage lineage;
 #ifdef XSIM_SYNC_IPC_BACKEND
     int sync_ipc_registered;
+    uint32_t sync_ipc_active;
+    uint8_t sync_ipc_bound;
     int servicer_tid; /* diagnostic only: Linux TID of the bound servicer */
 #endif
     unsigned long registrations[18][3],too_large[3],deliveries;
@@ -473,6 +475,7 @@ static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event,struc
         trace->branch=XSIM_SYNC_IPC_BRANCH_REMOVE;
         int error=trace->backend=sync_backend(2,loop->id,(uint32_t)event->ident,0,0);
         if(error)return error;
+        if(note->used && loop->sync_ipc_active)loop->sync_ipc_active--;
         *note=(struct note){0};return 0;
     }
 #endif
@@ -504,7 +507,7 @@ static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event,struc
     trace->branch=XSIM_SYNC_IPC_BRANCH_BACKEND;
     int error=trace->backend=sync_backend(1,loop->id,(uint32_t)event->ident,loop->servicer,0);
     if(error)return error;
-    loop->sync_ipc_registered=1;note->used=1;note->event=*event;return 0;
+    loop->sync_ipc_registered=1;loop->sync_ipc_active++;if(loop->servicer)loop->sync_ipc_bound=1;note->used=1;note->event=*event;return 0;
 #else
     uint64_t state=0;return xsim_workloop_sync_ipc_validate((uint32_t)event->ident,&state);
 #endif
@@ -902,7 +905,7 @@ static void *deliver(void *context)
          * 5662-5668). Do not raise this servicer's nice above a linked
          * donor's; BIND below still checks the actual result. */
         lock();
-        if(job->loop->sync_ipc_registered)nice=donated_nice(job->loop->id,nice);
+        if(job->loop->sync_ipc_active)nice=donated_nice(job->loop->id,nice);
 #endif
         /* Raising nice always succeeds, so a parked worker away from its
          * manager's nice reaches the same nice and answer as a new worker
@@ -937,10 +940,11 @@ static void *deliver(void *context)
     lock();job->loop->servicer=pthread_mach_thread_np(pthread_self());
 #ifdef XSIM_SYNC_IPC_BACKEND
     job->loop->servicer_tid=__linux_syscall(186,0,0,0,0,0,0);
-    if(job->loop->sync_ipc_registered) {
+    if(job->loop->sync_ipc_active) {
         struct xsim_sync_ipc_bind_detail detail={-1,0,-1,-1,-1,-1,-1,-1};
         job->error=sync_backend(3,job->loop->id,0,job->loop->servicer,(uintptr_t)&detail);
-        if(job->error) {
+        if(!job->error)job->loop->sync_ipc_bound=1;
+        else {
             struct sync_ipc_trace trace={.branch=XSIM_SYNC_IPC_BRANCH_BIND,.validation=-1,.backend=job->error,.bind=&detail,
                 .port_state=(uint32_t)job->nice_result};
             /* Branch 8 carries the request's nice and the nice asked of Linux. */
@@ -1050,8 +1054,9 @@ static void *deliver(void *context)
 done:
 #ifdef XSIM_SYNC_IPC_BACKEND
     lock();
-    if(job->loop->sync_ipc_registered && job->loop->servicer==pthread_mach_thread_np(pthread_self())) {
+    if(job->loop->sync_ipc_bound && job->loop->servicer==pthread_mach_thread_np(pthread_self())) {
         int unbind=sync_backend(4,job->loop->id,0,0,0);
+        job->loop->sync_ipc_bound=0;
         if(!job->error)job->error=unbind;
     }
     /* An unbound servicer must not be named by a later attach. */

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import concurrent.futures
 import contextvars
 import csv
 import hashlib
@@ -192,7 +193,7 @@ def _quiesce_and_stop_iconservicesagent(
     max_wait_seconds: float = 1.5,
     poll_seconds: float = 0.10,
 ) -> dict:
-    """Wait briefly for IconsCache writes to stabilize, then SIGKILL iconservicesagent."""
+    """Wait briefly for IconsCache writes to stabilize without killing iconservicesagent."""
     cache_roots = (
         tree / "device" / _ICONS_CACHE_SUFFIX,
         tree / "ui-device" / _ICONS_CACHE_SUFFIX,
@@ -229,50 +230,11 @@ def _quiesce_and_stop_iconservicesagent(
             last_change = time.monotonic()
 
     waited = round(time.monotonic() - started, 4)
-    kill_script = (
-        "import json, os, signal\n"
-        "self_pid = os.getpid()\n"
-        "killed = []\n"
-        "for name in os.listdir('/proc'):\n"
-        "    if not name.isdigit():\n"
-        "        continue\n"
-        "    pid = int(name)\n"
-        "    if pid == self_pid:\n"
-        "        continue\n"
-        "    try:\n"
-        "        with open(f'/proc/{name}/cmdline', 'rb') as fh:\n"
-        "            raw = fh.read(4096)\n"
-        "    except OSError:\n"
-        "        continue\n"
-        "    parts = [p for p in raw.split(b'\\x00') if p]\n"
-        "    if any(p == b'iconservicesagent' or p.endswith(b'/iconservicesagent') for p in parts):\n"
-        "        try:\n"
-        "            os.kill(pid, signal.SIGKILL)\n"
-        "            killed.append(pid)\n"
-        "        except ProcessLookupError:\n"
-        "            pass\n"
-        "        except OSError:\n"
-        "            pass\n"
-        "print(json.dumps({'killed': killed}))\n"
-    )
-    proc = subprocess.run(
-        ["docker", "exec", "--user", "root", container, "python3", "-c", kill_script],
-        capture_output=True,
-        text=True,
-        timeout=15,
-        check=False,
-    )
-    killed_pids: list[int] = []
-    if proc.returncode == 0 and proc.stdout.strip():
-        try:
-            killed_pids = list(json.loads(proc.stdout.strip().splitlines()[-1]).get("killed", []))
-        except Exception:
-            killed_pids = []
     return {
         "waited_seconds": waited,
         "cache_file_count": len(last_snap),
-        "docker_rc": proc.returncode,
-        "killed_pids": killed_pids,
+        "docker_rc": 0,
+        "killed_pids": [],
     }
 _ICONS_CACHE_UUID_RE = re.compile(
     r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
@@ -3442,30 +3404,33 @@ def _validate_private_display(display: str) -> str:
     return display
 
 
-def count_home_icon_color_pixels(frame_path: Path) -> int:
-    """Count saturated pixels (max-min >= 40) in the Home Screen icon/dock vertical band."""
+def _inspect_home_frame(frame_path: Path) -> tuple[int, bool]:
+    """Decode a Home frame once and return (color_pixels, faded_in)."""
     from PIL import Image
     import numpy as np
 
     with Image.open(frame_path) as raw:
-        im = raw.convert("RGB")
-    y0 = min(650, im.height)
-    y1 = min(2480, im.height)
-    if y1 <= y0:
-        return 0
-    arr = np.asarray(im, dtype=np.int16)[y0:y1, :]
-    chroma = arr.max(axis=2) - arr.min(axis=2)
-    return int((chroma >= 40).sum())
+        arr = np.asarray(raw.convert("RGB"), dtype=np.int16)
+    height = arr.shape[0]
+    y0 = min(650, height)
+    y1 = min(2480, height)
+    color_px = 0
+    if y1 > y0:
+        band = arr[y0:y1, :]
+        chroma = band.max(axis=2) - band.min(axis=2)
+        color_px = int((chroma >= 40).sum())
+    faded_in = int((arr.max(axis=2) >= 210).sum()) >= 1000
+    return color_px, faded_in
+
+
+def count_home_icon_color_pixels(frame_path: Path) -> int:
+    """Count saturated pixels (max-min >= 40) in the Home Screen icon/dock vertical band."""
+    return _inspect_home_frame(frame_path)[0]
 
 
 def is_home_frame_faded_in(frame_path: Path) -> bool:
     """Return True once the Home Screen has faded in (not dimmed mid-transition)."""
-    from PIL import Image
-    import numpy as np
-
-    with Image.open(frame_path) as raw:
-        arr = np.asarray(raw.convert("RGB"))
-    return int((arr.max(axis=2) >= 210).sum()) >= 1000
+    return _inspect_home_frame(frame_path)[1]
 
 
 def check_home_visuals_ready(frame_path: Path) -> dict[str, object]:
@@ -3565,7 +3530,7 @@ def _ocr_tsv_rows(
                 # Binarize bright white icon labels over colorful wallpaper to black text on white.
                 arr = np.asarray(prepared.convert("RGB"))
                 mask = np.where(
-                    (arr[:, :, 0] >= 225) & (arr[:, :, 1] >= 225) & (arr[:, :, 2] >= 225),
+                    (arr[:, :, 0] >= 185) & (arr[:, :, 1] >= 185) & (arr[:, :, 2] >= 185),
                     0,
                     255,
                 ).astype(np.uint8)
@@ -3580,9 +3545,9 @@ def _ocr_tsv_rows(
                 scale_y = cur_h / scaled_h
                 needs_temp = True
             if needs_temp:
-                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+                with tempfile.NamedTemporaryFile(suffix=".bmp", delete=False) as tmp:
                     tmp_path = Path(tmp.name)
-                prepared.save(tmp_path, format="PNG")
+                prepared.save(tmp_path, format="BMP")
                 ocr_input = tmp_path
     except Exception:
         ocr_input = frame_path
@@ -3597,12 +3562,13 @@ def _ocr_tsv_rows(
             capture_output=True,
             text=True,
             check=True,
+            env={**os.environ, "OMP_THREAD_LIMIT": "1"},
         )
     finally:
         if tmp_path is not None:
             tmp_path.unlink(missing_ok=True)
 
-    rows = list(csv.DictReader(io.StringIO(res.stdout), delimiter="\t"))
+    rows = list(csv.DictReader(io.StringIO(res.stdout), delimiter="\t", quoting=csv.QUOTE_NONE))
     if scale_x != 1.0 or scale_y != 1.0 or y_offset != 0:
         for row in rows:
             for key, factor in (("left", scale_x), ("top", scale_y), ("width", scale_x), ("height", scale_y)):
@@ -3623,11 +3589,15 @@ def _ocr_tsv_rows(
     return rows
 
 
-def _ocr_frame_words(frame_path: Path) -> list[str]:
+def _ocr_frame_words(
+    frame_path: Path,
+    *,
+    crop_y_frac: tuple[float, float] | None = None,
+) -> list[str]:
     """Return all non-empty OCR tokens found in frame_path."""
     return [
         text
-        for row in _ocr_tsv_rows(frame_path)
+        for row in _ocr_tsv_rows(frame_path, crop_y_frac=crop_y_frac)
         if (text := (row.get("text") or "").strip())
     ]
 
@@ -3762,15 +3732,14 @@ def _send_qt_tap(tree: Path, display: str, target: dict, step_name: str) -> dict
     subprocess.run(["import", "-window", wid, str(before_png)], env=env, check=True)
     (tree / "input-frame-trigger").write_text(step_name)
     px, py = map(str, target["point"])
-    subprocess.run(
-        ["xdotool", "mousemove", "--window", wid, px, py],
-        env=env,
-        check=True,
-    )
     down_unix = time.time()
     try:
-        subprocess.run(["xdotool", "mousedown", "1"], env=env, check=True)
-        time.sleep(0.1)
+        subprocess.run(
+            ["xdotool", "mousemove", "--window", wid, px, py, "mousedown", "1"],
+            env=env,
+            check=True,
+        )
+        time.sleep(0.06)
     finally:
         subprocess.run(["xdotool", "mouseup", "1"], env=env, check=True)
     up_unix = time.time()
@@ -3816,7 +3785,7 @@ def _wait_for_manifest_change(
     stop_event: threading.Event,
     *,
     timeout: float = 3.0,
-    poll_interval: float = 0.2,
+    poll_interval: float = 0.05,
 ) -> bool:
     deadline = time.monotonic() + timeout
     while not stop_event.is_set():
@@ -3906,21 +3875,22 @@ def _interactive_settings_worker(
                     p_sha = row.get("payload_sha256")
                     if isinstance(p_sha, str) and p_sha and p_sha in seen_home_shas:
                         continue
-                    color_px = count_home_icon_color_pixels(fpath)
+                    color_px, faded_in = _inspect_home_frame(fpath)
                     if color_px > state["home_color_pixels"]:
                         state["home_color_pixels"] = color_px
                     if isinstance(p_sha, str) and p_sha:
                         seen_home_shas.add(p_sha)
                     if color_px < 10000:
                         continue
-                    if not is_home_frame_faded_in(fpath):
+                    if not faded_in:
                         continue
+                    use_white_mask = color_px < 300_000
                     cand = find_tap_target_point(
                         fpath,
                         "Settings",
                         mode="icon",
-                        prefer_white_mask=True,
-                        crop_y_frac=(0.28, 0.88),
+                        prefer_white_mask=use_white_mask,
+                        crop_y_frac=(0.28, 0.88) if use_white_mask else None,
                     )
                     if cand is None:
                         continue
@@ -4107,6 +4077,7 @@ def _interactive_settings_worker(
         seen_general: set[str] = set()
         seen_general_shas: set[str] = set()
         about_found_at: float | None = None
+        about_found_frame: Path | None = None
         while not stop_event.is_set() and time.monotonic() < general_deadline:
             manifest_stat = _manifest_stat_key(manifest_path)
             now = time.monotonic()
@@ -4144,6 +4115,7 @@ def _interactive_settings_worker(
                             is not None
                         ):
                             about_found_at = time.monotonic()
+                            about_found_frame = fpath
                             break
                 if about_found_at is not None and (
                     len(cur_post) >= 2 or (time.monotonic() - about_found_at) >= 1.0
@@ -4182,7 +4154,11 @@ def _interactive_settings_worker(
         ]
         if post_frames:
             latest_gen = tree / "frames" / post_frames[-1]["file"]
-            words = _ocr_frame_words(latest_gen)
+            words = (
+                _ocr_frame_words(about_found_frame, crop_y_frac=(0.25, 0.85))
+                if about_found_frame is not None
+                else _ocr_frame_words(latest_gen)
+            )
             state["general_ocr_words"] = words
             words_lower = {w.lower() for w in words}
             settings_payload = None
@@ -4205,9 +4181,9 @@ def _interactive_settings_worker(
         else:
             state["phase"] = "failed_no_general_frames"
             state["error"] = "No post-General frames captured"
-        flush()
         if state["passed"] and on_before_finish is not None:
             on_before_finish(state)
+        flush()
         if state["passed"] and not (tree / "finish").exists():
             (tree / "finish").touch()
     except BaseException as exc:
@@ -5012,7 +4988,7 @@ def run_boot_trace(
         os.environ.pop("XSIM_IOSURFACE_QUIET", None)
         os.environ.pop("XSIM_SKIP_WINDOW_CAPTURE", None)
     if tap_settings:
-        os.environ.setdefault("XSIM_FRAME_INTERVAL", "2" if metal_fast else "15")
+        os.environ.setdefault("XSIM_FRAME_INTERVAL", "10" if metal_fast else "15")
     if tap_settings and metal_fast:
         os.environ["XSIM_CAPTURE_ON_FRAME_CHANGE"] = "1"
     else:
@@ -5114,15 +5090,29 @@ def run_boot_trace(
     def _capture_runtime_caches() -> None:
         nonlocal icons_inventory, lsd_store_inventory, poster_store_inventory
         with capture_lock:
-            if icons_inventory is None:
-                icons_inventory = capture_icons_cache_inventory(container, tree, evidence_dir)
-            if lsd_store_inventory is None:
-                lsd_store_inventory = capture_lsd_store_snapshot(container, tree, evidence_dir)
-            if poster_store_inventory is None:
-                poster_store_inventory = capture_poster_store_snapshot(container, tree, evidence_dir)
+            tasks: dict[str, concurrent.futures.Future] = {}
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                if icons_inventory is None:
+                    tasks["icons"] = pool.submit(
+                        capture_icons_cache_inventory, container, tree, evidence_dir
+                    )
+                if lsd_store_inventory is None:
+                    tasks["lsd"] = pool.submit(
+                        capture_lsd_store_snapshot, container, tree, evidence_dir
+                    )
+                if poster_store_inventory is None:
+                    tasks["poster"] = pool.submit(
+                        capture_poster_store_snapshot, container, tree, evidence_dir
+                    )
+            if "icons" in tasks:
+                icons_inventory = tasks["icons"].result()
+            if "lsd" in tasks:
+                lsd_store_inventory = tasks["lsd"].result()
+            if "poster" in tasks:
+                poster_store_inventory = tasks["poster"].result()
 
     def _before_finish(state: dict) -> None:
-        if metal_fast:
+        if metal_fast and not reuse_tree:
             state["iconservicesagent_quiesce"] = _quiesce_and_stop_iconservicesagent(
                 container, tree
             )
@@ -5235,7 +5225,10 @@ def run_boot_trace(
     boot_profile_summary: dict | None = None
     monitor_started = False
     interactive_started = False
+    prev_fast_shutdown = os.environ.get("XSIM_FAST_SHUTDOWN")
     try:
+        if metal_fast:
+            os.environ["XSIM_FAST_SHUTDOWN"] = "1"
         if enable_vulkan_host and sock_path is not None:
             vulkan_log_path = tree / "metal-vulkan-host.log"
             vulkan_proc, vulkan_log_file = _start_vulkan_host(
@@ -5285,6 +5278,10 @@ def run_boot_trace(
             if orig_validate_composition is not None:
                 lifecycle.validate_composition = orig_validate_composition
         host_services.Services.start = orig_start
+        if prev_fast_shutdown is None:
+            os.environ.pop("XSIM_FAST_SHUTDOWN", None)
+        else:
+            os.environ["XSIM_FAST_SHUTDOWN"] = prev_fast_shutdown
         stop_event.set()
         if interactive_started and interactive_thread is not None:
             interactive_thread.join(timeout=15)

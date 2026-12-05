@@ -310,3 +310,91 @@ class ServiceTests(unittest.TestCase):
                 for sock in dummy_sockets:
                     sock.close()
                 self._unfreeze(snap_dir)
+
+    def test_fast_shutdown_skips_managed_job_list_and_remove_but_preserves_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            out_dir = tmp_path / 'out'
+            out_dir.mkdir(parents=True)
+            build_dir = tmp_path / 'build'
+            build_dir.mkdir(parents=True)
+            kit_dir = tmp_path / 'kit'
+            kit_dir.mkdir(parents=True)
+            (kit_dir / 'ui-bridge-manifest.json').write_text(
+                json.dumps(
+                    {
+                        'host_processes_in_order': [
+                            {'name': n, 'environment': {}, 'arguments': [f'/bin/{n}'], 'ready_marker': 'READY'}
+                            for n in ('iosurface-remote-server', 'sfb-listener', 'indigo-input-bridge')
+                        ]
+                    }
+                )
+            )
+            fake_proc = Mock()
+            fake_proc.stdout.readline.return_value = b'99\n'
+            fake_proc.poll.return_value = None
+            fake_proc.wait.return_value = 0
+            fake_proc.returncode = 0
+
+            commands = []
+            dummy_sockets = []
+
+            def fake_command(name, arguments, timeout=60):
+                commands.append(name)
+                return {'stdout': ''}
+
+            with patch.dict(
+                os.environ,
+                {
+                    'XSIM_BUILD_OUTPUT': str(build_dir),
+                    'XSIM_FAST_SHUTDOWN': '1',
+                    'XSIM_METAL_ENABLE': '0',
+                },
+                clear=False,
+            ):
+                s = services.Services(out_dir, prefix=tmp_path / 'pfx')
+                s.kit = kit_dir
+
+                def fake_popen(argv, **kw):
+                    for handle_key in ('stderr',):
+                        h = kw.get(handle_key)
+                        if h is not None and hasattr(h, 'close'):
+                            h.close()
+                    if kw.get('stdout') is not None and kw.get('stdout') is not services.subprocess.PIPE and hasattr(kw['stdout'], 'close'):
+                        kw['stdout'].close()
+                    if any('Xvfb' in str(part) for part in argv):
+                        return fake_proc
+                    for sock_path in (s.frame, s.input):
+                        if not sock_path.exists():
+                            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                            sock.bind(str(sock_path))
+                            dummy_sockets.append(sock)
+                    return fake_proc
+
+                try:
+                    with (
+                        patch.object(services, 'authenticate', return_value={}),
+                        patch.object(services, 'host_arguments', side_effect=lambda n, a, e: ([f'/bin/{n}'], {})),
+                        patch.object(services, 'listener_arguments', side_effect=lambda a, m: list(a)),
+                        patch.object(services.subprocess, 'Popen', side_effect=fake_popen),
+                        patch.object(s, 'command', side_effect=fake_command),
+                        patch.object(s, 'wait'),
+                        patch.object(s, '_receiver_record'),
+                    ):
+                        s.start()
+                        self.assertNotIn('managed-job-list', commands)
+                        self.assertTrue((out_dir / 'managed-ready.json').is_file())
+                        commands.clear()
+                        s.close()
+                finally:
+                    for sock in dummy_sockets:
+                        sock.close()
+
+            self.assertFalse(any(name.startswith('remove-') for name in commands))
+            self.assertEqual(fake_proc.terminate.call_count, 2)
+            self.assertEqual(fake_proc.wait.call_count, 2)
+            self.assertFalse(s.frame.exists())
+            self.assertFalse(s.input.exists())
+            cleanup = json.loads((out_dir / 'managed-cleanup.json').read_text())
+            self.assertEqual(cleanup['removal_errors'], [])
+            self.assertEqual(cleanup['process_exits'], [0, 0])

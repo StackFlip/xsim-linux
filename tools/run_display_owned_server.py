@@ -52,6 +52,9 @@ class OwnedTree:
         self.idle_scan_interval = float(idle_scan_interval)
         self._last_scan = None
         self._last_saved_payload = None
+        self._last_report = None
+        self._last_saved_key = None
+        self._dirty = True
         self.children, self.known, self.waits, self.signals = {}, {}, [], []
         self.stop_signal = None
         self.parent_changed = False
@@ -76,8 +79,23 @@ class OwnedTree:
     def _stopped(self, sig, _frame):
         self.stop_signal = sig
         self.parent_changed |= os.getppid() != self.initial_parent
+        self._dirty = True
+
+    def _state_key(self):
+        return (
+            self.echild,
+            self.deadline_missed,
+            self.stop_signal,
+            self.parent_changed,
+            len(self.waits),
+            len(self.signals),
+            len(self.known),
+        )
 
     def save(self):
+        key = self._state_key()
+        if not self._dirty and self._last_report is not None and key == self._last_saved_key:
+            return self._last_report
         report = dict(owner=self.owner, started_unix=self.started,
                       waits=self.waits, signals=self.signals,
                       known=list(self.known.values()), echild=self.echild,
@@ -92,6 +110,9 @@ class OwnedTree:
             temp.write_text(payload)
             temp.replace(p)
             self._last_saved_payload = payload
+        self._last_report = report
+        self._last_saved_key = key
+        self._dirty = False
         return report
 
     def descendants(self):
@@ -112,7 +133,10 @@ class OwnedTree:
                 break
         result = [rows[pid] for pid in selected if pid != self.owner['pid'] and pid in rows]
         for row in result:
-            self.known[(row['pid'], row['birth'])] = row
+            key = (row['pid'], row['birth'])
+            if self.known.get(key) != row:
+                self.known[key] = row
+                self._dirty = True
         self._last_scan = time.monotonic()
         return result
 
@@ -133,13 +157,17 @@ class OwnedTree:
             try:
                 event = os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
             except ChildProcessError:
-                self.echild = True
+                if not self.echild:
+                    self.echild = True
+                    self._dirty = True
                 self.save()
                 return True
             except InterruptedError:
                 continue
             if event is None:
-                self.echild = False
+                if self.echild:
+                    self.echild = False
+                    self._dirty = True
                 self.save()
                 return False
             self._scan_if_due(force=True)
@@ -164,6 +192,7 @@ class OwnedTree:
                 # Prevent Popen.__del__ from attempting its own consuming wait.
                 self.children[pid]['popen'].returncode = code
             self.echild = False
+            self._dirty = True
             self.save()
 
     def spawn(self, command, cleanup_phase=False):
@@ -191,6 +220,7 @@ class OwnedTree:
                                        started_monotonic=time.monotonic(), started_unix=time.time(),
                                        birth=identity(child.pid)['birth'])
         self.echild = False
+        self._dirty = True
         self.descendants()
         self.save()
         return child.pid
@@ -209,6 +239,7 @@ class OwnedTree:
                     self.signals.append(dict(pid=row['pid'], birth=row['birth'],
                                              signal=signal.Signals(signo).name,
                                              unix_time=time.time(), owned_cleanup=True))
+                    self._dirty = True
                 finally:
                     os.close(fd)
             except (FileNotFoundError, ProcessLookupError):
@@ -228,6 +259,7 @@ class OwnedTree:
             while not self.drain():
                 if time.monotonic() >= deadline and not self.deadline_missed:
                     self.deadline_missed = True
+                    self._dirty = True
                     self.save()
                 # Retain the ancestor until ECHILD even after a cleanup failure.
                 time.sleep(.005)
@@ -332,7 +364,7 @@ def serve(output,label,prefix):
      if not startup_completed and any(w['pid']==pid for w in tree.waits):
       (out/'startup-completed').touch()
       startup_completed = True
-     time.sleep(.05)
+     time.sleep(.02)
     (out/'final.json').write_text(json.dumps(tree.finish(),indent=2)+'\n')
 
 

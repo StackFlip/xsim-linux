@@ -1139,8 +1139,10 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
                 ]
             )
             observed_sizes: list[tuple[int, int]] = []
+            observed_suffixes: list[str] = []
 
             def fake_large(cmd, **_kw):
+                observed_suffixes.append(Path(cmd[1]).suffix)
                 with Image.open(cmd[1]) as scaled_im:
                     observed_sizes.append(scaled_im.size)
                 return mock.Mock(returncode=0, stdout=tsv_in, stderr="")
@@ -1148,6 +1150,8 @@ class MetalBootTraceHelpersTests(unittest.TestCase):
             with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_large) as mock_run:
                 rows = _ocr_tsv_rows(large)
             self.assertEqual(observed_sizes, [(500, 1000)])
+            self.assertEqual(observed_suffixes, [".bmp"])
+            self.assertEqual(mock_run.call_args.kwargs.get("env", {}).get("OMP_THREAD_LIMIT"), "1")
             self.assertFalse(Path(mock_run.call_args[0][0][1]).exists())
             self.assertEqual(rows[0]["left"], "200")
             self.assertEqual(rows[0]["top"], "400")
@@ -2062,7 +2066,7 @@ class RunMetalBootTraceWave3Tests(unittest.TestCase):
     def test_run_boot_trace_sets_frame_interval_for_metal_fast_and_records_iokitd_meta(self):
         from types import SimpleNamespace
 
-        for metal_fast, expected_interval in ((True, "2"), (False, "15")):
+        for metal_fast, expected_interval in ((True, "10"), (False, "15")):
             with self.subTest(metal_fast=metal_fast), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 rt = root / "rt"
@@ -5486,7 +5490,7 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             self.assertEqual(argv[:3], ["docker", "exec", "-i"])
             self.assertEqual(popen_mock.call_args.kwargs.get("stdin"), subprocess.PIPE)
 
-    def test_quiesce_and_stop_iconservicesagent_waits_and_sigkills(self):
+    def test_quiesce_and_stop_iconservicesagent_waits_without_sigkill(self):
         import threading
         import time as time_mod
         import tools.run_metal_boot_trace as rmbt
@@ -5505,12 +5509,12 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             t.start()
             calls = []
 
-            def fake_run(cmd, **kw):
+            def unexpected_run(cmd, **kw):
                 calls.append((cmd, kw))
-                return mock.Mock(returncode=0, stdout='{"killed":[4321]}\n', stderr="")
+                raise AssertionError(f"unexpected subprocess.run: {cmd}")
 
             try:
-                with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_run):
+                with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=unexpected_run):
                     res = rmbt._quiesce_and_stop_iconservicesagent(
                         "xsim-test-ctr",
                         tree,
@@ -5521,16 +5525,227 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             finally:
                 t.join(timeout=2.0)
 
-            self.assertEqual(res["killed_pids"], [4321])
+            self.assertEqual(res["killed_pids"], [])
             self.assertEqual(res["docker_rc"], 0)
             self.assertEqual(res["cache_file_count"], 2)
             self.assertGreaterEqual(res["waited_seconds"], 0.06)
-            self.assertEqual(len(calls), 1)
-            cmd = calls[0][0]
-            self.assertEqual(cmd[:6], ["docker", "exec", "--user", "root", "xsim-test-ctr", "python3"])
-            self.assertEqual(cmd[6], "-c")
-            self.assertIn("SIGKILL", cmd[7])
-            self.assertIn("iconservicesagent", cmd[7])
+            self.assertEqual(calls, [])
+
+    def test_wave6_14_ocr_threshold_stage1_bright_wallpaper_and_stage3_cache_reuse(self):
+        from PIL import Image
+        import tools.run_metal_boot_trace as rmbt
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # 1. White text mask threshold lowered to 185 (matches bright-wallpaper gray-white text).
+            mask_frame = root / "bright_label.png"
+            mask_im = Image.new("RGB", (100, 100), (100, 140, 180))
+            for y in range(20, 40):
+                for x in range(20, 50):
+                    mask_im.putpixel((x, y), (190, 190, 190))
+            mask_im.save(mask_frame)
+            observed_px: list[tuple[int, int]] = []
+            tsv_empty = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+
+            def fake_mask_run(cmd, **_kw):
+                with Image.open(cmd[1]) as inp:
+                    observed_px.append((inp.getpixel((5, 5)), inp.getpixel((30, 30))))
+                return mock.Mock(returncode=0, stdout=tsv_empty, stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_mask_run):
+                _ocr_tsv_rows(mask_frame, white_text_mask=True)
+            self.assertEqual(observed_px, [(255, 0)])
+
+            # 2. Bright wallpaper Home skips white mask/crop, Stage 3 reuses cached About OCR,
+            # and on_before_finish state mutations are written by flush().
+            for color_px, expected_white_mask, expected_crop in (
+                (450_000, False, None),
+                (50_000, True, (0.28, 0.88)),
+            ):
+                with self.subTest(color_px=color_px):
+                    tree = root / f"tree_{color_px}"
+                    frames_dir = tree / "frames"
+                    frames_dir.mkdir(parents=True)
+                    img1 = frames_dir / "000001-1-milestone.png"
+                    img2 = frames_dir / "000002-1-milestone.png"
+                    img3 = frames_dir / "000003-1-milestone.png"
+                    for p in (img1, img2, img3):
+                        Image.new("RGB", (600, 1200), (180, 210, 230)).save(p)
+                    (tree / "viewer-command.json").write_text(json.dumps({"DISPLAY": ":99"}))
+                    manifest_path = frames_dir / "manifest.jsonl"
+                    manifest_path.write_text(
+                        json.dumps({"sequence": 1, "file": img1.name, "saved_unix": 10.0, "payload_sha256": "h1"}) + "\n"
+                    )
+
+                    tess_calls: list[list[str]] = []
+                    tsv_rows_by_stage = [
+                        (
+                            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+                            "5\t1\t1\t1\t1\t1\t460\t649\t70\t16\t95.0\tSettings\n"
+                        ),
+                        (
+                            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+                            "5\t1\t1\t1\t1\t1\t100\t450\t80\t20\t96.0\tGeneral\n"
+                        ),
+                        (
+                            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+                            "5\t1\t1\t1\t1\t1\t100\t420\t80\t20\t96.0\tAbout\n"
+                            "5\t1\t1\t1\t1\t2\t190\t420\t90\t20\t96.0\tSoftware\n"
+                        ),
+                    ]
+
+                    def fake_tess(cmd, **_kw):
+                        idx = len(tess_calls)
+                        tess_calls.append(list(cmd))
+                        return mock.Mock(returncode=0, stdout=tsv_rows_by_stage[idx], stderr="")
+
+                    find_kwargs: list[dict] = []
+                    orig_find = rmbt.find_tap_target_point
+
+                    def spy_find(frame_path, label, **kwargs):
+                        find_kwargs.append({"label": label, **kwargs})
+                        return orig_find(frame_path, label, **kwargs)
+
+                    def before_finish_cb(state):
+                        self.assertFalse((tree / "finish").exists())
+                        state["iconservicesagent_quiesce"] = {"killed_pids": [77]}
+
+                    stop_event = threading.Event()
+                    with (
+                        mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_tess),
+                        mock.patch("tools.run_metal_boot_trace.find_tap_target_point", side_effect=spy_find),
+                        mock.patch("tools.run_metal_boot_trace._inspect_home_frame", return_value=(color_px, True)),
+                        mock.patch(
+                            "tools.run_metal_boot_trace._send_qt_tap",
+                            side_effect=[{"up_unix": 100.0}, {"up_unix": 200.0}],
+                        ),
+                    ):
+                        worker = threading.Thread(
+                            target=_interactive_settings_worker,
+                            args=(tree, stop_event),
+                            kwargs={
+                                "home_timeout": 5.0,
+                                "settings_timeout": 5.0,
+                                "general_wait": 10.0,
+                                "pre_tap_wait": 0.02,
+                                "adaptive_general": True,
+                                "on_before_finish": before_finish_cb,
+                            },
+                            daemon=True,
+                        )
+                        worker.start()
+
+                        state_path = tree / "interactive-settings.json"
+                        deadline = time.monotonic() + 2.0
+                        while time.monotonic() < deadline:
+                            if state_path.is_file() and json.loads(state_path.read_text()).get("phase") == "waiting_settings":
+                                break
+                            time.sleep(0.02)
+                        with manifest_path.open("a") as fh:
+                            fh.write(json.dumps({"sequence": 2, "file": img2.name, "saved_unix": 150.0, "payload_sha256": "s2"}) + "\n")
+
+                        deadline2 = time.monotonic() + 2.0
+                        while time.monotonic() < deadline2:
+                            if json.loads(state_path.read_text()).get("phase") == "waiting_general":
+                                break
+                            time.sleep(0.02)
+                        with manifest_path.open("a") as fh:
+                            fh.write(json.dumps({"sequence": 3, "file": img3.name, "saved_unix": 210.0, "payload_sha256": "g3"}) + "\n")
+                            fh.write(json.dumps({"sequence": 4, "file": img3.name, "saved_unix": 211.0, "payload_sha256": "g3"}) + "\n")
+
+                        worker.join(timeout=3.0)
+
+                    self.assertFalse(worker.is_alive())
+                    self.assertEqual(len(tess_calls), 3, "Stage 3 should reuse cached About OCR without a 4th tesseract call")
+                    settings_call = next(c for c in find_kwargs if c["label"] == "Settings")
+                    self.assertEqual(settings_call["prefer_white_mask"], expected_white_mask)
+                    self.assertEqual(settings_call["crop_y_frac"], expected_crop)
+                    final_state = json.loads(state_path.read_text())
+                    self.assertTrue(final_state["passed"])
+                    self.assertEqual(final_state["general_ocr_words"], ["About", "Software"])
+                    self.assertEqual(final_state["iconservicesagent_quiesce"], {"killed_pids": [77]})
+
+    def test_wave6_15_single_decode_and_combined_tap(self):
+        from PIL import Image
+        import tools.run_metal_boot_trace as rmbt
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frame_path = root / "home.png"
+            im = Image.new("RGB", (600, 1200), (20, 20, 20))
+            for y in range(700, 900):
+                for x in range(100, 300):
+                    im.putpixel((x, y), (240, 80, 40))
+            im.save(frame_path)
+
+            open_count = 0
+            orig_open = Image.open
+
+            def counting_open(*args, **kwargs):
+                nonlocal open_count
+                open_count += 1
+                return orig_open(*args, **kwargs)
+
+            with mock.patch("PIL.Image.open", side_effect=counting_open):
+                color_px, faded_in = rmbt._inspect_home_frame(frame_path)
+                self.assertEqual(open_count, 1)
+                self.assertEqual(color_px, 40000)
+                self.assertTrue(faded_in)
+
+            # Combined xdotool mousemove + mousedown 1 -> mouseup 1.
+            (root / "viewer-command.json").write_text(json.dumps({"DISPLAY": ":99"}))
+            xdotool_cmds: list[list[str]] = []
+
+            def fake_run(cmd, **_kw):
+                xdotool_cmds.append(list(cmd))
+                if cmd[:2] == ["xdotool", "search"]:
+                    return mock.Mock(returncode=0, stdout="12345\n", stderr="")
+                if cmd[:2] == ["xdotool", "getwindowgeometry"]:
+                    return mock.Mock(returncode=0, stdout="WINDOW=12345\nX=0\nY=0\nWIDTH=480\nHEIGHT=800\n", stderr="")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            with mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=fake_run):
+                tap_meta = rmbt._send_qt_tap(
+                    root,
+                    ":99",
+                    {"point": [120, 340], "frame": "home.png"},
+                    "Settings",
+                )
+
+            self.assertEqual(tap_meta["window_id"], "12345")
+            self.assertEqual(
+                xdotool_cmds,
+                [
+                    ["xdotool", "search", "--name", "^iOS runtime display"],
+                    ["xdotool", "windowsize", "12345", "480", "800", "windowmove", "12345", "0", "0"],
+                    ["xdotool", "getwindowgeometry", "--shell", "12345"],
+                    ["import", "-window", "12345", str(root / "input-before-Settings.png")],
+                    ["xdotool", "mousemove", "--window", "12345", "120", "340", "mousedown", "1"],
+                    ["xdotool", "mouseup", "1"],
+                ],
+            )
+
+    def test_wave6_15_ocr_tsv_quote_none_preserves_settings_row(self):
+        from PIL import Image
+        import tools.run_metal_boot_trace as rmbt
+
+        tsv = (
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+            "5\t1\t1\t1\t3\t1\t558\t384\t10\t12\t57.1\t\"\n"
+            "5\t1\t1\t1\t12\t4\t459\t648\t71\t18\t96.65\tSettings\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            frame = Path(tmp) / "home.png"
+            Image.new("RGB", (600, 1200), (120, 180, 210)).save(frame)
+            with mock.patch(
+                "tools.run_metal_boot_trace.subprocess.run",
+                return_value=mock.Mock(returncode=0, stdout=tsv, stderr=""),
+            ):
+                rows = rmbt._ocr_tsv_rows(frame, white_text_mask=False, crop_y_frac=None)
+
+        texts = [(row.get("text") or "").strip() for row in rows]
+        self.assertIn('"', texts)
+        self.assertIn("Settings", texts)
 
 
 

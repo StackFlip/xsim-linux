@@ -81,7 +81,10 @@ def observe(root, prefix):
         if reason:
             (root / 'finish').touch()
             return
-        time.sleep(1)
+        for _ in range(20):
+            if (root / 'observer-stop').exists():
+                break
+            time.sleep(0.05)
 
 
 if __name__ == '__main__':

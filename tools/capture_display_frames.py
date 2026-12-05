@@ -25,6 +25,11 @@ def _should_capture_frame_change(seq, last_seq, now, last_mono, enabled, min_int
     return last_seq is None or (now - last_mono) >= min_interval
 
 
+def _should_enqueue_periodic(latest, last_enqueued, capture_on_change):
+    """Return True unless change-capture already queued this exact latest frame."""
+    return bool(latest) and not (capture_on_change and latest is last_enqueued)
+
+
 def decode(header, payload):
     magic, version, size, flags, seq, width, height, stride, fmt, count = HEADER.unpack(header)
     if (magic, version, size) != (0x46535358, 1, 48) or not 0 < width <= 16384 or not 0 < height <= 16384:
@@ -219,6 +224,7 @@ def run(root, command):
     last_change_seq = None
     last_change_mono = 0.0
     latest = None
+    last_enqueued = None
     springboard_pid = None
     incoming = None
     target = None
@@ -281,6 +287,7 @@ def run(root, command):
                             if now <= schedule.until:
                                 if capture_on_change:
                                     last_change_seq = HEADER.unpack(latest[0])[4]
+                                last_enqueued = latest
                                 work.put((*latest, 'milestone', time.time()))
                             elif capture_on_change:
                                 seq = HEADER.unpack(latest[0])[4]
@@ -289,6 +296,7 @@ def run(root, command):
                                 ):
                                     last_change_seq = seq
                                     last_change_mono = now
+                                    last_enqueued = latest
                                     work.put((*latest, 'milestone', time.time()))
                 if eof and not relay.pending:
                     if relay.parsing and relay.buffer:
@@ -299,7 +307,8 @@ def run(root, command):
                     incoming = target = None
                     relay = StreamRelay(rejected)
                     eof = False
-            if latest and schedule.due(now, False):
+            if latest and schedule.due(now, False) and _should_enqueue_periodic(latest, last_enqueued, capture_on_change):
+                last_enqueued = latest
                 work.put((*latest, 'periodic', time.time()))
     except Exception as error:
         errors.append('main loop: ' + repr(error))

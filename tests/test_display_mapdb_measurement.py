@@ -236,4 +236,93 @@ else:raise AssertionError('observer left a child')
         self.assertEqual(actual,{**job,'ProgramArguments':['/new/usr/libexec/lsd']})
         self.assertEqual(job['ProgramArguments'],['/old/usr/libexec/lsd'])
 
+    def test_fast_shutdown_spawns_observer_before_services_start(self):
+        import contextlib
+        import os
+        from unittest.mock import Mock
+
+        for fast_flag, expected_order in (
+            ('1', ['observer-popen', 'services-start', 'services-close']),
+            ('0', ['services-start', 'observer-popen', 'services-close']),
+        ):
+            with self.subTest(XSIM_FAST_SHUTDOWN=fast_flag), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                root = tmp_path / 'root'
+                (root / 'candidate').mkdir(parents=True)
+                (root / 'configuration').mkdir(parents=True)
+                snap_dir = tmp_path / 'snap'
+                snap_dir.mkdir(parents=True)
+                (snap_dir / 'darlingserver').write_text('bin')
+                (tmp_path / 'display-ofd-r7-provider').mkdir(parents=True)
+                (tmp_path / 'display-ofd-r7-provider/snapshot.json').write_text('{}')
+                (tmp_path / 'bootstrap-gate-publication-owner-20261027-r1/helper-frozen').mkdir(parents=True)
+                (tmp_path / 'bootstrap-gate-publication-owner-20261027-r1/helper-frozen/snapshot.json').write_text('{}')
+                (root / 'entry.stdout').write_text(json.dumps({'server': [], 'originals': []}))
+                (root / 'installed-report.json').write_text(
+                    json.dumps({'files': {'darlingserver': {'snapshot': str(snap_dir / 'darlingserver'), 'sha256': 'abc'}}})
+                )
+                (root / 'receiving.json').write_text(json.dumps({'provider_sha256': 'snapsha'}))
+                (root / 'candidate-installed.stdout').write_text(json.dumps({'server': [{'pid': 100}]}))
+                (root / 'configuration/environment.json').write_text(
+                    json.dumps(
+                        {
+                            'XPC_SIMULATOR_LAUNCHD_NAME': 'sim.launchd',
+                            'HOME': '/var/mobile',
+                            'SIMULATOR_ROOT': '/simroot',
+                        }
+                    )
+                )
+                (root / 'bridge-identity.json').write_text(json.dumps({'pid': 555, 'birth': 'b1'}))
+                (root / 'finish').touch()
+
+                events = []
+
+                def fake_command(label, argv, timeout=120, check=True):
+                    if label == 'start-server':
+                        (root / 'candidate/startup-completed').touch()
+                    elif label == 'stop-candidate':
+                        (root / 'candidate/final.json').write_text('{}')
+                    return None
+
+                def fake_popen(argv, **kw):
+                    events.append('observer-popen')
+                    (root / 'observer-ready').touch()
+                    proc = Mock()
+                    proc.poll.return_value = None
+                    proc.wait.return_value = 0
+                    return proc
+
+                svc = Mock()
+                svc.readiness_errors = []
+                svc.jobs = []
+                svc.start.side_effect = lambda: events.append('services-start')
+                svc.close.side_effect = lambda: events.append('services-close')
+
+                patches = [
+                    patch.dict(os.environ, {'XSIM_FAST_SHUTDOWN': fast_flag, 'XSIM_BUILD_OUTPUT': ''}, clear=False),
+                    patch.object(m, 'ROOT', root),
+                    patch.object(m, 'BASE', tmp_path),
+                    patch.object(m, 'PREFIX', tmp_path / 'prefix'),
+                    patch.object(m, 'D', ['true']),
+                    patch.object(m, 'validate_composition'),
+                    patch.object(m, 'command', side_effect=fake_command),
+                    patch.object(m, 'verify', return_value={'files': {'darlingserver': 'abc'}}),
+                    patch.object(m, 'runtime_alias_commands', return_value=[]),
+                    patch.object(m, 'fixed_overlay_commands', return_value=[]),
+                    patch.object(m, 'launch_helpers', return_value=('/helper', '/numeric')),
+                    patch.object(m, '_unload_parent_with_server_watch', return_value=True),
+                    patch.object(m, 'restore_accepted_providers'),
+                    patch.object(m.owner, 'host_start_bridge'),
+                    patch.object(m.owner, 'identity', return_value={'birth': 'b1'}),
+                    patch.object(m.os, 'kill'),
+                    patch.object(m.subprocess, 'Popen', side_effect=fake_popen),
+                    patch('tools.run_display_host_services.Services', return_value=svc),
+                ]
+                with contextlib.ExitStack() as stack:
+                    for p in patches:
+                        stack.enter_context(p)
+                    m.execute()
+
+                self.assertEqual(events, expected_order)
+
 if __name__=='__main__':unittest.main()
