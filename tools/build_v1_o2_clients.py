@@ -32,6 +32,7 @@ DEFAULT_KERNEL_PATCHES: tuple[Path, ...] = (
     REPO_ROOT / "native/patches/darling-libsystem-kernel-persona-enosys.patch",
     REPO_ROOT / "native/patches/darling-libsystem-kernel-getattrlistbulk-xsim.patch",
     REPO_ROOT / "native/patches/darling-libsystem-kernel-dyld-addfilesigs-rpc.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-work-interval-ctl.patch",
 )
 DEFAULT_PATCHES = DEFAULT_KERNEL_PATCHES
 DEFAULT_LIBPLATFORM_PATCHES: tuple[Path, ...] = (
@@ -341,7 +342,7 @@ def rebuild_host_launchd_o2(v1_base: Path, work_dir: Path, logs_dir: Path) -> tu
     }
 
 
-def _verify_xnu_source(xnu_dir: Path) -> None:
+def _verify_xnu_source(xnu_dir: Path, patches: tuple[Path, ...] = ()) -> None:
     """Verify patched libsystem_kernel source invariants without modifying darling_src."""
     syscall_table = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c"
     if not syscall_table.is_file():
@@ -356,6 +357,11 @@ def _verify_xnu_source(xnu_dir: Path) -> None:
         raise RuntimeError(
             f"bsd_syscall_table.c missing syscall 461 xsim_sys_getattrlistbulk wiring: {syscall_table}"
         )
+    if any(p.name == "darling-libsystem-kernel-work-interval-ctl.patch" for p in patches):
+        if "[499] = sys_work_interval_ctl," not in table_text:
+            raise RuntimeError(
+                f"bsd_syscall_table.c missing syscall 499 sys_work_interval_ctl wiring: {syscall_table}"
+            )
 
     pthread_canceled = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_canceled.c"
     if not pthread_canceled.is_file():
@@ -427,7 +433,7 @@ def prepare_patched_xnu_source(
             }
         )
 
-    _verify_xnu_source(stage_xnu_dir)
+    _verify_xnu_source(stage_xnu_dir, patches)
 
     codesign_sha = None
     if codesign_source is not None:

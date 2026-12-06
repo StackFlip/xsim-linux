@@ -117,7 +117,7 @@ static int share_convert(uint64_t address,uint64_t size)
         goto done;
     staging=-1;
     objects[slot]=(struct object){address,size,(int)__linux_syscall(SYS_GETPID,0,0,0,0,0,0),0,
-        (region.protection==3)?7:region.protection,0,1};
+        (region.protection==3)?7:region.protection,0,1,region.protection,0};
     result=0;
 done:
     /* Closing UFFD removes WP and wakes blocked writers on the new pages.

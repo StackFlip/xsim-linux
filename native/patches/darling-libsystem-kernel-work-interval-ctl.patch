@@ -1,0 +1,243 @@
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
+index 1e2bd19..1b56569 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
+@@ -65,6 +65,230 @@ static long sys_persona(uint32_t operation, uint32_t flags, void* info, void* id
+ 	return -ENOSYS;
+ }
+ 
++#include <stddef.h>
++#include <darling/emulation/common/base.h>
++#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++
++/* XSIM_WORK_INTERVAL_CTL_BEGIN */
++enum {
++	XSIM_WI_OP_CREATE = 1u,
++	XSIM_WI_OP_DESTROY = 2u,
++	XSIM_WI_OP_NOTIFY = 3u,
++	XSIM_WI_OP_CREATE2 = 4u,
++	XSIM_WI_FLAG_GROUP = 0x2u,
++	XSIM_WI_FLAG_UNRESTRICTED = 0x4u,
++	XSIM_WI_FLAG_IGNORED = 0x20u,
++	XSIM_WI_FLAG_FINISH_AT_DEADLINE = 0x40u,
++	XSIM_WI_TYPE_MASK = 0xF0000000u,
++	XSIM_WI_TYPE_CA_CLIENT = (0x3u << 28),
++	XSIM_WI_SUPPORTED_FLAGS_MASK = (XSIM_WI_TYPE_MASK | XSIM_WI_FLAG_UNRESTRICTED | XSIM_WI_FLAG_IGNORED | XSIM_WI_FLAG_FINISH_AT_DEADLINE),
++	XSIM_WI_SLOTS = 256
++};
++
++struct xsim_wi_create_params {
++	uint64_t wicp_id;
++	uint32_t wicp_port;
++	uint32_t wicp_create_flags;
++};
++
++struct xsim_wi_notification {
++	uint64_t start;
++	uint64_t finish;
++	uint64_t deadline;
++	uint64_t next_start;
++	uint32_t notify_flags;
++	uint32_t create_flags;
++};
++
++struct xsim_wi_slot {
++	uint32_t pid;
++	uint32_t tid;
++	uint64_t id;
++	uint32_t create_flags;
++	uint32_t last_notify_flags;
++	uint64_t last_start;
++	uint64_t last_finish;
++	uint64_t last_deadline;
++	uint64_t last_next_start;
++	uint8_t active;
++};
++
++static uint64_t xsim_wi_lock_owner = 0;
++static struct xsim_wi_slot xsim_wi_slots[XSIM_WI_SLOTS];
++static uint32_t xsim_wi_table_pid = 0;
++static uint64_t xsim_wi_next_id = 1;
++
++static void xsim_wi_acquire(uint32_t pid, uint32_t tid)
++{
++	uint64_t me = ((uint64_t)pid << 32) | (uint64_t)tid;
++	for (;;) {
++		uint64_t expected = 0;
++		if (__atomic_compare_exchange_n(&xsim_wi_lock_owner, &expected, me, 0,
++		                                __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
++			return;
++		if ((uint32_t)(expected >> 32) != pid) {
++			/* Reclaim stale lock word copied across fork() into a new PID. */
++			if (__atomic_compare_exchange_n(&xsim_wi_lock_owner, &expected, me, 0,
++			                                __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
++				return;
++		}
++#if defined(__i386__) || defined(__x86_64__)
++		__builtin_ia32_pause();
++#endif
++	}
++}
++
++static void xsim_wi_release(void)
++{
++	__atomic_store_n(&xsim_wi_lock_owner, 0ULL, __ATOMIC_RELEASE);
++}
++
++static void xsim_wi_sync_pid_locked(uint32_t pid)
++{
++	if (xsim_wi_table_pid != pid) {
++		for (size_t i = 0; i < XSIM_WI_SLOTS; ++i)
++			xsim_wi_slots[i] = (struct xsim_wi_slot){ 0 };
++		xsim_wi_table_pid = pid;
++		if (xsim_wi_next_id == 0)
++			xsim_wi_next_id = 1;
++	}
++}
++
++static void xsim_wi_reclaim_dead_locked(uint32_t pid, uint32_t current_tid)
++{
++	for (size_t i = 0; i < XSIM_WI_SLOTS; ++i) {
++		if (!xsim_wi_slots[i].active)
++			continue;
++		if (xsim_wi_slots[i].tid == current_tid)
++			continue;
++		long alive = LINUX_SYSCALL(__NR_tgkill, (long)pid, (long)xsim_wi_slots[i].tid, 0L);
++		if (alive == -LINUX_ESRCH)
++			xsim_wi_slots[i] = (struct xsim_wi_slot){ 0 };
++	}
++}
++
++/* Truthful XNU work_interval_ctl (syscall 499) for non-joinable intervals.
++ * Mirrors XNU xnu-12377.1.9 bsd/kern/sys_work_interval.c and osfmk/kern/work_interval.c
++ * (plus x86_64 pmCPU.c machine_work_interval_notify). Joinable/group/workload operations
++ * have no host scheduler backend and continue to return -ENOTSUP. */
++static long sys_work_interval_ctl(uint32_t operation, uint64_t work_interval_id, void* arg, size_t len)
++{
++	if (operation == XSIM_WI_OP_CREATE)
++		return -ENOTSUP;
++
++	if (operation != XSIM_WI_OP_CREATE2 &&
++	    operation != XSIM_WI_OP_DESTROY &&
++	    operation != XSIM_WI_OP_NOTIFY)
++		return -ENOTSUP;
++
++	uint32_t pid = (uint32_t)LINUX_SYSCALL(__NR_getpid);
++	uint32_t tid = (uint32_t)LINUX_SYSCALL(__NR_gettid);
++
++	if (operation == XSIM_WI_OP_CREATE2) {
++		if (arg == NULL || work_interval_id != 0 || len < sizeof(struct xsim_wi_create_params))
++			return -EINVAL;
++
++		struct xsim_wi_create_params params = *(const struct xsim_wi_create_params*)arg;
++		uint32_t flags = params.wicp_create_flags;
++
++		if ((flags & XSIM_WI_TYPE_MASK) == XSIM_WI_TYPE_CA_CLIENT && (flags & XSIM_WI_FLAG_GROUP))
++			return -EINVAL;
++		if ((flags & ~XSIM_WI_SUPPORTED_FLAGS_MASK) != 0)
++			return -ENOTSUP;
++
++		xsim_wi_acquire(pid, tid);
++		xsim_wi_sync_pid_locked(pid);
++		xsim_wi_reclaim_dead_locked(pid, tid);
++
++		int free_idx = -1;
++		for (int i = 0; i < XSIM_WI_SLOTS; ++i) {
++			if (!xsim_wi_slots[i].active) {
++				if (free_idx < 0)
++					free_idx = i;
++				continue;
++			}
++			if (xsim_wi_slots[i].tid == tid) {
++				xsim_wi_release();
++				return -EALREADY;
++			}
++			if ((flags & XSIM_WI_TYPE_MASK) == XSIM_WI_TYPE_CA_CLIENT &&
++			    (xsim_wi_slots[i].create_flags & XSIM_WI_TYPE_MASK) == XSIM_WI_TYPE_CA_CLIENT) {
++				xsim_wi_release();
++				return -EALREADY;
++			}
++		}
++
++		if (free_idx < 0) {
++			xsim_wi_release();
++			return -ENOMEM;
++		}
++
++		uint64_t assigned_id = xsim_wi_next_id++;
++		if (xsim_wi_next_id == 0)
++			xsim_wi_next_id = 1;
++
++		xsim_wi_slots[free_idx] = (struct xsim_wi_slot){
++			.pid = pid,
++			.tid = tid,
++			.id = assigned_id,
++			.create_flags = flags,
++			.active = 1
++		};
++		xsim_wi_release();
++
++		params.wicp_id = assigned_id;
++		params.wicp_port = 0;
++		params.wicp_create_flags = flags;
++		*(struct xsim_wi_create_params*)arg = params;
++		return 0;
++	}
++
++	if (operation == XSIM_WI_OP_DESTROY) {
++		if (arg != NULL || work_interval_id == 0)
++			return -EINVAL;
++
++		xsim_wi_acquire(pid, tid);
++		xsim_wi_sync_pid_locked(pid);
++		long rc = -EINVAL;
++		for (int i = 0; i < XSIM_WI_SLOTS; ++i) {
++			if (xsim_wi_slots[i].active &&
++			    xsim_wi_slots[i].tid == tid &&
++			    xsim_wi_slots[i].id == work_interval_id) {
++				xsim_wi_slots[i] = (struct xsim_wi_slot){ 0 };
++				rc = 0;
++				break;
++			}
++		}
++		xsim_wi_release();
++		return rc;
++	}
++
++	/* XSIM_WI_OP_NOTIFY */
++	if (arg == NULL || work_interval_id == 0 || len < sizeof(struct xsim_wi_notification))
++		return -EINVAL;
++
++	struct xsim_wi_notification note = *(const struct xsim_wi_notification*)arg;
++	xsim_wi_acquire(pid, tid);
++	xsim_wi_sync_pid_locked(pid);
++	long rc = -EINVAL;
++	for (int i = 0; i < XSIM_WI_SLOTS; ++i) {
++		if (xsim_wi_slots[i].active &&
++		    xsim_wi_slots[i].tid == tid &&
++		    xsim_wi_slots[i].id == work_interval_id) {
++			xsim_wi_slots[i].last_start = note.start;
++			xsim_wi_slots[i].last_finish = note.finish;
++			xsim_wi_slots[i].last_deadline = note.deadline;
++			xsim_wi_slots[i].last_next_start = note.next_start;
++			xsim_wi_slots[i].last_notify_flags = note.notify_flags;
++			rc = 0;
++			break;
++		}
++	}
++	xsim_wi_release();
++	return rc;
++}
++/* XSIM_WORK_INTERVAL_CTL_END */
++
+ #include <darling/emulation/xnu_syscall/bsd/impl/audit/audit_addr.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/audit/audit_session_join.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/audit/audit_session_port.h>
+@@ -718,6 +942,7 @@ void* __bsd_syscall_table[600] = {
+ 	[478] = sys_bsdthread_ctl,
+ 	[483] = sys_csrctl,
+ 	[494] = sys_persona,
++	[499] = sys_work_interval_ctl,
+ 	[500] = sys_getentropy,
+ 	[515] = sys_ulock_wait,
+ 	[516] = sys_ulock_wake,

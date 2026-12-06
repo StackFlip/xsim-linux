@@ -1,0 +1,416 @@
+"""Offline unit tests for tools/audit_bundled_apps.py and custom_interactive_worker hook."""
+
+from __future__ import annotations
+
+import inspect
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools import audit_bundled_apps as audit
+from tools import run_metal_boot_trace as trace
+
+
+class AuditBundledAppsTests(unittest.TestCase):
+    def test_bundled_app_specs_and_selection(self) -> None:
+        p1 = audit.select_app_specs("page1")
+        p2 = audit.select_app_specs("page2")
+        all_apps = audit.select_app_specs("all")
+
+        self.assertEqual(len(p1), 10)
+        self.assertEqual(len(p2), 7)
+        self.assertEqual(len(all_apps), 17)
+        self.assertEqual(len({a.slug for a in all_apps}), 17)
+        self.assertEqual(len({a.bundle_id for a in all_apps}), 17)
+
+        subset = audit.select_app_specs(apps_csv="calendar, safari")
+        self.assertEqual([a.slug for a in subset], ["calendar", "safari"])
+
+        for spec in all_apps:
+            gx, gy = spec.grid
+            self.assertGreater(gx, 0.0)
+            self.assertLess(gx, 1.0)
+            self.assertGreater(gy, 0.0)
+            self.assertLess(gy, 1.0)
+            if spec.folder_grid is not None:
+                fx, fy = spec.folder_grid
+                self.assertGreater(fx, 0.0)
+                self.assertLess(fx, 1.0)
+                self.assertGreater(fy, 0.0)
+                self.assertLess(fy, 1.0)
+
+        with self.assertRaises(ValueError):
+            audit.select_app_specs(batch="page3")
+        with self.assertRaises(ValueError):
+            audit.select_app_specs(apps_csv="does_not_exist")
+
+    def test_frame_thumb_mad_and_inspect_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            black = root / "black.png"
+            bright = root / "bright.png"
+            Image.new("RGB", (117, 253), (0, 0, 0)).save(black)
+            Image.new("RGB", (117, 253), (240, 120, 40)).save(bright)
+
+            t_black = audit.compute_frame_thumb(black)
+            t_bright = audit.compute_frame_thumb(bright)
+            self.assertAlmostEqual(audit.compute_frame_mad(t_black, t_black), 0.0, places=3)
+            self.assertGreater(audit.compute_frame_mad(t_black, t_bright), 100.0)
+
+            m_black = audit.inspect_app_frame(black)
+            m_bright = audit.inspect_app_frame(bright)
+            self.assertEqual(m_black["mean_luma"], 0.0)
+            self.assertEqual(m_black["nonblack_frac"], 0.0)
+            self.assertGreater(m_bright["mean_luma"], 120.0)
+            self.assertEqual(m_bright["nonblack_frac"], 1.0)
+            self.assertGreater(m_bright["color_pixels"], 0)
+
+    def test_resolve_icon_tap_target_ocr_tolerance_and_grid_fallback(self) -> None:
+        fake_frame = Path("/tmp/unused-frame.png")
+
+        # OCR miss falls back to norm_to_qt_point(*grid).
+        with mock.patch.object(audit.trace, "find_tap_target_point", return_value=None):
+            target, src = audit.resolve_icon_tap_target(fake_frame, "Maps", (0.152, 0.465))
+        self.assertEqual(src, "grid")
+        self.assertAlmostEqual(target["normalized"][0], 0.152, delta=0.01)
+        self.assertAlmostEqual(target["normalized"][1], 0.465, delta=0.01)
+
+        # Out-of-tolerance OCR match (e.g. top Maps widget) falls back to grid.
+        out_of_box = {"point": [174, 164], "normalized": [0.32, 0.205]}
+        with mock.patch.object(audit.trace, "find_tap_target_point", return_value=out_of_box):
+            target, src = audit.resolve_icon_tap_target(fake_frame, "Maps", (0.152, 0.465))
+        self.assertEqual(src, "grid")
+
+        # In-tolerance OCR match is accepted.
+        good_ocr = {"point": [110, 372], "normalized": [0.150, 0.465]}
+        with mock.patch.object(audit.trace, "find_tap_target_point", return_value=good_ocr):
+            target, src = audit.resolve_icon_tap_target(fake_frame, "Maps", (0.152, 0.465))
+        self.assertEqual(src, "ocr")
+        self.assertEqual(target["point"], [110, 372])
+
+    def test_analyze_audit_run_log_window_attribution(self) -> None:
+        # 2026-12-06 01:17:00.000000 UTC == 1796519820.0 (same synthetic baseline used by container clock tests)
+        with tempfile.TemporaryDirectory() as td:
+            ev = Path(td) / "evidence"
+            tree = Path(td) / "tree"
+            (tree / "apps").mkdir(parents=True)
+            ev.mkdir(parents=True)
+
+            (tree / "apps" / "calendar-open.png").write_bytes(b"fake-png")
+            audit_payload = {
+                "phase": "passed",
+                "passed": True,
+                "error": None,
+                "apps": [
+                    {
+                        "slug": "calendar",
+                        "name": "Calendar",
+                        "bundle_id": "com.apple.mobilecal",
+                        "page": 1,
+                        "target_source": "ocr",
+                        "opened": True,
+                        "mad_from_home": 42.5,
+                        "open_metrics": {"mean_luma": 195.0, "nonblack_frac": 1.0},
+                        "open_png": str(tree / "apps" / "calendar-open.png"),
+                        "open_ocr": ["Calendar", "Today", "December"],
+                        "scroll_delta": 14.2,
+                        "after_png": None,
+                        "returned_home": True,
+                        "home_presses": 1,
+                        "tap_unix": 1796519820.0,
+                        "home_return_unix": 1796519826.0,
+                    },
+                    {
+                        "slug": "maps",
+                        "name": "Maps",
+                        "bundle_id": "com.apple.Maps",
+                        "page": 1,
+                        "target_source": "grid",
+                        "opened": True,
+                        "mad_from_home": 51.0,
+                        "open_metrics": {"mean_luma": 180.0, "nonblack_frac": 0.99},
+                        "open_png": None,
+                        "open_ocr": ["Search", "Maps"],
+                        "scroll_delta": 3.0,
+                        "after_png": None,
+                        "returned_home": True,
+                        "home_presses": 1,
+                        "tap_unix": 1796519830.0,
+                        "home_return_unix": 1796519836.0,
+                    },
+                ],
+            }
+            (tree / "app-audit.json").write_text(json.dumps(audit_payload))
+
+            (ev / "dserver.log").write_text(
+                "[1796519832.100000](dtape, Error) XSIM_FATAL_SIGNAL sig=11 pid=42\n"
+            )
+            (ev / "launchd.log").write_text(
+                "2026-12-06 01:17:01.000000 (user/1000/UIKitApplication:com.apple.mobilecal[101]) <Notice>: Successfully spawned MobileCal[101] because frontboard\n"
+                "2026-12-06 01:17:11.000000 (user/1000/UIKitApplication:com.apple.Maps[202]) <Notice>: Successfully spawned Maps[202] because frontboard\n"
+                "2026-12-06 01:17:12.200000 (user/1000/UIKitApplication:com.apple.Maps[202]) <Notice>: exited due to SIGSEGV, ran for 1200ms\n"
+                "2026-12-06 01:17:12.300000 (user/1000) <Warning>: failed lookup: name = com.apple.geod, requestor = Maps[202], error = 3: No such process\n"
+                "2026-12-06 01:17:15.000000 (user/1000/com.apple.Widget[303]) <Notice>: exited due to SIGKILL, ran for 0ms\n"
+            )
+            (ev / "metal-sim-server.log").write_text(
+                "metal-sim-server submit seq=1 vulkan_rc=0 status=4 error=0\n"
+                "metal-sim-server submit seq=2 vulkan_rc=0 status=5 error=1\n"
+            )
+            (ev / "metal-vulkan-host.log").write_text(
+                'metal-vulkan-host err op=16 process_ref=9 msg="unsupported render command 24"\n'
+            )
+
+            report = audit.analyze_audit_run(ev, tree=tree)
+            self.assertEqual(report["opened_count"], 2)
+            self.assertEqual(report["returned_home_count"], 2)
+            self.assertEqual(len(report["dserver_fatals"]), 1)
+            self.assertEqual(len(report["launchd_crash_exits"]), 1)
+            self.assertEqual(report["spawned_count"], 2)
+            self.assertEqual(len(report["metal_issues"]), 2)
+
+            cal_row, maps_row = report["apps"]
+            self.assertEqual(cal_row["spawned_in_window"], ["MobileCal[101]"])
+            self.assertEqual(cal_row["fatals_in_window"], 0)
+            self.assertEqual(cal_row["crashes_in_window"], 0)
+            self.assertEqual(maps_row["spawned_in_window"], ["Maps[202]"])
+            self.assertEqual(maps_row["fatals_in_window"], 1)
+            self.assertEqual(maps_row["crashes_in_window"], 1)
+            self.assertEqual(maps_row["failed_lookups_in_window"], ["com.apple.geod"])
+
+            self.assertTrue((ev / "apps" / "calendar-open.png").is_file())
+            md_text = (ev / "audit-report.md").read_text()
+            self.assertIn("| `calendar` | ocr | True |", md_text)
+            self.assertIn("MobileCal[101]", md_text)
+            self.assertIn("`dserver.log` Fatals", md_text)
+            self.assertIn("`launchd.log` Non-SIGKILL Crashes", md_text)
+
+    def test_run_boot_trace_exposes_custom_interactive_worker(self) -> None:
+        sig = inspect.signature(trace.run_boot_trace)
+        self.assertIn("custom_interactive_worker", sig.parameters)
+        self.assertIsNone(sig.parameters["custom_interactive_worker"].default)
+
+    def test_categorize_fd_targets(self) -> None:
+        summary = audit.categorize_fd_targets(
+            [
+                "socket:[12345]",
+                "socket:[67890]",
+                "/memfd:xsim-named-create (deleted)",
+                "memfd:pulseaudio",
+                "anon_inode:[eventfd]",
+                "pipe:[999]",
+                "/System/Library/Frameworks/UIKitCore.framework/UIKitCore",
+                "/var/mobile/Library/Preferences/com.apple.springboard.plist",
+            ]
+        )
+        self.assertEqual(summary["total"], 8)
+        self.assertEqual(
+            summary["counts"],
+            {"socket": 2, "memfd": 2, "anon_inode": 1, "pipe": 1, "file": 2},
+        )
+        top_labels = {item["target"]: item["count"] for item in summary["top_targets"]}
+        self.assertEqual(top_labels["socket"], 2)
+        self.assertEqual(top_labels["anon_inode:[eventfd]"], 1)
+
+    def test_analyze_audit_run_includes_springboard_peak_fds(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ev = Path(td) / "evidence"
+            tree = Path(td) / "tree"
+            tree.mkdir(parents=True)
+            ev.mkdir(parents=True)
+
+            home_snap = {
+                "pid": 72,
+                "soft_limit": 1024,
+                "hard_limit": 524288,
+                "thread_count": 30,
+                "fd_count": 412,
+                "counts": {"socket": 120, "memfd": 200, "anon_inode": 20, "pipe": 10, "file": 62},
+                "top_targets": [{"target": "memfd:xsim", "count": 200}, {"target": "socket", "count": 120}],
+            }
+            app_snap = {
+                "pid": 72,
+                "soft_limit": 1024,
+                "hard_limit": 524288,
+                "thread_count": 45,
+                "fd_count": 980,
+                "counts": {"socket": 300, "memfd": 520, "anon_inode": 40, "pipe": 20, "file": 100},
+                "top_targets": [{"target": "memfd:xsim", "count": 520}, {"target": "socket", "count": 300}],
+            }
+            (tree / "app-audit.json").write_text(
+                json.dumps(
+                    {
+                        "phase": "passed",
+                        "passed": True,
+                        "error": None,
+                        "home_fd_snapshot": home_snap,
+                        "apps": [
+                            {
+                                "slug": "calendar",
+                                "name": "Calendar",
+                                "bundle_id": "com.apple.mobilecal",
+                                "page": 1,
+                                "target_source": "grid",
+                                "opened": True,
+                                "mad_from_home": 25.0,
+                                "open_metrics": {"mean_luma": 150.0, "nonblack_frac": 1.0},
+                                "returned_home": True,
+                                "springboard_fd_snapshot": app_snap,
+                            }
+                        ],
+                    }
+                )
+            )
+            report = audit.analyze_audit_run(ev, tree=tree)
+            self.assertEqual(report["peak_springboard_fds"]["fd_count"], 980)
+            self.assertEqual(report["peak_springboard_fds"]["stage"], "calendar")
+            md = (ev / "audit-report.md").read_text()
+            self.assertIn("SpringBoard peak FDs: `980`", md)
+            self.assertIn("stage=`calendar`", md)
+
+    def test_worker_marks_interrupted_on_early_stop(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            (tree / "frames").mkdir()
+            (tree / "frames/manifest.jsonl").write_text("")
+            home_png = tree / "home.png"
+            Image.new("RGB", (117, 253), (20, 120, 200)).save(home_png)
+
+            specs = audit.select_app_specs(apps_csv="calendar,photos")
+            stop_event = threading.Event()
+            worker = audit.make_bundled_apps_worker(
+                specs, app_wait=0.05, settle_after_open=0.01, scroll_settle=0.0
+            )
+
+            def _fake_swipe(*_args, **_kwargs):
+                stop_event.set()
+                return {"up_unix": 2.0}
+
+            with (
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(audit.trace, "_send_qt_tap", return_value={"up_unix": 1.0, "normalized": [0.15, 0.35]}),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", side_effect=_fake_swipe),
+                mock.patch.object(audit, "_capture_stable_frame", return_value=(home_png, {"file": "home.png"})),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", return_value={"up_unix": 3.0}),
+                mock.patch.object(audit.trace, "_poll_manifest_predicate", return_value=(home_png, 3.1, {"page": "p1"})),
+            ):
+                worker(tree, stop_event, None)
+
+            state = json.loads((tree / "app-audit.json").read_text())
+            self.assertFalse(state["passed"])
+            self.assertEqual(state["phase"], "interrupted_by_stop_event")
+            self.assertEqual(state["error"], "Stopped early after 1/2 apps")
+            self.assertEqual(len(state["apps"]), 1)
+
+    def test_sample_springboard_fds_uses_root_user(self) -> None:
+        proc = subprocess.CompletedProcess(
+            args=["docker", "exec"],
+            returncode=0,
+            stdout=json.dumps(
+                [
+                    {
+                        "pid": 72,
+                        "soft_limit": 1024,
+                        "hard_limit": 524288,
+                        "thread_count": 10,
+                        "targets": ["memfd:xsim", "socket"],
+                    }
+                ]
+            ),
+            stderr="",
+        )
+        with mock.patch.object(audit.subprocess, "run", return_value=proc) as run_mock:
+            snap = audit.sample_springboard_fds("xsim-display")
+        self.assertIsNotNone(snap)
+        assert snap is not None
+        self.assertEqual(snap["pid"], 72)
+        self.assertEqual(snap["fd_count"], 2)
+        self.assertEqual(snap["soft_limit"], 1024)
+        self.assertEqual(snap["thread_count"], 10)
+        argv = run_mock.call_args[0][0]
+        self.assertEqual(
+            argv,
+            ["docker", "exec", "--user", "root", "xsim-display", "python3", "-c", audit._PROC_FD_SCRIPT],
+        )
+
+    def test_worker_defaults_and_open_settle_waits_for_sha_stability(self) -> None:
+        sig = inspect.signature(audit.make_bundled_apps_worker)
+        self.assertEqual(sig.parameters["app_wait"].default, 20.0)
+        self.assertEqual(sig.parameters["settle_after_open"].default, 6.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            frames = tree / "frames"
+            frames.mkdir()
+            home_png = tree / "home.png"
+            f1_png = frames / "f1.png"
+            f2_png = frames / "f2.png"
+            Image.new("RGB", (117, 253), (20, 120, 200)).save(home_png)
+            Image.new("RGB", (117, 253), (240, 120, 40)).save(f1_png)
+            Image.new("RGB", (117, 253), (40, 220, 90)).save(f2_png)
+
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text(
+                json.dumps({"file": "f1.png", "saved_unix": 2.0, "payload_sha256": "sha-1"}) + "\n"
+            )
+
+            clock = [100.0]
+            injected = [False]
+
+            def _fake_monotonic() -> float:
+                return clock[0]
+
+            def _fake_wait_manifest(_manifest_path, _stat_key, _stop_event, timeout=0.5, poll_interval=0.05):
+                if clock[0] >= 101.55 and not injected[0]:
+                    injected[0] = True
+                    with manifest.open("a", encoding="utf-8") as fh:
+                        fh.write(
+                            json.dumps({"file": "f2.png", "saved_unix": 2.5, "payload_sha256": "sha-2"})
+                            + "\n"
+                        )
+                clock[0] += 0.4
+                return False
+
+            specs = audit.select_app_specs(apps_csv="calendar")
+            stop_event = threading.Event()
+            worker = audit.make_bundled_apps_worker(
+                specs, app_wait=10.0, settle_after_open=1.0, scroll_settle=0.0
+            )
+
+            with (
+                mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
+                mock.patch.object(audit.trace, "_wait_for_manifest_change", side_effect=_fake_wait_manifest),
+                mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
+                mock.patch.object(audit.trace, "_ocr_frame_words", return_value=["Calendar"]),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(
+                    audit.trace, "_send_qt_tap", return_value={"up_unix": 1.0, "normalized": [0.15, 0.35]}
+                ),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", return_value={"up_unix": 3.0}),
+                mock.patch.object(audit, "_capture_stable_frame", return_value=(f2_png, {"file": "f2.png"})),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", return_value={"up_unix": 4.0}),
+                mock.patch.object(
+                    audit.trace, "_poll_manifest_predicate", return_value=(home_png, 4.1, {"page": "p1"})
+                ),
+            ):
+                worker(tree, stop_event, None)
+
+            state = json.loads((tree / "app-audit.json").read_text())
+            self.assertTrue(state["passed"])
+            self.assertEqual((tree / "apps/calendar-open.png").read_bytes(), f2_png.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

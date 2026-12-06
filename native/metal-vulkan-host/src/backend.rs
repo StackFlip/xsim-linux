@@ -11,8 +11,8 @@ use metal2vulkan::pipeline::{
 use metal2vulkan_runtime::{
     Block, Buffer, ColorAttachmentDescriptor, CommandBufferStatus, CommandQueue, CompareFunction,
     ComputePipelineDescriptor, ComputePipelineState, DepthStencilDescriptor, DepthStencilState,
-    Device, DeviceOptions, FunctionDescriptor, HostBytes, IndexClass, IndexGrant, Instance, Limit,
-    MemoryClass, NumberedSampler, PixelFormat, Region, RenderPipelineDescriptor,
+    Device, DeviceOptions, Fence, FunctionDescriptor, HostBytes, IndexClass, IndexGrant, Instance,
+    Limit, MemoryClass, NumberedSampler, PixelFormat, Region, RenderPipelineDescriptor,
     RenderPipelineState, SamplerAddressMode, SamplerBorderColor, SamplerDescriptor,
     SamplerMinMagFilter, SamplerMipFilter, SamplerReductionMode, SamplerState, StageSource,
     StencilDescriptor, StencilOperation, StorageMode, Texture, TextureDescriptor, TextureLevelQuery,
@@ -171,6 +171,7 @@ pub(crate) struct ProcessState {
     pub(crate) textures: HashMap<u32, HostedTexture>,
     pub(crate) samplers: HashMap<u32, HostedSampler>,
     pub(crate) depth_stencils: HashMap<u32, DepthStencilState>,
+    pub(crate) fences: HashMap<u32, Fence>,
     functions: HashMap<u32, HostedFunction>,
     pub(crate) render_pipelines: HashMap<u32, HostedRenderPipeline>,
     pub(crate) compute_pipelines: HashMap<u32, HostedComputePipeline>,
@@ -185,6 +186,7 @@ impl ProcessState {
             textures: HashMap::new(),
             samplers: HashMap::new(),
             depth_stencils: HashMap::new(),
+            fences: HashMap::new(),
             functions: HashMap::new(),
             render_pipelines: HashMap::new(),
             compute_pipelines: HashMap::new(),
@@ -197,6 +199,7 @@ impl ProcessState {
             || self.textures.contains_key(&id)
             || self.samplers.contains_key(&id)
             || self.depth_stencils.contains_key(&id)
+            || self.fences.contains_key(&id)
             || self.functions.contains_key(&id)
             || self.render_pipelines.contains_key(&id)
             || self.compute_pipelines.contains_key(&id)
@@ -1920,6 +1923,17 @@ impl VulkanHost {
         Ok(ref_id)
     }
 
+    pub fn new_fence(&mut self, process_ref: u64) -> Result<u32, String> {
+        let fence = self.device.new_fence();
+        let proc = self
+            .processes
+            .get_mut(&process_ref)
+            .ok_or_else(|| format!("unknown process_ref {process_ref}"))?;
+        let ref_id = proc.alloc_ref()?;
+        proc.fences.insert(ref_id, fence);
+        Ok(ref_id)
+    }
+
     pub fn new_function(
         &mut self,
         process_ref: u64,
@@ -2233,7 +2247,8 @@ impl VulkanHost {
                 }
             }
             1008 => Ok(obj_id.is_some_and(|id| proc.queues.remove(&id).is_some())),
-            1009..=1013 => Ok(false),
+            1009 => Ok(obj_id.is_some_and(|id| proc.fences.remove(&id).is_some())),
+            1010..=1013 => Ok(false),
             _ => Err(format!("invalid delete_op {delete_op}")),
         }
     }
@@ -4813,12 +4828,12 @@ mod tests {
             );
         }
 
-        // Error paths: fence 212, unknown compute pipeline 208, dispatch without pipeline
+        // Error paths: unknown fence 212, unknown compute pipeline 208
         let bad_fence = pack_test_segments(&[build_test_segment_block(
             1,
             0,
             0,
-            &make_cmd_packet(212, &1u32.to_le_bytes()),
+            &make_cmd_packet(212, &999_999u32.to_le_bytes()),
         )]);
         assert!(host
             .submit_command_buffer(pref, queue_ref, 3, 1, &bad_fence)
@@ -5266,6 +5281,92 @@ mod tests {
         ] {
             assert_eq!(host.delete_object(pref, 1001, u64::from(r)), Ok(true));
         }
+
+        assert!(host.release_process(pref));
+        assert!(host.shutdown());
+    }
+
+    #[test]
+    fn live_lavapipe_fence_lifecycle_and_errors() {
+        let _guard = LIVE_VULKAN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut host = VulkanHost::open(None).expect("VulkanHost::open");
+        let pref = host.new_process();
+
+        let queue_ref = host.new_command_queue(pref, 64).expect("queue");
+        let fence_ref = host.new_fence(pref).expect("new_fence");
+        let tex_raw = make_raw_texture_desc(2, 0x07, 80, 4, 4, 1, 0);
+        let (tex_ref, _, _) = host.new_texture(pref, &tex_raw, false).expect("4x4 BGRA8Unorm");
+
+        let mut render_fence_pay = [0u8; 8];
+        render_fence_pay[0..4].copy_from_slice(&fence_ref.to_le_bytes());
+        render_fence_pay[4..8].copy_from_slice(&3u32.to_le_bytes());
+
+        let seg_blit_upd = build_test_segment_block(
+            2,
+            0,
+            0,
+            &make_cmd_packet(316, &fence_ref.to_le_bytes()),
+        );
+        let mut seg_render_body = build_test_render_pass_clear_cmd(tex_ref, 4, 4, [0.0, 0.0, 0.0, 1.0]);
+        seg_render_body.extend_from_slice(&make_cmd_packet(25, &render_fence_pay));
+        seg_render_body.extend_from_slice(&make_cmd_packet(24, &render_fence_pay));
+        let seg_render = build_test_segment_block(0, 0, 0, &seg_render_body);
+        let seg_compute = build_test_segment_block(
+            1,
+            0,
+            0,
+            &[
+                make_cmd_packet(213, &fence_ref.to_le_bytes()),
+                make_cmd_packet(212, &fence_ref.to_le_bytes()),
+            ]
+            .concat(),
+        );
+        let seg_blit_wait = build_test_segment_block(
+            2,
+            0,
+            0,
+            &make_cmd_packet(317, &fence_ref.to_le_bytes()),
+        );
+
+        let payload = pack_test_segments(&[seg_blit_upd, seg_render, seg_compute, seg_blit_wait]);
+        let res = host
+            .submit_command_buffer(pref, queue_ref, 1, 4, &payload)
+            .expect("fence across blit/render/compute encoders succeeds");
+        assert_eq!(res.status, 4);
+        assert_eq!(res.error, 0);
+        assert_eq!(res.passes, 4);
+
+        let mut bad_render_pay = [0u8; 8];
+        bad_render_pay[0..4].copy_from_slice(&999_999u32.to_le_bytes());
+        bad_render_pay[4..8].copy_from_slice(&1u32.to_le_bytes());
+        let mut bad_render_body = build_test_render_pass_clear_cmd(tex_ref, 4, 4, [0.0, 0.0, 0.0, 1.0]);
+        bad_render_body.extend_from_slice(&make_cmd_packet(24, &bad_render_pay));
+        let bad_render = pack_test_segments(&[build_test_segment_block(0, 0, 0, &bad_render_body)]);
+        assert!(host
+            .submit_command_buffer(pref, queue_ref, 2, 1, &bad_render)
+            .unwrap_err()
+            .contains("unknown fence ref 999999"));
+
+        let bad_blit = pack_test_segments(&[build_test_segment_block(
+            2,
+            0,
+            0,
+            &make_cmd_packet(317, &999_999u32.to_le_bytes()),
+        )]);
+        assert!(host
+            .submit_command_buffer(pref, queue_ref, 3, 1, &bad_blit)
+            .unwrap_err()
+            .contains("unknown fence ref 999999"));
+
+        assert_eq!(host.delete_object(pref, 1009, u64::from(fence_ref)), Ok(true));
+        assert_eq!(host.delete_object(pref, 1009, u64::from(fence_ref)), Ok(false));
+
+        let mut deleted_render_body = build_test_render_pass_clear_cmd(tex_ref, 4, 4, [0.0, 0.0, 0.0, 1.0]);
+        deleted_render_body.extend_from_slice(&make_cmd_packet(24, &render_fence_pay));
+        let deleted_render = pack_test_segments(&[build_test_segment_block(0, 0, 0, &deleted_render_body)]);
+        assert!(host
+            .submit_command_buffer(pref, queue_ref, 4, 1, &deleted_render)
+            .is_err());
 
         assert!(host.release_process(pref));
         assert!(host.shutdown());

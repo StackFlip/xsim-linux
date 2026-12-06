@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from collections.abc import Callable
 import concurrent.futures
 import contextvars
 import csv
@@ -5028,6 +5029,9 @@ def run_boot_trace(
     home_end_hold_seconds: float = 2.5,
     record_video: Path | None = None,
     host_kit: Path | None = None,
+    custom_interactive_worker: Callable[
+        [Path, threading.Event, Callable[[dict], None] | None], None
+    ] | None = None,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -5249,9 +5253,10 @@ def run_boot_trace(
     else:
         os.environ.pop("XSIM_IOSURFACE_QUIET", None)
         os.environ.pop("XSIM_SKIP_WINDOW_CAPTURE", None)
-    if tap_settings:
+    use_interactive = bool(tap_settings or custom_interactive_worker is not None)
+    if use_interactive:
         os.environ.setdefault("XSIM_FRAME_INTERVAL", "10" if metal_fast else "15")
-    if tap_settings and metal_fast:
+    if use_interactive and metal_fast:
         os.environ["XSIM_CAPTURE_ON_FRAME_CHANGE"] = "1"
     else:
         os.environ.pop("XSIM_CAPTURE_ON_FRAME_CHANGE", None)
@@ -5465,11 +5470,17 @@ def run_boot_trace(
     monitor = threading.Thread(
         target=_monitor_metal_server,
         args=(tree, stop_event, settle_seconds, max_seconds),
-        kwargs={"wait_for_interactive": bool(tap_settings)},
+        kwargs={"wait_for_interactive": use_interactive},
         daemon=True,
     )
-    interactive_thread = (
-        threading.Thread(
+    if custom_interactive_worker is not None:
+        interactive_thread: threading.Thread | None = threading.Thread(
+            target=custom_interactive_worker,
+            args=(tree, stop_event, _before_finish),
+            daemon=True,
+        )
+    elif tap_settings:
+        interactive_thread = threading.Thread(
             target=_interactive_settings_worker,
             args=(tree, stop_event),
             kwargs={
@@ -5487,9 +5498,8 @@ def run_boot_trace(
             },
             daemon=True,
         )
-        if tap_settings
-        else None
-    )
+    else:
+        interactive_thread = None
     lifecycle = minutetimer.display.lifecycle
     orig_service_labels = getattr(lifecycle, "SERVICE_LABELS", None)
     orig_original_labels = getattr(lifecycle, "ORIGINAL_SERVICE_LABELS", None)

@@ -1,6 +1,6 @@
 use metal2vulkan_runtime::{
     BindingAccess, BlitCommandEncoder, BlitOption, Buffer, BufferLayout, ClearColor, CommandBuffer,
-    ComputeCommandEncoder, CullMode, DepthClipMode, DispatchType, IndexBuffer, IndexType,
+    ComputeCommandEncoder, CullMode, DepthClipMode, DispatchType, Fence, IndexBuffer, IndexType,
     LoadAction, MultisampleDepthResolveFilter, MultisampleStencilResolveFilter, PrimitiveType,
     Region, RenderCommandEncoder, RenderPassDescriptor, Resource, ResourceUsage, SamplerState,
     ScissorRect, StoreAction, Texture, TexturePlace, TriangleFillMode, Viewport,
@@ -259,6 +259,12 @@ fn opt_texture<'a>(proc: &'a ProcessState, tex_ref: u32, field: &str) -> Result<
     } else {
         Ok(Some(lookup_texture(proc, tex_ref, field)?))
     }
+}
+
+fn lookup_fence<'a>(proc: &'a ProcessState, fence_ref: u32, field: &str) -> Result<&'a Fence, String> {
+    proc.fences
+        .get(&fence_ref)
+        .ok_or_else(|| format!("{field}: unknown fence ref {fence_ref}"))
 }
 
 fn map_load_action(raw: u16) -> Result<LoadAction, String> {
@@ -1012,6 +1018,20 @@ fn execute_render_command(
         }
         22 | 148 | 149 => {}
         23 => require_len(pay, 4, cmd_id)?,
+        24 => {
+            require_len(pay, 8, cmd_id)?;
+            let fence = lookup_fence(proc, read_u32_le(pay, 0), "cmd 24.fence")?;
+            let _after_stages = read_u32_le(pay, 4);
+            enc.update_fence(fence)
+                .map_err(|e| format!("cmd 24 update_fence failed: {e}"))?;
+        }
+        25 => {
+            require_len(pay, 8, cmd_id)?;
+            let fence = lookup_fence(proc, read_u32_le(pay, 0), "cmd 25.fence")?;
+            let _before_stages = read_u32_le(pay, 4);
+            enc.wait_for_fence(fence)
+                .map_err(|e| format!("cmd 25 wait_for_fence failed: {e}"))?;
+        }
         101 => {
             require_len(pay, 16, cmd_id)?;
             enc.set_blend_color(
@@ -1503,9 +1523,21 @@ fn execute_compute_command(
                 .set_threadgroup_memory_length(len, index)
                 .map_err(|e| format!("cmd 211 set_threadgroup_memory_length failed: {e}"))?;
         }
-        212 | 213 => {
+        212 => {
             require_len(pay, 4, cmd_id)?;
-            return Err(format!("unsupported compute fence command {cmd_id}"));
+            let fence = lookup_fence(proc, read_u32_le(pay, 0), "cmd 212.fence")?;
+            state
+                .enc
+                .update_fence(fence)
+                .map_err(|e| format!("cmd 212 update_fence failed: {e}"))?;
+        }
+        213 => {
+            require_len(pay, 4, cmd_id)?;
+            let fence = lookup_fence(proc, read_u32_le(pay, 0), "cmd 213.fence")?;
+            state
+                .enc
+                .wait_for_fence(fence)
+                .map_err(|e| format!("cmd 213 wait_for_fence failed: {e}"))?;
         }
         214 => {
             validate_u32_list(cmd_id, pay, 4, "barrier resource list")?;
@@ -1713,6 +1745,18 @@ fn execute_blit_command(
             let tex = lookup_texture(proc, read_u32_le(pay, 0), "blit315.texture")?;
             enc.synchronize_resource(Resource::Texture(tex))
                 .map_err(|e| format!("cmd 315 synchronize_resource(texture) failed: {e}"))?;
+        }
+        316 => {
+            require_len(pay, 4, cmd_id)?;
+            let fence = lookup_fence(proc, read_u32_le(pay, 0), "blit316.fence")?;
+            enc.update_fence(fence)
+                .map_err(|e| format!("cmd 316 update_fence failed: {e}"))?;
+        }
+        317 => {
+            require_len(pay, 4, cmd_id)?;
+            let fence = lookup_fence(proc, read_u32_le(pay, 0), "blit317.fence")?;
+            enc.wait_for_fence(fence)
+                .map_err(|e| format!("cmd 317 wait_for_fence failed: {e}"))?;
         }
         318 => {
             require_len(pay, 20, cmd_id)?;

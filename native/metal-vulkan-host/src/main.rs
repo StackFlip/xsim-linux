@@ -20,7 +20,7 @@ use backend::{decode_texture_view_ex_req, VulkanHost};
 use protocol::{
     recv_req, send_resp, MvhResp, FLAG_HAS_SHMEM_FD, FLAG_INLINE_BYTES, MAX_RESP_PAYLOAD,
     OP_COMPUTE_INFO, OP_DELETE_OBJECT, OP_GET_BYTES, OP_NEW_BUFFER, OP_NEW_COMMAND_QUEUE,
-    OP_NEW_COMPUTE_PIPELINE, OP_NEW_DEPTH_STENCIL, OP_NEW_FUNCTION, OP_NEW_PROCESS,
+    OP_NEW_COMPUTE_PIPELINE, OP_NEW_DEPTH_STENCIL, OP_NEW_FENCE, OP_NEW_FUNCTION, OP_NEW_PROCESS,
     OP_NEW_RENDER_PIPELINE, OP_NEW_SAMPLER, OP_NEW_TEXTURE, OP_NEW_TEXTURE_VIEW,
     OP_NEW_TEXTURE_VIEW_EX, OP_PING, OP_RELEASE_PROCESS, OP_REPLACE_REGION,
     OP_SUBMIT_COMMAND_BUFFER, OP_SYNC_BUFFER, OP_TEXTURE_ALIGNMENT,
@@ -312,6 +312,16 @@ fn dispatch_request(
                 log_op(&format!(
                     "metal-vulkan-host new_depth_stencil process_ref={} ref={ref_id}",
                     req.process_ref
+                ));
+                (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
+            }
+            Err(msg) => err_resp(req, &msg),
+        },
+        OP_NEW_FENCE => match guard.new_fence(req.process_ref) {
+            Ok(ref_id) => {
+                log_op(&format!(
+                    "metal-vulkan-host new_fence process_ref={} ref={ref_id} client_ref={}",
+                    req.process_ref, req.arg0
                 ));
                 (MvhResp::ok(u64::from(ref_id), 0), Vec::new())
             }

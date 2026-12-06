@@ -1811,6 +1811,42 @@ static void handle_vulkan_dispatch(struct Peer *peer, uint64_t seq,
         }
         return;
     }
+    if (cmd_ptr && cmd_op == 13u) {
+        if (cmd_len < 12u) {
+            const char *emsg = "invalid newFence command";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=13 error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, emsg, -1, 1u);
+            return;
+        }
+        const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
+        uint32_t client_ref = 0;
+        memcpy(&client_ref, cmd_bytes + 8, 4);
+        struct XsimMvhResp resp;
+        char err_buf[512];
+        err_buf[0] = 0;
+        size_t err_len = 0;
+        int rc = vulkan_rpc(XSIM_MVH_OP_NEW_FENCE, peer->process_ref,
+                            (uint64_t)client_ref, 0, 0,
+                            0, -1, 0, 0,
+                            &resp, err_buf, sizeof(err_buf) - 1, &err_len);
+        if (rc == 0 && resp.status == 0 && resp.value0 != 0 &&
+            resp.value0 <= 0xffffffffULL) {
+            uint32_t r32 = (uint32_t)resp.value0;
+            set_new_object_ref_reply_data(reply, 1, r32);
+            if (!g_fast_mode) {
+                printf("metal-sim-server reply seq=%llu messageType=12 op=13 fenceRef=%u\n",
+                       (unsigned long long)seq, (unsigned)r32);
+            }
+        } else {
+            err_buf[err_len] = 0;
+            const char *emsg = err_len ? err_buf : "newFence failed";
+            set_new_object_error_reply_data(reply, emsg);
+            printf("metal-sim-server reply seq=%llu messageType=12 op=13 error=\"%s\" rc=%d status=%u\n",
+                   (unsigned long long)seq, emsg, rc, (unsigned)resp.status);
+        }
+        return;
+    }
     if (cmd_ptr && cmd_op == 14u) {
         const unsigned char *cmd_bytes = (const unsigned char *)cmd_ptr;
         uint32_t client_ref = 0;
