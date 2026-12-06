@@ -622,6 +622,8 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
                 (target_dir / fname).write_text(json.dumps({"command": cmd}), encoding="utf-8")
 
             write_compile_log("008-base-filesystem.json", "filesystem")
+            write_compile_log("009-kqueue-linux_platform.json", "linux_platform", target_dir=kqueue_cmd_dir)
+            write_compile_log("013-kqueue-linux_vnode.json", "linux_vnode", target_dir=kqueue_cmd_dir)
             write_compile_log("021-kqueue-common_map.json", "common_map", target_dir=kqueue_cmd_dir)
             write_compile_log("014-base-kernel_init.json", "kernel_init")
             write_compile_log("015-base-spawnattr.json", "spawnattr")
@@ -641,7 +643,7 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
 
             base_objs = [
                 f"/old/objects/{n}"
-                for n in ("anonymous_vm.o", "kqueue/common_map.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o", "voucher.o")
+                for n in ("anonymous_vm.o", "kqueue/common_map.o", "kqueue/linux_platform.o", "kqueue/linux_vnode.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o", "voucher.o")
             ]
             (cmd_dir / "053-base-link.json").write_text(
                 json.dumps(
@@ -750,7 +752,11 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
 
             base_link_cmd = records["link_base"]["command"]
             self.assertIn(str(work_dir / "common_map.o"), base_link_cmd)
+            self.assertIn(str(work_dir / "linux_platform.o"), base_link_cmd)
+            self.assertIn(str(work_dir / "linux_vnode.o"), base_link_cmd)
             self.assertNotIn("/old/objects/kqueue/common_map.o", base_link_cmd)
+            self.assertNotIn("/old/objects/kqueue/linux_platform.o", base_link_cmd)
+            self.assertNotIn("/old/objects/kqueue/linux_vnode.o", base_link_cmd)
             self.assertIn(str(work_dir / "filesystem.o"), base_link_cmd)
             self.assertIn(str(work_dir / "spawnattr.o"), base_link_cmd)
             self.assertIn(str(work_dir / "spawn_ports.o"), base_link_cmd)

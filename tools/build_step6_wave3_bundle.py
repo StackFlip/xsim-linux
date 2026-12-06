@@ -38,7 +38,7 @@ ADAPTER_DYLIB_NAMES = (
     "libxsim_kernel.dylib",
     "libxsim_kernel_sim.dylib",
 )
-REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "common_map.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o")
+REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "common_map.o", "linux_platform.o", "linux_vnode.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o")
 REPLACED_KERNEL_OBJECTS = ("filesystem.o", "filesystem_identity.o", "filesystem_private_dispatch.o", "interpose-host.o", "interpose-sim.o")
 FILESYSTEM_SOURCE_BINDINGS = (
     ("XSIM_ATFD_POINTER_DELTA", "xsim_raw_atfd"),
@@ -324,6 +324,8 @@ def build_kernel_adapters(
     compile_specs = (
         ("anonymous_vm", cmd_dir, "*base-anonymous_vm.json", native_dir / "anonymous_vm.c", (), (), "base", "anonymous_vm.o"),
         ("common_map", kqueue_cmd_dir, "*kqueue-common_map.json", native_dir / "kqueue_map_fast.c", (), (), "base", "common_map.o"),
+        ("linux_platform", kqueue_cmd_dir, "*kqueue-linux_platform.json", native_dir / "kqueue_linux_platform.c", (), (), "base", "linux_platform.o"),
+        ("linux_vnode", kqueue_cmd_dir, "*kqueue-linux_vnode.json", native_dir / "kqueue_linux_vnode.c", (), (), "base", "linux_vnode.o"),
         ("filesystem", cmd_dir, "*base-filesystem.json", converted_filesystem, (), (native_dir,), "base", "filesystem.o"),
         ("kernel_init", cmd_dir, "*base-kernel_init.json", converted_kernel_init, (), (native_dir,), "base", "kernel_init.o"),
         ("spawnattr", cmd_dir, "*base-spawnattr.json", native_dir / "spawnattr.c", (), (native_dir,), "base", "spawnattr.o"),
@@ -358,10 +360,13 @@ def build_kernel_adapters(
     for unit, unit_cmd_dir, pattern, src_path, extra_defs, extra_incs, link_group, obj_key in compile_specs:
         recorded = _load_recorded_command(unit_cmd_dir, pattern)
         quote_incs: tuple[Path, ...] = ()
-        if unit == "common_map":
-            quote_incs = tuple(
-                Path(tok[2:]) for tok in recorded if tok.startswith("-I") and tok.endswith("/src/common")
-            )
+        if unit in ("common_map", "linux_platform", "linux_vnode"):
+            incs: list[Path] = []
+            for tok in recorded:
+                if tok.startswith("-I") and tok.endswith("/src/common"):
+                    common_dir = Path(tok[2:])
+                    incs.extend([common_dir, common_dir.parent])
+            quote_incs = tuple(dict.fromkeys(incs))
         obj_path = work_dir / f"{unit}.o"
         dep_path = work_dir / f"{unit}.o.d"
         combined_defs = tuple(dict.fromkeys((*extra_defs, *_unit_extra_defines(unit))))

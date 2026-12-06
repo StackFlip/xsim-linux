@@ -1302,6 +1302,68 @@ def seed_poster_store_dir(
     }
 
 
+def _validate_seed_sample_content_dir(seed_dir: Path) -> Path:
+    seed_dir = Path(seed_dir).resolve()
+    photos_db = seed_dir / "Media" / "PhotoData" / "Photos.sqlite"
+    if not seed_dir.is_dir() or not photos_db.is_file():
+        raise FileNotFoundError(
+            f"Missing SampleContent Media/PhotoData/Photos.sqlite in: {seed_dir}"
+        )
+    return seed_dir
+
+
+def _copy_seed_tree_with_fallback(
+    src: Path,
+    dst: Path,
+    *,
+    container: str | None = None,
+) -> int:
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.is_symlink():
+            dst.unlink()
+        elif dst.exists():
+            shutil.rmtree(dst)
+        shutil.copytree(src, dst, symlinks=True)
+        return _chmod_poster_tree_and_count(dst)
+    except OSError as exc:
+        if container and _is_permission_copytree_error(exc):
+            return _seed_poster_store_via_container(container, src, dst)
+        raise
+
+
+def seed_sample_content_dir(
+    tree: Path,
+    seed_dir: Path,
+    *,
+    container: str | None = None,
+) -> dict:
+    """Seed SampleContent Media and Library/AddressBook into device/data."""
+    tree = Path(tree)
+    seed_dir = _validate_seed_sample_content_dir(seed_dir)
+    data_roots = [tree / "device" / "data"]
+    ui_data_root = tree / "ui-device" / "data"
+    if ui_data_root.is_dir():
+        data_roots.append(ui_data_root)
+
+    copied_total = 0
+    targets: list[str] = []
+    for data_root in data_roots:
+        for rel in (Path("Media"), Path("Library") / "AddressBook"):
+            src = seed_dir / rel
+            if not src.is_dir():
+                continue
+            dst = data_root / rel
+            copied_total += _copy_seed_tree_with_fallback(src, dst, container=container)
+            targets.append(str(dst))
+
+    return {
+        "seed_dir": str(seed_dir),
+        "targets": targets,
+        "copied_files_total": copied_total,
+    }
+
+
 def ensure_icons_cache_ownership(
     tree: Path,
     *,
@@ -5018,6 +5080,7 @@ def run_boot_trace(
     reseed_lsd: bool = False,
     seed_lsd_store: Path | None = None,
     seed_poster_store: Path | None = None,
+    seed_sample_content: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
     reuse_tree: bool = False,
     wait_home_visuals: float = 0.0,
@@ -5051,6 +5114,8 @@ def run_boot_trace(
         raise ValueError("Cannot combine --reseed-lsd and --seed-lsd-store")
     if seed_poster_store is not None:
         _validate_seed_poster_store_dir(seed_poster_store)
+    if seed_sample_content is not None:
+        _validate_seed_sample_content_dir(seed_sample_content)
     if dyld_shared_cache_dir is not None:
         _validate_dyld_shared_cache_dir(dyld_shared_cache_dir)
     trim_self = bool(metal_fast and dyld_shared_cache_dir is not None)
@@ -5168,6 +5233,11 @@ def run_boot_trace(
     seed_poster_info = (
         seed_poster_store_dir(tree, seed_poster_store, container=container)
         if seed_poster_store is not None
+        else None
+    )
+    seed_sample_info = (
+        seed_sample_content_dir(tree, seed_sample_content, container=container)
+        if seed_sample_content is not None
         else None
     )
     step6_info = stage_original_jobs_in_tree(tree, step6_labels) if step6_labels else None
@@ -5749,6 +5819,7 @@ def run_boot_trace(
             "reseed_lsd_removed": reseed_lsd_removed,
             "seed_lsd_store": seed_lsd_info,
             "seed_poster_store": seed_poster_info,
+            "seed_sample_content": seed_sample_info,
             "seed_icons_cache": seed_info,
             "icons_cache_ownership": icons_own_info,
             "dyld_shared_cache_dir": (
@@ -5820,6 +5891,7 @@ def main() -> None:
     parser.add_argument("--reseed-lsd", action="store_true")
     parser.add_argument("--seed-lsd-store", type=Path, default=None)
     parser.add_argument("--seed-poster-store", type=Path, default=None)
+    parser.add_argument("--seed-sample-content", type=Path, default=None)
     parser.add_argument("--seed-icons-cache", type=Path, default=None)
     parser.add_argument("--dyld-shared-cache-dir", type=Path, default=None)
     parser.add_argument("--profile-boot", action="store_true")
@@ -5861,6 +5933,7 @@ def main() -> None:
         reseed_lsd=args.reseed_lsd,
         seed_lsd_store=args.seed_lsd_store,
         seed_poster_store=args.seed_poster_store,
+        seed_sample_content=args.seed_sample_content,
         dyld_shared_cache_dir=args.dyld_shared_cache_dir,
         reuse_tree=args.reuse_tree,
         wait_home_visuals=args.wait_home_visuals,

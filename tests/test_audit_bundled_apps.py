@@ -596,6 +596,99 @@ class AuditBundledAppsTests(unittest.TestCase):
                 "MobileSlideShow,Photos,assetsd",
             )
 
+    def test_seed_sample_content_dir_copies_writable_and_forwards_cli_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seed = root / "SampleContent"
+            photos_db = seed / "Media" / "PhotoData" / "Photos.sqlite"
+            jpg = seed / "Media" / "DCIM" / "100APPLE" / "IMG_0001.JPG"
+            addr_db = seed / "Library" / "AddressBook" / "AddressBook.sqlitedb"
+            photos_db.parent.mkdir(parents=True)
+            jpg.parent.mkdir(parents=True)
+            addr_db.parent.mkdir(parents=True)
+            photos_db.write_bytes(b"SQLite format 3\x00photos")
+            jpg.write_bytes(b"\xff\xd8\xff\xe0jpeg")
+            addr_db.write_bytes(b"SQLite format 3\x00addr")
+
+            # Simulate read-only runtime DMG permissions on source files and dirs.
+            for p in (photos_db, jpg, addr_db):
+                p.chmod(0o444)
+            for d in (
+                photos_db.parent,
+                jpg.parent,
+                seed / "Media" / "DCIM",
+                seed / "Media",
+                addr_db.parent,
+                seed / "Library",
+                seed,
+            ):
+                d.chmod(0o555)
+
+            tree = root / "tree"
+            try:
+                info = audit.trace.seed_sample_content_dir(tree, seed)
+                self.assertEqual(info["copied_files_total"], 3)
+                dst_photos = tree / "device" / "data" / "Media" / "PhotoData" / "Photos.sqlite"
+                dst_jpg = tree / "device" / "data" / "Media" / "DCIM" / "100APPLE" / "IMG_0001.JPG"
+                dst_addr = (
+                    tree / "device" / "data" / "Library" / "AddressBook" / "AddressBook.sqlitedb"
+                )
+                self.assertEqual(dst_photos.read_bytes(), b"SQLite format 3\x00photos")
+                self.assertEqual(dst_jpg.read_bytes(), b"\xff\xd8\xff\xe0jpeg")
+                self.assertEqual(dst_addr.read_bytes(), b"SQLite format 3\x00addr")
+                self.assertEqual(dst_photos.stat().st_mode & 0o777, 0o644)
+                self.assertEqual(dst_addr.parent.stat().st_mode & 0o777, 0o755)
+                # Source remains untouched and read-only.
+                self.assertEqual(photos_db.stat().st_mode & 0o777, 0o444)
+            finally:
+                for d in (
+                    seed,
+                    seed / "Media",
+                    seed / "Media" / "PhotoData",
+                    seed / "Media" / "DCIM",
+                    seed / "Media" / "DCIM" / "100APPLE",
+                    seed / "Library",
+                    seed / "Library" / "AddressBook",
+                ):
+                    d.chmod(0o755)
+
+            bad_seed = root / "empty-sample"
+            bad_seed.mkdir()
+            with self.assertRaises(FileNotFoundError):
+                audit.trace.seed_sample_content_dir(tree, bad_seed)
+
+            evidence_dir = root / "evidence"
+            argv = [
+                "audit_bundled_apps.py",
+                "--batch",
+                "page1",
+                "--tree",
+                str(tree),
+                "--reuse-tree",
+                "--evidence",
+                str(evidence_dir),
+                "--seed-sample-content",
+                str(seed),
+            ]
+            fake_report = {
+                "opened_count": 1,
+                "apps_count": 10,
+                "dserver_fatals": [],
+                "launchd_crash_exits": [],
+            }
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(
+                    audit.trace,
+                    "run_boot_trace",
+                    return_value={"exit_code": 0, "exec_error": None, "summary": {}},
+                ) as run_mock,
+                mock.patch.object(audit, "analyze_audit_run", return_value=fake_report),
+            ):
+                audit.main()
+            run_mock.assert_called_once()
+            self.assertEqual(run_mock.call_args.kwargs["seed_sample_content"], seed)
+
 
 if __name__ == "__main__":
     unittest.main()

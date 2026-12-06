@@ -1232,6 +1232,7 @@ def main() -> None:
     parser.add_argument("--seed-lsd-store", type=Path, default=None)
     parser.add_argument("--seed-poster-store", type=Path, default=None)
     parser.add_argument("--seed-icons-cache", type=Path, default=None)
+    parser.add_argument("--seed-sample-content", type=Path, default=None)
     parser.add_argument(
         "--extra-original-jobs",
         default=None,
@@ -1282,6 +1283,7 @@ def main() -> None:
         seed_lsd_store=args.seed_lsd_store,
         seed_poster_store=args.seed_poster_store,
         seed_icons_cache=args.seed_icons_cache,
+        seed_sample_content=args.seed_sample_content,
         extra_original_jobs=args.extra_original_jobs,
         diag_stderr_progs=args.diag_stderr_progs,
         custom_interactive_worker=worker,
