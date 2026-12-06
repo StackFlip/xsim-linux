@@ -75,6 +75,14 @@ static int base_nice;
  * event64 cannot represent, only after a successful backend change. */
 struct event_request { struct event_request *next;uint64_t ident;int16_t filter;int qos; uint16_t last_flags; uint64_t changed_ns; };
 static struct event_request *event_requests;
+/* XNU sync_sema.c returns KERN_ABORTED (14) when a signal interrupts a wait;
+ * retry just like workloop_handoff.h:xsim_handoff_wait. */
+static int wait_semaphore(uint32_t sem)
+{
+    int kr;
+    do { kr = semaphore_wait(sem); } while (kr == 14);
+    return kr;
+}
 /* Experimental: round-10 original launchd bootstrap did not reach the UI.
  * Leave this build switch disabled pending spawn-path and fairness qualification.
  * Private serialization: this object is never returned to Apple code or IPC.
@@ -132,7 +140,7 @@ static void event_destroy(void) { event_lock=0;xsim_local_reset(&event_mutex);
 #else
 static void event_wake(void) {}
 static uint32_t event_lock;
-static void event_enter(void) { if(semaphore_wait(event_lock))__builtin_trap(); }
+static void event_enter(void) { if(wait_semaphore(event_lock))__builtin_trap(); }
 static void event_leave(void) { if(semaphore_signal(event_lock))__builtin_trap(); }
 static int event_init(void) { return semaphore_create(mach_task_self_,&event_lock,0,1)?12:0; }
 static void event_destroy(void) { if(event_lock)semaphore_destroy(mach_task_self_,event_lock);event_lock=0; }
@@ -201,7 +209,7 @@ static void *worker(void *context)
     if(semaphore_signal(start->ready))__builtin_trap();
     if(error)return 0;
     for (;;) {
-        if (semaphore_wait(bucket->wake)) { _simple_dprintf(2,"xsim: real workqueue semaphore failed\n");__builtin_trap(); }
+        if (wait_semaphore(bucket->wake)) { _simple_dprintf(2,"xsim: real workqueue semaphore failed\n");__builtin_trap(); }
         lock();
         --bucket->waking;
         if (!bucket->pending || (!(bucket->priority&0x80000000UL) &&
@@ -350,7 +358,7 @@ int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *candidate,s
         if(!result)result=xsim_workqueue_pthread_create(&thread,event_manager,&start);
         if(!result) {
             pthread_detach(thread);
-            if(semaphore_wait(start.ready))__builtin_trap();
+            if(wait_semaphore(start.ready))__builtin_trap();
             result=atomic_load_explicit(&start.error,memory_order_acquire);
         }
         if(start.ready)semaphore_destroy(mach_task_self_,start.ready);
@@ -411,7 +419,7 @@ static int schedule_pending(void)
             pthread_t thread;int result=xsim_workqueue_pthread_create(&thread,worker,&start);
             if(!result) {
                 pthread_detach(thread);
-                if(semaphore_wait(start.ready))__builtin_trap();
+                if(wait_semaphore(start.ready))__builtin_trap();
                 result=atomic_load_explicit(&start.error,memory_order_acquire);
             }
             semaphore_destroy(mach_task_self_,start.ready);

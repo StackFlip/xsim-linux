@@ -667,7 +667,7 @@ static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
          * Exit status/details and legacy child tracking have no backend. */
         if(event->fflags&~0xe0000000U || event->ext[0] || event->ext[1])return 45;
     }
-    if(event->filter!=-1 && event->filter!=-2 && event->filter!=-5 && event->filter!=-6 && event->filter!=-7 && event->filter!=-8 && event->filter!=-10)return 45;
+    if(event->filter!=-1 && event->filter!=-2 && event->filter!=-4 && event->filter!=-5 && event->filter!=-6 && event->filter!=-7 && event->filter!=-8 && event->filter!=-10)return 45;
     if((event->flags&0x200) && (event->flags&0x181)!=0x181)return 22;
     if(event->flags&DISABLE)event->flags&=~ENABLE;
     struct note *note=find_ordinary(loop,event);

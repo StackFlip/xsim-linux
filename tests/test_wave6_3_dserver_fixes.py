@@ -400,11 +400,33 @@ int main(void) {{
             subprocess.run(["git", "add", "."], cwd=dst, check=True)
             subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=dst, check=True)
             subprocess.run(["git", "-C", str(dst), "apply", str(WAVE6_5_PATCH_PATH)], check=True)
-            self.assertEqual(
-                (dst / "xsim/sandbox_tokens.hpp").read_bytes(),
-                (REPO_ROOT / "native/sandbox_tokens.hpp").read_bytes(),
+            self.assertIn(
+                "if(flags & ~0x30043ULL) return false;",
+                (dst / "xsim/sandbox_tokens.hpp").read_text(encoding="utf-8"),
             )
             self.assertEqual(
                 (dst / "xsim/sandbox_token_path.hpp").read_bytes(),
                 (REPO_ROOT / "native/sandbox_token_path.hpp").read_bytes(),
+            )
+
+    @unittest.skipUnless(
+        Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_19/xsim/sandbox_tokens.hpp").is_file(),
+        "server-step6-wave6_19 source unavailable",
+    )
+    def test_wave6_22_patch_applies_cleanly_to_wave6_19_and_matches_native_sandbox_tokens(self) -> None:
+        wave6_22_patch = REPO_ROOT / "native/patches/darlingserver-step6-wave6_22.patch"
+        src_tokens = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_19/xsim/sandbox_tokens.hpp")
+        with tempfile.TemporaryDirectory(prefix="w622_apply_") as tmp:
+            dst = Path(tmp) / "server"
+            (dst / "xsim").mkdir(parents=True)
+            shutil.copyfile(src_tokens, dst / "xsim/sandbox_tokens.hpp")
+            subprocess.run(["git", "init", "-q"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=dst, check=True)
+            subprocess.run(["git", "add", "."], cwd=dst, check=True)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=dst, check=True)
+            subprocess.run(["git", "-C", str(dst), "apply", str(wave6_22_patch)], check=True)
+            self.assertEqual(
+                (dst / "xsim/sandbox_tokens.hpp").read_bytes(),
+                (REPO_ROOT / "native/sandbox_tokens.hpp").read_bytes(),
             )

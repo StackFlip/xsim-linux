@@ -90,6 +90,8 @@ int main(){
  assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0x42,1,true,keepToken)==0);
  assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x30000,1,true,keepToken)==0);
  assert(classes.issue(a,b,true,"com.apple.app-sandbox.read-write","/c",0x30000,1,true,keepToken)==0);
+ assert(classes.issue(a,{},false,"com.apple.app-sandbox.read-write","/c",0x10,1,true,keepToken)==0);
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read-write","/c",0x30010,1,true,keepToken)==0);
  assert(classes.issue(a,b,true,"com.apple.pluginkit.plugin-service","com.apple.Maps.GeneralMapsWidget.xpc",0x30000,1,true,keepToken)==0 &&
         classes.consume(b,kept,2,[](auto){return true;},&seen)==0 &&
         seen.klass=="com.apple.pluginkit.plugin-service" && seen.path=="com.apple.Maps.GeneralMapsWidget.xpc");

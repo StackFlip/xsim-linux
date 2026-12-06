@@ -346,8 +346,10 @@ class AuditBundledAppsTests(unittest.TestCase):
 
     def test_worker_defaults_and_open_settle_waits_for_sha_stability(self) -> None:
         sig = inspect.signature(audit.make_bundled_apps_worker)
-        self.assertEqual(sig.parameters["app_wait"].default, 24.0)
+        self.assertEqual(sig.parameters["app_wait"].default, 28.0)
         self.assertEqual(sig.parameters["settle_after_open"].default, 7.5)
+        self.assertEqual(audit._APPS_BY_SLUG["shortcuts"].grid, (0.280, 0.350))
+        self.assertEqual(audit._APPS_BY_SLUG["passwords"].grid, (0.500, 0.350))
 
         with tempfile.TemporaryDirectory() as td:
             tree = Path(td)
@@ -450,6 +452,8 @@ class AuditBundledAppsTests(unittest.TestCase):
                     return home_p2_png, {"file": "home2.png"}
                 if trigger_label.startswith("Folder-"):
                     return util_png, {"file": "util.png"}
+                if trigger_label.startswith("Home-settle-"):
+                    return util_png, {"file": "util.png"}
                 return app_png, {"file": "app.png"}
 
             def _fake_poll(_tree, _manifest_path, _stop_event, since_unix=0.0, timeout=5.0, trigger_prefix="", predicate=None):
@@ -479,6 +483,118 @@ class AuditBundledAppsTests(unittest.TestCase):
             state = json.loads((tree / "app-audit.json").read_text())
             self.assertTrue(state["passed"])
             self.assertEqual(tap_labels, ["Folder-Utilities", "App-shortcuts", "App-passwords"])
+
+    def test_check_home_returned_rejects_mid_animation_home_color_when_ref_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            frames = tree / "frames"
+            frames.mkdir()
+            home_p1_png = tree / "home1.png"
+            mid_anim_png = frames / "mid.png"
+            app_cal_png = frames / "App-calendar.png"
+            app_photos_png = frames / "App-photos.png"
+            Image.new("RGB", (117, 253), (20, 120, 200)).save(home_p1_png)
+            Image.new("RGB", (117, 253), (240, 220, 40)).save(mid_anim_png)
+            Image.new("RGB", (117, 253), (240, 220, 40)).save(app_cal_png)
+            Image.new("RGB", (117, 253), (240, 220, 40)).save(app_photos_png)
+
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text("")
+            clock = [10.0]
+
+            def _fake_monotonic() -> float:
+                clock[0] += 0.3
+                return clock[0]
+
+            predicate_results: list[tuple[object, object]] = []
+
+            def _fake_tap(_tree, _display, target, label):
+                up = clock[0]
+                with manifest.open("a", encoding="utf-8") as fh:
+                    fh.write(
+                        json.dumps({"file": f"{label}.png", "saved_unix": up + 0.1, "payload_sha256": f"sha-{label}"})
+                        + "\n"
+                    )
+                return {"up_unix": up, "normalized": target["normalized"], "label": label}
+
+            def _fake_stable(_tree, _manifest_path, _stop_event, wait_seconds=1.4, trigger_label=""):
+                if trigger_label == "Home-settle-calendar":
+                    return mid_anim_png, {"file": "mid.png", "saved_unix": clock[0] + 0.05}
+                if trigger_label.startswith("Home-settle-"):
+                    return home_p1_png, {"file": "home1.png", "saved_unix": clock[0] + 0.05}
+                if "photos" in trigger_label:
+                    return app_photos_png, {"file": "App-photos.png"}
+                return app_cal_png, {"file": "App-calendar.png"}
+
+            def _fake_poll(_tree, _manifest_path, _stop_event, since_unix=0.0, timeout=5.0, trigger_prefix="", predicate=None):
+                mid_match = predicate(mid_anim_png) if predicate is not None else None
+                home_match = predicate(home_p1_png) if predicate is not None else None
+                predicate_results.append((mid_match, home_match))
+                return home_p1_png, since_unix + 0.1, home_match
+
+            specs = audit.select_app_specs(apps_csv="calendar,photos")
+            stop_event = threading.Event()
+            worker = audit.make_bundled_apps_worker(
+                specs, app_wait=5.0, settle_after_open=0.5, scroll_settle=0.0
+            )
+
+            with (
+                mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
+                mock.patch.object(audit.trace, "_wait_for_manifest_change", return_value=False),
+                mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
+                mock.patch.object(audit.trace, "count_home_icon_color_pixels", return_value=900_000),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_p1_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(audit.trace, "_send_qt_tap", side_effect=_fake_tap),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", return_value={"up_unix": 2.0}),
+                mock.patch.object(audit, "_capture_stable_frame", side_effect=_fake_stable),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", return_value={"up_unix": 4.0}),
+                mock.patch.object(audit.trace, "_poll_manifest_predicate", side_effect=_fake_poll),
+            ):
+                worker(tree, stop_event, None)
+
+            self.assertEqual(len(predicate_results), 2)
+            for mid_match, home_match in predicate_results:
+                self.assertIsNone(mid_match)
+                self.assertIsNotNone(home_match)
+                self.assertEqual(home_match["page"], "p1")
+
+            state = json.loads((tree / "app-audit.json").read_text())
+            self.assertTrue(state["passed"])
+            self.assertTrue(state["apps"][0]["opened"])
+            self.assertTrue(state["apps"][1]["opened"])
+            self.assertGreater(state["apps"][1]["mad_from_home"], 10.0)
+
+    def test_cli_forwards_diag_stderr_progs_to_run_boot_trace(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ev_dir = Path(td) / "ev"
+            argv = [
+                "audit_bundled_apps.py",
+                "--batch",
+                "page1",
+                "--evidence",
+                str(ev_dir),
+                "--diag-stderr-progs",
+                "MobileSlideShow,Photos,assetsd",
+            ]
+            fake_report = {
+                "opened_count": 1,
+                "apps_count": 10,
+                "dserver_fatals": [],
+                "launchd_crash_exits": [],
+            }
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(audit.trace, "run_boot_trace") as run_mock,
+                mock.patch.object(audit, "analyze_audit_run", return_value=fake_report),
+            ):
+                audit.main()
+
+            run_mock.assert_called_once()
+            self.assertEqual(
+                run_mock.call_args.kwargs["diag_stderr_progs"],
+                "MobileSlideShow,Photos,assetsd",
+            )
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@
 #undef close
 static sem_t sems[4096];
 static unsigned next_sem;
-static _Atomic int created,entered,completed,release_callbacks;
+static _Atomic int created,entered,completed,release_callbacks,inject_aborts;
 uint32_t mach_task_self_;
 int *__error(void){return &errno;}
 int __linux_syscall(int n,long a,long b,long c,long d,long e,long f){
@@ -34,7 +34,11 @@ int __linux_syscall(int n,long a,long b,long c,long d,long e,long f){
 }
 int semaphore_create(uint32_t t,uint32_t *p,int policy,int v){(void)t;(void)policy;*p=++next_sem;assert(*p<4096);return sem_init(&sems[*p],0,v);}
 int semaphore_destroy(uint32_t t,uint32_t p){(void)t;return sem_destroy(&sems[p]);}
-int semaphore_wait(uint32_t p){int r;do{r=sem_wait(&sems[p]);}while(r&&errno==EINTR);return r;}
+int semaphore_wait(uint32_t p){
+ int rem=atomic_load(&inject_aborts);
+ while(rem>0){if(atomic_compare_exchange_weak(&inject_aborts,&rem,rem-1))return 14;}
+ int r;do{r=sem_wait(&sems[p]);}while(r&&errno==EINTR);return r;
+}
 int semaphore_signal(uint32_t p){return sem_post(&sems[p]);}
 int xsim_workqueue_pthread_create(void *p,void *(*fn)(void *),void *arg){atomic_fetch_add(&created,1);return pthread_create(p,0,fn,arg);}
 int adapter_detach(adapter_thread_t t){return pthread_detach((pthread_t)t);}
@@ -83,6 +87,12 @@ int main(int argc,char **argv){
  case 'w':{
   atomic_store(&release_callbacks,1);pthread_t t[12];for(int i=0;i<12;i++)assert(!pthread_create(&t[i],0,submit,0));
   for(int i=0;i<12;i++)pthread_join(t[i],0);await(&completed,1200);assert(created<=512);break;}
+ case 'a': /* KERN_ABORTED (14) from signal-interrupted semaphore_wait retries cleanly. */
+  atomic_store(&release_callbacks,1);atomic_store(&inject_aborts,4);
+  assert(!xsim_pthread_workqueue_addthreads(2,0x80000000));await(&completed,2);
+  atomic_store(&inject_aborts,3);
+  assert(!xsim_pthread_workqueue_addthreads(2,0x80000000));await(&completed,4);
+  assert(atomic_load(&inject_aborts)==0);break;
  default:abort();
  }
  printf("PASS %s created=%d entered=%d completed=%d\n",argv[1],created,entered,completed);

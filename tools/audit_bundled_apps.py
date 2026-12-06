@@ -77,7 +77,7 @@ BUNDLED_APPS: tuple[BundledAppSpec, ...] = (
         "Shortcuts",
         "com.apple.shortcuts",
         2,
-        (0.280, 0.415),
+        (0.280, 0.350),
         "Shortcuts",
         folder="Utilities",
         folder_grid=(0.384, 0.233),
@@ -88,7 +88,7 @@ BUNDLED_APPS: tuple[BundledAppSpec, ...] = (
         "Passwords",
         "com.apple.Passwords",
         2,
-        (0.500, 0.415),
+        (0.500, 0.350),
         "Passwords",
         folder="Utilities",
         folder_grid=(0.384, 0.233),
@@ -509,7 +509,7 @@ def _wait_for_home_ready(
 def make_bundled_apps_worker(
     specs: list[BundledAppSpec],
     *,
-    app_wait: float = 24.0,
+    app_wait: float = 28.0,
     settle_after_open: float = 7.5,
     scroll_settle: float = 2.0,
     home_timeout: float = 360.0,
@@ -838,10 +838,11 @@ def make_bundled_apps_worker(
                         if d < best_mad:
                             best_mad = d
                             best_tag = tag
+                    has_expected_ref = (spec.page == 1) or (home_p2_thumb is not None)
                     if best_mad < 15.0:
                         return {"page": best_tag, "mad": round(best_mad, 2)}
                     # Page 2 has no cached thumb before the first swipe, or minor clock change:
-                    if trace.count_home_icon_color_pixels(fpath) >= 750_000:
+                    if not has_expected_ref and trace.count_home_icon_color_pixels(fpath) >= 750_000:
                         return {"page": "home_color", "mad": round(best_mad, 2)}
                     return None
 
@@ -886,6 +887,17 @@ def make_bundled_apps_worker(
                 returned_home = ret_frame is not None
                 home_return_unix = float(ret_unix) if ret_unix is not None else time.time()
                 if ret_frame is not None and ret_frame.is_file():
+                    settled_home, settled_row = _capture_stable_frame(
+                        tree,
+                        manifest_path,
+                        stop_event,
+                        wait_seconds=1.2,
+                        trigger_label=f"Home-settle-{spec.slug}",
+                    )
+                    if settled_home is not None and settled_home.is_file():
+                        ret_frame = settled_home
+                        if isinstance(settled_row, dict) and settled_row.get("saved_unix") is not None:
+                            home_return_unix = float(settled_row["saved_unix"])
                     ret_thumb = compute_frame_thumb(ret_frame)
                     d1 = compute_frame_mad(home_p1_thumb, ret_thumb)
                     d2 = compute_frame_mad(home_p2_thumb, ret_thumb) if home_p2_thumb is not None else 999.0
@@ -899,7 +911,14 @@ def make_bundled_apps_worker(
                             current_home_page = 2 if d2 <= d1 else 1
                     cur_home_frame = apps_dir / f"home-after-{spec.slug}.png"
                     shutil.copy2(ret_frame, cur_home_frame)
-                    cur_home_thumb = ret_thumb
+                    if min(d1, d2, du) < 15.0:
+                        cur_home_thumb = ret_thumb
+                    elif current_folder is not None and util_thumb is not None:
+                        cur_home_thumb = util_thumb
+                    elif current_home_page == 2 and home_p2_thumb is not None:
+                        cur_home_thumb = home_p2_thumb
+                    else:
+                        cur_home_thumb = home_p1_thumb
 
                 opened = bool(
                     best_open_mad > 10.0 and float(best_open_metrics.get("mean_luma", 0.0)) >= 8.0
@@ -1204,7 +1223,7 @@ def main() -> None:
     parser.add_argument("--container", default=trace.DEFAULT_CONTAINER)
     parser.add_argument("--vk-icd", default=DEFAULT_VK_ICD)
     parser.add_argument("--target-prog", default="")
-    parser.add_argument("--app-wait", type=float, default=24.0)
+    parser.add_argument("--app-wait", type=float, default=28.0)
     parser.add_argument("--settle-after-open", type=float, default=7.5)
     parser.add_argument("--wait-home-visuals", type=float, default=35.0)
     parser.add_argument("--max-seconds", type=float, default=540.0)
@@ -1217,6 +1236,11 @@ def main() -> None:
         "--extra-original-jobs",
         default=None,
         help="Comma-separated original Apple LaunchDaemon labels to stage",
+    )
+    parser.add_argument(
+        "--diag-stderr-progs",
+        default="",
+        help="Comma-separated process basenames for XsimDiagStderrSim.dylib stderr/os_log capture",
     )
     args = parser.parse_args()
 
@@ -1259,6 +1283,7 @@ def main() -> None:
         seed_poster_store=args.seed_poster_store,
         seed_icons_cache=args.seed_icons_cache,
         extra_original_jobs=args.extra_original_jobs,
+        diag_stderr_progs=args.diag_stderr_progs,
         custom_interactive_worker=worker,
     )
     report = analyze_audit_run(args.evidence, tree=args.tree)

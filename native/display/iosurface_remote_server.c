@@ -75,6 +75,9 @@ static void namespace_lookup(const char *stage, uint32_t context,
 #define NO_MEMORY 0xe00002bdu
 #define NOT_FOUND 0xe00002c0u
 #define BUSY 0xe00002d5u
+#ifndef XSIM_IOSURFACE_POOL_MAX_BYTES
+#define XSIM_IOSURFACE_POOL_MAX_BYTES (1024ULL * 1024ULL * 1024ULL)
+#endif
 
 struct Peer;
 struct Allocation {
@@ -376,7 +379,8 @@ static uint32_t create_or_lookup(struct Peer *peer, xpc_object_t request, xpc_ob
     if (!a) {
         struct xsim_surface_memory memory;
         if (xsim_iosurface_copy_memory(surface, &memory) ||
-            memory.mapping_bytes > XSIM_FRAME_MAX_BYTES - allocated_bytes) {
+            memory.mapping_bytes > XSIM_IOSURFACE_POOL_MAX_BYTES ||
+            allocated_bytes > XSIM_IOSURFACE_POOL_MAX_BYTES - memory.mapping_bytes) {
             if (creation_properties) CFRelease(creation_properties);
             CFRelease(surface); return NO_MEMORY;
         }

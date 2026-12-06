@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class IOSurfaceUseCountTests(unittest.TestCase):
-    def test_use_count_methods_categories_clamping_and_peer_release(self):
+    def _compile_and_run_core_harness(self, main_body: str) -> None:
         source = (ROOT / "native/display/iosurface_remote_server.c").read_text()
         xpc_abi_src = (ROOT / "native/display/xpc_abi.h").read_text()
         decls = source[source.index("extern const void *IOSurfaceCreate") : source.index("#define BAD_ARGUMENT")]
@@ -37,6 +37,9 @@ struct XpcDict {
     uint64_t category;
     int has_is_in_use;
     int is_in_use;
+    uint32_t mach_port;
+    int has_limits_out;
+    uint32_t limits_out[10];
 };
 
 const unsigned char _xpc_type_dictionary = 0;
@@ -50,6 +53,7 @@ uint32_t bootstrap_port = 1;
 uint32_t mach_task_self_ = 1;
 
 static const void *dummy_surface_ptr = (const void *)0x1234;
+static uint64_t next_mapping_bytes = 4096;
 
 const void *xpc_get_type(xpc_object_t obj) {
     struct XpcDict *d = (struct XpcDict *)obj;
@@ -93,18 +97,30 @@ xpc_object_t xpc_dictionary_get_value(xpc_object_t obj, const char *key) {
     return NULL;
 }
 void xpc_dictionary_set_string(xpc_object_t o, const char *k, const char *v) { (void)o; (void)k; (void)v; }
-void xpc_dictionary_set_data(xpc_object_t o, const char *k, const void *d, size_t n) { (void)o; (void)k; (void)d; (void)n; }
+void xpc_dictionary_set_data(xpc_object_t o, const char *k, const void *d, size_t n) {
+    struct XpcDict *dict = (struct XpcDict *)o;
+    if (dict && k && strcmp(k, "Limits") == 0 && d && n == sizeof(dict->limits_out)) {
+        memcpy(dict->limits_out, d, sizeof(dict->limits_out));
+        dict->has_limits_out = 1;
+    }
+}
 const void *xpc_dictionary_get_data(xpc_object_t o, const char *k, size_t *n) { (void)o; (void)k; if (n) *n = 0; return NULL; }
 const char *xpc_dictionary_get_string(xpc_object_t o, const char *k) { (void)o; (void)k; return NULL; }
 void xpc_dictionary_set_value(xpc_object_t o, const char *k, xpc_object_t v) { (void)o; (void)k; (void)v; }
 void xpc_dictionary_set_mach_send(xpc_object_t o, const char *k, uint32_t p) { (void)o; (void)k; (void)p; }
-uint32_t xpc_dictionary_copy_mach_send(xpc_object_t o, const char *k) { (void)o; (void)k; return 0; }
+uint32_t xpc_dictionary_copy_mach_send(xpc_object_t o, const char *k) {
+    struct XpcDict *d = (struct XpcDict *)o;
+    if (d && k && strcmp(k, "MachPort") == 0) return d->mach_port;
+    return 0;
+}
 void xpc_release(xpc_object_t o) { (void)o; }
 
 const void *IOSurfaceCreate(const void *p) { (void)p; return dummy_surface_ptr; }
-const void *IOSurfaceLookupFromMachPort(uint32_t p) { (void)p; return NULL; }
+const void *IOSurfaceLookupFromMachPort(uint32_t p) { return p ? (const void *)(uintptr_t)p : NULL; }
 uint32_t IOSurfaceCreateMachPort(const void *s) { (void)s; return 0; }
-uint32_t IOSurfaceGetID(const void *s) { (void)s; return 77; }
+uint32_t IOSurfaceGetID(const void *s) {
+    return s == dummy_surface_ptr ? 77u : (uint32_t)(uintptr_t)s;
+}
 uint32_t IOSurfaceGetSeed(const void *s) { (void)s; return 1; }
 uint32_t IOSurfaceGetPixelFormat(const void *s) { (void)s; return 0x42475241u; }
 unsigned long IOSurfaceGetWidth(const void *s) { (void)s; return 16; }
@@ -160,7 +176,7 @@ struct xsim_surface_memory {
 int xsim_iosurface_copy_memory(const void *surface, struct xsim_surface_memory *out) {
     (void)surface;
     memset(out, 0, sizeof(*out));
-    out->mapping_bytes = 4096;
+    out->mapping_bytes = next_mapping_bytes;
     return 0;
 }
 #define XSIM_FRAME_MAX_DIMENSION 16384u
@@ -177,7 +193,26 @@ static struct XpcDict make_req(uint64_t method, uint64_t sid) {
     r.surface_id = sid;
     return r;
 }
+'''
+            + main_body
+        )
+        self.assertIn("xpc_dictionary_set_bool", xpc_abi_src)
+        self.assertNotEqual(decls, "")
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "use_count_test.c"
+            exe = Path(tmp) / "use_count_test"
+            src.write_text(harness)
+            subprocess.run(
+                ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run([str(exe)], check=True, capture_output=True, text=True)
 
+    def test_use_count_methods_categories_clamping_and_peer_release(self):
+        self._compile_and_run_core_harness(
+            r'''
 int main(void) {
     struct Allocation *a = calloc(1, sizeof(*a));
     a->surface = dummy_surface_ptr;
@@ -268,19 +303,83 @@ int main(void) {
 }
 '''
         )
-        self.assertIn("xpc_dictionary_set_bool", xpc_abi_src)
-        self.assertNotEqual(decls, "")
-        with tempfile.TemporaryDirectory() as tmp:
-            src = Path(tmp) / "use_count_test.c"
-            exe = Path(tmp) / "use_count_test"
-            src.write_text(harness)
-            subprocess.run(
-                ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            subprocess.run([str(exe)], check=True, capture_output=True, text=True)
+
+    def test_pool_cap_exceeds_single_frame_limit_and_enforces_pool_max(self):
+        self._compile_and_run_core_harness(
+            r'''
+int main(void) {
+    _Static_assert(
+        XSIM_IOSURFACE_POOL_MAX_BYTES > XSIM_FRAME_MAX_BYTES,
+        "global IOSurface pool cap must exceed single-frame limit"
+    );
+    (void)quiet_logging;
+    (void)make_req;
+    (void)cf_set_calls;
+    (void)cf_last_key;
+    (void)copy_creation_property;
+
+    struct Peer p1 = {0};
+    struct XpcDict reply = {0};
+
+    /* Method 0 keeps single-surface max at XSIM_FRAME_MAX_BYTES (128 MiB) */
+    struct XpcDict req0 = {0};
+    req0.has_method = 1;
+    req0.method = 0;
+    assert(handle(&p1, &req0, &reply) == 0);
+    assert(reply.has_limits_out == 1);
+    assert(reply.limits_out[3] == XSIM_FRAME_MAX_BYTES);
+
+    /* A single oversized surface (> pool cap) returns NO_MEMORY without underflow */
+    next_mapping_bytes = XSIM_IOSURFACE_POOL_MAX_BYTES + 4096ULL;
+    struct XpcDict req_big = {0};
+    req_big.has_method = 1;
+    req_big.method = 2;
+    req_big.mach_port = 999u;
+    assert(handle(&p1, &req_big, &reply) == NO_MEMORY);
+    assert(allocated_bytes == 0);
+
+    /* Creating 3 x 64 MiB surfaces (192 MiB > 128 MiB) succeeds cleanly */
+    const uint64_t chunk = 64ULL * 1024ULL * 1024ULL;
+    next_mapping_bytes = chunk;
+    for (uint32_t sid = 101u; sid <= 103u; ++sid) {
+        struct XpcDict req2 = {0};
+        req2.has_method = 1;
+        req2.method = 2;
+        req2.mach_port = sid;
+        assert(handle(&p1, &req2, &reply) == 0);
+    }
+    assert(allocated_bytes == 3ULL * chunk);
+    assert(allocated_bytes > XSIM_FRAME_MAX_BYTES);
+
+    /* Fill remaining chunks up to full 1 GiB pool capacity (16 x 64 MiB = 1 GiB) */
+    for (uint32_t sid = 104u; sid <= 116u; ++sid) {
+        struct XpcDict req2 = {0};
+        req2.has_method = 1;
+        req2.method = 2;
+        req2.mach_port = sid;
+        assert(handle(&p1, &req2, &reply) == 0);
+    }
+    assert(allocated_bytes == XSIM_IOSURFACE_POOL_MAX_BYTES);
+
+    /* Next allocation pushing past 1 GiB fails with NO_MEMORY and leaves pool intact */
+    next_mapping_bytes = 4096ULL;
+    struct XpcDict req_over = {0};
+    req_over.has_method = 1;
+    req_over.method = 2;
+    req_over.mach_port = 117u;
+    assert(handle(&p1, &req_over, &reply) == NO_MEMORY);
+    assert(allocated_bytes == XSIM_IOSURFACE_POOL_MAX_BYTES);
+
+    /* Releasing all 16 surfaces returns allocated_bytes to 0 */
+    for (uint32_t sid = 101u; sid <= 116u; ++sid) {
+        struct XpcDict req3 = make_req(3, sid);
+        assert(handle(&p1, &req3, &reply) == 0);
+    }
+    assert(allocations == NULL && allocated_bytes == 0);
+    return 0;
+}
+'''
+        )
 
 
 if __name__ == "__main__":

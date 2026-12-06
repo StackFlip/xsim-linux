@@ -187,6 +187,16 @@ int main(void)
     CHECK(xsim_sys_kqueue_workloop_ctl(2,0,&ctl_req,sizeof(ctl_req))==0L,63);
     xsim_fixture_disable_outside_qos=0;
     puts("workloop_ctl_missing_outside_qos_eperm=1");
+    /* EVFILT_VNODE (-4) is backed by libkqueue inotify and accepted on workloops; EVFILT_AIO (-3) stays ENOTSUP (45). */
+    struct xsim_kevent_qos vnode_ev={.ident=42,.filter=-4,.flags=0x0025,.fflags=0x1f,.qos=0x1500};
+    CHECK(xsim_sys_kevent_id(0x80000,&vnode_ev,1,&out,1,0,0,0x403)==0,70);
+    struct xsim_workloop_snapshot vnode_snap;
+    CHECK(!xsim_workloop_inspect(0x80000,&vnode_snap) && vnode_snap.notes==1,71);
+    vnode_ev.flags=0x0002;
+    CHECK(xsim_sys_kevent_id(0x80000,&vnode_ev,1,&out,1,0,0,0x403)==0,72);
+    CHECK(!xsim_workloop_destroy(0x80000),73);
+    struct xsim_kevent_qos aio_ev={.ident=1,.filter=-3,.flags=0x0005,.qos=0x1500};
+    CHECK(xsim_sys_kevent_id(0x80001,&aio_ev,1,&out,1,0,0,0x403)==1 && (out.flags&0x4000) && out.data==45,74);
     puts("registry_passed simultaneous=160 reused=1000 allocation_failure=ENOMEM idle_retirement=1");
     return 0;
 }

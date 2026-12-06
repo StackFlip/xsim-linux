@@ -12,6 +12,6 @@ class WorkqueueHostTests(unittest.TestCase):
             subprocess.run(['cc', '-std=c11', '-O2', '-pthread', '-I', str(ROOT / 'native'),
                             '-DXSIM_WORKQUEUE_LOCAL_EVENT_LOCK', str(ROOT / 'tests/workqueue_host.c'), '-o', exe], check=True,
                            capture_output=True, text=True)
-            for case in ('blocked', 'constrained', 'idle', 'pool', 'wakeups', 'fork'):
+            for case in ('blocked', 'constrained', 'idle', 'pool', 'wakeups', 'fork', 'aborts'):
                 with self.subTest(case=case):
                     subprocess.run([exe, case], check=True, timeout=30)
