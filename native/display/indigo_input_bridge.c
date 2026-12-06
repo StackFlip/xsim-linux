@@ -85,8 +85,9 @@ static int send_indigo(const struct Client *client,uint64_t sequence,int cleanup
     uint32_t port=client->port;
     uint64_t time=mach_absolute_time();
     if(type==XSIM_INPUT_KEYBOARD) xsim_indigo_keyboard(message,port,time,7,code,state==XSIM_INPUT_DOWN);
+    else if(type==XSIM_INPUT_BUTTON) xsim_indigo_button(message,port,time,code,state==XSIM_INPUT_DOWN);
     else xsim_indigo_touch(message,port,time,x,y,state!=XSIM_INPUT_UP,state==XSIM_INPUT_MOVE);
-    uint32_t size=type==XSIM_INPUT_KEYBOARD?XSIM_INDIGO_KEYBOARD_SIZE:XSIM_INDIGO_TOUCH_SIZE;
+    uint32_t size=(type==XSIM_INPUT_KEYBOARD||type==XSIM_INPUT_BUTTON)?XSIM_INDIGO_KEYBOARD_SIZE:XSIM_INDIGO_TOUCH_SIZE;
     char hash[65],payload_hash[65];
     if(trace_origin) {
         unsigned char digest[32];const char *hex="0123456789abcdef";
@@ -99,9 +100,10 @@ static int send_indigo(const struct Client *client,uint64_t sequence,int cleanup
     }
     int result=mach_msg(message,1|0x10,size,0,0,5000,0);
     if(trace_origin) {
+        uint32_t target=type==XSIM_INPUT_KEYBOARD?XSIM_INDIGO_KEYBOARD_TARGET:type==XSIM_INPUT_BUTTON?XSIM_INDIGO_MAIN_SCREEN_BUTTONS_TARGET:XSIM_INDIGO_MAIN_SCREEN_TARGET;
         printf("Indigo input provenance: host_pid=%d input_sequence=%llu cleanup_release=%d destination_port=%u timestamp=%llu type=%u state=%u code=%u target=%u message_bytes=%u message_sha256=%s payload_bytes=%u payload_sha256=%s send_result=%d registration_audit_available=%d",
             getpid(),(unsigned long long)sequence,cleanup,port,(unsigned long long)time,type,state,code,
-            type==XSIM_INPUT_KEYBOARD?100u:50u,size,hash,size-24,payload_hash,result,client->audit_available);
+            target,size,hash,size-24,payload_hash,result,client->audit_available);
         if(client->audit_available) printf(" registration_audit_pid=%u registration_audit_generation=%u",client->audit[5],client->audit[7]);
         else printf(" registration_audit_pid=unavailable");
         printf("\n");fflush(0);
@@ -256,7 +258,7 @@ int main(int argc,char **argv)
     printf("Continuous Indigo registration listener ready\n");
     printf("Indigo registrations are received for the bridge lifetime: host_pid=%d listener_port=%u input_port=%u port_set=%u qt_input_connected=1\n",
            getpid(),bridge.listener,bridge.input,set); fflush(0);
-    unsigned char keys[256]={0}; int touching=0; double lastX=0,lastY=0;
+    unsigned char keys[256]={0},buttons[8]={0}; int touching=0; double lastX=0,lastY=0;
     uint64_t previous=0; long delivered=0; int failure=0, reader_ended=0;
     for(;;) {
         unsigned char message[1024] __attribute__((aligned(8)))={0};
@@ -291,12 +293,15 @@ int main(int argc,char **argv)
                   xsim_read_u32(packet+8)==XSIM_INPUT_SIZE && sequence>previous;
         if(type==XSIM_INPUT_KEYBOARD) valid=valid && code>0 && code<256 && x==0 && y==0 &&
             ((state==XSIM_INPUT_DOWN && !keys[code]) || (state==XSIM_INPUT_UP && keys[code]));
+        else if(type==XSIM_INPUT_BUTTON) valid=valid && code==XSIM_BUTTON_HOME && x==0 && y==0 &&
+            ((state==XSIM_INPUT_DOWN && !buttons[code]) || (state==XSIM_INPUT_UP && buttons[code]));
         else if(type==XSIM_INPUT_TOUCH) valid=valid && !code && x>=0 && x<=1 && y>=0 && y<=1 &&
             ((state==XSIM_INPUT_DOWN && !touching) || ((state==XSIM_INPUT_UP || state==XSIM_INPUT_MOVE) && touching));
         else valid=0;
         if(!valid) { printf("Rejected malformed or out-of-order Qt input\n"); failure=7; break; }
         previous=sequence;
         if(type==XSIM_INPUT_KEYBOARD) keys[code]=state==XSIM_INPUT_DOWN;
+        else if(type==XSIM_INPUT_BUTTON) buttons[code]=state==XSIM_INPUT_DOWN;
         else { touching=state!=XSIM_INPUT_UP; lastX=x;lastY=y; }
         if(!bridge.target.port) {
             ++bridge.undelivered;
@@ -323,6 +328,8 @@ int main(int argc,char **argv)
         if(touching) send_indigo(&bridge.target,previous,1,XSIM_INPUT_TOUCH,lastX,lastY,0,XSIM_INPUT_UP);
         for(unsigned code=1;code<256;++code)
             if(keys[code]) send_indigo(&bridge.target,previous,1,XSIM_INPUT_KEYBOARD,0,0,code,XSIM_INPUT_UP);
+        for(unsigned code=0;code<sizeof(buttons);++code)
+            if(buttons[code]) send_indigo(&bridge.target,previous,1,XSIM_INPUT_BUTTON,0,0,code,XSIM_INPUT_UP);
         if(retire(&bridge,"bridge exit")==0) mach_port_deallocate(mach_task_self_,bridge.target.port);
     }
     /* Destroying the private port fails a blocked forward; shutdown ends a blocked read. */

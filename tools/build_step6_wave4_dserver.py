@@ -60,6 +60,11 @@ WAVE6_18_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_1
 WAVE6_18_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_18.patch"
 DEFAULT_WAVE6_18_SRC_DIR = WAVE6_18_SOURCE
 DEFAULT_WAVE6_18_OUT_DIR = WAVE6_18_OUT_ROOT
+WAVE6_19_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_19")
+WAVE6_19_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_19")
+WAVE6_19_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_19.patch"
+DEFAULT_WAVE6_19_SRC_DIR = WAVE6_19_SOURCE
+DEFAULT_WAVE6_19_OUT_DIR = WAVE6_19_OUT_ROOT
 _DUCT_TAPE_ALL_PREFIX = "src/external/darlingserver/duct-tape/CMakeFiles/darlingserver_duct_tape.dir/"
 _LIBSIMPLE_ALL_PREFIX = "src/libsimple-linux/CMakeFiles/libsimple_darlingserver.dir/"
 CODESIGN_SOURCE = Path(__file__).resolve().parent.parent / "native/codesign.c"
@@ -609,6 +614,29 @@ def prepare_wave6_18_source(
     """Create isolated Wave 6.18 server source deterministically from Wave 6.16 + Wave 6.18 patch."""
     prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
     _verify_wave6_18_source(source)
+    return source
+
+
+def _verify_wave6_19_source(source: Path) -> None:
+    """Verify Wave 6.18 invariants plus Wave 6.19 UPDATE_INHERITOR support in sync-ipc-backend.c."""
+    _verify_wave6_18_source(source)
+
+    backend_c = (source / "duct-tape/src/sync-ipc-backend.c").read_text(encoding="utf-8")
+    for required in ("UPDATE_INHERITOR=9", "if(op==UPDATE_INHERITOR)"):
+        if required not in backend_c:
+            raise RuntimeError(f"Wave 6.19 duct-tape/src/sync-ipc-backend.c missing {required!r}")
+
+
+def prepare_wave6_19_source(
+    *,
+    base_source: Path = WAVE6_18_SOURCE,
+    source: Path = WAVE6_19_SOURCE,
+    patch_path: Path = WAVE6_19_PATCH,
+    force: bool = False,
+) -> Path:
+    """Create isolated Wave 6.19 server source deterministically from Wave 6.18 + Wave 6.19 patch."""
+    prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_19_source(source)
     return source
 
 
@@ -1506,6 +1534,48 @@ def build_wave6_18_dserver(
 build_step6_wave6_18_dserver = build_wave6_18_dserver
 
 
+def build_wave6_19_dserver(
+    *,
+    source: Path = WAVE6_19_SOURCE,
+    base_source: Path = WAVE6_18_SOURCE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    base: Path = DEFAULT_BASE,
+    catalog: Path = DEFAULT_CATALOG,
+    entitlements: Path = DEFAULT_ENTITLEMENTS,
+    out_root: Path = WAVE6_19_OUT_ROOT,
+    patch_path: Path = WAVE6_19_PATCH,
+    codesign_source: Path = CODESIGN_SOURCE,
+    builder_image: str = DEFAULT_BUILDER_IMAGE,
+    use_host_clang: bool = True,
+    prepare_source: bool = False,
+    force: bool = False,
+    startup_loader_sha256: str | None = None,
+) -> dict:
+    """Compile Wave 6.19 darlingserver with external-owner UPDATE_INHERITOR=9 sync-IPC backend."""
+    return _build_wave6_all_o2_dserver(
+        wave_tag="wave6_19",
+        prepare_fn=prepare_wave6_19_source,
+        verify_fn=_verify_wave6_19_source,
+        source=source,
+        base_source=base_source,
+        darling_src=darling_src,
+        base=base,
+        catalog=catalog,
+        entitlements=entitlements,
+        out_root=out_root,
+        patch_path=patch_path,
+        codesign_source=codesign_source,
+        builder_image=builder_image,
+        use_host_clang=use_host_clang,
+        prepare_source=prepare_source,
+        force=force,
+        startup_loader_sha256=startup_loader_sha256,
+    )
+
+
+build_step6_wave6_19_dserver = build_wave6_19_dserver
+
+
 def _resolve_container_loader_sha256(container: str) -> str:
     out = subprocess.check_output(
         [
@@ -1544,18 +1614,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--wave6-15", action="store_true")
     parser.add_argument("--wave6-16", action="store_true")
     parser.add_argument("--wave6-18", action="store_true")
+    parser.add_argument("--wave6-19", action="store_true")
     parser.add_argument("--force", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9, args.wave6_11, args.wave6_12, args.wave6_13, args.wave6_14, args.wave6_15, args.wave6_16, args.wave6_18) if flag) > 1:
-        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, --wave6-9, --wave6-11, --wave6-12, --wave6-13, --wave6-14, --wave6-15, --wave6-16, and --wave6-18")
+    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9, args.wave6_11, args.wave6_12, args.wave6_13, args.wave6_14, args.wave6_15, args.wave6_16, args.wave6_18, args.wave6_19) if flag) > 1:
+        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, --wave6-9, --wave6-11, --wave6-12, --wave6-13, --wave6-14, --wave6-15, --wave6-16, --wave6-18, and --wave6-19")
     startup_loader_sha256 = args.startup_loader_sha256
     if startup_loader_sha256 is None and args.container:
         startup_loader_sha256 = _resolve_container_loader_sha256(args.container)
-    if args.wave6_18:
+    if args.wave6_19:
+        receipt = build_wave6_19_dserver(
+            source=WAVE6_19_SOURCE if args.source == DEFAULT_SOURCE else args.source,
+            base_source=WAVE6_18_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,
+            darling_src=args.darling_src,
+            base=args.base,
+            catalog=args.catalog,
+            entitlements=args.entitlements,
+            out_root=WAVE6_19_OUT_ROOT if args.out_root == DEFAULT_OUT_ROOT else args.out_root,
+            patch_path=WAVE6_19_PATCH if args.patch == DEFAULT_PATCH else args.patch,
+            use_host_clang=not args.use_docker,
+            prepare_source=args.prepare_source,
+            force=args.force,
+            startup_loader_sha256=startup_loader_sha256,
+        )
+    elif args.wave6_18:
         receipt = build_wave6_18_dserver(
             source=WAVE6_18_SOURCE if args.source == DEFAULT_SOURCE else args.source,
             base_source=WAVE6_16_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,

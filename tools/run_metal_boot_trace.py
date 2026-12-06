@@ -3807,6 +3807,64 @@ def _wait_for_manifest_change(
     return True
 
 
+def _poll_manifest_predicate(
+    tree: Path,
+    manifest_path: Path,
+    stop_event: threading.Event,
+    *,
+    since_unix: float,
+    timeout: float,
+    trigger_prefix: str,
+    predicate,
+    poll_trigger_interval: float = 0.5,
+):
+    """Poll manifest frames saved >= since_unix until predicate returns truthy or timeout."""
+    deadline = time.monotonic() + timeout
+    poll_idx = 0
+    last_trigger = 0.0
+    seen_files: set[str] = set()
+    seen_shas: set[str] = set()
+    while not stop_event.is_set() and time.monotonic() < deadline:
+        manifest_stat = _manifest_stat_key(manifest_path)
+        now = time.monotonic()
+        if (now - last_trigger) >= poll_trigger_interval:
+            poll_idx += 1
+            (tree / "input-frame-trigger").write_text(f"{trigger_prefix}-{poll_idx}")
+            last_trigger = now
+        for row in reversed(_read_manifest_frames(tree)):
+            fname = row.get("file")
+            if not fname or fname in seen_files:
+                continue
+            saved_unix = float(row.get("saved_unix", 0.0) or 0.0)
+            if saved_unix < since_unix:
+                seen_files.add(fname)
+                continue
+            fpath = tree / "frames" / fname
+            if not fpath.is_file():
+                continue
+            seen_files.add(fname)
+            p_sha = row.get("payload_sha256")
+            if isinstance(p_sha, str) and p_sha and p_sha in seen_shas:
+                continue
+            if isinstance(p_sha, str) and p_sha:
+                seen_shas.add(p_sha)
+            match = predicate(fpath)
+            if match:
+                return fpath, saved_unix, match
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        if _wait_for_manifest_change(
+            manifest_path,
+            manifest_stat,
+            stop_event,
+            timeout=min(poll_trigger_interval, remaining),
+            poll_interval=0.05,
+        ):
+            break
+    return None, None, None
+
+
 def _interactive_settings_worker(
     tree: Path,
     stop_event: threading.Event,
@@ -3818,7 +3876,13 @@ def _interactive_settings_worker(
     adaptive_general: bool = False,
     home_stabilize_seconds: float = 12.0,
     wait_home_visuals: float = 0.0,
+    settings_hold_seconds: float = 0.0,
+    general_hold_seconds: float = 0.0,
+    return_to_home: bool = False,
+    back_hold_seconds: float = 2.0,
+    home_end_hold_seconds: float = 2.5,
     on_before_finish=None,
+    on_stop_video=None,
 ) -> None:
     """Wait for full-color Home Screen, tap Settings, wait for Settings list, tap General."""
     state_path = tree / "interactive-settings.json"
@@ -4072,6 +4136,9 @@ def _interactive_settings_worker(
             flush()
             return
 
+        if settings_hold_seconds > 0 and stop_event.wait(settings_hold_seconds):
+            return
+
         tap2 = _send_qt_tap(tree, display, settings_target, "General")
         state["taps"].append(tap2)
         state["phase"] = "waiting_general"
@@ -4189,18 +4256,184 @@ def _interactive_settings_worker(
         else:
             state["phase"] = "failed_no_general_frames"
             state["error"] = "No post-General frames captured"
+
+        if state["passed"] and general_hold_seconds > 0 and stop_event.wait(general_hold_seconds):
+            return
+
+        if state["passed"] and return_to_home and not stop_event.is_set():
+            from tools import record_step6_video
+
+            # Stage 4: return to Settings root (left-edge swipe first, then top-left tap fallback).
+            state["phase"] = "returning_settings"
+            flush()
+
+            def _is_settings_root(fpath: Path) -> bool:
+                root_words = {
+                    w.strip().lower()
+                    for w in _ocr_frame_words(fpath, crop_y_frac=(0.25, 0.78))
+                }
+                return bool(root_words & {"accessibility", "standby", "camera"})
+
+            back_frame: Path | None = None
+            back_unix: float | None = None
+            back_method: str | None = None
+            swipe_back = record_step6_video.send_qt_swipe(
+                tree,
+                display,
+                (0.015, 0.50),
+                (0.78, 0.50),
+                "Back-to-Settings-swipe",
+                steps=14,
+                duration_s=0.24,
+            )
+            state["taps"].append(swipe_back)
+            back_frame, back_unix, _ = _poll_manifest_predicate(
+                tree,
+                manifest_path,
+                stop_event,
+                since_unix=swipe_back["up_unix"],
+                timeout=6.0,
+                trigger_prefix="BackSettings-swipe",
+                predicate=_is_settings_root,
+            )
+            if back_frame is not None:
+                back_method = "edge_swipe"
+            elif not stop_event.is_set():
+                tap_back = _send_qt_tap(
+                    tree,
+                    display,
+                    record_step6_video.norm_to_qt_point(0.085, 0.083),
+                    "Back-to-Settings-tap",
+                )
+                state["taps"].append(tap_back)
+                back_frame, back_unix, _ = _poll_manifest_predicate(
+                    tree,
+                    manifest_path,
+                    stop_event,
+                    since_unix=tap_back["up_unix"],
+                    timeout=3.5,
+                    trigger_prefix="BackSettings-tap",
+                    predicate=_is_settings_root,
+                )
+                if back_frame is not None:
+                    back_method = "tap"
+
+            state["back_to_settings"] = {
+                "passed": bool(back_frame),
+                "method": back_method,
+                "frame": str(back_frame) if back_frame else None,
+                "matched_unix": back_unix,
+            }
+            if back_frame is None:
+                state["passed"] = False
+                state["phase"] = "failed_back_to_settings"
+                state["error"] = "Settings root did not reappear after Back from General"
+            else:
+                if back_hold_seconds > 0:
+                    stop_event.wait(back_hold_seconds)
+
+                if not stop_event.is_set():
+                    # Stage 5: press Hardware Home button first, with bottom-edge swipe fallback.
+                    state["phase"] = "returning_home"
+                    flush()
+
+                    def _check_returned_home(fpath: Path) -> int | None:
+                        color_px, faded_in = _inspect_home_frame(fpath)
+                        if color_px < 500_000 or not faded_in:
+                            return None
+                        if (
+                            find_tap_target_point(
+                                fpath,
+                                "Settings",
+                                mode="icon",
+                                crop_y_frac=(0.40, 0.62),
+                            )
+                            is None
+                        ):
+                            return None
+                        return color_px
+
+                    home_frame: Path | None = None
+                    home_unix: float | None = None
+                    home_px: int | None = None
+                    home_method: str | None = None
+
+                    home_btn = record_step6_video.send_qt_key_combo(
+                        tree,
+                        display,
+                        [],
+                        "Home",
+                        "Back-to-Home-home-button",
+                    )
+                    state["taps"].append(home_btn)
+                    home_frame, home_unix, home_px = _poll_manifest_predicate(
+                        tree,
+                        manifest_path,
+                        stop_event,
+                        since_unix=home_btn["up_unix"],
+                        timeout=6.0,
+                        trigger_prefix="Back-to-Home-home-button",
+                        predicate=_check_returned_home,
+                    )
+                    if home_frame is not None:
+                        home_method = "home_button"
+                    elif not stop_event.is_set():
+                        swipe_home = record_step6_video.send_qt_swipe(
+                            tree,
+                            display,
+                            (0.50, 0.996),
+                            (0.50, 0.35),
+                            "Back-to-Home-swipe",
+                            steps=22,
+                            duration_s=0.38,
+                        )
+                        state["taps"].append(swipe_home)
+                        home_frame, home_unix, home_px = _poll_manifest_predicate(
+                            tree,
+                            manifest_path,
+                            stop_event,
+                            since_unix=swipe_home["up_unix"],
+                            timeout=3.5,
+                            trigger_prefix="Back-to-Home-swipe",
+                            predicate=_check_returned_home,
+                        )
+                        if home_frame is not None:
+                            home_method = "Back-to-Home-swipe"
+
+                    state["back_to_home"] = {
+                        "passed": bool(home_frame),
+                        "method": home_method,
+                        "frame": str(home_frame) if home_frame else None,
+                        "home_color_pixels": home_px,
+                        "matched_unix": home_unix,
+                    }
+                    if home_frame is None:
+                        state["passed"] = False
+                        state["phase"] = "failed_back_to_home"
+                        state["error"] = "Home Screen did not reappear after Home button / swipe from Settings"
+                    else:
+                        if home_end_hold_seconds > 0:
+                            stop_event.wait(home_end_hold_seconds)
+                        state["phase"] = "passed"
+
         if state["passed"] and on_before_finish is not None:
             on_before_finish(state)
+        if on_stop_video is not None and (state["passed"] or return_to_home):
+            on_stop_video()
         flush()
-        if state["passed"] and not (tree / "finish").exists():
+        if (state["passed"] or return_to_home) and not (tree / "finish").exists():
             (tree / "finish").touch()
     except BaseException as exc:
         state["phase"] = "error"
         state["error"] = repr(exc)
+        if on_stop_video is not None:
+            on_stop_video()
         flush()
         if not (tree / "finish").exists():
             (tree / "finish").touch()
     finally:
+        if on_stop_video is not None:
+            on_stop_video()
         _OCR_TSV_CACHE_VAR.reset(ocr_cache_token)
 
 
@@ -4788,6 +5021,13 @@ def run_boot_trace(
     reuse_tree: bool = False,
     wait_home_visuals: float = 0.0,
     profile_boot: bool = False,
+    settings_hold_seconds: float = 0.0,
+    general_hold_seconds: float = 0.0,
+    return_to_home: bool = False,
+    back_hold_seconds: float = 2.0,
+    home_end_hold_seconds: float = 2.5,
+    record_video: Path | None = None,
+    host_kit: Path | None = None,
 ) -> dict:
     tree = Path(tree)
     build = Path(build)
@@ -4796,6 +5036,11 @@ def run_boot_trace(
     evidence_dir = Path(evidence_dir)
     vulkan_host_bin = Path(vulkan_host_bin)
     m2v_cache_dir = Path(m2v_cache_dir)
+    resolved_host_kit: Path | None = None
+    if host_kit is not None:
+        resolved_host_kit = Path(host_kit).resolve()
+        if not (resolved_host_kit / "snapshot.json").is_file():
+            raise FileNotFoundError(f"Missing host-kit snapshot.json: {resolved_host_kit}")
     if clean and reuse_tree:
         raise ValueError("Cannot combine --clean and --reuse-tree")
     if reseed_lsd and seed_lsd_store is not None:
@@ -4989,6 +5234,11 @@ def run_boot_trace(
             "XSIM_DISPLAY_DATA_SNAPSHOTS": "0" if (reuse_tree or metal_fast) else "1",
         }
     )
+    prev_host_kit_env = os.environ.get("XSIM_DISPLAY_HOST_KIT")
+    if resolved_host_kit is not None:
+        os.environ["XSIM_DISPLAY_HOST_KIT"] = str(resolved_host_kit)
+    else:
+        os.environ.pop("XSIM_DISPLAY_HOST_KIT", None)
     if quiet_os_log:
         os.environ["XSIM_QUIET_OS_LOG"] = "1"
     else:
@@ -5006,10 +5256,87 @@ def run_boot_trace(
     else:
         os.environ.pop("XSIM_CAPTURE_ON_FRAME_CHANGE", None)
 
+    video_recorder = None
+    video_start_info: dict | None = None
+    video_stop_info: dict | None = None
+    video_capture_info: dict | None = None
+    raw_video_path = evidence_dir / "raw-recording.mp4"
+    if record_video is not None:
+        from tools import record_step6_video
+
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+        Path(record_video).parent.mkdir(parents=True, exist_ok=True)
+        video_recorder = record_step6_video.X11VideoRecorder(tree, raw_video_path)
+
+    def _stop_video_recorder() -> dict | None:
+        nonlocal video_stop_info
+        if video_recorder is None:
+            return None
+        info = video_recorder.stop()
+        video_stop_info = info
+        return info
+
     minutetimer, host_services = _import_controller_modules(controller)
     orig_start = host_services.Services.start
+    orig_kit = getattr(host_services, "KIT", None)
+    orig_receiver_record = getattr(host_services.Services, "_receiver_record", None)
+    if resolved_host_kit is not None:
+        host_services.KIT = resolved_host_kit
+
+        def _override_receiver_record(svc, service_name, metal_snapshot=None):
+            env_cmd = [
+                "docker",
+                "exec",
+                "--user",
+                "root",
+                "--env",
+                "PYTHONPATH=" + str(controller),
+            ]
+            if metal_snapshot is not None:
+                env_cmd.extend(
+                    [
+                        "--env",
+                        "XSIM_METAL_ENABLE=1",
+                        "--env",
+                        "XSIM_METAL_HOST_SNAPSHOT=" + str(metal_snapshot),
+                    ]
+                )
+            if os.environ.get("XSIM_DISPLAY_HOST_PROVIDER"):
+                env_cmd.extend(
+                    [
+                        "--env",
+                        "XSIM_DISPLAY_HOST_PROVIDER="
+                        + os.environ["XSIM_DISPLAY_HOST_PROVIDER"],
+                    ]
+                )
+            env_cmd.extend(
+                [
+                    "--env",
+                    "XSIM_DISPLAY_HOST_KIT=" + str(resolved_host_kit),
+                ]
+            )
+            if os.environ.get("XSIM_BUILD_OUTPUT"):
+                env_cmd.extend(
+                    [
+                        "--env",
+                        "XSIM_BUILD_OUTPUT=" + os.environ["XSIM_BUILD_OUTPUT"],
+                    ]
+                )
+            py_snippet = (
+                "import json; from pathlib import Path; "
+                "from tools import run_display_host_services as hs; "
+                f"hs.KIT = Path({str(resolved_host_kit)!r}); "
+                "print(json.dumps(hs.receiver_inventory(), indent=2))"
+            )
+            env_cmd.extend([container, "python3", "-B", "-c", py_snippet])
+            host_services.owner.record("receiver-" + service_name, env_cmd)
+
+        host_services.Services._receiver_record = _override_receiver_record
 
     def wrapped_start(self):
+        if resolved_host_kit is not None:
+            host_services.KIT = resolved_host_kit
+            self.kit = resolved_host_kit / "bridge"
         if METAL_SERVICE_LABEL in self.jobs:
             orig_start(self)
             return
@@ -5093,6 +5420,9 @@ def run_boot_trace(
                     }
                 )
             )
+        nonlocal video_start_info
+        if video_recorder is not None and video_start_info is None:
+            video_start_info = video_recorder.start()
 
     icons_inventory: dict | None = None
     lsd_store_inventory: dict | None = None
@@ -5128,6 +5458,7 @@ def run_boot_trace(
             state["iconservicesagent_quiesce"] = _quiesce_and_stop_iconservicesagent(
                 container, tree
             )
+        _stop_video_recorder()
 
     host_services.Services.start = wrapped_start
     stop_event = threading.Event()
@@ -5146,7 +5477,13 @@ def run_boot_trace(
                 "pre_tap_wait": resolved_pre_tap_wait,
                 "adaptive_general": adaptive_general,
                 "wait_home_visuals": wait_home_visuals,
+                "settings_hold_seconds": settings_hold_seconds,
+                "general_hold_seconds": general_hold_seconds,
+                "return_to_home": return_to_home,
+                "back_hold_seconds": back_hold_seconds,
+                "home_end_hold_seconds": home_end_hold_seconds,
                 "on_before_finish": _before_finish,
+                "on_stop_video": _stop_video_recorder if video_recorder is not None else None,
             },
             daemon=True,
         )
@@ -5290,6 +5627,15 @@ def run_boot_trace(
             if orig_validate_composition is not None:
                 lifecycle.validate_composition = orig_validate_composition
         host_services.Services.start = orig_start
+        if resolved_host_kit is not None:
+            if orig_receiver_record is not None:
+                host_services.Services._receiver_record = orig_receiver_record
+            if orig_kit is not None:
+                host_services.KIT = orig_kit
+        if prev_host_kit_env is None:
+            os.environ.pop("XSIM_DISPLAY_HOST_KIT", None)
+        else:
+            os.environ["XSIM_DISPLAY_HOST_KIT"] = prev_host_kit_env
         if prev_fast_shutdown is None:
             os.environ.pop("XSIM_FAST_SHUTDOWN", None)
         else:
@@ -5299,6 +5645,7 @@ def run_boot_trace(
             interactive_thread.join(timeout=15)
         if monitor_started:
             monitor.join(timeout=15)
+        _stop_video_recorder()
         _stop_container_boot_profiler(profiler_proc, profiler_fh)
         if vulkan_proc is not None:
             if vulkan_proc.poll() is None:
@@ -5317,6 +5664,39 @@ def run_boot_trace(
             )
             cache_future.result()
             summary = summary_future.result()
+        if (
+            record_video is not None
+            and video_start_info is not None
+            and raw_video_path.is_file()
+            and raw_video_path.stat().st_size > 0
+        ):
+            from tools import record_step6_video
+
+            stop_data = video_stop_info or _stop_video_recorder() or {}
+            raw_probe = record_step6_video.probe_video(raw_video_path)
+            manifest_for_trim = evidence_dir / "frames/manifest.jsonl"
+            if not manifest_for_trim.is_file():
+                manifest_for_trim = tree / "frames/manifest.jsonl"
+            trim_start = record_step6_video.compute_trim_start(
+                manifest_for_trim,
+                float(video_start_info["started_unix"]),
+                raw_duration_seconds=raw_probe.get("duration_seconds"),
+            )
+            trim_info = record_step6_video.trim_video_to_apple_logo(
+                raw_video_path,
+                Path(record_video),
+                trim_start,
+            )
+            video_capture_info = {
+                **video_start_info,
+                **stop_data,
+                "raw_probe": raw_probe,
+                "trim_start_seconds": trim_start,
+                **trim_info,
+            }
+            (evidence_dir / "video-capture.json").write_text(
+                json.dumps(video_capture_info, indent=2) + "\n"
+            )
         if profile_boot and profiler_jsonl is not None:
             boot_profile_summary = summarize_boot_profile(
                 profiler_jsonl,
@@ -5348,6 +5728,13 @@ def run_boot_trace(
             "pre_tap_wait": resolved_pre_tap_wait,
             "general_wait": resolved_general_wait,
             "wait_home_visuals": float(wait_home_visuals),
+            "settings_hold_seconds": float(settings_hold_seconds),
+            "general_hold_seconds": float(general_hold_seconds),
+            "return_to_home": bool(return_to_home),
+            "back_hold_seconds": float(back_hold_seconds),
+            "home_end_hold_seconds": float(home_end_hold_seconds),
+            "host_kit": str(resolved_host_kit) if resolved_host_kit is not None else None,
+            "video_capture": video_capture_info,
             "reseed_lsd": bool(reseed_lsd),
             "reseed_lsd_removed": reseed_lsd_removed,
             "seed_lsd_store": seed_lsd_info,
@@ -5413,6 +5800,13 @@ def main() -> None:
     parser.add_argument("--pre-tap-wait", type=float, default=None)
     parser.add_argument("--general-wait", type=float, default=None)
     parser.add_argument("--wait-home-visuals", type=float, default=0.0)
+    parser.add_argument("--settings-hold", type=float, default=0.0)
+    parser.add_argument("--general-hold", type=float, default=0.0)
+    parser.add_argument("--return-to-home", action="store_true")
+    parser.add_argument("--back-hold", type=float, default=2.0)
+    parser.add_argument("--home-end-hold", type=float, default=2.5)
+    parser.add_argument("--record-video", type=Path, default=None)
+    parser.add_argument("--host-kit", type=Path, default=None)
     parser.add_argument("--reseed-lsd", action="store_true")
     parser.add_argument("--seed-lsd-store", type=Path, default=None)
     parser.add_argument("--seed-poster-store", type=Path, default=None)
@@ -5460,6 +5854,13 @@ def main() -> None:
         dyld_shared_cache_dir=args.dyld_shared_cache_dir,
         reuse_tree=args.reuse_tree,
         wait_home_visuals=args.wait_home_visuals,
+        settings_hold_seconds=args.settings_hold,
+        general_hold_seconds=args.general_hold,
+        return_to_home=args.return_to_home,
+        back_hold_seconds=args.back_hold,
+        home_end_hold_seconds=args.home_end_hold,
+        record_video=args.record_video,
+        host_kit=args.host_kit,
         profile_boot=args.profile_boot,
     )
     print(json.dumps(summary, indent=2))

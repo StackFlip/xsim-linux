@@ -497,17 +497,17 @@ static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event,struc
     trace->port_state=port_state;
     if(eligibility!=45)return eligibility;
     trace->branch=XSIM_SYNC_IPC_BRANCH_GATE;
-    /* XNU attaches without consulting a thread (ipc_pset.c:611-668). An
-     * unowned loop with no bound servicer links with no inheritor; deliver()
-     * BINDs its next servicer (kern_event.c:2036-2054,5662-5668). An owner
-     * inheritor or a fixed scheduling priority still has no backend. */
-    if(loop->owner || loop->sched_priority)return 45;
+    /* XNU attaches without consulting a thread (ipc_pset.c:611-668) and
+     * inherits through kqwl_owner ?: servicer (kern_event.c:2048-2054).
+     * Only a fixed scheduling priority still has no backend. */
+    if(loop->sched_priority)return 45;
     trace->branch=XSIM_SYNC_IPC_BRANCH_CAPACITY;
     note=empty_note(loop);if(!note)return 12;
     trace->branch=XSIM_SYNC_IPC_BRANCH_BACKEND;
-    int error=trace->backend=sync_backend(1,loop->id,(uint32_t)event->ident,loop->servicer,0);
+    uint32_t inheritor=loop->owner?loop->owner:loop->servicer;
+    int error=trace->backend=sync_backend(1,loop->id,(uint32_t)event->ident,inheritor,0);
     if(error)return error;
-    loop->sync_ipc_registered=1;loop->sync_ipc_active++;if(loop->servicer)loop->sync_ipc_bound=1;note->used=1;note->event=*event;return 0;
+    loop->sync_ipc_registered=1;loop->sync_ipc_active++;if(inheritor)loop->sync_ipc_bound=1;note->used=1;note->event=*event;return 0;
 #else
     uint64_t state=0;return xsim_workloop_sync_ipc_validate((uint32_t)event->ident,&state);
 #endif
@@ -560,27 +560,68 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
         else if(event->fflags&DISCOVER_OWNER)error=owner_from_value(actual,&new_owner);
     }
     uint32_t current=pthread_mach_thread_np(pthread_self());
+    if((event->fflags&END_OWNER) && new_owner==current) {
 #ifdef XSIM_SYNC_IPC_BACKEND
-    if(new_owner && new_owner!=loop->servicer && new_owner!=loop->owner) {
-        for(struct note_slab *slab=&loop->first_slab;slab;slab=slab->next)
-            for(int i=0;i<SLAB_CAPACITY;i++)if(slab->notes[i].used &&
-                (slab->notes[i].event.fflags&0x8000000fU)==0x80000000U)return 45;
-    }
+        int had_owner=loop->owner!=0;
 #endif
-    if((event->fflags&END_OWNER) && new_owner==current){loop->owner=0;
+        loop->owner=0;
+#ifdef XSIM_SYNC_IPC_BACKEND
+        if(had_owner && (loop->sync_ipc_active || loop->sync_ipc_bound)) {
+            int sync_err=sync_backend(9,loop->id,0,loop->servicer,0);
+            if(sync_err) {
+                trace.branch=XSIM_SYNC_IPC_BRANCH_BACKEND;
+                trace.backend=sync_err;
+                if(xsim_sync_ipc_fatal(sync_err))record_refusal(loop,event,&trace,sync_err);
+                if(!error)error=sync_err;
+            } else {
+                loop->sync_ipc_bound=loop->servicer!=0;
+            }
+        }
+#endif
 #ifdef XSIM_WORKLOOP_EVENT_WAIT
         wake_loop(loop);
 #endif
     }
     if(error)return error==70 && (event->fflags&IGNORE_STALE)?0:error;
     if(!note && (event->flags&DELETE))return 0; /* EV_ADD|EV_DELETE */
+#ifdef XSIM_SYNC_IPC_BACKEND
+    int created_note=0;
+#endif
     if(!note) {
         note=empty_note(loop);if(!note)return 12;
         if(command!=REQUEST && semaphore_create(mach_task_self_,&note->wake,0,0))return 12;
         note->used=1;note->event=*event;
+#ifdef XSIM_SYNC_IPC_BACKEND
+        created_note=1;
+#endif
     }
     if(new_owner==loop->servicer)new_owner=0;
-    if((event->fflags&DISCOVER_OWNER) && !(event->fflags&END_OWNER))loop->owner=new_owner;
+    if((event->fflags&DISCOVER_OWNER) && !(event->fflags&END_OWNER)) {
+        uint32_t prev_owner=loop->owner;
+#ifdef XSIM_SYNC_IPC_BACKEND
+        if(new_owner!=prev_owner && (loop->sync_ipc_active || loop->sync_ipc_bound)) {
+            uint32_t next_inheritor=new_owner?new_owner:loop->servicer;
+            int sync_err=sync_backend(9,loop->id,0,next_inheritor,0);
+            if(sync_err) {
+                if(created_note) {
+                    if(note->wake)semaphore_destroy(mach_task_self_,note->wake);
+                    *note=(struct note){0};
+                }
+                trace.branch=XSIM_SYNC_IPC_BRANCH_BACKEND;
+                trace.backend=sync_err;
+                if(xsim_sync_ipc_fatal(sync_err))record_refusal(loop,event,&trace,sync_err);
+                return sync_err;
+            }
+            loop->sync_ipc_bound=next_inheritor!=0;
+        }
+#endif
+        loop->owner=new_owner;
+#ifdef XSIM_WORKLOOP_EVENT_WAIT
+        if(prev_owner && !new_owner)wake_loop(loop);
+#else
+        (void)prev_owner;
+#endif
+    }
     if(event->flags&DELETE) {
         if(note->waiting){note->signalled=1;semaphore_signal(note->wake);note->event.flags|=DELETE;}
         else {if(note->wake)semaphore_destroy(mach_task_self_,note->wake);*note=(struct note){0};}
@@ -1055,9 +1096,11 @@ done:
 #ifdef XSIM_SYNC_IPC_BACKEND
     lock();
     if(job->loop->sync_ipc_bound && job->loop->servicer==pthread_mach_thread_np(pthread_self())) {
-        int unbind=sync_backend(4,job->loop->id,0,0,0);
-        job->loop->sync_ipc_bound=0;
-        if(!job->error)job->error=unbind;
+        if(!job->loop->owner) {
+            int unbind=sync_backend(4,job->loop->id,0,0,0);
+            job->loop->sync_ipc_bound=0;
+            if(!job->error)job->error=unbind;
+        }
     }
     /* An unbound servicer must not be named by a later attach. */
     if(job->loop->servicer==pthread_mach_thread_np(pthread_self())) {

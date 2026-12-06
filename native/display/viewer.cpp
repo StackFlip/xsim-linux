@@ -33,6 +33,7 @@ public:
     bool touchDown = false;
     QPointF lastTouch;
     QSet<uint32_t> heldKeys;
+    QSet<uint32_t> heldButtons;
 
     DisplayWindow() {
         setWindowTitle("iOS runtime display - waiting for framebuffer");
@@ -73,6 +74,10 @@ protected:
         default: return 0;
         }
     }
+    static bool buttonSource(int key, uint32_t &source) {
+        if (key == Qt::Key_Home) { source = XSIM_BUTTON_HOME; return true; }
+        return false;
+    }
     void mousePressEvent(QMouseEvent *event) override {
         if (event->button() != Qt::LeftButton || !input || touchDown ||
             !touchPosition(event->pos(), false, lastTouch)) return;
@@ -90,12 +95,25 @@ protected:
         input(XSIM_INPUT_TOUCH, lastTouch.x(), lastTouch.y(), 0, XSIM_INPUT_UP);
     }
     void keyPressEvent(QKeyEvent *event) override {
+        uint32_t button = 0;
+        if (buttonSource(event->key(), button)) {
+            if (!input || event->isAutoRepeat() || heldButtons.contains(button)) return;
+            heldButtons.insert(button);
+            input(XSIM_INPUT_BUTTON, 0, 0, button, XSIM_INPUT_DOWN);
+            return;
+        }
         uint32_t usage = keyboardUsage(event->key());
         if (!input || event->isAutoRepeat() || !usage || heldKeys.contains(usage)) return;
         heldKeys.insert(usage);
         input(XSIM_INPUT_KEYBOARD, 0, 0, usage, XSIM_INPUT_DOWN);
     }
     void keyReleaseEvent(QKeyEvent *event) override {
+        uint32_t button = 0;
+        if (buttonSource(event->key(), button)) {
+            if (!input || event->isAutoRepeat() || !heldButtons.remove(button)) return;
+            input(XSIM_INPUT_BUTTON, 0, 0, button, XSIM_INPUT_UP);
+            return;
+        }
         uint32_t usage = keyboardUsage(event->key());
         if (!input || event->isAutoRepeat() || !heldKeys.remove(usage)) return;
         input(XSIM_INPUT_KEYBOARD, 0, 0, usage, XSIM_INPUT_UP);
@@ -104,8 +122,9 @@ protected:
         if (input) {
             if (touchDown) input(XSIM_INPUT_TOUCH, lastTouch.x(), lastTouch.y(), 0, XSIM_INPUT_UP);
             for (uint32_t usage : heldKeys) input(XSIM_INPUT_KEYBOARD, 0, 0, usage, XSIM_INPUT_UP);
+            for (uint32_t button : heldButtons) input(XSIM_INPUT_BUTTON, 0, 0, button, XSIM_INPUT_UP);
         }
-        touchDown = false; heldKeys.clear();
+        touchDown = false; heldKeys.clear(); heldButtons.clear();
     }
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
@@ -198,7 +217,7 @@ int main(int argc, char **argv) {
                 std::fprintf(stderr, "Qt input emitted: sequence=%llu type=%u state=%u code=%u\n", static_cast<unsigned long long>(inputSequence), type, state, code);
             };
             QObject::connect(peer, &QLocalSocket::disconnected, &app, [&, peer] {
-                window.input = {}; window.touchDown = false; window.heldKeys.clear();
+                window.input = {}; window.touchDown = false; window.heldKeys.clear(); window.heldButtons.clear();
                 inputSocket = nullptr; peer->deleteLater();
             });
             std::fprintf(stderr, "Darwin Indigo input sender connected\n");

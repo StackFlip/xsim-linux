@@ -34,7 +34,9 @@ if os.environ.get('XSIM_DISPLAY_HOST_PROVIDER'):
     LISTENER_SNAPSHOT = PADDING_ADDON = Path(os.environ['XSIM_DISPLAY_HOST_PROVIDER'])
 elif os.environ.get('XSIM_METAL_HOST_SNAPSHOT') and os.environ.get('XSIM_METAL_ENABLE') != '0':
     LISTENER_SNAPSHOT = PADDING_ADDON = Path(os.environ['XSIM_METAL_HOST_SNAPSHOT']) / 'display-provider'
-if os.environ.get('XSIM_BUILD_OUTPUT'):
+if os.environ.get('XSIM_DISPLAY_HOST_KIT'):
+    KIT = Path(os.environ['XSIM_DISPLAY_HOST_KIT'])
+elif os.environ.get('XSIM_BUILD_OUTPUT'):
     KIT = Path(os.environ['XSIM_BUILD_OUTPUT'])/'host-kit'
 MODE_CONFIGURATION = PADDING_ADDON/'host-mode-configuration.json'
 METAL_SERVICE_LABEL = 'org.xsim.display.managed29.metal-sim-server'
@@ -167,7 +169,7 @@ def receiver_inventory():
 def rebase_host_kit(value, kit):
     import re
     value=value.replace('/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-ui-bridge-handoff-v1', guest(kit))
-    if os.environ.get('XSIM_BUILD_OUTPUT'):
+    if os.environ.get('XSIM_DISPLAY_HOST_KIT') or os.environ.get('XSIM_BUILD_OUTPUT'):
         value=re.sub(r'/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/[^:\s]*/host-kit/bridge', lambda _: guest(kit), value)
     return value
 
@@ -219,6 +221,8 @@ class Services:
             cmd.extend(['--env','XSIM_METAL_ENABLE=1','--env','XSIM_METAL_HOST_SNAPSHOT='+str(metal_snapshot)])
         if os.environ.get('XSIM_DISPLAY_HOST_PROVIDER'):
             cmd.extend(['--env','XSIM_DISPLAY_HOST_PROVIDER='+os.environ['XSIM_DISPLAY_HOST_PROVIDER']])
+        if os.environ.get('XSIM_DISPLAY_HOST_KIT'):
+            cmd.extend(['--env','XSIM_DISPLAY_HOST_KIT='+os.environ['XSIM_DISPLAY_HOST_KIT']])
         if os.environ.get('XSIM_BUILD_OUTPUT'):
             cmd.extend(['--env','XSIM_BUILD_OUTPUT='+os.environ['XSIM_BUILD_OUTPUT']])
         cmd.extend([container_name(),'python3','-B','-c','import json;from tools.run_display_host_services import receiver_inventory;print(json.dumps(receiver_inventory(),indent=2))'])

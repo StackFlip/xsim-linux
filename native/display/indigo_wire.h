@@ -8,6 +8,7 @@
 #define XSIM_INDIGO_TOUCH_SIZE 352u
 #define XSIM_INDIGO_KEYBOARD_TARGET 100u
 #define XSIM_INDIGO_MAIN_SCREEN_TARGET 50u
+#define XSIM_INDIGO_MAIN_SCREEN_BUTTONS_TARGET 51u
 static void xsim_indigo_double(unsigned char *out, double value)
 { union { double value; uint64_t bits; } storage = {value}; xsim_write_u64(out, storage.bits); }
 static void xsim_indigo_header(unsigned char *out, uint32_t port, uint32_t size, uint8_t records)
@@ -27,6 +28,16 @@ static inline void xsim_indigo_keyboard(unsigned char *out, uint32_t port, uint6
     xsim_write_u32(data + 28, usage); xsim_write_u32(data + 36, page);
     /* Timestamp is already in Mach units, so the original decoder's +0x91
      * conversion bit remains clear. */
+}
+static inline void xsim_indigo_button(unsigned char *out, uint32_t port, uint64_t time,
+                                      uint32_t source, int down)
+{
+    xsim_indigo_header(out, port, XSIM_INDIGO_KEYBOARD_SIZE, 1);
+    unsigned char *data = out + 32;
+    xsim_write_u32(data, 2); xsim_write_u64(data + 4, time);
+    xsim_write_u32(data + 16, source); /* 0 = IndigoButtonEventSourceHomeButton (0x0C/0x40). */
+    xsim_write_u32(data + 20, down ? 1 : 2);
+    xsim_write_u32(data + 24, XSIM_INDIGO_MAIN_SCREEN_BUTTONS_TARGET);
 }
 static inline void xsim_indigo_touch(unsigned char *out, uint32_t port, uint64_t time,
                                     double x, double y, int down, int moving)
