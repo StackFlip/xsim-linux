@@ -327,6 +327,10 @@ def build_kernel_adapters(
         ("linux_fs", kqueue_cmd_dir, "*kqueue-linux_fs.json", native_dir / "kqueue_linux_fs.c", (), (), "base", "linux_fs.o"),
         ("linux_platform", kqueue_cmd_dir, "*kqueue-linux_platform.json", native_dir / "kqueue_linux_platform.c", (), (), "base", "linux_platform.o"),
         ("linux_vnode", kqueue_cmd_dir, "*kqueue-linux_vnode.json", native_dir / "kqueue_linux_vnode.c", (), (), "base", "linux_vnode.o"),
+        ("linux_write", kqueue_cmd_dir, "*kqueue-linux_write.json", native_dir / "kqueue_linux_write.c", (), (), "base", "linux_write.o"),
+        ("linux_read", kqueue_cmd_dir, "*kqueue-linux_read.json", native_dir / "kqueue_linux_read.c", (), (), "base", "linux_read.o"),
+        ("common_filter", kqueue_cmd_dir, "*kqueue-common_filter.json", native_dir / "kqueue_common_filter.c", (), (), "base", "common_filter.o"),
+        ("common_kqueue", kqueue_cmd_dir, "*kqueue-common_kqueue.json", native_dir / "kqueue_common_kqueue.c", (), (), "base", "common_kqueue.o"),
         ("filesystem", cmd_dir, "*base-filesystem.json", converted_filesystem, (), (native_dir,), "base", "filesystem.o"),
         ("kernel_init", cmd_dir, "*base-kernel_init.json", converted_kernel_init, (), (native_dir,), "base", "kernel_init.o"),
         ("spawnattr", cmd_dir, "*base-spawnattr.json", native_dir / "spawnattr.c", (), (native_dir,), "base", "spawnattr.o"),
@@ -361,7 +365,16 @@ def build_kernel_adapters(
     for unit, unit_cmd_dir, pattern, src_path, extra_defs, extra_incs, link_group, obj_key in compile_specs:
         recorded = _load_recorded_command(unit_cmd_dir, pattern)
         quote_incs: tuple[Path, ...] = ()
-        if unit in ("common_map", "linux_fs", "linux_platform", "linux_vnode"):
+        if unit in (
+            "common_map",
+            "linux_fs",
+            "linux_platform",
+            "linux_vnode",
+            "linux_write",
+            "linux_read",
+            "common_filter",
+            "common_kqueue",
+        ):
             incs: list[Path] = []
             for tok in recorded:
                 if tok.startswith("-I") and tok.endswith("/src/common"):

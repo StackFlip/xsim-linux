@@ -27,6 +27,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from tools.build_sim_networking_l2 import verify_networking_l2_snapshot
 from tools.clean_prefix_accounts import ensure_system_accounts
 from tools.metal_host_config import (
     DEFAULT_VK_ICD_LAVAPIPE,
@@ -50,6 +51,14 @@ HOST_RUNTIME_ROOT = (
 WIDGET_JOBS = ("com.apple.chronod", "com.apple.pluginkit.pkd", "com.apple.FileCoordination")
 WALLPAPER_JOBS = ("com.apple.PosterBoard", "com.apple.pluginkit.pkd")
 DASD_JOBS = ("com.apple.dasd",)
+NETWORKING_L2_ORIGINAL_JOBS = (
+    "com.apple.configd_sim",
+    "com.apple.trustd",
+    "com.apple.distnoted.xpc.daemon",
+    "com.apple.geod",
+)
+CONFIGD_HOST_ADAPTER_LABEL = "org.xsim.configd-host"
+DEFAULT_NETWORKING_L2_SNAPSHOT = CACHE_BASE / "sim-networking-l2-wave6_27b"
 
 WIDGET_TARGET_PROGS = (
     "WidgetRenderer_Default",
@@ -114,6 +123,11 @@ STEP6_LOG_TOKENS = (
     "PosterBoard",
     "WidgetRenderer",
     "dasd",
+    "configd_sim",
+    "trustd",
+    "distnoted",
+    "geod",
+    "org.xsim.configd-host",
 )
 DEFAULT_M2V_CLI = CACHE_BASE / "m2v-target/debug/metal2vulkan"
 DEFAULT_M2V_PROFILE = Path(
@@ -343,6 +357,15 @@ accounts = (
             "passwd": "_securityd:*:64:64:securityd:/var/empty:/usr/bin/false",
             "master.passwd": "_securityd:*:64:64::0:0:securityd:/var/empty:/usr/bin/false",
             "group": "_securityd:*:64:",
+        },
+    ),
+    (
+        "_distnote",
+        "241",
+        {
+            "passwd": "_distnote:*:241:241:DistNote:/var/empty:/usr/bin/false",
+            "master.passwd": "_distnote:*:241:241::0:0:DistNote:/var/empty:/usr/bin/false",
+            "group": "_distnote:*:241:",
         },
     ),
 )
@@ -665,6 +688,8 @@ if prefix.is_dir() and not prefix.is_symlink():
     candidates = [
         *sorted(prefix.glob(".init.pid*")),
         prefix / ".darlingserver.sock",
+        prefix / "var/run/mDNSResponder",
+        prefix / "private/var/run/mDNSResponder",
         prefix / "private/var/log/dserver.log",
         *sorted(prefix.glob("private/var/tmp/org.xsim.device.*.launchd_sim/*")),
         *sorted(prefix.glob("private/tmp/launchd-*")),
@@ -1016,6 +1041,97 @@ def stage_original_jobs_in_tree(
         "manifest_sha256": manifest_sha,
         "jobs": staged_records,
     }
+
+
+def stage_configd_host_adapter_in_tree(
+    tree: Path,
+    snapshot_dir: Path,
+    *,
+    runtime_root_override: Path | None = None,
+) -> dict:
+    """Stage the minimal org.xsim.configd-host Mach responder job and update manifest."""
+    tree = Path(tree)
+    snapshot_dir = Path(snapshot_dir).resolve()
+    snap_info = verify_networking_l2_snapshot(snapshot_dir)
+
+    config_dir = tree / "configuration"
+    manifest_path = config_dir / "manifest.json"
+    if not manifest_path.is_file():
+        raise FileNotFoundError(f"Missing {manifest_path}")
+    manifest = json.loads(manifest_path.read_text())
+
+    jobs_dir = config_dir / "jobs"
+    jobs_dir.mkdir(parents=True, exist_ok=True)
+    logs_dir = tree / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    resolved_tree = tree.resolve()
+    plist_obj = {
+        "Label": CONFIGD_HOST_ADAPTER_LABEL,
+        "ProgramArguments": [
+            "/Volumes/SystemRoot" + str(snapshot_dir / "xsim_configd_host"),
+        ],
+        "RootedSimulatorPath": True,
+        "MachServices": {
+            "com.apple.SystemConfiguration.configd": True,
+        },
+        "LimitLoadToSessionType": "System",
+        "StandardOutPath": "/Volumes/SystemRoot"
+        + str(resolved_tree / "logs" / f"{CONFIGD_HOST_ADAPTER_LABEL}.stdout.log"),
+        "StandardErrorPath": "/Volumes/SystemRoot"
+        + str(resolved_tree / "logs" / f"{CONFIGD_HOST_ADAPTER_LABEL}.stderr.log"),
+    }
+    plist_bytes = plistlib.dumps(plist_obj, sort_keys=False)
+    job_path = jobs_dir / f"{CONFIGD_HOST_ADAPTER_LABEL}.plist"
+    if job_path.is_symlink():
+        job_path.unlink()
+    job_path.write_bytes(plist_bytes)
+    job_path.chmod(0o644)
+
+    gen_rel = f"jobs/{CONFIGD_HOST_ADAPTER_LABEL}.plist"
+    digest = hashlib.sha256(plist_bytes).hexdigest()
+    manifest.setdefault("generated_files", {})[gen_rel] = digest
+    adapter_labels = list(manifest.get("xsim_adapter_labels") or [])
+    if CONFIGD_HOST_ADAPTER_LABEL not in adapter_labels:
+        adapter_labels.append(CONFIGD_HOST_ADAPTER_LABEL)
+    manifest["xsim_adapter_labels"] = adapter_labels
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+    manifest_sha = _refresh_manifest_hashes(
+        config_dir, runtime_root_override=runtime_root_override
+    )
+    return {
+        "label": CONFIGD_HOST_ADAPTER_LABEL,
+        "plist_path": str(job_path),
+        "plist_sha256": digest,
+        "manifest_sha256": manifest_sha,
+        "snapshot_dir": snap_info["snapshot_dir"],
+        "snapshot_sha256": snap_info["snapshot_sha256"],
+        "xsim_configd_host_sha256": snap_info["artifacts"]["xsim_configd_host"],
+    }
+
+
+def unstage_configd_host_adapter_in_tree(config_dir: Path, manifest: dict) -> bool:
+    """Remove org.xsim.configd-host.plist and its manifest tracking from config_dir."""
+    changed = False
+    job_path = Path(config_dir) / "jobs" / f"{CONFIGD_HOST_ADAPTER_LABEL}.plist"
+    if job_path.is_symlink() or job_path.exists():
+        job_path.unlink()
+        changed = True
+    gen_files = manifest.get("generated_files")
+    if (
+        isinstance(gen_files, dict)
+        and gen_files.pop(f"jobs/{CONFIGD_HOST_ADAPTER_LABEL}.plist", None) is not None
+    ):
+        changed = True
+    adapters = manifest.get("xsim_adapter_labels")
+    if isinstance(adapters, list) and CONFIGD_HOST_ADAPTER_LABEL in adapters:
+        remaining = [lbl for lbl in adapters if lbl != CONFIGD_HOST_ADAPTER_LABEL]
+        if remaining:
+            manifest["xsim_adapter_labels"] = remaining
+        else:
+            manifest.pop("xsim_adapter_labels", None)
+        changed = True
+    return changed
 
 
 def seed_icons_cache_dir(
@@ -1511,6 +1627,215 @@ def seed_sample_content_dir(
     }
 
 
+_CONTAINER_ENSURE_NETWORKING_DIRS_SCRIPT = """
+import json, os, stat, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+uid = int(sys.argv[2])
+gid = int(sys.argv[3])
+created = []
+
+targets = [
+    (root / "prefix/var", (("run", True),)),
+    (root / "prefix/private/var", (("run", True),)),
+]
+for data_name in ("device/data", "ui-device/data"):
+    base = root / data_name
+    if base.is_dir() and not base.is_symlink():
+        targets.append((base, (
+            ("private/var/protected/trustd/private", False),
+            ("Library/Keychains/Analytics", False),
+        )))
+
+for base, rel_specs in targets:
+    if not base.is_dir() or base.is_symlink():
+        continue
+    for rel, leaf_only_777 in rel_specs:
+        cur = base
+        parts = Path(rel).parts
+        for idx, part in enumerate(parts):
+            cur = cur / part
+            existed = cur.is_dir()
+            cur.mkdir(exist_ok=True)
+            if not existed:
+                os.chown(cur, uid, gid)
+                created.append(str(cur))
+            if leaf_only_777:
+                os.chmod(cur, 0o777)
+            elif part in ("trustd", "private", "Keychains", "Analytics") and idx >= (len(parts) - 2):
+                os.chmod(cur, 0o777)
+            else:
+                mode = stat.S_IMODE(cur.stat().st_mode)
+                if (mode & 0o755) != 0o755:
+                    os.chmod(cur, mode | 0o755)
+print(json.dumps({"created": created}))
+""".strip()
+
+
+def ensure_networking_writable_dirs(
+    tree: Path,
+    *,
+    container: str,
+    uid: int = 1000,
+    gid: int = 1000,
+) -> list[str]:
+    """Ensure prefix/private/var/run, trustd/private, and Library/Keychains/Analytics exist and are writable."""
+    import stat
+
+    tree = Path(tree)
+    created: list[str] = []
+    targets: list[tuple[Path, tuple[tuple[str, bool], ...]]] = [
+        (tree / "prefix/var", (("run", True),)),
+        (tree / "prefix/private/var", (("run", True),)),
+    ]
+    for data_name in ("device/data", "ui-device/data"):
+        base = tree / data_name
+        targets.append(
+            (
+                base,
+                (
+                    ("private/var/protected/trustd/private", False),
+                    ("Library/Keychains/Analytics", False),
+                ),
+            )
+        )
+    try:
+        for base, rel_specs in targets:
+            if not base.is_dir() or base.is_symlink():
+                continue
+            for rel, leaf_only_777 in rel_specs:
+                cur = base
+                parts = Path(rel).parts
+                for idx, part in enumerate(parts):
+                    cur = cur / part
+                    if not cur.exists():
+                        cur.mkdir()
+                        created.append(str(cur))
+                    if leaf_only_777 or (
+                        part in ("trustd", "private", "Keychains", "Analytics")
+                        and idx >= (len(parts) - 2)
+                    ):
+                        os.chmod(cur, 0o777)
+                    else:
+                        mode = stat.S_IMODE(cur.stat().st_mode)
+                        if (mode & 0o755) != 0o755:
+                            os.chmod(cur, mode | 0o755)
+    except PermissionError:
+        proc = subprocess.run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "root",
+                container,
+                "python3",
+                "-B",
+                "-c",
+                _CONTAINER_ENSURE_NETWORKING_DIRS_SCRIPT,
+                str(tree),
+                str(uid),
+                str(gid),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if proc.stdout and proc.stdout.strip():
+            created = list(json.loads(proc.stdout).get("created", []))
+    return created
+
+
+_CONTAINER_ENSURE_MDNS_SYMLINKS_SCRIPT = """
+import json, os, sys
+from pathlib import Path
+
+tree = Path(sys.argv[1])
+target_str = sys.argv[2]
+prefix = tree / "prefix"
+ensured = []
+
+if prefix.is_dir() and not prefix.is_symlink():
+    for rel in ("var/run/mDNSResponder", "private/var/run/mDNSResponder"):
+        link_path = prefix / rel
+        link_path.parent.mkdir(parents=True, exist_ok=True)
+        if link_path.is_symlink() or link_path.exists():
+            link_path.unlink()
+        os.symlink(target_str, link_path)
+        try:
+            os.lchown(link_path, 1000, 1000)
+        except OSError:
+            pass
+        ensured.append(str(link_path))
+
+print(json.dumps({"ensured": ensured}))
+""".strip()
+
+
+def ensure_mdns_socket_symlinks(
+    tree: Path,
+    mdns_sock_path: Path,
+    *,
+    container: str,
+) -> list[str]:
+    """Point prefix/var/run/mDNSResponder and prefix/private/var/run/mDNSResponder at /Volumes/SystemRoot<mdns_sock_path>."""
+    tree = Path(tree)
+    prefix = tree / "prefix"
+    target_str = "/Volumes/SystemRoot" + str(Path(mdns_sock_path).resolve())
+    ensured: list[str] = []
+
+    if not prefix.is_dir() or prefix.is_symlink():
+        return ensured
+
+    try:
+        for rel in ("var/run/mDNSResponder", "private/var/run/mDNSResponder"):
+            link_path = prefix / rel
+            link_path.parent.mkdir(parents=True, exist_ok=True)
+            if link_path.is_symlink() or link_path.exists():
+                link_path.unlink()
+            os.symlink(target_str, link_path)
+            ensured.append(str(link_path))
+    except PermissionError:
+        proc = subprocess.run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "root",
+                container,
+                "python3",
+                "-B",
+                "-c",
+                _CONTAINER_ENSURE_MDNS_SYMLINKS_SCRIPT,
+                str(tree),
+                target_str,
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        if proc.stdout and proc.stdout.strip():
+            ensured = list(json.loads(proc.stdout).get("ensured", []))
+    return ensured
+
+
+def _mdns_live_link_command(mdns_sock_path: Path) -> list[str]:
+    """Build the in-guest command that links /var/run/mDNSResponder after Darling startup."""
+    target = "/Volumes/SystemRoot" + str(Path(mdns_sock_path).resolve())
+    return [
+        "/bin/sh",
+        "-c",
+        (
+            "mkdir -p /var/run /private/var/run "
+            "&& rm -f /var/run/mDNSResponder /private/var/run/mDNSResponder "
+            '&& ln -sf "$1" /var/run/mDNSResponder '
+            '&& ln -sf "$1" /private/var/run/mDNSResponder'
+        ),
+        "_",
+        target,
+    ]
+
+
 def ensure_icons_cache_ownership(
     tree: Path,
     *,
@@ -1592,11 +1917,14 @@ def ensure_icons_cache_ownership(
         else:
             details.append({"cache_dir": str(cache_dir)})
 
+    net_dirs_created = ensure_networking_writable_dirs(tree, container=container)
+
     return {
         "accounts_updated": accounts_updated,
         "accounts_via_container": accounts_via_container,
         "cache_dirs": [str(t) for t in targets],
         "details": details,
+        "networking_dirs_created": net_dirs_created,
     }
 
 
@@ -1780,6 +2108,8 @@ def _strip_diag_stderr_from_config_dir(
     if jobs_dir.is_dir():
         for job_plist in sorted(jobs_dir.glob("*.plist")):
             if job_plist.is_symlink() or not job_plist.is_file():
+                continue
+            if job_plist.stem == CONFIGD_HOST_ADAPTER_LABEL:
                 continue
             job_data = plistlib.loads(job_plist.read_bytes())
             job_env = job_data.get("EnvironmentVariables")
@@ -1965,6 +2295,8 @@ def _apply_activity_env_to_config_dir(
         for job_plist in sorted(jobs_dir.glob("*.plist")):
             if job_plist.is_symlink() or not job_plist.is_file():
                 continue
+            if job_plist.stem == CONFIGD_HOST_ADAPTER_LABEL:
+                continue
             jdata = plistlib.loads(job_plist.read_bytes())
             jenv = jdata.setdefault("EnvironmentVariables", {})
             if _set_activity_env(
@@ -1995,6 +2327,7 @@ def _reconcile_reused_config_dir(
     quiet_os_log: bool,
     os_activity_debug: bool = False,
     step6_labels: list[str] | tuple[str, ...] | None = None,
+    enable_networking_l2: bool = False,
     runtime_root_override: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
     trim_self_inserts: bool = False,
@@ -2013,6 +2346,7 @@ def _reconcile_reused_config_dir(
             set(WIDGET_JOBS)
             | set(WALLPAPER_JOBS)
             | set(DASD_JOBS)
+            | set(NETWORKING_L2_ORIGINAL_JOBS)
             | set(manifest.get("step6_staged_labels") or ())
         ) - base_labels
         wanted = set(step6_labels)
@@ -2028,6 +2362,9 @@ def _reconcile_reused_config_dir(
             src_files = [entry for entry in src_files if entry.get("label") != lbl]
         manifest["source_files"] = src_files
         manifest["step6_staged_labels"] = list(step6_labels)
+    if not enable_networking_l2:
+        if unstage_configd_host_adapter_in_tree(config_dir, manifest):
+            removed_optional_jobs.append(CONFIGD_HOST_ADAPTER_LABEL)
 
     updated_jobs = _apply_activity_env_to_config_dir(
         config_dir,
@@ -2196,6 +2533,7 @@ def prepare_reused_boot_tree(
     quiet_os_log: bool = False,
     os_activity_debug: bool = False,
     step6_labels: list[str] | tuple[str, ...] = (),
+    enable_networking_l2: bool = False,
     runtime_root_override: Path | None = None,
     dyld_shared_cache_dir: Path | None = None,
     trim_self_inserts: bool = False,
@@ -2252,6 +2590,7 @@ def prepare_reused_boot_tree(
         quiet_os_log=quiet_os_log,
         os_activity_debug=os_activity_debug,
         step6_labels=step6_labels,
+        enable_networking_l2=enable_networking_l2,
         runtime_root_override=runtime_root_override,
         dyld_shared_cache_dir=dyld_shared_cache_dir,
         trim_self_inserts=trim_self_inserts,
@@ -2312,6 +2651,8 @@ def _inject_diag_stderr_into_config_dir(
     if jobs_dir.is_dir():
         for job_plist in sorted(jobs_dir.glob("*.plist")):
             if job_plist.is_symlink() or not job_plist.is_file():
+                continue
+            if job_plist.stem == CONFIGD_HOST_ADAPTER_LABEL:
                 continue
             job_data = plistlib.loads(job_plist.read_bytes())
             job_env = job_data.setdefault("EnvironmentVariables", {})
@@ -3286,6 +3627,7 @@ def _collect_phase2_evidence(
     for name in (
         "metal-sim-server.log",
         "metal-vulkan-host.log",
+        "mdns-bridge.log",
         "iosurface-remote-server.log",
         "sfb-listener.log",
         "installed-report.json",
@@ -4698,6 +5040,63 @@ def _wait_vulkan_host_ready(
     raise TimeoutError(f"Timed out after {timeout_seconds:.0f}s waiting for metal-vulkan-host ready: {tail}")
 
 
+def _start_mdns_bridge(
+    bridge_bin: Path,
+    sock_path: Path,
+    log_path: Path,
+    *,
+    container: str = DEFAULT_CONTAINER,
+) -> subprocess.Popen:
+    sock_path.parent.mkdir(parents=True, exist_ok=True)
+    if sock_path.exists() or sock_path.is_symlink():
+        try:
+            sock_path.unlink()
+        except PermissionError:
+            subprocess.run(
+                ["docker", "exec", "--user", "root", container, "rm", "-f", str(sock_path)],
+                check=True,
+            )
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.write_text("", encoding="utf-8")
+    return subprocess.Popen(
+        [
+            str(bridge_bin),
+            "--socket",
+            str(sock_path),
+            "--log",
+            str(log_path),
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+def _wait_mdns_bridge_ready(
+    proc: subprocess.Popen,
+    log_path: Path,
+    sock_path: Path,
+    timeout_seconds: float = 10.0,
+) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            err_text = proc.stderr.read() if proc.stderr is not None else ""
+            tail = log_path.read_text(errors="replace")[-2000:] if log_path.exists() else ""
+            raise RuntimeError(
+                f"xsim_mdns_bridge exited early with code {proc.returncode}: {err_text} {tail}".strip()
+            )
+        if (
+            log_path.exists()
+            and "xsim-mdns-bridge ready " in log_path.read_text(errors="replace")
+            and sock_path.is_socket()
+        ):
+            return
+        time.sleep(0.05)
+    tail = log_path.read_text(errors="replace")[-2000:] if log_path.exists() else ""
+    raise TimeoutError(f"Timed out after {timeout_seconds:.0f}s waiting for xsim_mdns_bridge ready: {tail}")
+
+
 _CONTAINER_VALIDATE_COMPOSITION_SCRIPT = """
 import hashlib, json, plistlib, sys
 from pathlib import Path
@@ -4706,6 +5105,7 @@ cfg = json.loads(sys.argv[1])
 root = Path(cfg["root"])
 runtime_job_dirs = tuple(cfg["runtime_job_dirs"])
 original_labels = set(cfg["original_labels"])
+adapter_labels = set(cfg.get("adapter_labels") or ())
 quiet_os_log = bool(cfg.get("quiet_os_log", False))
 
 def sha(path):
@@ -4736,6 +5136,13 @@ for subdir, labels in (("configuration", cfg["service_labels"]), ("ui-configurat
             assert path.is_symlink() and not path.readlink().is_absolute(), str(path)
             assert path.resolve() == original.resolve(), (path, original)
             assert sha(path) == sha(original), str(path)
+            continue
+        if label in adapter_labels:
+            path = config / "jobs" / (label + ".plist")
+            assert path.is_file() and not path.is_symlink(), str(path)
+            data = plistlib.loads(path.read_bytes())
+            assert data.get("Label") == label, (path, data.get("Label"))
+            assert data.get("RootedSimulatorPath") is True, str(path)
             continue
         env = plistlib.loads((config / "jobs" / (label + ".plist")).read_bytes())["EnvironmentVariables"]
         if not quiet_os_log:
@@ -5216,6 +5623,8 @@ def run_boot_trace(
     stage_wallpaper: bool = False,
     stage_dasd: bool = False,
     extra_original_jobs: str | None = None,
+    enable_networking_l2: bool = False,
+    networking_l2_snapshot: Path = DEFAULT_NETWORKING_L2_SNAPSHOT,
     metal_fast: bool = False,
     seed_icons_cache: Path | None = None,
     diag_stderr_progs: str = "",
@@ -5282,6 +5691,23 @@ def run_boot_trace(
         stage_dasd=stage_dasd,
         extra_original_jobs=extra_original_jobs,
     )
+    networking_l2_snapshot = Path(networking_l2_snapshot)
+    adapter_labels: list[str] = []
+    verified_l2_snapshot: dict | None = None
+    mdns_sock_path: Path | None = None
+    if enable_networking_l2:
+        verified_l2_snapshot = verify_networking_l2_snapshot(networking_l2_snapshot)
+        for lbl in NETWORKING_L2_ORIGINAL_JOBS:
+            if lbl not in step6_labels:
+                step6_labels.append(lbl)
+        adapter_labels.append(CONFIGD_HOST_ADAPTER_LABEL)
+        mdns_sock_path = tree / "mdns.sock"
+        mdns_sock_bytes = len(os.fsencode(mdns_sock_path.resolve()))
+        if mdns_sock_bytes > 103:
+            raise ValueError(
+                f"mDNSResponder socket path is {mdns_sock_bytes} bytes; "
+                f"max AF_UNIX sun_path is 103 bytes: {mdns_sock_path}"
+            )
     resolved_target, resolved_service = resolve_trace_targeting(
         target_prog=target_prog,
         enable_backboardd_metal=enable_backboardd_metal,
@@ -5329,6 +5755,7 @@ def run_boot_trace(
             quiet_os_log=quiet_os_log,
             os_activity_debug=os_activity_debug,
             step6_labels=step6_labels,
+            enable_networking_l2=enable_networking_l2,
             dyld_shared_cache_dir=dyld_shared_cache_dir,
             trim_self_inserts=trim_self,
         )
@@ -5388,6 +5815,11 @@ def run_boot_trace(
         else None
     )
     step6_info = stage_original_jobs_in_tree(tree, step6_labels) if step6_labels else None
+    configd_host_info = (
+        stage_configd_host_adapter_in_tree(tree, networking_l2_snapshot)
+        if enable_networking_l2
+        else None
+    )
     seed_info = (
         seed_icons_cache_dir(tree, seed_icons_cache, container=container)
         if seed_icons_cache is not None
@@ -5434,6 +5866,22 @@ def run_boot_trace(
         if reuse_info is not None and seed_icons_cache is None
         else ensure_icons_cache_ownership(tree, container=container)
     )
+    if enable_networking_l2:
+        net_dirs = ensure_networking_writable_dirs(tree, container=container)
+        if isinstance(icons_own_info, dict) and net_dirs:
+            existing_net = list(icons_own_info.get("networking_dirs_created") or ())
+            for d in net_dirs:
+                if d not in existing_net:
+                    existing_net.append(d)
+            icons_own_info["networking_dirs_created"] = existing_net
+        if mdns_sock_path is not None:
+            mdns_links = ensure_mdns_socket_symlinks(
+                tree,
+                mdns_sock_path,
+                container=container,
+            )
+            if isinstance(icons_own_info, dict) and mdns_links:
+                icons_own_info["mdns_socket_symlinks"] = mdns_links
 
     display_provider = (
         step2_build / "display-provider"
@@ -5559,8 +6007,14 @@ def run_boot_trace(
         if resolved_host_kit is not None:
             host_services.KIT = resolved_host_kit
             self.kit = resolved_host_kit / "bridge"
+
+        def _link_live_mdns() -> None:
+            if enable_networking_l2 and mdns_sock_path is not None:
+                self.command("link-mdns-responder", _mdns_live_link_command(mdns_sock_path))
+
         if METAL_SERVICE_LABEL in self.jobs:
             orig_start(self)
+            _link_live_mdns()
             return
         log = Path(self.out) / "metal-sim-server.log"
         guest = host_services.guest
@@ -5642,6 +6096,7 @@ def run_boot_trace(
                     }
                 )
             )
+        _link_live_mdns()
         nonlocal video_start_info
         if video_recorder is not None and video_start_info is None:
             video_start_info = video_recorder.start()
@@ -5726,7 +6181,7 @@ def run_boot_trace(
     orig_validate_composition = getattr(lifecycle, "validate_composition", None)
 
     def _append_step6_lifecycle_labels() -> None:
-        if not step6_labels:
+        if not step6_labels and not adapter_labels:
             return
         cur_svc = list(getattr(lifecycle, "SERVICE_LABELS", ()))
         cur_orig = list(getattr(lifecycle, "ORIGINAL_SERVICE_LABELS", ()))
@@ -5735,6 +6190,9 @@ def run_boot_trace(
                 cur_svc.append(lbl)
             if lbl not in cur_orig:
                 cur_orig.append(lbl)
+        for lbl in adapter_labels:
+            if lbl not in cur_svc:
+                cur_svc.append(lbl)
         lifecycle.SERVICE_LABELS = tuple(cur_svc)
         lifecycle.ORIGINAL_SERVICE_LABELS = tuple(cur_orig)
 
@@ -5744,6 +6202,7 @@ def run_boot_trace(
             "service_labels": list(lifecycle.SERVICE_LABELS),
             "ui_labels": list(lifecycle.UI_LABELS),
             "original_labels": list(lifecycle.ORIGINAL_SERVICE_LABELS),
+            "adapter_labels": list(adapter_labels),
             "runtime_job_dirs": list(RUNTIME_JOB_DIRS),
             "quiet_os_log": bool(quiet_os_log),
         }
@@ -5763,7 +6222,7 @@ def run_boot_trace(
             check=True,
         )
 
-    if step6_labels:
+    if step6_labels or adapter_labels:
         _append_step6_lifecycle_labels()
         lifecycle.validate_composition = _validate_step6_in_container
         if callable(orig_select_lifecycle):
@@ -5795,6 +6254,7 @@ def run_boot_trace(
     exec_error = None
     vulkan_proc = None
     vulkan_log_file = None
+    mdns_proc = None
     profiler_proc = None
     profiler_fh = None
     profiler_jsonl: Path | None = None
@@ -5817,6 +6277,16 @@ def run_boot_trace(
                 quiet=bool(metal_fast),
             )
             _wait_vulkan_host_ready(vulkan_proc, vulkan_log_path, timeout_seconds=20.0)
+        if enable_networking_l2 and mdns_sock_path is not None and verified_l2_snapshot is not None:
+            mdns_bin = Path(verified_l2_snapshot["snapshot_dir"]) / "xsim_mdns_bridge"
+            mdns_log_path = tree / "mdns-bridge.log"
+            mdns_proc = _start_mdns_bridge(
+                mdns_bin,
+                mdns_sock_path,
+                mdns_log_path,
+                container=container,
+            )
+            _wait_mdns_bridge_ready(mdns_proc, mdns_log_path, mdns_sock_path, timeout_seconds=10.0)
         if tree.is_dir():
             stats_cfg_path = tree / "dserver-call-stats-path"
             stats_out_path = tree / "dserver-call-stats.json"
@@ -5840,7 +6310,7 @@ def run_boot_trace(
         exec_error = repr(exc)
         raise
     finally:
-        if step6_labels:
+        if step6_labels or adapter_labels:
             if orig_service_labels is not None:
                 lifecycle.SERVICE_LABELS = orig_service_labels
             if orig_original_labels is not None:
@@ -5884,6 +6354,16 @@ def run_boot_trace(
                     vulkan_proc.wait(timeout=5)
         if vulkan_log_file is not None:
             vulkan_log_file.close()
+        if mdns_proc is not None:
+            if mdns_proc.poll() is None:
+                mdns_proc.terminate()
+                try:
+                    mdns_proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    mdns_proc.kill()
+                    mdns_proc.wait(timeout=5)
+            if mdns_proc.stderr is not None:
+                mdns_proc.stderr.close()
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as post_pool:
             cache_future = post_pool.submit(_capture_runtime_caches)
             summary_future = post_pool.submit(
@@ -5948,6 +6428,14 @@ def run_boot_trace(
             "stage_wallpaper": stage_wallpaper,
             "stage_dasd": stage_dasd,
             "extra_original_jobs": step6_labels,
+            "enable_networking_l2": bool(enable_networking_l2),
+            "networking_l2_snapshot": (
+                verified_l2_snapshot["snapshot_dir"] if verified_l2_snapshot is not None else None
+            ),
+            "networking_l2_snapshot_sha256": (
+                verified_l2_snapshot["snapshot_sha256"] if verified_l2_snapshot is not None else None
+            ),
+            "configd_host_staging": configd_host_info,
             "metal_fast": metal_fast,
             "quiet_os_log": bool(quiet_os_log),
             "os_activity_debug": bool(os_activity_debug and not quiet_os_log),
@@ -6021,6 +6509,10 @@ def main() -> None:
     parser.add_argument("--stage-wallpaper", action="store_true")
     parser.add_argument("--stage-dasd", action="store_true")
     parser.add_argument("--extra-original-jobs", default=None)
+    parser.add_argument("--enable-networking-l2", action="store_true")
+    parser.add_argument(
+        "--networking-l2-snapshot", type=Path, default=DEFAULT_NETWORKING_L2_SNAPSHOT
+    )
     parser.add_argument("--metal-fast", action="store_true")
     parser.add_argument("--quiet-os-log", action="store_true")
     parser.add_argument("--os-activity-debug", action="store_true")
@@ -6069,6 +6561,8 @@ def main() -> None:
         stage_wallpaper=args.stage_wallpaper,
         stage_dasd=args.stage_dasd,
         extra_original_jobs=args.extra_original_jobs,
+        enable_networking_l2=args.enable_networking_l2,
+        networking_l2_snapshot=args.networking_l2_snapshot,
         metal_fast=args.metal_fast,
         seed_icons_cache=args.seed_icons_cache,
         diag_stderr_progs=args.diag_stderr_progs,

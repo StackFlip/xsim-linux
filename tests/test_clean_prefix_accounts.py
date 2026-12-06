@@ -22,6 +22,7 @@ class AccountTests(unittest.TestCase):
                 self.assertEqual(text.count('_iconservices:*:240:'), 1, n)
                 self.assertEqual(text.count('_trustd:*:282:'), 1, n)
                 self.assertEqual(text.count('_securityd:*:64:'), 1, n)
+                self.assertEqual(text.count('_distnote:*:241:'), 1, n)
                 self.assertTrue(text.startswith('root:'), n)
             self.assertIn('_iconservices:*:240:240:IconServices:/var/empty:/usr/bin/false', (p / 'passwd').read_text().splitlines())
             self.assertIn('_iconservices:*:240:240::0:0:IconServices:/var/empty:/usr/bin/false', (p / 'master.passwd').read_text().splitlines())
@@ -32,6 +33,9 @@ class AccountTests(unittest.TestCase):
             self.assertIn('_securityd:*:64:64:securityd:/var/empty:/usr/bin/false', (p / 'passwd').read_text().splitlines())
             self.assertIn('_securityd:*:64:64::0:0:securityd:/var/empty:/usr/bin/false', (p / 'master.passwd').read_text().splitlines())
             self.assertIn('_securityd:*:64:', (p / 'group').read_text().splitlines())
+            self.assertIn('_distnote:*:241:241:DistNote:/var/empty:/usr/bin/false', (p / 'passwd').read_text().splitlines())
+            self.assertIn('_distnote:*:241:241::0:0:DistNote:/var/empty:/usr/bin/false', (p / 'master.passwd').read_text().splitlines())
+            self.assertIn('_distnote:*:241:', (p / 'group').read_text().splitlines())
 
     def test_ensure_system_accounts_standalone_and_idempotent(self):
         with tempfile.TemporaryDirectory() as d:
@@ -51,6 +55,7 @@ class AccountTests(unittest.TestCase):
                     '_iconservices:*:240:240:IconServices:/var/empty:/usr/bin/false',
                     '_trustd:*:282:282:Trust Evaluation Agent:/var/empty:/usr/bin/false',
                     '_securityd:*:64:64:securityd:/var/empty:/usr/bin/false',
+                    '_distnote:*:241:241:DistNote:/var/empty:/usr/bin/false',
                 ],
             )
             self.assertEqual(
@@ -60,6 +65,7 @@ class AccountTests(unittest.TestCase):
                     '_iconservices:*:240:',
                     '_trustd:*:282:',
                     '_securityd:*:64:',
+                    '_distnote:*:241:',
                 ],
             )
 
@@ -71,12 +77,14 @@ class AccountTests(unittest.TestCase):
             self.assertEqual((p / 'master.passwd').read_text().count('_iconservices:*:240:'), 1)
             self.assertEqual((p / 'master.passwd').read_text().count('_trustd:*:282:'), 1)
             self.assertEqual((p / 'master.passwd').read_text().count('_securityd:*:64:'), 1)
+            self.assertEqual((p / 'master.passwd').read_text().count('_distnote:*:241:'), 1)
 
-            # Matching by id (240 / 282 / 64) under custom names also prevents duplication.
+            # Matching by id (240 / 282 / 64 / 241) under custom names also prevents duplication.
             (p / 'passwd').write_text(
                 'custom_i:*:240:240:Custom:/var/empty:/usr/bin/false\n'
                 'custom_t:*:282:282:Custom:/var/empty:/usr/bin/false\n'
                 'custom_s:*:64:64:Custom:/var/empty:/usr/bin/false\n'
+                'custom_d:*:241:241:Custom:/var/empty:/usr/bin/false\n'
             )
             self.assertEqual(ensure_system_accounts(d), [])
 

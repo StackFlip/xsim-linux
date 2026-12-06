@@ -31,6 +31,15 @@ SYSTEM_ACCOUNTS = (
             "group": "_securityd:*:64:",
         },
     ),
+    (
+        "_distnote",
+        "241",
+        {
+            "passwd": "_distnote:*:241:241:DistNote:/var/empty:/usr/bin/false",
+            "master.passwd": "_distnote:*:241:241::0:0:DistNote:/var/empty:/usr/bin/false",
+            "group": "_distnote:*:241:",
+        },
+    ),
 )
 
 
@@ -90,7 +99,7 @@ def sync_resolv_conf(prefix, source="/etc/resolv.conf") -> dict:
 
 
 def ensure_system_accounts(prefix):
-    """Idempotently ensure required Apple system accounts (_iconservices, _trustd, _securityd) exist in prefix."""
+    """Idempotently ensure required Apple system accounts (_iconservices, _trustd, _securityd, _distnote) exist in prefix."""
     etc_dir = Path(prefix) / "private/etc"
     updated = []
     for account_name, account_id, entries in SYSTEM_ACCOUNTS:

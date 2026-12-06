@@ -1462,6 +1462,17 @@ def main() -> None:
         help="Comma-separated original Apple LaunchDaemon labels to stage",
     )
     parser.add_argument(
+        "--enable-networking-l2",
+        action="store_true",
+        help="Enable Layer 2 Simulator networking (mDNS bridge + configd host + configd_sim/trustd/distnoted/geod)",
+    )
+    parser.add_argument(
+        "--networking-l2-snapshot",
+        type=Path,
+        default=trace.DEFAULT_NETWORKING_L2_SNAPSHOT,
+        help="Path to frozen Layer 2 Simulator networking host snapshot",
+    )
+    parser.add_argument(
         "--diag-stderr-progs",
         default="",
         help="Comma-separated process basenames for XsimDiagStderrSim.dylib stderr/os_log capture",
@@ -1515,6 +1526,8 @@ def main() -> None:
         seed_icons_cache=args.seed_icons_cache,
         seed_sample_content=args.seed_sample_content,
         extra_original_jobs=args.extra_original_jobs,
+        enable_networking_l2=args.enable_networking_l2,
+        networking_l2_snapshot=args.networking_l2_snapshot,
         diag_stderr_progs=args.diag_stderr_progs,
         custom_interactive_worker=worker,
     )

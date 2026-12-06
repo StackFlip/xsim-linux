@@ -335,7 +335,7 @@ void xsim_workloop_closed_fd(int fd)
             for(int j=0;j<SLAB_CAPACITY;j++) {
                 struct note *note=&slab->notes[j];
                 if(!note->used || note->detached || note->event.ident!=(uint64_t)fd ||
-                   (note->event.filter!=-1 && note->event.filter!=-2))continue;
+                   (note->event.filter!=-1 && note->event.filter!=-2 && note->event.filter!=-13))continue;
                 if(note->vanish_requested)note->detached=1;
                 else *note=(struct note){0};
                 changed=1;
@@ -667,7 +667,7 @@ static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
          * Exit status/details and legacy child tracking have no backend. */
         if(event->fflags&~0xe0000000U || event->ext[0] || event->ext[1])return 45;
     }
-    if(event->filter!=-1 && event->filter!=-2 && event->filter!=-4 && event->filter!=-5 && event->filter!=-6 && event->filter!=-7 && event->filter!=-8 && event->filter!=-9 && event->filter!=-10)return 45;
+    if(event->filter!=-1 && event->filter!=-2 && event->filter!=-4 && event->filter!=-5 && event->filter!=-6 && event->filter!=-7 && event->filter!=-8 && event->filter!=-9 && event->filter!=-10 && event->filter!=-13)return 45;
     if((event->flags&0x200) && (event->flags&0x181)!=0x181)return 22;
     if(event->flags&DISABLE)event->flags&=~ENABLE;
     struct note *note=find_ordinary(loop,event);

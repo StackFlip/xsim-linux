@@ -624,8 +624,12 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
             write_compile_log("008-base-filesystem.json", "filesystem")
             write_compile_log("009-kqueue-linux_platform.json", "linux_platform", target_dir=kqueue_cmd_dir)
             write_compile_log("013-kqueue-linux_vnode.json", "linux_vnode", target_dir=kqueue_cmd_dir)
+            write_compile_log("014-kqueue-linux_write.json", "linux_write", target_dir=kqueue_cmd_dir)
+            write_compile_log("015-kqueue-linux_read.json", "linux_read", target_dir=kqueue_cmd_dir)
             write_compile_log("018-kqueue-linux_fs.json", "linux_fs", target_dir=kqueue_cmd_dir)
+            write_compile_log("019-kqueue-common_filter.json", "common_filter", target_dir=kqueue_cmd_dir)
             write_compile_log("021-kqueue-common_map.json", "common_map", target_dir=kqueue_cmd_dir)
+            write_compile_log("023-kqueue-common_kqueue.json", "common_kqueue", target_dir=kqueue_cmd_dir)
             write_compile_log("014-base-kernel_init.json", "kernel_init")
             write_compile_log("015-base-spawnattr.json", "spawnattr")
             write_compile_log("016-base-spawn_ports.json", "spawn_ports")
@@ -644,7 +648,24 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
 
             base_objs = [
                 f"/old/objects/{n}"
-                for n in ("anonymous_vm.o", "kqueue/common_map.o", "kqueue/linux_fs.o", "kqueue/linux_platform.o", "kqueue/linux_vnode.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o", "voucher.o")
+                for n in (
+                    "anonymous_vm.o",
+                    "kqueue/common_map.o",
+                    "kqueue/common_filter.o",
+                    "kqueue/common_kqueue.o",
+                    "kqueue/linux_fs.o",
+                    "kqueue/linux_platform.o",
+                    "kqueue/linux_read.o",
+                    "kqueue/linux_vnode.o",
+                    "kqueue/linux_write.o",
+                    "filesystem.o",
+                    "kernel_init.o",
+                    "spawnattr.o",
+                    "spawn_ports.o",
+                    "workqueue.o",
+                    "workloop.o",
+                    "voucher.o",
+                )
             ]
             (cmd_dir / "053-base-link.json").write_text(
                 json.dumps(
@@ -753,13 +774,21 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
 
             base_link_cmd = records["link_base"]["command"]
             self.assertIn(str(work_dir / "common_map.o"), base_link_cmd)
+            self.assertIn(str(work_dir / "common_filter.o"), base_link_cmd)
+            self.assertIn(str(work_dir / "common_kqueue.o"), base_link_cmd)
             self.assertIn(str(work_dir / "linux_fs.o"), base_link_cmd)
             self.assertIn(str(work_dir / "linux_platform.o"), base_link_cmd)
+            self.assertIn(str(work_dir / "linux_read.o"), base_link_cmd)
             self.assertIn(str(work_dir / "linux_vnode.o"), base_link_cmd)
+            self.assertIn(str(work_dir / "linux_write.o"), base_link_cmd)
             self.assertNotIn("/old/objects/kqueue/common_map.o", base_link_cmd)
+            self.assertNotIn("/old/objects/kqueue/common_filter.o", base_link_cmd)
+            self.assertNotIn("/old/objects/kqueue/common_kqueue.o", base_link_cmd)
             self.assertNotIn("/old/objects/kqueue/linux_fs.o", base_link_cmd)
             self.assertNotIn("/old/objects/kqueue/linux_platform.o", base_link_cmd)
+            self.assertNotIn("/old/objects/kqueue/linux_read.o", base_link_cmd)
             self.assertNotIn("/old/objects/kqueue/linux_vnode.o", base_link_cmd)
+            self.assertNotIn("/old/objects/kqueue/linux_write.o", base_link_cmd)
             self.assertIn(str(work_dir / "filesystem.o"), base_link_cmd)
             self.assertIn(str(work_dir / "spawnattr.o"), base_link_cmd)
             self.assertIn(str(work_dir / "spawn_ports.o"), base_link_cmd)

@@ -169,8 +169,9 @@ void xsim_workqueue_closed_fd(int fd)
     xsim_kqueue_closed_fd(fd);
 #endif
     if(published && event_lock) {
-        for(int16_t filter=-2;filter<=-1;filter++) {
-            struct event_request **entry=event_find((uint64_t)fd,filter);
+        static const int16_t fd_filters[3] = {-1, -2, -13};
+        for(int fi=0;fi<3;fi++) {
+            struct event_request **entry=event_find((uint64_t)fd,fd_filters[fi]);
             if(*entry) {struct event_request *old=*entry;*entry=old->next;free(old);}
         }
         event_leave();event_wake();

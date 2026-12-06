@@ -77,7 +77,7 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
     `tools/run_clean_boot.py`), noting `tools/run_simulator_bootstrap.py` is
     the separate legacy `xsim-bootstrap` runner and live default runs require a
     refreshed container `controller/` snapshot or `--diagnostic`.
-- **Verified — Step 6a–6e (`17/17` bundled apps on NVIDIA Vulkan, `56.299 s` warm boot):**
+- **Verified — Step 6a–6f (`17/17` bundled apps + Simulator networking on NVIDIA Vulkan, `56.299 s` warm boot):**
   - Settings/General Liquid Glass icons, Home Screen widgets (`chronod` + `pkd`
     + `WidgetRenderer_Default`), `PosterBoard` wallpaper (`LaunchAngels`),
     and `56.299 s` warm boot (`M10-warm3`) / `68.733 s` interactive video
@@ -89,10 +89,16 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
     `7/7` Batch 2-r3, `0` `Metal/Vulkan` warnings, `0` `launchd` crashes;
     `Photos` 6 sample photos, `Contacts` 6 contacts, `Files` `"Recents / No Recents"`,
     `MobileSafari` Start Page; `docs/native-display-progress.md`).
-- **Next — Step 6f–6g (networking + attribution) & Clean-Product Roadmap:**
-  - **6f Simulator networking (Wave 6.27):** Bring up host-socket networking
-    (`NECP`/`connectx`, `mDNSResponder`, `configd_sim`, `trustd`) for `Maps`
-    tiles, `News`, and live `MobileSafari` before advancing to Stage 4.
+  - **6f Simulator networking (Waves 6.27a + 6.27b):** Layer 0+1 kernel
+    networking (`PF_ROUTE`, `connectx`/`NECP`, `nw_path` satisfied `status=1`)
+    and Layer 2 bridges/daemons + `EVFILT_SOCK` (`mDNSResponder` bridge +
+    overlayfs `/var/run/mDNSResponder`, `xsim_configd_host` + `configd_sim`,
+    `trustd`, `distnoted`, `geod`) pass `5/5` L2 checks including live
+    `NSURLSession` HTTPS (`l2-probe-r6b` `12.746 s`), `geod` downloading `86`
+    live `DvMt` map tiles (`0` failed) for `Maps`, and `3/3` warm `Maps`/
+    `News`/`Safari` launches (`0/0` per-app fatals/crashes, `0` `Metal/Vulkan`
+    warnings; continent painting/routing awaits `locationd`/`navigationService`).
+- **Next — Step 6g (attribution) & Clean-Product Roadmap:**
   - **6g Measure-only frame-time attribution:** Split the `3–5 fps` (`321 ms`
     median frame interval) path across guest, IPC, Vulkan, and Qt after 6e–6f.
   - **Clean-product Stage 4 (council-approved 2026-12-06, `.cache/visuals/xsim-plan.html`):**
