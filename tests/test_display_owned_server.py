@@ -185,3 +185,21 @@ class Ownership(unittest.TestCase):
    saved=tree.save()
    self.assertTrue(saved['echild'])
    self.assertTrue(tree.finish()['echild'])
+
+ def test_raise_nofile_soft_limit_clamps_to_hard_and_preserves_higher_soft(self):
+  import resource
+  from unittest.mock import patch
+  import run_display_owned_server as module
+  with patch.object(resource,'getrlimit',return_value=(1024,524288)),patch.object(resource,'setrlimit') as setrlimit_mock:
+   self.assertEqual(module._raise_nofile_soft_limit(),(16384,524288))
+   setrlimit_mock.assert_called_once_with(resource.RLIMIT_NOFILE,(16384,524288))
+  with patch.object(resource,'getrlimit',return_value=(1024,4096)),patch.object(resource,'setrlimit') as setrlimit_mock:
+   self.assertEqual(module._raise_nofile_soft_limit(),(4096,4096))
+   setrlimit_mock.assert_called_once_with(resource.RLIMIT_NOFILE,(4096,4096))
+  with patch.object(resource,'getrlimit',return_value=(32768,524288)),patch.object(resource,'setrlimit') as setrlimit_mock:
+   self.assertEqual(module._raise_nofile_soft_limit(),(32768,524288))
+   setrlimit_mock.assert_not_called()
+  with patch.object(resource,'getrlimit',return_value=(1024,resource.RLIM_INFINITY)),patch.object(resource,'setrlimit') as setrlimit_mock:
+   self.assertEqual(module._raise_nofile_soft_limit(),(16384,resource.RLIM_INFINITY))
+   setrlimit_mock.assert_called_once_with(resource.RLIMIT_NOFILE,(16384,resource.RLIM_INFINITY))
+

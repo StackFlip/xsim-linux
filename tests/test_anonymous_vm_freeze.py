@@ -129,6 +129,31 @@ FREEZE_FIXTURE_C = textwrap.dedent(
         assert(xsim_mach_vm_deallocate(mach_task_self_, addr, kConfigBytes) == 0);
         assert(xsim_mach_vm_protect(mach_task_self_, addr, kConfigBytes, 1, PROT_READ) == 46);
 
+        /* 10. Aligned VM_INHERIT_COPY reservation (JSC StructureMemoryManager pattern: 32 MiB aligned, max=RW). */
+        const uint64_t kAlign32M = 32ULL * 1024ULL * 1024ULL;
+        uint64_t jsc_addr = 0;
+        kr = xsim_mach_vm_map(
+            mach_task_self_, &jsc_addr, kAlign32M, kAlign32M - 1, 0x3f000001, 0, 0, 0,
+            PROT_READ | PROT_WRITE, PROT_READ | PROT_WRITE, VM_INHERIT_COPY
+        );
+        assert(kr == 0);
+        assert(jsc_addr != 0);
+        assert((jsc_addr & (kAlign32M - 1)) == 0);
+        volatile unsigned char *jsc_bytes = (volatile unsigned char *)(uintptr_t)jsc_addr;
+        jsc_bytes[0] = 0xAB;
+        jsc_bytes[kAlign32M - 1] = 0xCD;
+        assert(jsc_bytes[0] == 0xAB && jsc_bytes[kAlign32M - 1] == 0xCD);
+        assert(xsim_sys_mprotect((void *)(uintptr_t)jsc_addr, PAGE, PROT_READ | PROT_EXEC) == -13);
+        assert(xsim_mach_vm_protect(mach_task_self_, jsc_addr, PAGE, 0, PROT_READ | PROT_EXEC) == 2);
+
+        /* 11. Subrange deallocate splits tracking so both prefix and suffix keep max=RW enforcement. */
+        assert(xsim_mach_vm_deallocate(mach_task_self_, jsc_addr + PAGE, 2 * PAGE) == 0);
+        assert(xsim_sys_mprotect((void *)(uintptr_t)jsc_addr, PAGE, PROT_READ | PROT_EXEC) == -13);
+        assert(xsim_mach_vm_protect(mach_task_self_, jsc_addr + 3 * PAGE, PAGE, 0, PROT_READ | PROT_EXEC) == 2);
+        assert(xsim_sys_mprotect((void *)(uintptr_t)(jsc_addr + 3 * PAGE), PAGE, PROT_READ | PROT_EXEC) == -13);
+        assert(xsim_mach_vm_deallocate(mach_task_self_, jsc_addr, PAGE) == 0);
+        assert(xsim_mach_vm_deallocate(mach_task_self_, jsc_addr + 3 * PAGE, kAlign32M - 3 * PAGE) == 0);
+
         printf("ANONYMOUS_VM_FREEZE_OK\n");
         return 0;
     }

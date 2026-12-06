@@ -34,7 +34,7 @@ extern long xsim_original_sys_munmap(void *,size_t);
 enum { K_INVALID_ADDRESS=1,K_PROTECTION_FAILURE=2,K_INVALID_ARGUMENT=4,K_RESOURCE_SHORTAGE=6,K_NOT_SUPPORTED=46 };
 enum { SYS_CLOSE=3,SYS_MMAP=9,SYS_MPROTECT=10,SYS_MUNMAP=11,SYS_MADVISE=28,SYS_GETPID=39,
        SYS_FTRUNCATE=77,SYS_FSTATFS=138,SYS_OPENAT=257,SYS_MEMFD_CREATE=319,MFD_CLOEXEC=1,MAP_SHARED=1,
-       MAP_PRIVATE=2,MAP_FIXED=0x10,MAP_ANONYMOUS=0x20,MADV_DONTFORK=10,
+       MAP_PRIVATE=2,MAP_FIXED=0x10,MAP_ANONYMOUS=0x20,MAP_NORESERVE=0x4000,MADV_DONTFORK=10,
        VM_INHERIT_SHARE=0,VM_INHERIT_COPY=1,VM_INHERIT_NONE=2,
        VM_FLAGS_ANYWHERE=1,VM_FLAGS_OVERWRITE=0x4000,VM_FLAGS_ALIAS_MASK=0xFF000000U };
 enum { PAGE=4096,COUNT=4096 };
@@ -65,7 +65,10 @@ static struct lock_token lock(void)
         if((unsigned int)(owner>>32)!=token.pid)atomic_compare_exchange_strong_explicit(
                     &lock_owner,&owner,0,memory_order_relaxed,memory_order_relaxed);
     }
-    for(int i=0;i<COUNT;i++)if(objects[i].pid!=(int)token.pid)objects[i]=(struct object){0};
+    for(int i=0;i<COUNT;i++)if(objects[i].pid!=(int)token.pid){
+        if(objects[i].fixed_anon&&objects[i].size)objects[i].pid=(int)token.pid;
+        else objects[i]=(struct object){0};
+    }
     return token;
 }
 static void unlock(struct lock_token token)
@@ -181,6 +184,48 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
         if((uint64_t)allocated!=hint){unlock(token);return K_RESOURCE_SHORTAGE;}
         forget(hint,rounded);
         objects[slot]=(struct object){hint,rounded,(int)pid,0,maximum,0,0,current,1};
+        unlock(token);return 0;
+    }
+    if(inheritance==VM_INHERIT_COPY&&(flags&VM_FLAGS_ANYWHERE)&&!(flags&VM_FLAGS_OVERWRITE)&&
+       ((uint32_t)flags&~(VM_FLAGS_ANYWHERE|VM_FLAGS_ALIAS_MASK))==0&&(maximum!=7||mask!=0)){
+        /* Aligned/capped VM_INHERIT_COPY reservation (used by WTF::OSAllocator
+         * and JSC StructureMemoryManager). Avoids Darling's MIG RPC refusal
+         * when max != VM_PROT_ALL or a power-of-two alignment mask is requested. */
+        if(maximum<0||(maximum&~7)||current<0||(current&~maximum)||
+           !size||size>INT64_MAX-PAGE)return K_NOT_SUPPORTED;
+        if(mask==UINT64_MAX||(mask&(mask+1)))return K_INVALID_ARGUMENT;
+        uint64_t rounded=(size+PAGE-1)&~(uint64_t)(PAGE-1);
+        uint64_t align=(mask>=PAGE)?(mask+1):PAGE;
+        if(!align||rounded>(uint64_t)INT64_MAX-align)return K_INVALID_ARGUMENT;
+        uint64_t hint=0;
+        if(!copy_memory(&hint,(uintptr_t)address,sizeof(hint),0))return K_INVALID_ADDRESS;
+        struct lock_token token=lock();unsigned int pid=token.pid;
+        int slot=-1;
+        if(maximum!=7){
+            for(int i=0;i<COUNT;i++)if(!objects[i].size&&!objects[i].named){slot=i;break;}
+            if(slot<0){unlock(token);return K_RESOURCE_SHORTAGE;}
+        }
+        long raw=__linux_syscall(SYS_MMAP,(long)(hint&~(uint64_t)(PAGE-1)),(long)rounded,current,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE,-1,0);
+        if(raw<0&&raw>=-4095){unlock(token);return K_RESOURCE_SHORTAGE;}
+        uint64_t result=(uint64_t)raw;
+        if(mask&&(result&mask)!=0){
+            __linux_syscall(SYS_MUNMAP,raw,(long)rounded,0,0,0,0);
+            uint64_t span=rounded+align;
+            raw=__linux_syscall(SYS_MMAP,0,(long)span,current,MAP_PRIVATE|MAP_ANONYMOUS|MAP_NORESERVE,-1,0);
+            if(raw<0&&raw>=-4095){unlock(token);return K_RESOURCE_SHORTAGE;}
+            uint64_t base=(uint64_t)raw;
+            result=(base+mask)&~mask;
+            uint64_t prefix=result-base;
+            uint64_t suffix=(base+span)-(result+rounded);
+            if(prefix)__linux_syscall(SYS_MUNMAP,(long)base,(long)prefix,0,0,0,0);
+            if(suffix)__linux_syscall(SYS_MUNMAP,(long)(result+rounded),(long)suffix,0,0,0,0);
+        }
+        if(!copy_memory(&result,(uintptr_t)address,sizeof(result),1)){
+            __linux_syscall(SYS_MUNMAP,(long)result,(long)rounded,0,0,0,0);
+            unlock(token);return K_INVALID_ADDRESS;
+        }
+        forget(result,rounded);
+        if(slot>=0)objects[slot]=(struct object){result,rounded,(int)pid,0,maximum,0,0,current,1};
         unlock(token);return 0;
     }
     if(inheritance!=2){
@@ -337,6 +382,41 @@ int xsim_mach_vm_deallocate(uint32_t task,uint64_t address,uint64_t size)
         address&=~(uint64_t)(PAGE-1);size=end-address;
     }
     struct lock_token token=lock();
+    int any_overlap=0,all_fixed_anon=1;
+    if(size&&address<=UINT64_MAX-size){
+        for(int i=0;i<COUNT;i++)if(overlaps(address,size,&objects[i])){
+            any_overlap=1;
+            if(!objects[i].fixed_anon||objects[i].named||objects[i].converted){all_fixed_anon=0;break;}
+        }
+    }
+    if(any_overlap&&all_fixed_anon){
+        uint64_t end=address+size;
+        int splits_needed=0,free_slots=0;
+        for(int i=0;i<COUNT;i++){
+            if(objects[i].size&&overlaps(address,size,&objects[i])&&
+               objects[i].address<address&&end<objects[i].address+objects[i].size)splits_needed++;
+            else if(!objects[i].size&&!objects[i].named)free_slots++;
+        }
+        if(splits_needed>free_slots){unlock(token);return K_RESOURCE_SHORTAGE;}
+        int unmap_err=__linux_syscall(SYS_MUNMAP,(long)address,(long)size,0,0,0,0)?K_INVALID_ADDRESS:0;
+        if(unmap_err){unlock(token);return unmap_err;}
+        for(int i=0;i<COUNT;i++)if(objects[i].size&&overlaps(address,size,&objects[i])){
+            uint64_t oa=objects[i].address,oend=oa+objects[i].size;
+            if(address<=oa&&oend<=end){
+                objects[i]=(struct object){0};
+            }else if(oa<address&&oend<=end){
+                objects[i].size=address-oa;
+            }else if(address<=oa&&end<oend){
+                objects[i].address=end;
+                objects[i].size=oend-end;
+            }else{
+                struct object suffix={end,oend-end,objects[i].pid,0,objects[i].maximum,0,0,objects[i].current,1};
+                objects[i].size=address-oa;
+                for(int j=0;j<COUNT;j++)if(!objects[j].size&&!objects[j].named){objects[j]=suffix;break;}
+            }
+        }
+        unlock(token);return 0;
+    }
     for(int i=0;i<COUNT;i++)if(overlaps(address,size,&objects[i])){
         if(objects[i].converted){
             if(address>objects[i].address||address+size<objects[i].address+objects[i].size){unlock(token);return K_NOT_SUPPORTED;}

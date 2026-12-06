@@ -346,8 +346,8 @@ class AuditBundledAppsTests(unittest.TestCase):
 
     def test_worker_defaults_and_open_settle_waits_for_sha_stability(self) -> None:
         sig = inspect.signature(audit.make_bundled_apps_worker)
-        self.assertEqual(sig.parameters["app_wait"].default, 20.0)
-        self.assertEqual(sig.parameters["settle_after_open"].default, 6.0)
+        self.assertEqual(sig.parameters["app_wait"].default, 24.0)
+        self.assertEqual(sig.parameters["settle_after_open"].default, 7.5)
 
         with tempfile.TemporaryDirectory() as td:
             tree = Path(td)
@@ -410,6 +410,75 @@ class AuditBundledAppsTests(unittest.TestCase):
             state = json.loads((tree / "app-audit.json").read_text())
             self.assertTrue(state["passed"])
             self.assertEqual((tree / "apps/calendar-open.png").read_bytes(), f2_png.read_bytes())
+
+    def test_worker_reuses_already_open_folder_for_consecutive_folder_apps(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            frames = tree / "frames"
+            frames.mkdir()
+            home_p1_png = tree / "home1.png"
+            home_p2_png = tree / "home2.png"
+            util_png = tree / "util.png"
+            app_png = frames / "app.png"
+            Image.new("RGB", (117, 253), (20, 120, 200)).save(home_p1_png)
+            Image.new("RGB", (117, 253), (60, 160, 220)).save(home_p2_png)
+            Image.new("RGB", (117, 253), (120, 40, 180)).save(util_png)
+            Image.new("RGB", (117, 253), (240, 190, 40)).save(app_png)
+
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text("")
+            clock = [10.0]
+
+            def _fake_monotonic() -> float:
+                clock[0] += 0.3
+                return clock[0]
+
+            tap_labels: list[str] = []
+
+            def _fake_tap(_tree, _display, target, label):
+                tap_labels.append(label)
+                up = clock[0]
+                with manifest.open("a", encoding="utf-8") as fh:
+                    fh.write(
+                        json.dumps({"file": "app.png", "saved_unix": up + 0.1, "payload_sha256": f"sha-{len(tap_labels)}"})
+                        + "\n"
+                    )
+                return {"up_unix": up, "normalized": target["normalized"], "label": label}
+
+            def _fake_stable(_tree, _manifest_path, _stop_event, wait_seconds=1.4, trigger_label=""):
+                if trigger_label == "Page2-settle-1":
+                    return home_p2_png, {"file": "home2.png"}
+                if trigger_label.startswith("Folder-"):
+                    return util_png, {"file": "util.png"}
+                return app_png, {"file": "app.png"}
+
+            def _fake_poll(_tree, _manifest_path, _stop_event, since_unix=0.0, timeout=5.0, trigger_prefix="", predicate=None):
+                return util_png, since_unix + 0.1, {"page": "util"}
+
+            specs = audit.select_app_specs(apps_csv="shortcuts,passwords")
+            stop_event = threading.Event()
+            worker = audit.make_bundled_apps_worker(
+                specs, app_wait=5.0, settle_after_open=0.5, scroll_settle=0.0
+            )
+
+            with (
+                mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
+                mock.patch.object(audit.trace, "_wait_for_manifest_change", return_value=False),
+                mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
+                mock.patch.object(audit.trace, "_ocr_frame_words", return_value=["Shortcuts"]),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_p1_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(audit.trace, "_send_qt_tap", side_effect=_fake_tap),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", return_value={"up_unix": 2.0}),
+                mock.patch.object(audit, "_capture_stable_frame", side_effect=_fake_stable),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", side_effect=lambda *a, **kw: {"up_unix": clock[0]}),
+                mock.patch.object(audit.trace, "_poll_manifest_predicate", side_effect=_fake_poll),
+            ):
+                worker(tree, stop_event, None)
+
+            state = json.loads((tree / "app-audit.json").read_text())
+            self.assertTrue(state["passed"])
+            self.assertEqual(tap_labels, ["Folder-Utilities", "App-shortcuts", "App-passwords"])
 
 
 if __name__ == "__main__":

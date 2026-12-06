@@ -509,8 +509,8 @@ def _wait_for_home_ready(
 def make_bundled_apps_worker(
     specs: list[BundledAppSpec],
     *,
-    app_wait: float = 20.0,
-    settle_after_open: float = 6.0,
+    app_wait: float = 24.0,
+    settle_after_open: float = 7.5,
     scroll_settle: float = 2.0,
     home_timeout: float = 360.0,
     wait_home_visuals: float = 35.0,
@@ -580,6 +580,7 @@ def make_bundled_apps_worker(
             util_copy: Path | None = None
             util_thumb = None
             current_home_page = 1
+            current_folder: str | None = None
 
             def _ensure_page2() -> tuple[Path, object]:
                 nonlocal home_p2_copy, home_p2_thumb, current_home_page
@@ -631,29 +632,66 @@ def make_bundled_apps_worker(
                 folder_tap_info: dict | None = None
                 target_frame = cur_home_frame
                 if spec.folder:
-                    folder_target, folder_src = resolve_icon_tap_target(
-                        cur_home_frame,
-                        spec.folder,
-                        spec.folder_grid or spec.grid,
-                        crop_y_frac=(0.18, 0.34),
+                    if current_folder == spec.folder:
+                        target_frame = cur_home_frame
+                    else:
+                        folder_target, folder_src = resolve_icon_tap_target(
+                            cur_home_frame,
+                            spec.folder,
+                            spec.folder_grid or spec.grid,
+                            crop_y_frac=(0.18, 0.34),
+                        )
+                        folder_tap_info = trace._send_qt_tap(tree, display, folder_target, f"Folder-{spec.folder}")
+                        folder_tap_info["target_source"] = folder_src
+                        state["taps"].append(folder_tap_info)
+                        util_frame, _ = _capture_stable_frame(
+                            tree,
+                            manifest_path,
+                            stop_event,
+                            wait_seconds=1.4,
+                            trigger_label=f"Folder-{spec.folder}-open",
+                        )
+                        if util_frame is not None:
+                            target_frame = util_frame
+                            if util_copy is None:
+                                util_copy = apps_dir / "utilities-folder.png"
+                                shutil.copy2(util_frame, util_copy)
+                                util_thumb = compute_frame_thumb(util_copy)
+                                state["pages"]["utilities"] = str(util_copy)
+                        current_folder = spec.folder
+                elif current_folder is not None and not stop_event.is_set():
+                    close_btn = record_step6_video.send_qt_key_combo(
+                        tree,
+                        display,
+                        [],
+                        "Home",
+                        f"Home-close-folder-{current_folder}",
                     )
-                    folder_tap_info = trace._send_qt_tap(tree, display, folder_target, f"Folder-{spec.folder}")
-                    folder_tap_info["target_source"] = folder_src
-                    state["taps"].append(folder_tap_info)
-                    util_frame, _ = _capture_stable_frame(
+                    state["taps"].append(close_btn)
+                    close_frame, _, _ = trace._poll_manifest_predicate(
                         tree,
                         manifest_path,
                         stop_event,
-                        wait_seconds=1.4,
-                        trigger_label=f"Folder-{spec.folder}-open",
+                        since_unix=close_btn["up_unix"],
+                        timeout=4.5,
+                        trigger_prefix=f"Home-close-folder-{current_folder}",
+                        predicate=lambda f: (
+                            {"page": "p2"}
+                            if home_p2_thumb is not None
+                            and compute_frame_mad(home_p2_thumb, compute_frame_thumb(f)) < 15.0
+                            else (
+                                {"page": "p1"}
+                                if compute_frame_mad(home_p1_thumb, compute_frame_thumb(f)) < 15.0
+                                else None
+                            )
+                        ),
                     )
-                    if util_frame is not None:
-                        target_frame = util_frame
-                        if util_copy is None:
-                            util_copy = apps_dir / "utilities-folder.png"
-                            shutil.copy2(util_frame, util_copy)
-                            util_thumb = compute_frame_thumb(util_copy)
-                            state["pages"]["utilities"] = str(util_copy)
+                    if close_frame is not None and close_frame.is_file():
+                        cur_home_frame = apps_dir / f"home-after-folder-{spec.slug}.png"
+                        shutil.copy2(close_frame, cur_home_frame)
+                        cur_home_thumb = compute_frame_thumb(cur_home_frame)
+                        target_frame = cur_home_frame
+                    current_folder = None
 
                 tolerance = (0.14, 0.12) if spec.folder else (0.09, 0.08)
                 target, target_src = resolve_icon_tap_target(
@@ -715,11 +753,19 @@ def make_bundled_apps_worker(
                             best_open_frame = fpath
                             best_open_mad = mad
                             best_open_metrics = metrics
+                    now = time.monotonic()
+                    dark_or_zooming = float(best_open_metrics.get("mean_luma", 0.0)) < 45.0 or best_open_mad < 25.0
+                    req_settle = (
+                        max(settle_after_open, min(max(settle_after_open, app_wait - 2.0), 13.0))
+                        if dark_or_zooming
+                        else settle_after_open
+                    )
+                    req_quiet = 2.2 if dark_or_zooming else 1.8
                     if (
                         first_changed_at is not None
                         and last_sha_change_at is not None
-                        and (time.monotonic() - first_changed_at) >= settle_after_open
-                        and (time.monotonic() - last_sha_change_at) >= 1.8
+                        and (now - first_changed_at) >= req_settle
+                        and (now - last_sha_change_at) >= req_quiet
                     ):
                         break
                     wait_cap = max(
@@ -780,6 +826,8 @@ def make_bundled_apps_worker(
                 home_refs = [("p1", home_p1_thumb)]
                 if home_p2_thumb is not None:
                     home_refs.append(("p2", home_p2_thumb))
+                if util_thumb is not None:
+                    home_refs.append(("util", util_thumb))
 
                 def _check_home_returned(fpath: Path):
                     thumb = compute_frame_thumb(fpath)
@@ -840,9 +888,15 @@ def make_bundled_apps_worker(
                 if ret_frame is not None and ret_frame.is_file():
                     ret_thumb = compute_frame_thumb(ret_frame)
                     d1 = compute_frame_mad(home_p1_thumb, ret_thumb)
-                    if home_p2_thumb is not None:
-                        d2 = compute_frame_mad(home_p2_thumb, ret_thumb)
-                        current_home_page = 2 if d2 <= d1 else 1
+                    d2 = compute_frame_mad(home_p2_thumb, ret_thumb) if home_p2_thumb is not None else 999.0
+                    du = compute_frame_mad(util_thumb, ret_thumb) if util_thumb is not None else 999.0
+                    if spec.folder and util_thumb is not None and du < 12.0 and (home_p2_thumb is None or du < d2):
+                        current_folder = spec.folder
+                        current_home_page = 2
+                    else:
+                        current_folder = None
+                        if home_p2_thumb is not None:
+                            current_home_page = 2 if d2 <= d1 else 1
                     cur_home_frame = apps_dir / f"home-after-{spec.slug}.png"
                     shutil.copy2(ret_frame, cur_home_frame)
                     cur_home_thumb = ret_thumb
@@ -1150,8 +1204,8 @@ def main() -> None:
     parser.add_argument("--container", default=trace.DEFAULT_CONTAINER)
     parser.add_argument("--vk-icd", default=DEFAULT_VK_ICD)
     parser.add_argument("--target-prog", default="")
-    parser.add_argument("--app-wait", type=float, default=20.0)
-    parser.add_argument("--settle-after-open", type=float, default=6.0)
+    parser.add_argument("--app-wait", type=float, default=24.0)
+    parser.add_argument("--settle-after-open", type=float, default=7.5)
     parser.add_argument("--wait-home-visuals", type=float, default=35.0)
     parser.add_argument("--max-seconds", type=float, default=540.0)
     parser.add_argument("--reuse-tree", action="store_true")
@@ -1159,6 +1213,11 @@ def main() -> None:
     parser.add_argument("--seed-lsd-store", type=Path, default=None)
     parser.add_argument("--seed-poster-store", type=Path, default=None)
     parser.add_argument("--seed-icons-cache", type=Path, default=None)
+    parser.add_argument(
+        "--extra-original-jobs",
+        default=None,
+        help="Comma-separated original Apple LaunchDaemon labels to stage",
+    )
     args = parser.parse_args()
 
     specs = select_app_specs(batch=args.batch, apps_csv=args.apps)
@@ -1199,6 +1258,7 @@ def main() -> None:
         seed_lsd_store=args.seed_lsd_store,
         seed_poster_store=args.seed_poster_store,
         seed_icons_cache=args.seed_icons_cache,
+        extra_original_jobs=args.extra_original_jobs,
         custom_interactive_worker=worker,
     )
     report = analyze_audit_run(args.evidence, tree=args.tree)

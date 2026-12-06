@@ -337,6 +337,21 @@ def prepare_validation_directory(output):
     return receipt
 
 
+DEFAULT_RLIMIT_NOFILE_SOFT = 16384
+
+
+def _raise_nofile_soft_limit(target_soft=DEFAULT_RLIMIT_NOFILE_SOFT):
+    import resource
+    cur, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard == resource.RLIM_INFINITY:
+        new_soft = max(cur, target_soft)
+    else:
+        new_soft = min(hard, max(cur, target_soft))
+    if new_soft != cur:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (new_soft, hard))
+    return (new_soft, hard)
+
+
 def serve(output,label,prefix):
     import resource
     E=Path(output);label,prefix=label,prefix;out=E/label;out.mkdir()
@@ -349,6 +364,7 @@ def serve(output,label,prefix):
     os.environ.update(XSIM_LSD_RUNTIME_ROOT='/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot',XSIM_LSD_VALIDATION_DIRECTORY=str(E/'validation'))
     if label == 'candidate': prepare_validation_directory(E)
     resource.setrlimit(resource.RLIMIT_CORE,(0,0));resource.setrlimit(resource.RLIMIT_RTPRIO,(63,63))
+    _raise_nofile_soft_limit()
     cap='-all,+chown,+dac_override,+fowner,+fsetid,+kill,+setgid,+setuid,+setpcap,+net_bind_service,+net_raw,+sys_chroot,+sys_ptrace,+sys_admin,+mknod,+audit_write,+setfcap'
     stats_file = E / 'dserver-call-stats-path'
     stats_path = stats_file.read_text().strip() if stats_file.is_file() else ''
