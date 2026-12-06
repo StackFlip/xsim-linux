@@ -10,14 +10,17 @@ to `SpringBoard`: `backboardd`, `SpringBoard`, and `iconservicesagent` all
 render via Vulkan and display crisp full-color Liquid Glass Home Screen icons.
 **Steps 5a (NVIDIA), 5b (Mesa `lavapipe` parity after `00ff3bf8` stack-leak fix),
 `op = 8` (`newTextureViewWithPixelFormat:textureType:levels:slices:`, NVIDIA),
-and Step 5c (default display clean-boot Metal integration + frozen
-`metal-host-snapshot-v1`) are now verified.**
+Step 5c (default display clean-boot Metal integration + frozen `metal-host-snapshot-v1`),
+and Step 6a–6d (Settings/General icons, Home Screen widgets, PosterBoard wallpaper,
+`56.299 s` warm boot, and `68.733 s` interactive video) are now verified.
+Step 6e (17 bundled apps, Wave 6.24) is active; visual roadmap:
+`.cache/visuals/xsim-plan.html`.**
 
 ## Status
 
-Blocker: Home Screen widgets show `Waiting...` because `com.apple.chronod` (`chronoservices`), `com.apple.pluginkit.pkd`, and `WidgetRenderer_Default` Metal targeting are missing, Home Screen wallpaper stays black without `LaunchAngels/com.apple.PosterBoard.plist`, `Preferences` shows `[224..228]` light-grey rounded placeholders even with vivid `.isdata` images in `IconsCache`, and cold boot takes `~188 s` under Thread-1 `kernelAsync` polling (`33.26M` mutex warnings / `810.5 CPU-s`).
-Evidence: .cache/evidence/metal/20261204-step5c-op8-nvidia-r1/report.md
-Next: Run the Step 6 tracks in parallel: capture `Preferences` stderr (`OS_ACTIVITY_DT_MODE=1`) + warm `IconsCache` for Settings icons (6a), stage `chronod` + `pkd` + `WidgetRenderer_Default` Metal targeting (6b), add `LaunchAngels` support for `PosterBoard` wallpaper (6c), and replace Thread-1 `kernelAsync` XNU semaphore wake + enable `XSIM_WORKLOOP_EVENT_WAIT` (`perf-r11` `event5`) + optimize dylib/IPC bottlenecks toward `<= 60 s` boot (6d).
+Blocker: Metal display and Step 6 visuals work through Settings -> General -> Back (`56.299 s` warm boot), while 5 remaining bundled apps (`MobileSafari` black screen, `Photos` missing `ZASSET`, `Contacts` missing `ABStore` migration columns, `Files` stale `lsd` container paths, and `Maps` waiting on Simulator networking) and the deferred 30–60 fps zero-copy display pipeline still block Step 6 completion and product-grade fluidity.
+Evidence: .cache/evidence/metal/20261206-step6-sub60s-video/video-summary.json
+Next: Finish Step 6e (`Wave 6.25` remaining bundled apps) and Step 6f (`Wave 6.26` Simulator networking + `Maps`) plus 1 bounded measure-only frame-time attribution trace (Step 6g), keeping the `<= 60 s` warm-boot budget in labs while deferring the 60 fps display rewrite, `10–20 s` boot target, and 3-Tier / 5-Part compatibility guarantee to Stage 4 clean product.
 
 ## The decision
 
@@ -298,67 +301,45 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      (live default `run_clean_boot.py` runs use `--diagnostic` or a refreshed
      bundle `controller/` snapshot).
 
-6. **Step 6 — Full iOS Simulator Polish & `<= 60 s` Boot Target (parallel tracks).**
-   - **6a Settings & General row icons (`Preferences` grey `[224..228]` squircles):**
-     Not Metal-specific (identical `[224,224,224]` placeholders appear on
-     QuartzCore software rendering). `iconservicesagent` already renders all `15`
-     Settings/General icons (`14` `87x87` `1E57EBFA` etc. + `1` `180x180`
-     General header `BCEDF686`, format `0x00200000`, `layerDataSize = 0`) in
-     vivid BGRA color over Metal and persists them to `IconsCache`, delivering via
-     direct XPC `reply:` + `IconsCache` mmap (not `distributed_notifications` /
-     `_notify_post`). Yet on-screen boxes (`84x84` rows, `180x180` header)
-     display `[224..228]` light-grey rounded gradients. Because `Preferences` and
-     `SettingsHostUI` use 2-arg `_IconServices_SwiftUI.AsyncIconImage` (placeholder
-     `questionmark.square.dashed`) and `Settings.SettingsIconView` uses
-     `Color.clear`, offline decompile isolates a concrete `IFImage` placeholder —
-     `-[ISConcreteIcon generateImageWithDescriptor:completion:]` falling back on
-     error to `_placeholderImageForError:descriptor:` (`0x2756b` ->
-     `+[IFImage _placeholderImageWithImageDescriptor:markAsPlaceholder:NO]`
-     returning `CacheMissIcon_iOS` with `placeholder == NO`, which
-     `AsyncIconImage.Inner.body` `0x6046..0x60dc` stores and never retries) or
-     UIKit `_PSBlankIconImage`, alongside `Preferences[2292]` `mldr` 100 s
-     corking and `SecTaskLoadEntitlements`/`procinfo` `error=45` +
-     `RBSExecutablePathForPID` denials. Next: decode `Assets.car` `blk 136`
-     (`GenericAppIcon_iOS`) vs `blk 148` (`CacheMissIcon_iOS`), then capture
-     `Preferences` stderr (`OS_ACTIVITY_DT_MODE=1`) + run a warm `IconsCache` boot.
-   - **6b Home Screen Widgets (`Waiting...` white cards):**
-     `WidgetRenderer_Default[1283]` already spawns cleanly and transitions all
-     `5` `CHUISWidgetScene`s to `ready`. Actual blockers: unstaged
-     `System/Library/LaunchDaemons/com.apple.chronod.plist`
-     (`com.apple.chronoservices`, 25 failed lookups) and
-     `com.apple.pluginkit.pkd.plist` (`PlugInKit Code=4`), plus omitting
-     `WidgetRenderer_Default` (and widget extensions) from Metal targeting (`6`
-     failed `com.apple.metal.simulator*` lookups).
-   - **6c Home Screen Wallpaper (black background):**
-     Blocked by unstaged `System/Library/LaunchAngels/com.apple.PosterBoard.plist`
-     (`com.apple.posterboardservices.services`, 3 failed lookups) — all staging
-     and composition-validation scripts currently scan
-     `System/Library/LaunchDaemons` only and ignore `System/Library/LaunchAngels`
-     — alongside `com.apple.pluginkit.pkd`, optional `com.apple.dasd`
-     (`com.apple.duetactivityscheduler`), and `PosterBoard`/extension Metal targeting.
-   - **6d `<= 60 s` Boot Target (Android Emulator parity) & `darlingserver` Stability:**
-     Cold boot to Home Screen currently takes `~188 s` (`Settings +91.6 s`) with
-     `33.26M` mutex warnings (`16.63M` lock + `16.63M` unlock, `810.5 CPU-s` across
-     2 server threads) and `>2.4M` `flavor=33` warnings, plus `r2`'s transient
-     `darlingserver` `SIGSEGV` waitq race (`raw_wait_status=139`), caused by
-     Thread 1 calling `Thread::kernelAsync()` -> `dtape_semaphore_up()` with
-     `current_thread() == NULL` while `XSIM_WORKLOOP_EVENT_WAIT` is disabled
-     (`483` 20 ms timerFDs + 1 ms `workqueue.c` poll):
-     - **Phase 1 (server/display/harness, expected `~100–125 s`):** Replace
-       Thread-1 `kernelAsync` XNU semaphore wake with native Linux mutex/eventfd
-       (eliminating all `33.26M` mutex warnings, `vsnprintf` + `std::map` sweep
-       overhead, and the `r2` waitq `SIGSEGV` race), compile `duct-tape/src/*.c`
-       with `-O2`, silence `flavor=33`, move Python `validate_*_signing.py` off
-       the single worker thread (`-3.5 s`), gate `metal-sim-server` per-field
-       `fflush(0)` + `11.85 MB` `count_nonzero_bytes()` scans behind `--verbose`,
-       stop host `/usr/sbin/iokitd` 10 s crash loop, trigger Home recognition on
-       frame arrival rather than 15 s periodic wait.
-     - **Phase 2 (`<= 60 s`, projected `~40–55 s` cold boot):** Merge/enable
-       `XSIM_WORKLOOP_EVENT_WAIT` (`perf-r11` `event5`) + event-driven
-       `workqueue.c`, `-O2` `libsystem_platform` (`277.16 CPU-s`) / Darling
-       client rebuild, attach `dyld_sim` shared cache (`SpringBoard` `13.2 s -> ~2–3 s`,
-       `Preferences` `10.1 s -> ~2 s`) / lazy `apfs-fuse`, and reuse warm-prefix
-       `IconsCache` + Vulkan pipeline cache.
+6. **Step 6 — Full iOS Simulator Polish, `<= 60 s` Warm Boot & Bundled Apps (`6a–6d` Done; `6e–6g` Active):**
+   - **6a–6d (Done — 2026-12-06):** Settings/General vivid Liquid Glass icons,
+     Home Screen widgets (`chronod` + `pkd` + `WidgetRenderer_Default`),
+     Home Screen wallpaper (`LaunchAngels/com.apple.PosterBoard.plist`), and
+     sub-60 s warm boot (`56.299 s` verified on `M10-warm3`; `68.733 s`
+     interactive Settings → General → Back video in
+     [step6-visuals-and-sub60s-summary.md](step6-visuals-and-sub60s-summary.md)
+     and [native-display-progress.md](native-display-progress.md)).
+   - **6e Bundled iOS 26.5 apps (Wave 6.24):**
+     Added `IOSurface.Remote` `SetPurgeable` (method `13`) + `useCount` tracking
+     and sandbox token calls `5–7`. Remaining 5 apps target **Wave 6.25**
+     (`MobileSafari` `authorizePath` non-existent writable leaf `-ENOENT`,
+     `Photos` / `Contacts` stale `com.apple.migration.plist` skipping
+     `datamigrator`, `Files` stale seeded `lsd` `csstore` paths, `Fitness`
+     dark-mode detector threshold + `_PROC_FD_SCRIPT` self-match) plus
+     **Wave 6.26** (`Maps` networking).
+   - **6f Simulator networking (Wave 6.26, after Wave 6.25):** Bring up live
+     DNS/TLS/`URLSession` networking so `Maps` tiles and online `MobileSafari`
+     work cleanly in the container.
+   - **6g Measure-only frame-time attribution trace:** After 6e and 6f, run one
+     bounded trace splitting the current `3–5 fps` (`321 ms` median frame
+     interval) across guest submit, `darlingserver`/IPC, host Vulkan encode +
+     `wait_until_completed`, and Qt readback/present — measure only, no
+     optimization in labs.
+
+7. **Step 7 / Clean-Product Roadmap (Council Decisions — 2026-12-06, synced in `.cache/visuals/xsim-plan.html`):**
+   - **Perf & Boot (`3–0` Fable 5.2 / Neon 4 / Astra 6.2 High):** Defer the
+     `30–60 fps` zero-copy/async display pipeline rewrite (removing the serial
+     Metal queue, whole-buffer dirty hashing, synchronous
+     `cb.wait_until_completed()`, and CPU pixel readback to Qt) and the `10–20 s`
+     boot target to the **Stage 4 clean-product (`StackFlip`) build**. Keep a
+     `<= 60 s` warm-boot regression budget (`56.299 s` baseline) in labs.
+   - **Coverage & Compatibility Guarantee (`2–0` Fable 5.2 / Neon 4 High):**
+     Defer the **3-Tier compatibility contract** (Tier 1 release-blocking 100%,
+     Tier 2 targeted v1.x, Tier 3 explicit hardware/macOS-host-only refusals per
+     Hard Rule 5) and **5-Part release guarantee** (unified refusal ledger with
+     zero silent refusals, static iOS 26.5 binary symbol scan, XNU contract
+     tests, `30–50` third-party open-source apps + XCTests on NVIDIA Vulkan +
+     `lavapipe`, and published compatibility table) to Stage 4 clean product.
 
 ## Step 1 / 1b / 2 / 2b / 3 readiness findings
 

@@ -77,29 +77,28 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
     `tools/run_clean_boot.py`), noting `tools/run_simulator_bootstrap.py` is
     the separate legacy `xsim-bootstrap` runner and live default runs require a
     refreshed container `controller/` snapshot or `--diagnostic`.
-- **Next — Step 6 (Full iOS Simulator polish & `<= 60 s` boot target):**
-  - **6a Settings & General row icons:** `Preferences` displays `[224..228]`
-    rounded light-grey placeholders (`84x84` / `180x180`) even though
-    `iconservicesagent` populates `IconsCache` with vivid color `.isdata` files
-    (`1E57EBFA`, `BCEDF686`). Offline decompile isolates `CacheMissIcon_iOS`
-    marked `placeholder == NO` from `_placeholderImageForError:descriptor:`
-    (blocking SwiftUI `AsyncIconImage` retries) or UIKit `_PSBlankIconImage`,
-    alongside `mldr` 100 s corking and `SecTaskLoadEntitlements` /
-    `RBSExecutablePathForPID` denials; next check captures `Preferences` stderr
-    (`OS_ACTIVITY_DT_MODE=1`) + warm `IconsCache`.
-  - **6b Widgets (`Waiting...`):** Stage `System/Library/LaunchDaemons/com.apple.chronod.plist`
-    (`com.apple.chronoservices`, 25 failed lookups) + `com.apple.pluginkit.pkd.plist`
-    and add `WidgetRenderer_Default` to Metal targeting.
-  - **6c Wallpaper (black background):** Add `System/Library/LaunchAngels` staging
-    support and stage `com.apple.PosterBoard.plist` (`com.apple.posterboardservices.services`)
-    + `pkd` / optional `dasd` + `PosterBoard` Metal targeting.
-  - **6d `<= 60 s` boot target & `darlingserver` stability:** Eliminate Thread-1
-    `kernelAsync` XNU semaphore wake (`33.26M` mutex warnings burning `810.5 CPU-s`
-    and `r2`'s waitq `SIGSEGV` race), merge/enable `XSIM_WORKLOOP_EVENT_WAIT`
-    (`perf-r11` `event5`) + event-driven `workqueue.c`, `-O2` `duct-tape` and
-    `libsystem_platform`, move Python signing off the worker thread, gate
-    `metal-sim-server` per-field `fflush(0)` / `count_nonzero_bytes`, and add
-    `dyld_sim` shared cache / lazy `apfs-fuse`.
+- **Verified — Step 6a–6d & Wave 6.24 (bundled apps progress, `56.299 s` warm boot):**
+  - Settings/General Liquid Glass icons, Home Screen widgets (`chronod` + `pkd`
+    + `WidgetRenderer_Default`), `PosterBoard` wallpaper (`LaunchAngels`),
+    and `56.299 s` warm boot (`M10-warm3`) / `68.733 s` interactive video
+    (`docs/step6-visuals-and-sub60s-summary.md`).
+  - Wave 6.24 added `IOSurface.Remote` `SetPurgeable` (method `13`) +
+    `useCount` tracking, sandbox token calls `5–7`, and Linux VFS vnode fallback,
+    advancing bundled iOS 26.5 apps with `0` launchd crashes
+    (`docs/native-display-progress.md`).
+- **Next — Step 6e–6g (remaining bundled apps + networking) & Clean-Product Roadmap:**
+  - **6e–6f Bundled apps & networking:** Complete Wave 6.25 (`MobileSafari`,
+    `Photos`, `Contacts`, `Files`, `Fitness` detector) and Wave 6.26
+    (`Simulator networking` for `Maps` tiles and `Safari`) before advancing to
+    Step 7.
+  - **6g Measure-only frame-time attribution:** Split the `3–5 fps` (`321 ms`
+    median frame interval) path across guest, IPC, Vulkan, and Qt after 6e–6f.
+  - **Clean-product Stage 4 (council-approved 2026-12-06, `.cache/visuals/xsim-plan.html`):**
+    Defer the `30–60 fps` zero-copy display rewrite, `10–20 s` boot target, and
+    3-Tier / 5-Part compatibility guarantee (refusal ledger with zero silent
+    refusals, static iOS 26.5 binary scan, XNU contract tests, `30–50`
+    third-party apps + XCTests, published matrix) to Stage 4 clean product;
+    hold `<= 60 s` warm-boot budget in labs.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their
