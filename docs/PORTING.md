@@ -77,20 +77,22 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
     `tools/run_clean_boot.py`), noting `tools/run_simulator_bootstrap.py` is
     the separate legacy `xsim-bootstrap` runner and live default runs require a
     refreshed container `controller/` snapshot or `--diagnostic`.
-- **Verified — Step 6a–6d & Wave 6.24 (bundled apps progress, `56.299 s` warm boot):**
+- **Verified — Step 6a–6e (`17/17` bundled apps on NVIDIA Vulkan, `56.299 s` warm boot):**
   - Settings/General Liquid Glass icons, Home Screen widgets (`chronod` + `pkd`
     + `WidgetRenderer_Default`), `PosterBoard` wallpaper (`LaunchAngels`),
     and `56.299 s` warm boot (`M10-warm3`) / `68.733 s` interactive video
     (`docs/step6-visuals-and-sub60s-summary.md`).
-  - Wave 6.24 added `IOSurface.Remote` `SetPurgeable` (method `13`) +
-    `useCount` tracking, sandbox token calls `5–7`, and Linux VFS vnode fallback,
-    advancing bundled iOS 26.5 apps with `0` launchd crashes
-    (`docs/native-display-progress.md`).
-- **Next — Step 6e–6g (remaining bundled apps + networking) & Clean-Product Roadmap:**
-  - **6e–6f Bundled apps & networking:** Complete Wave 6.25 (`MobileSafari`,
-    `Photos`, `Contacts`, `Files`, `Fitness` detector) and Wave 6.26
-    (`Simulator networking` for `Maps` tiles and `Safari`) before advancing to
-    Step 7.
+  - Waves 6.24–6.26 (`IOSurface.Remote` `SetPurgeable`, writable missing-leaf +
+    `0x10000` TCC sandbox tokens, `proc_info_extended_id` `356`, `datamigrator`
+    upgrade migration, and guarded-FD + `pthread_fchdir`) brought all **17/17**
+    bundled iOS 26.5 apps to rendered UI with clean Home return (`10/10` Batch 1,
+    `7/7` Batch 2-r3, `0` `Metal/Vulkan` warnings, `0` `launchd` crashes;
+    `Photos` 6 sample photos, `Contacts` 6 contacts, `Files` `"Recents / No Recents"`,
+    `MobileSafari` Start Page; `docs/native-display-progress.md`).
+- **Next — Step 6f–6g (networking + attribution) & Clean-Product Roadmap:**
+  - **6f Simulator networking (Wave 6.27):** Bring up host-socket networking
+    (`NECP`/`connectx`, `mDNSResponder`, `configd_sim`, `trustd`) for `Maps`
+    tiles, `News`, and live `MobileSafari` before advancing to Stage 4.
   - **6g Measure-only frame-time attribution:** Split the `3–5 fps` (`321 ms`
     median frame interval) path across guest, IPC, Vulkan, and Qt after 6e–6f.
   - **Clean-product Stage 4 (council-approved 2026-12-06, `.cache/visuals/xsim-plan.html`):**

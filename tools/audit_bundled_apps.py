@@ -27,7 +27,7 @@ from tools import run_metal_boot_trace as trace
 
 DEFAULT_TREE = Path("/mnt/DATA/xsim-linux-cache/wave6_19-apps-tree")
 DEFAULT_BUILD = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_19/b-fix")
-DEFAULT_STEP2_BUILD = Path("/mnt/DATA/xsim-linux-cache/metal-step2-build-wave6_10")
+DEFAULT_STEP2_BUILD = Path("/mnt/DATA/xsim-linux-cache/metal-step2-build-wave6_24")
 DEFAULT_HOST_KIT = record_step6_video.DEFAULT_HOST_KIT
 DEFAULT_DYLD_SHARED_CACHE_DIR = Path("/mnt/DATA/xsim-linux-cache/dyld-sim-cache-ios26_5-nocmp")
 DEFAULT_VK_ICD = (
@@ -227,6 +227,32 @@ def _is_app_frame_opened(mad: float, metrics: dict[str, float | int]) -> bool:
     if float(metrics.get("mean_luma", 0.0)) >= 8.0:
         return True
     return _is_rich_dark_ui(metrics)
+
+
+_WHATS_NEW_RE = re.compile(r"\bwhat\W{0,3}s\s+new\b")
+
+
+def _detect_whats_new_continue_target(frame_path: Path, open_ocr: list[str]) -> dict | None:
+    """Detect the bottom blue Continue pill on a 'What's New' splash sheet."""
+    from PIL import Image
+    import numpy as np
+
+    text = " ".join(open_ocr).lower()
+    if not _WHATS_NEW_RE.search(text):
+        return None
+    with Image.open(frame_path) as raw:
+        arr = np.asarray(raw.convert("RGB"), dtype=np.uint8)
+    h, w = arr.shape[:2]
+    y0 = int(h * 0.80)
+    band = arr[y0:, :, :]
+    blue = (band[:, :, 2] > 180) & (band[:, :, 0] < 80) & (band[:, :, 1] > 80)
+    band_ys, xs = np.where(blue)
+    if len(xs) < max(50, int(0.005 * w * h)):
+        return None
+    ys = band_ys + y0
+    mid_x = float(xs.min() + xs.max()) / (2.0 * w)
+    mid_y = float(ys.min() + ys.max()) / (2.0 * h)
+    return record_step6_video.norm_to_qt_point(mid_x, mid_y)
 
 
 def resolve_icon_tap_target(
@@ -649,29 +675,48 @@ def make_bundled_apps_worker(
                 nonlocal home_p2_copy, home_p2_thumb, current_home_page
                 p2_frame = None
                 p2_thumb = None
-                for attempt in range(2):
+                attempts = (
+                    (16, 0.30, 1.8),
+                    (20, 0.45, 2.2),
+                    (22, 0.55, 2.2),
+                    (22, 0.55, 2.5),
+                    (24, 0.65, 2.5),
+                )
+                page2_reached = False
+                last_mad = 0.0
+                for attempt, (steps, duration_s, wait_seconds) in enumerate(attempts):
+                    if attempt > 0 and stop_event.wait(1.0):
+                        break
                     swipe = record_step6_video.send_qt_swipe(
                         tree,
                         display,
                         (0.88, 0.55),
                         (0.12, 0.55),
                         f"Home-to-Page2-swipe{'' if attempt == 0 else '-retry'}",
-                        steps=14,
-                        duration_s=0.22,
+                        steps=steps,
+                        duration_s=duration_s,
                     )
                     state["taps"].append(swipe)
                     p2_frame, _ = _capture_stable_frame(
                         tree,
                         manifest_path,
                         stop_event,
-                        wait_seconds=1.4,
+                        wait_seconds=wait_seconds,
                         trigger_label=f"Page2-settle-{attempt + 1}",
                     )
                     if p2_frame is None:
                         continue
                     p2_thumb = compute_frame_thumb(p2_frame)
-                    if compute_frame_mad(home_p1_thumb, p2_thumb) > 8.0 or stop_event.is_set():
+                    last_mad = compute_frame_mad(home_p1_thumb, p2_thumb)
+                    swipe["mad_from_home_p1"] = round(last_mad, 2)
+                    if last_mad > 10.0:
+                        page2_reached = True
                         break
+                if not page2_reached and not stop_event.is_set():
+                    raise RuntimeError(
+                        f"Failed to swipe from Home Page 1 to Page 2 after {len(attempts)} attempts "
+                        f"(last MAD={last_mad:.2f})"
+                    )
                 if p2_frame is None or p2_thumb is None:
                     raise RuntimeError("No frame available after swiping to Home Page 2")
                 if home_p2_copy is None:
@@ -719,7 +764,7 @@ def make_bundled_apps_worker(
                                 tree,
                                 manifest_path,
                                 stop_event,
-                                wait_seconds=2.0,
+                                wait_seconds=4.0,
                                 trigger_label=f"Folder-{spec.folder}-open-{attempt + 1}",
                             )
                             if util_frame is None:
@@ -906,6 +951,57 @@ def make_bundled_apps_worker(
                 else:
                     best_open_metrics = {}
 
+                welcome_dismissed = False
+                if open_copy.is_file() and not stop_event.is_set():
+                    welcome_target = _detect_whats_new_continue_target(open_copy, open_ocr)
+                    if welcome_target is not None:
+                        welcome_copy = apps_dir / f"{spec.slug}-welcome.png"
+                        shutil.copy2(open_copy, welcome_copy)
+                        welcome_thumb = compute_frame_thumb(welcome_copy)
+                        continue_tap = trace._send_qt_tap(
+                            tree,
+                            display,
+                            welcome_target,
+                            f"Continue-{spec.slug}",
+                        )
+                        state["taps"].append(continue_tap)
+                        matched_frame, _, _ = trace._poll_manifest_predicate(
+                            tree,
+                            manifest_path,
+                            stop_event,
+                            since_unix=continue_tap["up_unix"],
+                            timeout=6.0,
+                            trigger_prefix=f"Continue-after-{spec.slug}",
+                            predicate=lambda f: (
+                                {"dismissed": True}
+                                if compute_frame_mad(welcome_thumb, compute_frame_thumb(f)) > 12.0
+                                else None
+                            ),
+                        )
+                        if matched_frame is not None:
+                            settled, _ = _capture_stable_frame(
+                                tree,
+                                manifest_path,
+                                stop_event,
+                                wait_seconds=1.5,
+                                trigger_label=f"Continue-settle-{spec.slug}",
+                            )
+                            final_frame = (
+                                settled
+                                if (settled is not None and settled.is_file())
+                                else matched_frame
+                            )
+                            if final_frame.is_file():
+                                shutil.copy2(final_frame, open_copy)
+                                new_thumb, new_metrics = analyze_app_frame(open_copy)
+                                best_open_mad = compute_frame_mad(base_thumb, new_thumb)
+                                best_open_metrics = new_metrics
+                                try:
+                                    open_ocr = trace._ocr_frame_words(open_copy)[:24]
+                                except Exception:
+                                    open_ocr = []
+                                welcome_dismissed = True
+
                 # Scroll/interact inside the opened app.
                 scroll_swipe = record_step6_video.send_qt_swipe(
                     tree,
@@ -973,7 +1069,7 @@ def make_bundled_apps_worker(
                     manifest_path,
                     stop_event,
                     since_unix=home_btn1["up_unix"],
-                    timeout=5.0,
+                    timeout=8.5,
                     trigger_prefix=f"Home-return-{spec.slug}",
                     predicate=_check_home_returned,
                 )
@@ -1005,7 +1101,7 @@ def make_bundled_apps_worker(
                         tree,
                         manifest_path,
                         stop_event,
-                        wait_seconds=1.2,
+                        wait_seconds=2.5 if home_presses >= 2 else 1.2,
                         trigger_label=f"Home-settle-{spec.slug}",
                     )
                     if settled_home is not None and settled_home.is_file():
@@ -1040,6 +1136,13 @@ def make_bundled_apps_worker(
                         cur_home_thumb = home_p1_thumb
 
                 opened = _is_app_frame_opened(best_open_mad, best_open_metrics)
+                if opened and spec.folder and open_copy.is_file():
+                    open_thumb_check = compute_frame_thumb(open_copy)
+                    home_page_refs = [home_p1_thumb]
+                    if home_p2_thumb is not None:
+                        home_page_refs.append(home_p2_thumb)
+                    if any(compute_frame_mad(ref, open_thumb_check) <= 10.0 for ref in home_page_refs):
+                        opened = False
                 fd_snapshot = sample_springboard_fds(container)
                 state["apps"].append(
                     {
@@ -1053,6 +1156,7 @@ def make_bundled_apps_worker(
                         "open_metrics": best_open_metrics,
                         "open_png": str(open_copy) if open_copy.is_file() else None,
                         "open_ocr": open_ocr,
+                        "welcome_dismissed": welcome_dismissed,
                         "scroll_delta": mad_after_scroll,
                         "after_metrics": after_metrics,
                         "after_png": str(after_copy) if after_copy.is_file() else None,

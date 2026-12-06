@@ -1,0 +1,921 @@
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_close_np.h b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_close_np.h
+index 3324eb4..a5247bf 100644
+--- a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_close_np.h
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_close_np.h
+@@ -3,6 +3,6 @@
+ 
+ #include <stdint.h>
+ 
+-long sys_guarded_close_np(int fd, uint64_t* guardid);
++long sys_guarded_close_np(int fd, const uint64_t* guardid);
+ 
+ #endif // LINUX_GUARDED_CLOSE_H
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_kqueue_np.h b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_kqueue_np.h
+index e1c429e..b1fcf78 100644
+--- a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_kqueue_np.h
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_kqueue_np.h
+@@ -3,6 +3,6 @@
+ 
+ #include <stdint.h>
+ 
+-long sys_guarded_kqueue_np(uint64_t* guardid, unsigned guardflags);
++long sys_guarded_kqueue_np(const uint64_t* guardid, unsigned guardflags);
+ 
+ #endif // LINUX_GUARDED_KQUEUE_H
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_open_np.h b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_open_np.h
+index 3df0f91..8390816 100644
+--- a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_open_np.h
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/guarded/guarded_open_np.h
+@@ -3,6 +3,36 @@
+ 
+ #include <stdint.h>
+ 
+-long sys_guarded_open_np(const char* filename, uint64_t* guardid, unsigned int guardflags, int flags, unsigned int mode);
++struct iovec;
++
++#define XSIM_GUARD_CLOSE      (1u << 0)
++#define XSIM_GUARD_DUP        (1u << 1)
++#define XSIM_GUARD_SOCKET_IPC (1u << 2)
++#define XSIM_GUARD_FILEPORT   (1u << 3)
++#define XSIM_GUARD_WRITE      (1u << 4)
++#define XSIM_GUARD_REQUIRED   (XSIM_GUARD_DUP)
++#define XSIM_GUARD_ALL        (XSIM_GUARD_CLOSE | XSIM_GUARD_DUP | \
++                               XSIM_GUARD_SOCKET_IPC | XSIM_GUARD_FILEPORT | \
++                               XSIM_GUARD_WRITE)
++
++#define XSIM_FD_CLOFORK 2
++
++#define XSIM_O_DP_GETRAWENCRYPTED   0x0001
++#define XSIM_O_DP_GETRAWUNENCRYPTED 0x0002
++
++long sys_guarded_open_np(const char* filename, const uint64_t* guardid, unsigned int guardflags, int flags, unsigned int mode);
++long sys_guarded_open_dprotected_np(const char* filename, const uint64_t* guardid, unsigned int guardflags, int flags, int dpclass, int dpflags, unsigned int mode);
++long sys_change_fdguard_np(int fd, const uint64_t* guard, unsigned int guardflags, const uint64_t* nguard, unsigned int nguardflags, int* fdflagsp);
++long sys_guarded_write_np(int fd, const uint64_t* guard, const void* cbuf, unsigned long nbyte);
++long sys_guarded_pwrite_np(int fd, const uint64_t* guard, const void* buf, unsigned long nbyte, long long offset);
++long sys_guarded_writev_np(int fd, const uint64_t* guard, struct iovec* iovp, int iovcnt);
++
++int xsim_fdguard_has_attr(int fd, unsigned int attr);
++int xsim_fdguard_is_guarded(int fd);
++long xsim_fdguard_install(int fd, uint64_t guard, unsigned int attrs, int clofork);
++long xsim_fdguard_remove_guarded(int fd, uint64_t guard);
++void xsim_fdguard_remove_on_close(int fd);
++void xsim_fdguard_postfork_child(void);
++long xsim_fd_is_open(int fd);
+ 
+ #endif // LINUX_GUARDED_OPEN_H
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/unistd/close.h b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/unistd/close.h
+index 43b23df..c29c7c5 100644
+--- a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/unistd/close.h
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/unistd/close.h
+@@ -5,5 +5,6 @@ long sys_close(int fd);
+ long sys_close_nocancel(int fd);
+ 
+ long close_internal(int fd);
++long xsim_close_fd_bypass_user_guard(int fd);
+ 
+ #endif // LINUX_CLOSE_H
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
+index 7437676..e342e3b 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
+@@ -915,6 +915,7 @@ void* __bsd_syscall_table[600] = {
+ 	[441] = sys_guarded_open_np,
+ 	[442] = sys_guarded_close_np,
+ 	[443] = sys_guarded_kqueue_np,
++	[444] = sys_change_fdguard_np,
+ #ifndef VARIANT_DYLD
+ 	[461] = xsim_sys_getattrlistbulk,
+ #else
+@@ -941,6 +942,10 @@ void* __bsd_syscall_table[600] = {
+ #endif
+ 	[478] = sys_bsdthread_ctl,
+ 	[483] = sys_csrctl,
++	[484] = sys_guarded_open_dprotected_np,
++	[485] = sys_guarded_write_np,
++	[486] = sys_guarded_pwrite_np,
++	[487] = sys_guarded_writev_np,
+ 	[494] = sys_persona,
+ 	[499] = sys_work_interval_ctl,
+ 	[500] = sys_getentropy,
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_fchdir.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_fchdir.c
+index 2b6d330..c21c2ff 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_fchdir.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_fchdir.c
+@@ -4,7 +4,11 @@
+ #include <sys/fcntl.h>
+ 
+ #include <darling/emulation/common/base.h>
++#include <darling/emulation/common/guarded/table.h>
+ #include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/duct_errno.h>
++#include <darling/emulation/conversion/fcntl/fcntl.h>
++#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/other/mach/lkm.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/fcntl/open.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/fcntl/fcntl.h>
+@@ -12,23 +16,31 @@
+ #include <darling/emulation/xnu_syscall/bsd/impl/unistd/dup.h>
+ #include <darling/emulation/common/bsdthread/per_thread_wd.h>
+ 
++/* XSIM_PTHREAD_FCHDIR_BEGIN */
+ long sys_pthread_fchdir(int newfd)
+ {
+-	int fd = get_perthread_wd();
++	int dupfd;
+ 
+-	if (fd != LINUX_AT_FDCWD)
+-		close_internal(fd);
+-
+-	if (newfd == -1)
+-		newfd = LINUX_AT_FDCWD; // return to per-process wd
+-	else
+-	{
+-		newfd = sys_dup(newfd);
+-		if (newfd < 0)
+-			return newfd;
+-		sys_fcntl(newfd, F_SETFD, FD_CLOEXEC);
++	if (newfd == -1) {
++		dupfd = LINUX_AT_FDCWD; // return to per-process wd
++	} else {
++		if (newfd < 0 || guard_table_check(newfd, guard_flag_prevent_close))
++			return -EBADF;
++#ifdef __NR_fcntl64
++		long r = LINUX_SYSCALL(__NR_fcntl64, newfd, LINUX_F_DUPFD_CLOEXEC, 0);
++#else
++		long r = LINUX_SYSCALL(__NR_fcntl, newfd, LINUX_F_DUPFD_CLOEXEC, 0);
++#endif
++		if (r < 0)
++			return errno_linux_to_bsd((int)r);
++		dupfd = (int)r;
+ 	}
+ 
+-	set_perthread_wd(newfd);
++	int oldfd = get_perthread_wd();
++	if (oldfd != LINUX_AT_FDCWD)
++		close_internal(oldfd);
++
++	set_perthread_wd(dupfd);
+ 	return 0;
+ }
++/* XSIM_PTHREAD_FCHDIR_END */
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/fcntl/fcntl.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/fcntl/fcntl.c
+index 13bae2a..bc58a87 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/fcntl/fcntl.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/fcntl/fcntl.c
+@@ -14,6 +14,7 @@
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/bsdthread/cancelable.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/misc/fdpath.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ 
+ #ifndef O_NOFOLLOW
+ #   define O_NOFOLLOW 0x0100
+@@ -322,9 +323,16 @@ long sys_fcntl_nocancel(int fd, int cmd, long arg)
+ 	{
+ 		case F_CHECK_LV:
+ 			return 0;
++		case F_DUPFD:
++		case F_DUPFD_CLOEXEC:
++			if (xsim_fdguard_has_attr(fd, XSIM_GUARD_DUP))
++				return -EPERM;
++			break;
+ 		case F_SETFD:
+ 			if (arg & ~FD_CLOEXEC)
+ 				return -EINVAL;
++			if ((arg & FD_CLOEXEC) == 0 && xsim_fdguard_is_guarded(fd))
++				return -EPERM;
+ 			break;
+ 		case F_SETFL:
+ 			arg = oflags_bsd_to_linux(arg);
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_close_np.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_close_np.c
+index 8980d77..0a280cd 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_close_np.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_close_np.c
+@@ -2,11 +2,22 @@
+ 
+ #include <darling/emulation/common/base.h>
+ #include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/duct_errno.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/unistd/close.h>
+ 
+-long sys_guarded_close_np(int fd, uint64_t* guardid)
++/* XSIM_FDGUARD_CLOSE_BEGIN */
++long sys_guarded_close_np(int fd, const uint64_t* guardid)
+ {
+-	*guardid = 0;
+-	return sys_close(fd);
++	if (!guardid)
++		return -EFAULT;
++	long open_r = xsim_fd_is_open(fd);
++	if (open_r < 0)
++		return open_r;
++	long rr = xsim_fdguard_remove_guarded(fd, *guardid);
++	if (rr < 0)
++		return rr;
++	return xsim_close_fd_bypass_user_guard(fd);
+ }
++/* XSIM_FDGUARD_CLOSE_END */
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_kqueue_np.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_kqueue_np.c
+index bdedda8..fb6e9d5 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_kqueue_np.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_kqueue_np.c
+@@ -2,11 +2,38 @@
+ 
+ #include <darling/emulation/common/base.h>
+ #include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/duct_errno.h>
++#include <darling/emulation/conversion/fcntl/fcntl.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/kqueue/kqueue.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/unistd/close.h>
+ 
+-long sys_guarded_kqueue_np(uint64_t* guardid, unsigned guardflags)
++long sys_guarded_kqueue_np(const uint64_t* guardid, unsigned guardflags)
+ {
+-	*guardid = 0;
+-	return sys_kqueue();
++	if (!guardid)
++		return -EFAULT;
++	if (((guardflags & XSIM_GUARD_REQUIRED) != XSIM_GUARD_REQUIRED) ||
++	    ((guardflags & ~XSIM_GUARD_ALL) != 0))
++		return -EINVAL;
++	uint64_t g = *guardid;
++	if (g == 0)
++		return -EINVAL;
++
++	long fd = sys_kqueue();
++	if (fd < 0)
++		return fd;
++
++#ifdef __NR_fcntl64
++	LINUX_SYSCALL(__NR_fcntl64, fd, LINUX_F_SETFD, FD_CLOEXEC);
++#else
++	LINUX_SYSCALL(__NR_fcntl, fd, LINUX_F_SETFD, FD_CLOEXEC);
++#endif
++
++	long ir = xsim_fdguard_install((int)fd, g, guardflags, 1);
++	if (ir < 0) {
++		xsim_close_fd_bypass_user_guard((int)fd);
++		return ir;
++	}
++	return fd;
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_open_np.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_open_np.c
+index 0fe8a0f..b72eddc 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_open_np.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded/guarded_open_np.c
+@@ -1,12 +1,441 @@
++#include <stddef.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ 
+ #include <darling/emulation/common/base.h>
++#include <darling/emulation/common/guarded/table.h>
+ #include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/duct_errno.h>
++#include <darling/emulation/conversion/fcntl/fcntl.h>
++#include <darling/emulation/conversion/fcntl/open.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/fcntl/open.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/unistd/close.h>
+ 
+-long sys_guarded_open_np(const char* filename, uint64_t* guardid, unsigned int guardflags, int flags, unsigned int mode)
++/* XSIM_FDGUARD_BEGIN */
++#define XSIM_FDGUARD_CAP     2048
++#define XSIM_FDGUARD_EMPTY   (-1)
++#define XSIM_FDGUARD_DELETED (-2)
++
++struct xsim_fdguard_entry {
++	int fd;
++	unsigned int attrs;
++	int clofork;
++	uint64_t guard;
++};
++
++static struct xsim_fdguard_entry xsim_fdguard_slots[XSIM_FDGUARD_CAP];
++static int xsim_fdguard_inited = 0;
++static volatile int xsim_fdguard_lock_word = 0;
++static volatile int xsim_fdguard_active_count = 0;
++
++static void xsim_fdguard_lock(void)
++{
++	while (__atomic_exchange_n(&xsim_fdguard_lock_word, 1, __ATOMIC_ACQUIRE) != 0) {
++#if defined(__i386__) || defined(__x86_64__)
++		__builtin_ia32_pause();
++#endif
++	}
++	if (!xsim_fdguard_inited) {
++		for (size_t i = 0; i < XSIM_FDGUARD_CAP; ++i) {
++			xsim_fdguard_slots[i].fd = XSIM_FDGUARD_EMPTY;
++			xsim_fdguard_slots[i].attrs = 0;
++			xsim_fdguard_slots[i].clofork = 0;
++			xsim_fdguard_slots[i].guard = 0;
++		}
++		xsim_fdguard_inited = 1;
++	}
++}
++
++static void xsim_fdguard_unlock(void)
++{
++	__atomic_store_n(&xsim_fdguard_lock_word, 0, __ATOMIC_RELEASE);
++}
++
++static int xsim_fdguard_find_slot_locked(int fd, int* out_avail_idx)
++{
++	int first_avail = -1;
++	if (fd < 0) {
++		if (out_avail_idx)
++			*out_avail_idx = -1;
++		return -1;
++	}
++	size_t start = (size_t)((unsigned int)fd % XSIM_FDGUARD_CAP);
++	for (size_t step = 0; step < XSIM_FDGUARD_CAP; ++step) {
++		size_t idx = start + step;
++		if (idx >= XSIM_FDGUARD_CAP)
++			idx -= XSIM_FDGUARD_CAP;
++		int sfd = xsim_fdguard_slots[idx].fd;
++		if (sfd == fd)
++			return (int)idx;
++		if (sfd == XSIM_FDGUARD_DELETED) {
++			if (first_avail < 0)
++				first_avail = (int)idx;
++			continue;
++		}
++		if (sfd == XSIM_FDGUARD_EMPTY) {
++			if (first_avail < 0)
++				first_avail = (int)idx;
++			break;
++		}
++	}
++	if (out_avail_idx)
++		*out_avail_idx = first_avail;
++	return -1;
++}
++
++static void xsim_fdguard_clear_slot_locked(int idx)
++{
++	xsim_fdguard_slots[idx].fd = XSIM_FDGUARD_DELETED;
++	xsim_fdguard_slots[idx].attrs = 0;
++	xsim_fdguard_slots[idx].clofork = 0;
++	xsim_fdguard_slots[idx].guard = 0;
++	int cur = __atomic_load_n(&xsim_fdguard_active_count, __ATOMIC_RELAXED);
++	if (cur > 0)
++		__atomic_store_n(&xsim_fdguard_active_count, cur - 1, __ATOMIC_RELEASE);
++}
++
++static long xsim_linux_fcntl(int fd, int cmd, long arg)
++{
++#ifdef __NR_fcntl64
++	return LINUX_SYSCALL(__NR_fcntl64, fd, cmd, arg);
++#else
++	return LINUX_SYSCALL(__NR_fcntl, fd, cmd, arg);
++#endif
++}
++
++long xsim_fd_is_open(int fd)
++{
++	if (fd < 0 || guard_table_check(fd, guard_flag_prevent_close))
++		return -EBADF;
++	long r = xsim_linux_fcntl(fd, LINUX_F_GETFD, 0);
++	if (r < 0)
++		return errno_linux_to_bsd((int)r);
++	return r;
++}
++
++int xsim_fdguard_has_attr(int fd, unsigned int attr)
++{
++	if (fd < 0 || __atomic_load_n(&xsim_fdguard_active_count, __ATOMIC_ACQUIRE) == 0)
++		return 0;
++	xsim_fdguard_lock();
++	int idx = xsim_fdguard_find_slot_locked(fd, NULL);
++	int hit = (idx >= 0) && ((xsim_fdguard_slots[idx].attrs & attr) != 0);
++	xsim_fdguard_unlock();
++	return hit;
++}
++
++int xsim_fdguard_is_guarded(int fd)
++{
++	if (fd < 0 || __atomic_load_n(&xsim_fdguard_active_count, __ATOMIC_ACQUIRE) == 0)
++		return 0;
++	xsim_fdguard_lock();
++	int idx = xsim_fdguard_find_slot_locked(fd, NULL);
++	int hit = (idx >= 0) && (xsim_fdguard_slots[idx].attrs != 0);
++	xsim_fdguard_unlock();
++	return hit;
++}
++
++static long xsim_fdguard_install_locked(int fd, uint64_t guard, unsigned int attrs, int clofork)
++{
++	if (fd < 0)
++		return -EBADF;
++	int avail = -1;
++	int idx = xsim_fdguard_find_slot_locked(fd, &avail);
++	int slot = (idx >= 0) ? idx : avail;
++	if (slot < 0)
++		return -ENOMEM;
++	xsim_fdguard_slots[slot].fd = fd;
++	xsim_fdguard_slots[slot].guard = guard;
++	xsim_fdguard_slots[slot].attrs = attrs;
++	xsim_fdguard_slots[slot].clofork = clofork ? 1 : 0;
++	if (idx < 0) {
++		int cur = __atomic_load_n(&xsim_fdguard_active_count, __ATOMIC_RELAXED);
++		__atomic_store_n(&xsim_fdguard_active_count, cur + 1, __ATOMIC_RELEASE);
++	}
++	return 0;
++}
++
++long xsim_fdguard_install(int fd, uint64_t guard, unsigned int attrs, int clofork)
++{
++	if (fd < 0)
++		return -EBADF;
++	xsim_fdguard_lock();
++	long r = xsim_fdguard_install_locked(fd, guard, attrs, clofork);
++	xsim_fdguard_unlock();
++	return r;
++}
++
++long xsim_fdguard_remove_guarded(int fd, uint64_t guard)
++{
++	if (fd < 0)
++		return -EBADF;
++	xsim_fdguard_lock();
++	int idx = xsim_fdguard_find_slot_locked(fd, NULL);
++	long r = 0;
++	if (idx < 0)
++		r = -EINVAL;
++	else if (xsim_fdguard_slots[idx].guard != guard)
++		r = -EPERM;
++	else
++		xsim_fdguard_clear_slot_locked(idx);
++	xsim_fdguard_unlock();
++	return r;
++}
++
++void xsim_fdguard_remove_on_close(int fd)
++{
++	if (fd < 0 || __atomic_load_n(&xsim_fdguard_active_count, __ATOMIC_ACQUIRE) == 0)
++		return;
++	xsim_fdguard_lock();
++	int idx = xsim_fdguard_find_slot_locked(fd, NULL);
++	if (idx >= 0)
++		xsim_fdguard_clear_slot_locked(idx);
++	xsim_fdguard_unlock();
++}
++
++void xsim_fdguard_postfork_child(void)
++{
++	__atomic_store_n(&xsim_fdguard_lock_word, 0, __ATOMIC_RELEASE);
++	if (!xsim_fdguard_inited) {
++		__atomic_store_n(&xsim_fdguard_active_count, 0, __ATOMIC_RELEASE);
++		return;
++	}
++	int remaining = 0;
++	for (size_t i = 0; i < XSIM_FDGUARD_CAP; ++i) {
++		struct xsim_fdguard_entry* e = &xsim_fdguard_slots[i];
++		if (e->fd < 0)
++			continue;
++		if (e->clofork != 0) {
++			close_internal(e->fd);
++			e->fd = XSIM_FDGUARD_DELETED;
++			e->attrs = 0;
++			e->clofork = 0;
++			e->guard = 0;
++		} else {
++			remaining++;
++		}
++	}
++	__atomic_store_n(&xsim_fdguard_active_count, remaining, __ATOMIC_RELEASE);
++}
++
++static int xsim_guardflags_valid(unsigned int guardflags)
++{
++	return ((guardflags & XSIM_GUARD_REQUIRED) == XSIM_GUARD_REQUIRED) &&
++	       ((guardflags & ~XSIM_GUARD_ALL) == 0);
++}
++
++static long xsim_guarded_open_common(
++	const char* filename,
++	const uint64_t* guardid,
++	unsigned int guardflags,
++	int flags,
++	int dpflags,
++	unsigned int mode)
++{
++	if (!guardid)
++		return -EFAULT;
++	if ((flags & BSD_O_CLOEXEC) == 0)
++		return -EINVAL;
++	if (!xsim_guardflags_valid(guardflags))
++		return -EINVAL;
++	uint64_t g = *guardid;
++	if (g == 0)
++		return -EINVAL;
++
++	if (dpflags & (XSIM_O_DP_GETRAWENCRYPTED | XSIM_O_DP_GETRAWUNENCRYPTED)) {
++		if (flags & (BSD_O_WRONLY | BSD_O_RDWR))
++			return -EINVAL;
++		return -ENOTSUP;
++	}
++
++	long fd = sys_open(filename, flags, mode);
++	if (fd < 0)
++		return fd;
++
++	long ir = xsim_fdguard_install((int)fd, g, guardflags, 1);
++	if (ir < 0) {
++		xsim_close_fd_bypass_user_guard((int)fd);
++		return ir;
++	}
++	return fd;
++}
++
++long sys_guarded_open_np(
++	const char* filename,
++	const uint64_t* guardid,
++	unsigned int guardflags,
++	int flags,
++	unsigned int mode)
++{
++	return xsim_guarded_open_common(filename, guardid, guardflags, flags, 0, mode);
++}
++
++long sys_guarded_open_dprotected_np(
++	const char* filename,
++	const uint64_t* guardid,
++	unsigned int guardflags,
++	int flags,
++	int dpclass,
++	int dpflags,
++	unsigned int mode)
++{
++	(void)dpclass;
++	return xsim_guarded_open_common(filename, guardid, guardflags, flags, dpflags, mode);
++}
++
++long sys_change_fdguard_np(
++	int fd,
++	const uint64_t* guard,
++	unsigned int guardflags,
++	const uint64_t* nguard,
++	unsigned int nguardflags,
++	int* fdflagsp)
++{
++	uint64_t oldg = 0;
++	uint64_t newg = 0;
++	int nfdflags = 0;
++
++	if (guard != NULL)
++		oldg = *guard;
++	if (nguard != NULL)
++		newg = *nguard;
++	if (fdflagsp != NULL)
++		nfdflags = *fdflagsp;
++
++	long cur_linux_fdflags = xsim_fd_is_open(fd);
++	if (cur_linux_fdflags < 0)
++		return cur_linux_fdflags;
++
++	xsim_fdguard_lock();
++	int idx = xsim_fdguard_find_slot_locked(fd, NULL);
++	struct xsim_fdguard_entry* cur = (idx >= 0) ? &xsim_fdguard_slots[idx] : NULL;
++
++	if (fdflagsp != NULL) {
++		int ofl = 0;
++		if (cur_linux_fdflags & FD_CLOEXEC)
++			ofl |= FD_CLOEXEC;
++		if (cur != NULL && cur->clofork != 0)
++			ofl |= XSIM_FD_CLOFORK;
++		*fdflagsp = ofl;
++	}
++
++	if (cur != NULL && cur->attrs != 0) {
++		if (guard == NULL || guardflags == 0) {
++			xsim_fdguard_unlock();
++			return -EINVAL;
++		}
++		if (oldg == 0) {
++			xsim_fdguard_unlock();
++			return -EPERM;
++		}
++	} else {
++		if (guard != NULL || guardflags != 0) {
++			xsim_fdguard_unlock();
++			return -EINVAL;
++		}
++	}
++
++	long err = 0;
++	int need_set_cloexec = 0;
++	long set_cloexec_val = 0;
++
++	if (nguard != NULL) {
++		if (newg == 0 || !xsim_guardflags_valid(nguardflags)) {
++			err = -EINVAL;
++		} else if (cur != NULL && cur->attrs != 0) {
++			if (oldg == cur->guard && guardflags == cur->attrs) {
++				if (cur->attrs & XSIM_GUARD_CLOSE)
++					cur->clofork = 0;
++				cur->guard = newg;
++				cur->attrs = nguardflags;
++				if ((nguardflags & XSIM_GUARD_CLOSE) || (nfdflags & XSIM_FD_CLOFORK))
++					cur->clofork = 1;
++				need_set_cloexec = 1;
++				set_cloexec_val = FD_CLOEXEC;
++			} else {
++				err = -EPERM;
++			}
++		} else {
++			int clofork = (nguardflags & XSIM_GUARD_CLOSE) ? 1 : 0;
++			err = xsim_fdguard_install_locked(fd, newg, nguardflags, clofork);
++			if (err == 0) {
++				need_set_cloexec = 1;
++				set_cloexec_val = FD_CLOEXEC;
++			}
++		}
++	} else {
++		if (cur != NULL && cur->attrs != 0) {
++			if (nguardflags != 0) {
++				err = -EINVAL;
++			} else if (oldg != cur->guard || guardflags != cur->attrs) {
++				err = -EPERM;
++			} else {
++				xsim_fdguard_clear_slot_locked(idx);
++				need_set_cloexec = 1;
++				set_cloexec_val = (nfdflags & FD_CLOEXEC) ? FD_CLOEXEC : 0;
++			}
++		} else {
++			err = -EINVAL;
++		}
++	}
++
++	xsim_fdguard_unlock();
++
++	if (err == 0 && need_set_cloexec)
++		(void)xsim_linux_fcntl(fd, LINUX_F_SETFD, set_cloexec_val);
++
++	return err;
++}
++
++static long xsim_fdguard_verify(int fd, const uint64_t* guard)
++{
++	if (!guard)
++		return -EFAULT;
++	long open_r = xsim_fd_is_open(fd);
++	if (open_r < 0)
++		return open_r;
++	uint64_t uguard = *guard;
++	xsim_fdguard_lock();
++	int idx = xsim_fdguard_find_slot_locked(fd, NULL);
++	long r = 0;
++	if (idx < 0)
++		r = -EINVAL;
++	else if (xsim_fdguard_slots[idx].guard != uguard)
++		r = -EPERM;
++	xsim_fdguard_unlock();
++	return r;
++}
++
++long sys_guarded_write_np(int fd, const uint64_t* guard, const void* cbuf, unsigned long nbyte)
++{
++	long vr = xsim_fdguard_verify(fd, guard);
++	if (vr < 0)
++		return vr;
++	long ret = LINUX_SYSCALL3(__NR_write, fd, cbuf, nbyte);
++	if (ret < 0)
++		return errno_linux_to_bsd((int)ret);
++	return ret;
++}
++
++long sys_guarded_pwrite_np(int fd, const uint64_t* guard, const void* buf, unsigned long nbyte, long long offset)
++{
++	long vr = xsim_fdguard_verify(fd, guard);
++	if (vr < 0)
++		return vr;
++	long ret = LINUX_SYSCALL(__NR_pwrite64, fd, buf, nbyte, LL_ARG(offset));
++	if (ret < 0)
++		return errno_linux_to_bsd((int)ret);
++	return ret;
++}
++
++long sys_guarded_writev_np(int fd, const uint64_t* guard, struct iovec* iovp, int iovcnt)
+ {
+-	*guardid = 0;
+-	return sys_open(filename, flags, mode);
++	long vr = xsim_fdguard_verify(fd, guard);
++	if (vr < 0)
++		return vr;
++	long ret = LINUX_SYSCALL3(__NR_writev, fd, iovp, iovcnt);
++	if (ret < 0)
++		return errno_linux_to_bsd((int)ret);
++	return ret;
+ }
++/* XSIM_FDGUARD_END */
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/process/fork.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/process/fork.c
+index 72c4d8b..480341f 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/process/fork.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/process/fork.c
+@@ -16,6 +16,7 @@
+ #include <darling/emulation/other/mach/lkm.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/unistd/close.h>
+ #include <darling/emulation/common/guarded/table.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ 
+ #include <darlingserver/rpc.h>
+ 
+@@ -41,6 +42,7 @@ long __attribute__((visibility("default"))) xsim_original_sys_fork(void)
+ 		// we don't need to close it ourselves.
+ 		// that should also take care of closing descriptors for any other threads.
+ 		guard_table_postfork_child();
++		xsim_fdguard_postfork_child();
+ 
+ 		// create a new dserver RPC socket
+ 		__dserver_per_thread_socket_refresh();
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/close.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/close.c
+index 6ea5816..8a09e0d 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/close.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/close.c
+@@ -8,11 +8,13 @@ extern void kqueue_closed_fd(int);
+ 
+ #include <darling/emulation/common/base.h>
+ #include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/duct_errno.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/bsdthread/cancelable.h>
+ #include <darling/emulation/other/mach/lkm.h>
+ #include <darling/emulation/common/simple.h>
+ #include <darling/emulation/common/guarded/table.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ 
+ __attribute__((weak))
+ __attribute__((visibility("default")))
+@@ -28,7 +30,7 @@ long sys_close(int fd)
+ 	return sys_close_nocancel(fd);
+ }
+ 
+-long sys_close_nocancel(int fd)
++long xsim_close_fd_bypass_user_guard(int fd)
+ {
+ 	int ret;
+ 
+@@ -53,6 +55,22 @@ long sys_close_nocancel(int fd)
+ 	return ret;
+ }
+ 
++long sys_close_nocancel(int fd)
++{
++	if (guard_table_check(fd, guard_flag_prevent_close)) {
++		// we should crash, actually.
++		// for now, let's silently (as far as the caller is concerned) ignore it.
++		__simple_kprintf("*** Someone tried to close a guarded FD (%d) via close! ***", fd);
++		return 0;
++	}
++
++	if (xsim_fdguard_has_attr(fd, XSIM_GUARD_CLOSE))
++		return -EPERM;
++
++	xsim_fdguard_remove_on_close(fd);
++	return xsim_close_fd_bypass_user_guard(fd);
++}
++
+ long __attribute__((visibility("default"))) close_internal(int fd)
+ {
+ 	int ret;
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/dup.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/dup.c
+index 5063a54..3ba7790 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/dup.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/dup.c
+@@ -6,7 +6,9 @@ extern void kqueue_dup(int, int);
+ 
+ #include <darling/emulation/common/base.h>
+ #include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/duct_errno.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ 
+ __attribute__((weak))
+ __attribute__((visibility("default")))
+@@ -16,6 +18,9 @@ long __attribute__((visibility("default"))) sys_dup(int fd)
+ {
+ 	int ret;
+ 
++	if (xsim_fdguard_has_attr(fd, XSIM_GUARD_DUP))
++		return -EPERM;
++
+ 	ret = LINUX_SYSCALL1(__NR_dup, fd);
+ 	if (ret < 0)
+ 		ret = errno_linux_to_bsd(ret);
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/dup2.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/dup2.c
+index 4b2bf3b..b31dece 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/dup2.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/dup2.c
+@@ -7,6 +7,7 @@
+ #include <darling/emulation/other/mach/lkm.h>
+ #include <darling/emulation/common/simple.h>
+ #include <darling/emulation/common/guarded/table.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ 
+ extern void kqueue_dup(int oldfd, int newfd);
+ 
+@@ -19,6 +20,11 @@ long __attribute__((visibility("default"))) sys_dup2(int fd_from, int fd_to)
+ 		__simple_abort();
+ 	}
+ 
++	if (xsim_fdguard_has_attr(fd_from, XSIM_GUARD_DUP))
++		return -EPERM;
++	if (fd_to != fd_from && xsim_fdguard_has_attr(fd_to, XSIM_GUARD_CLOSE))
++		return -EPERM;
++
+ 	#if defined(__NR_dup2)
+ 		ret = LINUX_SYSCALL2(__NR_dup2, fd_from, fd_to);
+ 	#else		
+@@ -31,8 +37,11 @@ long __attribute__((visibility("default"))) sys_dup2(int fd_from, int fd_to)
+ 	#endif
+ 	if (ret < 0)
+ 		ret = errno_linux_to_bsd(ret);
+-	else
++	else {
++		if (fd_to != fd_from)
++			xsim_fdguard_remove_on_close(fd_to);
+ 		kqueue_dup(fd_from, fd_to);
++	}
+ 
+ 	return ret;
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/pwrite.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/pwrite.c
+index 3e8b107..7fa0800 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/pwrite.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/pwrite.c
+@@ -2,8 +2,10 @@
+ 
+ #include <darling/emulation/common/base.h>
+ #include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/duct_errno.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/bsdthread/cancelable.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ 
+ long sys_pwrite(int fd, const void* mem, int len, long long ofs)
+ {
+@@ -15,6 +17,9 @@ long sys_pwrite_nocancel(int fd, const void* mem, int len, long long ofs)
+ {
+ 	int ret;
+ 
++	if (xsim_fdguard_has_attr(fd, XSIM_GUARD_WRITE))
++		return -EPERM;
++
+ 	ret = LINUX_SYSCALL(__NR_pwrite64, fd, mem, len, LL_ARG(ofs));
+ 	if (ret < 0)
+ 		return errno_linux_to_bsd(ret);
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/write.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/write.c
+index a4ab021..a2a0907 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/write.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/write.c
+@@ -2,8 +2,10 @@
+ 
+ #include <darling/emulation/common/base.h>
+ #include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/duct_errno.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/bsdthread/cancelable.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ 
+ long __attribute__((visibility("default"))) sys_write(int fd, const void* mem, int len)
+ {
+@@ -22,6 +24,9 @@ long sys_write_nocancel(int fd, const void* mem, int len)
+ {
+ 	int ret;
+ 
++	if (xsim_fdguard_has_attr(fd, XSIM_GUARD_WRITE))
++		return -EPERM;
++
+ 	ret = LINUX_SYSCALL3(__NR_write, fd, mem, len);
+ 	if (ret < 0)
+ 		return errno_linux_to_bsd(ret);
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/writev.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/writev.c
+index 247e992..81a372a 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/writev.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/writev.c
+@@ -2,8 +2,10 @@
+ 
+ #include <darling/emulation/common/base.h>
+ #include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/conversion/duct_errno.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/bsdthread/cancelable.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
+ 
+ long sys_writev(int fd, struct iovec* iovp, unsigned int len)
+ {
+@@ -15,6 +17,9 @@ long sys_writev_nocancel(int fd, struct iovec* iovp, unsigned int len)
+ {
+ 	int ret;
+ 
++	if (xsim_fdguard_has_attr(fd, XSIM_GUARD_WRITE))
++		return -EPERM;
++
+ 	ret = LINUX_SYSCALL3(__NR_writev, fd, iovp, len);
+ 	if (ret < 0)
+ 		return errno_linux_to_bsd(ret);

@@ -1,0 +1,690 @@
+diff --git a/duct-tape/src/semaphore.c b/duct-tape/src/semaphore.c
+index 534dc87..00a568a 100644
+--- a/duct-tape/src/semaphore.c
++++ b/duct-tape/src/semaphore.c
+@@ -46,8 +46,19 @@ void dtape_semaphore_destroy(dtape_semaphore_t* semaphore) {
+ };
+ 
+ void dtape_semaphore_up(dtape_semaphore_t* semaphore) {
+-	if (semaphore_signal(semaphore->xnu_semaphore) != KERN_SUCCESS) {
+-		panic("Failed to raise up-count of duct-taped XNU semaphore");
++	kern_return_t result = semaphore_signal(semaphore->xnu_semaphore);
++	if (result != KERN_SUCCESS) {
++		// XNU task_terminate -> semaphore_destroy_all deactivates the task's
++		// semaphores while an S2C call unwinds, so semaphore_signal returns
++		// KERN_TERMINATED. Only ignore after actual task death; unexpected
++		// live-owner failures still panic.
++		dtape_task_t* owner = semaphore->owning_task;
++		task_lock(&owner->xnu_task);
++		bool cancelled = !owner->xnu_task.active;
++		task_unlock(&owner->xnu_task);
++		if (result != KERN_TERMINATED || !cancelled) {
++			panic("Failed to raise up-count of duct-taped XNU semaphore");
++		}
+ 	}
+ };
+ 
+diff --git a/duct-tape/xnu/osfmk/kern/exception.c b/duct-tape/xnu/osfmk/kern/exception.c
+index 0e8dbc8..e94fbcb 100644
+--- a/duct-tape/xnu/osfmk/kern/exception.c
++++ b/duct-tape/xnu/osfmk/kern/exception.c
+@@ -85,6 +85,13 @@
+ #include <kern/host.h>
+ #include <kern/misc_protos.h>
+ #include <kern/ux_handler.h>
++#include <kern/ipc_mig.h>
++#include <kern/task_ident.h>
++
++#include <mach/mig.h>
++#include <mach/ndr.h>
++
++#include <stddef.h>
+ 
+ #include <vm/vm_map.h>
+ 
+@@ -124,6 +131,125 @@ kern_return_t bsd_exception(
+ 	mach_msg_type_number_t  codeCnt);
+ #endif /* MACH_BSD */
+ 
++#pragma pack(push, 4)
++typedef struct {
++	mach_msg_header_t Head;
++	mach_msg_body_t msgh_body;
++	mach_msg_port_descriptor_t task_id_token;
++	NDR_record_t NDR;
++	uint64_t thread_id;
++	exception_type_t exception;
++	mach_msg_type_number_t codeCnt;
++	int64_t code[2];
++} xsim_req_mach_exception_raise_identity_protected_t;
++
++typedef struct {
++	mach_msg_header_t Head;
++	NDR_record_t NDR;
++	kern_return_t RetCode;
++	mach_msg_trailer_t trailer;
++} xsim_rep_mach_exception_raise_identity_protected_t;
++
++typedef struct {
++	mach_msg_header_t Head;
++	NDR_record_t NDR;
++	kern_return_t RetCode;
++} xsim_rep_hdr_mach_exception_raise_identity_protected_t;
++#pragma pack(pop)
++
++_Static_assert(offsetof(xsim_req_mach_exception_raise_identity_protected_t, msgh_body) == 0x20,
++               "msgh_body kernel offset mismatch");
++_Static_assert(offsetof(xsim_req_mach_exception_raise_identity_protected_t, NDR) == 0x34,
++               "NDR kernel offset mismatch");
++_Static_assert(offsetof(xsim_req_mach_exception_raise_identity_protected_t, thread_id) == 0x3c,
++               "thread_id kernel offset mismatch");
++_Static_assert(offsetof(xsim_req_mach_exception_raise_identity_protected_t, exception) == 0x44,
++               "exception kernel offset mismatch");
++_Static_assert(offsetof(xsim_req_mach_exception_raise_identity_protected_t, codeCnt) == 0x48,
++               "codeCnt kernel offset mismatch");
++_Static_assert(offsetof(xsim_req_mach_exception_raise_identity_protected_t, code) == 0x4c,
++               "code kernel offset mismatch");
++_Static_assert(sizeof(xsim_req_mach_exception_raise_identity_protected_t) == 0x5c,
++               "request kernel size mismatch");
++
++static kern_return_t
++xsim_mach_exception_raise_identity_protected(
++	ipc_port_t exception_port,
++	uint64_t thread_id,
++	ipc_port_t task_id_token_port,
++	exception_type_t exception,
++	mach_exception_data_t code,
++	mach_msg_type_number_t codeCnt)
++{
++	union {
++		xsim_req_mach_exception_raise_identity_protected_t In;
++		xsim_rep_mach_exception_raise_identity_protected_t Out;
++	} Mess;
++	xsim_req_mach_exception_raise_identity_protected_t *InP = &Mess.In;
++	xsim_rep_mach_exception_raise_identity_protected_t *Out0P = &Mess.Out;
++	mach_msg_return_t msg_result;
++	mach_msg_size_t msgh_size;
++
++	if (codeCnt > 2) {
++		return MIG_ARRAY_TOO_LARGE;
++	}
++
++	memset(&Mess, 0, sizeof(Mess));
++	InP->msgh_body.msgh_descriptor_count = 1;
++	InP->task_id_token.name = task_id_token_port;
++	InP->task_id_token.disposition = MACH_MSG_TYPE_COPY_SEND;
++	InP->task_id_token.type = MACH_MSG_PORT_DESCRIPTOR;
++	InP->NDR = NDR_record;
++	InP->thread_id = thread_id;
++	InP->exception = exception;
++	InP->codeCnt = codeCnt;
++	if (codeCnt > 0) {
++		memcpy((char *)InP->code, (const char *)code, 8 * codeCnt);
++	}
++
++	msgh_size = (mach_msg_size_t)(sizeof(*InP) - sizeof(InP->code)) + (8 * codeCnt);
++	InP->Head.msgh_bits = MACH_MSGH_BITS_COMPLEX |
++	    MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, MACH_MSG_TYPE_MAKE_SEND_ONCE);
++	InP->Head.msgh_remote_port = exception_port;
++	InP->Head.msgh_local_port = mig_get_reply_port();
++	InP->Head.msgh_id = 2408;
++	InP->Head.msgh_reserved = 0;
++
++	msg_result = mach_msg_rpc_from_kernel(&InP->Head, msgh_size, (mach_msg_size_t)sizeof(*Out0P));
++	if (msg_result != MACH_MSG_SUCCESS) {
++		switch (msg_result) {
++		case MACH_SEND_INVALID_DATA:
++		case MACH_SEND_INVALID_DEST:
++		case MACH_SEND_INVALID_HEADER:
++			mig_put_reply_port(InP->Head.msgh_local_port);
++			break;
++		default:
++			mig_dealloc_reply_port(InP->Head.msgh_local_port);
++			break;
++		}
++		return msg_result;
++	}
++
++	if (Out0P->Head.msgh_id != 2508) {
++		kern_return_t err = (Out0P->Head.msgh_id == MACH_NOTIFY_SEND_ONCE)
++		    ? MIG_SERVER_DIED : MIG_REPLY_MISMATCH;
++		mach_msg_destroy_from_kernel(&Out0P->Head);
++		return err;
++	}
++	if ((Out0P->Head.msgh_bits & MACH_MSGH_BITS_COMPLEX) ||
++	    (Out0P->Head.msgh_size != (mach_msg_size_t)sizeof(xsim_rep_hdr_mach_exception_raise_identity_protected_t)) ||
++	    (Out0P->Head.msgh_remote_port != MACH_PORT_NULL)) {
++		mach_msg_destroy_from_kernel(&Out0P->Head);
++		return MIG_TYPE_ERROR;
++	}
++	if (Out0P->RetCode != KERN_SUCCESS) {
++		kern_return_t rc = Out0P->RetCode;
++		mach_msg_destroy_from_kernel(&Out0P->Head);
++		return rc;
++	}
++	return KERN_SUCCESS;
++}
++
+ #if __has_feature(ptrauth_calls)
+ extern int exit_with_pac_exception(
+ 	void *proc,
+@@ -180,6 +306,7 @@ exception_deliver(
+ 	kern_return_t           kr;
+ 	task_t task;
+ 	ipc_port_t thread_port = IPC_PORT_NULL, task_port = IPC_PORT_NULL;
++	ipc_port_t task_token_port = IPC_PORT_NULL;
+ 
+ 	/*
+ 	 *  Save work if we are terminating.
+@@ -257,7 +384,7 @@ exception_deliver(
+ 	}
+ #endif
+ 
+-	if (behavior != EXCEPTION_STATE) {
++	if (behavior == EXCEPTION_DEFAULT || behavior == EXCEPTION_STATE_IDENTITY) {
+ 		task_reference(task);
+ 		task_port = convert_task_to_port(task);
+ 		/* task ref consumed */
+@@ -372,6 +499,31 @@ exception_deliver(
+ 		goto out_release_right;
+ 	}
+ 
++	case EXCEPTION_IDENTITY_PROTECTED: {
++		task_id_token_t task_token = TASK_ID_TOKEN_NULL;
++		kr = task_create_identity_token(task, &task_token);
++		if (!task->active && kr == KERN_INVALID_ARGUMENT) {
++			kr = KERN_SUCCESS;
++			goto out_release_right;
++		}
++		if (kr != KERN_SUCCESS) {
++			goto out_release_right;
++		}
++		task_token_port = convert_task_id_token_to_port(task_token);
++		if (code64) {
++			kr = xsim_mach_exception_raise_identity_protected(
++				exc_port,
++				thread->thread_id,
++				task_token_port,
++				exception,
++				code,
++				codeCnt);
++		} else {
++			kr = KERN_INVALID_ARGUMENT;
++		}
++		goto out_release_right;
++	}
++
+ 	default:
+ 		panic("bad exception behavior!");
+ 		return KERN_FAILURE;
+@@ -387,6 +539,10 @@ out_release_right:
+ 		ipc_port_release_send(thread_port);
+ 	}
+ 
++	if (task_token_port) {
++		ipc_port_release_send(task_token_port);
++	}
++
+ 	if (exc_port) {
+ 		ipc_port_release_send(exc_port);
+ 	}
+diff --git a/duct-tape/xnu/osfmk/kern/ipc_host.c b/duct-tape/xnu/osfmk/kern/ipc_host.c
+index 33612c5..a0e8c50 100644
+--- a/duct-tape/xnu/osfmk/kern/ipc_host.c
++++ b/duct-tape/xnu/osfmk/kern/ipc_host.c
+@@ -577,12 +577,18 @@ host_set_exception_ports(
+ 		case EXCEPTION_DEFAULT:
+ 		case EXCEPTION_STATE:
+ 		case EXCEPTION_STATE_IDENTITY:
++		case EXCEPTION_IDENTITY_PROTECTED:
+ 			break;
+ 		default:
+ 			return KERN_INVALID_ARGUMENT;
+ 		}
+ 	}
+ 
++	if ((new_behavior & ~MACH_EXCEPTION_MASK) == EXCEPTION_IDENTITY_PROTECTED &&
++	    !(new_behavior & MACH_EXCEPTION_CODES)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++
+ 	/*
+ 	 * Check the validity of the thread_state_flavor by calling the
+ 	 * VALID_THREAD_STATE_FLAVOR architecture dependent macro defined in
+@@ -766,16 +772,22 @@ host_swap_exception_ports(
+ 	}
+ 
+ 	if (IP_VALID(new_port)) {
+-		switch (new_behavior) {
++		switch (new_behavior & ~MACH_EXCEPTION_MASK) {
+ 		case EXCEPTION_DEFAULT:
+ 		case EXCEPTION_STATE:
+ 		case EXCEPTION_STATE_IDENTITY:
++		case EXCEPTION_IDENTITY_PROTECTED:
+ 			break;
+ 		default:
+ 			return KERN_INVALID_ARGUMENT;
+ 		}
+ 	}
+ 
++	if ((new_behavior & ~MACH_EXCEPTION_MASK) == EXCEPTION_IDENTITY_PROTECTED &&
++	    !(new_behavior & MACH_EXCEPTION_CODES)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++
+ 	if (new_flavor != 0 && !VALID_THREAD_STATE_FLAVOR(new_flavor)) {
+ 		return KERN_INVALID_ARGUMENT;
+ 	}
+diff --git a/duct-tape/xnu/osfmk/kern/ipc_tt.c b/duct-tape/xnu/osfmk/kern/ipc_tt.c
+index 8829286..324d7dc 100644
+--- a/duct-tape/xnu/osfmk/kern/ipc_tt.c
++++ b/duct-tape/xnu/osfmk/kern/ipc_tt.c
+@@ -3735,6 +3735,7 @@ thread_set_exception_ports(
+ 		case EXCEPTION_DEFAULT:
+ 		case EXCEPTION_STATE:
+ 		case EXCEPTION_STATE_IDENTITY:
++		case EXCEPTION_IDENTITY_PROTECTED:
+ 			break;
+ 
+ 		default:
+@@ -3742,6 +3743,11 @@ thread_set_exception_ports(
+ 		}
+ 	}
+ 
++	if ((new_behavior & ~MACH_EXCEPTION_MASK) == EXCEPTION_IDENTITY_PROTECTED &&
++	    !(new_behavior & MACH_EXCEPTION_CODES)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++
+ 	if (IP_VALID(new_port) && (new_port->ip_immovable_receive || new_port->ip_immovable_send)) {
+ 		return KERN_INVALID_RIGHT;
+ 	}
+@@ -3835,6 +3841,7 @@ task_set_exception_ports(
+ 		case EXCEPTION_DEFAULT:
+ 		case EXCEPTION_STATE:
+ 		case EXCEPTION_STATE_IDENTITY:
++		case EXCEPTION_IDENTITY_PROTECTED:
+ 			break;
+ 
+ 		default:
+@@ -3842,6 +3849,11 @@ task_set_exception_ports(
+ 		}
+ 	}
+ 
++	if ((new_behavior & ~MACH_EXCEPTION_MASK) == EXCEPTION_IDENTITY_PROTECTED &&
++	    !(new_behavior & MACH_EXCEPTION_CODES)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++
+ 	if (IP_VALID(new_port) && (new_port->ip_immovable_receive || new_port->ip_immovable_send)) {
+ 		return KERN_INVALID_RIGHT;
+ 	}
+@@ -3964,6 +3976,7 @@ thread_swap_exception_ports(
+ 		case EXCEPTION_DEFAULT:
+ 		case EXCEPTION_STATE:
+ 		case EXCEPTION_STATE_IDENTITY:
++		case EXCEPTION_IDENTITY_PROTECTED:
+ 			break;
+ 
+ 		default:
+@@ -3971,6 +3984,11 @@ thread_swap_exception_ports(
+ 		}
+ 	}
+ 
++	if ((new_behavior & ~MACH_EXCEPTION_MASK) == EXCEPTION_IDENTITY_PROTECTED &&
++	    !(new_behavior & MACH_EXCEPTION_CODES)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++
+ 	if (IP_VALID(new_port) && (new_port->ip_immovable_receive || new_port->ip_immovable_send)) {
+ 		return KERN_INVALID_RIGHT;
+ 	}
+@@ -4092,6 +4110,7 @@ task_swap_exception_ports(
+ 		case EXCEPTION_DEFAULT:
+ 		case EXCEPTION_STATE:
+ 		case EXCEPTION_STATE_IDENTITY:
++		case EXCEPTION_IDENTITY_PROTECTED:
+ 			break;
+ 
+ 		default:
+@@ -4099,6 +4118,11 @@ task_swap_exception_ports(
+ 		}
+ 	}
+ 
++	if ((new_behavior & ~MACH_EXCEPTION_MASK) == EXCEPTION_IDENTITY_PROTECTED &&
++	    !(new_behavior & MACH_EXCEPTION_CODES)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++
+ 	if (IP_VALID(new_port) && (new_port->ip_immovable_receive || new_port->ip_immovable_send)) {
+ 		return KERN_INVALID_RIGHT;
+ 	}
+diff --git a/duct-tape/xnu/osfmk/mach/exception_types.h b/duct-tape/xnu/osfmk/mach/exception_types.h
+index 2f9f727..fa6f229 100644
+--- a/duct-tape/xnu/osfmk/mach/exception_types.h
++++ b/duct-tape/xnu/osfmk/mach/exception_types.h
+@@ -123,6 +123,11 @@
+  *	the thread identity and state.
+  */
+ 
++# define EXCEPTION_IDENTITY_PROTECTED   4
++/*	Send a catch_exception_raise_identity_protected message including
++ *	protected task and thread identity.
++ */
++
+ #define MACH_EXCEPTION_ERRORS           0x40000000
+ /*	include additional exception specific errors, not used yet.  */
+ 
+diff --git a/internal-include/darlingserver/process.hpp b/internal-include/darlingserver/process.hpp
+index 76017fa..57270ca 100644
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -263,6 +263,7 @@ namespace DarlingServer {
+ 		static std::shared_ptr<Process> currentProcess();
+ 		static std::shared_ptr<Process> kernelProcess();
+         int platformInfo(uint32_t& value);
++        int verifyExtendedId(uint32_t flags, uint64_t extId, bool tryLock = false);
+ 		static int codeSigningStatus(std::shared_ptr<Process> caller, int32_t pid, uint32_t operation,
+             uint64_t output, uint64_t usersize, uint64_t audit, bool withAudit);
+         static void seedStartupRoot(pid_t pid, const char* loaderPath);
+diff --git a/src/call.cpp b/src/call.cpp
+index 31acf74..22f72cd 100644
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -94,6 +94,7 @@ long xsim_validate_file_signature(xsim_read_at_fn read_at, void* context,
+ namespace {
+ 
+ constexpr uint32_t XSIM_DSERVER_CALLNUM_ADDFILESIGS = 0x5853000AU;
++constexpr uint32_t XSIM_DSERVER_CALLNUM_PROC_VERIFY_ID = 0x5853000BU;
+ constexpr uint32_t XSIM_F_ADDFILESIGS = 83U;
+ constexpr uint32_t XSIM_F_ADDFILESIGS_RETURN = 97U;
+ constexpr size_t XSIM_FILESIG_CACHE_MAX = 256;
+@@ -135,6 +136,9 @@ const char* callStatName(uint32_t raw) {
+ 	if (raw == XSIM_DSERVER_CALLNUM_ADDFILESIGS) {
+ 		return "XSIM_DSERVER_CALLNUM_ADDFILESIGS";
+ 	}
++	if (raw == XSIM_DSERVER_CALLNUM_PROC_VERIFY_ID) {
++		return "XSIM_DSERVER_CALLNUM_PROC_VERIFY_ID";
++	}
+ 	if (raw == dserver_callnum_invalid) {
+ 		return "other";
+ 	}
+@@ -423,6 +427,68 @@ void handleAddFileSigsCall(DarlingServer::Message&& requestMessage) {
+ 	}).detach();
+ }
+ 
++struct xsim_proc_verify_id_req_t {
++	uint32_t number;
++	int32_t pid;
++	int32_t tid;
++	uint32_t architecture;
++	int32_t target_pid;
++	uint32_t flags;
++	uint64_t ext_id;
++};
++
++struct xsim_proc_verify_id_reply_t {
++	uint32_t number;
++	int32_t code;
++};
++
++static_assert(sizeof(xsim_proc_verify_id_req_t) == 32, "unexpected xsim_proc_verify_id_req_t size");
++static_assert(sizeof(xsim_proc_verify_id_reply_t) == 8, "unexpected xsim_proc_verify_id_reply_t size");
++
++void sendProcVerifyIdReply(const DarlingServer::Address& replyAddr, int32_t code) {
++	DarlingServer::Message reply(sizeof(xsim_proc_verify_id_reply_t), 0);
++	reply.setAddress(replyAddr);
++	xsim_proc_verify_id_reply_t payload{
++		XSIM_DSERVER_CALLNUM_PROC_VERIFY_ID,
++		code,
++	};
++	std::memcpy(reply.data().data(), &payload, sizeof(payload));
++	DarlingServer::Server::sharedInstance().sendMessage(std::move(reply));
++}
++
++void handleProcVerifyIdCall(DarlingServer::Message&& requestMessage) {
++	DarlingServer::Address replyAddr = requestMessage.address();
++	if (requestMessage.data().size() != sizeof(xsim_proc_verify_id_req_t) ||
++	    !requestMessage.descriptors().empty()) {
++		sendProcVerifyIdReply(replyAddr, -22);
++		return;
++	}
++	xsim_proc_verify_id_req_t req{};
++	std::memcpy(&req, requestMessage.data().data(), sizeof(req));
++	if ((req.flags & ~0x3u) != 0 || (req.flags & 0x3u) == 0x3u) {
++		sendProcVerifyIdReply(replyAddr, -22);
++		return;
++	}
++	if (req.target_pid <= 0) {
++		sendProcVerifyIdReply(replyAddr, -3);
++		return;
++	}
++	auto found = DarlingServer::processRegistry().lookupEntryByNSID(req.target_pid);
++	if (!found) {
++		sendProcVerifyIdReply(replyAddr, -3);
++		return;
++	}
++	int rc = (*found)->verifyExtendedId(req.flags, req.ext_id, true);
++	if (rc != -11) {
++		sendProcVerifyIdReply(replyAddr, rc);
++		return;
++	}
++	auto target = *found;
++	std::thread([target, replyAddr, flags = req.flags, extId = req.ext_id]() {
++		sendProcVerifyIdReply(replyAddr, target->verifyExtendedId(flags, extId, false));
++	}).detach();
++}
++
+ } // namespace
+ 
+ std::shared_ptr<DarlingServer::Call> DarlingServer::Call::callFromMessage(Message&& requestMessage) {
+@@ -436,6 +502,10 @@ std::shared_ptr<DarlingServer::Call> DarlingServer::Call::callFromMessage(Messag
+ 		handleAddFileSigsCall(std::move(requestMessage));
+ 		return nullptr;
+ 	}
++	if (header->number == XSIM_DSERVER_CALLNUM_PROC_VERIFY_ID) {
++		handleProcVerifyIdCall(std::move(requestMessage));
++		return nullptr;
++	}
+ 	std::shared_ptr<Call> result = nullptr;
+ 	std::shared_ptr<Process> process = nullptr;
+ 	std::shared_ptr<Thread> thread = nullptr;
+diff --git a/src/process.cpp b/src/process.cpp
+index 82060c0..187ed55 100644
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -1712,3 +1712,34 @@ int DarlingServer::Process::platformInfo(uint32_t& value) {
+     return !_replacementInProgress && !_execTransaction && !_pendingReplacement &&
+         identity==_startupIdentityLocked() ? 0 : -45;
+ }
++
++int DarlingServer::Process::verifyExtendedId(uint32_t flags, uint64_t extId, bool tryLock) {
++    if ((flags & ~0x3u) != 0 || (flags & 0x3u) == 0x3u) {
++        return -22;
++    }
++    std::shared_lock<std::shared_mutex> lock(_rwlock, std::defer_lock);
++    if (tryLock) {
++        if (!lock.try_lock()) {
++            return -11;
++        }
++    } else {
++        lock.lock();
++    }
++    if (_dead || _pendingReplacement || !_dtapeTask) {
++        return -3;
++    }
++    if (flags & 0x1u) {
++        auto id = _startupIdentityLocked();
++        if (id.auditPid == 0 || id.auditVersion == 0 ||
++            static_cast<uint64_t>(static_cast<int64_t>(static_cast<int32_t>(id.auditVersion))) != extId) {
++            return -3;
++        }
++    }
++    if (flags & 0x2u) {
++        uint64_t uid = static_cast<uint64_t>(_eid);
++        if (uid == 0 || uid != extId) {
++            return -3;
++        }
++    }
++    return 0;
++}
+diff --git a/src/sandbox.cpp b/src/sandbox.cpp
+index 74a67d0..e273fcd 100644
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -181,11 +181,25 @@ void DarlingServer::Call::Sandbox::processCall() {
+        <<" flags="<<w.flags<<" output="<<w.output<<" pid="<<w.pid<<" version="<<w.version<<tokenLog.endLog;
+      flags=w.flags;targetPid=w.pid;targetVersion=w.version;
+      result=string(w.klass,klass,256);
+-     if(!result)result=string(w.path,path,4096);
+      bool machClass=isMachServiceClass(klass);
+-     bool targeted=(flags&0x30000ULL)==0x30000ULL;
+-     if(!result && ((machClass?(w.type!=1):(w.type!=0)) || !validFlags(flags,targeted) ||
+-          (!targeted && (w.pid||w.version)) || (targeted && (!w.pid||w.pid>INT32_MAX||w.version>UINT32_MAX))))result=-13;
++     bool tccClass=isTccServiceClass(klass);
++     bool genericTcc=(tccClass && w.type==3);
++     uint64_t tbits=flags&0x30000ULL;
++     bool targeted=(tbits==0x10000ULL || tbits==0x30000ULL);
++     bool auditTargeted=(tbits==0x30000ULL);
++     bool typeOk=machClass ? (w.type==1)
++                 : tccClass ? (w.type==0 || w.type==3)
++                 : (w.type==0);
++     if(!result && (!typeOk || !validFlags(flags,targeted) ||
++          (!targeted && (w.pid||w.version)) ||
++          (targeted && (!w.pid||w.pid>INT32_MAX||(!auditTargeted && w.version)||w.version>UINT32_MAX))))result=-13;
++     if(!result) {
++      if(genericTcc && w.path==0) {
++       path.clear();
++      } else {
++       result=string(w.path,path,4096);
++      }
++     }
+      Identity target{};std::shared_ptr<Process> targetProcess;
+      std::shared_lock<std::shared_mutex> targetLock;
+      if(!result && targeted) {
+@@ -194,12 +208,14 @@ void DarlingServer::Call::Sandbox::processCall() {
+       else {
+        if(targetProcess!=process)targetLock=std::shared_lock<std::shared_mutex>(targetProcess->_rwlock);
+        target=ident(targetProcess);
+-       if(targetProcess->_dead||targetProcess->_pendingReplacement||target.pid!=w.pid||target.version!=w.version)result=-3;
++       if(targetProcess->_dead||targetProcess->_pendingReplacement||target.pid!=w.pid||(auditTargeted && target.version!=w.version))result=-3;
+       }
+      }
+      std::string normalized;
+      if(!result) {
+-      if(machClass) {
++      if(genericTcc && path.empty()) {
++       normalized.clear();
++      } else if(machClass) {
+        if(path.empty() || path.find('/')!=std::string::npos)result=-13;
+        else normalized=path;
+       } else {
+@@ -258,10 +274,11 @@ void DarlingServer::Call::Sandbox::processCall() {
+    * PID variant writes only the flags byte there and never writes +0x30, so
+    * its wire contract is unchanged and nothing past the 48 copied bytes is
+    * read for it. */
++  uint32_t control=0;
+   uint32_t subjectVersion=0;
+   bool auditSubject=false;
+   if(!code) {
+-   const uint32_t control=uint32_t(header.flags)|(uint32_t(header.reserved[0])<<8)|
++   control=uint32_t(header.flags)|(uint32_t(header.reserved[0])<<8)|
+     (uint32_t(header.reserved[1])<<16)|(uint32_t(header.reserved[2])<<24);
+    const uint32_t trailing=uint32_t(header.reserved[3])|(uint32_t(header.reserved[4])<<8)|
+     (uint32_t(header.reserved[5])<<16)|(uint32_t(header.reserved[6])<<24);
+@@ -283,14 +300,14 @@ void DarlingServer::Call::Sandbox::processCall() {
+    /* Resolve either a PID or audit-token subject against a registered
+     * Process. Both requester and resolved subject must carry verified
+     * unconfined _sandboxNone state; an unregistered, dead, replaced, or
+-    * version-mismatched subject keeps unsupported -78, while a resolved task
++    * version-mismatched subject returns -ESRCH (-3), while a resolved task
+     * without _sandboxNone keeps truthful EOPNOTSUPP -45. */
+    auto resolve=[&](const std::shared_ptr<Process>& candidate)->int {
+-    if(!candidate || candidate->_dead || candidate->_pendingReplacement || !candidate->_dtapeTask)return -78;
++    if(!candidate || candidate->_dead || candidate->_pendingReplacement || !candidate->_dtapeTask)return -3;
+     if(auditSubject) {
+      uint32_t auditPid=0,auditVersion=0;
+-     if(xsim_startup_audit(candidate->_dtapeTask,&auditPid,&auditVersion))return -78;
+-     if(auditPid!=uint32_t(header.pid) || auditVersion!=subjectVersion)return -78;
++     if(xsim_startup_audit(candidate->_dtapeTask,&auditPid,&auditVersion))return -3;
++     if(auditPid!=uint32_t(header.pid) || auditVersion!=subjectVersion)return -3;
+     }
+     if(!candidate->_sandboxNone)return -45;
+     return 0;
+@@ -301,7 +318,7 @@ void DarlingServer::Call::Sandbox::processCall() {
+    } else {
+     auto found=processRegistry().lookupEntryByNSID(static_cast<Process::ID>(uint32_t(header.pid)));
+     subjectProcess=found?*found:nullptr;
+-    if(!subjectProcess)code=-78;
++    if(!subjectProcess)code=-3;
+     else if(subjectProcess==process)code=resolve(process);
+     else {
+      subjectLock=std::shared_lock<std::shared_mutex>(subjectProcess->_rwlock);
+@@ -375,7 +392,8 @@ void DarlingServer::Call::Sandbox::processCall() {
+    checkLog.warning()<<"XSIM_SANDBOX_CHECK_FAIL pid="<<process->nsid()
+     <<" code="<<code<<" subject="<<header.pid
+     <<" audit="<<(auditSubject?1:0)<<" op="<<checkedOp
+-    <<" filter="<<header.filter<<" flags=0x"<<std::hex<<uint32_t(header.flags)<<std::dec
++    <<" filter="<<header.filter<<" flags=0x"<<std::hex<<uint32_t(header.flags)
++    <<" control=0x"<<control<<std::dec
+     <<" arg="<<checkedArg<<checkLog.endLog;
+   }
+  } else if(_body.operation==1) {
+diff --git a/xsim/sandbox_tokens.hpp b/xsim/sandbox_tokens.hpp
+index 7ec37da..f9e1ca8 100644
+--- a/xsim/sandbox_tokens.hpp
++++ b/xsim/sandbox_tokens.hpp
+@@ -36,6 +36,17 @@ inline bool outputShape(uint64_t at,size_t size) {
+ inline bool isMachServiceClass(const std::string& klass) {
+  return klass=="com.apple.pluginkit.plugin-service";
+ }
++inline bool isTccServiceClass(const std::string& klass) {
++ static constexpr const char kPrefix[]="com.apple.tcc.kTCCService";
++ constexpr size_t kPrefixLen=sizeof(kPrefix)-1;
++ if(klass.size()<=kPrefixLen || klass.compare(0,kPrefixLen,kPrefix)!=0) return false;
++ for(size_t i=kPrefixLen;i<klass.size();++i) {
++  unsigned char c=static_cast<unsigned char>(klass[i]);
++  bool ok=(c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-';
++  if(!ok) return false;
++ }
++ return true;
++}
+ inline bool supportedClass(const std::string& klass) {
+  return klass=="com.apple.sandbox.system-group" ||
+         klass=="com.apple.sandbox.system-container" ||
+@@ -43,14 +54,17 @@ inline bool supportedClass(const std::string& klass) {
+         klass=="com.apple.sandbox.container" ||
+         klass=="com.apple.app-sandbox.read" ||
+         klass=="com.apple.app-sandbox.read-write" ||
+-        isMachServiceClass(klass);
++        isMachServiceClass(klass) ||
++        isTccServiceClass(klass);
+ }
+ inline bool validFlags(uint64_t flags,bool targeted) {
+- /* 0x10 = _SANDBOX_EXTENSION_NO_REPORT (libsystem_sandbox.dylib+0x416c). */
++ /* 0x10 = _SANDBOX_EXTENSION_NO_REPORT (libsystem_sandbox.dylib+0x416c).
++  * 0x10000 = PID-only targeted (_sandbox_extension_issue_file_to_process_by_pid);
++  * 0x30000 = audit-token targeted (PID + version). 0x20000 alone stays refused. */
+  if(flags & ~0x30053ULL) return false;
+  uint64_t tbits=flags & 0x30000ULL;
+- if(tbits!=0 && tbits!=0x30000ULL) return false;
+- return targeted==(tbits==0x30000ULL);
++ if(tbits!=0 && tbits!=0x10000ULL && tbits!=0x30000ULL) return false;
++ return targeted==(tbits!=0);
+ }
+ // What a consume or release touched, for diagnostics only; never the secret.
+ struct Seen {std::string klass,path; uint64_t handle=0; bool targeted=false;};
+@@ -75,8 +89,11 @@ public:
+   std::lock_guard lock(mutex_);reap(now);
+   if(!authority) return -13;
+   bool machClass=isMachServiceClass(klass);
+-  if(!supportedClass(klass) || !validFlags(flags,targeted) || path.empty() ||
+-     (machClass ? (path.find('/')!=std::string::npos) : (path[0]!='/'))) return -13;
++  bool tccClass=isTccServiceClass(klass);
++  if(!supportedClass(klass) || !validFlags(flags,targeted) ||
++     (tccClass ? (!path.empty() && path[0]!='/')
++               : (path.empty() || (machClass ? (path.find('/')!=std::string::npos) : (path[0]!='/')))))
++   return -13;
+   size_t count=0;for(const auto& item:records_)if(item.second.issuer.birth==issuer.birth)++count;
+   if(count>=per_ || records_.size()>=total_ || !epoch_)return -12;
+   std::array<unsigned char,32> secret{};if(!random(secret))return -12;

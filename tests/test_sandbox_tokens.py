@@ -95,15 +95,47 @@ int main(){
  assert(classes.issue(a,b,true,"com.apple.pluginkit.plugin-service","com.apple.Maps.GeneralMapsWidget.xpc",0x30000,1,true,keepToken)==0 &&
         classes.consume(b,kept,2,[](auto){return true;},&seen)==0 &&
         seen.klass=="com.apple.pluginkit.plugin-service" && seen.path=="com.apple.Maps.GeneralMapsWidget.xpc");
+ // PID-targeted (0x10000, no audit version) extensions bind to target and can be consumed with or without NO_REPORT.
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x10000,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[](auto){return true;},&seen)==0 &&
+        seen.klass=="com.apple.app-sandbox.read" && seen.targeted);
+ assert(classes.consume(c,kept,2,[](auto){return true;})==-13);
+ assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x10010,1,true,keepToken)==0);
  // Continued refusals on unknown classes, malformed/half-targeted flags, or invalid paths.
  assert(classes.issue(a,b,true,"com.apple.unknown","/c",0x30000,1,true,save)==-13);
- assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x10000,1,true,save)==-13);
+ assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0x10000,1,true,save)==-13);
  assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x20000,1,true,save)==-13);
  assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x30100,1,true,save)==-13);
  assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","/c",0x42,1,true,save)==-13); // targeted!=true mismatches flags
  assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","/c",0x30000,1,true,save)==-13);
  assert(classes.issue(a,b,true,"com.apple.pluginkit.plugin-service","bad/slash",0x30000,1,true,save)==-13);
  assert(classes.issue(a,b,true,"com.apple.app-sandbox.read","relative",0x30000,1,true,save)==-13);
+ // TCC service extensions: file-style ("/") and generic (empty path), untargeted and targeted.
+ assert(classes.issue(a,{},false,"com.apple.tcc.kTCCServiceAddressBook","/",0,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[&](auto v){h=v;return true;},&seen)==0 &&
+        seen.klass=="com.apple.tcc.kTCCServiceAddressBook" && seen.path=="/" && !seen.targeted &&
+        classes.release(b,h)==0);
+ assert(classes.issue(a,{},false,"com.apple.tcc.kTCCServiceAddressBook","",0,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[&](auto v){h=v;return true;},&seen)==0 &&
+        seen.klass=="com.apple.tcc.kTCCServiceAddressBook" && seen.path.empty() && !seen.targeted &&
+        classes.release(b,h)==0);
+ assert(classes.issue(a,b,true,"com.apple.tcc.kTCCServiceAddressBook","",0x10000,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[&](auto v){h=v;return true;},&seen)==0 &&
+        seen.klass=="com.apple.tcc.kTCCServiceAddressBook" && seen.targeted &&
+        classes.release(b,h)==0);
+ assert(classes.issue(a,b,true,"com.apple.tcc.kTCCServiceAddressBook","",0x30000,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[&](auto v){h=v;return true;},&seen)==0 &&
+        seen.klass=="com.apple.tcc.kTCCServiceAddressBook" && seen.targeted &&
+        classes.release(b,h)==0);
+ assert(classes.issue(a,{},false,"com.apple.tcc.kTCCServicePhotos","",0,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[&](auto v){h=v;return true;},&seen)==0 &&
+        seen.klass=="com.apple.tcc.kTCCServicePhotos" && seen.path.empty() &&
+        classes.release(b,h)==0);
+ // TCC refusals and unchanged refusal on non-TCC empty paths.
+ assert(classes.issue(a,{},false,"com.apple.tcc.kTCCService","",0,1,true,save)==-13);
+ assert(classes.issue(a,{},false,"com.apple.tcc.kTCCServiceBad/Slash","",0,1,true,save)==-13);
+ assert(classes.issue(a,{},false,"com.apple.tcc.kTCCServiceAddressBook","rel",0,1,true,save)==-13);
+ assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","",0,1,true,save)==-13);
  Seen forged;assert(classes.consume(b,container+"0",2,[](auto){return true;},&forged)==-22 && forged.klass.empty() && forged.handle==0);
 }
 '''

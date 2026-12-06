@@ -906,7 +906,9 @@ class AuditBundledAppsTests(unittest.TestCase):
                     audit.main()
                 self.assertEqual(run_mock.call_args.kwargs["quiet_os_log"], expected_quiet)
 
-    def test_seed_sample_content_dir_removes_migration_plist_and_handles_missing(self) -> None:
+    def test_seed_sample_content_dir_writes_upgrade_migration_plist(self) -> None:
+        import plistlib
+
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             seed = root / "SampleContent"
@@ -926,13 +928,20 @@ class AuditBundledAppsTests(unittest.TestCase):
             mig_ui.write_bytes(b"old-mig-ui")
 
             info = audit.trace.seed_sample_content_dir(tree, seed)
-            self.assertFalse(mig_dev.exists())
-            self.assertFalse(mig_ui.exists())
-            self.assertEqual(info["removed_migration_plists"], [str(mig_dev), str(mig_ui)])
+            self.assertEqual(info["migration_plists_written"], [str(mig_dev), str(mig_ui)])
+            for mig_path in (mig_dev, mig_ui):
+                self.assertTrue(mig_path.is_file())
+                self.assertEqual(mig_path.stat().st_mode & 0o777, 0o644)
+                parsed = plistlib.loads(mig_path.read_bytes())
+                self.assertEqual(parsed, {"LastSystemVersion": "20A1"})
+                self.assertNotIn("UserDataDisposition", parsed)
 
             tree2 = root / "tree2"
             info2 = audit.trace.seed_sample_content_dir(tree2, seed)
-            self.assertEqual(info2["removed_migration_plists"], [])
+            mig_dev2 = tree2 / "device" / "data" / "Library" / "Preferences" / "com.apple.migration.plist"
+            self.assertEqual(info2["migration_plists_written"], [str(mig_dev2)])
+            self.assertTrue(mig_dev2.is_file())
+            self.assertEqual(plistlib.loads(mig_dev2.read_bytes()), {"LastSystemVersion": "20A1"})
 
     def test_dark_mode_ui_opening_and_blank_splash_thresholds(self) -> None:
         fitness_metrics = {
@@ -1029,6 +1038,199 @@ class AuditBundledAppsTests(unittest.TestCase):
                 audit.main()
             self.assertTrue(run_mock.call_args.kwargs["reseed_lsd"])
             self.assertEqual(worker_mock.call_args.kwargs["home_timeout"], 480.0)
+
+    def test_default_step2_build_and_whats_new_continue_target(self) -> None:
+        import numpy as np
+
+        self.assertEqual(audit.DEFAULT_STEP2_BUILD.name, "metal-step2-build-wave6_24")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            arr = np.full((200, 100, 3), 255, dtype=np.uint8)
+            arr[178:192, 10:90] = (10, 132, 255)  # iOS system blue pill in bottom 20%
+            with_pill = root / "with_pill.png"
+            Image.fromarray(arr, "RGB").save(with_pill)
+
+            target = audit._detect_whats_new_continue_target(
+                with_pill, ["12:58", "What\u2019s", "New", "in", "Photos", "Continue"]
+            )
+            self.assertIsNotNone(target)
+            self.assertAlmostEqual(target["normalized"][0], 0.495, delta=0.02)
+            self.assertAlmostEqual(target["normalized"][1], 0.9225, delta=0.02)
+
+            # Non-"What's New" sheet (e.g., Welcome to Reminders) should not trigger.
+            self.assertIsNone(
+                audit._detect_whats_new_continue_target(
+                    with_pill, ["Welcome", "to", "Reminders", "Continue"]
+                )
+            )
+
+            # "What's New" text without a bottom blue pill should return None.
+            no_pill = root / "no_pill.png"
+            Image.new("RGB", (100, 200), (255, 255, 255)).save(no_pill)
+            self.assertIsNone(
+                audit._detect_whats_new_continue_target(
+                    no_pill, ["What's", "New", "in", "Photos"]
+                )
+            )
+
+    def test_ensure_page2_retries_and_fails_loudly_when_stuck_on_page1(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            frames = tree / "frames"
+            frames.mkdir()
+            home_p1_png = tree / "home1.png"
+            home_p2_png = tree / "home2.png"
+            app_png = frames / "app.png"
+            Image.new("RGB", (117, 253), (20, 120, 200)).save(home_p1_png)
+            Image.new("RGB", (117, 253), (60, 160, 220)).save(home_p2_png)
+            Image.new("RGB", (117, 253), (240, 190, 40)).save(app_png)
+
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text("")
+            specs = audit.select_app_specs(apps_csv="fitness")
+
+            # Case 1: first two attempts stay on Page 1 (MAD <= 10.0), 3rd succeeds.
+            clock = [10.0]
+
+            def _fake_monotonic() -> float:
+                clock[0] += 0.3
+                return clock[0]
+
+            swipes_ok: list[tuple[int, float]] = []
+
+            def _fake_swipe_ok(_tree, _display, _start, _end, label, steps=14, duration_s=0.22):
+                swipes_ok.append((steps, duration_s))
+                return {"up_unix": clock[0], "label": label}
+
+            def _fake_stable_ok(_tree, _manifest_path, _stop_event, wait_seconds=1.4, trigger_label=""):
+                if trigger_label in ("Page2-settle-1", "Page2-settle-2"):
+                    return home_p1_png, {"file": "home1.png"}
+                if trigger_label == "Page2-settle-3":
+                    return home_p2_png, {"file": "home2.png"}
+                return app_png, {"file": "app.png"}
+
+            def _fake_tap_ok(_tree, _display, target, label):
+                up = clock[0]
+                with manifest.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"file": "app.png", "saved_unix": up + 0.1, "payload_sha256": "s1"}) + "\n")
+                return {"up_unix": up, "normalized": target["normalized"], "label": label}
+
+            stop_ok = threading.Event()
+            with (
+                mock.patch.object(stop_ok, "wait", return_value=False),
+                mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
+                mock.patch.object(audit.trace, "_wait_for_manifest_change", return_value=False),
+                mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
+                mock.patch.object(audit.trace, "_ocr_frame_words", return_value=["Fitness"]),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_p1_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(audit.trace, "_send_qt_tap", side_effect=_fake_tap_ok),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", side_effect=_fake_swipe_ok),
+                mock.patch.object(audit, "_capture_stable_frame", side_effect=_fake_stable_ok),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", return_value={"up_unix": 20.0}),
+                mock.patch.object(
+                    audit.trace, "_poll_manifest_predicate", return_value=(home_p2_png, 20.1, {"page": "p2"})
+                ),
+            ):
+                worker = audit.make_bundled_apps_worker(
+                    specs, app_wait=5.0, settle_after_open=0.5, scroll_settle=0.0
+                )
+                worker(tree, stop_ok, None)
+
+            state_ok = json.loads((tree / "app-audit.json").read_text())
+            self.assertTrue(state_ok["passed"])
+            self.assertEqual(len(swipes_ok), 4)  # 3 Page2 attempts + 1 app scroll
+            self.assertEqual(swipes_ok[:3], [(16, 0.30), (20, 0.45), (22, 0.55)])
+            self.assertEqual(state_ok["taps"][2]["mad_from_home_p1"] > 10.0, True)
+
+            # Case 2: all 5 attempts stay on Page 1 -> fails loudly with RuntimeError (passed=False).
+            (tree / "finish").unlink(missing_ok=True)
+            swipes_fail: list[str] = []
+            stop_fail = threading.Event()
+            with (
+                mock.patch.object(stop_fail, "wait", return_value=False),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_p1_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(
+                    audit.record_step6_video,
+                    "send_qt_swipe",
+                    side_effect=lambda _t, _d, _s, _e, label, **_kw: swipes_fail.append(label) or {"up_unix": 1.0, "label": label},
+                ),
+                mock.patch.object(
+                    audit, "_capture_stable_frame", return_value=(home_p1_png, {"file": "home1.png"})
+                ),
+            ):
+                worker_fail = audit.make_bundled_apps_worker(
+                    specs, app_wait=5.0, settle_after_open=0.5, scroll_settle=0.0
+                )
+                worker_fail(tree, stop_fail, None)
+
+            state_fail = json.loads((tree / "app-audit.json").read_text())
+            self.assertFalse(state_fail["passed"])
+            self.assertEqual(state_fail["phase"], "error")
+            self.assertIn("Failed to swipe from Home Page 1 to Page 2 after 5 attempts", state_fail["error"])
+            self.assertEqual(len(swipes_fail), 5)
+
+    def test_folder_app_rejects_dismissed_folder_back_on_home_page2(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            frames = tree / "frames"
+            frames.mkdir()
+            home_p1_png = tree / "home1.png"
+            home_p2_png = frames / "home2.png"
+            util_png = frames / "util.png"
+            Image.new("RGB", (117, 253), (20, 120, 200)).save(home_p1_png)
+            Image.new("RGB", (117, 253), (60, 160, 220)).save(home_p2_png)
+            Image.new("RGB", (117, 253), (120, 40, 180)).save(util_png)
+
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text("")
+            clock = [10.0]
+
+            def _fake_monotonic() -> float:
+                clock[0] += 0.3
+                return clock[0]
+
+            def _fake_tap(_tree, _display, target, label):
+                up = clock[0]
+                if label == "App-shortcuts":
+                    with manifest.open("a", encoding="utf-8") as fh:
+                        fh.write(json.dumps({"file": "home2.png", "saved_unix": up + 0.1, "payload_sha256": "h2"}) + "\n")
+                return {"up_unix": up, "normalized": target["normalized"], "label": label}
+
+            def _fake_stable(_tree, _manifest_path, _stop_event, wait_seconds=1.4, trigger_label=""):
+                if trigger_label == "Page2-settle-1":
+                    return home_p2_png, {"file": "home2.png"}
+                if trigger_label.startswith("Folder-"):
+                    return util_png, {"file": "util.png"}
+                return home_p2_png, {"file": "home2.png"}
+
+            specs = audit.select_app_specs(apps_csv="shortcuts")
+            stop_event = threading.Event()
+            with (
+                mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
+                mock.patch.object(audit.trace, "_wait_for_manifest_change", return_value=False),
+                mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
+                mock.patch.object(audit.trace, "_ocr_frame_words", return_value=["Fitness"]),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_p1_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(audit.trace, "_send_qt_tap", side_effect=_fake_tap),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", return_value={"up_unix": 2.0}),
+                mock.patch.object(audit, "_capture_stable_frame", side_effect=_fake_stable),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", return_value={"up_unix": 20.0}),
+                mock.patch.object(
+                    audit.trace, "_poll_manifest_predicate", return_value=(home_p2_png, 20.1, {"page": "p2"})
+                ),
+            ):
+                worker = audit.make_bundled_apps_worker(
+                    specs, app_wait=5.0, settle_after_open=0.5, scroll_settle=0.0
+                )
+                worker(tree, stop_event, None)
+
+            state = json.loads((tree / "app-audit.json").read_text())
+            self.assertTrue(state["passed"])
+            self.assertEqual(len(state["apps"]), 1)
+            self.assertFalse(state["apps"][0]["opened"])
 
 
 if __name__ == "__main__":

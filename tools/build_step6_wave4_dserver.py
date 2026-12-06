@@ -80,12 +80,18 @@ WAVE6_25_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_2
 WAVE6_25_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_25.patch"
 DEFAULT_WAVE6_25_SRC_DIR = WAVE6_25_SOURCE
 DEFAULT_WAVE6_25_OUT_DIR = WAVE6_25_OUT_ROOT
+WAVE6_26_SOURCE = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_26")
+WAVE6_26_OUT_ROOT = Path("/mnt/DATA/xsim-linux-cache/metal-dserver-step6-wave6_26")
+WAVE6_26_PATCH = Path(__file__).resolve().parent.parent / "native/patches/darlingserver-step6-wave6_26.patch"
+DEFAULT_WAVE6_26_SRC_DIR = WAVE6_26_SOURCE
+DEFAULT_WAVE6_26_OUT_DIR = WAVE6_26_OUT_ROOT
 _DUCT_TAPE_ALL_PREFIX = "src/external/darlingserver/duct-tape/CMakeFiles/darlingserver_duct_tape.dir/"
 _LIBSIMPLE_ALL_PREFIX = "src/libsimple-linux/CMakeFiles/libsimple_darlingserver.dir/"
 CODESIGN_SOURCE = Path(__file__).resolve().parent.parent / "native/codesign.c"
 DEFAULT_BUILDER_IMAGE = p1.DEFAULT_BUILDER_IMAGE
 EXPECTED_RPC_CALLNUMS = tuple(range(0x58530001, 0x5853000A))
 EXPECTED_WAVE6_11_RPC_CALLNUMS = EXPECTED_RPC_CALLNUMS + (0x5853000A,)
+EXPECTED_WAVE6_26_RPC_CALLNUMS = EXPECTED_WAVE6_11_RPC_CALLNUMS + (0x5853000B,)
 
 
 def _validate_sha256_hex(digest: str) -> str:
@@ -739,6 +745,73 @@ def prepare_wave6_25_source(
     return source
 
 
+def _verify_wave6_26_source(source: Path) -> None:
+    """Verify Wave 6.25 invariants plus Wave 6.26 tokens, -ESRCH sandbox_check, 0x5853000B RPC, semaphore cancel guard, and EXCEPTION_IDENTITY_PROTECTED."""
+    _verify_wave6_25_source(source)
+
+    tokens_hpp = (source / "xsim/sandbox_tokens.hpp").read_text(encoding="utf-8")
+    for marker in ("tbits!=0x10000ULL", "isTccServiceClass"):
+        if marker not in tokens_hpp:
+            raise RuntimeError(f"Wave 6.26 xsim/sandbox_tokens.hpp missing {marker!r}")
+
+    sandbox_cpp = (source / "src/sandbox.cpp").read_text(encoding="utf-8")
+    for marker in (
+        "bool auditTargeted=(tbits==0x30000ULL);",
+        "bool genericTcc=(tccClass && w.type==3);",
+        '<<" control=0x"<<control<<std::dec',
+        "if(!subjectProcess)code=-3;",
+    ):
+        if marker not in sandbox_cpp:
+            raise RuntimeError(f"Wave 6.26 src/sandbox.cpp missing {marker!r}")
+
+    process_hpp = (source / "internal-include/darlingserver/process.hpp").read_text(encoding="utf-8")
+    if "verifyExtendedId(" not in process_hpp:
+        raise RuntimeError("Wave 6.26 internal-include/darlingserver/process.hpp missing 'verifyExtendedId('")
+
+    process_cpp = (source / "src/process.cpp").read_text(encoding="utf-8")
+    if "Process::verifyExtendedId(" not in process_cpp:
+        raise RuntimeError("Wave 6.26 src/process.cpp missing 'Process::verifyExtendedId('")
+
+    call_cpp = (source / "src/call.cpp").read_text(encoding="utf-8")
+    for marker in ("XSIM_DSERVER_CALLNUM_PROC_VERIFY_ID", "handleProcVerifyIdCall"):
+        if marker not in call_cpp:
+            raise RuntimeError(f"Wave 6.26 src/call.cpp missing {marker!r}")
+
+    semaphore_c = (source / "duct-tape/src/semaphore.c").read_text(encoding="utf-8")
+    if "result != KERN_TERMINATED || !cancelled" not in semaphore_c:
+        raise RuntimeError("Wave 6.26 duct-tape/src/semaphore.c missing dead-task KERN_TERMINATED guard")
+
+    exc_types_h = (source / "duct-tape/xnu/osfmk/mach/exception_types.h").read_text(encoding="utf-8")
+    if "EXCEPTION_IDENTITY_PROTECTED" not in exc_types_h:
+        raise RuntimeError("Wave 6.26 exception_types.h missing EXCEPTION_IDENTITY_PROTECTED")
+
+    ipc_tt_c = (source / "duct-tape/xnu/osfmk/kern/ipc_tt.c").read_text(encoding="utf-8")
+    if ipc_tt_c.count("case EXCEPTION_IDENTITY_PROTECTED:") < 4:
+        raise RuntimeError("Wave 6.26 ipc_tt.c missing EXCEPTION_IDENTITY_PROTECTED in all 4 set/swap functions")
+
+    ipc_host_c = (source / "duct-tape/xnu/osfmk/kern/ipc_host.c").read_text(encoding="utf-8")
+    if ipc_host_c.count("case EXCEPTION_IDENTITY_PROTECTED:") < 2:
+        raise RuntimeError("Wave 6.26 ipc_host.c missing EXCEPTION_IDENTITY_PROTECTED in both host set/swap functions")
+
+    exception_c = (source / "duct-tape/xnu/osfmk/kern/exception.c").read_text(encoding="utf-8")
+    for marker in ("xsim_mach_exception_raise_identity_protected", "case EXCEPTION_IDENTITY_PROTECTED:"):
+        if marker not in exception_c:
+            raise RuntimeError(f"Wave 6.26 duct-tape/xnu/osfmk/kern/exception.c missing {marker!r}")
+
+
+def prepare_wave6_26_source(
+    *,
+    base_source: Path = WAVE6_25_SOURCE,
+    source: Path = WAVE6_26_SOURCE,
+    patch_path: Path = WAVE6_26_PATCH,
+    force: bool = False,
+) -> Path:
+    """Create isolated Wave 6.26 server source deterministically from Wave 6.25 + Wave 6.26 patch."""
+    prepare_wave4_source(base_source=base_source, source=source, patch_path=patch_path, force=force)
+    _verify_wave6_26_source(source)
+    return source
+
+
 def _git_head(repo: Path) -> str | None:
     if not (repo / ".git").exists():
         return None
@@ -1230,6 +1303,7 @@ def _build_wave6_all_o2_dserver(
     prepare_source: bool,
     force: bool,
     startup_loader_sha256: str | None,
+    expected_rpc_callnums: tuple[int, ...] = EXPECTED_WAVE6_11_RPC_CALLNUMS,
 ) -> dict:
     """Compile a Wave 6.14+ darlingserver binary with all 106 duct-tape TUs and libsimple at -O2."""
     if startup_loader_sha256 is not None:
@@ -1421,7 +1495,7 @@ def _build_wave6_all_o2_dserver(
             raise RuntimeError(
                 f"Compiled darlingserver missing expected XSIM_STARTUP_LOADER_SHA256 {startup_loader_sha256}"
             )
-    rpc_callnums = verify_rpc_callnums(out_binary, expected=EXPECTED_WAVE6_11_RPC_CALLNUMS)
+    rpc_callnums = verify_rpc_callnums(out_binary, expected=expected_rpc_callnums)
 
     compile_flags = [
         "-O2",
@@ -1801,6 +1875,49 @@ def build_wave6_25_dserver(
 build_step6_wave6_25_dserver = build_wave6_25_dserver
 
 
+def build_wave6_26_dserver(
+    *,
+    source: Path = WAVE6_26_SOURCE,
+    base_source: Path = WAVE6_25_SOURCE,
+    darling_src: Path = DEFAULT_DARLING_SRC,
+    base: Path = DEFAULT_BASE,
+    catalog: Path = DEFAULT_CATALOG,
+    entitlements: Path = DEFAULT_ENTITLEMENTS,
+    out_root: Path = WAVE6_26_OUT_ROOT,
+    patch_path: Path = WAVE6_26_PATCH,
+    codesign_source: Path = CODESIGN_SOURCE,
+    builder_image: str = DEFAULT_BUILDER_IMAGE,
+    use_host_clang: bool = True,
+    prepare_source: bool = False,
+    force: bool = False,
+    startup_loader_sha256: str | None = None,
+) -> dict:
+    """Compile Wave 6.26 darlingserver with 0x10000 tokens, -ESRCH sandbox_check, and 0x5853000B PROC_VERIFY_ID."""
+    return _build_wave6_all_o2_dserver(
+        wave_tag="wave6_26",
+        prepare_fn=prepare_wave6_26_source,
+        verify_fn=_verify_wave6_26_source,
+        source=source,
+        base_source=base_source,
+        darling_src=darling_src,
+        base=base,
+        catalog=catalog,
+        entitlements=entitlements,
+        out_root=out_root,
+        patch_path=patch_path,
+        codesign_source=codesign_source,
+        builder_image=builder_image,
+        use_host_clang=use_host_clang,
+        prepare_source=prepare_source,
+        force=force,
+        startup_loader_sha256=startup_loader_sha256,
+        expected_rpc_callnums=EXPECTED_WAVE6_26_RPC_CALLNUMS,
+    )
+
+
+build_step6_wave6_26_dserver = build_wave6_26_dserver
+
+
 def _resolve_container_loader_sha256(container: str) -> str:
     out = subprocess.check_output(
         [
@@ -1843,18 +1960,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--wave6-22", action="store_true")
     parser.add_argument("--wave6-24", action="store_true")
     parser.add_argument("--wave6-25", action="store_true")
+    parser.add_argument("--wave6-26", action="store_true")
     parser.add_argument("--force", action="store_true")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9, args.wave6_11, args.wave6_12, args.wave6_13, args.wave6_14, args.wave6_15, args.wave6_16, args.wave6_18, args.wave6_19, args.wave6_22, args.wave6_24, args.wave6_25) if flag) > 1:
-        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, --wave6-9, --wave6-11, --wave6-12, --wave6-13, --wave6-14, --wave6-15, --wave6-16, --wave6-18, --wave6-19, --wave6-22, --wave6-24, and --wave6-25")
+    if sum(1 for flag in (args.wave6_7, args.wave6_8, args.wave6_9, args.wave6_11, args.wave6_12, args.wave6_13, args.wave6_14, args.wave6_15, args.wave6_16, args.wave6_18, args.wave6_19, args.wave6_22, args.wave6_24, args.wave6_25, args.wave6_26) if flag) > 1:
+        raise ValueError("Cannot specify more than one of --wave6-7, --wave6-8, --wave6-9, --wave6-11, --wave6-12, --wave6-13, --wave6-14, --wave6-15, --wave6-16, --wave6-18, --wave6-19, --wave6-22, --wave6-24, --wave6-25, and --wave6-26")
     startup_loader_sha256 = args.startup_loader_sha256
     if startup_loader_sha256 is None and args.container:
         startup_loader_sha256 = _resolve_container_loader_sha256(args.container)
-    if args.wave6_25:
+    if args.wave6_26:
+        receipt = build_wave6_26_dserver(
+            source=WAVE6_26_SOURCE if args.source == DEFAULT_SOURCE else args.source,
+            base_source=WAVE6_25_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,
+            darling_src=args.darling_src,
+            base=args.base,
+            catalog=args.catalog,
+            entitlements=args.entitlements,
+            out_root=WAVE6_26_OUT_ROOT if args.out_root == DEFAULT_OUT_ROOT else args.out_root,
+            patch_path=WAVE6_26_PATCH if args.patch == DEFAULT_PATCH else args.patch,
+            use_host_clang=not args.use_docker,
+            prepare_source=args.prepare_source,
+            force=args.force,
+            startup_loader_sha256=startup_loader_sha256,
+        )
+    elif args.wave6_25:
         receipt = build_wave6_25_dserver(
             source=WAVE6_25_SOURCE if args.source == DEFAULT_SOURCE else args.source,
             base_source=WAVE6_24_SOURCE if args.base_source == DEFAULT_BASE_SOURCE else args.base_source,

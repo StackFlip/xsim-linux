@@ -21,6 +21,7 @@ PERSONA_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-person
 PTHREAD_CANCELED_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-pthread-canceled.patch"
 GETATTRLISTBULK_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-getattrlistbulk-xsim.patch"
 DYLD_ADDFILESIGS_RPC_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-dyld-addfilesigs-rpc.patch"
+PROC_INFO_EXTENDED_ID_PATCH_PATH = REPO_ROOT / "native/patches/darling-libsystem-kernel-proc-info-extended-id.patch"
 LIBPLATFORM_FAST_STRING_PATCH_PATH = REPO_ROOT / "native/patches/darling-libplatform-fast-string.patch"
 MLDR_STACK_COPY_PATCH_PATH = REPO_ROOT / "native/patches/mldr-copy-args-to-stack.patch"
 XNU_SUBMODULE = Path("/mnt/DATA/xsim-linux-cache/rb1/darling/src/external/xnu")
@@ -555,6 +556,19 @@ class V1O2ClientsUnitTests(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(res.returncode, 0, res.stderr)
+
+    def test_proc_info_extended_id_patch_wired_and_verified(self) -> None:
+        self.assertTrue(PROC_INFO_EXTENDED_ID_PATCH_PATH.is_file(), f"Missing {PROC_INFO_EXTENDED_ID_PATCH_PATH}")
+        self.assertIn(PROC_INFO_EXTENDED_ID_PATCH_PATH, o2.DEFAULT_KERNEL_PATCHES)
+        patch_text = PROC_INFO_EXTENDED_ID_PATCH_PATH.read_text(encoding="utf-8")
+        for expected in (
+            "[545] = sys_proc_info_extended_id,",
+            "XSIM_DSERVER_CALLNUM_PROC_VERIFY_ID",
+            "__bsd_syscall_table[336]",
+            "if (prefix_path_len == -1)",
+            "vchroot_unexpand(&uargs)",
+        ):
+            self.assertIn(expected, patch_text)
 
     def test_parse_args_kernel_patch_and_no_sync_codesign(self) -> None:
         args = o2.parse_args([])

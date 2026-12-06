@@ -1365,13 +1365,59 @@ def _remove_file_if_exists_with_fallback(
         return proc.stdout.strip() == "1"
 
 
+def _write_binary_plist_with_fallback(
+    path: Path,
+    payload: dict,
+    *,
+    container: str | None = None,
+) -> None:
+    """Write a binary property list at path with mode 0o644, falling back to container root on EACCES."""
+    data = plistlib.dumps(payload, fmt=plistlib.FMT_BINARY)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_symlink():
+            path.unlink()
+        path.write_bytes(data)
+        path.chmod(0o644)
+        return
+    except PermissionError:
+        if not container:
+            raise
+        b64 = base64.b64encode(data).decode("ascii")
+        subprocess.run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "root",
+                container,
+                "python3",
+                "-c",
+                (
+                    "import base64, os, pathlib, sys; "
+                    "p = pathlib.Path(sys.argv[1]); "
+                    "p.parent.mkdir(parents=True, exist_ok=True); "
+                    "p.is_symlink() and p.unlink(); "
+                    "p.write_bytes(base64.b64decode(sys.argv[2])); "
+                    "os.chown(p, 1000, 1000); "
+                    "os.chmod(p, 0o644)"
+                ),
+                str(path),
+                b64,
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+
 def seed_sample_content_dir(
     tree: Path,
     seed_dir: Path,
     *,
     container: str | None = None,
 ) -> dict:
-    """Seed SampleContent Media and Library/AddressBook into device/data, resetting migration plist."""
+    """Seed SampleContent Media and Library/AddressBook into device/data and write upgrade migration plist."""
     tree = Path(tree)
     seed_dir = _validate_seed_sample_content_dir(seed_dir)
     data_roots = [tree / "device" / "data"]
@@ -1381,7 +1427,7 @@ def seed_sample_content_dir(
 
     copied_total = 0
     targets: list[str] = []
-    removed_migration_plists: list[str] = []
+    written_migration_plists: list[str] = []
     for data_root in data_roots:
         for rel in (Path("Media"), Path("Library") / "AddressBook"):
             src = seed_dir / rel
@@ -1391,14 +1437,18 @@ def seed_sample_content_dir(
             copied_total += _copy_seed_tree_with_fallback(src, dst, container=container)
             targets.append(str(dst))
         mig_plist = data_root / "Library" / "Preferences" / "com.apple.migration.plist"
-        if _remove_file_if_exists_with_fallback(mig_plist, container=container):
-            removed_migration_plists.append(str(mig_plist))
+        _write_binary_plist_with_fallback(
+            mig_plist,
+            {"LastSystemVersion": "20A1"},
+            container=container,
+        )
+        written_migration_plists.append(str(mig_plist))
 
     return {
         "seed_dir": str(seed_dir),
         "targets": targets,
         "copied_files_total": copied_total,
-        "removed_migration_plists": removed_migration_plists,
+        "migration_plists_written": written_migration_plists,
     }
 
 
@@ -5275,7 +5325,7 @@ def run_boot_trace(
     )
     seed_sample_info = (
         seed_sample_content_dir(tree, seed_sample_content, container=container)
-        if seed_sample_content is not None
+        if seed_sample_content is not None and not reuse_tree
         else None
     )
     step6_info = stage_original_jobs_in_tree(tree, step6_labels) if step6_labels else None

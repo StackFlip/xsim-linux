@@ -413,7 +413,7 @@ int main(void) {{
         Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_19/xsim/sandbox_tokens.hpp").is_file(),
         "server-step6-wave6_19 source unavailable",
     )
-    def test_wave6_22_patch_applies_cleanly_to_wave6_19_and_matches_native_sandbox_tokens(self) -> None:
+    def test_wave6_22_patch_applies_cleanly_to_wave6_19_and_matches_wave6_22_flags(self) -> None:
         wave6_22_patch = REPO_ROOT / "native/patches/darlingserver-step6-wave6_22.patch"
         src_tokens = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_19/xsim/sandbox_tokens.hpp")
         with tempfile.TemporaryDirectory(prefix="w622_apply_") as tmp:
@@ -426,10 +426,9 @@ int main(void) {{
             subprocess.run(["git", "add", "."], cwd=dst, check=True)
             subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=dst, check=True)
             subprocess.run(["git", "-C", str(dst), "apply", str(wave6_22_patch)], check=True)
-            self.assertEqual(
-                (dst / "xsim/sandbox_tokens.hpp").read_bytes(),
-                (REPO_ROOT / "native/sandbox_tokens.hpp").read_bytes(),
-            )
+            patched = (dst / "xsim/sandbox_tokens.hpp").read_text(encoding="utf-8")
+            self.assertIn("if(flags & ~0x30053ULL) return false;", patched)
+            self.assertIn("return targeted==(tbits==0x30000ULL);", patched)
 
     @unittest.skipUnless(
         Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_24/xsim/sandbox_token_path.hpp").is_file(),
@@ -453,4 +452,39 @@ int main(void) {{
             self.assertEqual(
                 (dst / "xsim/sandbox_token_path.hpp").read_bytes(),
                 (REPO_ROOT / "native/sandbox_token_path.hpp").read_bytes(),
+            )
+
+    @unittest.skipUnless(
+        Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_25/xsim/sandbox_tokens.hpp").is_file(),
+        "server-step6-wave6_25 source unavailable",
+    )
+    def test_wave6_26_patch_applies_cleanly_to_wave6_25_and_matches_native_sandbox_tokens(self) -> None:
+        wave6_26_patch = REPO_ROOT / "native/patches/darlingserver-step6-wave6_26.patch"
+        src_root = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_25")
+        with tempfile.TemporaryDirectory(prefix="w626_apply_") as tmp:
+            dst = Path(tmp) / "server"
+            for rel in (
+                "xsim/sandbox_tokens.hpp",
+                "src/sandbox.cpp",
+                "internal-include/darlingserver/process.hpp",
+                "src/process.cpp",
+                "src/call.cpp",
+                "duct-tape/src/semaphore.c",
+                "duct-tape/xnu/osfmk/mach/exception_types.h",
+                "duct-tape/xnu/osfmk/kern/ipc_tt.c",
+                "duct-tape/xnu/osfmk/kern/ipc_host.c",
+                "duct-tape/xnu/osfmk/kern/exception.c",
+            ):
+                target = dst / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src_root / rel, target)
+            subprocess.run(["git", "init", "-q"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=dst, check=True)
+            subprocess.run(["git", "add", "."], cwd=dst, check=True)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=dst, check=True)
+            subprocess.run(["git", "-C", str(dst), "apply", str(wave6_26_patch)], check=True)
+            self.assertEqual(
+                (dst / "xsim/sandbox_tokens.hpp").read_bytes(),
+                (REPO_ROOT / "native/sandbox_tokens.hpp").read_bytes(),
             )

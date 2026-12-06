@@ -5454,7 +5454,7 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
             _stop_container_boot_profiler,
         )
 
-        env = {**os.environ, "XSIM_PROFILE_INTERVAL": "0.05"}
+        env = {**os.environ, "XSIM_PROFILE_INTERVAL": "10.0"}
         proc = subprocess.Popen(
             [sys.executable, "-B", "-u", "-c", _CONTAINER_BOOT_PROFILER_SCRIPT],
             stdin=subprocess.PIPE,
@@ -5811,6 +5811,104 @@ class IconsOwnershipPosterCacheAndSpeedupTests(unittest.TestCase):
 
         self.assertEqual(captured_kwargs.get("pre_tap_wait"), 0.05)
 
+    def test_wave6_26_seed_sample_content_skipped_on_reuse_tree_and_applied_cold(self):
+        import tools.run_metal_boot_trace as rmbt
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "tree"
+            build = root / "build"
+            step2_build = root / "step2"
+            seed_dir = root / "SampleContent"
+            vk_bin = root / "metal-vulkan-host"
+            ev_reuse = root / "evidence-reuse"
+            ev_cold = root / "evidence-cold"
+            for d in (tree, build / "controller/tools", step2_build, seed_dir / "Media/PhotoData", ev_reuse, ev_cold):
+                d.mkdir(parents=True)
+            (step2_build / "XsimMetalHostSim.dylib").write_bytes(b"")
+            vk_bin.write_bytes(b"")
+            (seed_dir / "Media/PhotoData/Photos.sqlite").write_bytes(b"SQLite format 3\x00")
+
+            orig_thread = threading.Thread
+
+            def fake_thread(*a, **kw):
+                target = kw.get("target")
+                if target in (rmbt._interactive_settings_worker, rmbt._monitor_metal_server):
+                    t = mock.Mock()
+                    t.start = mock.Mock()
+                    t.join = mock.Mock()
+                    return t
+                return orig_thread(*a, **kw)
+
+            fake_minutetimer = mock.Mock()
+            fake_minutetimer.display.lifecycle = mock.Mock(SERVICE_LABELS=(), ORIGINAL_SERVICE_LABELS=())
+            fake_services_mod = mock.Mock()
+
+            with (
+                mock.patch.dict(os.environ, {}, clear=False),
+                mock.patch("tools.run_metal_boot_trace.subprocess.run", side_effect=[mock.Mock(returncode=0), mock.Mock(returncode=0, stdout="")]),
+                mock.patch("tools.run_metal_boot_trace.prepare_reused_boot_tree", return_value={"iokitd_suppressed": {}, "icons_cache_ownership": {}}),
+                mock.patch("tools.run_metal_boot_trace.seed_sample_content_dir") as seed_mock,
+                mock.patch("tools.run_metal_boot_trace.patch_boot_config_for_metal", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.chown_post_prepare_paths"),
+                mock.patch("tools.run_metal_boot_trace._import_controller_modules", return_value=(fake_minutetimer, fake_services_mod)),
+                mock.patch("tools.run_metal_boot_trace.capture_icons_cache_inventory", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.capture_lsd_store_snapshot", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.capture_poster_store_snapshot", return_value={}),
+                mock.patch("tools.run_metal_boot_trace._collect_phase2_evidence", return_value={"diag_logs": []}),
+                mock.patch("tools.run_metal_boot_trace.threading.Thread", side_effect=fake_thread),
+            ):
+                rmbt.run_boot_trace(
+                    tree=tree,
+                    build=build,
+                    step2_build=step2_build,
+                    evidence_dir=ev_reuse,
+                    vulkan_host_bin=vk_bin,
+                    enable_vulkan_host=False,
+                    reuse_tree=True,
+                    seed_sample_content=seed_dir,
+                )
+            seed_mock.assert_not_called()
+            reuse_meta = json.loads((ev_reuse / "run-meta.json").read_text())
+            self.assertIsNone(reuse_meta["seed_sample_content"])
+
+            expected_seed = {"seed_dir": str(seed_dir.resolve()), "copied_files_total": 1}
+            with (
+                mock.patch.dict(os.environ, {}, clear=False),
+                mock.patch(
+                    "tools.run_metal_boot_trace.subprocess.run",
+                    side_effect=[
+                        mock.Mock(returncode=0),
+                        mock.Mock(returncode=0, stdout=""),
+                        mock.Mock(returncode=0),
+                        mock.Mock(returncode=0, stdout="{}\n", stderr=""),
+                    ],
+                ),
+                mock.patch("tools.run_metal_boot_trace.seed_sample_content_dir", return_value=expected_seed) as seed_mock,
+                mock.patch("tools.run_metal_boot_trace.suppress_iokitd_override", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.patch_boot_config_for_metal", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.chown_post_prepare_paths"),
+                mock.patch("tools.run_metal_boot_trace._import_controller_modules", return_value=(fake_minutetimer, fake_services_mod)),
+                mock.patch("tools.run_metal_boot_trace.capture_icons_cache_inventory", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.capture_lsd_store_snapshot", return_value={}),
+                mock.patch("tools.run_metal_boot_trace.capture_poster_store_snapshot", return_value={}),
+                mock.patch("tools.run_metal_boot_trace._collect_phase2_evidence", return_value={"diag_logs": []}),
+                mock.patch("tools.run_metal_boot_trace.threading.Thread", side_effect=fake_thread),
+            ):
+                rmbt.run_boot_trace(
+                    tree=tree,
+                    build=build,
+                    step2_build=step2_build,
+                    evidence_dir=ev_cold,
+                    vulkan_host_bin=vk_bin,
+                    enable_vulkan_host=False,
+                    clean=True,
+                    reuse_tree=False,
+                    seed_sample_content=seed_dir,
+                )
+            seed_mock.assert_called_once_with(tree, seed_dir, container=rmbt.DEFAULT_CONTAINER)
+            cold_meta = json.loads((ev_cold / "run-meta.json").read_text())
+            self.assertEqual(cold_meta["seed_sample_content"], expected_seed)
 
 
 if __name__ == "__main__":

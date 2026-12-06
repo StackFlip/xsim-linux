@@ -33,6 +33,8 @@ DEFAULT_KERNEL_PATCHES: tuple[Path, ...] = (
     REPO_ROOT / "native/patches/darling-libsystem-kernel-getattrlistbulk-xsim.patch",
     REPO_ROOT / "native/patches/darling-libsystem-kernel-dyld-addfilesigs-rpc.patch",
     REPO_ROOT / "native/patches/darling-libsystem-kernel-work-interval-ctl.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-proc-info-extended-id.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-guarded-fd.patch",
 )
 DEFAULT_PATCHES = DEFAULT_KERNEL_PATCHES
 DEFAULT_LIBPLATFORM_PATCHES: tuple[Path, ...] = (
@@ -361,6 +363,64 @@ def _verify_xnu_source(xnu_dir: Path, patches: tuple[Path, ...] = ()) -> None:
         if "[499] = sys_work_interval_ctl," not in table_text:
             raise RuntimeError(
                 f"bsd_syscall_table.c missing syscall 499 sys_work_interval_ctl wiring: {syscall_table}"
+            )
+    if any(p.name == "darling-libsystem-kernel-proc-info-extended-id.patch" for p in patches):
+        if "[545] = sys_proc_info_extended_id," not in table_text:
+            raise RuntimeError(
+                f"bsd_syscall_table.c missing syscall 545 sys_proc_info_extended_id wiring: {syscall_table}"
+            )
+        proc_info = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/misc/proc_info.c"
+        if not proc_info.is_file():
+            raise FileNotFoundError(f"Missing proc_info.c: {proc_info}")
+        proc_info_text = proc_info.read_text(encoding="utf-8")
+        for token in ("XSIM_DSERVER_CALLNUM_PROC_VERIFY_ID", "__bsd_syscall_table[336]"):
+            if token not in proc_info_text:
+                raise RuntimeError(f"proc_info.c missing {token!r}: {proc_info}")
+        vchroot_userspace = xnu_dir / "darling/src/libsystem_kernel/emulation/src/linux_premigration/vchroot_userspace.c"
+        if not vchroot_userspace.is_file():
+            raise FileNotFoundError(f"Missing vchroot_userspace.c: {vchroot_userspace}")
+        vc_text = vchroot_userspace.read_text(encoding="utf-8")
+        unexpand_idx = vc_text.find("vchroot_unexpand(")
+        if unexpand_idx < 0 or "if (prefix_path_len == -1)" not in vc_text[unexpand_idx:]:
+            raise RuntimeError(f"vchroot_userspace.c missing lazy init_vchroot_path() in vchroot_unexpand: {vchroot_userspace}")
+        for rel_stat in ("statfs.c", "fstatfs.c"):
+            stat_path = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/stat" / rel_stat
+            if not stat_path.is_file():
+                raise FileNotFoundError(f"Missing {rel_stat}: {stat_path}")
+            if "vchroot_unexpand(&uargs)" not in stat_path.read_text(encoding="utf-8"):
+                raise RuntimeError(f"{rel_stat} missing vchroot_unexpand(&uargs): {stat_path}")
+    if any(p.name == "darling-libsystem-kernel-guarded-fd.patch" for p in patches):
+        for entry in (
+            "[444] = sys_change_fdguard_np,",
+            "[484] = sys_guarded_open_dprotected_np,",
+            "[485] = sys_guarded_write_np,",
+            "[486] = sys_guarded_pwrite_np,",
+            "[487] = sys_guarded_writev_np,",
+        ):
+            if entry not in table_text:
+                raise RuntimeError(
+                    f"bsd_syscall_table.c missing guarded-FD entry {entry!r}: {syscall_table}"
+                )
+        for rel_guarded in (
+            "guarded_open_np.c",
+            "guarded_close_np.c",
+            "guarded_kqueue_np.c",
+        ):
+            g_path = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/guarded" / rel_guarded
+            if not g_path.is_file():
+                raise FileNotFoundError(f"Missing {rel_guarded}: {g_path}")
+            if "*guardid = 0;" in g_path.read_text(encoding="utf-8"):
+                raise RuntimeError(f"{rel_guarded} still mutates caller *guardid: {g_path}")
+        pfchdir_path = (
+            xnu_dir
+            / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_fchdir.c"
+        )
+        if not pfchdir_path.is_file():
+            raise FileNotFoundError(f"Missing pthread_fchdir.c: {pfchdir_path}")
+        pfchdir_text = pfchdir_path.read_text(encoding="utf-8")
+        if "LINUX_F_DUPFD_CLOEXEC" not in pfchdir_text or "sys_dup(newfd)" in pfchdir_text:
+            raise RuntimeError(
+                f"pthread_fchdir.c missing LINUX_F_DUPFD_CLOEXEC guarded-FD fix: {pfchdir_path}"
             )
 
     pthread_canceled = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_canceled.c"

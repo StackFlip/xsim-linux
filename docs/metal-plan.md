@@ -13,14 +13,15 @@ render via Vulkan and display crisp full-color Liquid Glass Home Screen icons.
 Step 5c (default display clean-boot Metal integration + frozen `metal-host-snapshot-v1`),
 and Step 6a–6d (Settings/General icons, Home Screen widgets, PosterBoard wallpaper,
 `56.299 s` warm boot, and `68.733 s` interactive video) are now verified.
-Step 6e (17 bundled apps, Wave 6.24) is active; visual roadmap:
+Step 6e (`17/17` bundled apps, Wave 6.26) is complete; next is Step 6f
+(Simulator networking) + Step 6g (frame-time attribution); visual roadmap:
 `.cache/visuals/xsim-plan.html`.**
 
 ## Status
 
-Blocker: Metal display and Step 6 visuals work through Settings -> General -> Back (`56.299 s` warm boot), while 5 remaining bundled apps (`MobileSafari` black screen, `Photos` missing `ZASSET`, `Contacts` missing `ABStore` migration columns, `Files` stale `lsd` container paths, and `Maps` waiting on Simulator networking) and the deferred 30–60 fps zero-copy display pipeline still block Step 6 completion and product-grade fluidity.
-Evidence: .cache/evidence/metal/20261206-step6-sub60s-video/video-summary.json
-Next: Finish Step 6e (`Wave 6.25` remaining bundled apps) and Step 6f (`Wave 6.26` Simulator networking + `Maps`) plus 1 bounded measure-only frame-time attribution trace (Step 6g), keeping the `<= 60 s` warm-boot budget in labs while deferring the 60 fps display rewrite, `10–20 s` boot target, and 3-Tier / 5-Part compatibility guarantee to Stage 4 clean product.
+Blocker: Step 6e cleared 17/17 bundled iOS 26.5 apps on NVIDIA Vulkan (`Safari` Start Page, `Photos` 6 sample photos, `Contacts` 6 contacts, `Files` "Recents / No Recents"), leaving Step 6f Simulator networking (`Maps` tiles, `News` stories, live `Safari`), Step 6g frame-time attribution, and the deferred Stage 4 30–60 fps zero-copy pipeline blocking full online interactivity and product fluidity.
+Evidence: .cache/evidence/metal/20261206-apps-audit-wave6_26-batch1/audit-report.md
+Next: Execute Step 6f (`Wave 6.27` Simulator networking: NECP/`connectx`, `mDNSResponder`, `configd_sim`, `trustd`) and one bounded measure-only frame-time attribution trace (Step 6g), holding the `<= 60 s` warm-boot budget in labs while deferring the 60 fps display rewrite, `10–20 s` boot target, and 3-Tier / 5-Part compatibility guarantee to Stage 4 clean product.
 
 ## The decision
 
@@ -309,17 +310,23 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      interactive Settings → General → Back video in
      [step6-visuals-and-sub60s-summary.md](step6-visuals-and-sub60s-summary.md)
      and [native-display-progress.md](native-display-progress.md)).
-   - **6e Bundled iOS 26.5 apps (Wave 6.24):**
-     Added `IOSurface.Remote` `SetPurgeable` (method `13`) + `useCount` tracking
-     and sandbox token calls `5–7`. Remaining 5 apps target **Wave 6.25**
-     (`MobileSafari` `authorizePath` non-existent writable leaf `-ENOENT`,
-     `Photos` / `Contacts` stale `com.apple.migration.plist` skipping
-     `datamigrator`, `Files` stale seeded `lsd` `csstore` paths, `Fitness`
-     dark-mode detector threshold + `_PROC_FD_SCRIPT` self-match) plus
-     **Wave 6.26** (`Maps` networking).
-   - **6f Simulator networking (Wave 6.26, after Wave 6.25):** Bring up live
-     DNS/TLS/`URLSession` networking so `Maps` tiles and online `MobileSafari`
-     work cleanly in the container.
+   - **6e Bundled iOS 26.5 apps (Done — Waves 6.20–6.26):**
+     Cleared JSC VM traps, `RLIMIT_NOFILE=16384`, `1 GiB` IOSurface pool,
+     `EVFILT_VNODE`/`EVFILT_FS`, `IOSurfaceClientSetPurgeable`, writable
+     missing-leaf tokens, full `_sandbox_check_common` filters, `0x10000`
+     PID-only + `com.apple.tcc.kTCCService*` tokens, `proc_info_extended_id`
+     (`356`), `SampleContent` upgrade migration (`LastSystemVersion=20A1`),
+     and guarded-FD syscalls (`441–444, 484–487`) + `pthread_fchdir`. All
+     **17/17** bundled apps open, render UI (`Photos` 6 sample photos,
+     `Contacts` 6 contacts, `Files` `"Recents / No Recents"`, `Safari` Start
+     Page, `Fitness`, `Shortcuts`, etc.), and return Home cleanly on NVIDIA
+     Vulkan (`10/10` Batch 1, `7/7` Batch 2-r3, `0` `Metal/Vulkan warnings`,
+     `0` `launchd` crashes); only `Maps`, `News` articles, and live `Safari`
+     await **Step 6f** networking.
+   - **6f Simulator networking (Next — Wave 6.27):** Bring up live
+     DNS/TLS/`URLSession` networking (`NECP`/`connectx`, `/var/run/mDNSResponder`,
+     `configd_sim`, `trustd`/`securityd`) so `Maps` tiles, `News`, and online
+     `MobileSafari` work cleanly in the container.
    - **6g Measure-only frame-time attribution trace:** After 6e and 6f, run one
      bounded trace splitting the current `3–5 fps` (`321 ms` median frame
      interval) across guest submit, `darlingserver`/IPC, host Vulkan encode +
