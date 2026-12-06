@@ -1332,13 +1332,46 @@ def _copy_seed_tree_with_fallback(
         raise
 
 
+def _remove_file_if_exists_with_fallback(
+    path: Path,
+    *,
+    container: str | None = None,
+) -> bool:
+    """Remove an existing file or symlink, falling back to container root on EACCES."""
+    try:
+        if not path.exists() and not path.is_symlink():
+            return False
+        path.unlink()
+        return True
+    except PermissionError:
+        if not container:
+            raise
+        proc = subprocess.run(
+            [
+                "docker",
+                "exec",
+                "--user",
+                "root",
+                container,
+                "python3",
+                "-c",
+                "import os, sys; p = sys.argv[1]; existed = os.path.lexists(p); existed and os.unlink(p); print('1' if existed else '0')",
+                str(path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return proc.stdout.strip() == "1"
+
+
 def seed_sample_content_dir(
     tree: Path,
     seed_dir: Path,
     *,
     container: str | None = None,
 ) -> dict:
-    """Seed SampleContent Media and Library/AddressBook into device/data."""
+    """Seed SampleContent Media and Library/AddressBook into device/data, resetting migration plist."""
     tree = Path(tree)
     seed_dir = _validate_seed_sample_content_dir(seed_dir)
     data_roots = [tree / "device" / "data"]
@@ -1348,6 +1381,7 @@ def seed_sample_content_dir(
 
     copied_total = 0
     targets: list[str] = []
+    removed_migration_plists: list[str] = []
     for data_root in data_roots:
         for rel in (Path("Media"), Path("Library") / "AddressBook"):
             src = seed_dir / rel
@@ -1356,11 +1390,15 @@ def seed_sample_content_dir(
             dst = data_root / rel
             copied_total += _copy_seed_tree_with_fallback(src, dst, container=container)
             targets.append(str(dst))
+        mig_plist = data_root / "Library" / "Preferences" / "com.apple.migration.plist"
+        if _remove_file_if_exists_with_fallback(mig_plist, container=container):
+            removed_migration_plists.append(str(mig_plist))
 
     return {
         "seed_dir": str(seed_dir),
         "targets": targets,
         "copied_files_total": copied_total,
+        "removed_migration_plists": removed_migration_plists,
     }
 
 

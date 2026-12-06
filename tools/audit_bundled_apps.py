@@ -193,6 +193,14 @@ def inspect_app_frame(frame_path: Path) -> dict[str, float | int]:
     return _metrics_from_rgb_array(arr)
 
 
+def _is_rich_dark_ui(metrics: dict[str, float | int]) -> bool:
+    """Return True when a dark-mode frame has rendered UI structure/color."""
+    nonblack = float(metrics.get("nonblack_frac", 0.0))
+    color_pixels = int(metrics.get("color_pixels", 0))
+    unique_colors = int(metrics.get("unique_colors_sample", 0))
+    return nonblack >= 0.02 and (color_pixels >= 500 or unique_colors >= 64)
+
+
 def _is_blank_launch_splash(metrics: dict[str, float | int]) -> bool:
     """Return True for blank/dark or near-empty monochrome launch splash frames."""
     if not metrics:
@@ -201,6 +209,8 @@ def _is_blank_launch_splash(metrics: dict[str, float | int]) -> bool:
     nonblack = float(metrics.get("nonblack_frac", 0.0))
     color_pixels = int(metrics.get("color_pixels", 0))
     unique_colors = int(metrics.get("unique_colors_sample", 0))
+    if _is_rich_dark_ui(metrics):
+        return False
     if mean_luma < 8.0 or nonblack < 0.05:
         return True
     if mean_luma < 45.0 and color_pixels < 500 and unique_colors <= 16:
@@ -208,6 +218,15 @@ def _is_blank_launch_splash(metrics: dict[str, float | int]) -> bool:
     if unique_colors <= 4 and color_pixels < 200:
         return True
     return False
+
+
+def _is_app_frame_opened(mad: float, metrics: dict[str, float | int]) -> bool:
+    """Return True if a frame differs from Home and shows bright or dark-mode UI content."""
+    if mad <= 10.0 or not metrics:
+        return False
+    if float(metrics.get("mean_luma", 0.0)) >= 8.0:
+        return True
+    return _is_rich_dark_ui(metrics)
 
 
 def resolve_icon_tap_target(
@@ -367,15 +386,19 @@ def categorize_fd_targets(targets: list[str]) -> dict:
 _PROC_FD_SCRIPT = r"""
 import json, os, re
 out = []
+self_pid = os.getpid()
 for entry in os.listdir("/proc"):
     if not entry.isdigit():
         continue
     pid = int(entry)
+    if pid == self_pid:
+        continue
     try:
         cmdline = open(f"/proc/{pid}/cmdline", "rb").read()
     except OSError:
         continue
-    if b"SpringBoard.app/SpringBoard" not in cmdline:
+    argv0 = cmdline.split(b"\x00", 1)[0]
+    if not (argv0.endswith(b"/SpringBoard.app/SpringBoard") or argv0 == b"SpringBoard.app/SpringBoard"):
         continue
     soft = hard = None
     try:
@@ -1016,9 +1039,7 @@ def make_bundled_apps_worker(
                     else:
                         cur_home_thumb = home_p1_thumb
 
-                opened = bool(
-                    best_open_mad > 10.0 and float(best_open_metrics.get("mean_luma", 0.0)) >= 8.0
-                )
+                opened = _is_app_frame_opened(best_open_mad, best_open_metrics)
                 fd_snapshot = sample_springboard_fds(container)
                 state["apps"].append(
                     {
@@ -1322,9 +1343,11 @@ def main() -> None:
     parser.add_argument("--app-wait", type=float, default=35.0)
     parser.add_argument("--settle-after-open", type=float, default=7.5)
     parser.add_argument("--wait-home-visuals", type=float, default=35.0)
+    parser.add_argument("--home-timeout", type=float, default=360.0)
     parser.add_argument("--max-seconds", type=float, default=540.0)
     parser.add_argument("--reuse-tree", action="store_true")
     parser.add_argument("--clean", action="store_true")
+    parser.add_argument("--reseed-lsd", action="store_true")
     parser.add_argument("--seed-lsd-store", type=Path, default=None)
     parser.add_argument("--seed-poster-store", type=Path, default=None)
     parser.add_argument("--seed-icons-cache", type=Path, default=None)
@@ -1351,6 +1374,7 @@ def main() -> None:
         specs,
         app_wait=args.app_wait,
         settle_after_open=args.settle_after_open,
+        home_timeout=args.home_timeout,
         wait_home_visuals=args.wait_home_visuals,
         container=args.container,
     )
@@ -1381,6 +1405,7 @@ def main() -> None:
         quiet_os_log=not args.verbose_os_log,
         host_kit=resolved_host_kit,
         dyld_shared_cache_dir=args.dyld_shared_cache_dir,
+        reseed_lsd=args.reseed_lsd,
         seed_lsd_store=args.seed_lsd_store,
         seed_poster_store=args.seed_poster_store,
         seed_icons_cache=args.seed_icons_cache,

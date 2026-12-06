@@ -149,6 +149,51 @@ class PathTests(unittest.TestCase):
    subprocess.run(['c++','-std=c++17','-Wall','-Wextra','-Werror','-I',str(ROOT/'native'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
    subprocess.run([str(p/'test'),d],check=True)
 
+ def test_missing_leaf_requires_write_intent_and_writable_parent(self):
+  source=r'''
+#include "sandbox_token_path.hpp"
+#include <cassert>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+int main(int argc,char** argv){
+ assert(argc==2);std::string normalized;
+ std::string tmpDir=std::string(argv[1])+"/rwparent";
+ assert(mkdir(tmpDir.c_str(),0700)==0);
+ std::string missing=tmpDir+"/com.apple.WebKit.Networking";
+ std::string vmissing="/Volumes/SystemRoot"+missing;
+ // Read-only tokens continue returning -ENOENT (-2) when leaf is absent.
+ assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vmissing,normalized,false)==-2);
+ // Read-write tokens succeed when parent directory exists and is writable.
+ normalized.clear();
+ assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vmissing,normalized,true)==0);
+ assert(normalized==missing);
+ // Multi-component missing suffix under writable directory preserves normalized path.
+ std::string vdeep="/Volumes/SystemRoot"+missing+"/nested/.";
+ normalized.clear();
+ assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vdeep,normalized,true)==0);
+ assert(normalized==(missing+"/nested"));
+ // Traversal components after missing prefix still fail with -EACCES (-13).
+ std::string vdotdot="/Volumes/SystemRoot"+missing+"/..";
+ assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vdotdot,normalized,true)==-13);
+ // Non-directory existing prefix refuses (-EACCES on 0644 traverse check; -EOPNOTSUPP/-45 on 0755 openat ENOTDIR).
+ std::string fpath=tmpDir+"/file";
+ FILE* f=fopen(fpath.c_str(),"w");assert(f);fclose(f);
+ std::string vfchild="/Volumes/SystemRoot"+fpath+"/leaf";
+ if(geteuid()!=0)assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vfchild,normalized,true)==-13);
+ assert(chmod(fpath.c_str(),0755)==0);
+ assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vfchild,normalized,true)==-45);
+ // Read-only parent refuses writable missing leaf for non-root credentials with -EACCES (-13).
+ assert(chmod(tmpDir.c_str(),0500)==0);
+ if(geteuid()!=0)assert(XsimTokens::authorizePath(getpid(),syscall(SYS_gettid),"",vmissing,normalized,true)==-13);
+ assert(chmod(tmpDir.c_str(),0700)==0);
+}
+'''
+  with tempfile.TemporaryDirectory() as d:
+   p=pathlib.Path(d);(p/'test.cpp').write_text(source)
+   subprocess.run(['c++','-std=c++17','-Wall','-Wextra','-Werror','-I',str(ROOT/'native'),str(p/'test.cpp'),'-o',str(p/'test')],check=True)
+   subprocess.run([str(p/'test'),d],check=True)
+
 class XattrTests(unittest.TestCase):
  def test_size_only_answer_is_not_the_list(self):
   source=r'''

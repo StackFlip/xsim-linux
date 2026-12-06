@@ -906,6 +906,130 @@ class AuditBundledAppsTests(unittest.TestCase):
                     audit.main()
                 self.assertEqual(run_mock.call_args.kwargs["quiet_os_log"], expected_quiet)
 
+    def test_seed_sample_content_dir_removes_migration_plist_and_handles_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            seed = root / "SampleContent"
+            photos_db = seed / "Media" / "PhotoData" / "Photos.sqlite"
+            addr_db = seed / "Library" / "AddressBook" / "AddressBook.sqlitedb"
+            photos_db.parent.mkdir(parents=True)
+            addr_db.parent.mkdir(parents=True)
+            photos_db.write_bytes(b"SQLite format 3\x00photos")
+            addr_db.write_bytes(b"SQLite format 3\x00addr")
+
+            tree = root / "tree"
+            mig_dev = tree / "device" / "data" / "Library" / "Preferences" / "com.apple.migration.plist"
+            mig_ui = tree / "ui-device" / "data" / "Library" / "Preferences" / "com.apple.migration.plist"
+            mig_dev.parent.mkdir(parents=True)
+            mig_ui.parent.mkdir(parents=True)
+            mig_dev.write_bytes(b"old-mig-dev")
+            mig_ui.write_bytes(b"old-mig-ui")
+
+            info = audit.trace.seed_sample_content_dir(tree, seed)
+            self.assertFalse(mig_dev.exists())
+            self.assertFalse(mig_ui.exists())
+            self.assertEqual(info["removed_migration_plists"], [str(mig_dev), str(mig_ui)])
+
+            tree2 = root / "tree2"
+            info2 = audit.trace.seed_sample_content_dir(tree2, seed)
+            self.assertEqual(info2["removed_migration_plists"], [])
+
+    def test_dark_mode_ui_opening_and_blank_splash_thresholds(self) -> None:
+        fitness_metrics = {
+            "mean_luma": 3.4,
+            "nonblack_frac": 0.0534,
+            "color_pixels": 4615,
+            "unique_colors_sample": 132,
+        }
+        black_metrics = {
+            "mean_luma": 0.2,
+            "nonblack_frac": 0.001,
+            "color_pixels": 0,
+            "unique_colors_sample": 2,
+        }
+        self.assertFalse(audit._is_blank_launch_splash(fitness_metrics))
+        self.assertTrue(audit._is_app_frame_opened(24.0, fitness_metrics))
+        self.assertFalse(audit._is_app_frame_opened(5.0, fitness_metrics))
+
+        self.assertTrue(audit._is_blank_launch_splash(black_metrics))
+        self.assertFalse(audit._is_app_frame_opened(24.0, black_metrics))
+
+        self.assertTrue(audit._is_app_frame_opened(24.0, {"mean_luma": 12.0, "nonblack_frac": 0.1}))
+        self.assertFalse(audit._is_app_frame_opened(24.0, {}))
+
+    def test_proc_fd_script_matches_only_springboard_argv0_and_skips_self(self) -> None:
+        import io
+        from contextlib import redirect_stdout
+
+        self.assertIn("self_pid = os.getpid()", audit._PROC_FD_SCRIPT)
+        self.assertIn('argv0 = cmdline.split(b"\\x00", 1)[0]', audit._PROC_FD_SCRIPT)
+
+        fake_entries = {
+            "99": (b"/usr/bin/python3\x00-c\x00" + b"...SpringBoard.app/SpringBoard..."),
+            "100": b"/usr/libexec/darling/System/Library/CoreServices/SpringBoard.app/SpringBoard\x00--flag",
+            "101": b"/Volumes/SystemRoot/.../SpringBoard.app/SpringBoard\x00",
+        }
+
+        def _fake_listdir(path: str):
+            if path == "/proc":
+                return ["self", "99", "100", "101"]
+            if path == "/proc/101/task":
+                return ["101", "102"]
+            if path == "/proc/101/fd":
+                return ["0", "1", "2"]
+            raise OSError(path)
+
+        def _fake_open(path: str, mode: str = "r", *args, **kwargs):
+            if path.endswith("/cmdline"):
+                pid = path.split("/")[2]
+                return io.BytesIO(fake_entries[pid])
+            if path == "/proc/101/limits":
+                return io.StringIO("Max open files            16384                16384                files\n")
+            raise OSError(path)
+
+        buf = io.StringIO()
+        ns = {}
+        with (
+            mock.patch("os.getpid", return_value=100),
+            mock.patch("os.listdir", side_effect=_fake_listdir),
+            mock.patch("builtins.open", side_effect=_fake_open),
+            mock.patch("os.readlink", return_value="/dev/null"),
+            redirect_stdout(buf),
+        ):
+            exec(compile(audit._PROC_FD_SCRIPT, "_PROC_FD_SCRIPT", "exec"), ns, ns)
+        rows = json.loads(buf.getvalue())
+        self.assertEqual([r["pid"] for r in rows], [101])
+        self.assertEqual(len(rows[0]["targets"]), 3)
+
+    def test_cli_forwards_reseed_lsd_and_home_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ev_dir = Path(td) / "ev"
+            fake_report = {
+                "opened_count": 1,
+                "apps_count": 10,
+                "dserver_fatals": [],
+                "launchd_crash_exits": [],
+            }
+            argv = [
+                "audit_bundled_apps.py",
+                "--batch",
+                "page1",
+                "--evidence",
+                str(ev_dir),
+                "--reseed-lsd",
+                "--home-timeout",
+                "480",
+            ]
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.object(audit.trace, "run_boot_trace") as run_mock,
+                mock.patch.object(audit, "make_bundled_apps_worker", return_value=lambda *a: None) as worker_mock,
+                mock.patch.object(audit, "analyze_audit_run", return_value=fake_report),
+            ):
+                audit.main()
+            self.assertTrue(run_mock.call_args.kwargs["reseed_lsd"])
+            self.assertEqual(worker_mock.call_args.kwargs["home_timeout"], 480.0)
+
 
 if __name__ == "__main__":
     unittest.main()
