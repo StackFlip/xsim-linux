@@ -36,8 +36,11 @@ STUB_PRIVATE_H = r'''
 #define MAX_KEVENT 512
 #define EVFILT_SYSCOUNT 17
 #define EVFILT_VNODE (-4)
+#define EVFILT_FS (-9)
 #define EVFILT_DROP 0
 #define EVFILT_DROP_POSTPROCESS (EVFILT_SYSCOUNT + 1)
+
+#define VQ_MOUNT 0x0001u
 
 #define EV_ADD 0x0001
 #define EV_DELETE 0x0002
@@ -102,11 +105,13 @@ struct knote {
             nlink_t nlink;
             off_t size;
         } vnode;
+        uint32_t events;
     } data;
     struct kqueue *kn_kq;
     int kn_epollfd;
     union {
         int kn_inotifyfd;
+        int kn_dupfd;
     } kdata;
 };
 
@@ -178,6 +183,7 @@ COMMON_HARNESS_STUBS = r'''
 #include <assert.h>
 #include <stdarg.h>
 
+extern const struct filter evfilt_fs;
 extern const struct filter evfilt_vnode;
 
 static int closed_zero_count = 0;
@@ -198,8 +204,9 @@ void kevent_int_to_64(const struct kevent_internal_s *eint, struct kevent64_s *e
     e64->fflags = eint->fflags;
 }
 #ifdef DARLING
-static int syscall_readlink_count = 0;
-static int syscall_inotify_watch_count = 0;
+static int syscall_readlink_count UNUSED = 0;
+static int syscall_inotify_watch_count UNUSED = 0;
+static int syscall_openat_count UNUSED = 0;
 int __linux_syscall(int nr, ...) {
     va_list ap;
     va_start(ap, nr);
@@ -223,6 +230,17 @@ int __linux_syscall(int nr, ...) {
         int wd = inotify_add_watch(ifd, pathname, mask);
         if (wd < 0) return -errno;
         return wd;
+    }
+    if (nr == 257) {
+        syscall_openat_count++;
+        int dfd = (int)va_arg(ap, long);
+        const char *pathname = (const char *)(uintptr_t)va_arg(ap, long);
+        int flags = (int)va_arg(ap, long);
+        va_end(ap);
+        assert(dfd == -100);
+        int fd = openat(AT_FDCWD, pathname, flags);
+        if (fd < 0) return -errno;
+        return fd;
     }
     va_end(ap);
     assert(0 && "unexpected __linux_syscall nr");
@@ -253,6 +271,13 @@ class KqueueVnodeLinuxTests(unittest.TestCase):
         self.assertNotIn("IN_CLOSE_WRITE", copyout_body)
         self.assertNotIn("IN_CLOSE_NOWRITE", copyout_body)
 
+    def test_kqueue_linux_fs_uses_evfilt_fs_and_raw_openat(self) -> None:
+        src = (ROOT / "native/kqueue_linux_fs.c").read_text(encoding="utf-8")
+        self.assertIn("EVFILT_FS,", src)
+        self.assertNotIn("EVFILT_MACHPORT", src)
+        self.assertIn("__linux_syscall(257", src)
+        self.assertIn("kn->kdata.kn_dupfd = -1;", src)
+
     def _run_c_harness(self, main_src: str, *, extra_cflags: list[str] | None = None) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -274,6 +299,7 @@ class KqueueVnodeLinuxTests(unittest.TestCase):
                 str(tmp),
                 *(extra_cflags or []),
                 str(harness),
+                str(ROOT / "native/kqueue_linux_fs.c"),
                 str(ROOT / "native/kqueue_linux_platform.c"),
                 str(ROOT / "native/kqueue_linux_vnode.c"),
                 "-pthread",
@@ -451,6 +477,68 @@ int main(int argc, char **argv) {
 '''
         self._run_c_harness(vnode_harness)
         self._run_c_harness(vnode_harness, extra_cflags=["-DDARLING=1"])
+
+    def test_fs_create_zero_init_enable_disable_and_delete(self) -> None:
+        fs_harness = COMMON_HARNESS_STUBS + r'''
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    (void)argv;
+    struct kqueue kq = {0};
+    kq.kq_id = epoll_create1(0);
+    assert(kq.kq_id >= 0);
+
+    struct filter filt = evfilt_fs;
+    filt.kf_kqueue = &kq;
+    assert(filt.kf_id == EVFILT_FS);
+
+    /* Zero-initialized knote has kn_dupfd == 0 (stdin); must NOT close fd 0! */
+    struct knote *kn = calloc(1, sizeof(*kn));
+    assert(kn->kdata.kn_dupfd == 0);
+    kn->kev.ident = 0;
+    kn->kev.filter = EVFILT_FS;
+    kn->kev.flags = EV_ADD | EV_ENABLE;
+
+    assert(filt.kn_create(&filt, kn) == 0);
+    assert(closed_zero_count == 0);
+    assert(kn->kdata.kn_dupfd > 0);
+
+    /* Enable on already-armed fd tolerates EEXIST; disable twice tolerates ENOENT. */
+    assert(filt.kn_enable(&filt, kn) == 0);
+    assert(filt.kn_disable(&filt, kn) == 0);
+    assert(filt.kn_disable(&filt, kn) == 0);
+
+    /* Modify strips EV_VANISHED, honors EV_DISABLE, and re-enables cleanly. */
+    struct kevent64_s mod = {0};
+    mod.filter = EVFILT_FS;
+    mod.flags = EV_ADD | EV_VANISHED | EV_DISABLE;
+    assert(filt.kn_modify(&filt, kn, &mod) == 0);
+    assert((kn->kev.flags & EV_VANISHED) == 0);
+
+    mod.flags = EV_ADD | EV_ENABLE;
+    assert(filt.kn_modify(&filt, kn, &mod) == 0);
+
+    struct epoll_event ev = {0};
+    struct kevent64_s out = {0};
+    assert(filt.kf_copyout(&out, kn, &ev) == 0);
+    assert(out.fflags == VQ_MOUNT);
+
+    int before_closes = closed_watch_count;
+    assert(filt.kn_delete(&filt, kn) == 0);
+    assert(closed_watch_count == before_closes + 1);
+    assert(kn->kdata.kn_dupfd == -1);
+    assert(filt.kn_delete(&filt, kn) == 0);
+    assert(closed_zero_count == 0);
+
+#ifdef DARLING
+    assert(syscall_openat_count == 1);
+#endif
+    free(kn);
+    close(kq.kq_id);
+    return 0;
+}
+'''
+        self._run_c_harness(fs_harness)
+        self._run_c_harness(fs_harness, extra_cflags=["-DDARLING=1"])
 
 
 if __name__ == "__main__":

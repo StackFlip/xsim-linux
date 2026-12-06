@@ -87,6 +87,7 @@ struct Allocation {
     uint32_t id, references, lock_options;
     uint64_t bytes;
     uint64_t use_count;
+    uint32_t purgeable_state;  /* IOSurfacePurgeableState set via method 13 */
     void *values;              /* CF dictionary set through methods 9, 11 and 12 */
     xpc_object_t attachments;  /* validated bulk attachment fields from method 20 */
 };
@@ -417,6 +418,18 @@ static uint32_t create_or_lookup(struct Peer *peer, xpc_object_t request, xpc_ob
     return result;
 }
 
+static uint32_t handle_set_purgeable(struct Allocation *a, xpc_object_t request, xpc_object_t reply)
+{
+    xpc_object_t state_obj = xpc_dictionary_get_value(request, "NewState");
+    if (!state_obj || xpc_get_type(state_obj) != &_xpc_type_uint64) return BAD_ARGUMENT;
+    uint64_t new_state = xpc_dictionary_get_uint64(request, "NewState");
+    if (new_state > 3) return BAD_ARGUMENT;
+    uint32_t old_state = a->purgeable_state;
+    if (new_state != 3) a->purgeable_state = (uint32_t)new_state;
+    xpc_dictionary_set_uint64(reply, "OldState", old_state);
+    return 0;
+}
+
 static uint32_t handle_use_count(struct Allocation *a, struct Reference *r, uint64_t method,
                                  xpc_object_t request, xpc_object_t reply)
 {
@@ -458,9 +471,8 @@ static uint32_t handle(struct Peer *peer, xpc_object_t request, xpc_object_t rep
         return 0;
     }
     if (method == 2) return create_or_lookup(peer, request, reply);
-    if (method != 3 && method != 4 && method != 5 && method != 14 &&
-        (method < 9 || method > 12) && (method < 15 || method > 17) &&
-        (method < 20 || method > 23)) return UNSUPPORTED;
+    if (method != 3 && method != 4 && method != 5 &&
+        (method < 9 || method > 17) && (method < 20 || method > 23)) return UNSUPPORTED;
     uint64_t id = xpc_dictionary_get_uint64(request, "SurfaceID");
     struct Allocation *a = id <= UINT32_MAX ? find((uint32_t)id) : 0;
     struct Reference *r = a ? reference(peer, a) : 0;
@@ -476,6 +488,7 @@ static uint32_t handle(struct Peer *peer, xpc_object_t request, xpc_object_t rep
         return handle_use_count(a, r, method, request, reply);
     if (method == 20) return set_attachments(a, request);
     if (method == 21) return copy_attachments(a, reply);
+    if (method == 13) return handle_set_purgeable(a, request, reply);
     if (method == 14) {
         uint32_t port = IOSurfaceCreateMachPort(a->surface);
         if (!port) return NO_MEMORY;

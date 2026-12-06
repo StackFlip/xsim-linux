@@ -1611,6 +1611,91 @@ int main() {
             )
             builder._verify_wave6_19_source(copy_dir)
 
+    def test_wave6_24_patch_structure_cli_and_clean_apply_to_wave6_22(self) -> None:
+        w624_patch = builder.WAVE6_24_PATCH
+        self.assertTrue(w624_patch.is_file(), f"Missing patch {w624_patch}")
+        text = w624_patch.read_text(encoding="utf-8")
+        modified = {
+            line.split(" b/", 1)[1]
+            for line in text.splitlines()
+            if line.startswith("+++ b/")
+        }
+        self.assertEqual(modified, {"src/sandbox.cpp"})
+        for expected in (
+            "isAllowedUnconfinedOp",
+            "file-read-metadata",
+            "user-preference-read",
+            "distributed-notification-post",
+            "sysctl-read",
+            "XSIM_SANDBOX_CHECK_FAIL",
+        ):
+            self.assertIn(expected, text)
+
+        args = builder.parse_args(["--wave6-24", "--container", "xsim-clean-metal-step2", "--force"])
+        self.assertTrue(args.wave6_24)
+        self.assertEqual(args.container, "xsim-clean-metal-step2")
+        self.assertTrue(args.force)
+        self.assertEqual(builder.DEFAULT_WAVE6_24_OUT_DIR, builder.WAVE6_24_OUT_ROOT)
+        self.assertEqual(builder.DEFAULT_WAVE6_24_SRC_DIR, builder.WAVE6_24_SOURCE)
+
+        w622_src = builder.WAVE6_22_SOURCE
+        if not w622_src.is_dir():
+            self.skipTest(f"Wave 6.22 source directory absent: {w622_src}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_dir = Path(tmp) / "server-wave6_24"
+            for rel in (
+                "src/sandbox.cpp",
+                "src/process.cpp",
+                "src/logging.cpp",
+                "src/message.cpp",
+                "src/stack-pool.cpp",
+                "src/sync-ipc-linux.cpp",
+                "src/call.cpp",
+                "src/thread.cpp",
+                "src/server.cpp",
+                "src/kqchan.cpp",
+                "src/proc-short-bsd.cpp",
+                "internal-include/darlingserver/logging.hpp",
+                "internal-include/darlingserver/saved_reply_ring.hpp",
+                "internal-include/darlingserver/server.hpp",
+                "internal-include/darlingserver/message.hpp",
+                "internal-include/darlingserver/thread.hpp",
+                "internal-include/darlingserver/registry.hpp",
+                "internal-include/darlingserver/workers.hpp",
+                "xsim/signature_catalog.hpp",
+                "xsim/sandbox_tokens.hpp",
+                "duct-tape/internal-include/darlingserver/duct-tape/kqchan.h",
+                "duct-tape/xnu/osfmk/kern/waitq.c",
+                "duct-tape/src/misc.c",
+                "duct-tape/src/thread.c",
+                "duct-tape/src/psynch.c",
+                "duct-tape/src/locks.c",
+                "duct-tape/src/kqchan.c",
+                "duct-tape/src/sync-ipc-backend.c",
+            ):
+                dst = copy_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(w622_src / rel, dst)
+
+            subprocess.run(["git", "init", "-q"], cwd=copy_dir, check=True)
+            subprocess.run(["git", "add", "-A"], cwd=copy_dir, check=True)
+            subprocess.run(
+                ["git", "apply", "--check", str(w624_patch)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            subprocess.run(
+                ["git", "apply", str(w624_patch)],
+                cwd=copy_dir,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            builder._verify_wave6_24_source(copy_dir)
+
 
 if __name__ == "__main__":
     unittest.main()

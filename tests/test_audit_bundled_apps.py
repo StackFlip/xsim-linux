@@ -346,7 +346,7 @@ class AuditBundledAppsTests(unittest.TestCase):
 
     def test_worker_defaults_and_open_settle_waits_for_sha_stability(self) -> None:
         sig = inspect.signature(audit.make_bundled_apps_worker)
-        self.assertEqual(sig.parameters["app_wait"].default, 28.0)
+        self.assertEqual(sig.parameters["app_wait"].default, 35.0)
         self.assertEqual(sig.parameters["settle_after_open"].default, 7.5)
         self.assertEqual(audit._APPS_BY_SLUG["shortcuts"].grid, (0.280, 0.350))
         self.assertEqual(audit._APPS_BY_SLUG["passwords"].grid, (0.500, 0.350))
@@ -688,6 +688,223 @@ class AuditBundledAppsTests(unittest.TestCase):
                 audit.main()
             run_mock.assert_called_once()
             self.assertEqual(run_mock.call_args.kwargs["seed_sample_content"], seed)
+
+    def test_is_blank_launch_splash_and_analyze_app_frame(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            black = root / "black.png"
+            dark_flat = root / "dark_flat.png"
+            white_flat = root / "white_flat.png"
+            rendered = root / "rendered.png"
+            Image.new("RGB", (117, 253), (0, 0, 0)).save(black)
+            Image.new("RGB", (117, 253), (28, 28, 30)).save(dark_flat)
+            Image.new("RGB", (117, 253), (255, 255, 255)).save(white_flat)
+            Image.new("RGB", (117, 253), (240, 120, 40)).save(rendered)
+
+            for blank_p in (black, dark_flat, white_flat):
+                thumb, metrics = audit.analyze_app_frame(blank_p)
+                self.assertEqual(thumb.shape, (96, 48, 3))
+                self.assertEqual(metrics, audit.inspect_app_frame(blank_p))
+                self.assertTrue(audit._is_blank_launch_splash(metrics), f"Expected blank for {blank_p.name}: {metrics}")
+
+            r_thumb, r_metrics = audit.analyze_app_frame(rendered)
+            self.assertEqual(r_metrics, audit.inspect_app_frame(rendered))
+            self.assertTrue((r_thumb == audit.compute_frame_thumb(rendered)).all())
+            self.assertFalse(audit._is_blank_launch_splash(r_metrics))
+            self.assertTrue(audit._is_blank_launch_splash({}))
+
+    def test_worker_waits_through_mid_zoom_and_blank_splash_until_post_splash_renders(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            frames = tree / "frames"
+            frames.mkdir()
+            home_png = tree / "home1.png"
+            zoom_png = frames / "f1_zoom.png"
+            splash_png = frames / "f2_splash.png"
+            splash_dup_png = frames / "f3_splash_dup.png"
+            app_png = frames / "f4_app.png"
+            Image.new("RGB", (117, 253), (20, 120, 200)).save(home_png)
+            Image.new("RGB", (117, 253), (35, 130, 185)).save(zoom_png)
+            Image.new("RGB", (117, 253), (0, 0, 0)).save(splash_png)
+            Image.new("RGB", (117, 253), (0, 0, 0)).save(splash_dup_png)
+            Image.new("RGB", (117, 253), (40, 220, 90)).save(app_png)
+
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text(
+                json.dumps({"file": "f1_zoom.png", "saved_unix": 1.2, "payload_sha256": "sha-zoom"}) + "\n"
+            )
+
+            clock = [100.0]
+            injected_stage = [0]
+
+            def _fake_monotonic() -> float:
+                return clock[0]
+
+            def _fake_wait_manifest(_manifest_path, _stat_key, _stop_event, timeout=0.5, poll_interval=0.05):
+                clock[0] += 0.4
+                if clock[0] >= 100.4 and injected_stage[0] < 1:
+                    injected_stage[0] = 1
+                    with manifest.open("a", encoding="utf-8") as fh:
+                        fh.write(
+                            json.dumps({"file": "f2_splash.png", "saved_unix": 1.5, "payload_sha256": "sha-splash"})
+                            + "\n"
+                        )
+                elif clock[0] >= 101.2 and injected_stage[0] < 2:
+                    injected_stage[0] = 2
+                    with manifest.open("a", encoding="utf-8") as fh:
+                        fh.write(
+                            json.dumps({"file": "f3_splash_dup.png", "saved_unix": 2.0, "payload_sha256": "sha-splash"})
+                            + "\n"
+                        )
+                elif clock[0] >= 104.0 and injected_stage[0] < 3:
+                    injected_stage[0] = 3
+                    with manifest.open("a", encoding="utf-8") as fh:
+                        fh.write(
+                            json.dumps({"file": "f4_app.png", "saved_unix": 3.0, "payload_sha256": "sha-app"})
+                            + "\n"
+                        )
+                return False
+
+            orig_analyze = audit.analyze_app_frame
+            decoded_files: list[str] = []
+
+            def _counting_analyze(path: Path, size=(48, 96)):
+                decoded_files.append(path.name)
+                return orig_analyze(path, size=size)
+
+            specs = audit.select_app_specs(apps_csv="safari")
+            stop_event = threading.Event()
+            worker = audit.make_bundled_apps_worker(
+                specs, app_wait=15.0, settle_after_open=1.0, scroll_settle=0.0
+            )
+
+            with (
+                mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
+                mock.patch.object(audit.trace, "_wait_for_manifest_change", side_effect=_fake_wait_manifest),
+                mock.patch.object(audit, "analyze_app_frame", side_effect=_counting_analyze),
+                mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
+                mock.patch.object(audit.trace, "_ocr_frame_words", return_value=["Safari"]),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(
+                    audit.trace, "_send_qt_tap", return_value={"up_unix": 1.0, "normalized": [0.4, 0.85]}
+                ),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", return_value={"up_unix": 4.0}),
+                mock.patch.object(audit, "_capture_stable_frame", return_value=(app_png, {"file": "f4_app.png"})),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", return_value={"up_unix": 5.0}),
+                mock.patch.object(
+                    audit.trace, "_poll_manifest_predicate", return_value=(home_png, 5.1, {"page": "p1"})
+                ),
+            ):
+                worker(tree, stop_event, None)
+
+            state = json.loads((tree / "app-audit.json").read_text())
+            self.assertTrue(state["passed"])
+            self.assertEqual((tree / "apps/safari-open.png").read_bytes(), app_png.read_bytes())
+            self.assertEqual(decoded_files, ["f1_zoom.png", "f2_splash.png", "f4_app.png"])
+
+    def test_worker_retries_utilities_folder_when_first_tap_stays_on_home(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            frames = tree / "frames"
+            frames.mkdir()
+            home_p1_png = tree / "home1.png"
+            home_p2_png = tree / "home2.png"
+            util_png = tree / "util.png"
+            app_png = frames / "app.png"
+            Image.new("RGB", (117, 253), (20, 120, 200)).save(home_p1_png)
+            Image.new("RGB", (117, 253), (60, 160, 220)).save(home_p2_png)
+            Image.new("RGB", (117, 253), (120, 40, 180)).save(util_png)
+            Image.new("RGB", (117, 253), (240, 190, 40)).save(app_png)
+
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text("")
+            clock = [10.0]
+
+            def _fake_monotonic() -> float:
+                clock[0] += 0.3
+                return clock[0]
+
+            tap_labels: list[str] = []
+
+            def _fake_tap(_tree, _display, target, label):
+                tap_labels.append(label)
+                up = clock[0]
+                if label.startswith("App-"):
+                    with manifest.open("a", encoding="utf-8") as fh:
+                        fh.write(
+                            json.dumps({"file": "app.png", "saved_unix": up + 0.1, "payload_sha256": f"sha-{len(tap_labels)}"})
+                            + "\n"
+                        )
+                return {"up_unix": up, "normalized": target["normalized"], "label": label}
+
+            folder_calls = [0]
+
+            def _fake_stable(_tree, _manifest_path, _stop_event, wait_seconds=1.4, trigger_label=""):
+                if trigger_label == "Page2-settle-1":
+                    return home_p2_png, {"file": "home2.png"}
+                if trigger_label.startswith("Folder-Utilities-open-"):
+                    folder_calls[0] += 1
+                    if folder_calls[0] == 1:
+                        return home_p2_png, {"file": "home2.png"}
+                    return util_png, {"file": "util.png"}
+                if trigger_label.startswith("Home-settle-"):
+                    return home_p2_png, {"file": "home2.png"}
+                return app_png, {"file": "app.png"}
+
+            specs = audit.select_app_specs(apps_csv="passwords")
+            stop_event = threading.Event()
+            worker = audit.make_bundled_apps_worker(
+                specs, app_wait=5.0, settle_after_open=0.5, scroll_settle=0.0
+            )
+
+            with (
+                mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
+                mock.patch.object(audit.trace, "_wait_for_manifest_change", return_value=False),
+                mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
+                mock.patch.object(audit.trace, "_ocr_frame_words", return_value=["Passwords"]),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_p1_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(audit.trace, "_send_qt_tap", side_effect=_fake_tap),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", return_value={"up_unix": 2.0}),
+                mock.patch.object(audit, "_capture_stable_frame", side_effect=_fake_stable),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", return_value={"up_unix": 5.0}),
+                mock.patch.object(
+                    audit.trace, "_poll_manifest_predicate", return_value=(home_p2_png, 5.1, {"page": "p2"})
+                ),
+            ):
+                worker(tree, stop_event, None)
+
+            state = json.loads((tree / "app-audit.json").read_text())
+            self.assertTrue(state["passed"])
+            self.assertEqual(tap_labels, ["Folder-Utilities", "Folder-Utilities-retry", "App-passwords"])
+            self.assertEqual((tree / "apps/utilities-folder.png").read_bytes(), util_png.read_bytes())
+
+    def test_cli_forwards_verbose_os_log_to_run_boot_trace(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ev_dir = Path(td) / "ev"
+            fake_report = {
+                "opened_count": 1,
+                "apps_count": 10,
+                "dserver_fatals": [],
+                "launchd_crash_exits": [],
+            }
+            for extra_args, expected_quiet in (([], True), (["--verbose-os-log"], False)):
+                argv = [
+                    "audit_bundled_apps.py",
+                    "--batch",
+                    "page1",
+                    "--evidence",
+                    str(ev_dir),
+                    *extra_args,
+                ]
+                with (
+                    mock.patch.object(sys, "argv", argv),
+                    mock.patch.object(audit.trace, "run_boot_trace") as run_mock,
+                    mock.patch.object(audit, "analyze_audit_run", return_value=fake_report),
+                ):
+                    audit.main()
+                self.assertEqual(run_mock.call_args.kwargs["quiet_os_log"], expected_quiet)
 
 
 if __name__ == "__main__":

@@ -129,6 +129,42 @@ def select_app_specs(batch: str = "all", apps_csv: str | None = None) -> list[Bu
     raise ValueError(f"Unsupported batch {batch!r}; expected 'page1', 'page2', or 'all'")
 
 
+def _metrics_from_rgb_array(arr) -> dict[str, float | int]:
+    """Compute image health metrics from a decoded HxWx3 uint8 RGB array."""
+    import numpy as np
+
+    h, w = arr.shape[:2]
+    luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    nonblack = (arr.max(axis=2) >= 20)
+    chroma = arr.max(axis=2).astype(np.int16) - arr.min(axis=2).astype(np.int16)
+    sub = arr[::8, ::8].reshape(-1, 3)
+    unique_colors = int(len(np.unique(sub, axis=0)))
+    return {
+        "width": int(w),
+        "height": int(h),
+        "mean_luma": round(float(luma.mean()), 2),
+        "nonblack_frac": round(float(nonblack.mean()), 4),
+        "color_pixels": int((chroma >= 30).sum()),
+        "unique_colors_sample": unique_colors,
+    }
+
+
+def analyze_app_frame(
+    frame_path: Path,
+    size: tuple[int, int] = (48, 96),
+) -> tuple[object, dict[str, float | int]]:
+    """Decode a PNG frame once and return `(downsampled_thumb, health_metrics)`."""
+    from PIL import Image
+    import numpy as np
+
+    resample = getattr(getattr(Image, "Resampling", Image), "BILINEAR")
+    with Image.open(frame_path) as raw:
+        rgb = raw.convert("RGB")
+        arr = np.asarray(rgb, dtype=np.uint8)
+        thumb = np.asarray(rgb.resize(size, resample=resample), dtype=np.float32)
+    return thumb, _metrics_from_rgb_array(arr)
+
+
 def compute_frame_thumb(frame_path: Path, size: tuple[int, int] = (48, 96)):
     """Return a downsampled float32 RGB thumbnail array for fast frame delta checks."""
     from PIL import Image
@@ -154,20 +190,24 @@ def inspect_app_frame(frame_path: Path) -> dict[str, float | int]:
 
     with Image.open(frame_path) as raw:
         arr = np.asarray(raw.convert("RGB"), dtype=np.uint8)
-    h, w = arr.shape[:2]
-    luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
-    nonblack = (arr.max(axis=2) >= 20)
-    chroma = arr.max(axis=2).astype(np.int16) - arr.min(axis=2).astype(np.int16)
-    sub = arr[::8, ::8].reshape(-1, 3)
-    unique_colors = int(len(np.unique(sub, axis=0)))
-    return {
-        "width": int(w),
-        "height": int(h),
-        "mean_luma": round(float(luma.mean()), 2),
-        "nonblack_frac": round(float(nonblack.mean()), 4),
-        "color_pixels": int((chroma >= 30).sum()),
-        "unique_colors_sample": unique_colors,
-    }
+    return _metrics_from_rgb_array(arr)
+
+
+def _is_blank_launch_splash(metrics: dict[str, float | int]) -> bool:
+    """Return True for blank/dark or near-empty monochrome launch splash frames."""
+    if not metrics:
+        return True
+    mean_luma = float(metrics.get("mean_luma", 0.0))
+    nonblack = float(metrics.get("nonblack_frac", 0.0))
+    color_pixels = int(metrics.get("color_pixels", 0))
+    unique_colors = int(metrics.get("unique_colors_sample", 0))
+    if mean_luma < 8.0 or nonblack < 0.05:
+        return True
+    if mean_luma < 45.0 and color_pixels < 500 and unique_colors <= 16:
+        return True
+    if unique_colors <= 4 and color_pixels < 200:
+        return True
+    return False
 
 
 def resolve_icon_tap_target(
@@ -509,7 +549,7 @@ def _wait_for_home_ready(
 def make_bundled_apps_worker(
     specs: list[BundledAppSpec],
     *,
-    app_wait: float = 28.0,
+    app_wait: float = 35.0,
     settle_after_open: float = 7.5,
     scroll_settle: float = 2.0,
     home_timeout: float = 360.0,
@@ -635,30 +675,47 @@ def make_bundled_apps_worker(
                     if current_folder == spec.folder:
                         target_frame = cur_home_frame
                     else:
-                        folder_target, folder_src = resolve_icon_tap_target(
-                            cur_home_frame,
-                            spec.folder,
-                            spec.folder_grid or spec.grid,
-                            crop_y_frac=(0.18, 0.34),
-                        )
-                        folder_tap_info = trace._send_qt_tap(tree, display, folder_target, f"Folder-{spec.folder}")
-                        folder_tap_info["target_source"] = folder_src
-                        state["taps"].append(folder_tap_info)
-                        util_frame, _ = _capture_stable_frame(
-                            tree,
-                            manifest_path,
-                            stop_event,
-                            wait_seconds=1.4,
-                            trigger_label=f"Folder-{spec.folder}-open",
-                        )
-                        if util_frame is not None:
-                            target_frame = util_frame
-                            if util_copy is None:
-                                util_copy = apps_dir / "utilities-folder.png"
-                                shutil.copy2(util_frame, util_copy)
-                                util_thumb = compute_frame_thumb(util_copy)
-                                state["pages"]["utilities"] = str(util_copy)
-                        current_folder = spec.folder
+                        folder_opened = False
+                        for attempt in range(2):
+                            folder_target, folder_src = resolve_icon_tap_target(
+                                cur_home_frame,
+                                spec.folder,
+                                spec.folder_grid or spec.grid,
+                                crop_y_frac=(0.18, 0.34),
+                            )
+                            tap_label = (
+                                f"Folder-{spec.folder}"
+                                if attempt == 0
+                                else f"Folder-{spec.folder}-retry"
+                            )
+                            folder_tap_info = trace._send_qt_tap(tree, display, folder_target, tap_label)
+                            folder_tap_info["target_source"] = folder_src
+                            folder_tap_info["attempt"] = attempt + 1
+                            state["taps"].append(folder_tap_info)
+                            util_frame, _ = _capture_stable_frame(
+                                tree,
+                                manifest_path,
+                                stop_event,
+                                wait_seconds=2.0,
+                                trigger_label=f"Folder-{spec.folder}-open-{attempt + 1}",
+                            )
+                            if util_frame is None:
+                                continue
+                            cand_thumb = compute_frame_thumb(util_frame)
+                            folder_mad = compute_frame_mad(cur_home_thumb, cand_thumb)
+                            folder_tap_info["mad_from_home"] = round(folder_mad, 2)
+                            if folder_mad > 12.0:
+                                target_frame = util_frame
+                                if util_copy is None:
+                                    util_copy = apps_dir / "utilities-folder.png"
+                                    shutil.copy2(util_frame, util_copy)
+                                    state["pages"]["utilities"] = str(util_copy)
+                                util_thumb = cand_thumb
+                                current_folder = spec.folder
+                                folder_opened = True
+                                break
+                        if not folder_opened:
+                            current_folder = None
                 elif current_folder is not None and not stop_event.is_set():
                     close_btn = record_step6_video.send_qt_key_combo(
                         tree,
@@ -709,10 +766,14 @@ def make_bundled_apps_worker(
                 base_thumb = util_thumb if (spec.folder and util_thumb is not None) else cur_home_thumb
                 first_changed_at: float | None = None
                 last_sha_change_at: float | None = None
+                post_splash_at: float | None = None
                 last_sha: str | None = None
                 best_open_frame: Path | None = None
                 best_open_mad = 0.0
                 best_open_metrics: dict[str, float | int] = {}
+                latest_metrics: dict[str, float | int] = {}
+                saw_dark_splash = False
+                seen_post_splash = False
 
                 deadline = time.monotonic() + app_wait
                 last_trigger = 0.0
@@ -737,35 +798,65 @@ def make_bundled_apps_worker(
                             continue
                         seen_files.add(fname)
                         p_sha = str(row.get("payload_sha256") or "")
+                        if p_sha and p_sha == last_sha and best_open_frame is not None:
+                            continue
                         if p_sha and p_sha != last_sha:
                             last_sha = p_sha
                             last_sha_change_at = time.monotonic()
-                        thumb = compute_frame_thumb(fpath)
+                        thumb, metrics = analyze_app_frame(fpath)
                         mad = compute_frame_mad(base_thumb, thumb)
-                        metrics = inspect_app_frame(fpath)
-                        if mad > 10.0 and float(metrics["mean_luma"]) >= 8.0:
+                        latest_metrics = metrics
+                        is_blank = _is_blank_launch_splash(metrics)
+                        if mad > 10.0:
                             if first_changed_at is None:
                                 first_changed_at = time.monotonic()
-                            best_open_frame = fpath
-                            best_open_mad = mad
-                            best_open_metrics = metrics
+                            if is_blank:
+                                saw_dark_splash = True
+                                if not seen_post_splash:
+                                    best_open_frame = fpath
+                                    best_open_mad = mad
+                                    best_open_metrics = metrics
+                            else:
+                                if saw_dark_splash and not seen_post_splash:
+                                    seen_post_splash = True
+                                    post_splash_at = time.monotonic()
+                                best_open_frame = fpath
+                                best_open_mad = mad
+                                best_open_metrics = metrics
                         elif best_open_frame is None:
                             best_open_frame = fpath
                             best_open_mad = mad
                             best_open_metrics = metrics
                     now = time.monotonic()
-                    dark_or_zooming = float(best_open_metrics.get("mean_luma", 0.0)) < 45.0 or best_open_mad < 25.0
+                    latest_is_blank = bool(latest_metrics) and _is_blank_launch_splash(latest_metrics)
+                    dark_or_zooming = (
+                        latest_is_blank
+                        or (saw_dark_splash and not seen_post_splash)
+                        or float(latest_metrics.get("mean_luma", 0.0)) < 45.0
+                        or best_open_mad < 25.0
+                    )
                     req_settle = (
                         max(settle_after_open, min(max(settle_after_open, app_wait - 2.0), 13.0))
                         if dark_or_zooming
                         else settle_after_open
                     )
-                    req_quiet = 2.2 if dark_or_zooming else 1.8
+                    req_quiet = 2.2 if (dark_or_zooming or saw_dark_splash) else 1.8
+                    post_splash_ready = (
+                        not saw_dark_splash
+                        or (
+                            seen_post_splash
+                            and post_splash_at is not None
+                            and (now - post_splash_at) >= min(settle_after_open, 3.5)
+                        )
+                    )
                     if (
                         first_changed_at is not None
                         and last_sha_change_at is not None
+                        and not latest_is_blank
+                        and post_splash_ready
                         and (now - first_changed_at) >= req_settle
                         and (now - last_sha_change_at) >= req_quiet
+                        and trace._manifest_stat_key(manifest_path) == manifest_stat
                     ):
                         break
                     wait_cap = max(
@@ -826,7 +917,7 @@ def make_bundled_apps_worker(
                 home_refs = [("p1", home_p1_thumb)]
                 if home_p2_thumb is not None:
                     home_refs.append(("p2", home_p2_thumb))
-                if util_thumb is not None:
+                if spec.folder and util_thumb is not None:
                     home_refs.append(("util", util_thumb))
 
                 def _check_home_returned(fpath: Path):
@@ -902,7 +993,12 @@ def make_bundled_apps_worker(
                     d1 = compute_frame_mad(home_p1_thumb, ret_thumb)
                     d2 = compute_frame_mad(home_p2_thumb, ret_thumb) if home_p2_thumb is not None else 999.0
                     du = compute_frame_mad(util_thumb, ret_thumb) if util_thumb is not None else 999.0
-                    if spec.folder and util_thumb is not None and du < 12.0 and (home_p2_thumb is None or du < d2):
+                    if (
+                        spec.folder
+                        and util_thumb is not None
+                        and du < 12.0
+                        and (home_p2_thumb is None or (du + 5.0) < d2)
+                    ):
                         current_folder = spec.folder
                         current_home_page = 2
                     else:
@@ -1223,7 +1319,7 @@ def main() -> None:
     parser.add_argument("--container", default=trace.DEFAULT_CONTAINER)
     parser.add_argument("--vk-icd", default=DEFAULT_VK_ICD)
     parser.add_argument("--target-prog", default="")
-    parser.add_argument("--app-wait", type=float, default=28.0)
+    parser.add_argument("--app-wait", type=float, default=35.0)
     parser.add_argument("--settle-after-open", type=float, default=7.5)
     parser.add_argument("--wait-home-visuals", type=float, default=35.0)
     parser.add_argument("--max-seconds", type=float, default=540.0)
@@ -1242,6 +1338,11 @@ def main() -> None:
         "--diag-stderr-progs",
         default="",
         help="Comma-separated process basenames for XsimDiagStderrSim.dylib stderr/os_log capture",
+    )
+    parser.add_argument(
+        "--verbose-os-log",
+        action="store_true",
+        help="Disable quiet_os_log so guest os_log forwarding is kept during the audit",
     )
     args = parser.parse_args()
 
@@ -1277,7 +1378,7 @@ def main() -> None:
         stage_widgets=True,
         stage_wallpaper=True,
         metal_fast=True,
-        quiet_os_log=True,
+        quiet_os_log=not args.verbose_os_log,
         host_kit=resolved_host_kit,
         dyld_shared_cache_dir=args.dyld_shared_cache_dir,
         seed_lsd_store=args.seed_lsd_store,

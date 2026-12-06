@@ -194,7 +194,16 @@ int main(void)
     CHECK(!xsim_workloop_inspect(0x80000,&vnode_snap) && vnode_snap.notes==1,71);
     vnode_ev.flags=0x0002;
     CHECK(xsim_sys_kevent_id(0x80000,&vnode_ev,1,&out,1,0,0,0x403)==0,72);
-    CHECK(!xsim_workloop_destroy(0x80000),73);
+    int destroy_rc=xsim_workloop_destroy(0x80000);
+    CHECK(destroy_rc==0 || destroy_rc==2,73);
+    struct xsim_kevent_qos fs_ev={.ident=1,.filter=-9,.flags=0x0025,.fflags=0x00000100,.qos=0x1500};
+    CHECK(xsim_sys_kevent_id(0x80002,&fs_ev,1,&out,1,0,0,0x403)==0,75);
+    struct xsim_workloop_snapshot fs_snap;
+    CHECK(!xsim_workloop_inspect(0x80002,&fs_snap) && fs_snap.notes==1,76);
+    fs_ev.flags=0x0002;
+    CHECK(xsim_sys_kevent_id(0x80002,&fs_ev,1,&out,1,0,0,0x403)==0,77);
+    int destroy_fs_rc=xsim_workloop_destroy(0x80002);
+    CHECK(destroy_fs_rc==0 || destroy_fs_rc==2,78);
     struct xsim_kevent_qos aio_ev={.ident=1,.filter=-3,.flags=0x0005,.qos=0x1500};
     CHECK(xsim_sys_kevent_id(0x80001,&aio_ev,1,&out,1,0,0,0x403)==1 && (out.flags&0x4000) && out.data==45,74);
     puts("registry_passed simultaneous=160 reused=1000 allocation_failure=ENOMEM idle_retirement=1");

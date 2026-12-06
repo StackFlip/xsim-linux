@@ -40,6 +40,11 @@ struct XpcDict {
     uint32_t mach_port;
     int has_limits_out;
     uint32_t limits_out[10];
+    int has_new_state;
+    int new_state_type; /* 1 = uint64, 3 = data */
+    uint64_t new_state;
+    int has_old_state;
+    uint64_t old_state;
 };
 
 const unsigned char _xpc_type_dictionary = 0;
@@ -68,7 +73,11 @@ xpc_object_t xpc_dictionary_create(const char *const *k, const xpc_object_t *v, 
 }
 xpc_object_t xpc_dictionary_create_reply(xpc_object_t r) { (void)r; return xpc_dictionary_create(0, 0, 0); }
 void xpc_dictionary_set_uint64(xpc_object_t obj, const char *key, uint64_t val) {
-    (void)obj; (void)key; (void)val;
+    struct XpcDict *d = (struct XpcDict *)obj;
+    if (d && key && strcmp(key, "OldState") == 0) {
+        d->has_old_state = 1;
+        d->old_state = val;
+    }
 }
 void xpc_dictionary_set_bool(xpc_object_t obj, const char *key, _Bool val) {
     struct XpcDict *d = (struct XpcDict *)obj;
@@ -82,6 +91,7 @@ uint64_t xpc_dictionary_get_uint64(xpc_object_t obj, const char *key) {
     if (strcmp(key, "Method") == 0) return d->method;
     if (strcmp(key, "SurfaceID") == 0) return d->surface_id;
     if (strcmp(key, "Category") == 0) return d->category;
+    if (strcmp(key, "NewState") == 0) return d->new_state;
     return 0;
 }
 xpc_object_t xpc_dictionary_get_value(xpc_object_t obj, const char *key) {
@@ -93,6 +103,10 @@ xpc_object_t xpc_dictionary_get_value(xpc_object_t obj, const char *key) {
     if (strcmp(key, "Category") == 0) {
         if (!d->has_category) return NULL;
         return d->category_type == 1 ? &tok_cat_u64 : &tok_cat_data;
+    }
+    if (strcmp(key, "NewState") == 0) {
+        if (!d->has_new_state) return NULL;
+        return d->new_state_type == 1 ? &tok_cat_u64 : &tok_cat_data;
     }
     return NULL;
 }
@@ -375,6 +389,89 @@ int main(void) {
         struct XpcDict req3 = make_req(3, sid);
         assert(handle(&p1, &req3, &reply) == 0);
     }
+    assert(allocations == NULL && allocated_bytes == 0);
+    return 0;
+}
+'''
+        )
+
+    def test_set_purgeable_method_13_tracks_state_and_validates_new_state(self):
+        self._compile_and_run_core_harness(
+            r'''
+int main(void) {
+    (void)quiet_logging;
+    (void)cf_set_calls;
+    (void)cf_last_key;
+    (void)copy_creation_property;
+
+    struct Allocation *a = calloc(1, sizeof(*a));
+    a->surface = dummy_surface_ptr;
+    a->id = 88;
+    a->bytes = 4096;
+    allocations = a;
+    allocated_bytes = 4096;
+
+    struct Peer p1 = {0};
+    assert(add_reference(&p1, a) == 0);
+    assert(a->purgeable_state == 0);
+
+    struct XpcDict reply = {0};
+    struct XpcDict req_missing = make_req(13, 88);
+    assert(handle(&p1, &req_missing, &reply) == BAD_ARGUMENT);
+
+    struct XpcDict req_bad_type = make_req(13, 88);
+    req_bad_type.has_new_state = 1;
+    req_bad_type.new_state_type = 3;
+    req_bad_type.new_state = 1;
+    assert(handle(&p1, &req_bad_type, &reply) == BAD_ARGUMENT);
+
+    struct XpcDict req_bad_range = make_req(13, 88);
+    req_bad_range.has_new_state = 1;
+    req_bad_range.new_state_type = 1;
+    req_bad_range.new_state = 4;
+    assert(handle(&p1, &req_bad_range, &reply) == BAD_ARGUMENT);
+
+    /* NonVolatile (0) -> Volatile (1) returns OldState=0 */
+    struct XpcDict req_v = make_req(13, 88);
+    req_v.has_new_state = 1;
+    req_v.new_state_type = 1;
+    req_v.new_state = 1;
+    memset(&reply, 0, sizeof(reply));
+    assert(handle(&p1, &req_v, &reply) == 0);
+    assert(reply.has_old_state && reply.old_state == 0);
+    assert(a->purgeable_state == 1);
+
+    /* KeepCurrent (3) leaves purgeable_state=1 unchanged */
+    struct XpcDict req_keep = make_req(13, 88);
+    req_keep.has_new_state = 1;
+    req_keep.new_state_type = 1;
+    req_keep.new_state = 3;
+    memset(&reply, 0, sizeof(reply));
+    assert(handle(&p1, &req_keep, &reply) == 0);
+    assert(reply.has_old_state && reply.old_state == 1);
+    assert(a->purgeable_state == 1);
+
+    /* Volatile (1) -> Empty (2) -> NonVolatile (0) */
+    struct XpcDict req_empty = make_req(13, 88);
+    req_empty.has_new_state = 1;
+    req_empty.new_state_type = 1;
+    req_empty.new_state = 2;
+    memset(&reply, 0, sizeof(reply));
+    assert(handle(&p1, &req_empty, &reply) == 0);
+    assert(reply.has_old_state && reply.old_state == 1);
+    assert(a->purgeable_state == 2);
+
+    struct XpcDict req_nv = make_req(13, 88);
+    req_nv.has_new_state = 1;
+    req_nv.new_state_type = 1;
+    req_nv.new_state = 0;
+    memset(&reply, 0, sizeof(reply));
+    assert(handle(&p1, &req_nv, &reply) == 0);
+    assert(reply.has_old_state && reply.old_state == 2);
+    assert(a->purgeable_state == 0);
+
+    struct XpcDict req3 = make_req(3, 88);
+    assert(handle(&p1, &req3, &reply) == 0);
     assert(allocations == NULL && allocated_bytes == 0);
     return 0;
 }
