@@ -96,11 +96,12 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
   - **6g Measure-only frame-time attribution:** Split the `3–5 fps` (`321 ms`
     median frame interval) path across guest, IPC, Vulkan, and Qt after 6e–6f.
   - **Clean-product Stage 4 (council-approved 2026-12-06, `.cache/visuals/xsim-plan.html`):**
-    Defer the `30–60 fps` zero-copy display rewrite, `10–20 s` boot target, and
-    3-Tier / 5-Part compatibility guarantee (refusal ledger with zero silent
-    refusals, static iOS 26.5 binary scan, XNU contract tests, `30–50`
-    third-party apps + XCTests, published matrix) to Stage 4 clean product;
-    hold `<= 60 s` warm-boot budget in labs.
+    Defer the zero-copy display rewrite (`30 fps` bare min / `60 fps` expected
+    min / `120 fps` stretch on ProMotion-capable displays), `10–20 s` boot
+    target, and 3-Tier / 5-Part compatibility guarantee (refusal ledger with
+    zero silent refusals, static iOS 26.5 binary scan, XNU contract tests,
+    `30–50` third-party apps + XCTests, published matrix) to Stage 4 clean
+    product; hold `<= 60 s` warm-boot budget in labs.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their

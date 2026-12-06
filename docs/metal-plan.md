@@ -19,9 +19,9 @@ Step 6e (`17/17` bundled apps, Wave 6.26) is complete; next is Step 6f
 
 ## Status
 
-Blocker: Step 6e cleared 17/17 bundled iOS 26.5 apps on NVIDIA Vulkan (`Safari` Start Page, `Photos` 6 sample photos, `Contacts` 6 contacts, `Files` "Recents / No Recents"), leaving Step 6f Simulator networking (`Maps` tiles, `News` stories, live `Safari`), Step 6g frame-time attribution, and the deferred Stage 4 30–60 fps zero-copy pipeline blocking full online interactivity and product fluidity.
+Blocker: Step 6e cleared 17/17 bundled iOS 26.5 apps on NVIDIA Vulkan (`Safari` Start Page, `Photos` 6 sample photos, `Contacts` 6 contacts, `Files` "Recents / No Recents"), leaving Step 6f Simulator networking (`Maps` tiles, `News` stories, live `Safari`), Step 6g frame-time attribution, and the deferred Stage 4 zero-copy display pipeline (`30 fps` bare minimum, `60 fps` expected minimum, `120 fps` stretch / ProMotion-capable) blocking full online interactivity and product fluidity.
 Evidence: .cache/evidence/metal/20261206-apps-audit-wave6_26-batch1/audit-report.md
-Next: Execute Step 6f (`Wave 6.27` Simulator networking: NECP/`connectx`, `mDNSResponder`, `configd_sim`, `trustd`) and one bounded measure-only frame-time attribution trace (Step 6g), holding the `<= 60 s` warm-boot budget in labs while deferring the 60 fps display rewrite, `10–20 s` boot target, and 3-Tier / 5-Part compatibility guarantee to Stage 4 clean product.
+Next: Execute Step 6f (`Wave 6.27` Simulator networking: NECP/`connectx`, `mDNSResponder`, `configd_sim`, `trustd`) and one bounded measure-only frame-time attribution trace (Step 6g), holding the `<= 60 s` warm-boot budget in labs while deferring the Stage 4 zero-copy display rewrite (`30 fps` bare min / `60 fps` expected min / `120 fps` stretch), `10–20 s` boot target, and 3-Tier / 5-Part compatibility guarantee to Stage 4 clean product.
 
 ## The decision
 
@@ -335,11 +335,13 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
 
 7. **Step 7 / Clean-Product Roadmap (Council Decisions — 2026-12-06, synced in `.cache/visuals/xsim-plan.html`):**
    - **Perf & Boot (`3–0` Fable 5.2 / Neon 4 / Astra 6.2 High):** Defer the
-     `30–60 fps` zero-copy/async display pipeline rewrite (removing the serial
-     Metal queue, whole-buffer dirty hashing, synchronous
-     `cb.wait_until_completed()`, and CPU pixel readback to Qt) and the `10–20 s`
-     boot target to the **Stage 4 clean-product (`StackFlip`) build**. Keep a
-     `<= 60 s` warm-boot regression budget (`56.299 s` baseline) in labs.
+     zero-copy/async display pipeline rewrite (`30 fps` bare minimum,
+     `60 fps` expected minimum, `120 fps` stretch on ProMotion-capable
+     displays; removing the serial Metal queue, whole-buffer dirty hashing,
+     synchronous `cb.wait_until_completed()`, and CPU pixel readback to Qt)
+     and the `10–20 s` boot target to the **Stage 4 clean-product (`StackFlip`)
+     build**. Keep a `<= 60 s` warm-boot regression budget (`56.299 s`
+     baseline) in labs.
    - **Coverage & Compatibility Guarantee (`2–0` Fable 5.2 / Neon 4 High):**
      Defer the **3-Tier compatibility contract** (Tier 1 release-blocking 100%,
      Tier 2 targeted v1.x, Tier 3 explicit hardware/macOS-host-only refusals per

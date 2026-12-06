@@ -317,30 +317,71 @@ import json, sys
 from pathlib import Path
 
 etc_dir = Path(sys.argv[1]) / "private/etc"
-entries = {
-    "passwd": "_iconservices:*:240:240:IconServices:/var/empty:/usr/bin/false",
-    "master.passwd": "_iconservices:*:240:240::0:0:IconServices:/var/empty:/usr/bin/false",
-    "group": "_iconservices:*:240:",
-}
+accounts = (
+    (
+        "_iconservices",
+        "240",
+        {
+            "passwd": "_iconservices:*:240:240:IconServices:/var/empty:/usr/bin/false",
+            "master.passwd": "_iconservices:*:240:240::0:0:IconServices:/var/empty:/usr/bin/false",
+            "group": "_iconservices:*:240:",
+        },
+    ),
+    (
+        "_trustd",
+        "282",
+        {
+            "passwd": "_trustd:*:282:282:Trust Evaluation Agent:/var/empty:/usr/bin/false",
+            "master.passwd": "_trustd:*:282:282::0:0:Trust Evaluation Agent:/var/empty:/usr/bin/false",
+            "group": "_trustd:*:282:",
+        },
+    ),
+    (
+        "_securityd",
+        "64",
+        {
+            "passwd": "_securityd:*:64:64:securityd:/var/empty:/usr/bin/false",
+            "master.passwd": "_securityd:*:64:64::0:0:securityd:/var/empty:/usr/bin/false",
+            "group": "_securityd:*:64:",
+        },
+    ),
+)
 updated = []
-for name, entry in entries.items():
-    path = etc_dir / name
-    if not path.is_file():
-        continue
-    text = path.read_text()
-    lines = text.splitlines()
-    matches = [
-        line
-        for line in lines
-        if len(parts := line.split(":")) > 2
-        and (parts[0] == "_iconservices" or parts[2] == "240")
-    ]
-    if not matches:
-        prefix_nl = "\\n" if text and not text.endswith("\\n") else ""
-        with path.open("a") as stream:
-            stream.write(prefix_nl + entry + "\\n")
-        updated.append(str(path))
-print(json.dumps({"updated": updated}))
+for account_name, account_id, entries in accounts:
+    for name, entry in entries.items():
+        path = etc_dir / name
+        if not path.is_file():
+            continue
+        text = path.read_text()
+        lines = text.splitlines()
+        matches = [
+            line
+            for line in lines
+            if len(parts := line.split(":")) > 2
+            and (parts[0] == account_name or parts[2] == account_id)
+        ]
+        if not matches:
+            prefix_nl = "\\n" if text and not text.endswith("\\n") else ""
+            with path.open("a") as stream:
+                stream.write(prefix_nl + entry + "\\n")
+            path_str = str(path)
+            if path_str not in updated:
+                updated.append(path_str)
+resolv_src = Path("/etc/resolv.conf")
+resolv_synced = False
+if etc_dir.is_dir() and resolv_src.is_file():
+    try:
+        src_bytes = resolv_src.read_bytes()
+        resolv_dst = etc_dir / "resolv.conf"
+        if resolv_dst.is_symlink():
+            resolv_dst.unlink()
+        if not resolv_dst.is_file() or resolv_dst.read_bytes() != src_bytes:
+            resolv_dst.write_bytes(src_bytes)
+            resolv_dst.chmod(0o644)
+        resolv_synced = True
+    except OSError:
+        resolv_synced = False
+print(json.dumps({"updated": updated, "resolv_synced": resolv_synced}))
 """.strip()
 
 _ICONS_CACHE_OWNERSHIP_SCRIPT = """
@@ -641,12 +682,30 @@ if prefix.is_dir() and not prefix.is_symlink():
             path.unlink()
         removed_transient.append(str(path))
 
+resolv_src = Path("/etc/resolv.conf")
+etc_dir = prefix / "private/etc"
+resolv_synced = False
+if prefix.is_dir() and not prefix.is_symlink() and etc_dir.is_dir() and resolv_src.is_file():
+    try:
+        src_bytes = resolv_src.read_bytes()
+        resolv_dst = etc_dir / "resolv.conf"
+        if resolv_dst.is_symlink():
+            resolv_dst.unlink()
+        if not resolv_dst.is_file() or resolv_dst.read_bytes() != src_bytes:
+            resolv_dst.write_bytes(src_bytes)
+            resolv_dst.chmod(0o644)
+        os.chown(resolv_dst, uid, gid)
+        resolv_synced = True
+    except OSError:
+        resolv_synced = False
+
 print(
     json.dumps(
         {
             "removed_top": removed_top,
             "recreated_logs": recreated_logs,
             "removed_transient": removed_transient,
+            "resolv_synced": resolv_synced,
         }
     )
 )

@@ -1,0 +1,4054 @@
+diff --git a/darling/src/libsystem_kernel/emulation/include/conversion/network/getsockopt.h b/darling/src/libsystem_kernel/emulation/include/conversion/network/getsockopt.h
+index dec8be6..ff7a4e7 100644
+--- a/darling/src/libsystem_kernel/emulation/include/conversion/network/getsockopt.h
++++ b/darling/src/libsystem_kernel/emulation/include/conversion/network/getsockopt.h
+@@ -37,6 +37,7 @@ enum
+ 	LINUX_SO_RCVTIMEO,
+ 	LINUX_SO_SNDTIMEO,
+ 	LINUX_SO_TIMESTAMP,
++	LINUX_SO_BINDTODEVICE = 25,
+ 	LINUX_SO_ACCEPTCONN = 30,
+ 	LINUX_SO_SNDBUFFORCE = 32,
+ 	LINUX_SO_RCVBUFFORCE,
+@@ -64,7 +65,16 @@ enum
+ 	BSD_SO_ERROR,
+ 	BSD_SO_TYPE,
+ 	BSD_SO_NOSIGNAL = 0x1022,
++	BSD_SO_NOADDRERR = 0x1023,
+ 	BSD_SO_LINGER_SEC = 0x1080,
++	BSD_SO_NP_EXTENSIONS = 0x1083,
++	BSD_SO_TRAFFIC_CLASS = 0x1086,
++	BSD_SO_DEFUNCTOK = 0x1100,
++	BSD_SO_ISDEFUNCT = 0x1101,
++	BSD_SO_RECV_ANYIF = 0x1104,
++	BSD_SO_NECP_ATTRIBUTES = 0x1109,
++	BSD_SO_NECP_CLIENTUUID = 0x1111,
++	BSD_SO_NECP_LISTENUUID = 0x1120,
+ };
+ 
+ enum
+@@ -75,15 +85,26 @@ enum
+ 	LINUX_TCP_KEEPIDLE,
+ 	LINUX_TCP_KEEPINTVL,
+ 	LINUX_TCP_KEEPCNT,
++	LINUX_TCP_USER_TIMEOUT = 18,
++	LINUX_TCP_FASTOPEN = 23,
++	LINUX_TCP_NOTSENT_LOWAT = 25,
++	LINUX_TCP_FASTOPEN_CONNECT = 30,
+ };
+ 
+ enum
+ {
+ 	BSD_TCP_NODELAY = 1,
+ 	BSD_TCP_MAXSEG,
++	BSD_TCP_NOPUSH = 0x04,
+ 	BSD_TCP_KEEPALIVE = 0x10,
++	BSD_TCP_CONNECTIONTIMEOUT = 0x20,
++	BSD_TCP_RXT_CONNDROPTIME = 0x80,
+ 	BSD_TCP_KEEPINTVL = 0x101,
+ 	BSD_TCP_KEEPCNT,
++	BSD_TCP_SENDMOREACKS = 0x103,
++	BSD_TCP_ENABLE_ECN = 0x104,
++	BSD_TCP_FASTOPEN = 0x105,
++	BSD_TCP_NOTSENT_LOWAT = 0x201,
+ };
+ 
+ enum
+@@ -94,7 +115,10 @@ enum
+ 	LINUX_IP_OPTIONS,
+ 	LINUX_IP_RECVOPTS = 6,
+ 	LINUX_IP_RETOPTS,
++	LINUX_IP_PKTINFO = 8,
++	LINUX_IP_MTU_DISCOVER = 10,
+ 	LINUX_IP_RECVTTL = 12,
++	LINUX_IP_RECVORIGDSTADDR = 20,
+ 	LINUX_IP_MULTICAST_IF = 32,
+ 	LINUX_IP_MULTICAST_TTL,
+ 	LINUX_IP_MULTICAST_LOOP,
+@@ -111,12 +135,17 @@ enum
+ 	BSD_IP_RECVOPTS,
+ 	BSD_IP_RECVRETOPTS,
+ 	BSD_IP_RETOPTS,
+-	BSD_IP_MULTICAST_IF,
++	BSD_IP_RECVDSTADDR = 7,
++	BSD_IP_MULTICAST_IF = 9,
+ 	BSD_IP_MULTICAST_TTL,
+ 	BSD_IP_MULTICAST_LOOP,
+ 	BSD_IP_ADD_MEMBERSHIP,
+ 	BSD_IP_DROP_MEMBERSHIP,
++	BSD_IP_RECVIF = 20,
+ 	BSD_IP_RECVTTL = 24,
++	BSD_IP_BOUND_IF = 25,
++	BSD_IP_PKTINFO = 26,
++	BSD_IP_DONTFRAG = 28,
+ };
+ 
+ enum
+@@ -136,6 +165,12 @@ enum
+ 	LINUX_IPV6_JOIN_GROUP,
+ 	LINUX_IPV6_LEAVE_GROUP,
+ 	LINUX_IPV6_V6ONLY = 26,
++	LINUX_IPV6_RECVPKTINFO = 49,
++	LINUX_IPV6_PKTINFO = 50,
++	LINUX_IPV6_RECVHOPLIMIT = 51,
++	LINUX_IPV6_DONTFRAG = 62,
++	LINUX_IPV6_RECVTCLASS = 66,
++	LINUX_IPV6_TCLASS = 67,
+ };
+ 
+ enum
+@@ -153,6 +188,13 @@ enum
+ 	BSD_IPV6_2292DSTOPTS,
+ 	BSD_IPV6_2292RTHDR,
+ 	BSD_IPV6_V6ONLY = 27,
++	BSD_IPV6_RECVTCLASS = 35,
++	BSD_IPV6_TCLASS = 36,
++	BSD_IPV6_RECVHOPLIMIT = 37,
++	BSD_IPV6_PKTINFO = 46,
++	BSD_IPV6_RECVPKTINFO = 61,
++	BSD_IPV6_DONTFRAG = 62,
++	BSD_IPV6_BOUND_IF = 125,
+ };
+ 
+ struct xnu_linger
+@@ -162,5 +204,8 @@ struct xnu_linger
+ };
+ 
+ int sockopt_bsd_to_linux(int* level, int* optname, void** optval, void* optbuf);
++int xsim_sockopt_set_meta(int fd, int level, int optname, const void* optval, int optlen, long* retval_out);
++int xsim_sockopt_get_meta(int fd, int level, int optname, void* optval, int* optlen, long* retval_out);
++void xsim_sockopt_on_close(int fd);
+ 
+ #endif // DARLING_CONVERSION_NETWORK_GETSOCKOPT
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/network/xsim_necp_impl.h b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/network/xsim_necp_impl.h
+new file mode 100644
+index 0000000..af9a351
+--- /dev/null
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/network/xsim_necp_impl.h
+@@ -0,0 +1,1118 @@
++#ifndef XSIM_NECP_IMPL_H
++#define XSIM_NECP_IMPL_H
++
++#ifndef XSIM_HOST_TEST
++#include <stddef.h>
++#include <stdint.h>
++#include <darling/emulation/common/base.h>
++#include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/unistd/close.h>
++#include <darling/emulation/xnu_syscall/bsd/helper/network/xsim_net_linux.h>
++#endif
++
++/* XSIM_NECP_IMPL_BEGIN */
++
++#define XSIM_LINUX_EFD_NONBLOCK 04000
++#define XSIM_LINUX_EFD_CLOEXEC  02000000
++
++#define XSIM_NECP_OPEN_FLAG_OBSERVER      0x01
++#define XSIM_NECP_OPEN_FLAG_BACKGROUND    0x02
++#define XSIM_NECP_OPEN_FLAG_PUSH_OBSERVER 0x04
++#define XSIM_NECP_OPEN_VALID_FLAGS        0x07
++
++#define XSIM_NECP_ACTION_ADD                    1
++#define XSIM_NECP_ACTION_REMOVE                 2
++#define XSIM_NECP_ACTION_COPY_PARAMETERS        3
++#define XSIM_NECP_ACTION_COPY_RESULT            4
++#define XSIM_NECP_ACTION_COPY_LIST              5
++#define XSIM_NECP_ACTION_REQUEST_NEXUS          6
++#define XSIM_NECP_ACTION_AGENT                  7
++#define XSIM_NECP_ACTION_COPY_AGENT             8
++#define XSIM_NECP_ACTION_COPY_INTERFACE         9
++#define XSIM_NECP_ACTION_SET_STATISTICS         10
++#define XSIM_NECP_ACTION_COPY_ROUTE_STATISTICS  11
++#define XSIM_NECP_ACTION_AGENT_USE              12
++#define XSIM_NECP_ACTION_MAP_SYSCTLS            13
++#define XSIM_NECP_ACTION_UPDATE_CACHE           14
++#define XSIM_NECP_ACTION_COPY_CLIENT_UPDATE     15
++#define XSIM_NECP_ACTION_COPY_UPDATED_RESULT    16
++#define XSIM_NECP_ACTION_ADD_FLOW               17
++#define XSIM_NECP_ACTION_REMOVE_FLOW            18
++#define XSIM_NECP_ACTION_CLAIM                  19
++#define XSIM_NECP_ACTION_GET_INTERFACE_ADDRESS  21
++#define XSIM_NECP_ACTION_COPY_UPDATED_RESULT_FINAL 26
++
++#define XSIM_NECP_PARAM_BOUND_INTERFACE         9
++#define XSIM_NECP_PARAM_LOCAL_ADDRESS           12
++#define XSIM_NECP_PARAM_REMOTE_ADDRESS          13
++#define XSIM_NECP_PARAM_PROHIBIT_INTERFACE      100
++#define XSIM_NECP_PARAM_PROHIBIT_IF_TYPE        101
++#define XSIM_NECP_PARAM_REQUIRE_IF_TYPE         111
++#define XSIM_NECP_PARAM_LOCAL_ENDPOINT          200
++#define XSIM_NECP_PARAM_REMOTE_ENDPOINT         201
++#define XSIM_NECP_PARAM_FLAGS                   250
++
++#define XSIM_NECP_PARAM_FLAG_MULTIPATH          0x0001u
++#define XSIM_NECP_PARAM_FLAG_BROWSE             0x0002u
++#define XSIM_NECP_PARAM_FLAG_LISTENER           0x0008u
++
++#define XSIM_NECP_RESULT_CLIENT_ID              1
++#define XSIM_NECP_RESULT_POLICY_RESULT          2
++#define XSIM_NECP_RESULT_POLICY_RESULT_PARAM    3
++#define XSIM_NECP_RESULT_INTERFACE_INDEX        5
++#define XSIM_NECP_RESULT_FLAGS                  7
++#define XSIM_NECP_RESULT_INTERFACE              8
++#define XSIM_NECP_RESULT_EFFECTIVE_MTU          10
++#define XSIM_NECP_RESULT_FLOW                   11
++#define XSIM_NECP_RESULT_FLOW_ID                16
++#define XSIM_NECP_RESULT_INTERFACE_TIME_DELTA   17
++#define XSIM_NECP_RESULT_GATEWAY                212
++#define XSIM_NECP_RESULT_LINK_QUALITY           218
++
++#define XSIM_NECP_RESULT_FLAG_IS_LOCAL          0x0001u
++#define XSIM_NECP_RESULT_FLAG_IS_DIRECT         0x0002u
++#define XSIM_NECP_RESULT_FLAG_HAS_IPV4          0x0004u
++#define XSIM_NECP_RESULT_FLAG_HAS_IPV6          0x0008u
++#define XSIM_NECP_RESULT_FLAG_DEFUNCT           0x0010u
++#define XSIM_NECP_RESULT_FLAG_SATISFIED         0x0020u
++#define XSIM_NECP_RESULT_FLAG_FLOW_ASSIGNED     0x0040u
++#define XSIM_NECP_RESULT_FLAG_FLOW_VIABLE       0x0080u
++#define XSIM_NECP_RESULT_FLAG_IS_GLOBAL_INTERNET 0x100000u
++
++#define XSIM_NECP_POLICY_RESULT_NONE            0u
++#define XSIM_NECP_POLICY_RESULT_PASS            1u
++#define XSIM_NECP_POLICY_RESULT_DROP            3u
++#define XSIM_NECP_POLICY_RESULT_SOCKET_SCOPED   12u
++
++#define XSIM_NECP_IF_FLAG_HAS_NETMASK           0x0080u
++#define XSIM_NECP_IF_FLAG_HAS_BROADCAST         0x0100u
++#define XSIM_NECP_IF_FLAG_SUPPORTS_MULTICAST    0x0200u
++#define XSIM_NECP_IF_FLAG_IPV4_ROUTABLE         0x1000u
++#define XSIM_NECP_IF_FLAG_IPV6_ROUTABLE         0x2000u
++
++#define XSIM_IFRTYPE_FUNCTIONAL_UNKNOWN         0u
++#define XSIM_IFRTYPE_FUNCTIONAL_LOOPBACK        1u
++#define XSIM_IFRTYPE_FUNCTIONAL_WIRED           2u
++
++#define XSIM_NECP_FLOW_FLAG_OVERRIDE_ADDRESS    0x0010u
++
++#define XSIM_NECP_MAX_FDS                       32
++#define XSIM_NECP_MAX_CLIENTS                   128
++#define XSIM_NECP_MAX_FLOWS                     256
++#define XSIM_NECP_MAX_PARAM_SIZE                1024
++#define XSIM_NECP_MAX_RESULT_SIZE               512
++
++struct xsim_necp_tlv_header {
++	uint8_t type;
++	uint32_t length;
++} __attribute__((__packed__));
++
++struct xsim_necp_result_interface {
++	uint32_t generation;
++	uint32_t index;
++};
++
++struct xsim_necp_interface_signature {
++	uint8_t signature[20];
++	uint8_t signature_len;
++};
++
++struct xsim_necp_interface_details {
++	char name[24];
++	uint32_t index;
++	uint32_t generation;
++	uint32_t functional_type;
++	uint32_t delegate_index;
++	uint32_t flags;
++	uint32_t mtu;
++	struct xsim_necp_interface_signature ipv4_signature;
++	struct xsim_necp_interface_signature ipv6_signature;
++	uint32_t ipv4_netmask;
++	uint32_t ipv4_broadcast;
++	uint32_t tso_max_segment_size_v4;
++	uint32_t tso_max_segment_size_v6;
++	uint32_t hwcsum_flags;
++	uint8_t radio_type;
++	uint8_t radio_channel;
++	uint8_t l4s_mode;
++};
++
++struct xsim_necp_client_flow_stats {
++	uint32_t stats_type;
++	uint32_t stats_version;
++	uint32_t stats_size;
++	uint64_t stats_addr;
++};
++
++struct xsim_necp_client_add_flow {
++	uint8_t agent_uuid[16];
++	uint8_t registration_id[16];
++	uint16_t flags;
++	uint16_t stats_request_count;
++} __attribute__((__packed__));
++
++struct xsim_necp_flow_header {
++	struct xsim_necp_tlv_header outer_header;
++	struct xsim_necp_tlv_header flow_id_tlv_header;
++	uint8_t flow_id[16];
++	struct xsim_necp_tlv_header flags_tlv_header;
++	uint32_t flags_value;
++	struct xsim_necp_tlv_header interface_tlv_header;
++	struct xsim_necp_result_interface interface_value;
++} __attribute__((__packed__));
++
++struct xsim_necp_stat_counts {
++	uint64_t rxpackets;
++	uint64_t rxbytes;
++	uint64_t txpackets;
++	uint64_t txbytes;
++	uint32_t rxduplicatebytes;
++	uint32_t rxoutoforderbytes;
++	uint32_t txretransmit;
++	uint32_t connectattempts;
++	uint32_t connectsuccesses;
++	uint32_t min_rtt;
++	uint32_t avg_rtt;
++	uint32_t var_rtt;
++	uint32_t route_flags;
++};
++
++struct xsim_necp_fd_slot {
++	int in_use;
++	int fd;
++	int flags;
++	int signaled;
++};
++
++struct xsim_necp_parsed_params {
++	char bound_ifname[24];
++	uint8_t has_bound_if;
++	uint32_t param_flags;
++	uint8_t req_if_type;
++	uint8_t has_req_if_type;
++	uint8_t prohib_if_types[4];
++	uint8_t num_prohib_if_types;
++	char prohib_ifnames[4][24];
++	uint8_t num_prohib_ifnames;
++	uint8_t has_remote_v4;
++	uint32_t remote_v4_be32;
++	uint8_t has_remote_v6;
++	uint8_t remote_v6[16];
++};
++
++struct xsim_necp_client_slot {
++	int in_use;
++	int fd_slot_idx;
++	uint8_t client_id[16];
++	uint8_t parameters[XSIM_NECP_MAX_PARAM_SIZE];
++	uint32_t parameters_length;
++	uint8_t result[XSIM_NECP_MAX_RESULT_SIZE];
++	uint32_t result_length;
++	uint32_t routed_if_index;
++	uint32_t result_flags;
++	int result_read;
++};
++
++struct xsim_necp_flow_slot {
++	int in_use;
++	int fd_slot_idx;
++	int client_idx;
++	uint8_t flow_id[16];
++	uint32_t interface_index;
++	uint32_t flow_flags;
++	int assigned;
++	int viable;
++	int flow_result_read;
++};
++
++static volatile int xsim_necp_lock_word = 0;
++static uint64_t xsim_necp_uuid_seq = 1;
++static struct xsim_necp_fd_slot xsim_necp_fds[XSIM_NECP_MAX_FDS];
++static struct xsim_necp_client_slot xsim_necp_clients[XSIM_NECP_MAX_CLIENTS];
++static struct xsim_necp_flow_slot xsim_necp_flows[XSIM_NECP_MAX_FLOWS];
++
++static inline void xsim_necp_lock(void)
++{
++	while (__atomic_exchange_n(&xsim_necp_lock_word, 1, __ATOMIC_ACQUIRE) != 0) {
++#if defined(__i386__) || defined(__x86_64__)
++		__builtin_ia32_pause();
++#endif
++	}
++}
++
++static inline void xsim_necp_unlock(void)
++{
++	__atomic_store_n(&xsim_necp_lock_word, 0, __ATOMIC_RELEASE);
++}
++
++static inline void xsim_necp_gen_uuid(uint8_t out[16], int is_flow)
++{
++	long r = LINUX_SYSCALL(__NR_getrandom, out, 16, 0);
++	if (r != 16) {
++		uint64_t s = __atomic_add_fetch(&xsim_necp_uuid_seq, 1ULL, __ATOMIC_RELAXED);
++		uint64_t a = s * 0x9e3779b97f4a7c15ULL ^ 0x5853494d4e454350ULL;
++		uint64_t b = (s + 0x10001ULL) * 0xbf58476d1ce4e5b9ULL;
++		xsim_net_memcpy(out, &a, 8);
++		xsim_net_memcpy(out + 8, &b, 8);
++	}
++	out[6] = (uint8_t)((out[6] & 0x0fU) | 0x40U);
++	out[8] = (uint8_t)((out[8] & 0x3fU) | 0x80U);
++	if (is_flow)
++		out[9] = (uint8_t)(out[9] | 0x01U);
++	else
++		out[9] = (uint8_t)(out[9] & (uint8_t)~0x01U);
++}
++
++static inline uint32_t xsim_necp_write_tlv(
++	uint8_t *buf, uint32_t cap, uint32_t cursor,
++	uint8_t type, uint32_t length, const void *value)
++{
++	uint32_t needed = (uint32_t)sizeof(struct xsim_necp_tlv_header) + length;
++	if (cursor > cap || needed > (cap - cursor))
++		return cursor;
++	struct xsim_necp_tlv_header hdr;
++	hdr.type = type;
++	hdr.length = length;
++	xsim_net_memcpy(buf + cursor, &hdr, sizeof(hdr));
++	if (length > 0 && value != NULL)
++		xsim_net_memcpy(buf + cursor + sizeof(hdr), value, length);
++	return cursor + needed;
++}
++
++static inline void xsim_necp_extract_sockaddr(const uint8_t *sa, uint32_t avail, struct xsim_necp_parsed_params *p)
++{
++	if (avail < 16)
++		return;
++	uint8_t sa_family = sa[1];
++	if (sa_family == XSIM_BSD_AF_INET) {
++		uint32_t addr = 0;
++		xsim_net_memcpy(&addr, sa + 4, 4);
++		if (addr != 0) {
++			p->has_remote_v4 = 1;
++			p->remote_v4_be32 = addr;
++		}
++	} else if (sa_family == XSIM_BSD_AF_INET6 && avail >= 28) {
++		int nonzero = 0;
++		for (int i = 0; i < 16; ++i) {
++			if (sa[8 + i] != 0) {
++				nonzero = 1;
++				break;
++			}
++		}
++		if (nonzero) {
++			p->has_remote_v6 = 1;
++			xsim_net_memcpy(p->remote_v6, sa + 8, 16);
++		}
++	}
++}
++
++static inline void xsim_necp_parse_params(
++	const uint8_t *buf, uint32_t len, struct xsim_necp_parsed_params *out)
++{
++	xsim_net_memset(out, 0, sizeof(*out));
++	uint32_t off = 0;
++	while (off + sizeof(struct xsim_necp_tlv_header) <= len) {
++		struct xsim_necp_tlv_header hdr;
++		xsim_net_memcpy(&hdr, buf + off, sizeof(hdr));
++		uint32_t body_off = off + (uint32_t)sizeof(hdr);
++		if (hdr.length > (len - body_off))
++			break;
++		const uint8_t *val = buf + body_off;
++		switch (hdr.type) {
++		case XSIM_NECP_PARAM_BOUND_INTERFACE:
++			if (hdr.length > 0 && hdr.length <= 24) {
++				uint32_t n = hdr.length < 23 ? hdr.length : 23;
++				xsim_net_memcpy(out->bound_ifname, val, n);
++				out->bound_ifname[n] = '\0';
++				out->has_bound_if = 1;
++			}
++			break;
++		case XSIM_NECP_PARAM_REMOTE_ADDRESS:
++			if (hdr.length >= 17)
++				xsim_necp_extract_sockaddr(val + 1, hdr.length - 1, out);
++			break;
++		case XSIM_NECP_PARAM_REMOTE_ENDPOINT:
++			if (hdr.length >= 16)
++				xsim_necp_extract_sockaddr(val, hdr.length, out);
++			break;
++		case XSIM_NECP_PARAM_PROHIBIT_INTERFACE:
++			if (out->num_prohib_ifnames < 4 && hdr.length > 0 && hdr.length <= 24) {
++				uint32_t n = hdr.length < 23 ? hdr.length : 23;
++				xsim_net_memcpy(out->prohib_ifnames[out->num_prohib_ifnames], val, n);
++				out->prohib_ifnames[out->num_prohib_ifnames][n] = '\0';
++				out->num_prohib_ifnames++;
++			}
++			break;
++		case XSIM_NECP_PARAM_PROHIBIT_IF_TYPE:
++			if (out->num_prohib_if_types < 4 && hdr.length >= 1)
++				out->prohib_if_types[out->num_prohib_if_types++] = val[0];
++			break;
++		case XSIM_NECP_PARAM_REQUIRE_IF_TYPE:
++			if (hdr.length >= 1 && val[0] != 0) {
++				out->req_if_type = val[0];
++				out->has_req_if_type = 1;
++			}
++			break;
++		case XSIM_NECP_PARAM_FLAGS:
++			if (hdr.length >= 4)
++				xsim_net_memcpy(&out->param_flags, val, 4);
++			break;
++		default:
++			break;
++		}
++		off = body_off + hdr.length;
++	}
++}
++
++static inline uint32_t xsim_necp_iface_functional_type(const struct xsim_net_iface *iface)
++{
++	return (iface->bsd_flags & XSIM_BSD_IFF_LOOPBACK)
++		? XSIM_IFRTYPE_FUNCTIONAL_LOOPBACK
++		: XSIM_IFRTYPE_FUNCTIONAL_WIRED;
++}
++
++static inline int xsim_necp_iface_allowed(
++	const struct xsim_net_iface *iface, const struct xsim_necp_parsed_params *p)
++{
++	if (!iface)
++		return 0;
++	if (!(iface->bsd_flags & XSIM_BSD_IFF_UP) || !(iface->bsd_flags & XSIM_BSD_IFF_RUNNING))
++		return 0;
++	for (uint8_t i = 0; i < p->num_prohib_ifnames; ++i) {
++		if (xsim_net_streq(iface->name, p->prohib_ifnames[i]))
++			return 0;
++	}
++	uint32_t ftype = xsim_necp_iface_functional_type(iface);
++	for (uint8_t i = 0; i < p->num_prohib_if_types; ++i) {
++		if (ftype == p->prohib_if_types[i])
++			return 0;
++	}
++	if (p->has_req_if_type && ftype != p->req_if_type)
++		return 0;
++	return 1;
++}
++
++static inline int xsim_necp_is_loopback_v6(const uint8_t addr[16])
++{
++	for (int i = 0; i < 15; ++i) {
++		if (addr[i] != 0)
++			return 0;
++	}
++	return addr[15] == 1;
++}
++
++static inline void xsim_necp_evaluate_client_result(
++	struct xsim_necp_client_slot *c, const char *proc_route_path)
++{
++	struct xsim_necp_parsed_params p;
++	xsim_necp_parse_params(c->parameters, c->parameters_length, &p);
++
++	struct xsim_net_iface ifaces[XSIM_NET_MAX_IFACES];
++	int n_if = xsim_net_enumerate_ifaces(ifaces, XSIM_NET_MAX_IFACES);
++	if (n_if < 0)
++		n_if = 0;
++
++	struct xsim_net_v4_route routes[XSIM_NET_MAX_ROUTES];
++	int n_rt = xsim_net_read_v4_routes(proc_route_path, ifaces, n_if, routes, XSIM_NET_MAX_ROUTES);
++	if (n_rt < 0)
++		n_rt = 0;
++
++	const struct xsim_net_iface *chosen = NULL;
++	struct xsim_net_v4_route chosen_route;
++	xsim_net_memset(&chosen_route, 0, sizeof(chosen_route));
++	int have_route = 0;
++	uint32_t scoped_if_index = 0;
++
++	if (p.has_bound_if) {
++		const struct xsim_net_iface *bound = xsim_net_find_iface_by_name(ifaces, n_if, p.bound_ifname);
++		if (bound && xsim_necp_iface_allowed(bound, &p)) {
++			chosen = bound;
++			scoped_if_index = bound->if_index;
++			if (p.has_remote_v4)
++				have_route = xsim_net_lookup_v4_route(routes, n_rt, p.remote_v4_be32, bound->if_index, &chosen_route);
++			else
++				have_route = xsim_net_lookup_v4_route(routes, n_rt, 0u, bound->if_index, &chosen_route);
++		}
++	} else if (p.has_remote_v4) {
++		uint8_t first_octet = (uint8_t)(p.remote_v4_be32 & 0xffu);
++		if (first_octet == 127u) {
++			for (int i = 0; i < n_if; ++i) {
++				if ((ifaces[i].bsd_flags & XSIM_BSD_IFF_LOOPBACK) && xsim_necp_iface_allowed(&ifaces[i], &p)) {
++					chosen = &ifaces[i];
++					break;
++				}
++			}
++		} else {
++			if (xsim_net_lookup_v4_route(routes, n_rt, p.remote_v4_be32, 0u, &chosen_route)) {
++				const struct xsim_net_iface *r_if = xsim_net_find_iface_by_index(ifaces, n_if, chosen_route.if_index);
++				if (r_if && xsim_necp_iface_allowed(r_if, &p)) {
++					chosen = r_if;
++					have_route = 1;
++				}
++			}
++			if (!chosen) {
++				for (int i = 0; i < n_if; ++i) {
++					if (ifaces[i].has_ipv4 && ifaces[i].ipv4_addr_be32 == p.remote_v4_be32 &&
++					    xsim_necp_iface_allowed(&ifaces[i], &p)) {
++						chosen = &ifaces[i];
++						break;
++					}
++				}
++			}
++		}
++	} else if (p.has_remote_v6) {
++		if (xsim_necp_is_loopback_v6(p.remote_v6)) {
++			for (int i = 0; i < n_if; ++i) {
++				if ((ifaces[i].bsd_flags & XSIM_BSD_IFF_LOOPBACK) && xsim_necp_iface_allowed(&ifaces[i], &p)) {
++					chosen = &ifaces[i];
++					break;
++				}
++			}
++		}
++	} else {
++		/* Default evaluator path: prefer UP interface owning default IPv4 route 0.0.0.0/0. */
++		if (xsim_net_lookup_v4_route(routes, n_rt, 0u, 0u, &chosen_route)) {
++			const struct xsim_net_iface *r_if = xsim_net_find_iface_by_index(ifaces, n_if, chosen_route.if_index);
++			if (r_if && !(r_if->bsd_flags & XSIM_BSD_IFF_LOOPBACK) && xsim_necp_iface_allowed(r_if, &p)) {
++				chosen = r_if;
++				have_route = 1;
++			}
++		}
++		if (!chosen) {
++			for (int i = 0; i < n_if; ++i) {
++				if (!(ifaces[i].bsd_flags & XSIM_BSD_IFF_LOOPBACK) && ifaces[i].has_ipv4 &&
++				    xsim_necp_iface_allowed(&ifaces[i], &p)) {
++					chosen = &ifaces[i];
++					break;
++				}
++			}
++		}
++		if (!chosen && p.has_req_if_type && p.req_if_type == XSIM_IFRTYPE_FUNCTIONAL_LOOPBACK) {
++			for (int i = 0; i < n_if; ++i) {
++				if ((ifaces[i].bsd_flags & XSIM_BSD_IFF_LOOPBACK) && xsim_necp_iface_allowed(&ifaces[i], &p)) {
++					chosen = &ifaces[i];
++					break;
++				}
++			}
++		}
++	}
++
++	uint32_t flags = 0;
++	uint32_t policy_result = XSIM_NECP_POLICY_RESULT_PASS;
++	if (scoped_if_index != 0)
++		policy_result = XSIM_NECP_POLICY_RESULT_SOCKET_SCOPED;
++
++	if (p.param_flags & XSIM_NECP_PARAM_FLAG_LISTENER) {
++		flags |= XSIM_NECP_RESULT_FLAG_SATISFIED | XSIM_NECP_RESULT_FLAG_HAS_IPV4;
++	} else if (chosen != NULL) {
++		flags |= XSIM_NECP_RESULT_FLAG_SATISFIED | XSIM_NECP_RESULT_FLAG_FLOW_VIABLE;
++		if (chosen->has_ipv4)
++			flags |= XSIM_NECP_RESULT_FLAG_HAS_IPV4;
++		if (chosen->bsd_flags & XSIM_BSD_IFF_LOOPBACK) {
++			flags |= XSIM_NECP_RESULT_FLAG_IS_LOCAL | XSIM_NECP_RESULT_FLAG_IS_DIRECT;
++		} else if (have_route && (chosen_route.flags & XSIM_RTF_GATEWAY) && chosen_route.gateway_be32 != 0) {
++			flags |= XSIM_NECP_RESULT_FLAG_IS_GLOBAL_INTERNET;
++		} else {
++			flags |= XSIM_NECP_RESULT_FLAG_IS_DIRECT;
++		}
++	} else if (p.has_bound_if || p.has_req_if_type) {
++		policy_result = XSIM_NECP_POLICY_RESULT_DROP;
++	}
++
++	c->routed_if_index = chosen ? chosen->if_index : 0u;
++	c->result_flags = flags;
++
++	uint8_t *out = c->result;
++	uint32_t cur = 0;
++	cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_FLAGS, sizeof(flags), &flags);
++	cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_CLIENT_ID, 16u, c->client_id);
++	cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_POLICY_RESULT, sizeof(policy_result), &policy_result);
++	if (policy_result == XSIM_NECP_POLICY_RESULT_SOCKET_SCOPED && scoped_if_index != 0) {
++		cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_POLICY_RESULT_PARAM, sizeof(scoped_if_index), &scoped_if_index);
++	}
++	if (chosen != NULL) {
++		uint32_t if_idx = chosen->if_index;
++		cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_INTERFACE_INDEX, sizeof(if_idx), &if_idx);
++		if (chosen->mtu > 0) {
++			uint32_t mtu = chosen->mtu;
++			cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_EFFECTIVE_MTU, sizeof(mtu), &mtu);
++		}
++		int8_t lqm = 100;
++		cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_LINK_QUALITY, sizeof(lqm), &lqm);
++		if (have_route && (chosen_route.flags & XSIM_RTF_GATEWAY) && chosen_route.gateway_be32 != 0) {
++			uint8_t ep[28];
++			xsim_net_memset(ep, 0, sizeof(ep));
++			ep[0] = 16;
++			ep[1] = XSIM_BSD_AF_INET;
++			xsim_net_memcpy(ep + 4, &chosen_route.gateway_be32, 4);
++			cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_GATEWAY, sizeof(ep), ep);
++		}
++		struct xsim_necp_result_interface iface_tlv;
++		iface_tlv.generation = 1u;
++		iface_tlv.index = chosen->if_index;
++		cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_INTERFACE, sizeof(iface_tlv), &iface_tlv);
++		uint32_t delta = 1u;
++		cur = xsim_necp_write_tlv(out, XSIM_NECP_MAX_RESULT_SIZE, cur, XSIM_NECP_RESULT_INTERFACE_TIME_DELTA, sizeof(delta), &delta);
++	}
++	c->result_length = cur;
++}
++
++static inline int xsim_necp_find_fd_slot_locked(int fd)
++{
++	if (fd < 0)
++		return -1;
++	for (int i = 0; i < XSIM_NECP_MAX_FDS; ++i) {
++		if (xsim_necp_fds[i].in_use && xsim_necp_fds[i].fd == fd)
++			return i;
++	}
++	return -1;
++}
++
++static inline int xsim_necp_fd_has_unread_locked(int fd_slot_idx)
++{
++	for (int i = 0; i < XSIM_NECP_MAX_CLIENTS; ++i) {
++		if (!xsim_necp_clients[i].in_use || xsim_necp_clients[i].fd_slot_idx != fd_slot_idx)
++			continue;
++		if (!xsim_necp_clients[i].result_read)
++			return 1;
++		for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++			if (xsim_necp_flows[j].in_use && xsim_necp_flows[j].client_idx == i &&
++			    !xsim_necp_flows[j].flow_result_read)
++				return 1;
++		}
++	}
++	return 0;
++}
++
++static inline void xsim_necp_sync_eventfd_locked(int fd_slot_idx)
++{
++	struct xsim_necp_fd_slot *slot = &xsim_necp_fds[fd_slot_idx];
++	int want = xsim_necp_fd_has_unread_locked(fd_slot_idx);
++	if (want && !slot->signaled) {
++		uint64_t inc = 1ULL;
++		long w = LINUX_SYSCALL(__NR_write, slot->fd, &inc, sizeof(inc));
++		if (w == (long)sizeof(inc))
++			slot->signaled = 1;
++	} else if (!want && slot->signaled) {
++		uint64_t val = 0ULL;
++		(void)LINUX_SYSCALL(__NR_read, slot->fd, &val, sizeof(val));
++		slot->signaled = 0;
++	}
++}
++
++static inline int xsim_necp_find_client_locked(
++	int fd_slot_idx, const uint8_t uuid[16], int *matched_flow_idx_out)
++{
++	if (matched_flow_idx_out)
++		*matched_flow_idx_out = -1;
++	if (uuid[9] & 0x01U) {
++		for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++			if (xsim_necp_flows[j].in_use && xsim_necp_flows[j].fd_slot_idx == fd_slot_idx &&
++			    xsim_net_memcmp(xsim_necp_flows[j].flow_id, uuid, 16) == 0) {
++				if (matched_flow_idx_out)
++					*matched_flow_idx_out = j;
++				return xsim_necp_flows[j].client_idx;
++			}
++		}
++		return -1;
++	}
++	for (int i = 0; i < XSIM_NECP_MAX_CLIENTS; ++i) {
++		if (xsim_necp_clients[i].in_use && xsim_necp_clients[i].fd_slot_idx == fd_slot_idx &&
++		    xsim_net_memcmp(xsim_necp_clients[i].client_id, uuid, 16) == 0)
++			return i;
++	}
++	return -1;
++}
++
++static inline void xsim_necp_cleanup_fd_locked(int fd_slot_idx)
++{
++	for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++		if (xsim_necp_flows[j].in_use && xsim_necp_flows[j].fd_slot_idx == fd_slot_idx)
++			xsim_net_memset(&xsim_necp_flows[j], 0, sizeof(xsim_necp_flows[j]));
++	}
++	for (int i = 0; i < XSIM_NECP_MAX_CLIENTS; ++i) {
++		if (xsim_necp_clients[i].in_use && xsim_necp_clients[i].fd_slot_idx == fd_slot_idx)
++			xsim_net_memset(&xsim_necp_clients[i], 0, sizeof(xsim_necp_clients[i]));
++	}
++	xsim_net_memset(&xsim_necp_fds[fd_slot_idx], 0, sizeof(xsim_necp_fds[fd_slot_idx]));
++}
++
++static inline void xsim_necp_on_close_impl(int fd)
++{
++	if (fd < 0)
++		return;
++	xsim_necp_lock();
++	int idx = xsim_necp_find_fd_slot_locked(fd);
++	if (idx >= 0)
++		xsim_necp_cleanup_fd_locked(idx);
++	xsim_necp_unlock();
++}
++
++static inline long xsim_necp_open_impl(int flags)
++{
++	if (flags & ~XSIM_NECP_OPEN_VALID_FLAGS)
++		return -22; /* -EINVAL */
++	if (flags & (XSIM_NECP_OPEN_FLAG_OBSERVER | XSIM_NECP_OPEN_FLAG_PUSH_OBSERVER)) {
++		/* Truthful privilege check matching XNU unless root. */
++#ifdef __NR_geteuid32
++		long euid = LINUX_SYSCALL(__NR_geteuid32);
++#else
++		long euid = LINUX_SYSCALL(__NR_geteuid);
++#endif
++		if (euid != 0)
++			return -13; /* -EACCES */
++	}
++
++	long efd = LINUX_SYSCALL(__NR_eventfd2, 0, XSIM_LINUX_EFD_CLOEXEC | XSIM_LINUX_EFD_NONBLOCK);
++	if (efd < 0)
++		return errno_linux_to_bsd((int)efd);
++
++	xsim_necp_lock();
++	int stale = xsim_necp_find_fd_slot_locked((int)efd);
++	if (stale >= 0)
++		xsim_necp_cleanup_fd_locked(stale);
++
++	int free_idx = -1;
++	for (int i = 0; i < XSIM_NECP_MAX_FDS; ++i) {
++		if (!xsim_necp_fds[i].in_use) {
++			free_idx = i;
++			break;
++		}
++	}
++	if (free_idx < 0) {
++		xsim_necp_unlock();
++		close_internal((int)efd);
++		return -12; /* -ENOMEM */
++	}
++	xsim_net_memset(&xsim_necp_fds[free_idx], 0, sizeof(xsim_necp_fds[free_idx]));
++	xsim_necp_fds[free_idx].in_use = 1;
++	xsim_necp_fds[free_idx].fd = (int)efd;
++	xsim_necp_fds[free_idx].flags = flags;
++	xsim_necp_fds[free_idx].signaled = 0;
++	xsim_necp_unlock();
++	return efd;
++}
++
++static inline long xsim_necp_client_action_with_routes(
++	int necp_fd, uint32_t action,
++	uint8_t *client_id, size_t client_id_len,
++	uint8_t *buffer, size_t buffer_size,
++	const char *proc_route_path)
++{
++	xsim_necp_lock();
++	int fd_slot_idx = xsim_necp_find_fd_slot_locked(necp_fd);
++	if (fd_slot_idx < 0) {
++		xsim_necp_unlock();
++		return -9; /* -EBADF */
++	}
++
++	switch (action) {
++	case XSIM_NECP_ACTION_ADD: {
++		if (xsim_necp_fds[fd_slot_idx].flags & XSIM_NECP_OPEN_FLAG_PUSH_OBSERVER) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		if (!client_id || client_id_len != 16u || !buffer || buffer_size == 0 || buffer_size > XSIM_NECP_MAX_PARAM_SIZE) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		int c_idx = -1;
++		for (int i = 0; i < XSIM_NECP_MAX_CLIENTS; ++i) {
++			if (!xsim_necp_clients[i].in_use) {
++				c_idx = i;
++				break;
++			}
++		}
++		if (c_idx < 0) {
++			xsim_necp_unlock();
++			return -12; /* -ENOMEM */
++		}
++		struct xsim_necp_client_slot *c = &xsim_necp_clients[c_idx];
++		xsim_net_memset(c, 0, sizeof(*c));
++		c->in_use = 1;
++		c->fd_slot_idx = fd_slot_idx;
++		xsim_necp_gen_uuid(c->client_id, 0);
++		c->parameters_length = (uint32_t)buffer_size;
++		xsim_net_memcpy(c->parameters, buffer, buffer_size);
++		xsim_necp_evaluate_client_result(c, proc_route_path);
++		c->result_read = 0;
++		xsim_net_memcpy(client_id, c->client_id, 16u);
++		xsim_necp_sync_eventfd_locked(fd_slot_idx);
++		xsim_necp_unlock();
++		return 0;
++	}
++
++	case XSIM_NECP_ACTION_REMOVE: {
++		if (!client_id || client_id_len != 16u) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		int c_idx = xsim_necp_find_client_locked(fd_slot_idx, client_id, NULL);
++		if (c_idx >= 0) {
++			for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++				if (xsim_necp_flows[j].in_use && xsim_necp_flows[j].client_idx == c_idx)
++					xsim_net_memset(&xsim_necp_flows[j], 0, sizeof(xsim_necp_flows[j]));
++			}
++			xsim_net_memset(&xsim_necp_clients[c_idx], 0, sizeof(xsim_necp_clients[c_idx]));
++			xsim_necp_sync_eventfd_locked(fd_slot_idx);
++		}
++		xsim_necp_unlock();
++		return 0;
++	}
++
++	case XSIM_NECP_ACTION_CLAIM: {
++		if (!client_id || client_id_len != 16u) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		int c_idx = xsim_necp_find_client_locked(fd_slot_idx, client_id, NULL);
++		xsim_necp_unlock();
++		return (c_idx >= 0) ? 0 : -2; /* -ENOENT */
++	}
++
++	case XSIM_NECP_ACTION_COPY_PARAMETERS: {
++		if (!client_id || client_id_len != 16u) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		int c_idx = xsim_necp_find_client_locked(fd_slot_idx, client_id, NULL);
++		if (c_idx < 0) {
++			xsim_necp_unlock();
++			return -2;
++		}
++		struct xsim_necp_client_slot *c = &xsim_necp_clients[c_idx];
++		if (!buffer || buffer_size < c->parameters_length) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		xsim_net_memcpy(buffer, c->parameters, c->parameters_length);
++		long ret = (long)c->parameters_length;
++		xsim_necp_unlock();
++		return ret;
++	}
++
++	case XSIM_NECP_ACTION_COPY_RESULT:
++	case XSIM_NECP_ACTION_COPY_UPDATED_RESULT:
++	case XSIM_NECP_ACTION_COPY_UPDATED_RESULT_FINAL: {
++		if (!client_id || client_id_len != 16u) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		int matched_flow_idx = -1;
++		int c_idx = xsim_necp_find_client_locked(fd_slot_idx, client_id, &matched_flow_idx);
++		if (c_idx < 0) {
++			xsim_necp_unlock();
++			return -2;
++		}
++		struct xsim_necp_client_slot *c = &xsim_necp_clients[c_idx];
++
++		int any_unread_flow = 0;
++		if (matched_flow_idx >= 0) {
++			any_unread_flow = !xsim_necp_flows[matched_flow_idx].flow_result_read;
++		} else {
++			for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++				if (xsim_necp_flows[j].in_use && xsim_necp_flows[j].client_idx == c_idx &&
++				    !xsim_necp_flows[j].flow_result_read) {
++					any_unread_flow = 1;
++					break;
++				}
++			}
++		}
++
++		if ((action == XSIM_NECP_ACTION_COPY_UPDATED_RESULT ||
++		     action == XSIM_NECP_ACTION_COPY_UPDATED_RESULT_FINAL) &&
++		    c->result_read && !any_unread_flow) {
++			xsim_necp_unlock();
++			return 0;
++		}
++
++		if (action == XSIM_NECP_ACTION_COPY_RESULT)
++			xsim_necp_evaluate_client_result(c, proc_route_path);
++
++		size_t flow_bytes = 0;
++		for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++			if (!xsim_necp_flows[j].in_use || xsim_necp_flows[j].client_idx != c_idx)
++				continue;
++			if (matched_flow_idx >= 0 && j != matched_flow_idx)
++				continue;
++			flow_bytes += sizeof(struct xsim_necp_flow_header);
++		}
++
++		size_t needed = (size_t)c->result_length + flow_bytes;
++		if (!buffer || buffer_size < needed) {
++			if (action == XSIM_NECP_ACTION_COPY_UPDATED_RESULT_FINAL) {
++				c->result_read = 1;
++				for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++					if (xsim_necp_flows[j].in_use && xsim_necp_flows[j].client_idx == c_idx)
++						xsim_necp_flows[j].flow_result_read = 1;
++				}
++				xsim_necp_sync_eventfd_locked(fd_slot_idx);
++			}
++			xsim_necp_unlock();
++			return -22;
++		}
++
++		xsim_net_memcpy(buffer, c->result, c->result_length);
++		size_t cursor = c->result_length;
++		for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++			if (!xsim_necp_flows[j].in_use || xsim_necp_flows[j].client_idx != c_idx)
++				continue;
++			if (matched_flow_idx >= 0 && j != matched_flow_idx)
++				continue;
++			struct xsim_necp_flow_header fh;
++			xsim_net_memset(&fh, 0, sizeof(fh));
++			fh.outer_header.type = XSIM_NECP_RESULT_FLOW;
++			fh.outer_header.length = (uint32_t)(sizeof(struct xsim_necp_flow_header) - sizeof(struct xsim_necp_tlv_header));
++			fh.flow_id_tlv_header.type = XSIM_NECP_RESULT_FLOW_ID;
++			fh.flow_id_tlv_header.length = 16u;
++			xsim_net_memcpy(fh.flow_id, xsim_necp_flows[j].flow_id, 16u);
++			fh.flags_tlv_header.type = XSIM_NECP_RESULT_FLAGS;
++			fh.flags_tlv_header.length = 4u;
++			fh.flags_value = (xsim_necp_flows[j].assigned ? XSIM_NECP_RESULT_FLAG_FLOW_ASSIGNED : 0u) |
++					 (xsim_necp_flows[j].viable ? XSIM_NECP_RESULT_FLAG_FLOW_VIABLE : 0u);
++			fh.interface_tlv_header.type = XSIM_NECP_RESULT_INTERFACE;
++			fh.interface_tlv_header.length = (uint32_t)sizeof(struct xsim_necp_result_interface);
++			fh.interface_value.generation = 0u;
++			fh.interface_value.index = xsim_necp_flows[j].interface_index;
++			xsim_net_memcpy(buffer + cursor, &fh, sizeof(fh));
++			cursor += sizeof(fh);
++			xsim_necp_flows[j].flow_result_read = 1;
++		}
++
++		c->result_read = 1;
++		xsim_necp_sync_eventfd_locked(fd_slot_idx);
++		xsim_necp_unlock();
++		return (long)cursor;
++	}
++
++	case XSIM_NECP_ACTION_COPY_LIST: {
++		if (!(xsim_necp_fds[fd_slot_idx].flags & XSIM_NECP_OPEN_FLAG_OBSERVER)) {
++			xsim_necp_unlock();
++			return -13; /* -EACCES */
++		}
++		if (!buffer || buffer_size < sizeof(uint32_t)) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		uint32_t req_count = 0;
++		xsim_net_memcpy(&req_count, buffer, sizeof(req_count));
++		if (req_count > 65536u || (buffer_size - sizeof(uint32_t)) != ((size_t)req_count * 16u)) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		uint32_t total = 0;
++		for (int i = 0; i < XSIM_NECP_MAX_CLIENTS; ++i) {
++			if (!xsim_necp_clients[i].in_use)
++				continue;
++			if (total < req_count)
++				xsim_net_memcpy(buffer + sizeof(uint32_t) + ((size_t)total * 16u), xsim_necp_clients[i].client_id, 16u);
++			total++;
++		}
++		xsim_net_memcpy(buffer, &total, sizeof(total));
++		xsim_necp_unlock();
++		return 0;
++	}
++
++	case XSIM_NECP_ACTION_ADD_FLOW: {
++		if (!client_id || client_id_len != 16u || !buffer ||
++		    buffer_size < sizeof(struct xsim_necp_client_add_flow) ||
++		    buffer_size > 2048u) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		int c_idx = xsim_necp_find_client_locked(fd_slot_idx, client_id, NULL);
++		if (c_idx < 0) {
++			xsim_necp_unlock();
++			return -2;
++		}
++		int f_idx = -1;
++		for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++			if (!xsim_necp_flows[j].in_use) {
++				f_idx = j;
++				break;
++			}
++		}
++		if (f_idx < 0) {
++			xsim_necp_unlock();
++			return -12;
++		}
++		struct xsim_necp_client_add_flow req;
++		xsim_net_memcpy(&req, buffer, sizeof(req));
++		struct xsim_necp_flow_slot *fl = &xsim_necp_flows[f_idx];
++		xsim_net_memset(fl, 0, sizeof(*fl));
++		fl->in_use = 1;
++		fl->fd_slot_idx = fd_slot_idx;
++		fl->client_idx = c_idx;
++		xsim_necp_gen_uuid(fl->flow_id, 1);
++		fl->interface_index = xsim_necp_clients[c_idx].routed_if_index;
++		fl->flow_flags = req.flags;
++		fl->assigned = 1;
++		fl->viable = (xsim_necp_clients[c_idx].routed_if_index != 0) ? 1 : 0;
++		fl->flow_result_read = 0;
++		xsim_net_memcpy(buffer + 16, fl->flow_id, 16u);
++		xsim_necp_sync_eventfd_locked(fd_slot_idx);
++		xsim_necp_unlock();
++		return 0;
++	}
++
++	case XSIM_NECP_ACTION_REMOVE_FLOW: {
++		if (!client_id || client_id_len != 16u) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		for (int j = 0; j < XSIM_NECP_MAX_FLOWS; ++j) {
++			if (xsim_necp_flows[j].in_use && xsim_necp_flows[j].fd_slot_idx == fd_slot_idx &&
++			    xsim_net_memcmp(xsim_necp_flows[j].flow_id, client_id, 16u) == 0) {
++				xsim_net_memset(&xsim_necp_flows[j], 0, sizeof(xsim_necp_flows[j]));
++				break;
++			}
++		}
++		xsim_necp_sync_eventfd_locked(fd_slot_idx);
++		xsim_necp_unlock();
++		return 0;
++	}
++
++	case XSIM_NECP_ACTION_COPY_INTERFACE: {
++		xsim_necp_unlock();
++		if (!client_id || client_id_len != sizeof(uint32_t) || !buffer ||
++		    buffer_size < 100u)
++			return -22;
++		uint32_t ifindex = 0;
++		xsim_net_memcpy(&ifindex, client_id, sizeof(ifindex));
++		if (ifindex == 0)
++			return -2; /* -ENOENT */
++
++		struct xsim_net_iface ifaces[XSIM_NET_MAX_IFACES];
++		int n_if = xsim_net_enumerate_ifaces(ifaces, XSIM_NET_MAX_IFACES);
++		if (n_if < 0)
++			return -2;
++		const struct xsim_net_iface *iface = xsim_net_find_iface_by_index(ifaces, n_if, ifindex);
++		if (!iface)
++			return -2;
++
++		struct xsim_net_v4_route routes[XSIM_NET_MAX_ROUTES];
++		int n_rt = xsim_net_read_v4_routes(proc_route_path, ifaces, n_if, routes, XSIM_NET_MAX_ROUTES);
++		int routable_v4 = 0;
++		if (n_rt > 0 && !(iface->bsd_flags & XSIM_BSD_IFF_LOOPBACK)) {
++			for (int r = 0; r < n_rt; ++r) {
++				if ((routes[r].flags & XSIM_RTF_UP) && routes[r].if_index == ifindex) {
++					routable_v4 = 1;
++					break;
++				}
++			}
++		}
++
++		struct xsim_necp_interface_details details;
++		xsim_net_memset(&details, 0, sizeof(details));
++		xsim_net_strlcpy(details.name, iface->name, sizeof(details.name));
++		details.index = iface->if_index;
++		details.generation = 1u;
++		details.functional_type = xsim_necp_iface_functional_type(iface);
++		details.delegate_index = 0u;
++		if (iface->has_netmask) {
++			details.flags |= XSIM_NECP_IF_FLAG_HAS_NETMASK;
++			details.ipv4_netmask = iface->ipv4_netmask_be32;
++		}
++		if (iface->has_broadaddr) {
++			details.flags |= XSIM_NECP_IF_FLAG_HAS_BROADCAST;
++			details.ipv4_broadcast = iface->ipv4_broadaddr_be32;
++		}
++		if (iface->bsd_flags & XSIM_BSD_IFF_MULTICAST)
++			details.flags |= XSIM_NECP_IF_FLAG_SUPPORTS_MULTICAST;
++		if (routable_v4)
++			details.flags |= XSIM_NECP_IF_FLAG_IPV4_ROUTABLE;
++		details.mtu = iface->mtu;
++
++		size_t clear_len = buffer_size < sizeof(details) ? buffer_size : sizeof(details);
++		xsim_net_memset(buffer, 0, buffer_size);
++		xsim_net_memcpy(buffer, &details, clear_len);
++		return 0;
++	}
++
++	case XSIM_NECP_ACTION_GET_INTERFACE_ADDRESS: {
++		xsim_necp_unlock();
++		if (!client_id || client_id_len != sizeof(uint32_t) || !buffer ||
++		    buffer_size < 16u || buffer_size > 128u)
++			return -22;
++		uint32_t ifindex = 0;
++		xsim_net_memcpy(&ifindex, client_id, sizeof(ifindex));
++		if (ifindex == 0)
++			return -2;
++		uint8_t sa_len = buffer[0];
++		uint8_t sa_family = buffer[1];
++		if ((sa_family != XSIM_BSD_AF_INET && sa_family != XSIM_BSD_AF_INET6) ||
++		    sa_len != buffer_size)
++			return -22;
++
++		struct xsim_net_iface ifaces[XSIM_NET_MAX_IFACES];
++		int n_if = xsim_net_enumerate_ifaces(ifaces, XSIM_NET_MAX_IFACES);
++		if (n_if < 0)
++			return -2;
++		const struct xsim_net_iface *iface = xsim_net_find_iface_by_index(ifaces, n_if, ifindex);
++		if (!iface)
++			return -2;
++		if (sa_family == XSIM_BSD_AF_INET && iface->has_ipv4) {
++			uint8_t sin[16];
++			xsim_net_memset(sin, 0, sizeof(sin));
++			sin[0] = 16;
++			sin[1] = XSIM_BSD_AF_INET;
++			xsim_net_memcpy(sin + 4, &iface->ipv4_addr_be32, 4);
++			xsim_net_memcpy(buffer, sin, sizeof(sin));
++			return 0;
++		}
++		return -49; /* -EADDRNOTAVAIL */
++	}
++
++	case XSIM_NECP_ACTION_UPDATE_CACHE: {
++		for (int i = 0; i < XSIM_NECP_MAX_CLIENTS; ++i) {
++			if (!xsim_necp_clients[i].in_use || xsim_necp_clients[i].fd_slot_idx != fd_slot_idx)
++				continue;
++			uint8_t prev[XSIM_NECP_MAX_RESULT_SIZE];
++			uint32_t prev_len = xsim_necp_clients[i].result_length;
++			xsim_net_memcpy(prev, xsim_necp_clients[i].result, prev_len);
++			xsim_necp_evaluate_client_result(&xsim_necp_clients[i], proc_route_path);
++			if (xsim_necp_clients[i].result_length != prev_len ||
++			    xsim_net_memcmp(prev, xsim_necp_clients[i].result, prev_len) != 0)
++				xsim_necp_clients[i].result_read = 0;
++		}
++		xsim_necp_sync_eventfd_locked(fd_slot_idx);
++		xsim_necp_unlock();
++		return 0;
++	}
++
++	case XSIM_NECP_ACTION_COPY_ROUTE_STATISTICS: {
++		if (!client_id || client_id_len != 16u || !buffer ||
++		    buffer_size < sizeof(struct xsim_necp_stat_counts)) {
++			xsim_necp_unlock();
++			return -22;
++		}
++		int c_idx = xsim_necp_find_client_locked(fd_slot_idx, client_id, NULL);
++		if (c_idx < 0) {
++			xsim_necp_unlock();
++			return -2;
++		}
++		xsim_net_memset(buffer, 0, sizeof(struct xsim_necp_stat_counts));
++		xsim_necp_unlock();
++		return 0;
++	}
++
++	case XSIM_NECP_ACTION_REQUEST_NEXUS:
++	case XSIM_NECP_ACTION_AGENT:
++	case XSIM_NECP_ACTION_COPY_AGENT:
++	case XSIM_NECP_ACTION_SET_STATISTICS:
++	case XSIM_NECP_ACTION_AGENT_USE:
++	case XSIM_NECP_ACTION_MAP_SYSCTLS:
++	case XSIM_NECP_ACTION_COPY_CLIENT_UPDATE:
++		xsim_necp_unlock();
++		return -45; /* -ENOTSUP */
++
++	default:
++		xsim_necp_unlock();
++		return -22; /* -EINVAL */
++	}
++}
++
++/* XSIM_NECP_IMPL_END */
++
++#endif /* XSIM_NECP_IMPL_H */
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/network/xsim_net_linux.h b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/network/xsim_net_linux.h
+new file mode 100644
+index 0000000..9e3ac33
+--- /dev/null
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/network/xsim_net_linux.h
+@@ -0,0 +1,575 @@
++#ifndef XSIM_NET_LINUX_H
++#define XSIM_NET_LINUX_H
++
++#ifndef XSIM_HOST_TEST
++#include <stddef.h>
++#include <stdint.h>
++#include <darling/emulation/common/base.h>
++#include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/unistd/close.h>
++#endif
++
++/* XSIM_NET_LINUX_BEGIN */
++
++#define XSIM_NET_MAX_IFACES 32
++#define XSIM_NET_MAX_ROUTES 64
++
++#define XSIM_LINUX_AT_FDCWD       (-100)
++#define XSIM_LINUX_O_RDONLY       00
++#define XSIM_LINUX_O_CLOEXEC      02000000
++
++#define XSIM_LINUX_AF_INET        2
++#define XSIM_LINUX_SOCK_DGRAM     2
++#define XSIM_LINUX_SOL_SOCKET     1
++#define XSIM_LINUX_SO_BINDTODEVICE 25
++
++#define XSIM_LINUX_SIOCGIFNAME    0x8910
++#define XSIM_LINUX_SIOCGIFCONF    0x8912
++#define XSIM_LINUX_SIOCGIFFLAGS   0x8913
++#define XSIM_LINUX_SIOCGIFADDR    0x8915
++#define XSIM_LINUX_SIOCGIFDSTADDR 0x8917
++#define XSIM_LINUX_SIOCGIFBRDADDR 0x8919
++#define XSIM_LINUX_SIOCGIFNETMASK 0x891b
++#define XSIM_LINUX_SIOCGIFMETRIC  0x891d
++#define XSIM_LINUX_SIOCGIFMTU     0x8921
++#define XSIM_LINUX_SIOCGIFHWADDR  0x8927
++#define XSIM_LINUX_SIOCGIFINDEX   0x8933
++
++#define XSIM_LINUX_IFF_UP          0x0001
++#define XSIM_LINUX_IFF_BROADCAST   0x0002
++#define XSIM_LINUX_IFF_DEBUG       0x0004
++#define XSIM_LINUX_IFF_LOOPBACK    0x0008
++#define XSIM_LINUX_IFF_POINTOPOINT 0x0010
++#define XSIM_LINUX_IFF_RUNNING     0x0040
++#define XSIM_LINUX_IFF_NOARP       0x0080
++#define XSIM_LINUX_IFF_PROMISC     0x0100
++#define XSIM_LINUX_IFF_ALLMULTI    0x0200
++#define XSIM_LINUX_IFF_MULTICAST   0x1000
++
++#define XSIM_BSD_IFF_UP            0x0001
++#define XSIM_BSD_IFF_BROADCAST     0x0002
++#define XSIM_BSD_IFF_DEBUG         0x0004
++#define XSIM_BSD_IFF_LOOPBACK      0x0008
++#define XSIM_BSD_IFF_POINTOPOINT   0x0010
++#define XSIM_BSD_IFF_RUNNING       0x0040
++#define XSIM_BSD_IFF_NOARP         0x0080
++#define XSIM_BSD_IFF_PROMISC       0x0100
++#define XSIM_BSD_IFF_ALLMULTI      0x0200
++#define XSIM_BSD_IFF_SIMPLEX       0x0800
++#define XSIM_BSD_IFF_MULTICAST     0x8000
++
++#define XSIM_BSD_IFT_ETHER         0x06
++#define XSIM_BSD_IFT_LOOP          0x18
++
++#define XSIM_BSD_AF_INET           2
++#define XSIM_BSD_AF_INET6          30
++
++#define XSIM_RTF_UP                0x0001
++#define XSIM_RTF_GATEWAY           0x0002
++#define XSIM_RTF_HOST              0x0004
++#define XSIM_RTF_STATIC            0x0800
++
++struct xsim_linux_sockaddr {
++	unsigned short sa_family;
++	char sa_data[14];
++};
++
++struct xsim_linux_ifmap {
++	unsigned long mem_start;
++	unsigned long mem_end;
++	unsigned short base_addr;
++	unsigned char irq;
++	unsigned char dma;
++	unsigned char port;
++};
++
++struct xsim_linux_ifreq {
++	char lifr_name[16];
++	union {
++		struct xsim_linux_sockaddr lifr_addr;
++		struct xsim_linux_sockaddr lifr_dstaddr;
++		struct xsim_linux_sockaddr lifr_broadaddr;
++		struct xsim_linux_sockaddr lifr_netmask;
++		struct xsim_linux_sockaddr lifr_hwaddr;
++		short lifr_flags;
++		int lifr_ifindex;
++		int lifr_metric;
++		int lifr_mtu;
++		struct xsim_linux_ifmap lifr_map;
++		char lifr_slave[16];
++		char lifr_newname[16];
++		char *lifr_data;
++		unsigned char lifr_pad[24];
++	};
++};
++
++struct xsim_linux_ifconf {
++	int lifc_len;
++	union {
++		char *lifc_buf;
++		struct xsim_linux_ifreq *lifc_req;
++	};
++};
++
++struct xsim_net_iface {
++	char name[16];
++	uint32_t if_index;
++	uint16_t linux_flags;
++	uint16_t bsd_flags;
++	uint32_t mtu;
++	uint32_t ipv4_addr_be32;
++	uint32_t ipv4_netmask_be32;
++	uint32_t ipv4_broadaddr_be32;
++	uint8_t has_ipv4;
++	uint8_t has_netmask;
++	uint8_t has_broadaddr;
++	uint8_t has_mac;
++	uint8_t sdl_type;
++	uint8_t mac[6];
++};
++
++struct xsim_net_v4_route {
++	char iface[16];
++	uint32_t if_index;
++	uint32_t dest_be32;
++	uint32_t gateway_be32;
++	uint32_t mask_be32;
++	uint32_t flags;
++	uint32_t metric;
++};
++
++static inline void xsim_net_memset(void *dst, int val, size_t n)
++{
++	unsigned char *p = (unsigned char *)dst;
++	for (size_t i = 0; i < n; ++i)
++		p[i] = (unsigned char)val;
++}
++
++static inline void xsim_net_memcpy(void *dst, const void *src, size_t n)
++{
++	unsigned char *d = (unsigned char *)dst;
++	const unsigned char *s = (const unsigned char *)src;
++	for (size_t i = 0; i < n; ++i)
++		d[i] = s[i];
++}
++
++static inline int xsim_net_memcmp(const void *a, const void *b, size_t n)
++{
++	const unsigned char *pa = (const unsigned char *)a;
++	const unsigned char *pb = (const unsigned char *)b;
++	for (size_t i = 0; i < n; ++i) {
++		if (pa[i] != pb[i])
++			return (int)pa[i] - (int)pb[i];
++	}
++	return 0;
++}
++
++static inline size_t xsim_net_strnlen(const char *s, size_t maxlen)
++{
++	size_t n = 0;
++	while (n < maxlen && s[n] != '\0')
++		++n;
++	return n;
++}
++
++static inline size_t xsim_net_strlcpy(char *dst, const char *src, size_t size)
++{
++	size_t srclen = 0;
++	while (src[srclen] != '\0')
++		++srclen;
++	if (size > 0) {
++		size_t copy = srclen < (size - 1) ? srclen : (size - 1);
++		for (size_t i = 0; i < copy; ++i)
++			dst[i] = src[i];
++		dst[copy] = '\0';
++	}
++	return srclen;
++}
++
++static inline int xsim_net_streq(const char *a, const char *b)
++{
++	size_t i = 0;
++	while (a[i] != '\0' && b[i] != '\0') {
++		if (a[i] != b[i])
++			return 0;
++		++i;
++	}
++	return a[i] == b[i];
++}
++
++static inline long xsim_net_linux_dgram_socket(void)
++{
++#if defined(__NR_socketcall) && !defined(__x86_64__)
++	long args[6] = { XSIM_LINUX_AF_INET, XSIM_LINUX_SOCK_DGRAM, 0, 0, 0, 0 };
++	return LINUX_SYSCALL(__NR_socketcall, 1, args);
++#else
++	return LINUX_SYSCALL(__NR_socket, XSIM_LINUX_AF_INET, XSIM_LINUX_SOCK_DGRAM, 0);
++#endif
++}
++
++static inline long xsim_net_linux_setsockopt(int fd, int level, int optname, const void *optval, int optlen)
++{
++#if defined(__NR_socketcall) && !defined(__x86_64__)
++	long args[6] = { fd, level, optname, (long)optval, optlen, 0 };
++	return LINUX_SYSCALL(__NR_socketcall, 14, args);
++#else
++	return LINUX_SYSCALL(__NR_setsockopt, fd, level, optname, optval, optlen);
++#endif
++}
++
++static inline uint16_t xsim_iff_flags_linux_to_bsd(unsigned short lflags)
++{
++	uint16_t b = 0;
++	b |= (uint16_t)(lflags & (
++		XSIM_LINUX_IFF_UP |
++		XSIM_LINUX_IFF_BROADCAST |
++		XSIM_LINUX_IFF_DEBUG |
++		XSIM_LINUX_IFF_LOOPBACK |
++		XSIM_LINUX_IFF_POINTOPOINT |
++		XSIM_LINUX_IFF_RUNNING |
++		XSIM_LINUX_IFF_NOARP |
++		XSIM_LINUX_IFF_PROMISC |
++		XSIM_LINUX_IFF_ALLMULTI
++	));
++	if (lflags & XSIM_LINUX_IFF_MULTICAST)
++		b |= XSIM_BSD_IFF_MULTICAST;
++	if (!(lflags & (XSIM_LINUX_IFF_LOOPBACK | XSIM_LINUX_IFF_POINTOPOINT)))
++		b |= XSIM_BSD_IFF_SIMPLEX;
++	return b;
++}
++
++static inline int xsim_net_ifindex_to_name(uint32_t ifindex, char name_out[16])
++{
++	if (ifindex == 0)
++		return -22; /* -EINVAL */
++	long sock = xsim_net_linux_dgram_socket();
++	if (sock < 0)
++		return errno_linux_to_bsd((int)sock);
++	struct xsim_linux_ifreq ifr;
++	xsim_net_memset(&ifr, 0, sizeof(ifr));
++	ifr.lifr_ifindex = (int)ifindex;
++	long r = LINUX_SYSCALL(__NR_ioctl, sock, XSIM_LINUX_SIOCGIFNAME, &ifr);
++	close_internal((int)sock);
++	if (r < 0)
++		return errno_linux_to_bsd((int)r);
++	xsim_net_strlcpy(name_out, ifr.lifr_name, 16);
++	return 0;
++}
++
++static inline int xsim_net_ifname_to_index(const char *ifname, uint32_t *index_out)
++{
++	if (!ifname || !ifname[0])
++		return -22; /* -EINVAL */
++	long sock = xsim_net_linux_dgram_socket();
++	if (sock < 0)
++		return errno_linux_to_bsd((int)sock);
++	struct xsim_linux_ifreq ifr;
++	xsim_net_memset(&ifr, 0, sizeof(ifr));
++	xsim_net_strlcpy(ifr.lifr_name, ifname, sizeof(ifr.lifr_name));
++	long r = LINUX_SYSCALL(__NR_ioctl, sock, XSIM_LINUX_SIOCGIFINDEX, &ifr);
++	close_internal((int)sock);
++	if (r < 0)
++		return errno_linux_to_bsd((int)r);
++	*index_out = (uint32_t)ifr.lifr_ifindex;
++	return 0;
++}
++
++static inline int xsim_net_bind_fd_to_ifindex(int fd, uint32_t ifindex)
++{
++	if (ifindex == 0) {
++		char empty[1] = { '\0' };
++		long r = xsim_net_linux_setsockopt(fd, XSIM_LINUX_SOL_SOCKET, XSIM_LINUX_SO_BINDTODEVICE, empty, 0);
++		return (r < 0) ? errno_linux_to_bsd((int)r) : 0;
++	}
++	char name[16];
++	int err = xsim_net_ifindex_to_name(ifindex, name);
++	if (err < 0)
++		return err;
++	size_t len = xsim_net_strnlen(name, sizeof(name) - 1) + 1;
++	long r = xsim_net_linux_setsockopt(fd, XSIM_LINUX_SOL_SOCKET, XSIM_LINUX_SO_BINDTODEVICE, name, (int)len);
++	return (r < 0) ? errno_linux_to_bsd((int)r) : 0;
++}
++
++static inline int xsim_net_enumerate_ifaces(struct xsim_net_iface *out, int max_count)
++{
++	if (!out || max_count <= 0)
++		return -22;
++	int cap = max_count > XSIM_NET_MAX_IFACES ? XSIM_NET_MAX_IFACES : max_count;
++	struct xsim_linux_ifreq reqs[XSIM_NET_MAX_IFACES];
++	xsim_net_memset(reqs, 0, sizeof(reqs));
++	struct xsim_linux_ifconf lifc;
++	lifc.lifc_len = cap * (int)sizeof(struct xsim_linux_ifreq);
++	lifc.lifc_req = reqs;
++
++	long sock = xsim_net_linux_dgram_socket();
++	if (sock < 0)
++		return errno_linux_to_bsd((int)sock);
++
++	long r = LINUX_SYSCALL(__NR_ioctl, sock, XSIM_LINUX_SIOCGIFCONF, &lifc);
++	if (r < 0) {
++		close_internal((int)sock);
++		return errno_linux_to_bsd((int)r);
++	}
++
++	int count = lifc.lifc_len / (int)sizeof(struct xsim_linux_ifreq);
++	if (count > cap)
++		count = cap;
++
++	for (int i = 0; i < count; ++i) {
++		struct xsim_net_iface *dst = &out[i];
++		struct xsim_linux_ifreq *curr = &reqs[i];
++		struct xsim_linux_ifreq tmp;
++
++		xsim_net_memset(dst, 0, sizeof(*dst));
++		xsim_net_strlcpy(dst->name, curr->lifr_name, sizeof(dst->name));
++		if (curr->lifr_addr.sa_family == XSIM_LINUX_AF_INET) {
++			xsim_net_memcpy(&dst->ipv4_addr_be32, curr->lifr_addr.sa_data + 2, 4);
++			dst->has_ipv4 = 1;
++		}
++
++		xsim_net_memset(&tmp, 0, sizeof(tmp));
++		xsim_net_strlcpy(tmp.lifr_name, curr->lifr_name, sizeof(tmp.lifr_name));
++		if (LINUX_SYSCALL(__NR_ioctl, sock, XSIM_LINUX_SIOCGIFINDEX, &tmp) == 0 && tmp.lifr_ifindex > 0)
++			dst->if_index = (uint32_t)tmp.lifr_ifindex;
++		else
++			dst->if_index = (uint32_t)(i + 1);
++
++		xsim_net_memset(&tmp, 0, sizeof(tmp));
++		xsim_net_strlcpy(tmp.lifr_name, curr->lifr_name, sizeof(tmp.lifr_name));
++		if (LINUX_SYSCALL(__NR_ioctl, sock, XSIM_LINUX_SIOCGIFFLAGS, &tmp) == 0) {
++			dst->linux_flags = (uint16_t)tmp.lifr_flags;
++			dst->bsd_flags = xsim_iff_flags_linux_to_bsd((unsigned short)tmp.lifr_flags);
++		}
++		dst->sdl_type = (dst->bsd_flags & XSIM_BSD_IFF_LOOPBACK) ? XSIM_BSD_IFT_LOOP : XSIM_BSD_IFT_ETHER;
++
++		xsim_net_memset(&tmp, 0, sizeof(tmp));
++		xsim_net_strlcpy(tmp.lifr_name, curr->lifr_name, sizeof(tmp.lifr_name));
++		if (LINUX_SYSCALL(__NR_ioctl, sock, XSIM_LINUX_SIOCGIFMTU, &tmp) == 0 && tmp.lifr_mtu > 0)
++			dst->mtu = (uint32_t)tmp.lifr_mtu;
++
++		xsim_net_memset(&tmp, 0, sizeof(tmp));
++		xsim_net_strlcpy(tmp.lifr_name, curr->lifr_name, sizeof(tmp.lifr_name));
++		if (LINUX_SYSCALL(__NR_ioctl, sock, XSIM_LINUX_SIOCGIFHWADDR, &tmp) == 0) {
++			xsim_net_memcpy(dst->mac, tmp.lifr_hwaddr.sa_data, 6);
++			dst->has_mac = 1;
++		}
++
++		xsim_net_memset(&tmp, 0, sizeof(tmp));
++		xsim_net_strlcpy(tmp.lifr_name, curr->lifr_name, sizeof(tmp.lifr_name));
++		if (LINUX_SYSCALL(__NR_ioctl, sock, XSIM_LINUX_SIOCGIFNETMASK, &tmp) == 0 &&
++		    tmp.lifr_netmask.sa_family == XSIM_LINUX_AF_INET) {
++			xsim_net_memcpy(&dst->ipv4_netmask_be32, tmp.lifr_netmask.sa_data + 2, 4);
++			dst->has_netmask = 1;
++		}
++
++		if (dst->bsd_flags & XSIM_BSD_IFF_BROADCAST) {
++			xsim_net_memset(&tmp, 0, sizeof(tmp));
++			xsim_net_strlcpy(tmp.lifr_name, curr->lifr_name, sizeof(tmp.lifr_name));
++			if (LINUX_SYSCALL(__NR_ioctl, sock, XSIM_LINUX_SIOCGIFBRDADDR, &tmp) == 0 &&
++			    tmp.lifr_broadaddr.sa_family == XSIM_LINUX_AF_INET) {
++				xsim_net_memcpy(&dst->ipv4_broadaddr_be32, tmp.lifr_broadaddr.sa_data + 2, 4);
++				dst->has_broadaddr = 1;
++			}
++		}
++	}
++
++	close_internal((int)sock);
++	return count;
++}
++
++static inline const struct xsim_net_iface *xsim_net_find_iface_by_index(
++	const struct xsim_net_iface *ifaces, int count, uint32_t if_index)
++{
++	if (!ifaces || if_index == 0)
++		return NULL;
++	for (int i = 0; i < count; ++i) {
++		if (ifaces[i].if_index == if_index)
++			return &ifaces[i];
++	}
++	return NULL;
++}
++
++static inline const struct xsim_net_iface *xsim_net_find_iface_by_name(
++	const struct xsim_net_iface *ifaces, int count, const char *name)
++{
++	if (!ifaces || !name || !name[0])
++		return NULL;
++	for (int i = 0; i < count; ++i) {
++		if (xsim_net_streq(ifaces[i].name, name))
++			return &ifaces[i];
++	}
++	return NULL;
++}
++
++static inline int xsim_net_parse_hex_u32(const char *s, size_t len, uint32_t *out)
++{
++	uint32_t v = 0;
++	if (len == 0)
++		return -1;
++	for (size_t i = 0; i < len; ++i) {
++		char c = s[i];
++		uint32_t d;
++		if (c >= '0' && c <= '9')
++			d = (uint32_t)(c - '0');
++		else if (c >= 'a' && c <= 'f')
++			d = (uint32_t)(10 + (c - 'a'));
++		else if (c >= 'A' && c <= 'F')
++			d = (uint32_t)(10 + (c - 'A'));
++		else
++			return -1;
++		v = (v << 4) | d;
++	}
++	*out = v;
++	return 0;
++}
++
++static inline int xsim_net_parse_dec_u32(const char *s, size_t len, uint32_t *out)
++{
++	uint32_t v = 0;
++	if (len == 0)
++		return -1;
++	for (size_t i = 0; i < len; ++i) {
++		char c = s[i];
++		if (c < '0' || c > '9')
++			return -1;
++		v = v * 10u + (uint32_t)(c - '0');
++	}
++	*out = v;
++	return 0;
++}
++
++static inline int xsim_net_parse_v4_routes_buf(
++	const char *buf, size_t len,
++	const struct xsim_net_iface *ifaces, int iface_count,
++	struct xsim_net_v4_route *out, int max_routes)
++{
++	if (!buf || !out || max_routes <= 0)
++		return 0;
++	int cap = max_routes > XSIM_NET_MAX_ROUTES ? XSIM_NET_MAX_ROUTES : max_routes;
++	int n = 0;
++	size_t pos = 0;
++	int line_idx = 0;
++
++	while (pos < len && n < cap) {
++		size_t line_start = pos;
++		while (pos < len && buf[pos] != '\n')
++			++pos;
++		size_t line_end = pos;
++		if (pos < len && buf[pos] == '\n')
++			++pos;
++
++		if (line_idx == 0) {
++			++line_idx;
++			continue;
++		}
++		++line_idx;
++
++		const char *tok[8];
++		size_t tok_len[8];
++		int ntok = 0;
++		size_t p = line_start;
++		while (p < line_end && ntok < 8) {
++			while (p < line_end && (buf[p] == ' ' || buf[p] == '\t' || buf[p] == '\r'))
++				++p;
++			if (p >= line_end)
++				break;
++			size_t t0 = p;
++			while (p < line_end && buf[p] != ' ' && buf[p] != '\t' && buf[p] != '\r')
++				++p;
++			tok[ntok] = &buf[t0];
++			tok_len[ntok] = p - t0;
++			++ntok;
++		}
++		if (ntok < 8)
++			continue;
++
++		struct xsim_net_v4_route r;
++		xsim_net_memset(&r, 0, sizeof(r));
++		size_t ncopy = tok_len[0] < 15 ? tok_len[0] : 15;
++		xsim_net_memcpy(r.iface, tok[0], ncopy);
++		r.iface[ncopy] = '\0';
++
++		if (xsim_net_parse_hex_u32(tok[1], tok_len[1], &r.dest_be32) != 0)
++			continue;
++		if (xsim_net_parse_hex_u32(tok[2], tok_len[2], &r.gateway_be32) != 0)
++			continue;
++		if (xsim_net_parse_hex_u32(tok[3], tok_len[3], &r.flags) != 0)
++			continue;
++		if (xsim_net_parse_dec_u32(tok[6], tok_len[6], &r.metric) != 0)
++			r.metric = 0;
++		if (xsim_net_parse_hex_u32(tok[7], tok_len[7], &r.mask_be32) != 0)
++			continue;
++
++		const struct xsim_net_iface *matched = xsim_net_find_iface_by_name(ifaces, iface_count, r.iface);
++		if (matched)
++			r.if_index = matched->if_index;
++		else
++			(void)xsim_net_ifname_to_index(r.iface, &r.if_index);
++
++		out[n++] = r;
++	}
++	return n;
++}
++
++static inline int xsim_net_read_v4_routes(
++	const char *proc_route_path,
++	const struct xsim_net_iface *ifaces, int iface_count,
++	struct xsim_net_v4_route *out, int max_routes)
++{
++	const char *path = proc_route_path ? proc_route_path : "/proc/net/route";
++	long fd = LINUX_SYSCALL(__NR_openat, XSIM_LINUX_AT_FDCWD, path,
++		XSIM_LINUX_O_RDONLY | XSIM_LINUX_O_CLOEXEC, 0);
++	if (fd < 0)
++		return errno_linux_to_bsd((int)fd);
++
++	char buf[8192];
++	size_t total = 0;
++	while (total < sizeof(buf)) {
++		long n = LINUX_SYSCALL(__NR_read, (int)fd, buf + total, sizeof(buf) - total);
++		if (n <= 0)
++			break;
++		total += (size_t)n;
++	}
++	close_internal((int)fd);
++
++	return xsim_net_parse_v4_routes_buf(buf, total, ifaces, iface_count, out, max_routes);
++}
++
++static inline int xsim_net_mask_prefix_len(uint32_t mask_be32)
++{
++	return __builtin_popcount(mask_be32);
++}
++
++static inline int xsim_net_lookup_v4_route(
++	const struct xsim_net_v4_route *routes, int route_count,
++	uint32_t dst_be32, uint32_t required_ifindex,
++	struct xsim_net_v4_route *best_out)
++{
++	int found = 0;
++	int best_prefix = -1;
++	uint32_t best_metric = 0xffffffffu;
++
++	for (int i = 0; i < route_count; ++i) {
++		const struct xsim_net_v4_route *r = &routes[i];
++		if (!(r->flags & XSIM_RTF_UP))
++			continue;
++		if (required_ifindex != 0 && r->if_index != required_ifindex)
++			continue;
++		if ((dst_be32 & r->mask_be32) != (r->dest_be32 & r->mask_be32))
++			continue;
++		int plen = xsim_net_mask_prefix_len(r->mask_be32);
++		if (!found || plen > best_prefix || (plen == best_prefix && r->metric < best_metric)) {
++			found = 1;
++			best_prefix = plen;
++			best_metric = r->metric;
++			if (best_out)
++				*best_out = *r;
++		}
++	}
++	return found;
++}
++
++/* XSIM_NET_LINUX_END */
++
++#endif /* XSIM_NET_LINUX_H */
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/network/xsim_pfroute_impl.h b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/network/xsim_pfroute_impl.h
+new file mode 100644
+index 0000000..30b9d18
+--- /dev/null
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/helper/network/xsim_pfroute_impl.h
+@@ -0,0 +1,728 @@
++#ifndef XSIM_PFROUTE_IMPL_H
++#define XSIM_PFROUTE_IMPL_H
++
++#ifndef XSIM_HOST_TEST
++#include <stddef.h>
++#include <stdint.h>
++#include <darling/emulation/common/base.h>
++#include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/unistd/close.h>
++#include <darling/emulation/xnu_syscall/bsd/helper/network/xsim_net_linux.h>
++#endif
++
++/* XSIM_PFROUTE_IMPL_BEGIN */
++
++#define XSIM_PFROUTE_MAX_FDS       64
++#define XSIM_PFROUTE_MAX_V6_ROUTES 64
++
++#define XSIM_BSD_EPERM             1
++#define XSIM_BSD_ESRCH             3
++#define XSIM_BSD_ENOMEM            12
++#define XSIM_BSD_EFAULT            14
++#define XSIM_BSD_EINVAL            22
++#define XSIM_BSD_EPROTONOSUPPORT   43
++#define XSIM_BSD_EOPNOTSUPP        45
++#define XSIM_BSD_EAFNOSUPPORT      47
++
++#define XSIM_BSD_PF_ROUTE          17
++#define XSIM_BSD_AF_LINK           18
++
++#define XSIM_RTM_VERSION           5
++#define XSIM_RTM_GET               0x04
++#define XSIM_RTM_GET_SILENT        0x11
++
++#define XSIM_RTA_DST               0x01
++#define XSIM_RTA_GATEWAY           0x02
++#define XSIM_RTA_NETMASK           0x04
++#define XSIM_RTA_IFP               0x10
++
++#define XSIM_RTF_DONE              0x00000040u
++#define XSIM_RTF_IFSCOPE           0x01000000u
++
++#define XSIM_LINUX_PF_LOCAL        1
++#define XSIM_LINUX_F_SETFD         2
++#define XSIM_LINUX_FD_CLOEXEC      1
++#define XSIM_LINUX_MSG_DONTWAIT    0x40
++#define XSIM_LINUX_SYS_SOCKETPAIR  8
++#define XSIM_LINUX_SYS_SENDTO      11
++#define XSIM_LINUX_RTF_V6_REJECT   0x00200000u
++
++struct xsim_rt_msghdr {
++	uint16_t rtm_msglen;
++	uint8_t rtm_version;
++	uint8_t rtm_type;
++	uint16_t rtm_index;
++	uint16_t _pad;
++	int32_t rtm_flags;
++	int32_t rtm_addrs;
++	int32_t rtm_pid;
++	int32_t rtm_seq;
++	int32_t rtm_errno;
++	int32_t rtm_use;
++	uint32_t rtm_inits;
++	uint32_t rmx[14];
++};
++
++struct xsim_pfroute_sockaddr_in {
++	uint8_t sin_len;
++	uint8_t sin_family;
++	uint16_t sin_port;
++	uint32_t sin_addr;
++	uint8_t sin_zero[8];
++};
++
++struct xsim_pfroute_sockaddr_in6 {
++	uint8_t sin6_len;
++	uint8_t sin6_family;
++	uint16_t sin6_port;
++	uint32_t sin6_flowinfo;
++	uint8_t sin6_addr[16];
++	uint32_t sin6_scope_id;
++};
++
++struct xsim_pfroute_sockaddr_dl {
++	uint8_t sdl_len;
++	uint8_t sdl_family;
++	uint16_t sdl_index;
++	uint8_t sdl_type;
++	uint8_t sdl_nlen;
++	uint8_t sdl_alen;
++	uint8_t sdl_slen;
++	char sdl_data[16];
++};
++
++struct xsim_pfroute_slot {
++	int in_use;
++	int fd;
++	int peer_fd;
++	int protocol;
++};
++
++struct xsim_net_v6_route {
++	char iface[16];
++	uint32_t if_index;
++	uint8_t dest[16];
++	uint8_t gw[16];
++	uint8_t has_gw;
++	uint32_t prefix_len;
++	uint32_t flags;
++	uint32_t metric;
++};
++
++static volatile int xsim_pfroute_lock_word = 0;
++static volatile int xsim_pfroute_active_count = 0;
++static struct xsim_pfroute_slot xsim_pfroute_slots[XSIM_PFROUTE_MAX_FDS];
++
++static inline void xsim_pfroute_lock(void)
++{
++	while (__atomic_exchange_n(&xsim_pfroute_lock_word, 1, __ATOMIC_ACQUIRE) != 0) {
++#if defined(__i386__) || defined(__x86_64__)
++		__builtin_ia32_pause();
++#endif
++	}
++}
++
++static inline void xsim_pfroute_unlock(void)
++{
++	__atomic_store_n(&xsim_pfroute_lock_word, 0, __ATOMIC_RELEASE);
++}
++
++static inline uint32_t xsim_pfroute_htonl(uint32_t v)
++{
++	return ((v & 0x000000ffu) << 24) |
++	       ((v & 0x0000ff00u) << 8) |
++	       ((v & 0x00ff0000u) >> 8) |
++	       ((v & 0xff000000u) >> 24);
++}
++
++static inline size_t xsim_pfroute_round4(size_t n)
++{
++	if (n == 0)
++		return 4;
++	return (n + 3u) & ~(size_t)3u;
++}
++
++static inline int xsim_pfroute_hex_val(char c)
++{
++	if (c >= '0' && c <= '9')
++		return c - '0';
++	if (c >= 'a' && c <= 'f')
++		return 10 + (c - 'a');
++	if (c >= 'A' && c <= 'F')
++		return 10 + (c - 'A');
++	return -1;
++}
++
++static inline int xsim_pfroute_parse_hex_bytes(const char *s, size_t nchars, uint8_t *out, size_t nbytes)
++{
++	if (nchars != nbytes * 2)
++		return -1;
++	for (size_t i = 0; i < nbytes; ++i) {
++		int hi = xsim_pfroute_hex_val(s[i * 2]);
++		int lo = xsim_pfroute_hex_val(s[i * 2 + 1]);
++		if (hi < 0 || lo < 0)
++			return -1;
++		out[i] = (uint8_t)((hi << 4) | lo);
++	}
++	return 0;
++}
++
++static inline int xsim_pfroute_find_slot_locked(int fd)
++{
++	if (fd < 0)
++		return -1;
++	for (int i = 0; i < XSIM_PFROUTE_MAX_FDS; ++i) {
++		if (xsim_pfroute_slots[i].in_use && xsim_pfroute_slots[i].fd == fd)
++			return i;
++	}
++	return -1;
++}
++
++static inline int xsim_pfroute_is_nonzero_v6(const uint8_t addr[16])
++{
++	for (int i = 0; i < 16; ++i) {
++		if (addr[i] != 0)
++			return 1;
++	}
++	return 0;
++}
++
++static inline int xsim_pfroute_is_loopback_v6(const uint8_t addr[16])
++{
++	for (int i = 0; i < 15; ++i) {
++		if (addr[i] != 0)
++			return 0;
++	}
++	return addr[15] == 1;
++}
++
++static inline int xsim_pfroute_v6_prefix_match(
++	const uint8_t addr[16], const uint8_t net[16], uint32_t plen)
++{
++	if (plen > 128)
++		return 0;
++	uint32_t full = plen / 8u;
++	uint32_t rem = plen % 8u;
++	for (uint32_t i = 0; i < full; ++i) {
++		if (addr[i] != net[i])
++			return 0;
++	}
++	if (rem != 0) {
++		uint8_t mask = (uint8_t)(0xffu << (8u - rem));
++		if (((addr[full] ^ net[full]) & mask) != 0)
++			return 0;
++	}
++	return 1;
++}
++
++static inline void xsim_pfroute_fill_v6_netmask(uint32_t plen, uint8_t out[16])
++{
++	xsim_net_memset(out, 0, 16);
++	if (plen > 128)
++		plen = 128;
++	uint32_t full = plen / 8u;
++	uint32_t rem = plen % 8u;
++	for (uint32_t i = 0; i < full; ++i)
++		out[i] = 0xffu;
++	if (rem != 0 && full < 16)
++		out[full] = (uint8_t)(0xffu << (8u - rem));
++}
++
++static inline int xsim_pfroute_parse_v6_routes_buf(
++	const char *buf, size_t len,
++	const struct xsim_net_iface *ifaces, int iface_count,
++	struct xsim_net_v6_route *out, int max_routes)
++{
++	int count = 0;
++	size_t pos = 0;
++
++	while (pos < len && count < max_routes) {
++		size_t line_start = pos;
++		while (pos < len && buf[pos] != '\n')
++			++pos;
++		size_t line_end = pos;
++		if (pos < len && buf[pos] == '\n')
++			++pos;
++
++		const char *tok[10];
++		size_t tok_len[10];
++		int ntok = 0;
++		size_t p = line_start;
++		while (p < line_end && ntok < 10) {
++			while (p < line_end && (buf[p] == ' ' || buf[p] == '\t' || buf[p] == '\r'))
++				++p;
++			if (p >= line_end)
++				break;
++			size_t s = p;
++			while (p < line_end && buf[p] != ' ' && buf[p] != '\t' && buf[p] != '\r')
++				++p;
++			tok[ntok] = buf + s;
++			tok_len[ntok] = p - s;
++			++ntok;
++		}
++		if (ntok < 10)
++			continue;
++
++		struct xsim_net_v6_route r;
++		xsim_net_memset(&r, 0, sizeof(r));
++		if (xsim_pfroute_parse_hex_bytes(tok[0], tok_len[0], r.dest, 16) != 0)
++			continue;
++		if (xsim_net_parse_hex_u32(tok[1], tok_len[1], &r.prefix_len) != 0 || r.prefix_len > 128)
++			continue;
++		if (xsim_pfroute_parse_hex_bytes(tok[4], tok_len[4], r.gw, 16) != 0)
++			continue;
++		if (xsim_net_parse_hex_u32(tok[5], tok_len[5], &r.metric) != 0)
++			continue;
++		if (xsim_net_parse_hex_u32(tok[8], tok_len[8], &r.flags) != 0)
++			continue;
++
++		size_t ncopy = tok_len[9];
++		if (ncopy >= sizeof(r.iface))
++			ncopy = sizeof(r.iface) - 1;
++		xsim_net_memcpy(r.iface, tok[9], ncopy);
++		r.iface[ncopy] = '\0';
++
++		r.has_gw = xsim_pfroute_is_nonzero_v6(r.gw) ? 1 : 0;
++		const struct xsim_net_iface *iface = xsim_net_find_iface_by_name(ifaces, iface_count, r.iface);
++		if (!iface)
++			continue;
++		r.if_index = iface->if_index;
++		out[count++] = r;
++	}
++	return count;
++}
++
++static inline int xsim_pfroute_read_v6_routes(
++	const char *proc_ipv6_route_path,
++	const struct xsim_net_iface *ifaces, int iface_count,
++	struct xsim_net_v6_route *out, int max_routes)
++{
++	const char *path = proc_ipv6_route_path ? proc_ipv6_route_path : "/proc/net/ipv6_route";
++	long fd = LINUX_SYSCALL(__NR_openat, XSIM_LINUX_AT_FDCWD, path,
++		XSIM_LINUX_O_RDONLY | XSIM_LINUX_O_CLOEXEC, 0);
++	if (fd < 0)
++		return 0;
++
++	char buf[8192];
++	size_t total = 0;
++	while (total < sizeof(buf)) {
++		long n = LINUX_SYSCALL(__NR_read, (int)fd, buf + total, sizeof(buf) - total);
++		if (n <= 0)
++			break;
++		total += (size_t)n;
++	}
++	close_internal((int)fd);
++
++	return xsim_pfroute_parse_v6_routes_buf(buf, total, ifaces, iface_count, out, max_routes);
++}
++
++static inline long xsim_pfroute_open_impl(int protocol)
++{
++	if (protocol != 0 &&
++	    protocol != XSIM_BSD_PF_ROUTE &&
++	    protocol != XSIM_BSD_AF_INET &&
++	    protocol != XSIM_BSD_AF_INET6)
++		return -XSIM_BSD_EPROTONOSUPPORT;
++
++	int sv[2] = { -1, -1 };
++#ifdef __NR_socketcall
++	long args[6] = {
++		XSIM_LINUX_PF_LOCAL,
++		XSIM_LINUX_SOCK_DGRAM,
++		0,
++		(long)sv,
++		0,
++		0
++	};
++	long r = LINUX_SYSCALL(__NR_socketcall, XSIM_LINUX_SYS_SOCKETPAIR, args);
++#else
++	long r = LINUX_SYSCALL(__NR_socketpair, XSIM_LINUX_PF_LOCAL, XSIM_LINUX_SOCK_DGRAM, 0, sv);
++#endif
++	if (r < 0)
++		return errno_linux_to_bsd((int)r);
++
++	(void)LINUX_SYSCALL(__NR_fcntl, sv[1], XSIM_LINUX_F_SETFD, XSIM_LINUX_FD_CLOEXEC);
++
++	int stale_peer = -1;
++	xsim_pfroute_lock();
++	int stale = xsim_pfroute_find_slot_locked(sv[0]);
++	if (stale >= 0) {
++		stale_peer = xsim_pfroute_slots[stale].peer_fd;
++		xsim_net_memset(&xsim_pfroute_slots[stale], 0, sizeof(xsim_pfroute_slots[stale]));
++		int cur = __atomic_load_n(&xsim_pfroute_active_count, __ATOMIC_RELAXED);
++		if (cur > 0)
++			__atomic_store_n(&xsim_pfroute_active_count, cur - 1, __ATOMIC_RELEASE);
++	}
++
++	int free_idx = -1;
++	for (int i = 0; i < XSIM_PFROUTE_MAX_FDS; ++i) {
++		if (!xsim_pfroute_slots[i].in_use) {
++			free_idx = i;
++			break;
++		}
++	}
++	if (free_idx < 0) {
++		xsim_pfroute_unlock();
++		if (stale_peer >= 0)
++			close_internal(stale_peer);
++		close_internal(sv[0]);
++		close_internal(sv[1]);
++		return -XSIM_BSD_ENOMEM;
++	}
++
++	xsim_pfroute_slots[free_idx].in_use = 1;
++	xsim_pfroute_slots[free_idx].fd = sv[0];
++	xsim_pfroute_slots[free_idx].peer_fd = sv[1];
++	xsim_pfroute_slots[free_idx].protocol = protocol;
++	__atomic_add_fetch(&xsim_pfroute_active_count, 1, __ATOMIC_RELEASE);
++	xsim_pfroute_unlock();
++
++	if (stale_peer >= 0)
++		close_internal(stale_peer);
++
++	return (long)sv[0];
++}
++
++static inline void xsim_pfroute_on_close_impl(int fd)
++{
++	if (fd < 0)
++		return;
++	if (__atomic_load_n(&xsim_pfroute_active_count, __ATOMIC_ACQUIRE) == 0)
++		return;
++
++	int peer_fd = -1;
++	xsim_pfroute_lock();
++	int idx = xsim_pfroute_find_slot_locked(fd);
++	if (idx >= 0) {
++		peer_fd = xsim_pfroute_slots[idx].peer_fd;
++		xsim_net_memset(&xsim_pfroute_slots[idx], 0, sizeof(xsim_pfroute_slots[idx]));
++		int cur = __atomic_load_n(&xsim_pfroute_active_count, __ATOMIC_RELAXED);
++		if (cur > 0)
++			__atomic_store_n(&xsim_pfroute_active_count, cur - 1, __ATOMIC_RELEASE);
++	}
++	xsim_pfroute_unlock();
++
++	if (peer_fd >= 0)
++		close_internal(peer_fd);
++}
++
++static inline int xsim_pfroute_try_write_with_routes(
++	int fd, const void *buf, size_t len, long *retval_out,
++	const char *proc_route_path, const char *proc_ipv6_route_path)
++{
++	if (fd < 0 || !retval_out)
++		return 0;
++	if (__atomic_load_n(&xsim_pfroute_active_count, __ATOMIC_ACQUIRE) == 0)
++		return 0;
++
++	int peer_fd = -1;
++	xsim_pfroute_lock();
++	int slot_idx = xsim_pfroute_find_slot_locked(fd);
++	if (slot_idx >= 0)
++		peer_fd = xsim_pfroute_slots[slot_idx].peer_fd;
++	xsim_pfroute_unlock();
++
++	if (peer_fd < 0)
++		return 0;
++
++	if (!buf) {
++		*retval_out = -XSIM_BSD_EFAULT;
++		return 1;
++	}
++	if (len < sizeof(struct xsim_rt_msghdr)) {
++		*retval_out = -XSIM_BSD_EINVAL;
++		return 1;
++	}
++
++	struct xsim_rt_msghdr req;
++	xsim_net_memcpy(&req, buf, sizeof(req));
++	if (req.rtm_version != XSIM_RTM_VERSION) {
++		*retval_out = -XSIM_BSD_EPROTONOSUPPORT;
++		return 1;
++	}
++	if (req.rtm_type != XSIM_RTM_GET && req.rtm_type != XSIM_RTM_GET_SILENT) {
++		*retval_out = -XSIM_BSD_EPERM;
++		return 1;
++	}
++	if (!(req.rtm_addrs & XSIM_RTA_DST) || len < sizeof(struct xsim_rt_msghdr) + 4) {
++		*retval_out = -XSIM_BSD_EINVAL;
++		return 1;
++	}
++
++	const uint8_t *dst_ptr = (const uint8_t *)buf + sizeof(struct xsim_rt_msghdr);
++	size_t avail = len - sizeof(struct xsim_rt_msghdr);
++	uint8_t dst_len = dst_ptr[0];
++	uint8_t dst_family = dst_ptr[1];
++	if (dst_len < 4 || dst_len > avail) {
++		*retval_out = -XSIM_BSD_EINVAL;
++		return 1;
++	}
++
++	uint32_t scoped_ifindex = ((uint32_t)req.rtm_flags & XSIM_RTF_IFSCOPE) ? req.rtm_index : 0;
++
++	struct xsim_net_iface ifaces[XSIM_NET_MAX_IFACES];
++	int n_ifaces = xsim_net_enumerate_ifaces(ifaces, XSIM_NET_MAX_IFACES);
++	if (n_ifaces <= 0) {
++		*retval_out = -XSIM_BSD_ESRCH;
++		return 1;
++	}
++
++	const struct xsim_net_iface *matched_iface = NULL;
++	int is_v6 = 0;
++	int has_gw = 0;
++	uint32_t v4_dst_be32 = 0;
++	uint32_t v4_gw_be32 = 0;
++	uint32_t v4_mask_be32 = 0;
++	uint8_t v6_dst[16];
++	uint8_t v6_gw[16];
++	uint8_t v6_mask[16];
++	xsim_net_memset(v6_dst, 0, sizeof(v6_dst));
++	xsim_net_memset(v6_gw, 0, sizeof(v6_gw));
++	xsim_net_memset(v6_mask, 0, sizeof(v6_mask));
++
++	if (dst_family == XSIM_BSD_AF_INET) {
++		if (dst_len < 8) {
++			*retval_out = -XSIM_BSD_EINVAL;
++			return 1;
++		}
++		xsim_net_memcpy(&v4_dst_be32, dst_ptr + 4, sizeof(v4_dst_be32));
++
++		int best_plen = -1;
++		int best_direct = 0;
++		uint32_t lo_default_mask = xsim_pfroute_htonl(0xff000000u);
++
++		if (v4_dst_be32 != 0) {
++			for (int i = 0; i < n_ifaces; ++i) {
++				const struct xsim_net_iface *ifc = &ifaces[i];
++				if (!(ifc->linux_flags & XSIM_LINUX_IFF_UP) || !ifc->has_ipv4)
++					continue;
++				if (scoped_ifindex != 0 && ifc->if_index != scoped_ifindex)
++					continue;
++				uint32_t mask = ifc->has_netmask ? ifc->ipv4_netmask_be32
++					: ((ifc->linux_flags & XSIM_LINUX_IFF_LOOPBACK) ? lo_default_mask : 0xffffffffu);
++				if ((v4_dst_be32 & mask) != (ifc->ipv4_addr_be32 & mask))
++					continue;
++				int plen = xsim_net_mask_prefix_len(mask);
++				if (matched_iface == NULL || plen > best_plen) {
++					matched_iface = ifc;
++					best_plen = plen;
++					best_direct = 1;
++					has_gw = 0;
++					v4_gw_be32 = 0;
++					v4_mask_be32 = mask;
++				}
++			}
++		}
++
++		struct xsim_net_v4_route v4_routes[XSIM_NET_MAX_ROUTES];
++		int n_v4 = xsim_net_read_v4_routes(proc_route_path, ifaces, n_ifaces, v4_routes, XSIM_NET_MAX_ROUTES);
++		struct xsim_net_v4_route best_r;
++		if (n_v4 > 0 && xsim_net_lookup_v4_route(v4_routes, n_v4, v4_dst_be32, scoped_ifindex, &best_r)) {
++			const struct xsim_net_iface *rifc = xsim_net_find_iface_by_index(ifaces, n_ifaces, best_r.if_index);
++			if (rifc && (rifc->linux_flags & XSIM_LINUX_IFF_UP)) {
++				int rplen = xsim_net_mask_prefix_len(best_r.mask_be32);
++				int rdirect = (best_r.flags & XSIM_RTF_GATEWAY) ? 0 : 1;
++				if (matched_iface == NULL ||
++				    rplen > best_plen ||
++				    (rplen == best_plen && rdirect > best_direct)) {
++					matched_iface = rifc;
++					best_plen = rplen;
++					best_direct = rdirect;
++					has_gw = (best_r.flags & XSIM_RTF_GATEWAY) && best_r.gateway_be32 != 0;
++					v4_gw_be32 = has_gw ? best_r.gateway_be32 : 0;
++					v4_mask_be32 = best_r.mask_be32;
++				}
++			}
++		}
++
++		if (!matched_iface) {
++			*retval_out = -XSIM_BSD_ESRCH;
++			return 1;
++		}
++	} else if (dst_family == XSIM_BSD_AF_INET6) {
++		if (dst_len < 24) {
++			*retval_out = -XSIM_BSD_EINVAL;
++			return 1;
++		}
++		is_v6 = 1;
++		xsim_net_memcpy(v6_dst, dst_ptr + 8, 16);
++
++		struct xsim_net_v6_route v6_routes[XSIM_PFROUTE_MAX_V6_ROUTES];
++		int n_v6 = xsim_pfroute_read_v6_routes(proc_ipv6_route_path, ifaces, n_ifaces, v6_routes, XSIM_PFROUTE_MAX_V6_ROUTES);
++		int best_plen = -1;
++		uint32_t best_metric = 0xffffffffu;
++		for (int i = 0; i < n_v6; ++i) {
++			const struct xsim_net_v6_route *r = &v6_routes[i];
++			if (!(r->flags & XSIM_RTF_UP) || (r->flags & XSIM_LINUX_RTF_V6_REJECT))
++				continue;
++			if (scoped_ifindex != 0 && r->if_index != scoped_ifindex)
++				continue;
++			const struct xsim_net_iface *rifc = xsim_net_find_iface_by_index(ifaces, n_ifaces, r->if_index);
++			if (!rifc || !(rifc->linux_flags & XSIM_LINUX_IFF_UP))
++				continue;
++			if (!xsim_pfroute_v6_prefix_match(v6_dst, r->dest, r->prefix_len))
++				continue;
++			int plen = (int)r->prefix_len;
++			if (matched_iface == NULL || plen > best_plen || (plen == best_plen && r->metric < best_metric)) {
++				matched_iface = rifc;
++				best_plen = plen;
++				best_metric = r->metric;
++				has_gw = r->has_gw;
++				xsim_net_memcpy(v6_gw, r->gw, 16);
++				xsim_pfroute_fill_v6_netmask(r->prefix_len, v6_mask);
++			}
++		}
++
++		if (!matched_iface && xsim_pfroute_is_loopback_v6(v6_dst)) {
++			for (int i = 0; i < n_ifaces; ++i) {
++				const struct xsim_net_iface *ifc = &ifaces[i];
++				if (!(ifc->linux_flags & XSIM_LINUX_IFF_UP) ||
++				    !(ifc->linux_flags & XSIM_LINUX_IFF_LOOPBACK))
++					continue;
++				if (scoped_ifindex != 0 && ifc->if_index != scoped_ifindex)
++					continue;
++				matched_iface = ifc;
++				has_gw = 0;
++				xsim_pfroute_fill_v6_netmask(128, v6_mask);
++				break;
++			}
++		}
++
++		if (!matched_iface) {
++			*retval_out = -XSIM_BSD_ESRCH;
++			return 1;
++		}
++	} else {
++		*retval_out = -XSIM_BSD_EAFNOSUPPORT;
++		return 1;
++	}
++
++	uint8_t reply_buf[256];
++	xsim_net_memset(reply_buf, 0, sizeof(reply_buf));
++	size_t off = sizeof(struct xsim_rt_msghdr);
++
++	size_t name_len = xsim_net_strnlen(matched_iface->name, sizeof(matched_iface->name));
++	size_t sdl_raw = 8u + name_len;
++	if (sdl_raw < 20u)
++		sdl_raw = 20u;
++	size_t sdl_aligned = xsim_pfroute_round4(sdl_raw);
++	if (sdl_aligned > sizeof(struct xsim_pfroute_sockaddr_dl))
++		sdl_aligned = sizeof(struct xsim_pfroute_sockaddr_dl);
++
++	struct xsim_pfroute_sockaddr_dl sdl;
++	xsim_net_memset(&sdl, 0, sizeof(sdl));
++	sdl.sdl_len = (uint8_t)sdl_raw;
++	sdl.sdl_family = XSIM_BSD_AF_LINK;
++	sdl.sdl_index = (uint16_t)matched_iface->if_index;
++	sdl.sdl_type = matched_iface->sdl_type;
++	sdl.sdl_nlen = (uint8_t)name_len;
++	if (name_len > sizeof(sdl.sdl_data))
++		name_len = sizeof(sdl.sdl_data);
++	xsim_net_memcpy(sdl.sdl_data, matched_iface->name, name_len);
++
++	if (!is_v6) {
++		struct xsim_pfroute_sockaddr_in sa_dst;
++		xsim_net_memset(&sa_dst, 0, sizeof(sa_dst));
++		sa_dst.sin_len = (uint8_t)sizeof(sa_dst);
++		sa_dst.sin_family = XSIM_BSD_AF_INET;
++		sa_dst.sin_addr = v4_dst_be32;
++		xsim_net_memcpy(reply_buf + off, &sa_dst, sizeof(sa_dst));
++		off += xsim_pfroute_round4(sizeof(sa_dst));
++
++		if (has_gw) {
++			struct xsim_pfroute_sockaddr_in sa_gw;
++			xsim_net_memset(&sa_gw, 0, sizeof(sa_gw));
++			sa_gw.sin_len = (uint8_t)sizeof(sa_gw);
++			sa_gw.sin_family = XSIM_BSD_AF_INET;
++			sa_gw.sin_addr = v4_gw_be32;
++			xsim_net_memcpy(reply_buf + off, &sa_gw, sizeof(sa_gw));
++			off += xsim_pfroute_round4(sizeof(sa_gw));
++		} else {
++			xsim_net_memcpy(reply_buf + off, &sdl, sdl_raw);
++			off += sdl_aligned;
++		}
++
++		struct xsim_pfroute_sockaddr_in sa_mask;
++		xsim_net_memset(&sa_mask, 0, sizeof(sa_mask));
++		sa_mask.sin_len = (uint8_t)sizeof(sa_mask);
++		sa_mask.sin_family = XSIM_BSD_AF_INET;
++		sa_mask.sin_addr = v4_mask_be32;
++		xsim_net_memcpy(reply_buf + off, &sa_mask, sizeof(sa_mask));
++		off += xsim_pfroute_round4(sizeof(sa_mask));
++	} else {
++		struct xsim_pfroute_sockaddr_in6 sa_dst6;
++		xsim_net_memset(&sa_dst6, 0, sizeof(sa_dst6));
++		sa_dst6.sin6_len = (uint8_t)sizeof(sa_dst6);
++		sa_dst6.sin6_family = XSIM_BSD_AF_INET6;
++		xsim_net_memcpy(sa_dst6.sin6_addr, v6_dst, 16);
++		xsim_net_memcpy(reply_buf + off, &sa_dst6, sizeof(sa_dst6));
++		off += xsim_pfroute_round4(sizeof(sa_dst6));
++
++		if (has_gw) {
++			struct xsim_pfroute_sockaddr_in6 sa_gw6;
++			xsim_net_memset(&sa_gw6, 0, sizeof(sa_gw6));
++			sa_gw6.sin6_len = (uint8_t)sizeof(sa_gw6);
++			sa_gw6.sin6_family = XSIM_BSD_AF_INET6;
++			xsim_net_memcpy(sa_gw6.sin6_addr, v6_gw, 16);
++			xsim_net_memcpy(reply_buf + off, &sa_gw6, sizeof(sa_gw6));
++			off += xsim_pfroute_round4(sizeof(sa_gw6));
++		} else {
++			xsim_net_memcpy(reply_buf + off, &sdl, sdl_raw);
++			off += sdl_aligned;
++		}
++
++		struct xsim_pfroute_sockaddr_in6 sa_mask6;
++		xsim_net_memset(&sa_mask6, 0, sizeof(sa_mask6));
++		sa_mask6.sin6_len = (uint8_t)sizeof(sa_mask6);
++		sa_mask6.sin6_family = XSIM_BSD_AF_INET6;
++		xsim_net_memcpy(sa_mask6.sin6_addr, v6_mask, 16);
++		xsim_net_memcpy(reply_buf + off, &sa_mask6, sizeof(sa_mask6));
++		off += xsim_pfroute_round4(sizeof(sa_mask6));
++	}
++
++	xsim_net_memcpy(reply_buf + off, &sdl, sdl_raw);
++	off += sdl_aligned;
++
++	struct xsim_rt_msghdr reply;
++	xsim_net_memset(&reply, 0, sizeof(reply));
++	reply.rtm_msglen = (uint16_t)off;
++	reply.rtm_version = XSIM_RTM_VERSION;
++	reply.rtm_type = XSIM_RTM_GET;
++	reply.rtm_index = (uint16_t)matched_iface->if_index;
++	reply.rtm_flags = (int32_t)(XSIM_RTF_UP | XSIM_RTF_DONE |
++		(has_gw ? XSIM_RTF_GATEWAY : 0u) |
++		(scoped_ifindex ? XSIM_RTF_IFSCOPE : 0u));
++	reply.rtm_addrs = XSIM_RTA_DST | XSIM_RTA_GATEWAY | XSIM_RTA_NETMASK | XSIM_RTA_IFP;
++	reply.rtm_pid = (req.rtm_pid != 0) ? req.rtm_pid : (int32_t)LINUX_SYSCALL(__NR_getpid);
++	reply.rtm_seq = req.rtm_seq;
++	reply.rtm_errno = 0;
++	reply.rtm_inits = 0;
++	reply.rmx[1] = matched_iface->mtu;
++	xsim_net_memcpy(reply_buf, &reply, sizeof(reply));
++
++#ifdef __NR_socketcall
++	long sargs[6] = {
++		(long)peer_fd,
++		(long)reply_buf,
++		(long)off,
++		(long)XSIM_LINUX_MSG_DONTWAIT,
++		0,
++		0
++	};
++	long sr = LINUX_SYSCALL(__NR_socketcall, XSIM_LINUX_SYS_SENDTO, sargs);
++#else
++	long sr = LINUX_SYSCALL(__NR_sendto, peer_fd, reply_buf, off, XSIM_LINUX_MSG_DONTWAIT, NULL, 0);
++#endif
++	if (sr < 0) {
++		*retval_out = errno_linux_to_bsd((int)sr);
++		return 1;
++	}
++
++	*retval_out = (long)len;
++	return 1;
++}
++
++/* XSIM_PFROUTE_IMPL_END */
++
++#endif /* XSIM_PFROUTE_IMPL_H */
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/network/connect.h b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/network/connect.h
+index c112321..e22c036 100644
+--- a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/network/connect.h
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/network/connect.h
+@@ -1,8 +1,24 @@
+ #ifndef LINUX_CONNECT_H
+ #define LINUX_CONNECT_H
+ 
++#include <stddef.h>
++#include <stdint.h>
++
++struct xsim_sa_endpoints {
++	unsigned int sae_srcif;
++	const void *sae_srcaddr;
++	unsigned int sae_srcaddrlen;
++	const void *sae_dstaddr;
++	unsigned int sae_dstaddrlen;
++};
++
+ long sys_connect(int fd, const void* name, int socklen);
+ long sys_connect_nocancel(int fd, const void* name, int socklen);
++long sys_connectx(int s, const struct xsim_sa_endpoints *endpoints,
++		  uint32_t associd, unsigned int flags,
++		  const void *iov, unsigned int iovcnt,
++		  size_t *len, uint32_t *connid);
++long sys_disconnectx(int s, uint32_t associd, uint32_t connid);
+ 
+ #define LINUX_SYS_CONNECT	3
+ 
+diff --git a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/network/socket.h b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/network/socket.h
+index 1db3882..5383246 100644
+--- a/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/network/socket.h
++++ b/darling/src/libsystem_kernel/emulation/include/xnu_syscall/bsd/impl/network/socket.h
+@@ -1,6 +1,16 @@
+ #ifndef LINUX_SOCKET_H
+ #define LINUX_SOCKET_H
+ 
++#include <stddef.h>
++#include <stdint.h>
++
+ long sys_socket(int domain, int type, int protocol);
++int xsim_pfroute_try_write(int fd, const void *buf, unsigned long len, long *retval_out);
++void xsim_pfroute_on_close(int fd);
++long sys_necp_open(int flags);
++long sys_necp_client_action(int necp_fd, uint32_t action,
++			    uint8_t *client_id, size_t client_id_len,
++			    uint8_t *buffer, size_t buffer_size);
++void xsim_necp_on_close(int fd);
+ 
+ #endif // LINUX_SOCKET_H
+diff --git a/darling/src/libsystem_kernel/emulation/src/conversion/network/getsockopt.c b/darling/src/libsystem_kernel/emulation/src/conversion/network/getsockopt.c
+index 36b559b..1022727 100644
+--- a/darling/src/libsystem_kernel/emulation/src/conversion/network/getsockopt.c
++++ b/darling/src/libsystem_kernel/emulation/src/conversion/network/getsockopt.c
+@@ -78,7 +78,7 @@ int sockopt_bsd_to_linux(int* level, int* optname, void** optval, void* optbuf)
+ 			case BSD_SO_LINGER_SEC:
+ 				*optname = LINUX_SO_LINGER; break;
+ 			case BSD_SO_NOSIGNAL:
+-				*optname = 0; break; // FIXME: send() with MSG_NOSIGNAL...
++				*optname = 0; break;
+ 			default:
+ 				return -EINVAL;
+ 		}
+@@ -90,12 +90,18 @@ int sockopt_bsd_to_linux(int* level, int* optname, void** optval, void* optbuf)
+ 			case BSD_TCP_NODELAY:
+ 			case BSD_TCP_MAXSEG:
+ 				break;
++			case BSD_TCP_NOPUSH:
++				*optname = LINUX_TCP_CORK; break;
+ 			case BSD_TCP_KEEPALIVE:
+ 				*optname = LINUX_TCP_KEEPIDLE; break;
++			case BSD_TCP_CONNECTIONTIMEOUT:
++				*optname = LINUX_TCP_USER_TIMEOUT; break;
+ 			case BSD_TCP_KEEPINTVL:
+ 				*optname = LINUX_TCP_KEEPINTVL; break;
+ 			case BSD_TCP_KEEPCNT:
+ 				*optname = LINUX_TCP_KEEPCNT; break;
++			case BSD_TCP_NOTSENT_LOWAT:
++				*optname = LINUX_TCP_NOTSENT_LOWAT; break;
+ 			default:
+ 				return -ENOTSUP;
+ 		}
+@@ -129,6 +135,10 @@ int sockopt_bsd_to_linux(int* level, int* optname, void** optval, void* optbuf)
+ 				*optname = LINUX_IP_DROP_MEMBERSHIP; break;
+ 			case BSD_IP_RECVTTL:
+ 				*optname = LINUX_IP_RECVTTL; break;
++			case BSD_IP_PKTINFO:
++				*optname = LINUX_IP_PKTINFO; break;
++			case BSD_IP_DONTFRAG:
++				*optname = LINUX_IP_MTU_DISCOVER; break;
+ 			default:
+ 				return -ENOTSUP;
+ 		}
+@@ -163,6 +173,18 @@ int sockopt_bsd_to_linux(int* level, int* optname, void** optval, void* optbuf)
+ 				*optname = LINUX_IPV6_2292RTHDR; break;
+ 			case BSD_IPV6_V6ONLY:
+ 				*optname = LINUX_IPV6_V6ONLY; break;
++			case BSD_IPV6_RECVTCLASS:
++				*optname = LINUX_IPV6_RECVTCLASS; break;
++			case BSD_IPV6_TCLASS:
++				*optname = LINUX_IPV6_TCLASS; break;
++			case BSD_IPV6_RECVHOPLIMIT:
++				*optname = LINUX_IPV6_RECVHOPLIMIT; break;
++			case BSD_IPV6_PKTINFO:
++				*optname = LINUX_IPV6_PKTINFO; break;
++			case BSD_IPV6_RECVPKTINFO:
++				*optname = LINUX_IPV6_RECVPKTINFO; break;
++			case BSD_IPV6_DONTFRAG:
++				*optname = LINUX_IPV6_DONTFRAG; break;
+ 			default:
+ 				return -ENOTSUP;
+ 		}
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
+index e342e3b..303ecd2 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/bsd_syscall_table.c
+@@ -916,6 +916,8 @@ void* __bsd_syscall_table[600] = {
+ 	[442] = sys_guarded_close_np,
+ 	[443] = sys_guarded_kqueue_np,
+ 	[444] = sys_change_fdguard_np,
++	[447] = sys_connectx,
++	[448] = sys_disconnectx,
+ #ifndef VARIANT_DYLD
+ 	[461] = xsim_sys_getattrlistbulk,
+ #else
+@@ -949,6 +951,8 @@ void* __bsd_syscall_table[600] = {
+ 	[494] = sys_persona,
+ 	[499] = sys_work_interval_ctl,
+ 	[500] = sys_getentropy,
++	[501] = sys_necp_open,
++	[502] = sys_necp_client_action,
+ 	[515] = sys_ulock_wait,
+ 	[516] = sys_ulock_wake,
+ 	[517] = sys_fclonefileat,
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/helper/ioctl/socket.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/helper/ioctl/socket.c
+index f890ab2..c8635c5 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/helper/ioctl/socket.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/helper/ioctl/socket.c
+@@ -8,15 +8,155 @@
+ #include <sys/sockio.h>
+ #include <netinet6/in6_var.h>
+ 
++#include <darling/emulation/conversion/errno.h>
++#include <darling/emulation/xnu_syscall/bsd/helper/network/duct.h>
++#include <darling/emulation/xnu_syscall/bsd/helper/network/xsim_net_linux.h>
++
++#define XSIM_IFRTYPE_LOOPBACK        1u
++#define XSIM_IFRTYPE_WIRED           2u
++
++#define XSIM_SIOCGIFDELEGATE         0xc020699dU
++#define XSIM_SIOCGIFEXPENSIVE        0xc02069a0U
++#define XSIM_SIOCGIFFUNCTIONALTYPE   0xc02069adU
++#define XSIM_SIOCGIFCONSTRAINED      0xc02069ccU
++#define XSIM_SIOCGIFULTRACONSTRAINED 0xc02069daU
++
++static int xsim_fill_linux_ifreq_name(struct xsim_linux_ifreq *lifr, const struct ifreq *ifr)
++{
++	if (!ifr)
++		return -EFAULT;
++	xsim_net_memset(lifr, 0, sizeof(*lifr));
++	xsim_net_strlcpy(lifr->lifr_name, ifr->ifr_name, sizeof(lifr->lifr_name));
++	return 0;
++}
++
++static int xsim_ioctl_get_sockaddr(int fd, unsigned int linux_cmd, struct ifreq *ifr)
++{
++	struct xsim_linux_ifreq lifr;
++	int err = xsim_fill_linux_ifreq_name(&lifr, ifr);
++	if (err < 0)
++		return err;
++	long r = __real_ioctl(fd, (int)linux_cmd, &lifr);
++	if (r < 0)
++		return errno_linux_to_bsd((int)r);
++	int flen = sockaddr_fixup_from_linux((struct sockaddr_fixup *)&ifr->ifr_addr, &lifr.lifr_addr, sizeof(lifr.lifr_addr));
++	return (flen < 0) ? flen : 0;
++}
++
+ int handle_socket(int fd, unsigned int cmd, void* arg, int* retval)
+ {
++	struct ifreq* ifr = (struct ifreq*)arg;
++	struct xsim_linux_ifreq lifr;
++
+ 	switch (cmd)
+ 	{
+-		// TODO: This has to be implemented for container with separate networking
+ 		case SIOCGIFFLAGS:
++		{
++			int err = xsim_fill_linux_ifreq_name(&lifr, ifr);
++			if (err < 0) {
++				*retval = err;
++				return IOCTL_HANDLED;
++			}
++			long r = __real_ioctl(fd, XSIM_LINUX_SIOCGIFFLAGS, &lifr);
++			if (r < 0) {
++				*retval = errno_linux_to_bsd((int)r);
++				return IOCTL_HANDLED;
++			}
++			ifr->ifr_flags = (short)xsim_iff_flags_linux_to_bsd((unsigned short)lifr.lifr_flags);
++			*retval = 0;
++			return IOCTL_HANDLED;
++		}
++		case SIOCGIFMTU:
++		{
++			int err = xsim_fill_linux_ifreq_name(&lifr, ifr);
++			if (err < 0) {
++				*retval = err;
++				return IOCTL_HANDLED;
++			}
++			long r = __real_ioctl(fd, XSIM_LINUX_SIOCGIFMTU, &lifr);
++			if (r < 0) {
++				*retval = errno_linux_to_bsd((int)r);
++				return IOCTL_HANDLED;
++			}
++			ifr->ifr_mtu = lifr.lifr_mtu;
++			*retval = 0;
++			return IOCTL_HANDLED;
++		}
++		case SIOCGIFDEVMTU:
++		{
++			int err = xsim_fill_linux_ifreq_name(&lifr, ifr);
++			if (err < 0) {
++				*retval = err;
++				return IOCTL_HANDLED;
++			}
++			long r = __real_ioctl(fd, XSIM_LINUX_SIOCGIFMTU, &lifr);
++			if (r < 0) {
++				*retval = errno_linux_to_bsd((int)r);
++				return IOCTL_HANDLED;
++			}
++			ifr->ifr_devmtu.ifdm_current = lifr.lifr_mtu;
++			ifr->ifr_devmtu.ifdm_min = 68;
++			ifr->ifr_devmtu.ifdm_max = lifr.lifr_mtu;
++			*retval = 0;
++			return IOCTL_HANDLED;
++		}
++		case SIOCGIFMETRIC:
++		{
++			int err = xsim_fill_linux_ifreq_name(&lifr, ifr);
++			if (err < 0) {
++				*retval = err;
++				return IOCTL_HANDLED;
++			}
++			long r = __real_ioctl(fd, XSIM_LINUX_SIOCGIFMETRIC, &lifr);
++			if (r < 0) {
++				*retval = errno_linux_to_bsd((int)r);
++				return IOCTL_HANDLED;
++			}
++			ifr->ifr_metric = lifr.lifr_metric;
++			*retval = 0;
++			return IOCTL_HANDLED;
++		}
++		case SIOCGIFADDR:
++			*retval = xsim_ioctl_get_sockaddr(fd, XSIM_LINUX_SIOCGIFADDR, ifr);
++			return IOCTL_HANDLED;
++		case SIOCGIFNETMASK:
++			*retval = xsim_ioctl_get_sockaddr(fd, XSIM_LINUX_SIOCGIFNETMASK, ifr);
++			return IOCTL_HANDLED;
++		case SIOCGIFBRDADDR:
++			*retval = xsim_ioctl_get_sockaddr(fd, XSIM_LINUX_SIOCGIFBRDADDR, ifr);
++			return IOCTL_HANDLED;
++		case SIOCGIFDSTADDR:
++			*retval = xsim_ioctl_get_sockaddr(fd, XSIM_LINUX_SIOCGIFDSTADDR, ifr);
++			return IOCTL_HANDLED;
++		case XSIM_SIOCGIFFUNCTIONALTYPE:
++		case XSIM_SIOCGIFEXPENSIVE:
++		case XSIM_SIOCGIFCONSTRAINED:
++		case XSIM_SIOCGIFULTRACONSTRAINED:
++		case XSIM_SIOCGIFDELEGATE:
++		{
++			int err = xsim_fill_linux_ifreq_name(&lifr, ifr);
++			if (err < 0) {
++				*retval = err;
++				return IOCTL_HANDLED;
++			}
++			long r = __real_ioctl(fd, XSIM_LINUX_SIOCGIFFLAGS, &lifr);
++			if (r < 0) {
++				*retval = errno_linux_to_bsd((int)r);
++				return IOCTL_HANDLED;
++			}
++			uint32_t val = 0u;
++			if (cmd == XSIM_SIOCGIFFUNCTIONALTYPE) {
++				val = (lifr.lifr_flags & XSIM_LINUX_IFF_LOOPBACK)
++					? XSIM_IFRTYPE_LOOPBACK
++					: XSIM_IFRTYPE_WIRED;
++			}
++			xsim_net_memcpy(&ifr->ifr_ifru, &val, sizeof(val));
++			*retval = 0;
++			return IOCTL_HANDLED;
++		}
+ 		case SIOCSIFFLAGS:
+-		case SIOCAIFADDR: // set IPv4 address
+-		case SIOCAIFADDR_IN6: // set IPv6 address
++		case SIOCAIFADDR:
++		case SIOCAIFADDR_IN6:
+ 			*retval = -ENOTSUP;
+ 			return IOCTL_HANDLED;
+ 	}
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/helper/misc/sysctl_net.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/helper/misc/sysctl_net.c
+index 8fabdda..0114ae7 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/helper/misc/sysctl_net.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/helper/misc/sysctl_net.c
+@@ -7,217 +7,264 @@
+ #include <net/if_dl.h>
+ #include <netinet/in.h>
+ 
+-#include <darling/emulation/xnu_syscall/bsd/impl/network/socket.h>
+-#include <darling/emulation/xnu_syscall/bsd/helper/network/duct.h>
+-#include <darling/emulation/xnu_syscall/bsd/impl/ioctl/ioctl.h>
+-#include <darling/emulation/xnu_syscall/bsd/impl/unistd/close.h>
+-
+-extern void* memset(void* destination, int value, size_t length);
+-extern void* memcpy(void* destination, const void* source, size_t n);
+-extern size_t strnlen(const char* string, size_t max_length);
+-extern char* strncpy(char* destination, const char* source, size_t length);
+-extern size_t strlcpy(char* destination, const char* source, size_t size);
++#include <darling/emulation/xnu_syscall/bsd/helper/network/xsim_net_linux.h>
+ 
+ static sysctl_handler(handle_route);
+-static int do_iflist(void* old, unsigned long* oldlen);
+-
+-#define LINUX_SIOCGIFCONF 0x8912
+-#define LINUX_SIOCGIFHWADDR 0x8927
+-#define LINUX_SIOCGIFBRDADDR 0x8919
+-#define LINUX_SIOCGIFNETMASK 0x891b
+-#define LINUX_IFNAMSIZ 16
+-
+-#define MAC_LENGTH 6
+-
+-struct linux_sockaddr {
+-	unsigned short sa_family;
+-	char sa_data[14];
+-};
+-
+-struct linux_ifmap {
+-	unsigned long mem_start;
+-	unsigned long mem_end;
+-	unsigned short base_addr;
+-	unsigned char irq;
+-	unsigned char dma;
+-	unsigned char port;
+-};
+-
+-struct linux_ifreq {
+-	char lifr_name[LINUX_IFNAMSIZ];
+-	union {
+-		struct linux_sockaddr lifr_addr;
+-		struct linux_sockaddr lifr_dstaddr;
+-		struct linux_sockaddr lifr_broadaddr;
+-		struct linux_sockaddr lifr_netmask;
+-		struct linux_sockaddr lifr_hwaddr;
+-		short lifr_flags;
+-		int lifr_ifindex;
+-		int lifr_metric;
+-		int lifr_mtu;
+-		struct linux_ifmap lifr_map;
+-		char lifr_slave[LINUX_IFNAMSIZ];
+-		char lifr_newname[LINUX_IFNAMSIZ];
+-		char* lifr_data;
+-	};
+-};
+-
+-// arbitrary number; only exists to avoid blowing up the stack
+-#define IFC_MAX_INTERFACES 5
+-
+-struct linux_ifconf {
+-	int lifc_len;
+-	union {
+-		char* lifc_buf;
+-		struct linux_ifreq* lifc_req;
+-	};
+-};
+ 
+ enum {
+ 	_NET_ROUTE = 17,
+ };
+ 
+ enum {
++	_NET_RT_DUMP = 1,
++	_NET_RT_FLAGS = 2,
+ 	_NET_RT_IFLIST = 3,
++	_NET_RT_IFLIST2 = 6,
++	_NET_RT_DUMP2 = 7,
+ };
+ 
+ const struct known_sysctl sysctls_net[] = {
+-	// technically a CTLTYPE_NODE in XNU, but for us that means that it has children and isn't a variable in and of itself.
+-	// the actual value doesn't really matter as long as it's not CTLTYPE_NODE
+ 	{ .oid = _NET_ROUTE, .type = CTLTYPE_OPAQUE, .exttype = "", .name = "route", .handler = handle_route },
+ 	{ .oid = -1 },
+ };
+ 
+-static unsigned long round_up_sizeof_u32(unsigned long number) {
++static unsigned long round_up_sizeof_u32(unsigned long number)
++{
+ 	return (number + (sizeof(uint32_t) - 1)) & ~(sizeof(uint32_t) - 1);
+ }
+ 
+-static int do_iflist(void* old, unsigned long* oldlen) {
+-	// we only do IPv4 addresses for now
+-	int tmp_sock;
+-	char buf[IFC_MAX_INTERFACES * sizeof(struct linux_ifreq)];
+-	struct linux_ifconf lifc = {
+-		.lifc_len = sizeof(buf),
+-		.lifc_buf = buf,
+-	};
+-	int status = 0;
+-	char* old_ptr = old;
+-	unsigned long total_len = 0;
++static void fill_sockaddr_in(struct sockaddr_in *sin, uint32_t addr_be32)
++{
++	xsim_net_memset(sin, 0, sizeof(*sin));
++	sin->sin_len = (unsigned char)sizeof(*sin);
++	sin->sin_family = AF_INET;
++	sin->sin_addr.s_addr = addr_be32;
++}
+ 
+-	if ((status = tmp_sock = sys_socket(AF_INET, SOCK_DGRAM, 0)) < 0)
+-		goto out;
+-
+-	if ((status = __real_ioctl(tmp_sock, LINUX_SIOCGIFCONF, &lifc)) < 0)
+-		goto out;
+-
+-	for (int i = 0; i < lifc.lifc_len; i += sizeof(struct linux_ifreq)) {
+-		struct linux_ifreq* curr = &lifc.lifc_req[i / sizeof(struct linux_ifreq)];
+-		size_t name_len = strnlen(curr->lifr_name, sizeof(curr->lifr_name));
+-		size_t additional_sockaddr_len = name_len + MAC_LENGTH;
+-		additional_sockaddr_len = (additional_sockaddr_len <= sizeof(((struct sockaddr_dl*)NULL)->sdl_data)) ? 0 : (additional_sockaddr_len - sizeof(((struct sockaddr_dl*)NULL)->sdl_data));
+-		size_t ifm_length = sizeof(struct if_msghdr) + round_up_sizeof_u32(sizeof(struct sockaddr_dl) + additional_sockaddr_len);
+-		size_t ifam_length = sizeof(struct ifa_msghdr) + round_up_sizeof_u32(sizeof(struct sockaddr)) * 3;
+-		// technically not correct; SIOCGIFCONF could return the same interfaces in a different order on each call
+-		// but this is enough for our purposes
+-		size_t iface_idx = (i / sizeof(struct linux_ifreq)) + 1;
+-
+-		if (old && *oldlen >= total_len + ifm_length) {
+-			struct if_msghdr* ifm = (void*)old_ptr;
+-			struct sockaddr_dl* dl = (void*)(old_ptr + sizeof(struct if_msghdr));
+-			struct linux_ifreq tmp;
+-
+-			memset(old_ptr, 0, ifm_length);
+-
+-			ifm->ifm_msglen = ifm_length;
+-			ifm->ifm_index = iface_idx;
+-			ifm->ifm_type = RTM_IFINFO;
+-			ifm->ifm_version = RTM_VERSION;
+-			ifm->ifm_addrs = RTA_IFP;
+-
+-			dl->sdl_len = sizeof(struct sockaddr_dl) + additional_sockaddr_len;
+-			dl->sdl_family = AF_LINK;
+-			dl->sdl_index = ifm->ifm_index;
+-			/* dl->sdl_type = 0; */ // TODO: determine this somehow
+-			dl->sdl_nlen = name_len;
+-			dl->sdl_alen = MAC_LENGTH;
+-			dl->sdl_slen = 0; // ???
+-
+-			memcpy(dl->sdl_data, curr->lifr_name, name_len);
+-
+-			// grab the MAC
+-			memcpy(tmp.lifr_name, curr->lifr_name, sizeof(curr->lifr_name));
+-			if ((status = __real_ioctl(tmp_sock, LINUX_SIOCGIFHWADDR, &tmp)) < 0)
+-				goto out;
+-			memcpy(LLADDR(dl), tmp.lifr_hwaddr.sa_data, MAC_LENGTH);
+-
+-			old_ptr += ifm_length;
+-		}
+-		total_len += ifm_length;
++static int do_iflist(int af, void *old, unsigned long *oldlen, int is_iflist2)
++{
++	struct xsim_net_iface ifaces[XSIM_NET_MAX_IFACES];
++	int count = xsim_net_enumerate_ifaces(ifaces, XSIM_NET_MAX_IFACES);
++	if (count < 0) {
++		*oldlen = 0;
++		return count;
++	}
+ 
+-		if (old && *oldlen >= total_len + ifam_length) {
+-			struct ifa_msghdr* ifam = (void*)old_ptr;
+-			struct sockaddr* netmask = (void*)(old_ptr + sizeof(struct ifa_msghdr));
+-			struct sockaddr* ip_addr = (void*)(old_ptr + sizeof(struct ifa_msghdr) + round_up_sizeof_u32(sizeof(struct sockaddr)));
+-			struct sockaddr* broad_addr = (void*)(old_ptr + sizeof(struct ifa_msghdr) + round_up_sizeof_u32(sizeof(struct sockaddr)) * 2);
+-			struct linux_ifreq tmp;
++	unsigned long orig_len = *oldlen;
++	char *old_ptr = (char *)old;
++	unsigned long total_len = 0;
++	unsigned long hdr_size = is_iflist2 ? round_up_sizeof_u32(sizeof(struct if_msghdr2))
++					    : round_up_sizeof_u32(sizeof(struct if_msghdr));
++	unsigned long sa_step = round_up_sizeof_u32(sizeof(struct sockaddr_in));
++
++	uint32_t seen_ifidx[XSIM_NET_MAX_IFACES];
++	int n_seen = 0;
++
++	for (int i = 0; i < count; ++i) {
++		const struct xsim_net_iface *iface = &ifaces[i];
++		int already_seen = 0;
++		for (int s = 0; s < n_seen; ++s) {
++			if (seen_ifidx[s] == iface->if_index) {
++				already_seen = 1;
++				break;
++			}
++		}
+ 
+-			memset(old_ptr, 0, ifam_length);
++		if (!already_seen) {
++			if (n_seen < XSIM_NET_MAX_IFACES)
++				seen_ifidx[n_seen++] = iface->if_index;
++
++			size_t name_len = xsim_net_strnlen(iface->name, sizeof(iface->name));
++			size_t mac_len = iface->has_mac ? 6u : 0u;
++			size_t sdl_payload = name_len + mac_len;
++			size_t extra_sdl = (sdl_payload <= sizeof(((struct sockaddr_dl *)NULL)->sdl_data))
++				? 0u
++				: (sdl_payload - sizeof(((struct sockaddr_dl *)NULL)->sdl_data));
++			size_t sdl_len = sizeof(struct sockaddr_dl) + extra_sdl;
++			size_t ifm_length = hdr_size + round_up_sizeof_u32(sdl_len);
++
++			if (old && orig_len >= total_len + ifm_length) {
++				xsim_net_memset(old_ptr, 0, ifm_length);
++				if (is_iflist2) {
++					struct if_msghdr2 *ifm2 = (struct if_msghdr2 *)old_ptr;
++					ifm2->ifm_msglen = (unsigned short)ifm_length;
++					ifm2->ifm_version = RTM_VERSION;
++					ifm2->ifm_type = RTM_IFINFO2;
++					ifm2->ifm_addrs = RTA_IFP;
++					ifm2->ifm_flags = (int)iface->bsd_flags;
++					ifm2->ifm_index = (unsigned short)iface->if_index;
++					ifm2->ifm_snd_maxlen = 128;
++					ifm2->ifm_data.ifi_type = iface->sdl_type;
++					ifm2->ifm_data.ifi_addrlen = (unsigned char)mac_len;
++					ifm2->ifm_data.ifi_mtu = iface->mtu;
++				} else {
++					struct if_msghdr *ifm = (struct if_msghdr *)old_ptr;
++					ifm->ifm_msglen = (unsigned short)ifm_length;
++					ifm->ifm_version = RTM_VERSION;
++					ifm->ifm_type = RTM_IFINFO;
++					ifm->ifm_addrs = RTA_IFP;
++					ifm->ifm_flags = (int)iface->bsd_flags;
++					ifm->ifm_index = (unsigned short)iface->if_index;
++					ifm->ifm_data.ifi_type = iface->sdl_type;
++					ifm->ifm_data.ifi_addrlen = (unsigned char)mac_len;
++					ifm->ifm_data.ifi_mtu = iface->mtu;
++				}
++
++				struct sockaddr_dl *dl = (struct sockaddr_dl *)(old_ptr + hdr_size);
++				dl->sdl_len = (unsigned char)sdl_len;
++				dl->sdl_family = AF_LINK;
++				dl->sdl_index = (unsigned short)iface->if_index;
++				dl->sdl_type = iface->sdl_type;
++				dl->sdl_nlen = (unsigned char)name_len;
++				dl->sdl_alen = (unsigned char)mac_len;
++				dl->sdl_slen = 0;
++				xsim_net_memcpy(dl->sdl_data, iface->name, name_len);
++				if (mac_len > 0)
++					xsim_net_memcpy(LLADDR(dl), iface->mac, mac_len);
++				old_ptr += ifm_length;
++			}
++			total_len += ifm_length;
++		}
+ 
+-			ifam->ifam_msglen = ifam_length;
+-			ifam->ifam_index = iface_idx;
+-			ifam->ifam_type = RTM_NEWADDR;
+-			ifam->ifam_version = RTM_VERSION;
+-			ifam->ifam_addrs = RTA_NETMASK | RTA_IFA | RTA_BRD;
++		if (iface->has_ipv4 && (af == 0 || af == AF_INET)) {
++			int has_brd = ((iface->bsd_flags & IFF_BROADCAST) != 0) && iface->has_broadaddr;
++			size_t addr_count = has_brd ? 3u : 2u;
++			size_t ifam_length = round_up_sizeof_u32(sizeof(struct ifa_msghdr)) + sa_step * addr_count;
++
++			if (old && orig_len >= total_len + ifam_length) {
++				struct ifa_msghdr *ifam = (struct ifa_msghdr *)old_ptr;
++				size_t off = round_up_sizeof_u32(sizeof(struct ifa_msghdr));
++				struct sockaddr_in *netmask = (struct sockaddr_in *)(old_ptr + off);
++				struct sockaddr_in *ip_addr = (struct sockaddr_in *)(old_ptr + off + sa_step);
++
++				xsim_net_memset(old_ptr, 0, ifam_length);
++				ifam->ifam_msglen = (unsigned short)ifam_length;
++				ifam->ifam_index = (unsigned short)iface->if_index;
++				ifam->ifam_type = RTM_NEWADDR;
++				ifam->ifam_version = RTM_VERSION;
++				ifam->ifam_flags = (int)iface->bsd_flags;
++				ifam->ifam_addrs = RTA_NETMASK | RTA_IFA | (has_brd ? RTA_BRD : 0);
++
++				fill_sockaddr_in(netmask, iface->has_netmask ? iface->ipv4_netmask_be32 : 0u);
++				fill_sockaddr_in(ip_addr, iface->ipv4_addr_be32);
++				if (has_brd) {
++					struct sockaddr_in *broad_addr = (struct sockaddr_in *)(old_ptr + off + sa_step * 2u);
++					fill_sockaddr_in(broad_addr, iface->ipv4_broadaddr_be32);
++				}
++				old_ptr += ifam_length;
++			}
++			total_len += ifam_length;
++		}
++	}
+ 
+-			sockaddr_fixup_from_linux((struct sockaddr_fixup*)ip_addr, &curr->lifr_addr, sizeof(struct linux_sockaddr));
++	*oldlen = total_len;
++	if (old != NULL && orig_len < total_len)
++		return -ENOMEM;
++	return 0;
++}
+ 
+-			memcpy(tmp.lifr_name, curr->lifr_name, sizeof(curr->lifr_name));
++static int do_rt_dump(int af, int req_flags, void *old, unsigned long *oldlen, int mode)
++{
++	if (af != 0 && af != AF_INET) {
++		*oldlen = 0;
++		return 0;
++	}
+ 
+-			// get the netmask
+-			if ((status = __real_ioctl(tmp_sock, LINUX_SIOCGIFNETMASK, &tmp)) < 0)
+-				goto out;
+-			sockaddr_fixup_from_linux((struct sockaddr_fixup*)netmask, &tmp.lifr_netmask, sizeof(struct linux_sockaddr));
++	struct xsim_net_iface ifaces[XSIM_NET_MAX_IFACES];
++	int n_if = xsim_net_enumerate_ifaces(ifaces, XSIM_NET_MAX_IFACES);
++	if (n_if < 0)
++		n_if = 0;
+ 
+-			// get the broadcast address
+-			if ((status = __real_ioctl(tmp_sock, LINUX_SIOCGIFBRDADDR, &tmp)) < 0)
+-				goto out;
+-			sockaddr_fixup_from_linux((struct sockaddr_fixup*)broad_addr, &tmp.lifr_broadaddr, sizeof(struct linux_sockaddr));
++	struct xsim_net_v4_route routes[XSIM_NET_MAX_ROUTES];
++	int n_rt = xsim_net_read_v4_routes(NULL, ifaces, n_if, routes, XSIM_NET_MAX_ROUTES);
++	if (n_rt < 0)
++		n_rt = 0;
+ 
+-			old_ptr += ifam_length;
++	unsigned long orig_len = *oldlen;
++	char *old_ptr = (char *)old;
++	unsigned long total_len = 0;
++	int is_dump2 = (mode == _NET_RT_DUMP2);
++	unsigned long hdr_size = is_dump2 ? round_up_sizeof_u32(sizeof(struct rt_msghdr2))
++					  : round_up_sizeof_u32(sizeof(struct rt_msghdr));
++	unsigned long sa_step = round_up_sizeof_u32(sizeof(struct sockaddr_in));
++
++	for (int i = 0; i < n_rt; ++i) {
++		const struct xsim_net_v4_route *r = &routes[i];
++		if (!(r->flags & XSIM_RTF_UP))
++			continue;
++		int bsd_flags = (int)(r->flags & (RTF_UP | RTF_GATEWAY | RTF_HOST));
++		if (r->dest_be32 == 0u && r->mask_be32 == 0u)
++			bsd_flags |= RTF_STATIC;
++		if (mode == _NET_RT_FLAGS && req_flags != 0 && (bsd_flags & req_flags) != req_flags)
++			continue;
++
++		int has_gw = (r->flags & XSIM_RTF_GATEWAY) != 0;
++		size_t sa_count = has_gw ? 3u : 2u;
++		size_t msg_len = hdr_size + sa_step * sa_count;
++		const struct xsim_net_iface *iface = xsim_net_find_iface_by_index(ifaces, n_if, r->if_index);
++		uint32_t mtu = (iface && iface->mtu > 0) ? iface->mtu : 0u;
++
++		if (old && orig_len >= total_len + msg_len) {
++			xsim_net_memset(old_ptr, 0, msg_len);
++			int rtm_addrs = RTA_DST | (has_gw ? RTA_GATEWAY : 0) | RTA_NETMASK;
++			if (is_dump2) {
++				struct rt_msghdr2 *rtm2 = (struct rt_msghdr2 *)old_ptr;
++				rtm2->rtm_msglen = (unsigned short)msg_len;
++				rtm2->rtm_version = RTM_VERSION;
++				rtm2->rtm_type = RTM_GET2;
++				rtm2->rtm_index = (unsigned short)r->if_index;
++				rtm2->rtm_flags = bsd_flags;
++				rtm2->rtm_addrs = rtm_addrs;
++				rtm2->rtm_rmx.rmx_mtu = mtu;
++			} else {
++				struct rt_msghdr *rtm = (struct rt_msghdr *)old_ptr;
++				rtm->rtm_msglen = (unsigned short)msg_len;
++				rtm->rtm_version = RTM_VERSION;
++				rtm->rtm_type = RTM_GET;
++				rtm->rtm_index = (unsigned short)r->if_index;
++				rtm->rtm_flags = bsd_flags;
++				rtm->rtm_addrs = rtm_addrs;
++				rtm->rtm_rmx.rmx_mtu = mtu;
++			}
++
++			size_t off = hdr_size;
++			fill_sockaddr_in((struct sockaddr_in *)(old_ptr + off), r->dest_be32);
++			off += sa_step;
++			if (has_gw) {
++				fill_sockaddr_in((struct sockaddr_in *)(old_ptr + off), r->gateway_be32);
++				off += sa_step;
++			}
++			fill_sockaddr_in((struct sockaddr_in *)(old_ptr + off), r->mask_be32);
++			old_ptr += msg_len;
+ 		}
+-		total_len += ifam_length;
++		total_len += msg_len;
+ 	}
+ 
+-	// we succeeded if we got here
+-	status = 0;
+-
+-out:
+-	if (tmp_sock >= 0) {
+-		// ignore errors while closing
+-		close_internal(tmp_sock);
+-	}
+ 	*oldlen = total_len;
+-	return status;
+-};
++	if (old != NULL && orig_len < total_len)
++		return -ENOMEM;
++	return 0;
++}
+ 
+-static sysctl_handler(handle_route) {
+-	int status = 0;
++static sysctl_handler(handle_route)
++{
++	if (nlen != 6)
++		return -EINVAL;
+ 
+-	if (nlen != 6) {
+-		status = -EINVAL;
+-		goto out;
+-	}
++	int af = name[3];
++	int op = name[4];
++	int arg = name[5];
+ 
+-	// name[4] is the desired operation
+-	switch (name[4]) {
++	switch (op) {
++		case _NET_RT_DUMP:
++		case _NET_RT_DUMP2:
++		case _NET_RT_FLAGS:
++			return do_rt_dump(af, arg, old, oldlen, op);
+ 		case _NET_RT_IFLIST:
+-			status = do_iflist(old, oldlen);
+-			break;
++			return do_iflist(af, old, oldlen, 0);
++		case _NET_RT_IFLIST2:
++			return do_iflist(af, old, oldlen, 1);
+ 		default:
+-			status = -EINVAL;
+-			goto out;
++			return -EINVAL;
+ 	}
+-
+-out:
+-	return status;
+ }
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/connect.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/connect.c
+index bbf6f3a..5d7db68 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/connect.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/connect.c
+@@ -7,7 +7,9 @@
+ #include <darling/emulation/conversion/errno.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/network/duct.h>
++#include <darling/emulation/xnu_syscall/bsd/helper/network/xsim_net_linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/bsdthread/cancelable.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/network/bind.h>
+ 
+ extern void *memcpy(void *dest, const void *src, __SIZE_TYPE__ n);
+ extern __SIZE_TYPE__ strlen(const char* src);
+@@ -27,10 +29,9 @@ long sys_connect(int fd, const void* name, int socklen)
+ long __attribute__((visibility("default"))) sys_connect_nocancel(int fd, const void* name, int socklen)
+ {
+ 	int ret;
+-	int linux_domain;
+ 	struct sockaddr_fixup* fixed;
+ 
+-	if (socklen > 512)
++	if (socklen <= 0 || socklen > 512)
+ 		return -EINVAL;
+ 
+ 	fixed = __builtin_alloca(sockaddr_fixup_size_from_bsd(name, socklen));
+@@ -39,7 +40,7 @@ long __attribute__((visibility("default"))) sys_connect_nocancel(int fd, const v
+ 		return ret;
+ 
+ #ifdef __NR_socketcall
+-	ret = LINUX_SYSCALL(__NR_socketcall, LINUX_SYS_CONNECT, ((long[6]) { fd, fixed, socklen }));
++	ret = LINUX_SYSCALL(__NR_socketcall, LINUX_SYS_CONNECT, ((long[6]) { fd, (long)fixed, socklen }));
+ #else
+ 	ret = LINUX_SYSCALL(__NR_connect, fd, fixed, socklen);
+ #endif
+@@ -49,3 +50,73 @@ long __attribute__((visibility("default"))) sys_connect_nocancel(int fd, const v
+ 
+ 	return ret;
+ }
++
++long sys_connectx(int s, const struct xsim_sa_endpoints *endpoints,
++		  uint32_t associd, unsigned int flags,
++		  const void *iov, unsigned int iovcnt,
++		  size_t *len, uint32_t *connid)
++{
++	(void)associd;
++	(void)flags;
++	CANCELATION_POINT();
++
++	if (!endpoints || !endpoints->sae_dstaddr || endpoints->sae_dstaddrlen == 0 ||
++	    endpoints->sae_dstaddrlen > 512u)
++		return -EINVAL;
++	if (iovcnt > 0u && (!iov || !len))
++		return -EINVAL;
++	if (len != NULL)
++		*len = 0;
++
++	if (endpoints->sae_srcif != 0u) {
++		int err = xsim_net_bind_fd_to_ifindex(s, endpoints->sae_srcif);
++		if (err < 0)
++			return err;
++	}
++
++	if (endpoints->sae_srcaddr != NULL && endpoints->sae_srcaddrlen > 0u) {
++		long bret = sys_bind(s, endpoints->sae_srcaddr, (int)endpoints->sae_srcaddrlen);
++		if (bret < 0)
++			return bret;
++	}
++
++	long ret = sys_connect_nocancel(s, endpoints->sae_dstaddr, (int)endpoints->sae_dstaddrlen);
++	if (ret == -EINPROGRESS) {
++		if (connid != NULL)
++			*connid = 1u;
++		return -EINPROGRESS;
++	}
++	if (ret < 0)
++		return ret;
++
++	if (connid != NULL)
++		*connid = 1u;
++
++	if (iov != NULL && iovcnt > 0u) {
++		long wret = LINUX_SYSCALL(__NR_writev, s, iov, iovcnt);
++		if (wret < 0)
++			return errno_linux_to_bsd((int)wret);
++		if (len != NULL)
++			*len = (size_t)wret;
++	}
++	return 0;
++}
++
++long sys_disconnectx(int s, uint32_t associd, uint32_t connid)
++{
++	CANCELATION_POINT();
++
++	if (associd != 0u && associd != 0xffffffffu)
++		return -EINVAL;
++	if (connid != 0u && connid != 1u && connid != 0xffffffffu)
++		return -EINVAL;
++
++#ifdef __NR_socketcall
++	long ret = LINUX_SYSCALL(__NR_socketcall, 13 /* LINUX_SYS_SHUTDOWN */, ((long[6]) { s, 2 }));
++#else
++	long ret = LINUX_SYSCALL(__NR_shutdown, s, 2 /* SHUT_RDWR */);
++#endif
++	if (ret < 0)
++		return errno_linux_to_bsd((int)ret);
++	return 0;
++}
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/getsockopt.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/getsockopt.c
+index 941c0e6..df5ba28 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/getsockopt.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/getsockopt.c
+@@ -1,6 +1,7 @@
+ #include <darling/emulation/xnu_syscall/bsd/impl/network/getsockopt.h>
+ 
+ #include <stddef.h>
++#include <sys/errno.h>
+ 
+ #include <darling/emulation/common/base.h>
+ #include <darling/emulation/conversion/errno.h>
+@@ -12,12 +13,16 @@
+ long sys_getsockopt(int fd, int level, int optname, void* optval, int* optlen)
+ {
+ 	int ret, linux_level, linux_optname;
+-	
++	long meta_ret = 0;
++
++	if (xsim_sockopt_get_meta(fd, level, optname, optval, optlen, &meta_ret))
++		return meta_ret;
++
+ 	linux_level = level;
+ 	linux_optname = optname;
+-	
++
+ 	ret = sockopt_bsd_to_linux(&linux_level, &linux_optname, NULL, optval);
+-	
++
+ 	if (ret != 0 || !linux_optname)
+ 		return ret;
+ 
+@@ -46,15 +51,27 @@ long sys_getsockopt(int fd, int level, int optname, void* optval, int* optlen)
+ 				if (err && *err)
+ 					*err = errno_linux_to_bsd(*err);
+ 			}
+-			else if (optname == BSD_SO_RCVTIMEO)
++			else if ((optname == BSD_SO_RCVTIMEO || optname == BSD_SO_SNDTIMEO) &&
++				 optval && optlen && *optlen >= (int)sizeof(struct linux_timeval))
+ 			{
+-				// This only makes a difference on big-endian (PPC)
+ 				struct linux_timeval ltv = *((struct linux_timeval*) optval);
+ 				struct bsd_timeval* btv = (struct bsd_timeval*) optval;
+ 				btv->tv_sec = ltv.tv_sec;
+-				btv->tv_usec = ltv.tv_usec;
++				btv->tv_usec = (int32_t)ltv.tv_usec;
+ 			}
+ 		}
++		else if (level == XNU_IPPROTO_IP && optname == BSD_IP_DONTFRAG &&
++			 optval && optlen && *optlen >= (int)sizeof(int))
++		{
++			int* v = (int*) optval;
++			*v = (*v >= 2) ? 1 : 0;
++		}
++		else if (level == XNU_IPPROTO_TCP && optname == BSD_TCP_CONNECTIONTIMEOUT &&
++			 optval && optlen && *optlen >= (int)sizeof(int))
++		{
++			int* v = (int*) optval;
++			*v = (*v > 0) ? ((*v + 999) / 1000) : 0;
++		}
+ 	}
+ 
+ 	return ret;
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/sendto.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/sendto.c
+index 0911f56..b7268ed 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/sendto.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/sendto.c
+@@ -9,6 +9,7 @@
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/network/duct.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/bsdthread/cancelable.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/network/socket.h>
+ 
+ extern void *memcpy(void *dest, const void *src, __SIZE_TYPE__ n);
+ 
+@@ -23,12 +24,17 @@ long __attribute__((visibility("default"))) sys_sendto_nocancel(int fd, const vo
+ 		int flags, const void* sockaddr, int socklen)
+ {
+ 	int ret, linux_flags;
++	long pfroute_ret = 0;
+ 
+ 	struct sockaddr_fixup* fixed = NULL;
+ 
+ 	if (socklen > 512)
+ 		return -EINVAL;
+ 
++	if (sockaddr == NULL && socklen == 0 &&
++	    xsim_pfroute_try_write(fd, buffer, length, &pfroute_ret))
++		return pfroute_ret;
++
+ 	if (sockaddr != NULL) {
+ 		fixed = __builtin_alloca(sockaddr_fixup_size_from_bsd(sockaddr, socklen));
+ 		ret = socklen = sockaddr_fixup_from_bsd(fixed, sockaddr, socklen);
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/setsockopt.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/setsockopt.c
+index 6070082..6f36c3c 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/setsockopt.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/setsockopt.c
+@@ -10,27 +10,385 @@
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/time/gettimeofday.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/network/duct.h>
++#include <darling/emulation/xnu_syscall/bsd/helper/network/xsim_net_linux.h>
+ 
+-#define LINGER_TICKS_PER_SEC	100 // Is this the right number of ticks per sec?
++#define LINGER_TICKS_PER_SEC	100
++#define XSIM_SOCKOPT_SLOTS      512
++
++struct xsim_sockopt_entry {
++	int in_use;
++	int fd;
++	int defunct_ok;
++	int use_loopback;
++	int noaddrerr;
++	int recv_anyif;
++	int nosigpipe;
++	int traffic_class;
++	uint32_t bound_if;
++	int enable_ecn;
++	int fastopen;
++	int rxt_conndroptime;
++	int sendmoreacks;
++	int recvdstaddr;
++	int recvif;
++	uint32_t npx_flags;
++	uint32_t npx_mask;
++	uint8_t necp_client_uuid[16];
++	int has_necp_client_uuid;
++	uint8_t necp_listen_uuid[16];
++	int has_necp_listen_uuid;
++};
++
++static volatile int xsim_sockopt_lock_word = 0;
++static struct xsim_sockopt_entry xsim_sockopt_table[XSIM_SOCKOPT_SLOTS];
++
++static void xsim_sockopt_lock(void)
++{
++	while (__atomic_exchange_n(&xsim_sockopt_lock_word, 1, __ATOMIC_ACQUIRE) != 0) {
++#if defined(__i386__) || defined(__x86_64__)
++		__builtin_ia32_pause();
++#endif
++	}
++}
++
++static void xsim_sockopt_unlock(void)
++{
++	__atomic_store_n(&xsim_sockopt_lock_word, 0, __ATOMIC_RELEASE);
++}
++
++static struct xsim_sockopt_entry *xsim_sockopt_get_slot_locked(int fd, int create)
++{
++	if (fd < 0)
++		return NULL;
++	int first_free = -1;
++	for (int i = 0; i < XSIM_SOCKOPT_SLOTS; ++i) {
++		if (xsim_sockopt_table[i].in_use) {
++			if (xsim_sockopt_table[i].fd == fd)
++				return &xsim_sockopt_table[i];
++		} else if (first_free < 0) {
++			first_free = i;
++		}
++	}
++	if (!create || first_free < 0)
++		return NULL;
++	struct xsim_sockopt_entry *e = &xsim_sockopt_table[first_free];
++	xsim_net_memset(e, 0, sizeof(*e));
++	e->in_use = 1;
++	e->fd = fd;
++	e->defunct_ok = 1;
++	e->use_loopback = 1;
++	return e;
++}
++
++void xsim_sockopt_on_close(int fd)
++{
++	if (fd < 0)
++		return;
++	xsim_sockopt_lock();
++	for (int i = 0; i < XSIM_SOCKOPT_SLOTS; ++i) {
++		if (xsim_sockopt_table[i].in_use && xsim_sockopt_table[i].fd == fd) {
++			xsim_net_memset(&xsim_sockopt_table[i], 0, sizeof(xsim_sockopt_table[i]));
++			break;
++		}
++	}
++	xsim_sockopt_unlock();
++}
++
++static int xsim_read_opt_int(const void *optval, int optlen, int *out)
++{
++	if (!optval || optlen < (int)sizeof(int))
++		return -EINVAL;
++	xsim_net_memcpy(out, optval, sizeof(int));
++	return 0;
++}
++
++static int xsim_write_opt_int(void *optval, int *optlen, int val)
++{
++	if (!optval || !optlen || *optlen < (int)sizeof(int))
++		return -EINVAL;
++	xsim_net_memcpy(optval, &val, sizeof(int));
++	*optlen = (int)sizeof(int);
++	return 0;
++}
++
++int xsim_sockopt_set_meta(int fd, int level, int optname, const void* optval, int optlen, long* retval_out)
++{
++	if (level == BSD_SOL_SOCKET) {
++		switch (optname) {
++		case BSD_SO_ISDEFUNCT:
++			*retval_out = -EINVAL;
++			return 1;
++		case BSD_SO_DEFUNCTOK:
++		case BSD_SO_USELOOPBACK:
++		case BSD_SO_NOADDRERR:
++		case BSD_SO_RECV_ANYIF:
++		case BSD_SO_NOSIGNAL:
++		case BSD_SO_TRAFFIC_CLASS: {
++			int v = 0;
++			int err = xsim_read_opt_int(optval, optlen, &v);
++			if (err < 0) {
++				*retval_out = err;
++				return 1;
++			}
++			xsim_sockopt_lock();
++			struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 1);
++			if (e) {
++				if (optname == BSD_SO_DEFUNCTOK) e->defunct_ok = v ? 1 : 0;
++				else if (optname == BSD_SO_USELOOPBACK) e->use_loopback = v ? 1 : 0;
++				else if (optname == BSD_SO_NOADDRERR) e->noaddrerr = v ? 1 : 0;
++				else if (optname == BSD_SO_RECV_ANYIF) e->recv_anyif = v ? 1 : 0;
++				else if (optname == BSD_SO_NOSIGNAL) e->nosigpipe = v ? 1 : 0;
++				else if (optname == BSD_SO_TRAFFIC_CLASS) e->traffic_class = v;
++			}
++			xsim_sockopt_unlock();
++			if (optname == BSD_SO_TRAFFIC_CLASS) {
++				int prio = (v >= 0 && v <= 6) ? v : 0;
++				(void)xsim_net_linux_setsockopt(fd, LINUX_SOL_SOCKET, LINUX_SO_PRIORITY, &prio, sizeof(prio));
++			}
++			*retval_out = 0;
++			return 1;
++		}
++		case BSD_SO_NP_EXTENSIONS: {
++			if (!optval || optlen != 8) {
++				*retval_out = -EINVAL;
++				return 1;
++			}
++			uint32_t vals[2];
++			xsim_net_memcpy(vals, optval, sizeof(vals));
++			xsim_sockopt_lock();
++			struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 1);
++			if (e) {
++				e->npx_flags = vals[0];
++				e->npx_mask = vals[1];
++			}
++			xsim_sockopt_unlock();
++			*retval_out = 0;
++			return 1;
++		}
++		case BSD_SO_NECP_ATTRIBUTES: {
++			if (!optval || optlen <= 0 || optlen > 512) {
++				*retval_out = -EINVAL;
++				return 1;
++			}
++			*retval_out = 0;
++			return 1;
++		}
++		case BSD_SO_NECP_CLIENTUUID:
++		case BSD_SO_NECP_LISTENUUID: {
++			if (!optval || optlen != 16) {
++				*retval_out = -EINVAL;
++				return 1;
++			}
++			xsim_sockopt_lock();
++			struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 1);
++			if (e) {
++				if (optname == BSD_SO_NECP_CLIENTUUID) {
++					xsim_net_memcpy(e->necp_client_uuid, optval, 16);
++					e->has_necp_client_uuid = 1;
++				} else {
++					xsim_net_memcpy(e->necp_listen_uuid, optval, 16);
++					e->has_necp_listen_uuid = 1;
++				}
++			}
++			xsim_sockopt_unlock();
++			*retval_out = 0;
++			return 1;
++		}
++		}
++	} else if ((level == XNU_IPPROTO_IP && optname == BSD_IP_BOUND_IF) ||
++		   (level == XNU_IPPROTO_IPV6 && optname == BSD_IPV6_BOUND_IF)) {
++		uint32_t ifindex = 0;
++		if (!optval || optlen != (int)sizeof(uint32_t)) {
++			*retval_out = -EINVAL;
++			return 1;
++		}
++		xsim_net_memcpy(&ifindex, optval, sizeof(ifindex));
++		int err = xsim_net_bind_fd_to_ifindex(fd, ifindex);
++		if (err == 0) {
++			xsim_sockopt_lock();
++			struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 1);
++			if (e)
++				e->bound_if = ifindex;
++			xsim_sockopt_unlock();
++		}
++		*retval_out = err;
++		return 1;
++	} else if (level == XNU_IPPROTO_IP && (optname == BSD_IP_RECVDSTADDR || optname == BSD_IP_RECVIF)) {
++		int v = 0;
++		int err = xsim_read_opt_int(optval, optlen, &v);
++		if (err < 0) {
++			*retval_out = err;
++			return 1;
++		}
++		xsim_sockopt_lock();
++		struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 1);
++		if (e) {
++			if (optname == BSD_IP_RECVDSTADDR) e->recvdstaddr = v ? 1 : 0;
++			else e->recvif = v ? 1 : 0;
++		}
++		xsim_sockopt_unlock();
++		*retval_out = 0;
++		return 1;
++	} else if (level == XNU_IPPROTO_TCP &&
++		   (optname == BSD_TCP_ENABLE_ECN || optname == BSD_TCP_FASTOPEN ||
++		    optname == BSD_TCP_RXT_CONNDROPTIME || optname == BSD_TCP_SENDMOREACKS)) {
++		int v = 0;
++		int err = xsim_read_opt_int(optval, optlen, &v);
++		if (err < 0) {
++			*retval_out = err;
++			return 1;
++		}
++		xsim_sockopt_lock();
++		struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 1);
++		if (e) {
++			if (optname == BSD_TCP_ENABLE_ECN) e->enable_ecn = v ? 1 : 0;
++			else if (optname == BSD_TCP_FASTOPEN) e->fastopen = v ? 1 : 0;
++			else if (optname == BSD_TCP_RXT_CONNDROPTIME) e->rxt_conndroptime = v;
++			else if (optname == BSD_TCP_SENDMOREACKS) e->sendmoreacks = v ? 1 : 0;
++		}
++		xsim_sockopt_unlock();
++		if (optname == BSD_TCP_FASTOPEN) {
++			int on = v ? 1 : 0;
++			(void)xsim_net_linux_setsockopt(fd, XNU_IPPROTO_TCP, LINUX_TCP_FASTOPEN_CONNECT, &on, sizeof(on));
++		}
++		*retval_out = 0;
++		return 1;
++	}
++	return 0;
++}
++
++int xsim_sockopt_get_meta(int fd, int level, int optname, void* optval, int* optlen, long* retval_out)
++{
++	if (level == BSD_SOL_SOCKET) {
++		switch (optname) {
++		case BSD_SO_ISDEFUNCT:
++			*retval_out = xsim_write_opt_int(optval, optlen, 0);
++			return 1;
++		case BSD_SO_DEFUNCTOK:
++		case BSD_SO_USELOOPBACK:
++		case BSD_SO_NOADDRERR:
++		case BSD_SO_RECV_ANYIF:
++		case BSD_SO_NOSIGNAL:
++		case BSD_SO_TRAFFIC_CLASS: {
++			int val = (optname == BSD_SO_DEFUNCTOK || optname == BSD_SO_USELOOPBACK) ? 1 : 0;
++			xsim_sockopt_lock();
++			struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 0);
++			if (e) {
++				if (optname == BSD_SO_DEFUNCTOK) val = e->defunct_ok;
++				else if (optname == BSD_SO_USELOOPBACK) val = e->use_loopback;
++				else if (optname == BSD_SO_NOADDRERR) val = e->noaddrerr;
++				else if (optname == BSD_SO_RECV_ANYIF) val = e->recv_anyif;
++				else if (optname == BSD_SO_NOSIGNAL) val = e->nosigpipe;
++				else if (optname == BSD_SO_TRAFFIC_CLASS) val = e->traffic_class;
++			}
++			xsim_sockopt_unlock();
++			*retval_out = xsim_write_opt_int(optval, optlen, val);
++			return 1;
++		}
++		case BSD_SO_NP_EXTENSIONS: {
++			if (!optval || !optlen || *optlen < 8) {
++				*retval_out = -EINVAL;
++				return 1;
++			}
++			uint32_t vals[2] = { 0u, 0u };
++			xsim_sockopt_lock();
++			struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 0);
++			if (e) {
++				vals[0] = e->npx_flags;
++				vals[1] = e->npx_mask;
++			}
++			xsim_sockopt_unlock();
++			xsim_net_memcpy(optval, vals, sizeof(vals));
++			*optlen = 8;
++			*retval_out = 0;
++			return 1;
++		}
++		case BSD_SO_NECP_CLIENTUUID:
++		case BSD_SO_NECP_LISTENUUID: {
++			if (!optval || !optlen || *optlen < 16) {
++				*retval_out = -EINVAL;
++				return 1;
++			}
++			uint8_t uuid[16];
++			xsim_net_memset(uuid, 0, sizeof(uuid));
++			xsim_sockopt_lock();
++			struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 0);
++			if (e) {
++				if (optname == BSD_SO_NECP_CLIENTUUID && e->has_necp_client_uuid)
++					xsim_net_memcpy(uuid, e->necp_client_uuid, 16);
++				else if (optname == BSD_SO_NECP_LISTENUUID && e->has_necp_listen_uuid)
++					xsim_net_memcpy(uuid, e->necp_listen_uuid, 16);
++			}
++			xsim_sockopt_unlock();
++			xsim_net_memcpy(optval, uuid, 16);
++			*optlen = 16;
++			*retval_out = 0;
++			return 1;
++		}
++		}
++	} else if ((level == XNU_IPPROTO_IP && optname == BSD_IP_BOUND_IF) ||
++		   (level == XNU_IPPROTO_IPV6 && optname == BSD_IPV6_BOUND_IF)) {
++		uint32_t bound = 0;
++		xsim_sockopt_lock();
++		struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 0);
++		if (e)
++			bound = e->bound_if;
++		xsim_sockopt_unlock();
++		*retval_out = xsim_write_opt_int(optval, optlen, (int)bound);
++		return 1;
++	} else if (level == XNU_IPPROTO_IP && (optname == BSD_IP_RECVDSTADDR || optname == BSD_IP_RECVIF)) {
++		int v = 0;
++		xsim_sockopt_lock();
++		struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 0);
++		if (e)
++			v = (optname == BSD_IP_RECVDSTADDR) ? e->recvdstaddr : e->recvif;
++		xsim_sockopt_unlock();
++		*retval_out = xsim_write_opt_int(optval, optlen, v);
++		return 1;
++	} else if (level == XNU_IPPROTO_TCP &&
++		   (optname == BSD_TCP_ENABLE_ECN || optname == BSD_TCP_FASTOPEN ||
++		    optname == BSD_TCP_RXT_CONNDROPTIME || optname == BSD_TCP_SENDMOREACKS)) {
++		int v = 0;
++		xsim_sockopt_lock();
++		struct xsim_sockopt_entry *e = xsim_sockopt_get_slot_locked(fd, 0);
++		if (e) {
++			if (optname == BSD_TCP_ENABLE_ECN) v = e->enable_ecn;
++			else if (optname == BSD_TCP_FASTOPEN) v = e->fastopen;
++			else if (optname == BSD_TCP_RXT_CONNDROPTIME) v = e->rxt_conndroptime;
++			else if (optname == BSD_TCP_SENDMOREACKS) v = e->sendmoreacks;
++		}
++		xsim_sockopt_unlock();
++		*retval_out = xsim_write_opt_int(optval, optlen, v);
++		return 1;
++	}
++	return 0;
++}
+ 
+ long sys_setsockopt(int fd, int level, int optname, const void* optval, int optlen)
+ {
+ 	int ret, linux_level, linux_optname;
+ 	char buf[100];
+-	
++	int tmp_int = 0;
++	long meta_ret = 0;
++
++	if (xsim_sockopt_set_meta(fd, level, optname, optval, optlen, &meta_ret))
++		return meta_ret;
++
+ 	linux_level = level;
+ 	linux_optname = optname;
+-	
++
+ 	ret = sockopt_bsd_to_linux(&linux_level, &linux_optname,
+ 			(void**) &optval, buf);
+-	
++
+ 	if (ret != 0 || !linux_optname)
+ 		return ret;
+ 
+ 	if (level == BSD_SOL_SOCKET)
+ 	{
+-		if (optname == BSD_SO_RCVTIMEO)
++		if (optname == BSD_SO_RCVTIMEO || optname == BSD_SO_SNDTIMEO)
+ 		{
++			if (!optval || optlen < (int)sizeof(struct bsd_timeval))
++				return -EINVAL;
+ 			const struct bsd_timeval* tv = (const struct bsd_timeval*) optval;
+ 			struct linux_timeval* ltv = (struct linux_timeval*) __builtin_alloca(sizeof(struct linux_timeval));
+ 
+@@ -38,9 +396,27 @@ long sys_setsockopt(int fd, int level, int optname, const void* optval, int optl
+ 			ltv->tv_usec = tv->tv_usec;
+ 
+ 			optval = ltv;
+-			optlen = sizeof(*ltv);
++			optlen = (int)sizeof(*ltv);
+ 		}
+ 	}
++	else if (level == XNU_IPPROTO_IP && optname == BSD_IP_DONTFRAG)
++	{
++		int err = xsim_read_opt_int(optval, optlen, &tmp_int);
++		if (err < 0)
++			return err;
++		tmp_int = tmp_int ? 2 : 0; /* IP_PMTUDISC_DO : IP_PMTUDISC_DONT */
++		optval = &tmp_int;
++		optlen = (int)sizeof(tmp_int);
++	}
++	else if (level == XNU_IPPROTO_TCP && optname == BSD_TCP_CONNECTIONTIMEOUT)
++	{
++		int err = xsim_read_opt_int(optval, optlen, &tmp_int);
++		if (err < 0)
++			return err;
++		tmp_int = (tmp_int > 0) ? (tmp_int * 1000) : 0;
++		optval = &tmp_int;
++		optlen = (int)sizeof(tmp_int);
++	}
+ 
+ #ifdef __NR_socketcall
+ 	ret = LINUX_SYSCALL(__NR_socketcall, LINUX_SYS_SETSOCKOPT,
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/socket.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/socket.c
+index afd72b7..23b4cd2 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/socket.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/socket.c
+@@ -9,6 +9,8 @@
+ #include <darling/emulation/conversion/network/socket.h>
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/network/duct.h>
++#include <darling/emulation/xnu_syscall/bsd/helper/network/xsim_necp_impl.h>
++#include <darling/emulation/xnu_syscall/bsd/helper/network/xsim_pfroute_impl.h>
+ 
+ long sys_socket(int domain, int type, int protocol)
+ {
+@@ -25,6 +27,10 @@ long sys_socket(int domain, int type, int protocol)
+ 			linux_domain = LINUX_PF_IPX; break;
+ 		case PF_INET6:
+ 			linux_domain = LINUX_PF_INET6; break;
++		case PF_ROUTE:
++			if (type != SOCK_RAW)
++				return -EPROTONOSUPPORT;
++			return xsim_pfroute_open_impl(protocol);
+ 		default:
+ 			return -EINVAL;
+ 	}
+@@ -41,3 +47,31 @@ long sys_socket(int domain, int type, int protocol)
+ 
+ 	return ret;
+ }
++
++long sys_necp_open(int flags)
++{
++	return xsim_necp_open_impl(flags);
++}
++
++long sys_necp_client_action(int necp_fd, uint32_t action,
++			    uint8_t *client_id, size_t client_id_len,
++			    uint8_t *buffer, size_t buffer_size)
++{
++	return xsim_necp_client_action_with_routes(
++		necp_fd, action, client_id, client_id_len, buffer, buffer_size, NULL);
++}
++
++void xsim_necp_on_close(int fd)
++{
++	xsim_necp_on_close_impl(fd);
++}
++
++int xsim_pfroute_try_write(int fd, const void *buf, unsigned long len, long *retval_out)
++{
++	return xsim_pfroute_try_write_with_routes(fd, buf, (size_t)len, retval_out, NULL, NULL);
++}
++
++void xsim_pfroute_on_close(int fd)
++{
++	xsim_pfroute_on_close_impl(fd);
++}
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/close.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/close.c
+index 8a09e0d..8e49d73 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/close.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/close.c
+@@ -15,6 +15,8 @@ extern void kqueue_closed_fd(int);
+ #include <darling/emulation/common/simple.h>
+ #include <darling/emulation/common/guarded/table.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
++#include <darling/emulation/conversion/network/getsockopt.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/network/socket.h>
+ 
+ __attribute__((weak))
+ __attribute__((visibility("default")))
+@@ -46,6 +48,10 @@ long xsim_close_fd_bypass_user_guard(int fd)
+ 		return 0;
+ 	}
+ 
++	xsim_pfroute_on_close(fd);
++	xsim_necp_on_close(fd);
++	xsim_sockopt_on_close(fd);
++
+ 	ret = LINUX_SYSCALL1(__NR_close, fd);
+ 	if (ret < 0)
+ 		ret = errno_linux_to_bsd(ret);
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/write.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/write.c
+index a2a0907..b08d5a5 100644
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/write.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/write.c
+@@ -6,6 +6,7 @@
+ #include <darling/emulation/linux_premigration/linux-syscalls/linux.h>
+ #include <darling/emulation/xnu_syscall/bsd/helper/bsdthread/cancelable.h>
+ #include <darling/emulation/xnu_syscall/bsd/impl/guarded/guarded_open_np.h>
++#include <darling/emulation/xnu_syscall/bsd/impl/network/socket.h>
+ 
+ long __attribute__((visibility("default"))) sys_write(int fd, const void* mem, int len)
+ {
+@@ -23,10 +24,14 @@ long __write_for_xtrace(int fd, const void* mem, int len)
+ long sys_write_nocancel(int fd, const void* mem, int len)
+ {
+ 	int ret;
++	long pfroute_ret = 0;
+ 
+ 	if (xsim_fdguard_has_attr(fd, XSIM_GUARD_WRITE))
+ 		return -EPERM;
+ 
++	if (xsim_pfroute_try_write(fd, mem, (len > 0) ? (unsigned long)len : 0UL, &pfroute_ret))
++		return pfroute_ret;
++
+ 	ret = LINUX_SYSCALL3(__NR_write, fd, mem, len);
+ 	if (ret < 0)
+ 		return errno_linux_to_bsd(ret);
+diff --git a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/accept.c b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/accept.c
+--- a/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/accept.c
++++ b/darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/accept.c
+@@ -34,9 +34,11 @@
+ 		ret = errno_linux_to_bsd(ret);
+ 	else
+ 	{
+-		fixed = (struct sockaddr_fixup*) from;
+-		fixed->bsd_family = sfamily_linux_to_bsd(fixed->linux_family);
+-		fixed->bsd_length = *socklen;
++		if (from && socklen && *socklen >= 2) {
++			fixed = (struct sockaddr_fixup*) from;
++			fixed->bsd_family = sfamily_linux_to_bsd(fixed->linux_family);
++			fixed->bsd_length = *socklen;
++		}
+ 
+ 		// on macOS (and BSD), accept-ed sockets inherit O_NONBLOCK
+ 		int parent_flags = sys_fcntl_nocancel(fd, F_GETFL, 0);
+

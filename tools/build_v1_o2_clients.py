@@ -35,6 +35,7 @@ DEFAULT_KERNEL_PATCHES: tuple[Path, ...] = (
     REPO_ROOT / "native/patches/darling-libsystem-kernel-work-interval-ctl.patch",
     REPO_ROOT / "native/patches/darling-libsystem-kernel-proc-info-extended-id.patch",
     REPO_ROOT / "native/patches/darling-libsystem-kernel-guarded-fd.patch",
+    REPO_ROOT / "native/patches/darling-libsystem-kernel-networking.patch",
 )
 DEFAULT_PATCHES = DEFAULT_KERNEL_PATCHES
 DEFAULT_LIBPLATFORM_PATCHES: tuple[Path, ...] = (
@@ -422,6 +423,37 @@ def _verify_xnu_source(xnu_dir: Path, patches: tuple[Path, ...] = ()) -> None:
             raise RuntimeError(
                 f"pthread_fchdir.c missing LINUX_F_DUPFD_CLOEXEC guarded-FD fix: {pfchdir_path}"
             )
+    if any(p.name == "darling-libsystem-kernel-networking.patch" for p in patches):
+        for entry in (
+            "[447] = sys_connectx,",
+            "[448] = sys_disconnectx,",
+            "[501] = sys_necp_open,",
+            "[502] = sys_necp_client_action,",
+        ):
+            if entry not in table_text:
+                raise RuntimeError(
+                    f"bsd_syscall_table.c missing networking entry {entry!r}: {syscall_table}"
+                )
+        for rel_net in (
+            "include/xnu_syscall/bsd/helper/network/xsim_net_linux.h",
+            "include/xnu_syscall/bsd/helper/network/xsim_necp_impl.h",
+            "include/xnu_syscall/bsd/helper/network/xsim_pfroute_impl.h",
+        ):
+            net_path = xnu_dir / "darling/src/libsystem_kernel/emulation" / rel_net
+            if not net_path.is_file():
+                raise FileNotFoundError(f"Missing networking header: {net_path}")
+        sock_c = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/socket.c"
+        if "case PF_ROUTE:" not in sock_c.read_text(encoding="utf-8"):
+            raise RuntimeError(f"socket.c missing PF_ROUTE handler: {sock_c}")
+        write_c = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/unistd/write.c"
+        if "xsim_pfroute_try_write" not in write_c.read_text(encoding="utf-8"):
+            raise RuntimeError(f"write.c missing xsim_pfroute_try_write: {write_c}")
+        ioctl_sock_c = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/helper/ioctl/socket.c"
+        if "XSIM_SIOCGIFFUNCTIONALTYPE" not in ioctl_sock_c.read_text(encoding="utf-8"):
+            raise RuntimeError(f"ioctl/socket.c missing XSIM_SIOCGIFFUNCTIONALTYPE: {ioctl_sock_c}")
+        accept_c = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/accept.c"
+        if "if (from && socklen && *socklen >= 2)" not in accept_c.read_text(encoding="utf-8"):
+            raise RuntimeError(f"accept.c missing NULL sockaddr guard: {accept_c}")
 
     pthread_canceled = xnu_dir / "darling/src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/bsdthread/pthread_canceled.c"
     if not pthread_canceled.is_file():

@@ -428,7 +428,6 @@ class GuardedFdTests(unittest.TestCase):
     def test_patch_listed_in_default_kernel_patches(self) -> None:
         self.assertTrue(PATCH_PATH.is_file(), f"Missing {PATCH_PATH}")
         self.assertIn(PATCH_PATH, o2.DEFAULT_KERNEL_PATCHES)
-        self.assertEqual(o2.DEFAULT_KERNEL_PATCHES[-1], PATCH_PATH)
 
     def test_host_behavior_from_patch_source(self) -> None:
         cc = shutil.which("clang-19") or shutil.which("clang") or shutil.which("gcc")
