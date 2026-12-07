@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use backend::{decode_texture_view_ex_req, VulkanHost};
 use protocol::{
@@ -28,6 +28,7 @@ use protocol::{
 
 static SHUTDOWN: AtomicBool = AtomicBool::new(false);
 static QUIET_MODE: AtomicBool = AtomicBool::new(false);
+static FRAME_TRACE: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn handle_signal(_sig: libc::c_int) {
     SHUTDOWN.store(true, Ordering::SeqCst);
@@ -65,10 +66,18 @@ fn log_op(msg: &str) {
     }
 }
 
+fn now_wall_us() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_micros() as u64)
+        .unwrap_or(0)
+}
+
 struct CliArgs {
     socket_path: PathBuf,
     cache_dir: Option<PathBuf>,
     quiet: bool,
+    frame_trace: bool,
 }
 
 fn parse_args_from<I, T>(args: I, env_quiet: bool) -> Result<CliArgs, String>
@@ -80,6 +89,7 @@ where
     let mut socket_path: Option<PathBuf> = None;
     let mut cache_dir: Option<PathBuf> = None;
     let mut quiet = env_quiet;
+    let mut frame_trace = false;
 
     while let Some(arg) = args.next() {
         let s = arg.to_string_lossy();
@@ -99,9 +109,12 @@ where
             "--quiet" => {
                 quiet = true;
             }
+            "--frame-trace" => {
+                frame_trace = true;
+            }
             "--help" | "-h" => {
                 return Err(
-                    "Usage: metal-vulkan-host --socket <path> [--cache-dir <path>] [--quiet]"
+                    "Usage: metal-vulkan-host --socket <path> [--cache-dir <path>] [--quiet] [--frame-trace]"
                         .to_string(),
                 );
             }
@@ -119,12 +132,19 @@ where
         socket_path,
         cache_dir,
         quiet,
+        frame_trace,
     })
 }
 
 fn parse_args() -> Result<CliArgs, String> {
     let env_quiet = env::var_os("XSIM_METAL_QUIET").as_deref() == Some(std::ffi::OsStr::new("1"));
-    parse_args_from(env::args_os().skip(1), env_quiet)
+    let env_frame_trace =
+        env::var_os("XSIM_FRAME_TRACE").as_deref() == Some(std::ffi::OsStr::new("1"));
+    let mut parsed = parse_args_from(env::args_os().skip(1), env_quiet)?;
+    if env_frame_trace {
+        parsed.frame_trace = true;
+    }
+    Ok(parsed)
 }
 
 fn bind_socket(socket_path: &Path) -> Result<UnixListener, String> {
@@ -188,7 +208,10 @@ fn dispatch_request(
     fd: Option<std::os::fd::OwnedFd>,
     payload: &[u8],
 ) -> (MvhResp, Vec<u8>) {
+    let trace_on = FRAME_TRACE.load(Ordering::Relaxed);
+    let t_req = if trace_on { Some(Instant::now()) } else { None };
     let mut guard = host.lock().unwrap_or_else(|e| e.into_inner());
+    let lock_wait_us = t_req.map_or(0, |t| t.elapsed().as_micros() as u64);
     match req.op {
         OP_PING => {
             log_line(&format!("metal-vulkan-host ping arg0={}", req.arg0));
@@ -376,30 +399,54 @@ fn dispatch_request(
             }
             Err(msg) => err_resp(req, &msg),
         },
-        OP_REPLACE_REGION => match guard.replace_region(req.process_ref, payload) {
-            Ok((tex_ref, written)) => {
-                log_op(&format!(
-                    "metal-vulkan-host replace_region process_ref={} tex_ref={tex_ref} bytes={written}",
-                    req.process_ref
-                ));
-                (MvhResp::ok(u64::from(tex_ref), written as u64), Vec::new())
+        OP_REPLACE_REGION => {
+            let t_op = t_req.map(|_| Instant::now());
+            match guard.replace_region(req.process_ref, payload) {
+                Ok((tex_ref, written)) => {
+                    log_op(&format!(
+                        "metal-vulkan-host replace_region process_ref={} tex_ref={tex_ref} bytes={written}",
+                        req.process_ref
+                    ));
+                    if let (Some(t0), Some(t1)) = (t_req, t_op) {
+                        log_line(&format!(
+                            "FRAME_TRACE vulkan_replace_region ts_wall_us={} process_ref={} tex_ref={tex_ref} lock_wait_us={lock_wait_us} replace_us={} total_us={} bytes={written}",
+                            now_wall_us(),
+                            req.process_ref,
+                            t1.elapsed().as_micros() as u64,
+                            t0.elapsed().as_micros() as u64,
+                        ));
+                    }
+                    (MvhResp::ok(u64::from(tex_ref), written as u64), Vec::new())
+                }
+                Err(msg) => err_resp(req, &msg),
             }
-            Err(msg) => err_resp(req, &msg),
-        },
-        OP_GET_BYTES => match guard.get_bytes(req.process_ref, payload, req.arg0) {
-            Ok((tex_ref, buf)) => {
-                log_op(&format!(
-                    "metal-vulkan-host get_bytes process_ref={} tex_ref={tex_ref} bytes={}",
-                    req.process_ref,
-                    buf.len()
-                ));
-                (
-                    MvhResp::ok_payload(u64::from(tex_ref), 0, buf.len() as u32),
-                    buf,
-                )
+        }
+        OP_GET_BYTES => {
+            let t_op = t_req.map(|_| Instant::now());
+            match guard.get_bytes(req.process_ref, payload, req.arg0) {
+                Ok((tex_ref, buf)) => {
+                    let buf_len = buf.len();
+                    log_op(&format!(
+                        "metal-vulkan-host get_bytes process_ref={} tex_ref={tex_ref} bytes={buf_len}",
+                        req.process_ref
+                    ));
+                    if let (Some(t0), Some(t1)) = (t_req, t_op) {
+                        log_line(&format!(
+                            "FRAME_TRACE vulkan_get_bytes ts_wall_us={} process_ref={} tex_ref={tex_ref} lock_wait_us={lock_wait_us} get_bytes_us={} total_us={} bytes={buf_len}",
+                            now_wall_us(),
+                            req.process_ref,
+                            t1.elapsed().as_micros() as u64,
+                            t0.elapsed().as_micros() as u64,
+                        ));
+                    }
+                    (
+                        MvhResp::ok_payload(u64::from(tex_ref), 0, buf_len as u32),
+                        buf,
+                    )
+                }
+                Err(msg) => err_resp(req, &msg),
             }
-            Err(msg) => err_resp(req, &msg),
-        },
+        }
         OP_NEW_TEXTURE_VIEW => {
             let base_ref = match u32::try_from(req.arg0) {
                 Ok(v) => v,
@@ -456,6 +503,7 @@ fn dispatch_request(
                 Ok(v) => v,
                 Err(_) => return err_resp(req, &format!("buffer_ref {} exceeds u32::MAX", req.arg0)),
             };
+            let t_op = t_req.map(|_| Instant::now());
             match req.arg1 {
                 0 => match guard.sync_buffer_in(req.process_ref, buf_ref, req.arg2, payload) {
                     Ok(written) => {
@@ -463,6 +511,15 @@ fn dispatch_request(
                             "metal-vulkan-host sync_buffer process_ref={} buf_ref={buf_ref} dir=in off={} bytes={written}",
                             req.process_ref, req.arg2
                         ));
+                        if let (Some(t0), Some(t1)) = (t_req, t_op) {
+                            log_line(&format!(
+                                "FRAME_TRACE vulkan_sync_buffer ts_wall_us={} process_ref={} buf_ref={buf_ref} dir=in lock_wait_us={lock_wait_us} sync_us={} total_us={} bytes={written}",
+                                now_wall_us(),
+                                req.process_ref,
+                                t1.elapsed().as_micros() as u64,
+                                t0.elapsed().as_micros() as u64,
+                            ));
+                        }
                         (MvhResp::ok(written as u64, 0), Vec::new())
                     }
                     Err(msg) => err_resp(req, &msg),
@@ -473,12 +530,22 @@ fn dispatch_request(
                     }
                     match guard.sync_buffer_out(req.process_ref, buf_ref, req.arg2) {
                         Ok(bytes) => {
+                            let bytes_len = bytes.len();
                             log_op(&format!(
-                                "metal-vulkan-host sync_buffer process_ref={} buf_ref={buf_ref} dir=out max={} bytes={}",
-                                req.process_ref, req.arg2, bytes.len()
+                                "metal-vulkan-host sync_buffer process_ref={} buf_ref={buf_ref} dir=out max={} bytes={bytes_len}",
+                                req.process_ref, req.arg2
                             ));
+                            if let (Some(t0), Some(t1)) = (t_req, t_op) {
+                                log_line(&format!(
+                                    "FRAME_TRACE vulkan_sync_buffer ts_wall_us={} process_ref={} buf_ref={buf_ref} dir=out lock_wait_us={lock_wait_us} sync_us={} total_us={} bytes={bytes_len}",
+                                    now_wall_us(),
+                                    req.process_ref,
+                                    t1.elapsed().as_micros() as u64,
+                                    t0.elapsed().as_micros() as u64,
+                                ));
+                            }
                             (
-                                MvhResp::ok_payload(bytes.len() as u64, 0, bytes.len() as u32),
+                                MvhResp::ok_payload(bytes_len as u64, 0, bytes_len as u32),
                                 bytes,
                             )
                         }
@@ -503,8 +570,9 @@ fn dispatch_request(
             };
             match guard.submit_command_buffer(req.process_ref, queue_ref, cb_ref, seg_count, payload) {
                 Ok(res) => {
-                    let written_count =
-                        res.gpu_written_buffers.len() + res.gpu_written_textures.len();
+                    let written_buf = res.gpu_written_buffers.len();
+                    let written_tex = res.gpu_written_textures.len();
+                    let written_count = written_buf + written_tex;
                     let mut out = Vec::with_capacity(written_count * 4);
                     for buf_ref in &res.gpu_written_buffers {
                         out.extend_from_slice(&buf_ref.to_le_bytes());
@@ -522,9 +590,26 @@ fn dispatch_request(
                         );
                     }
                     log_op(&format!(
-                        "metal-vulkan-host submit_command_buffer process_ref={} queue={queue_ref} cb={cb_ref} segs={seg_count} passes={} draws={} blits={} dispatches={} status={} error={} written_tex={}",
-                        req.process_ref, res.passes, res.draws, res.blits, res.dispatches, res.status, res.error, res.gpu_written_textures.len()
+                        "metal-vulkan-host submit_command_buffer process_ref={} queue={queue_ref} cb={cb_ref} segs={seg_count} passes={} draws={} blits={} dispatches={} status={} error={} written_tex={written_tex}",
+                        req.process_ref, res.passes, res.draws, res.blits, res.dispatches, res.status, res.error
                     ));
+                    if let Some(t0) = t_req {
+                        log_line(&format!(
+                            "FRAME_TRACE vulkan_host ts_wall_us={} process_ref={} queue={queue_ref} cb_ref={cb_ref} segs={seg_count} passes={} draws={} blits={} dispatches={} written_tex={written_tex} written_buf={written_buf} lock_wait_us={lock_wait_us} sync_in_us={} encode_us={} wait_us={} sync_out_us={} total_us={} status={}",
+                            now_wall_us(),
+                            req.process_ref,
+                            res.passes,
+                            res.draws,
+                            res.blits,
+                            res.dispatches,
+                            res.sync_in_us,
+                            res.encode_us,
+                            res.wait_us,
+                            res.sync_out_us,
+                            t0.elapsed().as_micros() as u64,
+                            res.status,
+                        ));
+                    }
                     (
                         MvhResp::ok_payload(
                             u64::from(res.status),
@@ -607,6 +692,7 @@ fn reap_finished(workers: &mut Vec<JoinHandle<()>>) {
 fn run() -> Result<ExitCode, String> {
     let args = parse_args()?;
     QUIET_MODE.store(args.quiet, Ordering::Relaxed);
+    FRAME_TRACE.store(args.frame_trace, Ordering::Relaxed);
     install_signal_handlers()?;
 
     let host = VulkanHost::open(args.cache_dir)?;
@@ -1945,9 +2031,14 @@ mod tests {
     fn parse_args_handles_quiet_flag_and_env() {
         let plain = parse_args_from(["--socket", "/tmp/a.sock"], false).expect("plain args");
         assert!(!plain.quiet);
+        assert!(!plain.frame_trace);
         let flagged = parse_args_from(["--socket", "/tmp/a.sock", "--quiet"], false)
             .expect("quiet flag");
         assert!(flagged.quiet);
+        assert!(!flagged.frame_trace);
+        let traced = parse_args_from(["--socket", "/tmp/a.sock", "--frame-trace"], false)
+            .expect("frame-trace flag");
+        assert!(traced.frame_trace);
         let env_set = parse_args_from(["--socket", "/tmp/a.sock"], true).expect("env quiet");
         assert!(env_set.quiet);
         let help = match parse_args_from(["--help"], false) {
@@ -1955,5 +2046,6 @@ mod tests {
             Err(msg) => msg,
         };
         assert!(help.contains("[--quiet]"));
+        assert!(help.contains("[--frame-trace]"));
     }
 }

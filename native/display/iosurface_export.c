@@ -22,6 +22,41 @@ extern unsigned long IOSurfaceGetBytesPerRow(xsim_iosurface_ref);
 extern uint32_t IOSurfaceGetPixelFormat(xsim_iosurface_ref);
 extern void *IOSurfaceGetBaseAddress(xsim_iosurface_ref);
 
+static int g_export_trace_timing;
+static uint64_t g_last_copy_us;
+static uint64_t g_last_send_us;
+static uint64_t g_last_sha256_us;
+
+#ifdef __APPLE__
+extern uint64_t mach_absolute_time(void);
+static uint64_t xsim_export_now_us(void)
+{
+    return mach_absolute_time() / 1000ULL;
+}
+#else
+static uint64_t xsim_export_now_us(void)
+{
+    return 0ULL;
+}
+#endif
+
+static inline uint64_t xsim_export_diff(uint64_t start, uint64_t end)
+{
+    return end >= start ? (end - start) : 0ULL;
+}
+
+void xsim_display_set_export_trace(int enabled)
+{
+    g_export_trace_timing = enabled ? 1 : 0;
+}
+
+void xsim_display_get_last_export_timing(uint64_t *copy_us, uint64_t *send_us, uint64_t *sha256_us)
+{
+    if (copy_us) *copy_us = g_last_copy_us;
+    if (send_us) *send_us = g_last_send_us;
+    if (sha256_us) *sha256_us = g_last_sha256_us;
+}
+
 int xsim_display_connect(const char *path)
 {
     struct { unsigned char length, family; char path[104]; } address = {0};
@@ -134,7 +169,11 @@ int xsim_display_send_surface_identity_observed(int fd, xsim_iosurface_ref surfa
     const uint32_t rect0[4], const uint32_t rect1[4], uint64_t presentation_flags,
     xsim_frame_observer observer, void *context)
 {
+    g_last_copy_us = 0;
+    g_last_send_us = 0;
+    g_last_sha256_us = 0;
     if (!surface || !canvas) return XSIM_IDENTITY_REJECTED;
+    uint64_t t_copy0 = g_export_trace_timing ? xsim_export_now_us() : 0;
     uint32_t seed = 0;
     if (IOSurfaceLock(surface, 1, &seed)) return XSIM_IDENTITY_FAILED;
     struct xsim_frame_trace trace = {.sequence = sequence, .width = IOSurfaceGetWidth(surface),
@@ -158,13 +197,24 @@ int xsim_display_send_surface_identity_observed(int fd, xsim_iosurface_ref surfa
     }
     canvas->width = trace.width; canvas->height = trace.height;
     canvas->stride = trace.stride; canvas->format = trace.format;
+    uint64_t t_send0 = g_export_trace_timing ? xsim_export_now_us() : 0;
+    if (g_export_trace_timing) {
+        g_last_copy_us = xsim_export_diff(t_copy0, t_send0);
+    }
     result = xsim_display_send_pixels(fd, canvas->pixels, trace.width, trace.height, trace.stride,
                                       trace.format, sequence, flags);
+    uint64_t t_sha0 = g_export_trace_timing ? xsim_export_now_us() : 0;
+    if (g_export_trace_timing) {
+        g_last_send_us = xsim_export_diff(t_send0, t_sha0);
+    }
     if (result) result = XSIM_IDENTITY_FAILED;
     if (observer) {
         xsim_frame_sha256(canvas->pixels, (unsigned long)trace.payload_bytes, trace.payload_sha256);
         trace.transfer_result = result;
         observer(&trace, context);
+        if (g_export_trace_timing) {
+            g_last_sha256_us = xsim_export_diff(t_sha0, xsim_export_now_us());
+        }
     }
 done:
     if (IOSurfaceUnlock(surface, 1, &seed)) return XSIM_IDENTITY_FAILED;

@@ -68,7 +68,16 @@ extern int socket(int, int, int);
 extern int connect(int, const void *, unsigned);
 extern int setsockopt(int, int, int, const void *, unsigned);
 extern long sendmsg(int, const void *, int);
+extern uint64_t mach_absolute_time(void);
+extern int clock_gettime(int, void *);
 extern int *__error(void);
+
+#define XSIM_DARWIN_CLOCK_REALTIME  0
+
+struct xsim_timespec {
+    long tv_sec;
+    long tv_nsec;
+};
 
 #define DARWIN_O_RDWR       0x0002
 #define DARWIN_O_WRONLY     0x0001
@@ -144,6 +153,7 @@ struct Peer {
     xpc_connection_t connection;
     uint64_t process_ref;
     uint64_t connection_type;
+    int client_pid;
     int peer_counted;
 };
 
@@ -153,9 +163,29 @@ static const char *cfg_vulkan_socket = 0;
 static uint64_t cfg_version = 3;
 static uint64_t cfg_feature_profile = 0;
 static int g_fast_mode = 0;
+static int g_frame_trace = 0;
 static char g_fast_stdout_buf[16384];
 static unsigned g_map_file_err_logs = 0;
 static int vulkan_fd = -1;
+
+static uint64_t xsim_now_wall_us(void)
+{
+    struct xsim_timespec ts = {0, 0};
+    if (clock_gettime(XSIM_DARWIN_CLOCK_REALTIME, &ts) != 0) {
+        return 0;
+    }
+    return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)(ts.tv_nsec / 1000L);
+}
+
+static uint64_t xsim_now_mono_us(void)
+{
+    return mach_absolute_time() / 1000ULL;
+}
+
+static inline uint64_t xsim_us_diff(uint64_t start, uint64_t end)
+{
+    return end >= start ? (end - start) : 0ULL;
+}
 
 static inline void maybe_flush(void)
 {
@@ -1987,6 +2017,20 @@ static int send_command_buffer_status_msg(xpc_connection_t conn, uint64_t msg_ty
 
 static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq, xpc_object_t event)
 {
+    uint64_t t_total_0 = g_frame_trace ? xsim_now_mono_us() : 0;
+    uint64_t t_buf_in_0 = t_total_0;
+    uint64_t buf_hash_us = 0;
+    uint64_t buf_in_us = 0;
+    uint64_t tex_in_us = 0;
+    uint64_t pack_us = 0;
+    uint64_t rpc_us = 0;
+    uint64_t readback_us = 0;
+    uint64_t iosurface_copy_us = 0;
+    uint64_t buf_out_us = 0;
+    uint64_t status_us = 0;
+    size_t bytes_in = 0;
+    size_t bytes_out = 0;
+
     uint64_t cmd_queue = xpc_dictionary_get_uint64(event, "commandQueue");
     uint64_t cmd_buf_ref = xpc_dictionary_get_uint64(event, "commandBufferRef");
     xpc_object_t segments = xpc_dictionary_get_value(event, "segments");
@@ -2004,7 +2048,11 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
             ? tb->logical_len
             : XSIM_MVH_MAX_INLINE_BYTES;
         uint64_t h_lo = 0, h_hi = 0;
+        uint64_t t_h0 = g_frame_trace ? xsim_now_mono_us() : 0;
         hash_buffer_128((const uint8_t *)tb->addr, send_len, &h_lo, &h_hi);
+        if (g_frame_trace) {
+            buf_hash_us += xsim_us_diff(t_h0, xsim_now_mono_us());
+        }
         if (tb->has_synced && tb->last_synced_len == (uint64_t)send_len &&
             tb->last_hash_lo == h_lo && tb->last_hash_hi == h_hi) {
             skipped_bufs++;
@@ -2031,6 +2079,7 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
             dump_blob(seq, 6, tag, tb->addr, send_len);
             sync_in_dumps_written++;
         }
+        bytes_in += send_len;
         int src = vulkan_rpc(XSIM_MVH_OP_SYNC_BUFFER, peer->process_ref,
                              (uint64_t)tb->buffer_ref, 0u, 0u,
                              (send_len && tb->addr) ? XSIM_MVH_FLAG_INLINE_BYTES : 0u,
@@ -2048,6 +2097,10 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                    (unsigned long long)seq, (unsigned)tb->buffer_ref,
                    src, (unsigned)sresp.status, ser_len ? ser_buf : "<none>");
         }
+    }
+    uint64_t t_tex_in_0 = g_frame_trace ? xsim_now_mono_us() : 0;
+    if (g_frame_trace) {
+        buf_in_us = xsim_us_diff(t_buf_in_0, t_tex_in_0);
     }
 
     for (size_t i = 0; i < MAX_TRACKED_IOSURFACE_TEXTURES; ++i) {
@@ -2112,6 +2165,7 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
             struct XsimMvhResp sresp;
             char ser_buf[256];
             size_t ser_len = 0;
+            bytes_in += copy_bytes;
             int src = vulkan_rpc(XSIM_MVH_OP_REPLACE_REGION, peer->process_ref,
                                  (uint64_t)ti->texture_ref, 0u, 0u,
                                  XSIM_MVH_FLAG_INLINE_BYTES, -1,
@@ -2136,6 +2190,10 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
         IOSurfaceUnlock(ti->surface, 1u, 0);
         ti->last_seed = cur_seed;
         ti->synced_once = 1;
+    }
+    uint64_t t_pack_0 = g_frame_trace ? xsim_now_mono_us() : 0;
+    if (g_frame_trace) {
+        tex_in_us = xsim_us_diff(t_tex_in_0, t_pack_0);
     }
 
     size_t total_pack_len = 0;
@@ -2177,6 +2235,10 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
             }
         }
     }
+    uint64_t t_rpc_0 = g_frame_trace ? xsim_now_mono_us() : 0;
+    if (g_frame_trace) {
+        pack_us = xsim_us_diff(t_pack_0, t_rpc_0);
+    }
 
     struct XsimMvhResp submit_resp;
     memset(&submit_resp, 0, sizeof(submit_resp));
@@ -2190,6 +2252,9 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                                total_pack_len ? XSIM_MVH_FLAG_INLINE_BYTES : 0u,
                                -1, pack_buf, total_pack_len,
                                &submit_resp, out_pay, sizeof(out_pay), &out_len);
+    }
+    if (g_frame_trace) {
+        rpc_us = xsim_us_diff(t_rpc_0, xsim_now_mono_us());
     }
     if (pack_buf) {
         free(pack_buf);
@@ -2255,13 +2320,19 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                     struct XsimMvhResp rresp;
                     memset(&rresp, 0, sizeof(rresp));
                     size_t read_len = 0;
+                    uint64_t t_rb_0 = g_frame_trace ? xsim_now_mono_us() : 0;
                     int rrc = vulkan_rpc(XSIM_MVH_OP_GET_BYTES, peer->process_ref,
                                          (uint64_t)want_bytes, 0u, 0u,
                                          XSIM_MVH_FLAG_INLINE_BYTES, -1,
                                          cmd92, sizeof(cmd92),
                                          &rresp, tmp_tex, want_bytes, &read_len);
+                    if (g_frame_trace) {
+                        readback_us += xsim_us_diff(t_rb_0, xsim_now_mono_us());
+                    }
                     if (rrc == 0 && rresp.status == 0 && rresp.payload_len == read_len &&
                         read_len > 0 && read_len <= want_bytes) {
+                        bytes_out += read_len;
+                        uint64_t t_io_0 = g_frame_trace ? xsim_now_mono_us() : 0;
                         int lrc = IOSurfaceLock(ti->surface, 0u, 0);
                         void *base = (lrc == 0) ? IOSurfaceGetBaseAddress(ti->surface) : 0;
                         if (base) {
@@ -2269,6 +2340,9 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                         }
                         if (lrc == 0) {
                             IOSurfaceUnlock(ti->surface, 0u, 0);
+                        }
+                        if (g_frame_trace) {
+                            iosurface_copy_us += xsim_us_diff(t_io_0, xsim_now_mono_us());
                         }
                         if (lrc != 0 || !base) {
                             printf("metal-sim-server iosurface_writeback_error seq=%llu tex=%u reason=surface_lock lrc=%d base=%d\n",
@@ -2320,6 +2394,7 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                 }
                 struct XsimMvhResp rresp;
                 size_t read_len = 0;
+                uint64_t t_bo_0 = g_frame_trace ? xsim_now_mono_us() : 0;
                 int rrc = vulkan_rpc(XSIM_MVH_OP_SYNC_BUFFER, peer->process_ref,
                                      (uint64_t)wref, 1u, (uint64_t)tb->logical_len,
                                      0u, -1, 0, 0,
@@ -2327,6 +2402,7 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                 if (rrc == 0 && rresp.status == 0 && read_len <= tb->logical_len) {
                     if (read_len > 0) {
                         memcpy(tb->addr, tmp_read, read_len);
+                        bytes_out += read_len;
                     }
                     tb->has_synced = 0;
                     tb->last_synced_len = 0;
@@ -2336,6 +2412,9 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                     printf("metal-sim-server sync_out_error seq=%llu bufferRef=%u rc=%d status=%u read_len=%zu logical_len=%zu\n",
                            (unsigned long long)seq, (unsigned)wref, rrc,
                            (unsigned)rresp.status, read_len, tb->logical_len);
+                }
+                if (g_frame_trace) {
+                    buf_out_us += xsim_us_diff(t_bo_0, xsim_now_mono_us());
                 }
                 free(tmp_read);
             }
@@ -2356,6 +2435,7 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
                err_msg[0] ? err_msg : "<none>");
     }
 
+    uint64_t t_st_0 = g_frame_trace ? xsim_now_mono_us() : 0;
     struct Peer *target_peer = find_main_peer_for_process(peer->process_ref);
     if (!target_peer || !target_peer->connection) {
         target_peer = peer;
@@ -2365,6 +2445,9 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
         int ok100 = send_command_buffer_status_msg(target_peer->connection, 100u, cmd_buf_ref, 3u, 0u);
         int ok101 = send_command_buffer_status_msg(target_peer->connection, 101u, cmd_buf_ref, cb_status, cb_error);
         sent_100_101 = (ok100 && ok101) ? 1 : 0;
+    }
+    if (g_frame_trace) {
+        status_us = xsim_us_diff(t_st_0, xsim_now_mono_us());
     }
 
     printf("metal-sim-server submit seq=%llu commandBufferRef=%llu commandQueue=%llu segments=%zu synced_bufs=%d vulkan_rc=%d status=%llu error=%llu sent_100_101=%d skipped_bufs=%d\n",
@@ -2378,6 +2461,38 @@ static void handle_vulkan_submit_command_buffer(struct Peer *peer, uint64_t seq,
            (unsigned long long)cb_error,
            sent_100_101,
            skipped_bufs);
+    if (g_frame_trace) {
+        uint64_t t_end = xsim_now_mono_us();
+        uint64_t ts_wall_us = xsim_now_wall_us();
+        uint64_t sync_in_us = buf_in_us + tex_in_us;
+        uint64_t total_us = xsim_us_diff(t_total_0, t_end);
+        printf("FRAME_TRACE metal_sim ts_wall_us=%llu seq=%llu peer=%llu client_pid=%d cb_ref=%llu queue=%llu segs=%zu synced_bufs=%d skipped_bufs=%d buf_hash_us=%llu buf_in_us=%llu tex_in_us=%llu sync_in_us=%llu pack_us=%llu rpc_us=%llu readback_us=%llu iosurface_copy_us=%llu buf_out_us=%llu status_us=%llu total_us=%llu bytes_in=%zu seg_bytes=%zu bytes_out=%zu status=%llu\n",
+               (unsigned long long)ts_wall_us,
+               (unsigned long long)seq,
+               (unsigned long long)peer->id,
+               peer->client_pid,
+               (unsigned long long)cmd_buf_ref,
+               (unsigned long long)cmd_queue,
+               seg_count,
+               synced_bufs,
+               skipped_bufs,
+               (unsigned long long)buf_hash_us,
+               (unsigned long long)buf_in_us,
+               (unsigned long long)tex_in_us,
+               (unsigned long long)sync_in_us,
+               (unsigned long long)pack_us,
+               (unsigned long long)rpc_us,
+               (unsigned long long)readback_us,
+               (unsigned long long)iosurface_copy_us,
+               (unsigned long long)buf_out_us,
+               (unsigned long long)status_us,
+               (unsigned long long)total_us,
+               bytes_in,
+               total_pack_len,
+               bytes_out,
+               (unsigned long long)cb_status);
+        fflush(0);
+    }
     maybe_flush();
 }
 
@@ -2481,7 +2596,7 @@ static void handle_peer_event(struct Peer *peer, xpc_object_t event)
 
 static void usage(void)
 {
-    printf("Usage: metal-sim-server [--service NAME] [--version N] [--feature-profile N] [--dump-dir DIR] [--vulkan-socket PATH] [--fast]\n");
+    printf("Usage: metal-sim-server [--service NAME] [--version N] [--feature-profile N] [--dump-dir DIR] [--vulkan-socket PATH] [--fast] [--frame-trace]\n");
     fflush(0);
 }
 
@@ -2490,6 +2605,10 @@ int main(int argc, char **argv)
     const char *fast_env = getenv("XSIM_METAL_SERVER_FAST");
     if (fast_env && !strcmp(fast_env, "1")) {
         g_fast_mode = 1;
+    }
+    const char *trace_env = getenv("XSIM_FRAME_TRACE");
+    if (trace_env && !strcmp(trace_env, "1")) {
+        g_frame_trace = 1;
     }
 
     for (int i = 1; i < argc; ++i) {
@@ -2505,6 +2624,8 @@ int main(int argc, char **argv)
             cfg_vulkan_socket = argv[++i];
         } else if (!strcmp(argv[i], "--fast")) {
             g_fast_mode = 1;
+        } else if (!strcmp(argv[i], "--frame-trace")) {
+            g_frame_trace = 1;
         } else {
             usage();
             return 2;
@@ -2576,8 +2697,9 @@ int main(int argc, char **argv)
         }
         peer->id = ++next_peer_id;
         peer->connection = obj;
+        peer->client_pid = xpc_connection_get_pid(obj);
         printf("metal-sim-server peer_connected peer=%llu client_pid=%d\n",
-               (unsigned long long)peer->id, xpc_connection_get_pid(obj));
+               (unsigned long long)peer->id, peer->client_pid);
         fflush(0);
         xpc_connection_set_context(obj, peer);
         xpc_connection_set_finalizer_f(obj, finalize_peer);

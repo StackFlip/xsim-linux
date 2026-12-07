@@ -1161,6 +1161,10 @@ pub struct SubmitResult {
     pub dispatches: usize,
     pub gpu_written_buffers: Vec<u32>,
     pub gpu_written_textures: Vec<u32>,
+    pub sync_in_us: u64,
+    pub encode_us: u64,
+    pub wait_us: u64,
+    pub sync_out_us: u64,
 }
 
 /// Real `metal2vulkan-runtime` host state backed by Vulkan (`lavapipe` or any device passing
@@ -1802,11 +1806,14 @@ impl VulkanHost {
             .processes
             .get_mut(&process_ref)
             .ok_or_else(|| format!("unknown process_ref {process_ref}"))?;
+        let t_sync_in = std::time::Instant::now();
         for (&buf_ref, hosted) in &proc.buffers {
             hosted
                 .sync_from_guest_shmem()
                 .map_err(|e| format!("sync_from_guest_shmem(buf_ref={buf_ref}) failed: {e}"))?;
         }
+        let sync_in_us = t_sync_in.elapsed().as_micros() as u64;
+        let t_encode = std::time::Instant::now();
         let queue = proc
             .queues
             .get(&queue_ref)
@@ -1817,7 +1824,10 @@ impl VulkanHost {
         let report = crate::command_buffer::execute_segments(&cb, proc, segment_count, payload)?;
         cb.commit()
             .map_err(|e| format!("CommandBuffer::commit failed: {e}"))?;
+        let encode_us = t_encode.elapsed().as_micros() as u64;
+        let t_wait = std::time::Instant::now();
         let wait_res = cb.wait_until_completed();
+        let wait_us = t_wait.elapsed().as_micros() as u64;
         let (status, error) = match (wait_res, cb.status(), cb.error()) {
             (Ok(()), CommandBufferStatus::Completed, _) => (4u32, 0u32),
             _ => (5u32, 1u32),
@@ -1832,8 +1842,13 @@ impl VulkanHost {
                 dispatches: report.dispatches,
                 gpu_written_buffers: Vec::new(),
                 gpu_written_textures: Vec::new(),
+                sync_in_us,
+                encode_us,
+                wait_us,
+                sync_out_us: 0,
             });
         }
+        let t_sync_out = std::time::Instant::now();
         let mut dedup = Vec::with_capacity(report.gpu_written_buffers.len());
         for buf_ref in report.gpu_written_buffers {
             if !dedup.contains(&buf_ref) {
@@ -1863,6 +1878,7 @@ impl VulkanHost {
                     .map_err(|e| format!("sync_to_guest_shmem(buf_ref={buf_ref}) failed: {e}"))?;
             }
         }
+        let sync_out_us = t_sync_out.elapsed().as_micros() as u64;
         Ok(SubmitResult {
             status,
             error,
@@ -1872,6 +1888,10 @@ impl VulkanHost {
             dispatches: report.dispatches,
             gpu_written_buffers: dedup,
             gpu_written_textures: dedup_tex,
+            sync_in_us,
+            encode_us,
+            wait_us,
+            sync_out_us,
         })
     }
 

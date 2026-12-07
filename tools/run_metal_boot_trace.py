@@ -3774,7 +3774,7 @@ def _collect_phase2_evidence(
 
     frames_src = tree / "frames"
     if frames_src.is_dir():
-        for meta_name in ("capture-result.json", "manifest.jsonl"):
+        for meta_name in ("capture-result.json", "manifest.jsonl", "relay-trace.jsonl"):
             _copy_if_exists(frames_src / meta_name, evidence_dir / "frames" / meta_name)
         frame_limit = 25 if (tree / "interactive-settings.json").is_file() else 10
         pngs = sorted(p for p in frames_src.glob("*.png") if p.is_file())[-frame_limit:]
@@ -5014,12 +5014,15 @@ def _start_vulkan_host(
     vk_icd: str = DEFAULT_VK_ICD,
     lp_threads: int | None = None,
     quiet: bool = False,
+    frame_trace: bool = False,
 ) -> tuple[subprocess.Popen, object]:
     cache_dir.mkdir(parents=True, exist_ok=True)
     if sock_path.exists():
         sock_path.unlink()
     log_file = log_path.open("w", encoding="utf-8")
     env = build_vulkan_host_env(vk_icd=vk_icd, lp_threads=lp_threads)
+    if frame_trace:
+        env["XSIM_FRAME_TRACE"] = "1"
     cmd = [
         str(vulkan_host_bin),
         "--socket",
@@ -5029,6 +5032,8 @@ def _start_vulkan_host(
     ]
     if quiet:
         cmd.append("--quiet")
+    if frame_trace:
+        cmd.append("--frame-trace")
     proc = subprocess.Popen(
         cmd,
         stdout=log_file,
@@ -5644,6 +5649,7 @@ def run_boot_trace(
     networking_l2_snapshot: Path = DEFAULT_NETWORKING_L2_SNAPSHOT,
     metal_fast: bool = False,
     vulkan_verbose: bool = False,
+    frame_trace: bool = False,
     seed_icons_cache: Path | None = None,
     diag_stderr_progs: str = "",
     quiet_os_log: bool = False,
@@ -5922,6 +5928,11 @@ def run_boot_trace(
         }
     )
     prev_host_kit_env = os.environ.get("XSIM_DISPLAY_HOST_KIT")
+    prev_frame_trace_env = os.environ.get("XSIM_FRAME_TRACE")
+    if frame_trace:
+        os.environ["XSIM_FRAME_TRACE"] = "1"
+    else:
+        os.environ.pop("XSIM_FRAME_TRACE", None)
     if resolved_host_kit is not None:
         os.environ["XSIM_DISPLAY_HOST_KIT"] = str(resolved_host_kit)
     else:
@@ -5968,6 +5979,32 @@ def run_boot_trace(
     orig_start = host_services.Services.start
     orig_kit = getattr(host_services, "KIT", None)
     orig_receiver_record = getattr(host_services.Services, "_receiver_record", None)
+    orig_host_arguments = getattr(host_services, "host_arguments", None)
+    hs_subprocess = getattr(host_services, "subprocess", None)
+    orig_hs_popen = getattr(hs_subprocess, "Popen", None)
+    if frame_trace:
+        if callable(orig_host_arguments):
+            def _wrapped_host_arguments(name, arguments, environment):
+                args_out, env_out = orig_host_arguments(name, arguments, environment)
+                if name == "sfb-listener":
+                    env_out["XSIM_FRAME_TRACE"] = "1"
+                return args_out, env_out
+
+            host_services.host_arguments = _wrapped_host_arguments
+
+        if hs_subprocess is not None and callable(orig_hs_popen):
+            repo_capture_script = str(_REPO_ROOT / "tools/capture_display_frames.py")
+
+            def _wrapped_hs_popen(cmd_arg, *pargs, **pkwargs):
+                if (
+                    isinstance(cmd_arg, (list, tuple))
+                    and len(cmd_arg) >= 2
+                    and str(cmd_arg[1]).endswith("/tools/capture_display_frames.py")
+                ):
+                    cmd_arg = [cmd_arg[0], repo_capture_script, *cmd_arg[2:]]
+                return orig_hs_popen(cmd_arg, *pargs, **pkwargs)
+
+            hs_subprocess.Popen = _wrapped_hs_popen
     if resolved_host_kit is not None:
         host_services.KIT = resolved_host_kit
 
@@ -6054,6 +6091,8 @@ def run_boot_trace(
         ]
         if metal_fast:
             metal_env.append("XSIM_METAL_SERVER_FAST=1")
+        if frame_trace:
+            metal_env.append("XSIM_FRAME_TRACE=1")
         metal_args = [
             guest(step2_build / "metal-sim-server"),
             "--service",
@@ -6061,6 +6100,8 @@ def run_boot_trace(
         ]
         if metal_fast:
             metal_args.append("--fast")
+        if frame_trace:
+            metal_args.append("--frame-trace")
         if enable_dumps:
             dumps_dir = Path(self.out) / "metal-dumps"
             dumps_dir.mkdir(parents=True, exist_ok=True)
@@ -6293,6 +6334,7 @@ def run_boot_trace(
                 vk_icd=vk_icd,
                 lp_threads=lp_threads,
                 quiet=bool(metal_fast and not vulkan_verbose),
+                frame_trace=frame_trace,
             )
             _wait_vulkan_host_ready(vulkan_proc, vulkan_log_path, timeout_seconds=20.0)
         if enable_networking_l2 and mdns_sock_path is not None and verified_l2_snapshot is not None:
@@ -6342,6 +6384,15 @@ def run_boot_trace(
             if orig_validate_composition is not None:
                 lifecycle.validate_composition = orig_validate_composition
         host_services.Services.start = orig_start
+        if frame_trace:
+            if orig_host_arguments is not None:
+                host_services.host_arguments = orig_host_arguments
+            if hs_subprocess is not None and orig_hs_popen is not None:
+                hs_subprocess.Popen = orig_hs_popen
+        if prev_frame_trace_env is None:
+            os.environ.pop("XSIM_FRAME_TRACE", None)
+        else:
+            os.environ["XSIM_FRAME_TRACE"] = prev_frame_trace_env
         if resolved_host_kit is not None:
             if orig_receiver_record is not None:
                 host_services.Services._receiver_record = orig_receiver_record
@@ -6534,6 +6585,7 @@ def main() -> None:
     parser.add_argument("--metal-fast", action="store_true")
     parser.add_argument("--quiet-os-log", action="store_true")
     parser.add_argument("--os-activity-debug", action="store_true")
+    parser.add_argument("--frame-trace", action="store_true")
     parser.add_argument("--adaptive-general", action="store_true")
     parser.add_argument("--pre-tap-wait", type=float, default=None)
     parser.add_argument("--general-wait", type=float, default=None)
@@ -6582,6 +6634,7 @@ def main() -> None:
         enable_networking_l2=args.enable_networking_l2,
         networking_l2_snapshot=args.networking_l2_snapshot,
         metal_fast=args.metal_fast,
+        frame_trace=args.frame_trace,
         seed_icons_cache=args.seed_icons_cache,
         diag_stderr_progs=args.diag_stderr_progs,
         quiet_os_log=args.quiet_os_log,

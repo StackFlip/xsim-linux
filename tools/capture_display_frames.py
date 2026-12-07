@@ -145,26 +145,42 @@ def window_capture(path):
 
 def write_captured_frame(out, index, header, payload, why, received, last_periodic_sha=None):
     """Decode and save one captured PNG frame, skipping duplicate periodic X11 window captures."""
+    frame_trace_enabled = os.environ.get('XSIM_FRAME_TRACE') == '1'
+    t_total0 = time.monotonic() if frame_trace_enabled else 0.0
     image, meta = decode(header, payload)
+    t_dec1 = time.monotonic() if frame_trace_enabled else 0.0
     path = out / ('%06d-%s-%s.png' % (index, meta['sequence'], why))
     image.save(path, compress_level=1)
+    t_png1 = time.monotonic() if frame_trace_enabled else 0.0
     payload_sha = meta['payload_sha256']
+    t_win0 = time.monotonic() if frame_trace_enabled else 0.0
     if os.environ.get('XSIM_SKIP_WINDOW_CAPTURE') == '1':
         window_info = {'skipped': 'env_disabled', 'payload_sha256': payload_sha}
     elif why == 'periodic' and payload_sha == last_periodic_sha:
         window_info = {'skipped': 'duplicate_periodic', 'payload_sha256': payload_sha}
     else:
         window_info = window_capture(path.with_suffix('.window.png'))
+    t_win1 = time.monotonic() if frame_trace_enabled else 0.0
     if why == 'periodic':
         last_periodic_sha = payload_sha
+    saved_unix = time.time()
     meta.update(
         reason=why,
         received_unix=received,
-        saved_unix=time.time(),
+        saved_unix=saved_unix,
         file=path.name,
         png_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
         window=window_info,
     )
+    if frame_trace_enabled:
+        meta['frame_trace'] = {
+            'recv_wall_us': int(received * 1_000_000),
+            'decode_us': int((t_dec1 - t_total0) * 1_000_000),
+            'write_png_us': int((t_png1 - t_dec1) * 1_000_000),
+            'window_us': int((t_win1 - t_win0) * 1_000_000),
+            'total_us': int((time.monotonic() - t_total0) * 1_000_000),
+            'payload_bytes': len(payload),
+        }
     return meta, last_periodic_sha
 
 
@@ -221,6 +237,9 @@ def run(root, command):
     (out / 'policy-start-offset.json').write_text(json.dumps(dict(path=str(policy.path), offset=policy.position, unix=time.time())))
     schedule = Schedule(float(os.environ.get("XSIM_FRAME_INTERVAL", "60")))
     capture_on_change = os.environ.get('XSIM_CAPTURE_ON_FRAME_CHANGE') == '1'
+    frame_trace_enabled = os.environ.get('XSIM_FRAME_TRACE') == '1'
+    relay_trace = (out / 'relay-trace.jsonl').open('a', encoding='utf-8', buffering=1) if frame_trace_enabled else None
+    last_forward_us = 0
     last_change_seq = None
     last_change_mono = 0.0
     latest = None
@@ -273,7 +292,10 @@ def run(root, command):
             else:
                 if relay.pending:
                     select.select([], [target], [], .1)
+                t_fwd0 = time.monotonic() if frame_trace_enabled else 0.0
                 relay.forward(target)
+                if frame_trace_enabled:
+                    last_forward_us = int((time.monotonic() - t_fwd0) * 1_000_000)
                 if not eof and len(relay.pending) < 2 * 1024 * 1024:
                     try:
                         chunk = incoming.recv(1024 * 1024)
@@ -282,13 +304,18 @@ def run(root, command):
                     if chunk == b'':
                         eof = True
                     elif chunk:
-                        for latest in relay.feed(chunk):
+                        t_feed0 = time.monotonic() if frame_trace_enabled else 0.0
+                        fed = relay.feed(chunk)
+                        feed_us = int((time.monotonic() - t_feed0) * 1_000_000) if frame_trace_enabled else 0
+                        for latest in fed:
                             new_frame = True
+                            enqueued = False
                             if now <= schedule.until:
                                 if capture_on_change:
                                     last_change_seq = HEADER.unpack(latest[0])[4]
                                 last_enqueued = latest
                                 work.put((*latest, 'milestone', time.time()))
+                                enqueued = True
                             elif capture_on_change:
                                 seq = HEADER.unpack(latest[0])[4]
                                 if _should_capture_frame_change(
@@ -298,6 +325,27 @@ def run(root, command):
                                     last_change_mono = now
                                     last_enqueued = latest
                                     work.put((*latest, 'milestone', time.time()))
+                                    enqueued = True
+                            if relay_trace is not None:
+                                _m, _v, _sz, _fl, f_seq, f_w, f_h, _st, _fmt, f_cnt = HEADER.unpack(latest[0])
+                                f_now = time.monotonic()
+                                relay_trace.write(
+                                    json.dumps(
+                                        {
+                                            'seq': f_seq,
+                                            'ts_wall_us': int(time.time() * 1_000_000),
+                                            'ts_mono_us': int(f_now * 1_000_000),
+                                            'width': f_w,
+                                            'height': f_h,
+                                            'payload_bytes': f_cnt,
+                                            'feed_us': feed_us,
+                                            'prev_forward_us': last_forward_us,
+                                            'batch_len': len(fed),
+                                            'enqueued': enqueued,
+                                        }
+                                    )
+                                    + '\n'
+                                )
                 if eof and not relay.pending:
                     if relay.parsing and relay.buffer:
                         rejected.append(dict(error='truncated stream frame', offset=relay.offset,
@@ -314,6 +362,8 @@ def run(root, command):
         errors.append('main loop: ' + repr(error))
         raise
     finally:
+        if relay_trace is not None:
+            relay_trace.close()
         if latest:
             work.put((*latest, 'last', time.time()))
         work.put(None)

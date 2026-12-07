@@ -1940,6 +1940,11 @@ def main() -> None:
         help="Forward OS_ACTIVITY_MODE=debug to guest daemons/apps for os_log_info/debug output",
     )
     parser.add_argument(
+        "--frame-trace",
+        action="store_true",
+        help="Enable opt-in XSIM_FRAME_TRACE=1 timing attribution logs across host display/Vulkan components",
+    )
+    parser.add_argument(
         "--safari-url",
         default=None,
         help="Optional URL/domain (unshifted chars e.g. example.com) to navigate inside MobileSafari",
@@ -1988,6 +1993,7 @@ def main() -> None:
         stage_wallpaper=True,
         metal_fast=True,
         vulkan_verbose=args.verbose_vulkan,
+        frame_trace=args.frame_trace,
         quiet_os_log=not args.verbose_os_log,
         os_activity_debug=args.os_activity_debug,
         host_kit=resolved_host_kit,

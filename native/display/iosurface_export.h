@@ -70,4 +70,8 @@ int xsim_display_send_surface_identity_observed(int socket_fd, xsim_iosurface_re
     const uint32_t rect0[4], const uint32_t rect1[4], uint64_t presentation_flags,
     xsim_frame_observer observer, void *context);
 
+/* Opt-in measure-only sub-stage timing for identity export (default OFF). */
+void xsim_display_set_export_trace(int enabled);
+void xsim_display_get_last_export_timing(uint64_t *copy_us, uint64_t *send_us, uint64_t *sha256_us);
+
 #endif

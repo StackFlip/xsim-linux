@@ -41,6 +41,31 @@ extern int mach_port_request_notification(uint32_t, uint32_t, int, uint32_t,
                                           uint32_t, int, uint32_t *);
 extern int getpid(void);
 extern const char *getenv(const char *);
+extern int clock_gettime(int, void *);
+
+#define XSIM_DARWIN_CLOCK_REALTIME  0
+
+struct xsim_timespec {
+    long tv_sec;
+    long tv_nsec;
+};
+
+static uint64_t xsim_now_wall_us(void)
+{
+    struct xsim_timespec ts = {0, 0};
+    if (clock_gettime(XSIM_DARWIN_CLOCK_REALTIME, &ts) != 0) return 0;
+    return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)(ts.tv_nsec / 1000L);
+}
+
+static uint64_t xsim_now_mono_us(void)
+{
+    return mach_absolute_time() / 1000ULL;
+}
+
+static inline uint64_t xsim_us_diff(uint64_t start, uint64_t end)
+{
+    return end >= start ? (end - start) : 0ULL;
+}
 
 static int trace_wire;
 static void report_wire(const char *direction, const unsigned char *bytes)
@@ -288,6 +313,9 @@ int main(int argc, char **argv)
 {
     const char *wire = getenv("XSIM_SFB_TRACE_WIRE");
     trace_wire = wire && wire[0] == '1' && !wire[1];
+    const char *ft = getenv("XSIM_FRAME_TRACE");
+    int frameTrace = ft && ft[0] == '1' && !ft[1];
+    if (frameTrace) xsim_display_set_export_trace(1);
     if (argc < 4) {
         printf("Usage: sfb-listener <Mach-service> <Darling-viewer-socket> "
                "--diagnostic|--runtime [--frames N] [--apple-library PATH] "
@@ -424,6 +452,10 @@ int main(int argc, char **argv)
     unsigned presentations = 0;
     int refused = 0;
     uint32_t diagnosticFencePort = 0;
+    uint64_t presStartUs = 0, lookupUs = 0, exportUs = 0, replyDestroyUs = 0, cbUs = 0;
+    uint64_t exportCopyUs = 0, exportSendUs = 0, exportSha256Us = 0;
+    uint64_t payloadBytes = 0;
+    uint32_t presWidth = 0, presHeight = 0;
     uint64_t offset = metadata + 28;
     for (uint32_t i = 0; i < segments; ++i) {
         if (offset + 16 > size || xsim_read_u64(bytes + offset) != 0xfadecafe00007777ull)
@@ -514,6 +546,7 @@ int main(int argc, char **argv)
         }
         if (type == 10) {
             if (messageID != 11 || length < 96 || !client->swapchainID || presentations++) return 6;
+            if (frameTrace) presStartUs = xsim_now_mono_us();
             if (traceOrigin) report_presentation(bytes, data, size, descriptors, length);
             uint32_t fence = xsim_read_u32(data + 72);
             if (fence != 0xffffffffu && (fence >= descriptors ||
@@ -536,6 +569,7 @@ int main(int argc, char **argv)
             uint32_t index = xsim_read_u32(data + 68);
             if (index >= descriptors || bytes[28 + index * 12 + 11] != 0) return 6;
             uint32_t surfacePort = xsim_read_u32(bytes + 28 + index * 12);
+            uint64_t tLookup0 = frameTrace ? xsim_now_mono_us() : 0;
             xsim_iosurface_ref surface = IOSurfaceLookupFromMachPort(surfacePort);
             if (!surface) {
                 printf("Presented IOSurface lookup failed: stage=lookup surface_port=%u sequence=%llu; refusing request\n",
@@ -547,10 +581,17 @@ int main(int argc, char **argv)
             }
             uint32_t width = (uint32_t)IOSurfaceGetWidth(surface);
             uint32_t height = (uint32_t)IOSurfaceGetHeight(surface);
+            unsigned long stride = IOSurfaceGetBytesPerRow(surface);
+            if (frameTrace) {
+                lookupUs = xsim_us_diff(tLookup0, xsim_now_mono_us());
+                presWidth = width;
+                presHeight = height;
+                payloadBytes = (uint64_t)height * (uint64_t)stride;
+            }
             if (traceOrigin) {
                 printf("SFB presentation surface: host_pid=%d sequence=%llu surface_port=%u surface_id=%u width=%u height=%u stride=%lu format=0x%x\n",
                        getpid(), (unsigned long long)xsim_read_u64(data), surfacePort,
-                        IOSurfaceGetID(surface), width, height, IOSurfaceGetBytesPerRow(surface),
+                        IOSurfaceGetID(surface), width, height, stride,
                         IOSurfaceGetPixelFormat(surface)); fflush(0);
             }
             uint32_t rect0[4], rect1[4];
@@ -562,10 +603,15 @@ int main(int argc, char **argv)
             origin.original_sequence = xsim_read_u64(data);
             origin.timestamp = xsim_read_u64(data + 8);
             origin.presentation_flags = xsim_read_u64(data + 16);
+            uint64_t tExport0 = frameTrace ? xsim_now_mono_us() : 0;
             status = xsim_display_send_surface_identity_observed(fd, surface, frames + 1, flags,
                 &client->canvas, rect0, rect1, origin.presentation_flags,
                 traceOrigin ? report_frame : 0, &origin);
             CFRelease(surface);
+            if (frameTrace) {
+                exportUs = xsim_us_diff(tExport0, xsim_now_mono_us());
+                xsim_display_get_last_export_timing(&exportCopyUs, &exportSendUs, &exportSha256Us);
+            }
             printf("Apple SimFramebuffer presentation exported: %d\n", status);
             fflush(0);
             if (status == XSIM_IDENTITY_REJECTED) {
@@ -582,6 +628,7 @@ int main(int argc, char **argv)
         offset += length;
     }
     if (refused) continue;
+    uint64_t tAfterSeg = (frameTrace && presentations) ? xsim_now_mono_us() : 0;
     if (reply) {
         status = api.reply(replyPort, reply);
         report_wire("reply", api.header(reply));
@@ -599,9 +646,35 @@ int main(int argc, char **argv)
      * This is a consumer reuse fence, not a renderer's GPU completion fence. */
     if (presentations && diagnosticHold) usleep((unsigned)diagnosticHold * 1000);
     mach_msg_destroy(bytes);
+    if (frameTrace && presentations) {
+        replyDestroyUs = xsim_us_diff(tAfterSeg, xsim_now_mono_us());
+    }
     if (presentations && client && client->callbackPort && client->swapchainID) {
+        uint64_t tCb0 = frameTrace ? xsim_now_mono_us() : 0;
         send_present_callback(&api, client->session, client->callbackPort, client->swapchainID,
                               origin.original_sequence, origin.timestamp, refresh, traceOrigin);
+        if (frameTrace) cbUs = xsim_us_diff(tCb0, xsim_now_mono_us());
+    }
+    if (frameTrace && presentations) {
+        uint64_t totalUs = xsim_us_diff(presStartUs, xsim_now_mono_us());
+        uint64_t tsWallUs = xsim_now_wall_us();
+        printf("FRAME_TRACE sfb_listener ts_wall_us=%llu sfb_seq=%llu transport_seq=%llu surface_id=%u width=%u height=%u lookup_us=%llu export_us=%llu export_copy_us=%llu export_send_us=%llu export_sha256_us=%llu reply_destroy_us=%llu cb_us=%llu total_us=%llu payload_bytes=%llu\n",
+               (unsigned long long)tsWallUs,
+               (unsigned long long)origin.original_sequence,
+               (unsigned long long)frames,
+               origin.surface_id,
+               presWidth,
+               presHeight,
+               (unsigned long long)lookupUs,
+               (unsigned long long)exportUs,
+               (unsigned long long)exportCopyUs,
+               (unsigned long long)exportSendUs,
+               (unsigned long long)exportSha256Us,
+               (unsigned long long)replyDestroyUs,
+               (unsigned long long)cbUs,
+               (unsigned long long)totalUs,
+               (unsigned long long)payloadBytes);
+        fflush(0);
     }
     if (flags && diagnosticFencePort) {
         uint32_t portType = 0;

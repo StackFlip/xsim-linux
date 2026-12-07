@@ -136,6 +136,8 @@ def host_arguments(name, arguments, environment):
         env.update({k:v.replace('<installed-bridge>',guest(PADDING_ADDON)) for k,v in overrides.items()})
         if os.environ.get('XSIM_IOSURFACE_QUIET') == '1':
             env['XSIM_IOSURFACE_QUIET'] = '1'
+    elif name=='sfb-listener' and os.environ.get('XSIM_FRAME_TRACE') == '1':
+        env['XSIM_FRAME_TRACE'] = '1'
     return args,env
 
 def receiver_inventory():
@@ -271,8 +273,12 @@ class Services:
             mvh_log=self.out/'metal-vulkan-host.log'
             self._metal_log_file=mvh_log.open('w', encoding='utf-8')
             mvh_env=build_vulkan_host_env(vk_icd=metal['vk_icd'], lp_threads=metal['lp_threads'])
+            mvh_cmd=[str(metal_snapshot/'metal-vulkan-host'),'--socket',str(self.metal_sock),'--cache-dir',str(m2v_cache)]
+            if os.environ.get('XSIM_FRAME_TRACE') == '1':
+                mvh_env['XSIM_FRAME_TRACE'] = '1'
+                mvh_cmd.append('--frame-trace')
             mvh=subprocess.Popen(
-                [str(metal_snapshot/'metal-vulkan-host'),'--socket',str(self.metal_sock),'--cache-dir',str(m2v_cache)],
+                mvh_cmd,
                 stdout=self._metal_log_file,stderr=subprocess.STDOUT,env=mvh_env,
             )
             self.processes.append(mvh)
@@ -318,6 +324,8 @@ class Services:
                     guest(metal_snapshot/'XsimXPCShmemWire.dylib'),
                 ]),
             ]
+            if os.environ.get('XSIM_FRAME_TRACE') == '1':
+                metal_env.append('XSIM_FRAME_TRACE=1')
             metal_args=[
                 guest(metal_snapshot/'metal-sim-server'),
                 '--service',metal['service'],
