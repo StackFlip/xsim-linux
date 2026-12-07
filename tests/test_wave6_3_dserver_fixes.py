@@ -458,7 +458,7 @@ int main(void) {{
         Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_25/xsim/sandbox_tokens.hpp").is_file(),
         "server-step6-wave6_25 source unavailable",
     )
-    def test_wave6_26_patch_applies_cleanly_to_wave6_25_and_matches_native_sandbox_tokens(self) -> None:
+    def test_wave6_26_patch_applies_cleanly_to_wave6_25_and_matches_wave6_26_tokens(self) -> None:
         wave6_26_patch = REPO_ROOT / "native/patches/darlingserver-step6-wave6_26.patch"
         src_root = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_25")
         with tempfile.TemporaryDirectory(prefix="w626_apply_") as tmp:
@@ -484,7 +484,35 @@ int main(void) {{
             subprocess.run(["git", "add", "."], cwd=dst, check=True)
             subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=dst, check=True)
             subprocess.run(["git", "-C", str(dst), "apply", str(wave6_26_patch)], check=True)
+            patched = (dst / "xsim/sandbox_tokens.hpp").read_text(encoding="utf-8")
+            self.assertIn("isTccServiceClass", patched)
+            self.assertIn("com.apple.tcc.kTCCService", patched)
+            self.assertIn("return targeted==(tbits!=0);", patched)
+
+    @unittest.skipUnless(
+        Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_26/xsim/sandbox_tokens.hpp").is_file(),
+        "server-step6-wave6_26 source unavailable",
+    )
+    def test_wave6_27c_patch_applies_cleanly_to_wave6_26_and_matches_native_headers(self) -> None:
+        wave6_27c_patch = REPO_ROOT / "native/patches/darlingserver-step6-wave6_27c.patch"
+        src_root = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_26")
+        with tempfile.TemporaryDirectory(prefix="w627c_apply_") as tmp:
+            dst = Path(tmp) / "server"
+            for rel in ("xsim/sandbox_tokens.hpp", "xsim/main_image_join.hpp", "src/sandbox.cpp"):
+                target = dst / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(src_root / rel, target)
+            subprocess.run(["git", "init", "-q"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=dst, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=dst, check=True)
+            subprocess.run(["git", "add", "."], cwd=dst, check=True)
+            subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], cwd=dst, check=True)
+            subprocess.run(["git", "-C", str(dst), "apply", str(wave6_27c_patch)], check=True)
             self.assertEqual(
                 (dst / "xsim/sandbox_tokens.hpp").read_bytes(),
                 (REPO_ROOT / "native/sandbox_tokens.hpp").read_bytes(),
+            )
+            self.assertEqual(
+                (dst / "xsim/main_image_join.hpp").read_bytes(),
+                (REPO_ROOT / "native/main_image_join.hpp").read_bytes(),
             )

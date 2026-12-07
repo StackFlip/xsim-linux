@@ -29,3 +29,11 @@ class DetachTests(unittest.TestCase):
             self.assertNotEqual(row['sid'], os.getsid(0))
             self.assertEqual(row['stdin'], '')
             self.assertEqual(int((root/'child').read_text()), row['sid'])
+            while True:
+                try:
+                    os.waitpid(row['pid'], 0)
+                    break
+                except InterruptedError:
+                    continue
+                except ChildProcessError:
+                    break
