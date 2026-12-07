@@ -77,7 +77,7 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
     `tools/run_clean_boot.py`), noting `tools/run_simulator_bootstrap.py` is
     the separate legacy `xsim-bootstrap` runner and live default runs require a
     refreshed container `controller/` snapshot or `--diagnostic`.
-- **Verified — Step 6a–6f (`17/17` bundled apps + Simulator networking on NVIDIA Vulkan, `56.299 s` warm boot):**
+- **Verified — Step 6a–6g (`17/17` bundled apps, Simulator networking & `Maps` vector tiles, `56.299 s` warm boot, Step 6g frame-time attribution):**
   - Settings/General Liquid Glass icons, Home Screen widgets (`chronod` + `pkd`
     + `WidgetRenderer_Default`), `PosterBoard` wallpaper (`LaunchAngels`),
     and `56.299 s` warm boot (`M10-warm3`) / `68.733 s` interactive video
@@ -89,25 +89,43 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
     `7/7` Batch 2-r3, `0` `Metal/Vulkan` warnings, `0` `launchd` crashes;
     `Photos` 6 sample photos, `Contacts` 6 contacts, `Files` `"Recents / No Recents"`,
     `MobileSafari` Start Page; `docs/native-display-progress.md`).
-  - **6f Simulator networking (Waves 6.27a + 6.27b):** Layer 0+1 kernel
+  - **6f Simulator networking (Waves 6.27a–6.27c):** Layer 0+1 kernel
     networking (`PF_ROUTE`, `connectx`/`NECP`, `nw_path` satisfied `status=1`)
     and Layer 2 bridges/daemons + `EVFILT_SOCK` (`mDNSResponder` bridge +
     overlayfs `/var/run/mDNSResponder`, `xsim_configd_host` + `configd_sim`,
     `trustd`, `distnoted`, `geod`) pass `5/5` L2 checks including live
     `NSURLSession` HTTPS (`l2-probe-r6b` `12.746 s`), `geod` downloading `86`
-    live `DvMt` map tiles (`0` failed) for `Maps`, and `3/3` warm `Maps`/
-    `News`/`Safari` launches (`0/0` per-app fatals/crashes, `0` `Metal/Vulkan`
-    warnings; continent painting/routing awaits `locationd`/`navigationService`).
-- **Next — Step 6g (attribution) & Clean-Product Roadmap:**
-  - **6g Measure-only frame-time attribution:** Split the `3–5 fps` (`321 ms`
-    median frame interval) path across guest, IPC, Vulkan, and Qt after 6e–6f.
+    live `DvMt` map tiles (`0` failed), and `3/3` warm `Maps`/`News`/`Safari`
+    launches. Wave 6.27c (`commit 5cffb338`) added XNU cooperative workqueues,
+    `512 MiB` `main_image_join` cap (`Maps`/`locationd`), WebKit sandbox
+    extensions, SFB Present Callback (`msgh_id=12`), and IOSurface texture
+    clamp, verifying full vector rendering + interactive pan in Apple `Maps`
+    and `GeneralMapsWidget` (`safari-maps-coop-r3`, `2/2` opened/home, `0`
+    crashes) and narrowing `MobileSafari`'s external-URL navigation stall to
+    `MobileSafariUI` `TabDocument` `decidePolicyForNavigationAction` after
+    TLS 1.3 + HTTP/2, `SafeBrowsing`, `dmd`, and `swcd` all pass.
+  - **6g Measure-only frame-time attribution (`commit 385bee1d`):** Opt-in
+    `XSIM_FRAME_TRACE=1` run (`run3`, `maps,settings,calendar`, `3/3`
+    opened/home, `0` crashes, `0` warnings, `295` interactive frames / `543`
+    Metal submits) measured a `279.19 ms` median frame interval (`273.20 ms`
+    active burst / `3.66 fps`): `167.88 ms/frame` (`61.4%`) in synchronous SFB
+    display export (`100.38 ms` `--trace-origin 1` SHA-256 + `63.06 ms`
+    `11.7 MiB` Unix socket write), `38.92 ms/frame` (`14.2%`) in Metal/Vulkan
+    (`18.29 ms` GPU->CPU IOSurface readback across `3.86 GiB` + `12.05 ms`
+    `wait_until_completed`), `4.02 ms/frame` (`1.5%`) in capture relay (plus
+    `229.98 ms/frame` async PNG worker), and `62.45 ms/frame` (`22.9%`) in
+    guest CPU/XPC/VSync waits
+    (`.cache/evidence/metal/20261206-step6g-frame-attribution/run3/frame-attribution.md`).
+- **Next — Stage 4 Clean-Product Roadmap (`StackFlip`, Not Started):**
   - **Clean-product Stage 4 (council-approved 2026-12-06, `.cache/visuals/xsim-plan.html`):**
-    Defer the zero-copy display rewrite (`30 fps` bare min / `60 fps` expected
-    min / `120 fps` stretch on ProMotion-capable displays), `10–20 s` boot
-    target, and 3-Tier / 5-Part compatibility guarantee (refusal ledger with
-    zero silent refusals, static iOS 26.5 binary scan, XNU contract tests,
-    `30–50` third-party apps + XCTests, published matrix) to Stage 4 clean
-    product; hold `<= 60 s` warm-boot budget in labs.
+    Replace the SFB SHA-256/socket copy and GPU->CPU Metal readback measured in
+    Step 6g with a zero-copy dma-buf/memfd + async Vulkan + GPU-direct Qt
+    display rewrite (`30 fps` bare min / `60 fps` expected min / `120 fps`
+    stretch on ProMotion-capable displays), `10–20 s` boot target, and
+    3-Tier / 5-Part compatibility guarantee (refusal ledger with zero silent
+    refusals, static iOS 26.5 binary scan, XNU contract tests, `30–50`
+    third-party apps + XCTests, published matrix); hold `<= 60 s` warm-boot
+    budget in labs.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their

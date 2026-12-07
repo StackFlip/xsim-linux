@@ -13,16 +13,17 @@ render via Vulkan and display crisp full-color Liquid Glass Home Screen icons.
 Step 5c (default display clean-boot Metal integration + frozen `metal-host-snapshot-v1`),
 and Step 6a–6d (Settings/General icons, Home Screen widgets, PosterBoard wallpaper,
 `56.299 s` warm boot, and `68.733 s` interactive video) are now verified.
-Step 6e (`17/17` bundled apps, Wave 6.26) and Step 6f (Layer 0+1+2 Simulator
-networking, Waves 6.27a + 6.27b) are now verified; next is Step 6g (one
-measure-only frame-time attribution trace); visual roadmap:
-`.cache/visuals/xsim-plan.html`.**
+Step 6e (`17/17` bundled apps, Wave 6.26), Step 6f (Layer 0+1+2 Simulator
+networking + Waves 6.27a–6.27c full vector Maps & Safari WebKit diagnostics),
+and Step 6g (measure-only frame-time attribution trace across `295` interactive
+frames on NVIDIA Vulkan) are now verified; next is Stage 4 clean product
+(`StackFlip`); visual roadmap: `.cache/visuals/xsim-plan.html`.**
 
 ## Status
 
-Blocker: Frame-time attribution across backboardd, SpringBoard, darlingserver IPC, and the Vulkan host pipeline (321 ms median frame interval / 3–5 fps) remains unmeasured before Stage 4's zero-copy display rewrite (`30 fps` bare minimum, `60 fps` expected minimum, `120 fps` stretch / ProMotion-capable), after Step 6f Layer 2 Simulator networking cleared DNS, SystemConfiguration, trustd TLS, and `NSURLSession` HTTPS in Maps, News, and Safari.
-Evidence: .cache/evidence/metal/20261206-wave6_27b-l2-networking/maps-news-safari-l2/audit-report.md
-Next: Run one bounded measure-only frame-time attribution trace (Step 6g), holding the `<= 60 s` warm-boot budget in labs while deferring the Stage 4 zero-copy display rewrite (`30 fps` bare min / `60 fps` expected min / `120 fps` stretch), `10–20 s` boot target, and 3-Tier / 5-Part compatibility guarantee to Stage 4 clean product.
+Blocker: Synchronous SFB frame export (`167.88 ms/frame`: `100.38 ms` trace-origin SHA-256 + `63.06 ms` 11.7 MiB Unix socket write) plus Metal-on-Vulkan GPU->CPU IOSurface readback (`18.29 ms/frame`) and synchronous `wait_until_completed` (`12.05 ms/frame`) hold the prototype Step 6 display path at a `279.19 ms` median frame interval (`273.20 ms` active burst / `3.66 fps`) in `Step 6g`, while Stage 4's zero-copy clean-product rewrite (`30 fps` bare min / `60 fps` expected min / `120 fps` stretch) has not started.
+Evidence: .cache/evidence/metal/20261206-step6g-frame-attribution/run3/run-receipt.json
+Next: Keep labs frozen (`<= 60 s` warm-boot baseline `56.299 s`) and begin Stage 4 clean-product (`StackFlip`) work when authorized: zero-copy dma-buf/memfd IOSurface display off Xvfb, async Metal command submission, GPU-direct Qt Vulkan/EGL present, `10–20 s` boot, and 3-Tier / 5-Part compatibility guarantee.
 
 ## The decision
 
@@ -303,7 +304,7 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      (live default `run_clean_boot.py` runs use `--diagnostic` or a refreshed
      bundle `controller/` snapshot).
 
-6. **Step 6 — Full iOS Simulator Polish, `<= 60 s` Warm Boot, Bundled Apps & Networking (`6a–6f` Done; `6g` Active):**
+6. **Step 6 — Full iOS Simulator Polish, `<= 60 s` Warm Boot, Bundled Apps, Networking & Attribution (`6a–6g` Done):**
    - **6a–6d (Done — 2026-12-06):** Settings/General vivid Liquid Glass icons,
      Home Screen widgets (`chronod` + `pkd` + `WidgetRenderer_Default`),
      Home Screen wallpaper (`LaunchAngels/com.apple.PosterBoard.plist`), and
@@ -323,7 +324,7 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      Page, `Fitness`, `Shortcuts`, etc.), and return Home cleanly on NVIDIA
      Vulkan (`10/10` Batch 1, `7/7` Batch 2-r3, `0` `Metal/Vulkan warnings`,
      `0` `launchd` crashes).
-   - **6f Simulator networking (Done — Waves 6.27a + 6.27b):**
+   - **6f Simulator networking & Wave 6.27c (Done — Waves 6.27a–6.27c):**
      Cleared Layer 0 accounts/DNS config (`_trustd`, `_securityd`, `_distnote`,
      `resolv.conf`), Layer 1 kernel networking (`PF_ROUTE`, Apple interface
      ioctls, `connectx`/`disconnectx`, `NECP`, `accept(NULL, NULL)` fix,
@@ -331,17 +332,35 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      (`xsim_mdns_bridge` + live overlayfs `/var/run/mDNSResponder`,
      `xsim_configd_host` + `configd_sim`, `trustd`, `distnoted`, `geod`, and
      `EVFILT_SOCK`/`EVFILT_WRITE`/`EVFILT_READ`). Verified `5/5` checks
-     including live `NSURLSession` HTTPS (`l2-probe-r6`, `l2-probe-r6b`
-     `12.746 s`), `geod` downloading `86` `DvMt` map tiles (`0` failed) for
-     `Maps`, and `3/3` warm `Maps`/`News`/`Safari` launches (`0` `Metal/Vulkan`
-     warnings, `26` resolved DNS queries, `0/0` per-app fatals/crashes).
-   - **6g Measure-only frame-time attribution trace (Next):** Run one bounded
-     trace splitting the current `3–5 fps` (`321 ms` median frame interval)
-     across guest submit, `darlingserver`/IPC, host Vulkan encode +
-     `wait_until_completed`, and Qt readback/present — measure only, no
-     optimization in labs.
+     including live `NSURLSession` HTTPS (`l2-probe-r6b` `12.746 s`), `geod`
+     downloading `86` live `DvMt` map tiles (`0` failed), and `3/3` warm
+     `Maps`/`News`/`Safari` launches. Wave 6.27c (`commit 5cffb338`) added XNU
+     cooperative workqueue dispatch, `512 MiB` `main_image_join` cap, WebKit
+     sandbox extensions, SFB Present Callback (`msgh_id=12`), and IOSurface
+     texture min-clamp, verifying full unobstructed Lebanon vector rendering +
+     pan in Apple `Maps` and `GeneralMapsWidget` (`safari-maps-coop-r3`, `2/2`
+     opened/home, `0` crashes) and diagnosing `MobileSafari` (`WebContent`/
+     `Networking`/`GPU`, TLS 1.3 + HTTP/2, `SafeBrowsing`, `dmd`, `swcd` all
+     passing; external URL stalls inside `MobileSafariUI` `TabDocument`
+     `decidePolicyForNavigationAction`).
+   - **6g Measure-only frame-time attribution trace (Done — `commit 385bee1d`):**
+     Opt-in `XSIM_FRAME_TRACE=1` (`--frame-trace`, default `OFF`) using
+     `mach_absolute_time()` (`metal_step2-snapshot-step6g-r2` `628ca1e8`).
+     Verified clean NVIDIA Vulkan capture (`run3`, `maps,settings,calendar`,
+     `3/3` opened/home, `0` crashes, `0` warnings, `0` wrap outliers) over
+     `295` interactive frames / `543` submits (`279.19 ms` median `dt`,
+     `273.20 ms` active `dt` / `3.66 fps`, `210.75 ms/frame` host critical
+     work): `sfb_listener` export is `167.88 ms/frame` (`61.4%` active `dt`:
+     `100.38 ms` synchronous `--trace-origin 1` SHA-256 + `63.06 ms` `11.7 MiB`
+     Unix socket write), `metal-sim-server` + `metal-vulkan-host` is
+     `38.92 ms/frame` (`14.2%`: `18.29 ms` GPU->CPU IOSurface readback across
+     `3.86 GiB`, `12.05 ms` `wait_until_completed`, `2.07 ms` buffer hashing,
+     `2.91 ms` XPC status reply), `capture` relay is `4.02 ms/frame` (`1.5%`,
+     plus `229.98 ms/frame` async PNG thread), and `62.45 ms/frame` (`22.9%`)
+     is guest CPU/XPC/VSync wait
+     (`.cache/evidence/metal/20261206-step6g-frame-attribution/run3/frame-attribution.md`).
 
-7. **Step 7 / Clean-Product Roadmap (Council Decisions — 2026-12-06, synced in `.cache/visuals/xsim-plan.html`):**
+7. **Stage 4 / Clean-Product Roadmap (`StackFlip` — Next / Not Started; Council Decisions 2026-12-06, synced in `.cache/visuals/xsim-plan.html`):**
    - **Perf & Boot (`3–0` Fable 5.2 / Neon 4 / Astra 6.2 High):** Defer the
      zero-copy/async display pipeline rewrite (`30 fps` bare minimum,
      `60 fps` expected minimum, `120 fps` stretch on ProMotion-capable
