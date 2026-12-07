@@ -255,6 +255,132 @@ def _detect_whats_new_continue_target(frame_path: Path, open_ocr: list[str]) -> 
     return record_step6_video.norm_to_qt_point(mid_x, mid_y)
 
 
+def _load_ocr_tsv_lines(
+    frame_path: Path, *, crop_y_frac: tuple[float, float]
+) -> tuple[int, int, list[list[dict]]]:
+    """Load OCR TSV word boxes in a vertical band grouped into sorted text lines."""
+    from PIL import Image
+
+    try:
+        rows = trace._ocr_tsv_rows(frame_path, crop_y_frac=crop_y_frac)
+        with Image.open(frame_path) as raw:
+            w, h = raw.size
+    except Exception:
+        return 0, 0, []
+    if w <= 0 or h <= 0:
+        return 0, 0, []
+
+    lines: dict[tuple[str, str, str], list[dict]] = {}
+    for row in rows:
+        word = (row.get("text") or "").strip().lower()
+        if not word:
+            continue
+        try:
+            x = int(row["left"])
+            y = int(row["top"])
+            bw = int(row["width"])
+            bh = int(row["height"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if bw <= 0 or bh <= 0:
+            continue
+        key = (row.get("block_num", ""), row.get("par_num", ""), row.get("line_num", ""))
+        lines.setdefault(key, []).append({"word": word, "x0": x, "y0": y, "x1": x + bw, "y1": y + bh})
+    return w, h, [sorted(items, key=lambda it: it["x0"]) for items in lines.values()]
+
+
+def _detect_location_permission_target(frame_path: Path, open_ocr: list[str]) -> dict | None:
+    """Detect 'Allow While Using App' or 'Allow Once' button on a location permission sheet."""
+    joined = " ".join(open_ocr).lower()
+    if "allow" not in joined or ("location" not in joined and "maps" not in joined):
+        return None
+
+    w, h, line_groups = _load_ocr_tsv_lines(frame_path, crop_y_frac=(0.35, 0.88))
+    if w <= 0 or h <= 0:
+        return None
+
+    best: tuple[int, float, float] | None = None
+    for items in line_groups:
+        line_text = " ".join(it["word"] for it in items)
+        if "don't" in line_text or "dont" in line_text:
+            continue
+        prio: int | None = None
+        if "while" in line_text and ("using" in line_text or "allow" in line_text or "app" in line_text):
+            prio = 0
+        elif "allow" in line_text and "once" in line_text:
+            prio = 1
+        elif any(it["word"] in ("while", "using") for it in items):
+            prio = 2
+        elif any(it["word"] == "once" for it in items):
+            prio = 3
+        if prio is None:
+            continue
+        mid_x = (min(it["x0"] for it in items) + max(it["x1"] for it in items)) / (2.0 * w)
+        mid_y = (min(it["y0"] for it in items) + max(it["y1"] for it in items)) / (2.0 * h)
+        if not (0.20 <= mid_x <= 0.80 and 0.35 <= mid_y <= 0.88):
+            continue
+        if best is None or prio < best[0]:
+            best = (prio, mid_x, mid_y)
+    if best is None:
+        return None
+    return record_step6_video.norm_to_qt_point(best[1], best[2])
+
+
+def _detect_not_now_target(frame_path: Path, open_ocr: list[str]) -> dict | None:
+    """Detect a bottom 'Not Now' button on an onboarding sheet (e.g. Maps ETA notifications)."""
+    joined = " ".join(open_ocr).lower()
+    if "notified" not in joined and "notifications" not in joined and not ("not" in joined and "now" in joined):
+        return None
+
+    w, h, line_groups = _load_ocr_tsv_lines(frame_path, crop_y_frac=(0.80, 0.98))
+    if w <= 0 or h <= 0:
+        return None
+
+    for items in line_groups:
+        words = [it["word"].strip(".,!?:;\"'") for it in items]
+        line_text = " ".join(words)
+        if ("not" in words and "now" in words) or "not now" in line_text:
+            if "enable" in words or "notifications" in words:
+                continue
+            mid_x = (min(it["x0"] for it in items) + max(it["x1"] for it in items)) / (2.0 * w)
+            mid_y = (min(it["y0"] for it in items) + max(it["y1"] for it in items)) / (2.0 * h)
+            if 0.25 <= mid_x <= 0.75 and 0.80 <= mid_y <= 0.98:
+                return record_step6_video.norm_to_qt_point(mid_x, mid_y)
+    return None
+
+
+def _detect_widget_location_alert_target(frame_path: Path, ocr_words: list[str]) -> dict | None:
+    """Detect the right-side 'Allow' button on 'Allow widgets from <App> to use your location?'."""
+    joined = " ".join(ocr_words).lower()
+    if "allow" not in joined or "widgets" not in joined or "location" not in joined:
+        return None
+
+    w, h, line_groups = _load_ocr_tsv_lines(frame_path, crop_y_frac=(0.45, 0.72))
+    if w <= 0 or h <= 0:
+        return None
+
+    gap_px = 0.08 * w
+    for items in line_groups:
+        clusters: list[list[dict]] = []
+        for it in items:
+            if not clusters or (it["x0"] - clusters[-1][-1]["x1"]) > gap_px:
+                clusters.append([it])
+            else:
+                clusters[-1].append(it)
+        for cluster in clusters:
+            cwords = [it["word"].strip(".,!?:;\"'“”") for it in cluster]
+            ctext = " ".join(cwords)
+            if any(bad in ctext for bad in ("don't", "dont", "widgets", "location", "from")):
+                continue
+            if "allow" not in cwords:
+                continue
+            mid_x = (min(it["x0"] for it in cluster) + max(it["x1"] for it in cluster)) / (2.0 * w)
+            mid_y = (min(it["y0"] for it in cluster) + max(it["y1"] for it in cluster)) / (2.0 * h)
+            if 0.50 <= mid_x <= 0.88 and 0.50 <= mid_y <= 0.70:
+                return record_step6_video.norm_to_qt_point(mid_x, mid_y)
+    return None
+
+
 def resolve_icon_tap_target(
     frame_path: Path,
     label: str | None,
@@ -595,6 +721,238 @@ def _wait_for_home_ready(
         trace._OCR_TSV_CACHE_VAR.reset(ocr_token)
 
 
+def _send_qt_text(
+    tree: Path,
+    display: str,
+    text: str,
+    step_name: str,
+    *,
+    submit_return: bool = True,
+    char_delay_ms: int = 40,
+) -> dict:
+    """Capture a pre-text screenshot and type URL/text characters into the focused Qt viewer."""
+    if not text:
+        raise ValueError("text must be non-empty")
+    record_step6_video.validate_private_display(display)
+    env = dict(os.environ, DISPLAY=display)
+    wid = record_step6_video._find_viewer_window(display)
+    subprocess.run(["xdotool", "windowfocus", "--sync", wid], env=env, check=True)
+    geom_text = record_step6_video._pin_viewer_geometry(wid, display)
+    before_png = Path(tree) / f"input-before-{step_name}.png"
+    subprocess.run(
+        ["import", "-window", wid, "-quality", "10", str(before_png)],
+        env=env,
+        check=True,
+    )
+    (Path(tree) / "input-frame-trigger").write_text(step_name)
+    down_unix = time.time()
+    subprocess.run(
+        ["xdotool", "type", "--clearmodifiers", "--delay", str(max(1, int(char_delay_ms))), "--", text],
+        env=env,
+        check=True,
+    )
+    if submit_return:
+        time.sleep(0.15)
+        subprocess.run(
+            ["xdotool", "key", "--clearmodifiers", "--delay", "60", "Return"],
+            env=env,
+            check=True,
+        )
+    up_unix = time.time()
+    return {
+        "step": step_name,
+        "kind": "text",
+        "display": display,
+        "window_id": wid,
+        "window_geometry": geom_text,
+        "before_png": str(before_png),
+        "text": text,
+        "submit_return": submit_return,
+        "down_unix": down_unix,
+        "up_unix": up_unix,
+    }
+
+
+def _tap_and_dismiss_modal(
+    tree: Path,
+    display: str,
+    manifest_path: Path,
+    stop_event: threading.Event,
+    state: dict,
+    *,
+    source_frame: Path,
+    backup_copy: Path,
+    target: dict,
+    tap_prefix: str,
+    after_prefix: str,
+    settle_prefix: str,
+    settle_wait: float,
+    mad_threshold: float,
+    poll_timeout: float = 6.0,
+) -> Path | None:
+    """Tap a modal/onboarding button and wait until the screen changes and settles."""
+    shutil.copy2(source_frame, backup_copy)
+    modal_thumb = compute_frame_thumb(backup_copy)
+    tap_ev = trace._send_qt_tap(tree, display, target, tap_prefix)
+    state["taps"].append(tap_ev)
+    matched, _, _ = trace._poll_manifest_predicate(
+        tree,
+        manifest_path,
+        stop_event,
+        since_unix=tap_ev["up_unix"],
+        timeout=poll_timeout,
+        trigger_prefix=after_prefix,
+        predicate=lambda f: (
+            {"dismissed": True}
+            if compute_frame_mad(modal_thumb, compute_frame_thumb(f)) > mad_threshold
+            else None
+        ),
+    )
+    if matched is None:
+        return None
+    settled, _ = _capture_stable_frame(
+        tree,
+        manifest_path,
+        stop_event,
+        wait_seconds=settle_wait,
+        trigger_label=settle_prefix,
+    )
+    final_frame = settled if (settled is not None and settled.is_file()) else matched
+    return final_frame if final_frame.is_file() else None
+
+
+def _tap_app_and_wait_open(
+    tree: Path,
+    display: str,
+    manifest_path: Path,
+    stop_event: threading.Event,
+    state: dict,
+    *,
+    spec: BundledAppSpec,
+    target: dict,
+    target_src: str,
+    base_thumb,
+    app_wait: float,
+    settle_after_open: float,
+    tap_label: str,
+) -> tuple[float, Path | None, float, dict[str, float | int]]:
+    """Tap an app icon and wait for its non-blank opened frame to settle."""
+    tap = trace._send_qt_tap(tree, display, target, tap_label)
+    tap["target_source"] = target_src
+    state["taps"].append(tap)
+    tap_unix = float(tap["up_unix"])
+
+    first_changed_at: float | None = None
+    last_sha_change_at: float | None = None
+    post_splash_at: float | None = None
+    last_sha: str | None = None
+    best_open_frame: Path | None = None
+    best_open_mad = 0.0
+    best_open_metrics: dict[str, float | int] = {}
+    latest_metrics: dict[str, float | int] = {}
+    saw_dark_splash = False
+    seen_post_splash = False
+
+    deadline = time.monotonic() + app_wait
+    last_trigger = 0.0
+    poll_idx = 0
+    seen_files: set[str] = set()
+    while not stop_event.is_set() and time.monotonic() < deadline:
+        manifest_stat = trace._manifest_stat_key(manifest_path)
+        now = time.monotonic()
+        if (now - last_trigger) >= 0.55:
+            poll_idx += 1
+            (tree / "input-frame-trigger").write_text(f"{tap_label}-open-{poll_idx}")
+            last_trigger = now
+        for row in trace._read_manifest_frames(tree):
+            fname = row.get("file")
+            if not fname or fname in seen_files:
+                continue
+            if float(row.get("saved_unix", 0.0) or 0.0) < tap_unix:
+                seen_files.add(fname)
+                continue
+            fpath = tree / "frames" / fname
+            if not fpath.is_file():
+                continue
+            seen_files.add(fname)
+            p_sha = str(row.get("payload_sha256") or "")
+            if p_sha and p_sha == last_sha and best_open_frame is not None:
+                continue
+            if p_sha and p_sha != last_sha:
+                last_sha = p_sha
+                last_sha_change_at = time.monotonic()
+            thumb, metrics = analyze_app_frame(fpath)
+            mad = compute_frame_mad(base_thumb, thumb)
+            latest_metrics = metrics
+            is_blank = _is_blank_launch_splash(metrics)
+            if mad > 10.0:
+                if first_changed_at is None:
+                    first_changed_at = time.monotonic()
+                if is_blank:
+                    saw_dark_splash = True
+                    if not seen_post_splash:
+                        best_open_frame = fpath
+                        best_open_mad = mad
+                        best_open_metrics = metrics
+                else:
+                    if saw_dark_splash and not seen_post_splash:
+                        seen_post_splash = True
+                        post_splash_at = time.monotonic()
+                    best_open_frame = fpath
+                    best_open_mad = mad
+                    best_open_metrics = metrics
+            elif best_open_frame is None:
+                best_open_frame = fpath
+                best_open_mad = mad
+                best_open_metrics = metrics
+        now = time.monotonic()
+        latest_is_blank = bool(latest_metrics) and _is_blank_launch_splash(latest_metrics)
+        dark_or_zooming = (
+            latest_is_blank
+            or (saw_dark_splash and not seen_post_splash)
+            or float(latest_metrics.get("mean_luma", 0.0)) < 45.0
+            or best_open_mad < 25.0
+        )
+        req_settle = (
+            max(settle_after_open, min(max(settle_after_open, app_wait - 2.0), 13.0))
+            if dark_or_zooming
+            else settle_after_open
+        )
+        req_quiet = 2.2 if (dark_or_zooming or saw_dark_splash) else 1.8
+        post_splash_ready = (
+            not saw_dark_splash
+            or (
+                seen_post_splash
+                and post_splash_at is not None
+                and (now - post_splash_at) >= min(settle_after_open, 3.5)
+            )
+        )
+        if (
+            first_changed_at is not None
+            and last_sha_change_at is not None
+            and not latest_is_blank
+            and post_splash_ready
+            and (now - first_changed_at) >= req_settle
+            and (now - last_sha_change_at) >= req_quiet
+            and trace._manifest_stat_key(manifest_path) == manifest_stat
+        ):
+            break
+        wait_cap = max(
+            0.05,
+            min(0.55, deadline - time.monotonic(), 0.55 - (time.monotonic() - last_trigger)),
+        )
+        if trace._wait_for_manifest_change(
+            manifest_path,
+            manifest_stat,
+            stop_event,
+            timeout=wait_cap,
+            poll_interval=0.05,
+        ):
+            break
+
+    return tap_unix, best_open_frame, best_open_mad, best_open_metrics
+
+
 def make_bundled_apps_worker(
     specs: list[BundledAppSpec],
     *,
@@ -604,6 +962,8 @@ def make_bundled_apps_worker(
     home_timeout: float = 360.0,
     wait_home_visuals: float = 35.0,
     container: str = trace.DEFAULT_CONTAINER,
+    safari_url: str | None = None,
+    safari_wait: float = 20.0,
 ) -> Callable[[Path, threading.Event, Callable[[dict], None] | None], None]:
     """Create a custom_interactive_worker compatible with run_metal_boot_trace.run_boot_trace."""
 
@@ -826,181 +1186,247 @@ def make_bundled_apps_worker(
                     crop_y_frac=spec.ocr_crop_y,
                     tolerance=tolerance,
                 )
-                tap = trace._send_qt_tap(tree, display, target, f"App-{spec.slug}")
-                tap["target_source"] = target_src
-                state["taps"].append(tap)
-                tap_unix = float(tap["up_unix"])
+
+                if not stop_event.is_set():
+                    check_frame, _ = _capture_stable_frame(
+                        tree,
+                        manifest_path,
+                        stop_event,
+                        wait_seconds=0.3,
+                        trigger_label=f"PreApp-{spec.slug}",
+                    )
+                    if check_frame is not None and check_frame.is_file():
+                        try:
+                            pre_ocr = trace._ocr_frame_words(check_frame)
+                        except Exception:
+                            pre_ocr = []
+                        alert_target = _detect_widget_location_alert_target(check_frame, pre_ocr)
+                        if alert_target is not None:
+                            clean_home = _tap_and_dismiss_modal(
+                                tree,
+                                display,
+                                manifest_path,
+                                stop_event,
+                                state,
+                                source_frame=check_frame,
+                                backup_copy=apps_dir / f"home-alert-before-{spec.slug}.png",
+                                target=alert_target,
+                                tap_prefix=f"Alert-before-{spec.slug}",
+                                after_prefix=f"Alert-after-{spec.slug}",
+                                settle_prefix=f"Alert-settle-{spec.slug}",
+                                settle_wait=1.0,
+                                mad_threshold=8.0,
+                                poll_timeout=5.0,
+                            )
+                            if clean_home is not None:
+                                cur_home_frame = apps_dir / f"home-after-alert-{spec.slug}.png"
+                                shutil.copy2(clean_home, cur_home_frame)
+                                cur_home_thumb = compute_frame_thumb(cur_home_frame)
+                                target_frame = cur_home_frame
 
                 base_thumb = util_thumb if (spec.folder and util_thumb is not None) else cur_home_thumb
-                first_changed_at: float | None = None
-                last_sha_change_at: float | None = None
-                post_splash_at: float | None = None
-                last_sha: str | None = None
-                best_open_frame: Path | None = None
-                best_open_mad = 0.0
-                best_open_metrics: dict[str, float | int] = {}
-                latest_metrics: dict[str, float | int] = {}
-                saw_dark_splash = False
-                seen_post_splash = False
-
-                deadline = time.monotonic() + app_wait
-                last_trigger = 0.0
-                poll_idx = 0
-                seen_files: set[str] = set()
-                while not stop_event.is_set() and time.monotonic() < deadline:
-                    manifest_stat = trace._manifest_stat_key(manifest_path)
-                    now = time.monotonic()
-                    if (now - last_trigger) >= 0.55:
-                        poll_idx += 1
-                        (tree / "input-frame-trigger").write_text(f"App-{spec.slug}-open-{poll_idx}")
-                        last_trigger = now
-                    for row in trace._read_manifest_frames(tree):
-                        fname = row.get("file")
-                        if not fname or fname in seen_files:
-                            continue
-                        if float(row.get("saved_unix", 0.0) or 0.0) < tap_unix:
-                            seen_files.add(fname)
-                            continue
-                        fpath = tree / "frames" / fname
-                        if not fpath.is_file():
-                            continue
-                        seen_files.add(fname)
-                        p_sha = str(row.get("payload_sha256") or "")
-                        if p_sha and p_sha == last_sha and best_open_frame is not None:
-                            continue
-                        if p_sha and p_sha != last_sha:
-                            last_sha = p_sha
-                            last_sha_change_at = time.monotonic()
-                        thumb, metrics = analyze_app_frame(fpath)
-                        mad = compute_frame_mad(base_thumb, thumb)
-                        latest_metrics = metrics
-                        is_blank = _is_blank_launch_splash(metrics)
-                        if mad > 10.0:
-                            if first_changed_at is None:
-                                first_changed_at = time.monotonic()
-                            if is_blank:
-                                saw_dark_splash = True
-                                if not seen_post_splash:
-                                    best_open_frame = fpath
-                                    best_open_mad = mad
-                                    best_open_metrics = metrics
-                            else:
-                                if saw_dark_splash and not seen_post_splash:
-                                    seen_post_splash = True
-                                    post_splash_at = time.monotonic()
-                                best_open_frame = fpath
-                                best_open_mad = mad
-                                best_open_metrics = metrics
-                        elif best_open_frame is None:
-                            best_open_frame = fpath
-                            best_open_mad = mad
-                            best_open_metrics = metrics
-                    now = time.monotonic()
-                    latest_is_blank = bool(latest_metrics) and _is_blank_launch_splash(latest_metrics)
-                    dark_or_zooming = (
-                        latest_is_blank
-                        or (saw_dark_splash and not seen_post_splash)
-                        or float(latest_metrics.get("mean_luma", 0.0)) < 45.0
-                        or best_open_mad < 25.0
-                    )
-                    req_settle = (
-                        max(settle_after_open, min(max(settle_after_open, app_wait - 2.0), 13.0))
-                        if dark_or_zooming
-                        else settle_after_open
-                    )
-                    req_quiet = 2.2 if (dark_or_zooming or saw_dark_splash) else 1.8
-                    post_splash_ready = (
-                        not saw_dark_splash
-                        or (
-                            seen_post_splash
-                            and post_splash_at is not None
-                            and (now - post_splash_at) >= min(settle_after_open, 3.5)
-                        )
-                    )
-                    if (
-                        first_changed_at is not None
-                        and last_sha_change_at is not None
-                        and not latest_is_blank
-                        and post_splash_ready
-                        and (now - first_changed_at) >= req_settle
-                        and (now - last_sha_change_at) >= req_quiet
-                        and trace._manifest_stat_key(manifest_path) == manifest_stat
-                    ):
-                        break
-                    wait_cap = max(
-                        0.05,
-                        min(0.55, deadline - time.monotonic(), 0.55 - (time.monotonic() - last_trigger)),
-                    )
-                    if trace._wait_for_manifest_change(
-                        manifest_path,
-                        manifest_stat,
-                        stop_event,
-                        timeout=wait_cap,
-                        poll_interval=0.05,
-                    ):
-                        break
+                tap_unix, best_open_frame, best_open_mad, best_open_metrics = _tap_app_and_wait_open(
+                    tree,
+                    display,
+                    manifest_path,
+                    stop_event,
+                    state,
+                    spec=spec,
+                    target=target,
+                    target_src=target_src,
+                    base_thumb=base_thumb,
+                    app_wait=app_wait,
+                    settle_after_open=settle_after_open,
+                    tap_label=f"App-{spec.slug}",
+                )
 
                 open_copy = apps_dir / f"{spec.slug}-open.png"
+                full_open_ocr: list[str] = []
                 open_ocr: list[str] = []
                 if best_open_frame is not None and best_open_frame.is_file():
                     shutil.copy2(best_open_frame, open_copy)
                     try:
-                        open_ocr = trace._ocr_frame_words(open_copy)[:24]
+                        full_open_ocr = trace._ocr_frame_words(open_copy)
                     except Exception:
-                        open_ocr = []
+                        full_open_ocr = []
+                    open_ocr = full_open_ocr[:24]
                 else:
                     best_open_metrics = {}
 
-                welcome_dismissed = False
                 if open_copy.is_file() and not stop_event.is_set():
-                    welcome_target = _detect_whats_new_continue_target(open_copy, open_ocr)
-                    if welcome_target is not None:
-                        welcome_copy = apps_dir / f"{spec.slug}-welcome.png"
-                        shutil.copy2(open_copy, welcome_copy)
-                        welcome_thumb = compute_frame_thumb(welcome_copy)
-                        continue_tap = trace._send_qt_tap(
+                    late_alert_target = _detect_widget_location_alert_target(open_copy, full_open_ocr)
+                    if late_alert_target is not None:
+                        clean_after_alert = _tap_and_dismiss_modal(
                             tree,
                             display,
-                            welcome_target,
-                            f"Continue-{spec.slug}",
+                            manifest_path,
+                            stop_event,
+                            state,
+                            source_frame=open_copy,
+                            backup_copy=apps_dir / f"{spec.slug}-alert-during.png",
+                            target=late_alert_target,
+                            tap_prefix=f"Alert-during-{spec.slug}",
+                            after_prefix=f"Alert-during-after-{spec.slug}",
+                            settle_prefix=f"Alert-during-settle-{spec.slug}",
+                            settle_wait=1.0,
+                            mad_threshold=8.0,
+                            poll_timeout=5.0,
                         )
-                        state["taps"].append(continue_tap)
-                        matched_frame, _, _ = trace._poll_manifest_predicate(
+                        if clean_after_alert is not None:
+                            cur_home_frame = apps_dir / f"home-after-alert-{spec.slug}.png"
+                            shutil.copy2(clean_after_alert, cur_home_frame)
+                            cur_home_thumb = compute_frame_thumb(cur_home_frame)
+                            base_thumb = (
+                                util_thumb if (spec.folder and util_thumb is not None) else cur_home_thumb
+                            )
+                        tap_unix, best_open_frame, best_open_mad, best_open_metrics = _tap_app_and_wait_open(
+                            tree,
+                            display,
+                            manifest_path,
+                            stop_event,
+                            state,
+                            spec=spec,
+                            target=target,
+                            target_src=target_src,
+                            base_thumb=base_thumb,
+                            app_wait=15.0,
+                            settle_after_open=settle_after_open,
+                            tap_label=f"App-retry-{spec.slug}",
+                        )
+                        if best_open_frame is not None and best_open_frame.is_file():
+                            shutil.copy2(best_open_frame, open_copy)
+                            try:
+                                full_open_ocr = trace._ocr_frame_words(open_copy)
+                            except Exception:
+                                full_open_ocr = []
+                            open_ocr = full_open_ocr[:24]
+                        else:
+                            best_open_metrics = {}
+
+                def _maybe_dismiss_app_modal(
+                    detector: Callable[[Path, list[str]], dict | None],
+                    backup_name: str,
+                    tap_prefix: str,
+                    after_prefix: str,
+                    settle_prefix: str,
+                    settle_wait: float,
+                    mad_threshold: float,
+                ) -> bool:
+                    nonlocal full_open_ocr, open_ocr, best_open_mad, best_open_metrics
+                    if not (open_copy.is_file() and not stop_event.is_set()):
+                        return False
+                    modal_target = detector(open_copy, full_open_ocr)
+                    if modal_target is None:
+                        return False
+                    final_frame = _tap_and_dismiss_modal(
+                        tree,
+                        display,
+                        manifest_path,
+                        stop_event,
+                        state,
+                        source_frame=open_copy,
+                        backup_copy=apps_dir / backup_name,
+                        target=modal_target,
+                        tap_prefix=tap_prefix,
+                        after_prefix=after_prefix,
+                        settle_prefix=settle_prefix,
+                        settle_wait=settle_wait,
+                        mad_threshold=mad_threshold,
+                        poll_timeout=6.0,
+                    )
+                    if final_frame is None:
+                        return False
+                    shutil.copy2(final_frame, open_copy)
+                    new_thumb, new_metrics = analyze_app_frame(open_copy)
+                    best_open_mad = compute_frame_mad(base_thumb, new_thumb)
+                    best_open_metrics = new_metrics
+                    try:
+                        full_open_ocr = trace._ocr_frame_words(open_copy)
+                    except Exception:
+                        full_open_ocr = []
+                    open_ocr = full_open_ocr[:24]
+                    return True
+
+                welcome_dismissed = _maybe_dismiss_app_modal(
+                    _detect_whats_new_continue_target,
+                    f"{spec.slug}-welcome.png",
+                    f"Continue-{spec.slug}",
+                    f"Continue-after-{spec.slug}",
+                    f"Continue-settle-{spec.slug}",
+                    1.5,
+                    12.0,
+                )
+                permission_dismissed = _maybe_dismiss_app_modal(
+                    _detect_location_permission_target,
+                    f"{spec.slug}-permission.png",
+                    f"Permission-{spec.slug}",
+                    f"Permission-after-{spec.slug}",
+                    f"Permission-settle-{spec.slug}",
+                    2.0,
+                    8.0,
+                )
+                not_now_dismissed = _maybe_dismiss_app_modal(
+                    _detect_not_now_target,
+                    f"{spec.slug}-notnow.png",
+                    f"NotNow-{spec.slug}",
+                    f"NotNow-after-{spec.slug}",
+                    f"NotNow-settle-{spec.slug}",
+                    2.5,
+                    8.0,
+                )
+
+                safari_navigation: dict | None = None
+                page_copy = apps_dir / f"{spec.slug}-page.png"
+                if (
+                    spec.slug == "safari"
+                    and safari_url
+                    and _is_app_frame_opened(best_open_mad, best_open_metrics)
+                    and not stop_event.is_set()
+                ):
+                    url_target = record_step6_video.norm_to_qt_point(0.500, 0.930)
+                    url_tap = trace._send_qt_tap(tree, display, url_target, "Safari-urlbar")
+                    state["taps"].append(url_tap)
+                    if not stop_event.wait(1.0):
+                        type_ev = _send_qt_text(
+                            tree,
+                            display,
+                            safari_url,
+                            f"Safari-type-{spec.slug}",
+                            submit_return=True,
+                        )
+                        state["taps"].append(type_ev)
+                        page_frame, _ = _capture_stable_frame(
                             tree,
                             manifest_path,
                             stop_event,
-                            since_unix=continue_tap["up_unix"],
-                            timeout=6.0,
-                            trigger_prefix=f"Continue-after-{spec.slug}",
-                            predicate=lambda f: (
-                                {"dismissed": True}
-                                if compute_frame_mad(welcome_thumb, compute_frame_thumb(f)) > 12.0
-                                else None
-                            ),
+                            wait_seconds=safari_wait,
+                            trigger_label=f"Safari-page-{spec.slug}",
                         )
-                        if matched_frame is not None:
-                            settled, _ = _capture_stable_frame(
-                                tree,
-                                manifest_path,
-                                stop_event,
-                                wait_seconds=1.5,
-                                trigger_label=f"Continue-settle-{spec.slug}",
-                            )
-                            final_frame = (
-                                settled
-                                if (settled is not None and settled.is_file())
-                                else matched_frame
-                            )
-                            if final_frame.is_file():
-                                shutil.copy2(final_frame, open_copy)
-                                new_thumb, new_metrics = analyze_app_frame(open_copy)
-                                best_open_mad = compute_frame_mad(base_thumb, new_thumb)
-                                best_open_metrics = new_metrics
-                                try:
-                                    open_ocr = trace._ocr_frame_words(open_copy)[:24]
-                                except Exception:
-                                    open_ocr = []
-                                welcome_dismissed = True
+                        page_metrics: dict[str, float | int] = {}
+                        page_ocr: list[str] = []
+                        mad_from_start: float | None = None
+                        if page_frame is not None and page_frame.is_file():
+                            shutil.copy2(page_frame, page_copy)
+                            page_metrics = inspect_app_frame(page_copy)
+                            try:
+                                page_ocr = trace._ocr_frame_words(page_copy)[:32]
+                            except Exception:
+                                page_ocr = []
+                            if open_copy.is_file():
+                                mad_from_start = round(
+                                    compute_frame_mad(
+                                        compute_frame_thumb(open_copy),
+                                        compute_frame_thumb(page_copy),
+                                    ),
+                                    2,
+                                )
+                        safari_navigation = {
+                            "url": safari_url,
+                            "page_png": str(page_copy) if page_copy.is_file() else None,
+                            "page_metrics": page_metrics,
+                            "page_ocr": page_ocr,
+                            "mad_from_start_page": mad_from_start,
+                        }
 
                 # Scroll/interact inside the opened app.
                 scroll_swipe = record_step6_video.send_qt_swipe(
@@ -1026,9 +1452,10 @@ def make_bundled_apps_worker(
                 if after_frame is not None and after_frame.is_file():
                     shutil.copy2(after_frame, after_copy)
                     after_metrics = inspect_app_frame(after_copy)
-                    if open_copy.is_file():
+                    scroll_ref = page_copy if page_copy.is_file() else open_copy
+                    if scroll_ref.is_file():
                         mad_after_scroll = round(
-                            compute_frame_mad(compute_frame_thumb(open_copy), compute_frame_thumb(after_copy)),
+                            compute_frame_mad(compute_frame_thumb(scroll_ref), compute_frame_thumb(after_copy)),
                             2,
                         )
 
@@ -1157,6 +1584,9 @@ def make_bundled_apps_worker(
                         "open_png": str(open_copy) if open_copy.is_file() else None,
                         "open_ocr": open_ocr,
                         "welcome_dismissed": welcome_dismissed,
+                        "permission_dismissed": permission_dismissed,
+                        "not_now_dismissed": not_now_dismissed,
+                        "safari_navigation": safari_navigation,
                         "scroll_delta": mad_after_scroll,
                         "after_metrics": after_metrics,
                         "after_png": str(after_copy) if after_copy.is_file() else None,
@@ -1324,6 +1754,12 @@ def analyze_audit_run(evidence_dir: Path, tree: Path | None = None) -> dict:
             rel_after = evidence_dir / "apps" / Path(after_png).name
             if rel_after.is_file():
                 after_png = str(rel_after)
+        safari_nav = app.get("safari_navigation")
+        if isinstance(safari_nav, dict) and safari_nav.get("page_png"):
+            safari_nav = dict(safari_nav)
+            rel_page = evidence_dir / "apps" / Path(safari_nav["page_png"]).name
+            if rel_page.is_file():
+                safari_nav["page_png"] = str(rel_page)
         metrics = app.get("open_metrics") or {}
         apps_summary.append(
             {
@@ -1347,6 +1783,7 @@ def analyze_audit_run(evidence_dir: Path, tree: Path | None = None) -> dict:
                 "ocr_preview": " ".join((app.get("open_ocr") or [])[:12]),
                 "open_png": open_png,
                 "after_png": after_png,
+                "safari_navigation": safari_nav,
                 "springboard_fd_snapshot": app.get("springboard_fd_snapshot"),
             }
         )
@@ -1417,6 +1854,16 @@ def analyze_audit_run(evidence_dir: Path, tree: Path | None = None) -> dict:
         lines.append(
             f"| `{a['slug']}` | {a['target_source']} | {a['opened']} | {mad} | {luma} | {sd} | {a['returned_home']} | {fc} | {spawned_str} | {ocr} |"
         )
+    safari_nav_rows = [a for a in apps_summary if isinstance(a.get("safari_navigation"), dict)]
+    if safari_nav_rows:
+        lines.extend(["", "## Safari Live Navigation", ""])
+        for a in safari_nav_rows:
+            snav = a["safari_navigation"]
+            nav_ocr = " ".join((snav.get("page_ocr") or [])[:16]).replace("|", "/")
+            lines.append(
+                f"- url=`{snav.get('url')}`, mad_from_start_page=`{snav.get('mad_from_start_page')}`, "
+                f"metrics=`{snav.get('page_metrics')}`, ocr=`{nav_ocr}`"
+            )
     if dserver_fatals:
         lines.extend(["", "## `dserver.log` Fatals", ""])
         lines.extend(f"- `{item['line']}`" for item in dserver_fatals[:25])
@@ -1482,6 +1929,27 @@ def main() -> None:
         action="store_true",
         help="Disable quiet_os_log so guest os_log forwarding is kept during the audit",
     )
+    parser.add_argument(
+        "--verbose-vulkan",
+        action="store_true",
+        help="Disable --quiet on metal-vulkan-host so per-object/per-submit Vulkan logs are kept",
+    )
+    parser.add_argument(
+        "--os-activity-debug",
+        action="store_true",
+        help="Forward OS_ACTIVITY_MODE=debug to guest daemons/apps for os_log_info/debug output",
+    )
+    parser.add_argument(
+        "--safari-url",
+        default=None,
+        help="Optional URL/domain (unshifted chars e.g. example.com) to navigate inside MobileSafari",
+    )
+    parser.add_argument(
+        "--safari-wait",
+        type=float,
+        default=20.0,
+        help="Seconds to settle after submitting --safari-url before capturing safari-page.png",
+    )
     args = parser.parse_args()
 
     specs = select_app_specs(batch=args.batch, apps_csv=args.apps)
@@ -1492,6 +1960,8 @@ def main() -> None:
         home_timeout=args.home_timeout,
         wait_home_visuals=args.wait_home_visuals,
         container=args.container,
+        safari_url=args.safari_url,
+        safari_wait=args.safari_wait,
     )
     resolved_host_kit = (
         args.host_kit
@@ -1517,7 +1987,9 @@ def main() -> None:
         stage_widgets=True,
         stage_wallpaper=True,
         metal_fast=True,
+        vulkan_verbose=args.verbose_vulkan,
         quiet_os_log=not args.verbose_os_log,
+        os_activity_debug=args.os_activity_debug,
         host_kit=resolved_host_kit,
         dyld_shared_cache_dir=args.dyld_shared_cache_dir,
         reseed_lsd=args.reseed_lsd,

@@ -136,6 +136,17 @@ int main(){
  assert(classes.issue(a,{},false,"com.apple.tcc.kTCCServiceBad/Slash","",0,1,true,save)==-13);
  assert(classes.issue(a,{},false,"com.apple.tcc.kTCCServiceAddressBook","rel",0,1,true,save)==-13);
  assert(classes.issue(a,{},false,"com.apple.app-sandbox.read","",0,1,true,save)==-13);
+ // WebKit Mach and IOKit extension classes (Wave 6.27c).
+ assert(classes.issue(a,b,true,"com.apple.webkit.extension.mach","com.apple.WebKit.Networking",0x30000,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[](auto){return true;},&seen)==0 &&
+        seen.klass=="com.apple.webkit.extension.mach" && seen.path=="com.apple.WebKit.Networking");
+ assert(classes.issue(a,b,true,"com.apple.webkit.extension.mach","bad/slash",0x30000,1,true,save)==-13);
+ assert(classes.issue(a,b,true,"com.apple.webkit.extension.mach","",0x30000,1,true,save)==-13);
+ assert(classes.issue(a,b,true,"com.apple.webkit.extension.iokit","IOSurfaceRootUserClient",0x30000,1,true,keepToken)==0 &&
+        classes.consume(b,kept,2,[](auto){return true;},&seen)==0 &&
+        seen.klass=="com.apple.webkit.extension.iokit" && seen.path=="IOSurfaceRootUserClient");
+ assert(classes.issue(a,b,true,"com.apple.webkit.extension.iokit","bad/slash",0x30000,1,true,save)==-13);
+ assert(classes.issue(a,b,true,"com.apple.webkit.extension.iokit","",0x30000,1,true,save)==-13);
  Seen forged;assert(classes.consume(b,container+"0",2,[](auto){return true;},&forged)==-22 && forged.klass.empty() && forged.handle==0);
 }
 '''

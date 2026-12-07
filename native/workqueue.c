@@ -1,8 +1,11 @@
 /* Linux worker scheduling and a default workqueue kqueue over Darling's real
  * kevent64 backend. Ordinary Darwin pthreads retain their actual Mach identity;
  * Linux nice levels apply maintenance/background CPU scheduling. The optional
- * named-workloop module owns its callback engine; cooperative scheduling is
- * unsupported and is never advertised. */
+ * named-workloop module owns its callback engine; cooperative requests
+ * (WQOPS_QUEUE_REQTHREADS2 / _pthread_workqueue_add_cooperativethreads) dispatch
+ * through constrained worker buckets preserving _PTHREAD_PRIORITY_COOPERATIVE_FLAG
+ * (0x08000000UL), per XNU bsd/pthread/priority_private.h:160 and
+ * bsd/pthread/pthread_workqueue.c:2914-2954,3744-3750. */
 #include "workqueue.h"
 #include "local_mutex.h"
 #include "workloop_event_wait.h"
@@ -59,7 +62,7 @@ static int event_wait_log_enabled(void)
     return trace_enabled();
 }
 #endif
-enum { MAX_WORKERS=512,MAX_CONSTRAINED=64,BUCKETS=12,EVENTS=32,WORKQ=0x20,IMMEDIATE=1,ERROR_EVENTS=2 };
+enum { MAX_WORKERS=512,MAX_CONSTRAINED=64,BUCKETS=32,EVENTS=32,WORKQ=0x20,IMMEDIATE=1,ERROR_EVENTS=2 };
 struct bucket { unsigned long priority;uint32_t wake;unsigned int workers,pending,busy,waking,manager_target;int nice; };
 struct worker_start { struct bucket *bucket;uint32_t ready;_Atomic int error; };
 static struct bucket buckets[BUCKETS];
@@ -178,24 +181,38 @@ void xsim_workqueue_closed_fd(int fd)
     }
     *error=saved_error;
 }
-static int priority_nice(unsigned long priority)
+static int priority_nice_mode(unsigned long priority,int cooperative,int *err_out)
 {
     /* EVENT_MANAGER selects libdispatch's dedicated manager callback route,
      * without requesting a QoS class. Run a real worker at the process's
      * actual base nice level and preserve this exact priority in TSD/callback.
-     * Mixed manager/QoS modes remain unsupported. */
-    if (priority==0x02000000UL) return base_nice;
+     * Mixed manager/QoS modes and cooperative event managers remain unsupported. */
+    if (priority==0x02000000UL) {
+        if (cooperative) { *err_out=45; return -1; }
+        *err_out=0; return base_nice;
+    }
     unsigned long flags=0;int relative=0;
     unsigned int qos=_pthread_qos_class_decode(priority,&relative,&flags);
-    /* Cooperative/unrecognized worker modes do not map to this backend. */
-    /* FALLBACK marks libdispatch's default root queue; its encoded QoS is
-     * still the actual requested class. Keep that marker in callback/TSD. */
-    if (flags&~(0x80000000UL|0x04000000UL)) return -1;
-    if (relative>0 || relative < -15) return -1;
-    switch(qos) { case 0:case 0x15:case 0x19:case 0x21:return base_nice;
-                 case 0x11:return base_nice>=18?base_nice:base_nice<17?base_nice+2:18;
-                 case 9:return base_nice>=18?base_nice:base_nice<15?base_nice+4:18;
-                 case 5:return 19;default:return -1; }
+    if (cooperative) {
+        /* XNU bsd/pthread/pthread_workqueue.c:2952-2954: a request cannot be
+         * both overcommit (0x80000000) and cooperative (0x08000000). */
+        if (flags&0x80000000UL) { *err_out=22; return -1; }
+        if (flags&~(0x08000000UL|0x04000000UL)) { *err_out=45; return -1; }
+    } else {
+        /* FALLBACK marks libdispatch's default root queue; its encoded QoS is
+         * still the actual requested class. Keep that marker in callback/TSD. */
+        if (flags&~(0x80000000UL|0x04000000UL)) { *err_out=45; return -1; }
+    }
+    if (relative>0 || relative < -15) { *err_out=45; return -1; }
+    switch(qos) { case 0:case 0x15:case 0x19:case 0x21:*err_out=0;return base_nice;
+                 case 0x11:*err_out=0;return base_nice>=18?base_nice:base_nice<17?base_nice+2:18;
+                 case 9:*err_out=0;return base_nice>=18?base_nice:base_nice<15?base_nice+4:18;
+                 case 5:*err_out=0;return 19;default:*err_out=45;return -1; }
+}
+static int priority_nice(unsigned long priority)
+{
+    int err=45;
+    return priority_nice_mode(priority,0,&err);
 }
 static void *worker(void *context)
 {
@@ -373,13 +390,16 @@ int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *candidate,s
     if(trace_enabled())_simple_dprintf(2,"xsim_workqueue setup_ready queue=%d base_nice=%d\n",default_queue,base_nice);
     return 0;
 }
-int xsim_pthread_workqueue_addthreads(int count,unsigned long priority)
+static int addthreads_internal(int count,unsigned long priority,int cooperative)
 {
-    if(trace_enabled())_simple_dprintf(2,"xsim_workqueue addthreads count=%d priority=0x%lx ready=%d\n",count,priority,atomic_load(&ready));
+    if(trace_enabled())_simple_dprintf(2,"xsim_workqueue %s count=%d priority=0x%lx ready=%d\n",
+        cooperative?"add_cooperativethreads":"addthreads",count,priority,atomic_load(&ready));
     if(count<0 || count>MAX_WORKERS) return 22;
-    int nice=priority_nice(priority);if(nice<0)return 45;
+    int err=45;
+    int nice=priority_nice_mode(priority,cooperative,&err);if(nice<0)return err;
     if(!atomic_load_explicit(&ready,memory_order_acquire))return 1;
     if(!count)return 0;
+    if(cooperative)priority|=0x08000000UL;
     lock();
     struct bucket *bucket=0,*empty=0;
     for(unsigned int index=0;index<BUCKETS;index++) {
@@ -398,6 +418,14 @@ int xsim_pthread_workqueue_addthreads(int count,unsigned long priority)
     bucket->pending+=(unsigned int)count;
     int result=schedule_pending();
     unlock();return result;
+}
+int xsim_pthread_workqueue_addthreads(int count,unsigned long priority)
+{
+    return addthreads_internal(count,priority,0);
+}
+int xsim_pthread_workqueue_add_cooperativethreads(int count,unsigned long priority)
+{
+    return addthreads_internal(count,priority,1);
 }
 /* Caller holds state_lock. Callback-in-flight is our conservative substitute
  * for XNU's scheduler blocked/unblocked accounting. We do not claim to know

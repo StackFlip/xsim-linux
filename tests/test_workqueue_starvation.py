@@ -29,3 +29,12 @@ class StarvationTests(unittest.TestCase):
             p=subprocess.run([str(exe)],capture_output=True,text=True,timeout=35)
             self.assertEqual(p.returncode,0,p.stdout+p.stderr)
             self.assertIn('unannounced=0',p.stdout)
+
+    def test_cooperative_workqueue_dispatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe=Path(tmp)/'workqueue_host'
+            subprocess.run(['cc','-std=c11','-O2','-pthread','-I',str(ROOT/'native'),str(ROOT/'tests/workqueue_host.c'),'-o',str(exe)],check=True)
+            for mode in ('b','c','i','a','k'):
+                p=subprocess.run([str(exe),mode],capture_output=True,text=True,timeout=30)
+                self.assertEqual(p.returncode,0,f"mode={mode}: {p.stdout}\n{p.stderr}")
+                self.assertIn(f'PASS {mode}',p.stdout)

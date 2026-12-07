@@ -16,6 +16,7 @@ extern int mach_port_deallocate(uint32_t, uint32_t);
 extern int mach_port_type(uint32_t, uint32_t, uint32_t *);
 extern int mach_msg(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 extern void mach_msg_destroy(void *);
+extern uint64_t mach_absolute_time(void);
 extern xsim_iosurface_ref IOSurfaceLookupFromMachPort(uint32_t);
 extern unsigned long IOSurfaceGetWidth(xsim_iosurface_ref);
 extern unsigned long IOSurfaceGetHeight(xsim_iosurface_ref);
@@ -121,6 +122,7 @@ struct AppleSFB {
     void (*display)(void *, const void *);
     void (*mode)(void *, const void *);
     void (*swapchain)(void *, const void *);
+    void (*presentCallback)(void *, const void *);
     void (*error)(void *, uint64_t, const char *, const int *, const long *);
     void (*deallocate)(void *, int, int);
     int (*reply)(uint32_t, void *);
@@ -136,12 +138,54 @@ static int load_apple(struct AppleSFB *api, const char *path)
     api->display = dlsym(library, "simFramebufferMessageAddDisplayProperties");
     api->mode = dlsym(library, "simFramebufferMessageAddDisplayMode");
     api->swapchain = dlsym(library, "simFramebufferMessageAddSwapchain");
+    api->presentCallback = dlsym(library, "simFramebufferMessageAddSwapchainPresentCallback");
     api->error = dlsym(library, "simFramebufferMessageAddErrorReply");
     api->reply = dlsym(library, "simFramebufferMessageSendReply");
     api->deallocate = dlsym(library, "simFramebufferMessageDealloc");
     api->header = dlsym(library, "simFramebufferMessageGetMachHeader");
     return !(api->create && api->checkinReply && api->display && api->mode &&
              api->swapchain && api->error && api->reply && api->deallocate && api->header) ? -1 : 0;
+}
+
+static void send_present_callback(const struct AppleSFB *api,
+                                  const unsigned char session[16],
+                                  uint32_t callbackPort,
+                                  uint32_t swapchainID,
+                                  uint64_t orig_seq,
+                                  uint64_t orig_timestamp,
+                                  long refresh_centihz,
+                                  int traceOrigin)
+{
+    if (!api->presentCallback || !callbackPort || !swapchainID) return;
+    void *cb_msg = api->create(12, session);
+    if (!cb_msg) return;
+    uint64_t present_ns = mach_absolute_time();
+    if (orig_timestamp > present_ns) present_ns = orig_timestamp;
+    uint64_t period_ns = refresh_centihz > 0
+        ? (100000000000ULL / (uint64_t)refresh_centihz)
+        : 16666667ULL;
+    uint64_t deadline_ns = present_ns + period_ns;
+    unsigned char cb28[28];
+    xsim_write_u64(cb28 + 0, orig_seq);
+    xsim_write_u64(cb28 + 8, present_ns);
+    xsim_write_u64(cb28 + 16, deadline_ns);
+    xsim_write_u32(cb28 + 24, swapchainID);
+    api->presentCallback(cb_msg, cb28);
+    unsigned char *hdr = (unsigned char *)(uintptr_t)api->header(cb_msg);
+    /* _simFramebufferMessageSendOneShot header layout (complex | COPY_SEND). */
+    xsim_write_u32(hdr + 0, 0x80000013u);
+    xsim_write_u32(hdr + 8, callbackPort);
+    xsim_write_u32(hdr + 12, 0);
+    uint32_t msg_size = xsim_read_u32(hdr + 4);
+    /* MACH_SEND_MSG (0x1) | MACH_SEND_TIMEOUT (0x10), 100 ms timeout. */
+    int rc = mach_msg(hdr, 0x11u, msg_size, 0, 0, 100, 0);
+    if (rc != 0 || traceOrigin) {
+        printf("SFB present callback: port=%u swapchain=%u seq=%llu present_ns=%llu deadline_ns=%llu rc=0x%x\n",
+               callbackPort, swapchainID, (unsigned long long)orig_seq,
+               (unsigned long long)present_ns, (unsigned long long)deadline_ns, (unsigned)rc);
+        fflush(0);
+    }
+    api->deallocate(cb_msg, 0, 1);
 }
 
 /* XNU ipc_right_check adds the notification's reference when it converts a
@@ -555,6 +599,10 @@ int main(int argc, char **argv)
      * This is a consumer reuse fence, not a renderer's GPU completion fence. */
     if (presentations && diagnosticHold) usleep((unsigned)diagnosticHold * 1000);
     mach_msg_destroy(bytes);
+    if (presentations && client && client->callbackPort && client->swapchainID) {
+        send_present_callback(&api, client->session, client->callbackPort, client->swapchainID,
+                              origin.original_sequence, origin.timestamp, refresh, traceOrigin);
+    }
     if (flags && diagnosticFencePort) {
         uint32_t portType = 0;
         int query = mach_port_type(mach_task_self_, diagnosticFencePort, &portType);

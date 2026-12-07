@@ -1,0 +1,99 @@
+diff --git a/src/sandbox.cpp b/src/sandbox.cpp
+index e273fcd..5695717 100644
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -182,12 +182,14 @@ void DarlingServer::Call::Sandbox::processCall() {
+      flags=w.flags;targetPid=w.pid;targetVersion=w.version;
+      result=string(w.klass,klass,256);
+      bool machClass=isMachServiceClass(klass);
++     bool iokitClass=isIokitClass(klass);
+      bool tccClass=isTccServiceClass(klass);
+      bool genericTcc=(tccClass && w.type==3);
+      uint64_t tbits=flags&0x30000ULL;
+      bool targeted=(tbits==0x10000ULL || tbits==0x30000ULL);
+      bool auditTargeted=(tbits==0x30000ULL);
+      bool typeOk=machClass ? (w.type==1)
++                 : iokitClass ? (w.type==2)
+                  : tccClass ? (w.type==0 || w.type==3)
+                  : (w.type==0);
+      if(!result && (!typeOk || !validFlags(flags,targeted) ||
+@@ -215,7 +217,7 @@ void DarlingServer::Call::Sandbox::processCall() {
+      if(!result) {
+       if(genericTcc && path.empty()) {
+        normalized.clear();
+-      } else if(machClass) {
++      } else if(machClass || iokitClass) {
+        if(path.empty() || path.find('/')!=std::string::npos)result=-13;
+        else normalized=path;
+       } else {
+@@ -339,7 +341,8 @@ void DarlingServer::Call::Sandbox::processCall() {
+        op=="process-info*" || op=="process-info-pidinfo" || op=="process-info-codesignature" ||
+        op=="process-info-rusage" || op=="distributed-notification-post" ||
+        op=="iokit-open*" || op=="iokit-open-user-client" || op=="iokit-get-properties" ||
+-       op=="network-outbound" || op=="sysctl-read" || op=="syscall-unix")
++       op=="network-outbound" || op=="network-inbound" || op=="sysctl-read" ||
++       op=="syscall-unix" || op=="dynamic-code-generation" || op=="mach-register")
+      return true;
+     return false;
+    };
+diff --git a/xsim/main_image_join.hpp b/xsim/main_image_join.hpp
+index f856099..ea04711 100644
+--- a/xsim/main_image_join.hpp
++++ b/xsim/main_image_join.hpp
+@@ -43,7 +43,7 @@ inline int joinRead(int fd, void* data, size_t size, uint64_t offset) {
+     return 0;
+ }
+ inline int joinHash(int fd, uint64_t offset, uint64_t size, std::string& result) {
+-    if (offset > INT64_MAX || size > 32 * 1024 * 1024 || size > INT64_MAX - offset) return EINVAL;
++    if (offset > INT64_MAX || size > 512 * 1024 * 1024 || size > INT64_MAX - offset) return EINVAL;
+     LoaderHash::sha256 hash;
+     LoaderHash::sha256_init(&hash);
+     unsigned char bytes[8192], digest[32];
+@@ -83,7 +83,7 @@ inline MainImageJoin inspectMainImage(int fd, pid_t pid, uint64_t offset, uint64
+     result.backingProven = false;
+     if (!S_ISREG(before.st_mode) || before.st_size < 0 || !address ||
+             offset > static_cast<uint64_t>(before.st_size) || size < 32 ||
+-            size > static_cast<uint64_t>(before.st_size) - offset || size > 32 * 1024 * 1024)
++            size > static_cast<uint64_t>(before.st_size) - offset || size > 512 * 1024 * 1024)
+         return fail(ENOEXEC);
+     uint32_t header[8];
+     int error = joinRead(fd, header, sizeof(header), offset);
+diff --git a/xsim/sandbox_tokens.hpp b/xsim/sandbox_tokens.hpp
+index f9e1ca8..197552f 100644
+--- a/xsim/sandbox_tokens.hpp
++++ b/xsim/sandbox_tokens.hpp
+@@ -34,7 +34,11 @@ inline bool outputShape(uint64_t at,size_t size) {
+  return at && at<=UINT64_MAX-size && size<=4096 && (at&4095)+size<=4096;
+ }
+ inline bool isMachServiceClass(const std::string& klass) {
+- return klass=="com.apple.pluginkit.plugin-service";
++ return klass=="com.apple.pluginkit.plugin-service" ||
++        klass=="com.apple.webkit.extension.mach";
++}
++inline bool isIokitClass(const std::string& klass) {
++ return klass=="com.apple.webkit.extension.iokit";
+ }
+ inline bool isTccServiceClass(const std::string& klass) {
+  static constexpr const char kPrefix[]="com.apple.tcc.kTCCService";
+@@ -55,6 +59,7 @@ inline bool supportedClass(const std::string& klass) {
+         klass=="com.apple.app-sandbox.read" ||
+         klass=="com.apple.app-sandbox.read-write" ||
+         isMachServiceClass(klass) ||
++        isIokitClass(klass) ||
+         isTccServiceClass(klass);
+ }
+ inline bool validFlags(uint64_t flags,bool targeted) {
+@@ -89,10 +94,12 @@ public:
+   std::lock_guard lock(mutex_);reap(now);
+   if(!authority) return -13;
+   bool machClass=isMachServiceClass(klass);
++  bool iokitClass=isIokitClass(klass);
++  bool nonPathClass=machClass || iokitClass;
+   bool tccClass=isTccServiceClass(klass);
+   if(!supportedClass(klass) || !validFlags(flags,targeted) ||
+      (tccClass ? (!path.empty() && path[0]!='/')
+-               : (path.empty() || (machClass ? (path.find('/')!=std::string::npos) : (path[0]!='/')))))
++               : (path.empty() || (nonPathClass ? (path.find('/')!=std::string::npos) : (path[0]!='/')))))
+    return -13;
+   size_t count=0;for(const auto& item:records_)if(item.second.issuer.birth==issuer.birth)++count;
+   if(count>=per_ || records_.size()>=total_ || !epoch_)return -12;

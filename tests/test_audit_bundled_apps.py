@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -906,6 +907,58 @@ class AuditBundledAppsTests(unittest.TestCase):
                     audit.main()
                 self.assertEqual(run_mock.call_args.kwargs["quiet_os_log"], expected_quiet)
 
+    def test_cli_forwards_verbose_vulkan_to_run_boot_trace(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ev_dir = Path(td) / "ev"
+            fake_report = {
+                "opened_count": 1,
+                "apps_count": 10,
+                "dserver_fatals": [],
+                "launchd_crash_exits": [],
+            }
+            for extra_args, expected_verbose in (([], False), (["--verbose-vulkan"], True)):
+                argv = [
+                    "audit_bundled_apps.py",
+                    "--batch",
+                    "page1",
+                    "--evidence",
+                    str(ev_dir),
+                    *extra_args,
+                ]
+                with (
+                    mock.patch.object(sys, "argv", argv),
+                    mock.patch.object(audit.trace, "run_boot_trace") as run_mock,
+                    mock.patch.object(audit, "analyze_audit_run", return_value=fake_report),
+                ):
+                    audit.main()
+                self.assertEqual(run_mock.call_args.kwargs["vulkan_verbose"], expected_verbose)
+
+    def test_cli_forwards_os_activity_debug_to_run_boot_trace(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ev_dir = Path(td) / "ev"
+            fake_report = {
+                "opened_count": 1,
+                "apps_count": 10,
+                "dserver_fatals": [],
+                "launchd_crash_exits": [],
+            }
+            for extra_args, expected_debug in (([], False), (["--os-activity-debug"], True)):
+                argv = [
+                    "audit_bundled_apps.py",
+                    "--batch",
+                    "page1",
+                    "--evidence",
+                    str(ev_dir),
+                    *extra_args,
+                ]
+                with (
+                    mock.patch.object(sys, "argv", argv),
+                    mock.patch.object(audit.trace, "run_boot_trace") as run_mock,
+                    mock.patch.object(audit, "analyze_audit_run", return_value=fake_report),
+                ):
+                    audit.main()
+                self.assertEqual(run_mock.call_args.kwargs["os_activity_debug"], expected_debug)
+
     def test_seed_sample_content_dir_writes_upgrade_migration_plist(self) -> None:
         import plistlib
 
@@ -1073,6 +1126,88 @@ class AuditBundledAppsTests(unittest.TestCase):
                 )
             )
 
+    def test_detect_location_permission_target(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            img_path = Path(td) / "perm.png"
+            Image.new("RGB", (1170, 2532), (245, 245, 245)).save(img_path)
+            tsv_rows = [
+                {"block_num": "1", "par_num": "1", "line_num": "1", "text": "Allow", "left": "350", "top": "1400", "width": "110", "height": "40"},
+                {"block_num": "1", "par_num": "1", "line_num": "1", "text": "While", "left": "470", "top": "1400", "width": "110", "height": "40"},
+                {"block_num": "1", "par_num": "1", "line_num": "1", "text": "Using", "left": "590", "top": "1400", "width": "120", "height": "40"},
+                {"block_num": "1", "par_num": "1", "line_num": "1", "text": "App", "left": "720", "top": "1400", "width": "90", "height": "40"},
+                {"block_num": "1", "par_num": "2", "line_num": "1", "text": "Allow", "left": "420", "top": "1550", "width": "110", "height": "40"},
+                {"block_num": "1", "par_num": "2", "line_num": "1", "text": "Once", "left": "540", "top": "1550", "width": "110", "height": "40"},
+                {"block_num": "1", "par_num": "3", "line_num": "1", "text": "Don't", "left": "420", "top": "1700", "width": "110", "height": "40"},
+                {"block_num": "1", "par_num": "3", "line_num": "1", "text": "Allow", "left": "540", "top": "1700", "width": "110", "height": "40"},
+            ]
+            with mock.patch.object(audit.trace, "_ocr_tsv_rows", return_value=tsv_rows):
+                target = audit._detect_location_permission_target(
+                    img_path,
+                    ["Allow", "Maps", "to", "use", "your", "location?", "Allow", "While", "Using", "App", "Allow", "Once"],
+                )
+                truncated_target = audit._detect_location_permission_target(
+                    img_path,
+                    ["Allow", "\u201cMaps\u201d", "to", "use", "your", "location?", "Your", "position", "is", "used"],
+                )
+            self.assertIsNotNone(target)
+            self.assertEqual(truncated_target, target)
+            self.assertAlmostEqual(target["normalized"][0], (350 + 810) / (2.0 * 1170), delta=0.01)
+            self.assertAlmostEqual(target["normalized"][1], (1400 + 1440) / (2.0 * 2532), delta=0.01)
+
+            # Non-location screen should not trigger.
+            self.assertIsNone(
+                audit._detect_location_permission_target(img_path, ["Apple", "Maps", "Search"])
+            )
+
+    def test_detect_not_now_target(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            img_path = Path(td) / "notnow.png"
+            Image.new("RGB", (1170, 2532), (250, 250, 250)).save(img_path)
+            tsv_rows = [
+                {"block_num": "1", "par_num": "1", "line_num": "1", "text": "Not", "left": "485", "top": "2310", "width": "85", "height": "42"},
+                {"block_num": "1", "par_num": "1", "line_num": "1", "text": "Now", "left": "585", "top": "2310", "width": "100", "height": "42"},
+            ]
+            with mock.patch.object(audit.trace, "_ocr_tsv_rows", return_value=tsv_rows):
+                target = audit._detect_not_now_target(
+                    img_path,
+                    ["Get", "Notified", "when", "Friends", "Share", "Their", "ETAs", "Not", "Now"],
+                )
+            self.assertIsNotNone(target)
+            assert target is not None
+            self.assertAlmostEqual(target["normalized"][0], (485 + 685) / (2.0 * 1170), delta=0.01)
+            self.assertAlmostEqual(target["normalized"][1], (2310 + 2352) / (2.0 * 2532), delta=0.01)
+
+            # Normal map screen should return None.
+            self.assertIsNone(audit._detect_not_now_target(img_path, ["Maps", "Search", "Directions"]))
+
+    def test_detect_widget_location_alert_target(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            img_path = Path(td) / "widget_alert.png"
+            Image.new("RGB", (1170, 2532), (240, 240, 240)).save(img_path)
+            # Same horizontal OCR line holding both "Don't Allow" (left) and "Allow" (right),
+            # plus an earlier title fragment containing "Allow widgets...".
+            tsv_rows = [
+                {"block_num": "1", "par_num": "1", "line_num": "1", "text": "Allow", "left": "200", "top": "1160", "width": "130", "height": "40"},
+                {"block_num": "1", "par_num": "1", "line_num": "1", "text": "widgets", "left": "350", "top": "1160", "width": "180", "height": "40"},
+                {"block_num": "1", "par_num": "2", "line_num": "1", "text": "Don't", "left": "280", "top": "1460", "width": "110", "height": "40"},
+                {"block_num": "1", "par_num": "2", "line_num": "1", "text": "Allow", "left": "405", "top": "1460", "width": "110", "height": "40"},
+                {"block_num": "1", "par_num": "2", "line_num": "1", "text": "Allow", "left": "740", "top": "1460", "width": "120", "height": "40"},
+            ]
+            with mock.patch.object(audit.trace, "_ocr_tsv_rows", return_value=tsv_rows):
+                target = audit._detect_widget_location_alert_target(
+                    img_path,
+                    ["Allow", "widgets", "from", "Maps", "to", "use", "your", "location?", "Don't", "Allow", "Allow"],
+                )
+            self.assertIsNotNone(target)
+            assert target is not None
+            self.assertAlmostEqual(target["normalized"][0], (740 + 860) / (2.0 * 1170), delta=0.01)
+            self.assertAlmostEqual(target["normalized"][1], (1460 + 1500) / (2.0 * 2532), delta=0.01)
+
+            # Normal Home screen should return None.
+            self.assertIsNone(
+                audit._detect_widget_location_alert_target(img_path, ["Maps", "Calendar", "Safari"])
+            )
+
     def test_ensure_page2_retries_and_fails_loudly_when_stuck_on_page1(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tree = Path(td)
@@ -1231,6 +1366,90 @@ class AuditBundledAppsTests(unittest.TestCase):
             self.assertTrue(state["passed"])
             self.assertEqual(len(state["apps"]), 1)
             self.assertFalse(state["apps"][0]["opened"])
+
+    def test_safari_url_navigation_types_url_captures_page_and_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tree = Path(td)
+            frames = tree / "frames"
+            frames.mkdir()
+            ev = Path(td) / "evidence"
+            (ev / "apps").mkdir(parents=True)
+            home_png = tree / "home1.png"
+            open_png = frames / "start.png"
+            page_png = frames / "example.png"
+            Image.new("RGB", (117, 253), (20, 120, 200)).save(home_png)
+            Image.new("RGB", (117, 253), (235, 235, 240)).save(open_png)
+            Image.new("RGB", (117, 253), (255, 255, 255)).save(page_png)
+
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text("")
+            clock = [10.0]
+
+            def _fake_monotonic() -> float:
+                clock[0] += 0.3
+                return clock[0]
+
+            taps: list[str] = []
+            typed: list[tuple[str, bool]] = []
+
+            def _fake_tap(_tree, _display, target, label):
+                taps.append(label)
+                up = clock[0]
+                if label == "App-safari":
+                    with manifest.open("a", encoding="utf-8") as fh:
+                        fh.write(json.dumps({"file": "start.png", "saved_unix": up + 0.1, "payload_sha256": "s1"}) + "\n")
+                return {"up_unix": up, "normalized": target["normalized"], "label": label}
+
+            def _fake_type(_tree, _display, text, step_name, *, submit_return=True, **_kw):
+                typed.append((text, submit_return))
+                return {"up_unix": clock[0], "text": text, "step": step_name}
+
+            def _fake_stable(_tree, _manifest_path, _stop_event, wait_seconds=1.4, trigger_label=""):
+                if trigger_label == "Safari-page-safari":
+                    return page_png, {"file": "example.png"}
+                return page_png, {"file": "example.png"}
+
+            specs = audit.select_app_specs(apps_csv="safari")
+            stop_event = threading.Event()
+            with (
+                mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
+                mock.patch.object(audit.trace, "_wait_for_manifest_change", return_value=False),
+                mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
+                mock.patch.object(audit.trace, "_ocr_frame_words", side_effect=[["Safari", "Calendar"], ["Start", "Page"], ["Example", "Domain"]]),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(audit.trace, "_send_qt_tap", side_effect=_fake_tap),
+                mock.patch.object(audit, "_send_qt_text", side_effect=_fake_type),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", return_value={"up_unix": 2.0}),
+                mock.patch.object(audit, "_capture_stable_frame", side_effect=_fake_stable),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", return_value={"up_unix": 20.0}),
+                mock.patch.object(
+                    audit.trace, "_poll_manifest_predicate", return_value=(home_png, 20.1, {"page": "p1"})
+                ),
+            ):
+                worker = audit.make_bundled_apps_worker(
+                    specs,
+                    app_wait=5.0,
+                    settle_after_open=0.2,
+                    scroll_settle=0.0,
+                    safari_url="example.com",
+                    safari_wait=0.0,
+                )
+                worker(tree, stop_event, None)
+
+            self.assertEqual(taps, ["App-safari", "Safari-urlbar"])
+            self.assertEqual(typed, [("example.com", True)])
+            state = json.loads((tree / "app-audit.json").read_text())
+            self.assertTrue(state["passed"])
+            snav = state["apps"][0]["safari_navigation"]
+            self.assertEqual(snav["url"], "example.com")
+            self.assertEqual(snav["page_ocr"], ["Example", "Domain"])
+            self.assertGreater(snav["mad_from_start_page"], 10.0)
+            shutil.copytree(tree / "apps", ev / "apps", dirs_exist_ok=True)
+            (ev / "app-audit.json").write_text((tree / "app-audit.json").read_text())
+            rep = audit.analyze_audit_run(ev)
+            self.assertIn("Safari Live Navigation", (ev / "audit-report.md").read_text())
+            self.assertEqual(rep["apps"][0]["safari_navigation"]["url"], "example.com")
 
 
 if __name__ == "__main__":

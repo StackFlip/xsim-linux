@@ -38,7 +38,7 @@ ADAPTER_DYLIB_NAMES = (
     "libxsim_kernel.dylib",
     "libxsim_kernel_sim.dylib",
 )
-REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "common_map.o", "linux_fs.o", "linux_platform.o", "linux_vnode.o", "filesystem.o", "kernel_init.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o")
+REPLACED_BASE_OBJECTS = ("anonymous_vm.o", "common_map.o", "linux_fs.o", "linux_platform.o", "linux_vnode.o", "filesystem.o", "kernel_init.o", "pthread_compat.o", "spawnattr.o", "spawn_ports.o", "workqueue.o", "workloop.o")
 REPLACED_KERNEL_OBJECTS = ("filesystem.o", "filesystem_identity.o", "filesystem_private_dispatch.o", "interpose-host.o", "interpose-sim.o")
 FILESYSTEM_SOURCE_BINDINGS = (
     ("XSIM_ATFD_POINTER_DELTA", "xsim_raw_atfd"),
@@ -335,6 +335,7 @@ def build_kernel_adapters(
         ("kernel_init", cmd_dir, "*base-kernel_init.json", converted_kernel_init, (), (native_dir,), "base", "kernel_init.o"),
         ("spawnattr", cmd_dir, "*base-spawnattr.json", native_dir / "spawnattr.c", (), (native_dir,), "base", "spawnattr.o"),
         ("spawn_ports", cmd_dir, "*base-spawn_ports.json", native_dir / "spawn_ports.c", (), (native_dir,), "base", "spawn_ports.o"),
+        ("pthread_compat", cmd_dir, "*base-pthread_compat.json", native_dir / "pthread_compat.c", (), (native_dir,), "base", "pthread_compat.o"),
         ("workqueue", cmd_dir, "*base-workqueue.json", native_dir / "workqueue.c", (WORKQUEUE_EVENT_DEFINE,), (native_dir,), "base", "workqueue.o"),
         ("workloop", cmd_dir, "*base-workloop.json", native_dir / "workloop.c", tuple(workloop_defines), (native_dir,), "base", "workloop.o"),
         ("kernel_filesystem", cmd_dir, "*kernel-filesystem.json", converted_filesystem, (), (native_dir,), "kernel", "filesystem.o"),

@@ -22,6 +22,10 @@ extern "C" int inspect(int fd, uint64_t offset, uint64_t size, uintptr_t address
     output[3]=result.mountReadonly;output[4]=result.backingProven;
     return result.error;
 }
+extern "C" int hash_range(int fd, uint64_t offset, uint64_t size) {
+    std::string digest;
+    return Xsim::joinHash(fd, offset, size, digest);
+}
 '''
 
 class MainImageJoinTests(unittest.TestCase):
@@ -40,6 +44,8 @@ class MainImageJoinTests(unittest.TestCase):
         cls.library.inspect.argtypes = [ctypes.c_int, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_size_t,
                                        ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int,
                                        ctypes.POINTER(ctypes.c_uint64)]
+        cls.library.hash_range.argtypes = [ctypes.c_int, ctypes.c_uint64, ctypes.c_uint64]
+        cls.library.hash_range.restype = ctypes.c_int
         cls.libc = ctypes.CDLL(None, use_errno=True)
         cls.libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
         cls.libc.mmap.restype = ctypes.c_void_p
@@ -96,3 +102,17 @@ class MainImageJoinTests(unittest.TestCase):
     def test_wrong_full_image(self):self.exercise('imagehash')
     def test_wrong_slice_digest(self):self.exercise('slicehash')
     def test_unapproved_verdict(self):self.exercise('unapproved')
+
+    def test_join_hash_accepts_above_32mib_and_caps_512mib(self):
+        sparse = self.directory / 'sparse_large'
+        mib56 = 56 * 1024 * 1024
+        mib512 = 512 * 1024 * 1024
+        with sparse.open('wb') as fh:
+            fh.truncate(mib512 + 4096)
+        fd = os.open(sparse, os.O_RDONLY)
+        try:
+            self.assertEqual(self.library.hash_range(fd, 0, mib56), 0)
+            self.assertEqual(self.library.hash_range(fd, 0, mib512 + 1), errno.EINVAL)
+        finally:
+            os.close(fd)
+        sparse.unlink()

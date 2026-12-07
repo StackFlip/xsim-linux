@@ -633,6 +633,7 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
             write_compile_log("014-base-kernel_init.json", "kernel_init")
             write_compile_log("015-base-spawnattr.json", "spawnattr")
             write_compile_log("016-base-spawn_ports.json", "spawn_ports")
+            write_compile_log("006-base-pthread_compat.json", "pthread_compat")
             write_compile_log("017-base-workqueue.json", "workqueue")
             write_compile_log("019-base-workloop.json", "workloop")
             write_compile_log("026-base-anonymous_vm.json", "anonymous_vm")
@@ -662,6 +663,7 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
                     "kernel_init.o",
                     "spawnattr.o",
                     "spawn_ports.o",
+                    "pthread_compat.o",
                     "workqueue.o",
                     "workloop.o",
                     "voucher.o",
@@ -790,9 +792,11 @@ class Step6Wave5AndMapdbTests(unittest.TestCase):
             self.assertNotIn("/old/objects/kqueue/linux_vnode.o", base_link_cmd)
             self.assertNotIn("/old/objects/kqueue/linux_write.o", base_link_cmd)
             self.assertIn(str(work_dir / "filesystem.o"), base_link_cmd)
+            self.assertIn(str(work_dir / "pthread_compat.o"), base_link_cmd)
             self.assertIn(str(work_dir / "spawnattr.o"), base_link_cmd)
             self.assertIn(str(work_dir / "spawn_ports.o"), base_link_cmd)
             self.assertNotIn("/old/objects/filesystem.o", base_link_cmd)
+            self.assertNotIn("/old/objects/pthread_compat.o", base_link_cmd)
             self.assertNotIn("/old/objects/spawnattr.o", base_link_cmd)
             self.assertNotIn("/old/objects/spawn_ports.o", base_link_cmd)
 

@@ -368,6 +368,15 @@ accounts = (
             "group": "_distnote:*:241:",
         },
     ),
+    (
+        "_locationd",
+        "205",
+        {
+            "passwd": "_locationd:*:205:205:Location Services:/var/db/locationd:/usr/bin/false",
+            "master.passwd": "_locationd:*:205:205::0:0:Location Services:/var/db/locationd:/usr/bin/false",
+            "group": "_locationd:*:205:",
+        },
+    ),
 )
 updated = []
 for account_name, account_id, entries in accounts:
@@ -1646,6 +1655,10 @@ for data_name in ("device/data", "ui-device/data"):
         targets.append((base, (
             ("private/var/protected/trustd/private", False),
             ("Library/Keychains/Analytics", False),
+            ("Library/Caches/locationd", False),
+            ("private/var/root/Library/Caches/locationd", False),
+            ("private/var/db/locationd", False),
+            ("Library/Caches/GeoServices/Navd", False),
         )))
 
 for base, rel_specs in targets:
@@ -1663,7 +1676,7 @@ for base, rel_specs in targets:
                 created.append(str(cur))
             if leaf_only_777:
                 os.chmod(cur, 0o777)
-            elif part in ("trustd", "private", "Keychains", "Analytics") and idx >= (len(parts) - 2):
+            elif part in ("trustd", "private", "Keychains", "Analytics", "locationd", "Navd") and idx >= (len(parts) - 2):
                 os.chmod(cur, 0o777)
             else:
                 mode = stat.S_IMODE(cur.stat().st_mode)
@@ -1697,6 +1710,10 @@ def ensure_networking_writable_dirs(
                 (
                     ("private/var/protected/trustd/private", False),
                     ("Library/Keychains/Analytics", False),
+                    ("Library/Caches/locationd", False),
+                    ("private/var/root/Library/Caches/locationd", False),
+                    ("private/var/db/locationd", False),
+                    ("Library/Caches/GeoServices/Navd", False),
                 ),
             )
         )
@@ -1713,7 +1730,7 @@ def ensure_networking_writable_dirs(
                         cur.mkdir()
                         created.append(str(cur))
                     if leaf_only_777 or (
-                        part in ("trustd", "private", "Keychains", "Analytics")
+                        part in ("trustd", "private", "Keychains", "Analytics", "locationd", "Navd")
                         and idx >= (len(parts) - 2)
                     ):
                         os.chmod(cur, 0o777)
@@ -5626,6 +5643,7 @@ def run_boot_trace(
     enable_networking_l2: bool = False,
     networking_l2_snapshot: Path = DEFAULT_NETWORKING_L2_SNAPSHOT,
     metal_fast: bool = False,
+    vulkan_verbose: bool = False,
     seed_icons_cache: Path | None = None,
     diag_stderr_progs: str = "",
     quiet_os_log: bool = False,
@@ -6274,7 +6292,7 @@ def run_boot_trace(
                 vulkan_log_path,
                 vk_icd=vk_icd,
                 lp_threads=lp_threads,
-                quiet=bool(metal_fast),
+                quiet=bool(metal_fast and not vulkan_verbose),
             )
             _wait_vulkan_host_ready(vulkan_proc, vulkan_log_path, timeout_seconds=20.0)
         if enable_networking_l2 and mdns_sock_path is not None and verified_l2_snapshot is not None:

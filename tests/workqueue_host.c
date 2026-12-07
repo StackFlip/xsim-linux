@@ -25,7 +25,8 @@
 #undef close
 static sem_t sems[4096];
 static unsigned next_sem;
-static _Atomic int created,entered,completed,release_callbacks,inject_aborts;
+static _Atomic int created,entered,completed,release_callbacks,inject_aborts,coop_callbacks;
+static _Atomic unsigned long last_tsd_priority,last_cb_priority;
 uint32_t mach_task_self_;
 int *__error(void){return &errno;}
 int __linux_syscall(int n,long a,long b,long c,long d,long e,long f){
@@ -42,7 +43,7 @@ int semaphore_wait(uint32_t p){
 int semaphore_signal(uint32_t p){return sem_post(&sems[p]);}
 int xsim_workqueue_pthread_create(void *p,void *(*fn)(void *),void *arg){atomic_fetch_add(&created,1);return pthread_create(p,0,fn,arg);}
 int adapter_detach(adapter_thread_t t){return pthread_detach((pthread_t)t);}
-void _pthread_setspecific_static(unsigned long k,const void *p){(void)k;(void)p;}
+void _pthread_setspecific_static(unsigned long k,const void *p){if(k==4)atomic_store(&last_tsd_priority,(unsigned long)p);}
 unsigned _pthread_qos_class_decode(unsigned long p,int *r,unsigned long *f){*r=0;*f=p&0xfc000000;return 0x15;}
 void _simple_dprintf(int fd,const char *f,...){(void)fd;(void)f;}
 int xsim_kqueue_impl(void){return -1;}
@@ -51,7 +52,7 @@ int kevent64(int a,const struct event64*b,int c,struct event64*d,int e,unsigned 
 int xsim_kqueue_close(int fd){(void)fd;return 0;}
 void xsim_kqueue_closed_fd(int fd){(void)fd;}
 int xsim_kqueue_owns_fd(int fd){(void)fd;return 0;}
-static void callback(unsigned long p){(void)p;atomic_fetch_add(&entered,1);while(!atomic_load(&release_callbacks))usleep(100);atomic_fetch_add(&completed,1);}
+static void callback(unsigned long p){atomic_store(&last_cb_priority,p);if(p&0x08000000UL)atomic_fetch_add(&coop_callbacks,1);atomic_fetch_add(&entered,1);while(!atomic_load(&release_callbacks))usleep(100);atomic_fetch_add(&completed,1);}
 static void await(_Atomic int *v,int n){for(int i=0;i<50000&&atomic_load(v)<n;i++)usleep(100);assert(atomic_load(v)>=n);}
 static void *submit(void *unused){(void)unused;for(int i=0;i<100;i++)assert(!xsim_pthread_workqueue_addthreads(1,0x80000000));return 0;}
 int main(int argc,char **argv){
@@ -93,6 +94,25 @@ int main(int argc,char **argv){
   atomic_store(&inject_aborts,3);
   assert(!xsim_pthread_workqueue_addthreads(2,0x80000000));await(&completed,4);
   assert(atomic_load(&inject_aborts)==0);break;
+ case 'k': /* Cooperative workqueue requests validate flags and preserve 0x08000000. */
+  assert(xsim_pthread_workqueue_addthreads(1,0x08000000UL)==45);
+  assert(xsim_pthread_workqueue_add_cooperativethreads(1,0x80000000UL)==22);
+  assert(xsim_pthread_workqueue_add_cooperativethreads(1,0x02000000UL)==45);
+  assert(xsim_pthread_workqueue_add_cooperativethreads(-1,0x08000000UL)==22);
+  atomic_store(&release_callbacks,1);
+  assert(!xsim_pthread_workqueue_add_cooperativethreads(2,0x08000000UL));
+  assert(!xsim_pthread_workqueue_add_cooperativethreads(1,0x0c000000UL));
+  await(&completed,3);
+  assert(atomic_load(&coop_callbacks)==3);
+  assert((atomic_load(&last_tsd_priority)&0x08000000UL)!=0);
+  for(unsigned i=1;i<=6;i++){
+   assert(!xsim_pthread_workqueue_addthreads(1,0x100UL+i));
+   assert(!xsim_pthread_workqueue_addthreads(1,0x80000100UL+i));
+   assert(!xsim_pthread_workqueue_add_cooperativethreads(1,0x08000100UL+i));
+  }
+  await(&completed,21);
+  assert(atomic_load(&coop_callbacks)==9);
+  break;
  default:abort();
  }
  printf("PASS %s created=%d entered=%d completed=%d\n",argv[1],created,entered,completed);

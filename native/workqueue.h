@@ -17,6 +17,7 @@ struct xsim_kevent_qos {
 };
 int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *,size_t);
 int xsim_pthread_workqueue_addthreads(int,unsigned long);
+int xsim_pthread_workqueue_add_cooperativethreads(int,unsigned long);
 int xsim_pthread_workqueue_supported(void);
 int xsim_pthread_workqueue_set_event_manager_priority(unsigned long);
 long xsim_sys_kevent_qos(int,const struct xsim_kevent_qos *,int,struct xsim_kevent_qos *,int,

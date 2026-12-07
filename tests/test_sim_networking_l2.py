@@ -259,8 +259,16 @@ class SimNetworkingL2Tests(unittest.TestCase):
                 tree / "device/data/private/var/protected/trustd/private",
                 tree / "device/data/Library/Keychains",
                 tree / "device/data/Library/Keychains/Analytics",
+                tree / "device/data/Library/Caches/locationd",
+                tree / "device/data/private/var/root/Library/Caches/locationd",
+                tree / "device/data/private/var/db/locationd",
+                tree / "device/data/Library/Caches/GeoServices/Navd",
                 tree / "ui-device/data/private/var/protected/trustd/private",
                 tree / "ui-device/data/Library/Keychains/Analytics",
+                tree / "ui-device/data/Library/Caches/locationd",
+                tree / "ui-device/data/private/var/root/Library/Caches/locationd",
+                tree / "ui-device/data/private/var/db/locationd",
+                tree / "ui-device/data/Library/Caches/GeoServices/Navd",
             ):
                 self.assertTrue(check_p.is_dir())
                 self.assertEqual(stat.S_IMODE(check_p.stat().st_mode), 0o777)

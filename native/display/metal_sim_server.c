@@ -1431,13 +1431,20 @@ static void handle_vulkan_new_iosurface_texture(struct Peer *peer, uint64_t seq,
         return;
     }
 
-    unsigned long width = IOSurfaceGetWidth(surface);
-    unsigned long height = IOSurfaceGetHeight(surface);
+    unsigned long surf_w = IOSurfaceGetWidth(surface);
+    unsigned long surf_h = IOSurfaceGetHeight(surface);
     unsigned long bpr = IOSurfaceGetBytesPerRow(surface);
     unsigned long bpe = IOSurfaceGetBytesPerElement(surface);
     unsigned long alloc_size = IOSurfaceGetAllocSize(surface);
     uint32_t fmt = IOSurfaceGetPixelFormat(surface);
     uint32_t seed = IOSurfaceGetSeed(surface);
+    uint32_t desc_w = 0;
+    uint32_t desc_h = 0;
+    memcpy(&desc_w, cmd_bytes + 16, 4);
+    memcpy(&desc_h, cmd_bytes + 20, 4);
+    /* IOSurface backing dimensions may be tile-aligned larger than the logical MTLTextureDescriptor. */
+    unsigned long width = (desc_w > 0u && (unsigned long)desc_w < surf_w) ? (unsigned long)desc_w : surf_w;
+    unsigned long height = (desc_h > 0u && (unsigned long)desc_h < surf_h) ? (unsigned long)desc_h : surf_h;
 
     struct XsimMvhResp resp;
     char err_buf[512];
@@ -1460,9 +1467,10 @@ static void handle_vulkan_new_iosurface_texture(struct Peer *peer, uint64_t seq,
             return;
         }
         set_new_object_ref_reply_data(reply, 1, r32);
-        printf("metal-sim-server reply seq=%llu messageType=13 op=%u iosurfaceTextureRef=%u width=%lu height=%lu bpr=%lu bpe=%lu fmt=0x%08x alloc=%lu rot=%u\n",
+        printf("metal-sim-server reply seq=%llu messageType=13 op=%u iosurfaceTextureRef=%u width=%lu height=%lu surf=%lux%lu desc=%ux%u bpr=%lu bpe=%lu fmt=0x%08x alloc=%lu rot=%u\n",
                (unsigned long long)seq, (unsigned)cmd_op, (unsigned)r32,
-               width, height, bpr, bpe, (unsigned)fmt, alloc_size, (unsigned)rotation);
+               width, height, surf_w, surf_h, (unsigned)desc_w, (unsigned)desc_h,
+               bpr, bpe, (unsigned)fmt, alloc_size, (unsigned)rotation);
     } else {
         CFRelease(surface);
         err_buf[err_len] = 0;

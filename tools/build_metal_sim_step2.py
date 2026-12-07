@@ -221,6 +221,7 @@ def build_display_provider_snapshot(
         "iosurface_cpu.m",
         "iosurface_export.c",
         "iosurface_remote_server.c",
+        "sfb_listener.c",
         "bootstrap_legacy.c",
         "bootstrap_host.c",
     ):
@@ -293,13 +294,29 @@ def build_display_provider_snapshot(
     subprocess.run(remote_link, check=True)
     commands.append(remote_link)
 
+    sfb_listener_bin = dp / "sfb-listener"
+    sfb_link = base_link + [
+        str(iosurface_dylib),
+        "-rpath",
+        "@executable_path",
+        "-rpath",
+        "/Volumes/SystemRoot" + str(dp),
+        "-o",
+        str(sfb_listener_bin),
+        str(dp_objs["sfb_listener.c"]),
+        str(dp_objs["iosurface_export.c"]),
+        str(dp_objs["bootstrap_legacy.c"]),
+        str(dp_objs["bootstrap_host.c"]),
+    ]
+    subprocess.run(sfb_link, check=True)
+    commands.append(sfb_link)
+
     fw_a = dp / "IOSurface.framework/Versions/A"
     fw_a.mkdir(parents=True, exist_ok=True)
     (fw_a / "IOSurface").symlink_to("../../../XsimIOSurface.dylib")
     (dp / "IOSurface.framework/IOSurface").symlink_to("Versions/A/IOSurface")
 
     for name, mode in (
-        ("sfb-listener", 0o555),
         ("host-mode-configuration.json", 0o444),
         ("addon.json", 0o444),
     ):
@@ -312,6 +329,7 @@ def build_display_provider_snapshot(
 
     iosurface_dylib.chmod(0o555)
     remote_server.chmod(0o555)
+    sfb_listener_bin.chmod(0o555)
 
     required_rels = (
         "addon.json",
@@ -674,6 +692,9 @@ def build(output: Path, sysroot: Path, runtime: Path | None = None) -> dict:
                              "metal_host_trampoline.S", "metal_host_compat.h",
                              "runtime_host_init.c", "iosurface_host_compat.c",
                              "iosurface_host_compat.h",
+                             "sfb_listener.c",
+                             "iosurface_export.c",
+                             "iosurface_export.h",
                              "xsim_diag_stderr.c",
                              "bootstrap_legacy.c", "bootstrap_host.c",
                              "xpc_abi.h", "bootstrap_legacy.h", "apple_image.h")

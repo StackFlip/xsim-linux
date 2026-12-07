@@ -1,10 +1,12 @@
 /* Callback ABI from Apple's published pthread/workgroup_private.h.
- * The pinned Darling pool lacks cooperative worker flags and its
- * bsdthread_ctl always returns zero without applying a signal-mask policy.
- * Unsupported requests must therefore report failure, not call those paths
- * and advertise a scheduling/signal operation that never happened.
+ * Cooperative workqueue requests (_pthread_workqueue_add_cooperativethreads)
+ * dispatch via xsim_pthread_workqueue_add_cooperativethreads in workqueue.c.
+ * The pinned Darling pool's bsdthread_ctl still always returns zero without
+ * applying a signal-mask policy, so _pthread_workqueue_allow_send_signals
+ * continues to return ENOTSUP truthfully.
  */
 #include "pthread_compat.h"
+#include "workqueue.h"
 #include <stdatomic.h>
 #include <stddef.h>
 
@@ -40,8 +42,7 @@ int pthread_create_with_workgroup_np(xsim_pthread_t *thread, xsim_workgroup_t gr
 
 int _pthread_workqueue_add_cooperativethreads(int count, unsigned long priority)
 {
-    (void)priority;
-    return count < 0 ? XSIM_EINVAL : XSIM_ENOTSUP;
+    return xsim_pthread_workqueue_add_cooperativethreads(count, priority);
 }
 
 int _pthread_workqueue_allow_send_signals(int signal)
