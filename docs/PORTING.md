@@ -77,7 +77,7 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
     `tools/run_clean_boot.py`), noting `tools/run_simulator_bootstrap.py` is
     the separate legacy `xsim-bootstrap` runner and live default runs require a
     refreshed container `controller/` snapshot or `--diagnostic`.
-- **Verified — Step 6a–6g (`17/17` bundled apps, Simulator networking & `Maps` vector tiles, `56.299 s` warm boot, Step 6g frame-time attribution):**
+- **Verified — Step 6a–6g (`17/17` bundled apps, Simulator networking, `Maps` vector tiles & 3D Earth globe, `MobileSafari` HTTPS rendering, `56.299 s` warm boot, Step 6g frame-time attribution):**
   - Settings/General Liquid Glass icons, Home Screen widgets (`chronod` + `pkd`
     + `WidgetRenderer_Default`), `PosterBoard` wallpaper (`LaunchAngels`),
     and `56.299 s` warm boot (`M10-warm3`) / `68.733 s` interactive video
@@ -89,7 +89,7 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
     `7/7` Batch 2-r3, `0` `Metal/Vulkan` warnings, `0` `launchd` crashes;
     `Photos` 6 sample photos, `Contacts` 6 contacts, `Files` `"Recents / No Recents"`,
     `MobileSafari` Start Page; `docs/native-display-progress.md`).
-  - **6f Simulator networking (Waves 6.27a–6.27c):** Layer 0+1 kernel
+  - **6f Simulator networking (Waves 6.27a–6.27e):** Layer 0+1 kernel
     networking (`PF_ROUTE`, `connectx`/`NECP`, `nw_path` satisfied `status=1`)
     and Layer 2 bridges/daemons + `EVFILT_SOCK` (`mDNSResponder` bridge +
     overlayfs `/var/run/mDNSResponder`, `xsim_configd_host` + `configd_sim`,
@@ -101,9 +101,18 @@ Post-acceptance v1 work has focused on Metal-on-Vulkan and completing the visual
     extensions, SFB Present Callback (`msgh_id=12`), and IOSurface texture
     clamp, verifying full vector rendering + interactive pan in Apple `Maps`
     and `GeneralMapsWidget` (`safari-maps-coop-r3`, `2/2` opened/home, `0`
-    crashes) and narrowing `MobileSafari`'s external-URL navigation stall to
-    `MobileSafariUI` `TabDocument` `decidePolicyForNavigationAction` after
-    TLS 1.3 + HTTP/2, `SafeBrowsing`, `dmd`, and `swcd` all pass.
+    crashes). Waves 6.27d–6.27e (`commit 43d70ece`, frozen
+    `wave6_27e-filero/b-fix` `cf51c4b9`) added read-only file-backed
+    `MAP_PRIVATE` VM sharing (`native/private_vm_share.h`), fixed the
+    `DarlingServer::Thread::Thread` dangling reference (`src/thread.cpp:239`),
+    returned `KERN_NOT_SUPPORTED` from `mach_memory_entry_ownership`
+    (`duct-tape/src/memory.c:794`), unshifted `Meta_L` on Xvfb for `Cmd + -`
+    zoom, and seeded `AFPreferences` dictation plists + typed-URL quiescence,
+    verifying the **live textured 3D Earth globe** in Apple `Maps` (`run5`,
+    `color_pixels=788236`, `0` fatals/crashes) and **live HTTPS rendering** of
+    `https://stackflip.dev` in `MobileSafari` (`run11`, `scroll_delta=12.5`,
+    `0` fatals/crashes;
+    `.cache/evidence/metal/20261207-maps-globe-safari-stackflip/run{5,11}/audit-report.md`).
   - **6g Measure-only frame-time attribution (`commit 385bee1d`):** Opt-in
     `XSIM_FRAME_TRACE=1` run (`run3`, `maps,settings,calendar`, `3/3`
     opened/home, `0` crashes, `0` warnings, `295` interactive frames / `543`

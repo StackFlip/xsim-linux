@@ -14,7 +14,8 @@ Step 5c (default display clean-boot Metal integration + frozen `metal-host-snaps
 and Step 6a–6d (Settings/General icons, Home Screen widgets, PosterBoard wallpaper,
 `56.299 s` warm boot, and `68.733 s` interactive video) are now verified.
 Step 6e (`17/17` bundled apps, Wave 6.26), Step 6f (Layer 0+1+2 Simulator
-networking + Waves 6.27a–6.27c full vector Maps & Safari WebKit diagnostics),
+networking + Waves 6.27a–6.27e full vector Maps, textured 3D Earth globe, and
+live MobileSafari HTTPS rendering of `stackflip.dev`),
 and Step 6g (measure-only frame-time attribution trace across `295` interactive
 frames on NVIDIA Vulkan) are now verified; next is Stage 4 clean product
 (`StackFlip`); visual roadmap: `.cache/visuals/xsim-plan.html`.**
@@ -324,7 +325,7 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      Page, `Fitness`, `Shortcuts`, etc.), and return Home cleanly on NVIDIA
      Vulkan (`10/10` Batch 1, `7/7` Batch 2-r3, `0` `Metal/Vulkan warnings`,
      `0` `launchd` crashes).
-   - **6f Simulator networking & Wave 6.27c (Done — Waves 6.27a–6.27c):**
+   - **6f Simulator networking, Maps 3D globe & live Safari (Done — Waves 6.27a–6.27e):**
      Cleared Layer 0 accounts/DNS config (`_trustd`, `_securityd`, `_distnote`,
      `resolv.conf`), Layer 1 kernel networking (`PF_ROUTE`, Apple interface
      ioctls, `connectx`/`disconnectx`, `NECP`, `accept(NULL, NULL)` fix,
@@ -339,10 +340,18 @@ unsupported, so testing full-color `.isdata` icons awaits Steps 3a/3b.
      sandbox extensions, SFB Present Callback (`msgh_id=12`), and IOSurface
      texture min-clamp, verifying full unobstructed Lebanon vector rendering +
      pan in Apple `Maps` and `GeneralMapsWidget` (`safari-maps-coop-r3`, `2/2`
-     opened/home, `0` crashes) and diagnosing `MobileSafari` (`WebContent`/
-     `Networking`/`GPU`, TLS 1.3 + HTTP/2, `SafeBrowsing`, `dmd`, `swcd` all
-     passing; external URL stalls inside `MobileSafariUI` `TabDocument`
-     `decidePolicyForNavigationAction`).
+     opened/home, `0` crashes). Waves 6.27d–6.27e (`commit 43d70ece`, frozen
+     `wave6_27e-filero/b-fix` `cf51c4b9`) added read-only file-backed
+     `MAP_PRIVATE` VM sharing (`native/private_vm_share.h`), fixed the
+     `DarlingServer::Thread::Thread` dangling reference (`src/thread.cpp:239`),
+     returned `KERN_NOT_SUPPORTED` from `mach_memory_entry_ownership`
+     (`duct-tape/src/memory.c:794`), unshifted `Meta_L` on Xvfb for `Cmd + -`
+     zoom, and seeded `AFPreferences` dictation plists + typed-URL quiescence,
+     verifying the **live textured 3D Earth globe** in Apple `Maps` (`run5`,
+     `zoom_steps=18`, `color_pixels=788236`, `0` fatals/crashes) and **live
+     HTTPS rendering** of `https://stackflip.dev` in `MobileSafari` (`run11`,
+     `scroll_delta=12.5`, `mean_luma=246.75`, `0` fatals/crashes;
+     `.cache/evidence/metal/20261207-maps-globe-safari-stackflip/run{5,11}/audit-report.md`).
    - **6g Measure-only frame-time attribution trace (Done — `commit 385bee1d`):**
      Opt-in `XSIM_FRAME_TRACE=1` (`--frame-trace`, default `OFF`) using
      `mach_absolute_time()` (`metal_step2-snapshot-step6g-r2` `628ca1e8`).
