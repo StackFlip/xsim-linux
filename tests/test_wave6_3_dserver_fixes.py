@@ -498,7 +498,13 @@ int main(void) {{
         src_root = Path("/mnt/DATA/xsim-linux-cache/rb1/server-step6-wave6_26")
         with tempfile.TemporaryDirectory(prefix="w627c_apply_") as tmp:
             dst = Path(tmp) / "server"
-            for rel in ("xsim/sandbox_tokens.hpp", "xsim/main_image_join.hpp", "src/sandbox.cpp"):
+            for rel in (
+                "xsim/sandbox_tokens.hpp",
+                "xsim/main_image_join.hpp",
+                "src/sandbox.cpp",
+                "src/thread.cpp",
+                "duct-tape/src/memory.c",
+            ):
                 target = dst / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(src_root / rel, target)
@@ -515,4 +521,14 @@ int main(void) {{
             self.assertEqual(
                 (dst / "xsim/main_image_join.hpp").read_bytes(),
                 (REPO_ROOT / "native/main_image_join.hpp").read_bytes(),
+            )
+            thread_cpp = (dst / "src/thread.cpp").read_text(encoding="utf-8")
+            self.assertIn("const std::string filename = entry.path().filename().native();", thread_cpp)
+            self.assertNotIn("const std::string& filename = entry.path().filename().native();", thread_cpp)
+            memory_c = (dst / "duct-tape/src/memory.c").read_text(encoding="utf-8")
+            self.assertIn(
+                "kern_return_t mach_memory_entry_ownership(ipc_port_t entry_port, task_t owner, int ledger_tag, int ledger_flags) {\n"
+                "\treturn KERN_NOT_SUPPORTED;\n"
+                "};",
+                memory_c,
             )

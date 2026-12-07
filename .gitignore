@@ -2,3 +2,5 @@
 build/
 __pycache__/
 *.pyc
+native/metal-vulkan-host/target/
+native/metal-vulkan-host/Cargo.lock

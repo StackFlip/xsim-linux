@@ -332,20 +332,21 @@ def _detect_not_now_target(frame_path: Path, open_ocr: list[str]) -> dict | None
     if "notified" not in joined and "notifications" not in joined and not ("not" in joined and "now" in joined):
         return None
 
-    w, h, line_groups = _load_ocr_tsv_lines(frame_path, crop_y_frac=(0.80, 0.98))
-    if w <= 0 or h <= 0:
-        return None
+    for crop_y in ((0.75, 0.98), (0.0, 1.0)):
+        w, h, line_groups = _load_ocr_tsv_lines(frame_path, crop_y_frac=crop_y)
+        if w <= 0 or h <= 0:
+            continue
 
-    for items in line_groups:
-        words = [it["word"].strip(".,!?:;\"'") for it in items]
-        line_text = " ".join(words)
-        if ("not" in words and "now" in words) or "not now" in line_text:
-            if "enable" in words or "notifications" in words:
-                continue
-            mid_x = (min(it["x0"] for it in items) + max(it["x1"] for it in items)) / (2.0 * w)
-            mid_y = (min(it["y0"] for it in items) + max(it["y1"] for it in items)) / (2.0 * h)
-            if 0.25 <= mid_x <= 0.75 and 0.80 <= mid_y <= 0.98:
-                return record_step6_video.norm_to_qt_point(mid_x, mid_y)
+        for items in line_groups:
+            words = [it["word"].strip(".,!?:;\"'") for it in items]
+            line_text = " ".join(words)
+            if ("not" in words and "now" in words) or "not now" in line_text:
+                if "enable" in words or "notifications" in words:
+                    continue
+                mid_x = (min(it["x0"] for it in items) + max(it["x1"] for it in items)) / (2.0 * w)
+                mid_y = (min(it["y0"] for it in items) + max(it["y1"] for it in items)) / (2.0 * h)
+                if 0.25 <= mid_x <= 0.75 and 0.80 <= mid_y <= 0.98:
+                    return record_step6_video.norm_to_qt_point(mid_x, mid_y)
     return None
 
 
@@ -721,18 +722,12 @@ def _wait_for_home_ready(
         trace._OCR_TSV_CACHE_VAR.reset(ocr_token)
 
 
-def _send_qt_text(
+def _prepare_qt_input_window(
     tree: Path,
     display: str,
-    text: str,
     step_name: str,
-    *,
-    submit_return: bool = True,
-    char_delay_ms: int = 40,
-) -> dict:
-    """Capture a pre-text screenshot and type URL/text characters into the focused Qt viewer."""
-    if not text:
-        raise ValueError("text must be non-empty")
+) -> tuple[dict[str, str], str, str, Path]:
+    """Focus and pin the Qt viewer window, save pre-input screenshot, and pulse frame trigger."""
     record_step6_video.validate_private_display(display)
     env = dict(os.environ, DISPLAY=display)
     wid = record_step6_video._find_viewer_window(display)
@@ -745,6 +740,22 @@ def _send_qt_text(
         check=True,
     )
     (Path(tree) / "input-frame-trigger").write_text(step_name)
+    return env, wid, geom_text, before_png
+
+
+def _send_qt_text(
+    tree: Path,
+    display: str,
+    text: str,
+    step_name: str,
+    *,
+    submit_return: bool = True,
+    char_delay_ms: int = 40,
+) -> dict:
+    """Capture a pre-text screenshot and type URL/text characters into the focused Qt viewer."""
+    if not text:
+        raise ValueError("text must be non-empty")
+    env, wid, geom_text, before_png = _prepare_qt_input_window(tree, display, step_name)
     down_unix = time.time()
     subprocess.run(
         ["xdotool", "type", "--clearmodifiers", "--delay", str(max(1, int(char_delay_ms))), "--", text],
@@ -771,6 +782,43 @@ def _send_qt_text(
         "down_unix": down_unix,
         "up_unix": up_unix,
     }
+
+
+def _send_qt_key(
+    tree: Path,
+    display: str,
+    key_name: str,
+    step_name: str,
+    *,
+    delay_ms: int = 80,
+) -> dict:
+    """Capture a pre-key screenshot and send a single key press to the focused Qt viewer."""
+    if not key_name:
+        raise ValueError("key_name must be non-empty")
+    env, wid, geom_text, before_png = _prepare_qt_input_window(tree, display, step_name)
+    down_unix = time.time()
+    subprocess.run(
+        ["xdotool", "key", "--clearmodifiers", "--delay", str(max(1, int(delay_ms))), key_name],
+        env=env,
+        check=True,
+    )
+    up_unix = time.time()
+    return {
+        "step": step_name,
+        "kind": "key",
+        "display": display,
+        "window_id": wid,
+        "window_geometry": geom_text,
+        "before_png": str(before_png),
+        "key": key_name,
+        "down_unix": down_unix,
+        "up_unix": up_unix,
+    }
+
+
+def _send_qt_return(tree: Path, display: str, step_name: str, *, delay_ms: int = 80) -> dict:
+    """Send a Return key press to submit the active text field in the Qt viewer."""
+    return _send_qt_key(tree, display, "Return", step_name, delay_ms=delay_ms)
 
 
 def _tap_and_dismiss_modal(
@@ -953,6 +1001,39 @@ def _tap_app_and_wait_open(
     return tap_unix, best_open_frame, best_open_mad, best_open_metrics
 
 
+def _ensure_assistant_support_plist(tree: Path, container: str) -> list[str]:
+    """Seed assistant preference plists to stop AFPreferences fallback loops on the UI main thread."""
+    plists = (
+        (
+            "com.apple.assistant.support.plist",
+            {
+                "Assistant Enabled": False,
+                "Dictation Enabled": False,
+                "Dictation SLS Enabled": False,
+                "Offline Dictation Status": {},
+                "Session Language": "en-US",
+            },
+        ),
+        (
+            "com.apple.assistant.backedup.plist",
+            {
+                "Session Language": "en-US",
+            },
+        ),
+    )
+    written: list[str] = []
+    pref_dirs = [tree / "device/data/Library/Preferences"]
+    ui_prefs = tree / "ui-device/data/Library/Preferences"
+    if ui_prefs.is_dir():
+        pref_dirs.append(ui_prefs)
+    for pref_dir in pref_dirs:
+        for filename, payload in plists:
+            path = pref_dir / filename
+            trace._write_binary_plist_with_fallback(path, payload, container=container)
+            written.append(str(path))
+    return written
+
+
 def make_bundled_apps_worker(
     specs: list[BundledAppSpec],
     *,
@@ -964,6 +1045,8 @@ def make_bundled_apps_worker(
     container: str = trace.DEFAULT_CONTAINER,
     safari_url: str | None = None,
     safari_wait: float = 20.0,
+    maps_zoom_out: int = 0,
+    safari_bt_on_stall: bool = False,
 ) -> Callable[[Path, threading.Event, Callable[[dict], None] | None], None]:
     """Create a custom_interactive_worker compatible with run_metal_boot_trace.run_boot_trace."""
 
@@ -977,6 +1060,8 @@ def make_bundled_apps_worker(
         audit_path = tree / "app-audit.json"
         apps_dir = tree / "apps"
         apps_dir.mkdir(parents=True, exist_ok=True)
+        if any(spec.slug == "safari" for spec in specs):
+            _ensure_assistant_support_plist(tree, container)
 
         state: dict = {
             "phase": "waiting_home",
@@ -1375,6 +1460,149 @@ def make_bundled_apps_worker(
                     8.0,
                 )
 
+                maps_zoom: dict | None = None
+                globe_copy = apps_dir / f"{spec.slug}-globe.png"
+                if (
+                    spec.slug == "maps"
+                    and maps_zoom_out > 0
+                    and _is_app_frame_opened(best_open_mad, best_open_metrics)
+                    and not stop_event.is_set()
+                ):
+                    if (
+                        int(best_open_metrics.get("color_pixels", 0) or 0) < 2000
+                        and int(best_open_metrics.get("unique_colors_sample", 0) or 0) < 120
+                    ):
+                        def _check_maps_ready(fpath: Path) -> dict | None:
+                            _, m = analyze_app_frame(fpath)
+                            if (
+                                int(m.get("color_pixels", 0) or 0) >= 2000
+                                or int(m.get("unique_colors_sample", 0) or 0) >= 120
+                            ):
+                                return m
+                            return None
+
+                        ready_frame, _, _ = trace._poll_manifest_predicate(
+                            tree,
+                            manifest_path,
+                            stop_event,
+                            since_unix=time.time() - 0.5,
+                            timeout=25.0,
+                            trigger_prefix=f"Maps-ready-{spec.slug}",
+                            predicate=_check_maps_ready,
+                        )
+                        if ready_frame is not None and ready_frame.is_file() and not stop_event.is_set():
+                            settled_ready, _ = _capture_stable_frame(
+                                tree,
+                                manifest_path,
+                                stop_event,
+                                wait_seconds=1.5,
+                                trigger_label=f"Maps-ready-settle-{spec.slug}",
+                            )
+                            chosen_ready = (
+                                settled_ready
+                                if (settled_ready is not None and settled_ready.is_file())
+                                else ready_frame
+                            )
+                            shutil.copy2(chosen_ready, open_copy)
+                            ready_thumb, best_open_metrics = analyze_app_frame(open_copy)
+                            best_open_mad = compute_frame_mad(base_thumb, ready_thumb)
+                            try:
+                                full_open_ocr = trace._ocr_frame_words(open_copy)
+                            except Exception:
+                                full_open_ocr = []
+                            open_ocr = full_open_ocr[:24]
+
+                    for pass_idx in range(2):
+                        if stop_event.is_set():
+                            break
+                        dismissed_any = False
+                        if not welcome_dismissed and _maybe_dismiss_app_modal(
+                            _detect_whats_new_continue_target,
+                            f"{spec.slug}-welcome-late{pass_idx}.png",
+                            f"Continue-late-{spec.slug}",
+                            f"Continue-late-after-{spec.slug}",
+                            f"Continue-late-settle-{spec.slug}",
+                            1.5,
+                            12.0,
+                        ):
+                            welcome_dismissed = True
+                            dismissed_any = True
+                        if not permission_dismissed and _maybe_dismiss_app_modal(
+                            _detect_location_permission_target,
+                            f"{spec.slug}-permission-late{pass_idx}.png",
+                            f"Permission-late-{spec.slug}",
+                            f"Permission-late-after-{spec.slug}",
+                            f"Permission-late-settle-{spec.slug}",
+                            2.0,
+                            8.0,
+                        ):
+                            permission_dismissed = True
+                            dismissed_any = True
+                        if not not_now_dismissed and _maybe_dismiss_app_modal(
+                            _detect_not_now_target,
+                            f"{spec.slug}-notnow-late{pass_idx}.png",
+                            f"NotNow-late-{spec.slug}",
+                            f"NotNow-late-after-{spec.slug}",
+                            f"NotNow-late-settle-{spec.slug}",
+                            2.5,
+                            8.0,
+                        ):
+                            not_now_dismissed = True
+                            dismissed_any = True
+                        if not dismissed_any:
+                            break
+
+                    sheet_swipe = record_step6_video.send_qt_swipe(
+                        tree,
+                        display,
+                        (0.50, 0.56),
+                        (0.50, 0.94),
+                        "Maps-collapse-sheet",
+                        steps=12,
+                        duration_s=0.30,
+                    )
+                    state["taps"].append(sheet_swipe)
+                    zoom_steps: list[dict] = []
+                    if not stop_event.wait(2.0):
+                        for zidx in range(1, maps_zoom_out + 1):
+                            if stop_event.is_set():
+                                break
+                            z_ev = record_step6_video.send_qt_key_combo(
+                                tree,
+                                display,
+                                ["Meta_L"],
+                                "minus",
+                                f"Maps-zoomout-{zidx}",
+                            )
+                            state["taps"].append(z_ev)
+                            zoom_steps.append(z_ev)
+                            if stop_event.wait(0.8):
+                                break
+                    globe_metrics: dict[str, float | int] = {}
+                    mad_from_open: float | None = None
+                    if not stop_event.is_set():
+                        globe_frame, _ = _capture_stable_frame(
+                            tree,
+                            manifest_path,
+                            stop_event,
+                            wait_seconds=18.0,
+                            trigger_label="Maps-globe",
+                        )
+                        if globe_frame is not None and globe_frame.is_file():
+                            shutil.copy2(globe_frame, globe_copy)
+                            globe_thumb, globe_metrics = analyze_app_frame(globe_copy)
+                            if open_copy.is_file():
+                                mad_from_open = round(
+                                    compute_frame_mad(compute_frame_thumb(open_copy), globe_thumb),
+                                    2,
+                                )
+                    maps_zoom = {
+                        "zoom_steps": len(zoom_steps),
+                        "globe_png": str(globe_copy) if globe_copy.is_file() else None,
+                        "globe_metrics": globe_metrics,
+                        "mad_from_open": mad_from_open,
+                    }
+
                 safari_navigation: dict | None = None
                 page_copy = apps_dir / f"{spec.slug}-page.png"
                 if (
@@ -1386,20 +1614,101 @@ def make_bundled_apps_worker(
                     url_target = record_step6_video.norm_to_qt_point(0.500, 0.930)
                     url_tap = trace._send_qt_tap(tree, display, url_target, "Safari-urlbar")
                     state["taps"].append(url_tap)
-                    if not stop_event.wait(1.0):
+                    start_thumb = compute_frame_thumb(open_copy) if open_copy.is_file() else None
+                    trace._poll_manifest_predicate(
+                        tree,
+                        manifest_path,
+                        stop_event,
+                        since_unix=url_tap["up_unix"],
+                        timeout=8.0,
+                        trigger_prefix=f"Safari-edit-{spec.slug}",
+                        predicate=lambda f: (
+                            {"edit": True}
+                            if start_thumb is None
+                            or compute_frame_mad(start_thumb, compute_frame_thumb(f)) > 8.0
+                            else None
+                        ),
+                    )
+                    if not stop_event.is_set() and not stop_event.wait(2.0):
                         type_ev = _send_qt_text(
                             tree,
                             display,
                             safari_url,
                             f"Safari-type-{spec.slug}",
-                            submit_return=True,
+                            submit_return=False,
+                            char_delay_ms=90,
                         )
                         state["taps"].append(type_ev)
+
+                        url_lower = safari_url.lower()
+                        domain_stem = url_lower.split("/", 1)[0]
+                        typed_started = time.monotonic()
+                        typed_deadline = typed_started + 26.0
+                        prev_typed_thumb = None
+                        last_typed_change = typed_started
+                        typed_idx = 0
+                        while not stop_event.is_set() and time.monotonic() < typed_deadline:
+                            typed_idx += 1
+                            typed_frame, _ = _capture_stable_frame(
+                                tree,
+                                manifest_path,
+                                stop_event,
+                                wait_seconds=min(1.2, max(0.0, typed_deadline - time.monotonic())),
+                                trigger_label=f"Safari-typed-{spec.slug}-{typed_idx}",
+                            )
+                            if typed_frame is None or not typed_frame.is_file():
+                                continue
+                            try:
+                                typed_words = trace._ocr_frame_words(typed_frame)
+                            except Exception:
+                                typed_words = []
+                            joined_typed = " ".join(typed_words).lower()
+                            compact_typed = "".join(typed_words).lower()
+                            if (
+                                url_lower in joined_typed
+                                or domain_stem in joined_typed
+                                or domain_stem in compact_typed
+                            ):
+                                break
+                            cur_typed_thumb = compute_frame_thumb(typed_frame)
+                            if (
+                                prev_typed_thumb is None
+                                or compute_frame_mad(prev_typed_thumb, cur_typed_thumb) >= 0.5
+                            ):
+                                prev_typed_thumb = cur_typed_thumb
+                                last_typed_change = time.monotonic()
+                            elif (
+                                (time.monotonic() - typed_started) >= 20.0
+                                and (time.monotonic() - last_typed_change) >= 3.0
+                            ):
+                                break
+
+                        if not stop_event.is_set():
+                            ret_ev = _send_qt_return(tree, display, f"Safari-return-{spec.slug}")
+                            state["taps"].append(ret_ev)
+                            submit_check, _ = _capture_stable_frame(
+                                tree,
+                                manifest_path,
+                                stop_event,
+                                wait_seconds=4.0,
+                                trigger_label=f"Safari-submit-check-{spec.slug}",
+                            )
+                            if submit_check is not None and submit_check.is_file() and not stop_event.is_set():
+                                try:
+                                    submit_words = trace._ocr_frame_words(submit_check)
+                                except Exception:
+                                    submit_words = []
+                                if "suggestions" in " ".join(submit_words).lower():
+                                    ret_retry = _send_qt_return(
+                                        tree, display, f"Safari-return-retry-{spec.slug}"
+                                    )
+                                    state["taps"].append(ret_retry)
+
                         page_frame, _ = _capture_stable_frame(
                             tree,
                             manifest_path,
                             stop_event,
-                            wait_seconds=safari_wait,
+                            wait_seconds=max(1.0, safari_wait - 4.0) if safari_wait > 0.0 else 0.0,
                             trigger_label=f"Safari-page-{spec.slug}",
                         )
                         page_metrics: dict[str, float | int] = {}
@@ -1427,6 +1736,35 @@ def make_bundled_apps_worker(
                             "page_ocr": page_ocr,
                             "mad_from_start_page": mad_from_start,
                         }
+                        if (
+                            safari_bt_on_stall
+                            and page_metrics
+                            and float(page_metrics.get("nonblack_frac", 0.0) or 0.0) >= 0.99
+                            and int(page_metrics.get("unique_colors_sample", 0) or 0) < 150
+                            and not stop_event.is_set()
+                        ):
+                            bt_out = tree / "safari-bt.json"
+                            try:
+                                subprocess.run(
+                                    [
+                                        sys.executable,
+                                        str(ROOT / "tools/capture_proc_bt.py"),
+                                        "--container",
+                                        container,
+                                        "--prog",
+                                        "MobileSafari",
+                                        "--output",
+                                        str(bt_out),
+                                    ],
+                                    capture_output=True,
+                                    text=True,
+                                    timeout=35,
+                                    check=False,
+                                )
+                            except Exception:
+                                pass
+                            if bt_out.is_file():
+                                safari_navigation["bt_json"] = str(bt_out)
 
                 # Scroll/interact inside the opened app.
                 scroll_swipe = record_step6_video.send_qt_swipe(
@@ -1586,6 +1924,8 @@ def make_bundled_apps_worker(
                         "welcome_dismissed": welcome_dismissed,
                         "permission_dismissed": permission_dismissed,
                         "not_now_dismissed": not_now_dismissed,
+                        "maps_zoom": maps_zoom,
+                        "maps_globe_png": (maps_zoom or {}).get("globe_png"),
                         "safari_navigation": safari_navigation,
                         "scroll_delta": mad_after_scroll,
                         "after_metrics": after_metrics,
@@ -1711,6 +2051,10 @@ def analyze_audit_run(evidence_dir: Path, tree: Path | None = None) -> dict:
             dst_apps.mkdir(parents=True, exist_ok=True)
             for item in sorted(src_apps.glob("*.png")):
                 shutil.copy2(item, dst_apps / item.name)
+        for bt_name in ("safari-bt.json", "safari-bt.txt"):
+            src_bt = tree / bt_name
+            if src_bt.is_file():
+                shutil.copy2(src_bt, evidence_dir / bt_name)
 
     audit_path = evidence_dir / "app-audit.json"
     if not audit_path.is_file():
@@ -1754,12 +2098,23 @@ def analyze_audit_run(evidence_dir: Path, tree: Path | None = None) -> dict:
             rel_after = evidence_dir / "apps" / Path(after_png).name
             if rel_after.is_file():
                 after_png = str(rel_after)
+        maps_zoom = app.get("maps_zoom")
+        if isinstance(maps_zoom, dict) and maps_zoom.get("globe_png"):
+            maps_zoom = dict(maps_zoom)
+            rel_globe = evidence_dir / "apps" / Path(maps_zoom["globe_png"]).name
+            if rel_globe.is_file():
+                maps_zoom["globe_png"] = str(rel_globe)
         safari_nav = app.get("safari_navigation")
-        if isinstance(safari_nav, dict) and safari_nav.get("page_png"):
+        if isinstance(safari_nav, dict):
             safari_nav = dict(safari_nav)
-            rel_page = evidence_dir / "apps" / Path(safari_nav["page_png"]).name
-            if rel_page.is_file():
-                safari_nav["page_png"] = str(rel_page)
+            if safari_nav.get("page_png"):
+                rel_page = evidence_dir / "apps" / Path(safari_nav["page_png"]).name
+                if rel_page.is_file():
+                    safari_nav["page_png"] = str(rel_page)
+            if safari_nav.get("bt_json"):
+                rel_bt = evidence_dir / Path(safari_nav["bt_json"]).name
+                if rel_bt.is_file():
+                    safari_nav["bt_json"] = str(rel_bt)
         metrics = app.get("open_metrics") or {}
         apps_summary.append(
             {
@@ -1783,6 +2138,8 @@ def analyze_audit_run(evidence_dir: Path, tree: Path | None = None) -> dict:
                 "ocr_preview": " ".join((app.get("open_ocr") or [])[:12]),
                 "open_png": open_png,
                 "after_png": after_png,
+                "maps_zoom": maps_zoom,
+                "maps_globe_png": (maps_zoom or {}).get("globe_png") or app.get("maps_globe_png"),
                 "safari_navigation": safari_nav,
                 "springboard_fd_snapshot": app.get("springboard_fd_snapshot"),
             }
@@ -1854,6 +2211,15 @@ def analyze_audit_run(evidence_dir: Path, tree: Path | None = None) -> dict:
         lines.append(
             f"| `{a['slug']}` | {a['target_source']} | {a['opened']} | {mad} | {luma} | {sd} | {a['returned_home']} | {fc} | {spawned_str} | {ocr} |"
         )
+    maps_zoom_rows = [a for a in apps_summary if isinstance(a.get("maps_zoom"), dict)]
+    if maps_zoom_rows:
+        lines.extend(["", "## Maps Globe Zoom", ""])
+        for a in maps_zoom_rows:
+            mz = a["maps_zoom"]
+            lines.append(
+                f"- zoom_steps=`{mz.get('zoom_steps')}`, mad_from_open=`{mz.get('mad_from_open')}`, "
+                f"metrics=`{mz.get('globe_metrics')}`, png=`{mz.get('globe_png')}`"
+            )
     safari_nav_rows = [a for a in apps_summary if isinstance(a.get("safari_navigation"), dict)]
     if safari_nav_rows:
         lines.extend(["", "## Safari Live Navigation", ""])
@@ -1862,7 +2228,7 @@ def analyze_audit_run(evidence_dir: Path, tree: Path | None = None) -> dict:
             nav_ocr = " ".join((snav.get("page_ocr") or [])[:16]).replace("|", "/")
             lines.append(
                 f"- url=`{snav.get('url')}`, mad_from_start_page=`{snav.get('mad_from_start_page')}`, "
-                f"metrics=`{snav.get('page_metrics')}`, ocr=`{nav_ocr}`"
+                f"metrics=`{snav.get('page_metrics')}`, ocr=`{nav_ocr}`, bt_json=`{snav.get('bt_json')}`"
             )
     if dserver_fatals:
         lines.extend(["", "## `dserver.log` Fatals", ""])
@@ -1955,6 +2321,17 @@ def main() -> None:
         default=20.0,
         help="Seconds to settle after submitting --safari-url before capturing safari-page.png",
     )
+    parser.add_argument(
+        "--maps-zoom-out",
+        type=int,
+        default=0,
+        help="Number of one-handed zoom-out drags inside Apple Maps after maps-open.png settles",
+    )
+    parser.add_argument(
+        "--safari-bt-on-stall",
+        action="store_true",
+        help="Capture MobileSafari backtraces via tools/capture_proc_bt.py if --safari-url stays blank",
+    )
     args = parser.parse_args()
 
     specs = select_app_specs(batch=args.batch, apps_csv=args.apps)
@@ -1967,12 +2344,20 @@ def main() -> None:
         container=args.container,
         safari_url=args.safari_url,
         safari_wait=args.safari_wait,
+        maps_zoom_out=args.maps_zoom_out,
+        safari_bt_on_stall=args.safari_bt_on_stall,
     )
     resolved_host_kit = (
         args.host_kit
         if args.host_kit is not None and (args.host_kit / "snapshot.json").is_file()
         else None
     )
+    if (
+        args.reuse_tree
+        and any(spec.slug == "safari" for spec in specs)
+        and (args.tree / "device/data/Library/Preferences").is_dir()
+    ):
+        _ensure_assistant_support_plist(args.tree, args.container)
 
     trace.run_boot_trace(
         tree=args.tree,

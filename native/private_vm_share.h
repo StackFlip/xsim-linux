@@ -5,8 +5,11 @@
  * VM_INHERIT_COPY still applies to the source (vm_map.c:13943-13957). Fork
  * stages private snapshots before the actual fork; the child installs those
  * COW snapshots before returning. No helper thread or descriptor persists.
- * Raw Linux VM changes bypass the Darwin barrier. Private file mappings,
- * multiple source VMAs, unsupported flavours and missing UFFD stay unsupported.
+ * Raw Linux VM changes bypass the Darwin barrier. Read-only (PROT_READ)
+ * private file mappings convert under the self-task lock() without UFFD,
+ * since no thread can write to a PROT_READ mapping and Darwin protections
+ * serialize on lock(). Writable private file mappings, multiple source VMAs,
+ * unsupported flavours, and missing UFFD for anonymous ranges stay unsupported.
  */
 #ifndef XSIM_PRIVATE_VM_SHARE_H
 #define XSIM_PRIVATE_VM_SHARE_H
@@ -93,22 +96,25 @@ static int share_protect(long fd,uint64_t address,uint64_t size)
 static int share_convert(uint64_t address,uint64_t size)
 {
     struct share_region region;
-    if(!share_region_at(address,&region)||!region.anonymous||region.shared||
-       (region.protection!=3&&region.protection!=1)||size>UINT64_MAX-address||
-       address+size>region.end)return K_NOT_SUPPORTED;
+    if(!share_region_at(address,&region)||region.shared||
+       (region.anonymous?(region.protection!=3&&region.protection!=1):region.protection!=1)||
+       size>UINT64_MAX-address||address+size>region.end)return K_NOT_SUPPORTED;
     int slot=-1;
     for(int i=0;i<COUNT;i++){
         if(overlaps(address,size,&objects[i]))return K_NOT_SUPPORTED;
         if(slot<0&&!objects[i].size&&!objects[i].named)slot=i;
     }
     if(slot<0)return K_RESOURCE_SHORTAGE;
-    long uffd=share_uffd();if(uffd<0)return K_NOT_SUPPORTED;
+    long uffd=-1;
+    if(region.anonymous){
+        uffd=share_uffd();if(uffd<0)return K_NOT_SUPPORTED;
+    }
     long fd=__linux_syscall(SYS_MEMFD_CREATE,(long)"xsim-private-export",MFD_CLOEXEC,0,0,0,0);
     long staging=-1;int result=K_RESOURCE_SHORTAGE;
     if(fd<0||__linux_syscall(SYS_FTRUNCATE,fd,(long)size,0,0,0,0))goto done;
     staging=__linux_syscall(SYS_MMAP,0,(long)size,3,MAP_SHARED,fd,0);
     if(share_error(staging)){staging=-1;goto done;}
-    if(share_protect(uffd,address,size)){result=K_NOT_SUPPORTED;goto done;}
+    if(uffd>=0&&share_protect(uffd,address,size)){result=K_NOT_SUPPORTED;goto done;}
     if(!copy_memory((void *)(uintptr_t)staging,address,size,0)){result=K_INVALID_ADDRESS;goto done;}
     if(region.protection!=3&&__linux_syscall(SYS_MPROTECT,staging,(long)size,region.protection,0,0,0)){
         result=K_NOT_SUPPORTED;goto done;

@@ -846,6 +846,21 @@ def _verify_wave6_27c_source(source: Path) -> None:
         if marker not in sandbox_cpp:
             raise RuntimeError(f"Wave 6.27c src/sandbox.cpp missing {marker!r}")
 
+    thread_cpp = (source / "src/thread.cpp").read_text(encoding="utf-8")
+    if "const std::string& filename = entry.path().filename().native();" in thread_cpp:
+        raise RuntimeError("Wave 6.27c src/thread.cpp still binds dangling reference to entry.path().filename().native()")
+    if "const std::string filename = entry.path().filename().native();" not in thread_cpp:
+        raise RuntimeError("Wave 6.27c src/thread.cpp missing by-value filename copy in Thread::Thread")
+
+    memory_c = (source / "duct-tape/src/memory.c").read_text(encoding="utf-8")
+    ownership_block = (
+        "kern_return_t mach_memory_entry_ownership(ipc_port_t entry_port, task_t owner, int ledger_tag, int ledger_flags) {\n"
+        "\treturn KERN_NOT_SUPPORTED;\n"
+        "};"
+    )
+    if ownership_block not in memory_c:
+        raise RuntimeError("Wave 6.27c duct-tape/src/memory.c must return KERN_NOT_SUPPORTED from mach_memory_entry_ownership")
+
 
 def prepare_wave6_27c_source(
     *,

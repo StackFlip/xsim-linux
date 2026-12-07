@@ -25,6 +25,11 @@ class PrivateVmShareTests(unittest.TestCase):
                                        text=True, timeout=10)
             self.assertEqual(mem_entry.returncode, 0, mem_entry.stdout + mem_entry.stderr)
             self.assertIn('memory_entry_share_rw_ro=1', mem_entry.stdout)
+            file_ro = subprocess.run(['docker', 'exec', '--user', '0', container,
+                                      str(binary), '--file-ro-share'], capture_output=True,
+                                     text=True, timeout=10)
+            self.assertEqual(file_ro.returncode, 0, file_ro.stdout + file_ro.stderr)
+            self.assertIn('file_ro_share_ok=1 file_rw_refused=46', file_ro.stdout)
             refusal = subprocess.run(['docker', 'exec', '--user', '0', container,
                                       str(binary), '--unsupported'], capture_output=True,
                                      text=True, timeout=10)

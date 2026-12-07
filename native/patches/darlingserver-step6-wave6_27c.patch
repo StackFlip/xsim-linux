@@ -97,3 +97,31 @@ index f9e1ca8..197552f 100644
     return -13;
    size_t count=0;for(const auto& item:records_)if(item.second.issuer.birth==issuer.birth)++count;
    if(count>=per_ || records_.size()>=total_ || !epoch_)return -12;
+diff --git a/src/thread.cpp b/src/thread.cpp
+index 0000000..1111111 100644
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -236,7 +236,7 @@ DarlingServer::Thread::Thread(std::shared_ptr<Process> process, NSID nsid, void*
+ 
+ 	auto& tidRegistry = threadRegistry();
+ 	for (const auto& entry: std::filesystem::directory_iterator("/proc/" + std::to_string(process->id()) + "/task")) {
+-		const std::string& filename = entry.path().filename().native();
++		const std::string filename = entry.path().filename().native();
+ 		char* nameEnd = nullptr;
+ 		long candidateTid = std::strtol(filename.c_str(), &nameEnd, 10);
+ 		if (nameEnd != filename.c_str() && *nameEnd == '\0' && candidateTid > 0) {
+diff --git a/duct-tape/src/memory.c b/duct-tape/src/memory.c
+index 0000000..1111111 100644
+--- a/duct-tape/src/memory.c
++++ b/duct-tape/src/memory.c
+@@ -791,7 +791,7 @@ kern_return_t mach_memory_entry_access_tracking(ipc_port_t entry_port, int* acce
+ 	dtape_stub_unsafe();
+ };
+ 
+ kern_return_t mach_memory_entry_ownership(ipc_port_t entry_port, task_t owner, int ledger_tag, int ledger_flags) {
+-	dtape_stub_unsafe();
++	return KERN_NOT_SUPPORTED;
+ };
+ 
+ kern_return_t mach_memory_entry_purgable_control(ipc_port_t entry_port, vm_purgable_t control, int* state) {
+

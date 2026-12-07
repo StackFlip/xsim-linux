@@ -193,6 +193,126 @@ def send_qt_swipe(
     }
 
 
+def build_xdotool_one_handed_zoom_argv(
+    wid: str,
+    start_xy: tuple[int, int],
+    end_xy: tuple[int, int],
+    *,
+    steps: int = 14,
+    duration_s: float = 0.35,
+    tap_hold_s: float = 0.04,
+    tap_gap_s: float = 0.06,
+    drag_hold_s: float = 0.08,
+) -> list[str]:
+    """Build an xdotool double-tap-and-drag sequence for MapKit one-handed zoom."""
+    if steps < 2:
+        raise ValueError(f"steps must be >= 2, got {steps}")
+    if duration_s <= 0:
+        raise ValueError(f"duration_s must be > 0, got {duration_s}")
+    if tap_hold_s <= 0 or tap_gap_s <= 0 or drag_hold_s < 0:
+        raise ValueError("tap_hold_s, tap_gap_s must be > 0 and drag_hold_s >= 0")
+    step_delay = f"{duration_s / steps:.4f}"
+    x0, y0 = int(start_xy[0]), int(start_xy[1])
+    x1, y1 = int(end_xy[0]), int(end_xy[1])
+    argv = [
+        "xdotool",
+        "mousemove",
+        "--window",
+        str(wid),
+        str(x0),
+        str(y0),
+        "mousedown",
+        "1",
+        "sleep",
+        f"{tap_hold_s:.4f}",
+        "mouseup",
+        "1",
+        "sleep",
+        f"{tap_gap_s:.4f}",
+        "mousedown",
+        "1",
+    ]
+    if drag_hold_s > 0:
+        argv.extend(["sleep", f"{drag_hold_s:.4f}"])
+    for idx in range(1, steps + 1):
+        frac = idx / steps
+        ix = round(x0 + (x1 - x0) * frac)
+        iy = round(y0 + (y1 - y0) * frac)
+        argv.extend(["sleep", step_delay, "mousemove", "--window", str(wid), str(ix), str(iy)])
+    argv.extend(["sleep", "0.0500", "mouseup", "1"])
+    return argv
+
+
+def send_qt_one_handed_zoom(
+    tree: Path,
+    display: str,
+    start_norm: tuple[float, float],
+    end_norm: tuple[float, float],
+    step_name: str,
+    *,
+    steps: int = 14,
+    duration_s: float = 0.35,
+    window_size: tuple[int, int] = (480, 800),
+    frame_size: tuple[int, int] = (1170, 2532),
+) -> dict:
+    """Capture a pre-zoom screenshot and inject a double-tap-and-drag gesture into Qt."""
+    validate_private_display(display)
+    env = dict(os.environ, DISPLAY=display)
+    wid = _find_viewer_window(display)
+    geom_text = _pin_viewer_geometry(wid, display, width=window_size[0], height=window_size[1])
+    before_png = Path(tree) / f"input-before-{step_name}.png"
+    subprocess.run(
+        ["import", "-window", wid, "-quality", "10", str(before_png)],
+        env=env,
+        check=True,
+    )
+    (Path(tree) / "input-frame-trigger").write_text(step_name)
+    start_target = norm_to_qt_point(
+        start_norm[0], start_norm[1], window_size=window_size, frame_size=frame_size
+    )
+    end_target = norm_to_qt_point(
+        end_norm[0], end_norm[1], window_size=window_size, frame_size=frame_size
+    )
+    argv = build_xdotool_one_handed_zoom_argv(
+        wid,
+        (start_target["point"][0], start_target["point"][1]),
+        (end_target["point"][0], end_target["point"][1]),
+        steps=steps,
+        duration_s=duration_s,
+    )
+    down_unix = time.time()
+    try:
+        subprocess.run(argv, env=env, check=True)
+    finally:
+        subprocess.run(["xdotool", "mouseup", "1"], env=env, check=False)
+    up_unix = time.time()
+    return {
+        "step": step_name,
+        "kind": "one_handed_zoom",
+        "display": display,
+        "window_id": wid,
+        "window_geometry": geom_text,
+        "before_png": str(before_png),
+        "start": start_target,
+        "end": end_target,
+        "steps": steps,
+        "duration_s": duration_s,
+        "down_unix": down_unix,
+        "up_unix": up_unix,
+    }
+
+
+_UNSHIFTED_META_XMODMAP_ARGS = (
+    "xmodmap",
+    "-e",
+    "keycode 133 = Meta_L Meta_L Meta_L Meta_L",
+    "-e",
+    "keycode 64 = Alt_L Alt_L Alt_L Alt_L",
+    "-e",
+    "keycode 205 = NoSymbol",
+)
+
+
 def send_qt_key_combo(
     tree: Path,
     display: str,
@@ -220,6 +340,8 @@ def send_qt_key_combo(
     delay = f"{hold_s:.4f}"
     delay_ms = max(1, round(hold_s * 1000))
     if modifiers:
+        if "Meta_L" in modifiers:
+            subprocess.run(list(_UNSHIFTED_META_XMODMAP_ARGS), env=env, check=True)
         argv = ["xdotool"]
         for mod in modifiers:
             argv.extend(["keydown", mod])

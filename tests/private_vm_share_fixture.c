@@ -289,6 +289,43 @@ int main(int argc, char **argv)
         printf("memory_entry_share_rw_ro=1\n");
         return 0;
     }
+    if(!strcmp(mode,"--file-ro-share")){
+        char path[]="/tmp/xsim-file-ro-share-XXXXXX";
+        int fd=mkstemp(path);
+        if(fd<0)return 50;
+        if(unlink(path)||ftruncate(fd,PAGE)){close(fd);return 51;}
+        unsigned char b0=0x31,b1=0x9c;
+        if(pwrite(fd,&b0,1,0)!=1||pwrite(fd,&b1,1,PAGE-1)!=1){close(fd);return 52;}
+        unsigned char *p=mmap(0,PAGE,PROT_READ,MAP_PRIVATE,fd,0);
+        if(p==MAP_FAILED){close(fd);return 53;}
+        uint64_t sz=PAGE;uint32_t handle=0;
+        int rc=xsim_mach_make_memory_entry_64(mach_task_self_,&sz,(uintptr_t)p,0x500041,&handle,0);
+        struct share_region reg;
+        int ro_ok=!rc&&handle&&share_region_at((uintptr_t)p,&reg)&&reg.shared==1&&reg.protection==1&&
+            p[0]==b0&&p[PAGE-1]==b1;
+        int slot_ok=0;
+        for(int j=0;j<COUNT;j++){
+            if(objects[j].converted&&objects[j].address==(uintptr_t)p&&objects[j].maximum==1)slot_ok=1;
+        }
+        unsigned char f0=0,f1=0;
+        int file_ok=pread(fd,&f0,1,0)==1&&pread(fd,&f1,1,PAGE-1)==1&&f0==b0&&f1==b1;
+        munmap(p,PAGE);forget((uintptr_t)p,PAGE);
+        if(!ro_ok||!slot_ok||!file_ok){close(fd);return 54;}
+
+        unsigned char *rw=mmap(0,PAGE,PROT_READ|PROT_WRITE,MAP_PRIVATE,fd,0);
+        if(rw==MAP_FAILED){close(fd);return 55;}
+        uint64_t rw_sz=PAGE;uint32_t rw_handle=0;
+        int rw_rc=xsim_mach_make_memory_entry_64(mach_task_self_,&rw_sz,(uintptr_t)rw,0x500043,&rw_handle,0);
+        struct share_region rw_reg;
+        int rw_ok=rw_rc==K_NOT_SUPPORTED&&rw_handle==0&&
+            share_region_at((uintptr_t)rw,&rw_reg)&&rw_reg.shared==0&&rw_reg.protection==3&&
+            rw[0]==b0&&rw[PAGE-1]==b1;
+        munmap(rw,PAGE);
+        close(fd);
+        if(!rw_ok)return 56;
+        printf("file_ro_share_ok=1 file_rw_refused=%d\n",rw_rc);
+        return 0;
+    }
     if(!strcmp(mode,"--unsupported")){
         struct {uint32_t version;int pid;} header={0x20080522,0};
         struct {uint32_t effective,permitted,inheritable;} capabilities[2];

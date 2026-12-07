@@ -1177,6 +1177,24 @@ class AuditBundledAppsTests(unittest.TestCase):
             self.assertAlmostEqual(target["normalized"][0], (485 + 685) / (2.0 * 1170), delta=0.01)
             self.assertAlmostEqual(target["normalized"][1], (2310 + 2352) / (2.0 * 2532), delta=0.01)
 
+            # Fallback from cropped band (0.75, 0.98) to full frame (0.0, 1.0) should still find Not Now.
+            with mock.patch.object(
+                audit,
+                "_load_ocr_tsv_lines",
+                side_effect=[
+                    (1170, 2532, []),
+                    (1170, 2532, [[{"word": "not", "x0": 485, "y0": 2310, "x1": 570, "y1": 2352}, {"word": "now", "x0": 585, "y0": 2310, "x1": 685, "y1": 2352}]]),
+                ],
+            ):
+                fallback_target = audit._detect_not_now_target(
+                    img_path,
+                    ["Get", "Notified", "when", "Friends", "Share", "Their", "ETAs", "Not", "Now"],
+                )
+            self.assertIsNotNone(fallback_target)
+            assert fallback_target is not None
+            self.assertAlmostEqual(fallback_target["normalized"][0], (485 + 685) / (2.0 * 1170), delta=0.01)
+            self.assertAlmostEqual(fallback_target["normalized"][1], (2310 + 2352) / (2.0 * 2532), delta=0.01)
+
             # Normal map screen should return None.
             self.assertIsNone(audit._detect_not_now_target(img_path, ["Maps", "Search", "Directions"]))
 
@@ -1404,22 +1422,39 @@ class AuditBundledAppsTests(unittest.TestCase):
                 typed.append((text, submit_return))
                 return {"up_unix": clock[0], "text": text, "step": step_name}
 
+            returns: list[str] = []
+
+            def _fake_return(_tree, _display, step_name, **_kw):
+                returns.append(step_name)
+                return {"up_unix": clock[0], "step": step_name, "kind": "key", "key": "Return"}
+
             def _fake_stable(_tree, _manifest_path, _stop_event, wait_seconds=1.4, trigger_label=""):
-                if trigger_label == "Safari-page-safari":
-                    return page_png, {"file": "example.png"}
                 return page_png, {"file": "example.png"}
 
             specs = audit.select_app_specs(apps_csv="safari")
-            stop_event = threading.Event()
+            stop_event = mock.Mock()
+            stop_event.is_set.return_value = False
+            stop_event.wait.return_value = False
             with (
                 mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
                 mock.patch.object(audit.trace, "_wait_for_manifest_change", return_value=False),
                 mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
-                mock.patch.object(audit.trace, "_ocr_frame_words", side_effect=[["Safari", "Calendar"], ["Start", "Page"], ["Example", "Domain"]]),
+                mock.patch.object(
+                    audit.trace,
+                    "_ocr_frame_words",
+                    side_effect=[
+                        ["Safari", "Calendar"],
+                        ["Start", "Page"],
+                        ["Google", "Suggestions", "example.com"],
+                        ["Google", "Suggestions", "example.com"],
+                        ["Example", "Domain"],
+                    ],
+                ),
                 mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_png)),
                 mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
                 mock.patch.object(audit.trace, "_send_qt_tap", side_effect=_fake_tap),
                 mock.patch.object(audit, "_send_qt_text", side_effect=_fake_type),
+                mock.patch.object(audit, "_send_qt_return", side_effect=_fake_return),
                 mock.patch.object(audit.record_step6_video, "send_qt_swipe", return_value={"up_unix": 2.0}),
                 mock.patch.object(audit, "_capture_stable_frame", side_effect=_fake_stable),
                 mock.patch.object(audit.record_step6_video, "send_qt_key_combo", return_value={"up_unix": 20.0}),
@@ -1438,7 +1473,8 @@ class AuditBundledAppsTests(unittest.TestCase):
                 worker(tree, stop_event, None)
 
             self.assertEqual(taps, ["App-safari", "Safari-urlbar"])
-            self.assertEqual(typed, [("example.com", True)])
+            self.assertEqual(typed, [("example.com", False)])
+            self.assertEqual(returns, ["Safari-return-safari", "Safari-return-retry-safari"])
             state = json.loads((tree / "app-audit.json").read_text())
             self.assertTrue(state["passed"])
             snav = state["apps"][0]["safari_navigation"]
@@ -1450,6 +1486,185 @@ class AuditBundledAppsTests(unittest.TestCase):
             rep = audit.analyze_audit_run(ev)
             self.assertIn("Safari Live Navigation", (ev / "audit-report.md").read_text())
             self.assertEqual(rep["apps"][0]["safari_navigation"]["url"], "example.com")
+
+    def test_ensure_assistant_support_plist_writes_expected_keys(self) -> None:
+        import plistlib
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp) / "tree"
+            (tree / "ui-device/data/Library/Preferences").mkdir(parents=True)
+            written = audit._ensure_assistant_support_plist(tree, "xsim-clean-metal-step2")
+            self.assertEqual(len(written), 4)
+            by_name: dict[str, list[dict]] = {}
+            for p_str in written:
+                p = Path(p_str)
+                by_name.setdefault(p.name, []).append(plistlib.loads(p.read_bytes()))
+            self.assertEqual(
+                set(by_name),
+                {"com.apple.assistant.support.plist", "com.apple.assistant.backedup.plist"},
+            )
+            self.assertEqual(len(by_name["com.apple.assistant.support.plist"]), 2)
+            for loaded in by_name["com.apple.assistant.support.plist"]:
+                self.assertEqual(
+                    loaded,
+                    {
+                        "Assistant Enabled": False,
+                        "Dictation Enabled": False,
+                        "Dictation SLS Enabled": False,
+                        "Offline Dictation Status": {},
+                        "Session Language": "en-US",
+                    },
+                )
+            self.assertEqual(len(by_name["com.apple.assistant.backedup.plist"]), 2)
+            for loaded in by_name["com.apple.assistant.backedup.plist"]:
+                self.assertEqual(loaded, {"Session Language": "en-US"})
+
+    def test_maps_zoom_out_and_safari_bt_on_stall_worker_and_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree, ev = root / "tree", root / "ev"
+            frames = tree / "frames"
+            frames.mkdir(parents=True)
+            home_png = frames / "home.png"
+            maps_open_png = frames / "maps-open.png"
+            maps_globe_png = frames / "maps-globe.png"
+            safari_open_png = frames / "safari-open.png"
+            safari_blank_png = frames / "safari-blank.png"
+
+            Image.new("RGB", (60, 120), (30, 80, 150)).save(home_png)
+            # Maps open = bright green/blue vector map; globe = dark sky corners + center circle
+            img_open = Image.new("RGB", (60, 120), (200, 225, 190))
+            for x in range(20):
+                for y in range(120):
+                    img_open.putpixel((x, y), (40, 140, 220))
+            img_open.save(maps_open_png)
+            img_globe = Image.new("RGB", (60, 120), (10, 12, 18))
+            for x in range(12, 48):
+                for y in range(30, 90):
+                    img_globe.putpixel((x, y), (60, 130, 190))
+            img_globe.save(maps_globe_png)
+
+            # Safari open = Start Page colors; Safari page = blank white viewport
+            img_sf = Image.new("RGB", (60, 120), (240, 240, 245))
+            for x in range(10, 50):
+                for y in range(20, 40):
+                    img_sf.putpixel((x, y), (20, 120, 240))
+            img_sf.save(safari_open_png)
+            Image.new("RGB", (60, 120), (255, 255, 255)).save(safari_blank_png)
+
+            manifest = frames / "manifest.jsonl"
+            manifest.write_text(json.dumps({"file": "home.png", "saved_unix": 0.5, "payload_sha256": "h"}) + "\n")
+            clock = [1.0]
+
+            def _fake_monotonic() -> float:
+                clock[0] += 0.2
+                return clock[0]
+
+            swipes: list[tuple[tuple[float, float], tuple[float, float], str]] = []
+            key_combos: list[tuple[list[str], str, str]] = []
+            bt_cmds: list[list[str]] = []
+
+            def _fake_tap(_tree, _display, target, label):
+                up = clock[0]
+                if label == "App-maps":
+                    with manifest.open("a") as fh:
+                        fh.write(json.dumps({"file": "maps-open.png", "saved_unix": up + 0.1, "payload_sha256": "m1"}) + "\n")
+                elif label == "App-safari":
+                    with manifest.open("a") as fh:
+                        fh.write(json.dumps({"file": "safari-open.png", "saved_unix": up + 0.1, "payload_sha256": "s1"}) + "\n")
+                return {"up_unix": up, "normalized": target["normalized"], "label": label}
+
+            def _fake_swipe(_tree, _display, start_n, end_n, step_name, **_kw):
+                swipes.append((start_n, end_n, step_name))
+                return {"up_unix": clock[0], "step": step_name}
+
+            def _fake_key_combo(_tree, _display, modifiers, key, step_name, **_kw):
+                key_combos.append((list(modifiers), key, step_name))
+                return {"up_unix": 20.0, "step": step_name}
+
+            def _fake_stable(_tree, _manifest_path, _stop_event, wait_seconds=1.4, trigger_label=""):
+                if trigger_label == "Maps-globe":
+                    return maps_globe_png, {"file": "maps-globe.png"}
+                if trigger_label == "Safari-page-safari":
+                    return safari_blank_png, {"file": "safari-blank.png"}
+                return maps_open_png, {"file": "maps-open.png"}
+
+            def _fake_subproc(cmd, **_kwargs):
+                bt_cmds.append(list(cmd))
+                out_idx = cmd.index("--output") + 1
+                out_path = Path(cmd[out_idx])
+                out_path.write_text(json.dumps({"threads": [{"lwp": 10}]}))
+                out_path.with_suffix(".txt").write_text("PID: 123\n")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            specs = audit.select_app_specs(apps_csv="maps,safari")
+            stop_event = mock.Mock()
+            stop_event.is_set.return_value = False
+            stop_event.wait.return_value = False
+            with (
+                mock.patch.object(audit.time, "monotonic", side_effect=_fake_monotonic),
+                mock.patch.object(audit.trace, "_wait_for_manifest_change", return_value=False),
+                mock.patch.object(audit.trace, "find_tap_target_point", return_value=None),
+                mock.patch.object(
+                    audit.trace,
+                    "_ocr_frame_words",
+                    side_effect=[
+                        ["Maps", "Safari"],
+                        ["Lebanon"],
+                        ["Start", "Page"],
+                        ["stackflip.dev"],
+                        ["stackflip.dev"],
+                        ["Blank"],
+                    ],
+                ),
+                mock.patch.object(audit, "_wait_for_home_ready", return_value=(":2", home_png)),
+                mock.patch.object(audit, "sample_springboard_fds", return_value={"fd_count": 300}),
+                mock.patch.object(audit.trace, "_send_qt_tap", side_effect=_fake_tap),
+                mock.patch.object(audit, "_send_qt_text", return_value={"up_unix": 5.0}),
+                mock.patch.object(audit, "_send_qt_return", return_value={"up_unix": 5.5}),
+                mock.patch.object(audit.record_step6_video, "send_qt_swipe", side_effect=_fake_swipe),
+                mock.patch.object(audit, "_capture_stable_frame", side_effect=_fake_stable),
+                mock.patch.object(audit.record_step6_video, "send_qt_key_combo", side_effect=_fake_key_combo),
+                mock.patch.object(audit.trace, "_poll_manifest_predicate", return_value=(home_png, 20.1, {"page": "p1"})),
+                mock.patch.object(audit.subprocess, "run", side_effect=_fake_subproc),
+            ):
+                worker = audit.make_bundled_apps_worker(
+                    specs,
+                    app_wait=5.0,
+                    settle_after_open=0.2,
+                    scroll_settle=0.0,
+                    safari_url="stackflip.dev",
+                    safari_wait=0.0,
+                    maps_zoom_out=2,
+                    safari_bt_on_stall=True,
+                )
+                worker(tree, stop_event, None)
+
+            self.assertIn(((0.50, 0.56), (0.50, 0.94), "Maps-collapse-sheet"), swipes)
+            zoom_combos = [c for c in key_combos if c[2].startswith("Maps-zoomout-")]
+            self.assertEqual(
+                zoom_combos,
+                [
+                    (["Meta_L"], "minus", "Maps-zoomout-1"),
+                    (["Meta_L"], "minus", "Maps-zoomout-2"),
+                ],
+            )
+            self.assertEqual(len(bt_cmds), 1)
+            self.assertIn("capture_proc_bt.py", bt_cmds[0][1])
+            self.assertIn("--prog", bt_cmds[0])
+            self.assertEqual(bt_cmds[0][bt_cmds[0].index("--prog") + 1], "MobileSafari")
+            self.assertIn("--output", bt_cmds[0])
+            state = json.loads((tree / "app-audit.json").read_text())
+            self.assertEqual(state["apps"][0]["maps_zoom"]["zoom_steps"], 2)
+            self.assertTrue(Path(state["apps"][0]["maps_globe_png"]).is_file())
+            self.assertTrue(Path(state["apps"][1]["safari_navigation"]["bt_json"]).is_file())
+            ev.mkdir(parents=True, exist_ok=True)
+            rep = audit.analyze_audit_run(ev, tree=tree)
+            self.assertIn("Maps Globe Zoom", (ev / "audit-report.md").read_text())
+            self.assertEqual(rep["apps"][0]["maps_zoom"]["zoom_steps"], 2)
+            self.assertTrue((ev / "safari-bt.json").is_file())
+            self.assertTrue((ev / "safari-bt.txt").is_file())
+            self.assertEqual(rep["apps"][1]["safari_navigation"]["bt_json"], str(ev / "safari-bt.json"))
 
 
 if __name__ == "__main__":
