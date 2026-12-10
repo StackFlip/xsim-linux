@@ -1,6 +1,6 @@
 # Cross-Arch 2×2 Matrix (Post-v1 Architecture & Readiness)
 
-Status: **Post-v1 design note (2026-12-10)**. Clean-product `xsim` v1 targets `x86_64` Linux hosting unmodified iOS 26.5 `x86_64` Simulator slices. This note documents the full 4-cell **Host Linux Arch × Guest iOS Simulator Slice Arch** matrix, the local read-only translation clones (`azahar-emu/dynarmic` and `FEX-Emu/FEX`), empirical findings from inspecting Apple's iOS 26.5 `arm64` Simulator slices, and why **ARM64-on-ARM64 does not "just work" out of the box** without targeted Darling/adapter work.
+Status: **Post-v1 design note (2026-12-10)**. Clean-product `xsim` v1 targets `x86_64` Linux hosting unmodified iOS 26.5 `x86_64` Simulator slices. This note documents the full 4-cell **Host Linux Arch × Guest iOS Simulator Slice Arch** matrix, the local read-only translation clones (`azahar-emu/dynarmic` and `FEX-Emu/FEX`), empirical findings from inspecting Apple's iOS 26.5 `arm64` Simulator slices (plus Apple's public iOS 27 catalog), the Cell (4) translator evaluation in [arm64-to-x64-translators-research-20261210.md](arm64-to-x64-translators-research-20261210.md), and why **ARM64-on-ARM64 does not "just work" out of the box** without targeted Darling/adapter work.
 
 ## Core Architectural Invariant
 
@@ -16,25 +16,28 @@ Across all four cells, the Stage 4 host-service split stays identical:
 | **1. `x86_64` Host × `x86_64` Guest** (iOS 26.5) | Native StackFlip Darling + `darlingserver` (`x86_64` OCI runtime) | Native `x86_64` `xsim-gpud` (`metal2vulkan`) + `xsim-serve` / `xsim-viewer` | **v1 Verified / Shipping** |
 | **2. `ARM64` Host × `x86_64` Guest** (iOS 26.5) | **`FEX-Emu/FEX`** (`/home/sal/repo/FEX-Emu/FEX`, `MIT`) running the `x86_64` OCI container (`mldr` + Darling + `darlingserver` + iOS 26.5 `x86_64` slices) | Native `aarch64` `xsim-gpud` (`metal2vulkan`) + `xsim-serve` / `xsim-viewer` | **Post-v1; fastest path to ARM64 Linux hosts** (reuses existing `x86_64` container) |
 | **3. `ARM64` Host × `ARM64` Guest** (iOS 26.5 `arm64` / ARM64-only iOS 27+) | Native StackFlip Darling `arm64-support` (optional `AFK-surf/xnulinux` `xnu.ko` kernel alternative) | Native `aarch64` `xsim-gpud` (`metal2vulkan`) + `xsim-serve` / `xsim-viewer` | **Post-v1; does NOT just work today** (7 concrete gaps below) |
-| **4. `x86_64` Host × `ARM64` Guest** (iOS 26.5 `arm64` / ARM64-only iOS 27+) | **`azahar-emu/dynarmic`** (`/home/sal/repo/azahar-emu/dynarmic`, `0BSD`) embedded in a Darling `mldr-arm64-jit` runner (`qemu-aarch64` as bringup oracle) | Native `x86_64` `xsim-gpud` (`metal2vulkan`) + `xsim-serve` / `xsim-viewer` | **Post-v1; critical before Apple drops `x86_64` Simulator slices** |
+| **4. `x86_64` Host × `ARM64` Guest** (iOS 26.5 `arm64` / `arm64`-only iOS 27+) | **`x86sim/dynarmic`** (`e3ab5d90`, `0BSD` fork of `azahar-emu/dynarmic@a4660158`) embedded in a Darling `mldr-arm64-jit` runner, with **QEMU v11.1.0 TCG** (`qemu-aarch64`, GPLv2) as instruction oracle & initial bringup lane ([research](arm64-to-x64-translators-research-20261210.md)) | Native `x86_64` `xsim-gpud` (`metal2vulkan`) + `xsim-serve` / `xsim-viewer` | **Post-v1; critical because Apple's public iOS 27.0–27.2 / 27.3 Simulator downloads are `arm64`-only** |
 
 ---
 
-## Empirical Findings on Unmodified iOS 26.5 `arm64` Simulator Slices
+## Empirical Findings on Unmodified iOS 26.5 `arm64` Simulator Slices & iOS 27 Catalog
 
-Inspected read-only from `/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot` on 2026-12-10:
+Inspected read-only from `/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot` on 2026-12-10 (`23F77`, DMG SHA-256 `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`; full 13-image, `19,986,963`-row audit in [arm64-to-x64-translators-research-20261210.md](arm64-to-x64-translators-research-20261210.md#ios-265-runtime-evidence)):
 
-1. **Plain `arm64` (NOT `arm64e` / no PAC or BTI):**
+1. **Plain `arm64` Mach-O subtype (`CPU_SUBTYPE_ARM64_ALL` / no PAC or BTI observed):**
    - `usr/lib/dyld_sim`, `sbin/launchd_sim`, `usr/lib/system/libsystem_sim_kernel.dylib`, `usr/lib/system/libsystem_sim_pthread.dylib`, `usr/lib/system/libdispatch.dylib`, `usr/lib/libobjc.A.dylib`, and `System/Library/CoreServices/SpringBoard.app/SpringBoard` all carry `CPU_TYPE_ARM64` (`0x0100000c`), `CPU_SUBTYPE_ARM64_ALL` (`0x0`), and `16 KiB` (`16384`) slice alignment.
-   - Disassembly (`llvm-objdump --macho -d --arch=arm64 --mcpu=apple-m4`) found **0** `PAC*`, `AUT*`, `XPAC*`, `BLRA*`, `BRA*`, `RETA*`, or `BTI` instructions across `dyld_sim`, `launchd_sim`, `libsystem_sim_kernel.dylib`, `libsystem_sim_pthread.dylib`, `libdispatch.dylib`, `libobjc.A.dylib`, `CoreFoundation`, and `SpringBoard`.
+   - Differential disassembly across 13 images (`llvm-objdump --macho -d --no-show-raw-insn --arch=arm64` comparing `--mcpu=apple-m4` vs `--mcpu=generic`) found **0** `PAC*`, `AUT*`, `XPAC*`, `BLRA*`, `BRA*`, `RETA*`, `BTI`, `FRINT32*`/`FRINT64*`, `SVE`, or `SME` instructions.
 2. **Zero raw `svc` syscalls in core Simulator binaries:**
    - `dyld_sim`, `launchd_sim`, and `libsystem_sim_kernel.dylib` contain **0** `svc` instructions; Simulator userland delegates kernel calls through host `libsystem_kernel.dylib` (`Darling`).
-3. **Heavy ARMv8.1-A LSE atomics and ARMv8.3-A `LDAPR` (`FEAT_LRCPC`):**
-   - `libdispatch.dylib`: `240 ldadd`, `98 cas`, `77 ldaddl`, `55 casl`, `52 casa`, `47 swpl`, `25 ldclr`, `21 swp`, `20 ldset`, `11 ldeora`, `7 ldadda`, `3 ldsetl`, `3 ldclrl`, `2 ldsetb`, `2 casb`, `2 casal`, `1 swpa`, `1 ldxr`, `1 ldeorl`, `1 ldclrb`, `1 casp`, `1 caslh`, `1 cash`.
-   - `CoreFoundation`: `216 casal`, `39 ldadd`, `16 ldaddal`, `6 ldapr`, `3 swpalb`, `3 swpal`, `3 ldsetalb`, `2 cas`, `1 ldclralb`, `1 ldaprb`.
-   - `libobjc.A.dylib`: `28 ldapr`, `18 cas`, `13 ldseth`, `11 casl`, `9 casal`, `4 ldclrh`, `3 ldaddal`, `2 ldset`, `1 ldclr` (plus LL/SC `80 ldxr`, `39 stxr`, `32 stlxr`).
-   - `dyld_sim`: `8 ldadd`, `6 ldset`, `3 ldapr`, `1 ldaddal`.
-4. **Exact `TPIDRRO_EL0` / `TPIDR_EL0` usage:**
+3. **Wider ARMv8.1–v8.5 feature footprint across the 13-image scan:**
+   - **ARMv8.1 LSE (`46,143` sites):** `CAS*`, `CASP/CASPAL`, `LDADD*`, `LDCLR*`, `LDEOR*`, `LDSET*`, `SWP*` — heavily in `JavaScriptCore` (`42,208`), `QuartzCore` (`2,092`), `libdispatch.dylib` (`671`), `Foundation` (`405`), `CoreFoundation` (`283`), `Metal` (`264`), `UIKitCore` (`137`), `libobjc.A.dylib` (`61`), `dyld_sim` (`15`), `launchd_sim` (`4`), and `SpringBoard` framework (`3`). (`libobjc.A.dylib` also uses `80` `LDXR`, `39` `STXR`, `32` `STLXR`.)
+   - **ARMv8.3 RCpc (`2,368` sites):** `LDAPR` and `LDAPRB` (`2,217` in `JavaScriptCore`, `59` in `QuartzCore`, `28` in `libobjc.A.dylib`, `24` in `Metal`, `18` in `UIKitCore`, `9` in `libdispatch.dylib`, `7` in `CoreFoundation`, `3` in `dyld_sim`, `3` in `launchd_sim`).
+   - **ARMv8.2 FP16 extension (`830` sites beyond baseline `FCVT*`):** `551` in `JavaScriptCore` and `279` in `QuartzCore` (scalar half arithmetic/compares/conversions plus vector half `FMUL`/`FMLA`/`FADDP`/`FSUB`/`FMINNM`/`FMAXNM`/`FRSQRT*`/`FCM*`).
+   - **ARMv8.3 `FJCVTZS` (`463` sites):** all in `JavaScriptCore`.
+   - **ARMv8.2 DotProd (`171` `UDOT` sites):** `157` in `JavaScriptCore`, `12` in `UIKitCore`, `2` in `CoreFoundation`.
+   - **ARMv8.2 Crypto (`159` `SHA512`/`SHA3` sites):** `144` in `dyld_sim` (`SHA512H/H2/SU0/SU1`), `8` in `JavaScriptCore`, `5` in `UIKitCore`, `1` in `Foundation`, `1` in `Metal` (`EOR3`/`BCAX`).
+   - **ARMv8.5 MTE (`14` sites):** `4 IRG`, `9 STG`, `1 LDG` in `dyld_sim` allocator code behind branches (reachability under truthful guest feature discovery must be checked).
+4. **Exact `TPIDRRO_EL0` / `TPIDR_EL0` & sysreg usage:**
    - `libsystem_sim_kernel.dylib`, `libsystem_sim_pthread.dylib`, `libsystem_sim_platform.dylib`, `libsystem_c.dylib`, `libsystem_malloc.dylib`, `libdispatch.dylib`, `libobjc.A.dylib`, `CoreFoundation`, `Foundation`, `QuartzCore`, `Metal`, and `SpringBoard` all contain **0** `TPIDRRO_EL0` and **0** `TPIDR_EL0` reads (Simulator dylibs call host Darling `libsystem_pthread` / `libsystem_platform` for TSD).
    - Unmodified `usr/lib/dyld_sim` contains **2** `TPIDRRO_EL0` reads (`0` `TPIDR_EL0` reads): `_os_unfair_lock_assert_owner` (`0x35408`) and `_os_unfair_lock_assert_not_owner` (`0x35434`), called from `lsl::Lock::lock()` (`0x32b9c`) and `0x32bf0`:
      ```asm
@@ -42,6 +45,9 @@ Inspected read-only from `/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Lib
      and x8, x8, #0xfffffffffff8
      ldr w8, [x8, #0x18]
      ```
+   - `JavaScriptCore` accesses Apple-specific JIT-permission sysregs `S3_4_C15_C2_7` and `S3_6_C15_C1_5` (`50` times each) alongside `24` `NZCV` reads/writes and `1` `FPSR` read/write.
+5. **iOS 27 Simulator Catalog Status:**
+   - Apple's public runtime catalog (`index2.dvtdownloadableindex`) lists **only `arm64`** packages for iOS 27.0 (`24A434`), 27.1, 27.2 (`24B8117`), and 27.3 prereleases (no `x86_64` package), and Xcode 27 documents prebuilt Simulator dyld caches plus opt-in `arm64e.x1` device guidance. Per-image Mach-O subtype (`ARM64_ALL` vs `arm64e`), PAuth/BTI, and minimum ISA on iOS 27 remain **unverified** until a local iOS 27 Simulator DMG is acquired and scanned.
 
 ---
 
@@ -75,18 +81,28 @@ Inspected read-only from `/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Lib
 
 ---
 
-## Cell (4): ARM64-on-x86_64 via `azahar-emu/dynarmic`
+## Cell (4): ARM64-on-x86_64 via `x86sim/dynarmic` & QEMU Reference Oracle
 
-- **Local clone:** `/home/sal/repo/azahar-emu/dynarmic` (`master` at `a46601580d5512d324104f985b5f0209dc980ddc`, `0BSD` license — compatible with both `MIT OR Apache-2.0` and `GPL-3.0`).
-- **Role:** `dynarmic` is an embeddable C++20 AArch64→x86_64 **JIT library** (`Dynarmic::A64::Jit` in `src/dynarmic/interface/A64/a64.h:21`, `UserConfig`/`UserCallbacks` in `config.h:84-294`), not a standalone Linux process emulator. We embed it inside a Darling ARM64-on-x86_64 JIT runner (`mldr-arm64-jit`), using `qemu-aarch64` running Cell (3)'s ARM64 OCI container as a bringup oracle.
-- **Why it fits `xsim` cleanly:**
-  - `fastmem_pointer = 0` (`nullptr`, supported since v6.7.0, `README.md:46-48`, `config.h:244`) supports a 1:1 shared host/guest virtual address space so host `memfd`/`IOSurface` buffers and guest Mach-O pages share addresses with zero MMU translation on the fast path.
-  - `UserConfig::tpidrro_el0` (`config.h:197`) injects Darling's host TSD pointer directly into JIT code, solving `dyld_sim`'s `mrs x8, TPIDRRO_EL0` without kernel patches or `SIGSEGV` traps.
-  - Provides `CallSVC` (`config.h:122`), `ExclusiveMonitor` (`config.h:142`), `fastmem_exclusive_access` (`config.h:264`), up to `2 GiB` JIT `code_cache_size` on `x86_64` (`config.h:288-290`), and `InvalidateCacheRange` (`a64.h:49`) for WebKit/JSC JIT.
-  - Keeps `darlingserver` and `xsim-gpud`/display native `x86_64` and enables optional HLE thunking of host Darling shims.
-- **Verified gaps to close before booting iOS 26.5+ `arm64`:**
-  1. **ARMv8.1-A LSE & ARMv8.3-A `LDAPR` missing in `a64.inc`:** `src/dynarmic/frontend/A64/decoder/a64.inc` currently comments out `CAS*`/`CASP` (`lines 185-188`), `LDADD*`/`LDCLR*`/`LDEOR*`/`LDSET*`/`SWP*` (`lines 242-270`), and `LDAPR*` (`lines 251, 261, 271`), which are pervasive in iOS 26.5 `arm64` slices (`libdispatch`, `CoreFoundation`, `libobjc.A`, `dyld_sim`). Under `fastmem` on `x86_64`, LSE atomics lower to `LOCK CMPXCHG`/`LOCK XADD`/`XCHG` and `LDAPR*` lowers to ordinary `x86_64` TSO loads. Extend `scan_ios_symbols.py` with an ARM64 opcode scan across all Simulator binaries to catch any other ARMv8.2+ instructions (`FJCVTZS`, `FRINT32*`/`FRINT64*`, FP16) up front. `PAC*`/`BTI` (`a64.inc:66-76,125-128,312-326`) are not needed for iOS 26.5 `CPU_SUBTYPE_ARM64_ALL` slices, but will be needed if iOS 27+ moves Simulator to `arm64e`.
-  2. **Process/thread runner (`mldr-arm64-jit`):** Needs ARM64 Mach-O loading, per-Darwin-thread Linux `pthread` + `Dynarmic::A64::Jit` loop, `darlingserver` RPC / thunking, signal & Mach exception delivery, `fork`/`exec`/`pthread_create`, and `sys_icache_invalidate` → `InvalidateCacheRange`.
+Full primary-source evaluation across Dynarmic forks and alternative ARM64→x86_64 engines is in [arm64-to-x64-translators-research-20261210.md](arm64-to-x64-translators-research-20261210.md).
+
+- **Local baseline clone:** `/home/sal/repo/azahar-emu/dynarmic` (`master` at `a46601580d5512d324104f985b5f0209dc980ddc`, `0BSD` license). In `azahar-emu/dynarmic` (and Switch forks such as `Eden`/`Suyu`/`yuzu` descendants), LSE (`CAS*`/`CASP`/`LDADD*`/`SWP*`/`LDSET*`/`LDCLR*`) and RCpc (`LDAPR*`) remain commented out in `a64.inc`.
+- **Primary candidate to qualify — `x86sim/dynarmic` (`e3ab5d90`, `0BSD`, 82 commits over Azahar `a4660158`):**
+  - **Already implements:** ARMv8.1 LSE RMW (`LDADD*`/`LDCLR*`/`LDEOR*`/`LDSET*`/`SWP*`/min/max), `CAS`/`CASP` (`CMPXCHG16B`), ARMv8.3 RCpc `LDAPR`/`B`/`H`, RCpc2 `LDAPUR`/`STLUR`, scalar FP16 arithmetic/compares, and half vector `FMLA` (`7ad774af`, `61ff8067`, `c4832354`), plus a shared translation cache, per-thread TLS slots, cold interpreter tier, and AOT.
+  - **Boundary rule:** Qualify only the `0BSD` CPU translator library cleanly separated from the `GPL-3.0-or-later` `x86sim/x86sim` product's in-memory `dyld_sim` text patching (`linux/arm64jit/dyldsim.cpp`), which conflicts with `xsim`'s unmodified-Apple-binary rule. Leave `Unsafe_IgnoreGlobalMonitor` disabled initially because host `xsim-gpud` shares `memfd` memory concurrently.
+  - **Why Dynarmic's embedding model fits `xsim`:**
+    - `fastmem_pointer = uintptr_t{0}` (`config.h:244`, since v6.7.0) enables a 1:1 shared host/guest virtual address space (`memfd`/`IOSurface` buffers + guest Mach-O pages share VAs without software MMU translation on the fast path).
+    - Per-thread `TPIDRRO_EL0` slot injects Darling's host TSD pointer directly into JIT code (solving `dyld_sim`'s `mrs x8, TPIDRRO_EL0` without kernel patches or `SIGSEGV` traps).
+    - `CallSVC` (`config.h:122`), `ExclusiveMonitor` (`config.h:142`), `fastmem_exclusive_access` (`config.h:264`), up to `2 GiB` JIT `code_cache_size` on `x86_64` (`config.h:288-290`), and `InvalidateCacheRange` (`a64.h:49`) for WebKit/JSC JIT.
+    - Keeps `darlingserver` and `xsim-gpud`/display native `x86_64` while supporting optional HLE thunking of host Darling shims.
+- **Remaining measured gaps on `x86sim/dynarmic@e3ab5d90`:**
+  1. **`463` `FJCVTZS` sites** in `JavaScriptCore` and missing **vector FP16 forms** (`FMUL`, `FADDP`, `FSUB`, `FMINNM`/`FMAXNM`, vector `FCVTZS`/`SCVTF`/`UCVTF`) used by `QuartzCore` and `JavaScriptCore`.
+  2. **Reachability & sysreg/MTE gates:** Verify `dyld_sim`'s `14` MTE instructions (`IRG`/`STG`/`LDG`) and `JavaScriptCore`'s Apple-specific sysregs (`S3_4_C15_C2_7`, `S3_6_C15_C1_5`) under truthful guest feature discovery; add real `PAC*`/`BTI` only if local iOS 27 DMG inspection shows `arm64e` is required.
+  3. **Process/thread runner (`mldr-arm64-jit`):** ARM64 Mach-O loading, ARM64 `commpage` (`0x0000000FFFFFC000ULL`), per-Darwin-thread `pthread` + JIT loop, `darlingserver` RPC / thunks, signal & Mach exception delivery, `fork`/`exec`/`pthread_create`, and `sys_icache_invalidate` → `InvalidateCacheRange`.
+- **Evaluated alternative engines (see [research report](arm64-to-x64-translators-research-20261210.md#alternative-translators)):**
+  - **QEMU v11.1.0 TCG (`qemu-aarch64`, `GPLv2`):** Broadest ISA coverage (LSE/LSE2/LSE128, LRCPC/LRCPC2, PAuth/PAuth2, BTI, FP16, JSCVT, FRINTTS, MTE, SVE/SVE2); best independent **instruction oracle** and **first Cell (4) bringup lane** running Cell (3)'s ARM64 OCI container in a separate tool/container boundary.
+  - **`Digitalis` (`DigitalisX64/platform_frameworks_libs_binary_translation`, `Apache-2.0`):** Strongest permissive non-Dynarmic alternative. Open AOSP Berberis publicly supports only RISC-V64→x86_64 (its ARM bridge `libndk_translation` and Intel `libhoudini` are closed-source); `Digitalis` adds an open ARM64 decoder/interpreter/lite JIT covering LSE/`CASP`, `LDAPR`, FP16, `FJCVTZS`, and `FRINTTS`, though its runtime is Android/AOSP-coupled (`TPIDR_EL0` only, no `TPIDRRO_EL0`) and PAC-blind/BTI-NOP.
+  - **`ScarletNX` (`scarletnx/ScarletNX`, `GPL-3.0-or-later`, container-only):** C recompiler with x86_64 AOT + lazy JIT, flat memory base, `TPIDRRO_EL0`, LSE/`CASP`/`LDAPR`/`FJCVTZS`/`FRINT32/64`/FP16/PAuth/MTE encodings — viable container-only fallback if Dynarmic's FP16/JSCVT gap proves large.
+  - **Unsuitable as primary Cell (4) JIT:** `azahar-emu/dynarmic` & Switch forks (`Eden`/`Suyu`/`yuzu` descendants, missing LSE/`LDAPR`), `Ryujinx ARMeilleure` (`MIT`, missing LSE/`LDAPR`, requires `.NET 10/11`), `Unicorn 2.1.4` (`GPLv2`, lacks process/monitor/signal semantics), `Instrew`/`Rellume` (`LGPL-2.1+`, skips `FJCVTZS` & full LSE), `Remill` (static LLVM lifter only), `Arancini` (x86→ARM64, opposite direction), and `FEX`/`Box64`/`Rosetta 2` (x86→ARM64).
 
 ---
 
@@ -106,4 +122,4 @@ Inspected read-only from `/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Lib
 
 1. **Native `aarch64` host build of Rust crates + Cell (2) `FEX-Emu/FEX`:** Unlocks ARM64 Linux hosts fastest by reusing the verified `x86_64` iOS 26.5 OCI container while keeping Vulkan/`xsim-gpud` native.
 2. **Cell (3) Native `ARM64`-on-`ARM64`:** Merge Darling `arm64-support` + Post-v1 `P.1` M2 adapter folding + `dyld_sim` `TPIDRRO_EL0` handling + `linux/arm64` OCI image.
-3. **Cell (4) `ARM64`-on-`x86_64` (`azahar-emu/dynarmic`):** Implement `dynarmic` LSE/`LDAPR` decoding + `mldr-arm64-jit` (verified against `qemu-aarch64` on Cell (3)) before Apple ships ARM64-only Simulator runtimes (iOS 27+).
+3. **Cell (4) `ARM64`-on-`x86_64` (`x86sim/dynarmic` + QEMU v11.1.0 oracle):** Acquire and scan a local iOS 27 Simulator DMG (`24B8117`/latest) to pin `arm64` vs `arm64e` requirements, qualify `x86sim/dynarmic@e3ab5d90` differentially against QEMU v11.1.0 on LSE/FP16/`FJCVTZS`, close `FJCVTZS`/vector-FP16 gaps, and bring up `qemu-aarch64` alongside `mldr-arm64-jit` (since Apple's public iOS 27 Simulator packages are `arm64`-only).
