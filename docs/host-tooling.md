@@ -295,6 +295,37 @@ host service (still kept as a read-only clone and built out-of-tree into
   `image.nix`) for x86_64 and arm64. Useful reference for open-source Darwin
   userland components and Nix-based image assembly.
 
+### Cross-architecture translation references (added 2026-12-10)
+
+Both local checkouts below are read-only clones under `/home/sal/repo/` for the
+Post-v1 Cross-Arch 2×2 Matrix ([cross-arch-matrix.md](cross-arch-matrix.md));
+never pull or modify them, and neither is a v1 build input:
+
+- **dynarmic:** `/home/sal/repo/azahar-emu/dynarmic`, clean `master` at
+  `a46601580d5512d324104f985b5f0209dc980ddc` (2026-09-26), `0BSD` license.
+  C++20 embeddable AArch64→x86_64 dynamic recompiler library
+  (`Dynarmic::A64::Jit`, `UserConfig::fastmem_pointer = nullptr`,
+  `UserConfig::tpidrro_el0`) targeted for Cell (4) (`ARM64` guest on `x86_64`
+  host via a Darling `mldr-arm64-jit` runner, keeping `darlingserver` and
+  `xsim-gpud`/display native). Verified gap in
+  `src/dynarmic/frontend/A64/decoder/a64.inc`: ARMv8.1-A LSE atomics
+  (`CAS*`/`CASP`/`LDADD*`/`LDCLR*`/`LDEOR*`/`LDSET*`/`SWP*`, lines 185–188,
+  242–270) and ARMv8.3-A `LDAPR*` (lines 251, 261, 271) are currently
+  commented out and required by iOS 26.5 Simulator `arm64` slices; `PAC*`/`BTI`
+  (lines 66–76, 125–128, 312–326) are not required for iOS 26.5
+  `CPU_SUBTYPE_ARM64_ALL` slices but would be needed if iOS 27+ moves Simulator
+  to `arm64e`.
+- **FEX:** `/home/sal/repo/FEX-Emu/FEX`, clean `main` at
+  `c9e672c3d550fa855c0e07cc218346c2b0e3fbe1` (2026-12-10, blobless partial
+  clone with submodules uninitialized), `MIT` license. Full Linux
+  `x86_64`→`ARM64` userspace emulator (`FEXInterpreter`, `FEXCore`,
+  `LinuxEmulation`, `ThunkLibs`, `binfmt_misc`) targeted for Cell (2) (`x86_64`
+  iOS 26.5 OCI guest container running on an `ARM64` Linux host alongside
+  native `aarch64` `xsim-gpud`/display). Key caveats to qualify: `commpage`
+  (`0x00007fffffe00000`) requires a 48-bit host VA ARM64 kernel
+  (`ELFCodeLoader.h:457-466`), and `4 KiB` guest vs `16 KiB` host page kernels
+  (e.g. Apple Silicon Asahi / RPi 5) require a `4 KiB` kernel or microVM.
+
 ## REA (MCP front end for the decompilers)
 
 `rea` 6.8.0 (`~/.bun/bin/rea`, `https://github.com/morluto/rea`) is
