@@ -2,8 +2,8 @@
 
 Status: **Adopted 2026-12-11**. Following two independent three-provider architecture councils comparing **StackFlip (`xsim` + `xtoolbox` + `xdev`)** against `x86Sim` (`/home/sal/repo/x86sim/x86sim`), all four **Council 2 clean-room architectural moves** are adopted and **all previously deferred `Post-v1` tracks across `xsim`, `xtoolbox`, and `xdev` are promoted into the `v1.0` baseline**.
 
-> [!IMPORTANT]
-> **Active `xsim` safety note:** On `2026-12-11`, another session ([Metal Step 1](t3-thread://v2/db40c555-d0fd-4a60-8536-52e62934957b/mcp:launch:eb59745306cb333cf04bda11b7d3454ad4f797a905e00c4bdd1982215061fcb5)) holds active uncommitted Wave E4e edits inside `/home/sal/dev/stackflip/xsim/`. Per multi-session isolation rules, `/home/sal/dev/stackflip/xsim/docs/roadmap.md` was left untouched; the drop-in `Stages F–I` table below is staged here for immediate sync once Wave E4e commits.
+> [!NOTE]
+> **`xsim` roadmap sync complete:** Once [Metal Step 1](t3-thread://v2/db40c555-d0fd-4a60-8536-52e62934957b/mcp:launch:eb59745306cb333cf04bda11b7d3454ad4f797a905e00c4bdd1982215061fcb5) paused cleanly, `/home/sal/dev/stackflip/xsim/docs/roadmap.md` was synced directly into `Stages E–5` on commit `0a044b9` (preserving the 10 uncommitted Wave E4e files untouched).
 
 > [!NOTE]
 > **Clean-room independence rule:** StackFlip must contain **zero** code copied from or depending on `x86sim/*` (`x86sim/x86sim` is `GPL-3.0-or-later`, and `x86sim/dynarmic` is excluded as a direct dependency so there is zero ambiguity). `x86sim/x86sim` serves strictly as an external read-only parity/feature checklist. For Cell (4) (`ARM64`-on-`x86_64`), StackFlip implements clean-room ARMv8.1–v8.3 extensions directly on upstream `0BSD` [`azahar-emu/dynarmic`](https://github.com/azahar-emu/dynarmic) (local clone `/home/sal/repo/azahar-emu/dynarmic`, or evaluates `Apache-2.0` `Digitalis`), validated differentially against `QEMU v11.1.0` TCG as an instruction oracle.
@@ -47,9 +47,9 @@ Both councils ran strictly read-only across three independent frontier models (`
 
 ---
 
-## 2. Drop-In `xsim` v1.0 Baseline Addendum (`Stages F–I`, Sync After Wave E4e)
+## 2. `xsim` v1.0 Baseline Addendum (`Stages F–I`, Synced at `0a044b9`)
 
-Add the following section to `/home/sal/dev/stackflip/xsim/docs/roadmap.md` immediately after **Stage E** and update **Stage 5 — Joint v1.0** to depend on **Stages A–I**:
+Synced into `/home/sal/dev/stackflip/xsim/docs/roadmap.md` (commit `0a044b9`) immediately after **Stage E** with **Stage 5 — Joint v1.0** updated to depend on **Stages A–I**:
 
 ```markdown
 ## v1.0 Baseline Architecture & Ecosystem Expansion Track (Stages F–I — Required Before Joint v1.0)
