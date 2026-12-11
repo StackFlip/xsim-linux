@@ -828,9 +828,8 @@ normal whole-host power-off with the drive connected, confirmed physically
 at the console, followed by an offline or alternate-host assessment
 environment with automount disabled. No step is executed or authorized by
 this entry; a shutdown hanging on D-state I/O needs a separate host-owner
-decision. Six unrelated running Docker services (`medmate-redis-http`,
-`medmate-db`, `medmate-storage`, `medmate-redis`, `elivy-db`,
-`hackernews-db-1`) require host/service-owner maintenance coordination.
+decision. Six unrelated running host Docker services require host/service-owner
+maintenance coordination.
 The physical-observation question and host-owner decisions remain
 unanswered. The source-preservation child is still working; its result is
 pending and must be preserved before any host shutdown, not inferred here.

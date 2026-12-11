@@ -1,5 +1,20 @@
 # xsim-linux
 
+> [!IMPORTANT]
+> **Archived research lab.** This repository is the original prototyping and
+> research lab (moved from `MrPancakes39/xsim-linux` to the
+> [StackFlip](https://github.com/StackFlip) GitHub organization) that proved
+> Apple's unmodified iOS 26.5 Simulator runtime running natively on Linux with
+> Vulkan/Metal rendering, networking, and all 17 bundled apps. It is preserved
+> here read-only as a technical archive and is no longer actively developed.
+>
+> Clean-product development has moved to the StackFlip organization:
+> - **[StackFlip/xsim](https://github.com/StackFlip/xsim)** — clean Rust iOS Simulator runtime, `simctl`, and high-FPS display/Metal host
+> - **[StackFlip/xtoolbox](https://github.com/StackFlip/xtoolbox)** — toolchain manager, CLI, Apple artifact store, and App Store Connect uploader
+> - **[StackFlip/xdev](https://github.com/StackFlip/xdev)** — Linux iOS build and developer tooling
+>
+> *(Note: the clean-product repositories under `StackFlip` may remain private until the public v1.0 launch.)*
+
 An experimental port of Apple's iOS Simulator runtime to Linux. Apple's own
 simulator processes (iOS 26.5, Intel x86_64) run directly as Linux processes
 through Darling and a patched darlingserver. SpringBoard's screen is shown in a
@@ -45,8 +60,8 @@ Metal is in scope for v1 ([metal-plan.md](docs/metal-plan.md); interactive map i
   - **Step 6e (`17/17` bundled apps, Waves 6.24–6.26):** Cleared `IOSurface.Remote` `SetPurgeable` (method `13`) + `useCount` tracking, writable missing-leaf + `0x10000` TCC sandbox tokens, `proc_info_extended_id` (`356`), `datamigrator` `SampleContent` upgrade (`Photos` 6 sample photos, `Contacts` 6 contacts), and guarded-FD + `pthread_fchdir` (`Files` `"Recents / No Recents"`, `MobileSafari` Start Page, `Fitness`, `Shortcuts` — `10/10` Batch 1, `7/7` Batch 2-r3, `0` Metal/Vulkan warnings, `0` `launchd` crashes).
   - **Step 6f (Simulator networking, Maps 3D globe & live Safari, Waves 6.27a–6.27e):** Cleared Layer 0–2 networking (`xsim_mdns_bridge` + overlayfs `/var/run/mDNSResponder`, `xsim_configd_host` + `configd_sim`, `trustd`, `distnoted`, `geod`, `EVFILT_SOCK`, `5/5` `NSURLSession` HTTPS, `86` `DvMt` tiles), Wave 6.27c (`5cffb338`) cooperative workqueues + `512 MiB` image cap + full Lebanon vector `Maps` + `GeneralMapsWidget`, and Waves 6.27d–6.27e (`commit 43d70ece`, frozen `wave6_27e-filero/b-fix` `cf51c4b9`: read-only file `MAP_PRIVATE` VM share, `Thread::Thread` dangling-ref fix, `mach_memory_entry_ownership` `KERN_NOT_SUPPORTED`, Xvfb `Meta_L` keymap, `AFPreferences` dictation plist seeding + typed-URL quiescence) — verifying **Apple Maps live textured 3D Earth globe** (`run5`, `color_pixels=788236`, `0` fatals/crashes) and **MobileSafari live HTTPS rendering** of `https://stackflip.dev` (`run11`, `scroll_delta=12.5`, `0` fatals/crashes).
   - **Step 6g (Measure-only frame-time attribution trace, `commit 385bee1d`):** Opt-in `XSIM_FRAME_TRACE=1` trace (`run3`, `maps,settings,calendar`, `295` interactive frames, `0` crashes/warnings) measured `279.19 ms` median `dt` (`273.20 ms` active / `3.66 fps`): `61.4%` (`167.88 ms/f`) synchronous SFB export, `14.2%` (`38.92 ms/f`) Metal/Vulkan readback & wait, `1.5%` (`4.02 ms/f`) capture relay, and `22.9%` (`62.45 ms/f`) guest/XPC/VSync (`.cache/evidence/metal/20261206-step6g-frame-attribution/run3/frame-attribution.md`).
-- **Next — Stage 4 Clean Product (`StackFlip`, Not Started, council-approved 2026-12-06):**
-  - Build the `30 fps` bare / `60 fps` expected / `120 fps` stretch zero-copy/async display pipeline off Xvfb (`dma-buf`/`memfd` + async Vulkan + GPU-direct Qt), hit the `10–20 s` boot target, ship Linux `simctl` + OCI/Podman packaging, and enforce the **3-Tier compatibility contract & 5-Part release guarantee** (unified refusal ledger with zero silent refusals, static iOS 26.5 binary scan, XNU contract tests, `30–50` third-party open-source apps + XCTests on GPU Vulkan + `lavapipe`, and published compatibility table).
+- **Next — Stage 4 Clean Product (`StackFlip`, moved out of this lab):**
+  - Continued in [StackFlip/xsim](https://github.com/StackFlip/xsim), [StackFlip/xtoolbox](https://github.com/StackFlip/xtoolbox), and [StackFlip/xdev](https://github.com/StackFlip/xdev): build the `30 fps` bare / `60 fps` expected / `120 fps` stretch zero-copy/async display pipeline off Xvfb (`dma-buf`/`memfd` + async Vulkan + GPU-direct Qt), hit the `10–20 s` boot target, ship Linux `simctl` + OCI/Podman packaging, and enforce the **3-Tier compatibility contract & 5-Part release guarantee** (unified refusal ledger with zero silent refusals, static iOS 26.5 binary scan, XNU contract tests, `30–50` third-party open-source apps + XCTests on GPU Vulkan + `lavapipe`, and published compatibility table).
 
 Current work for each owner is in the `## Status` block of its progress note:
 [display](docs/native-display-progress.md),
@@ -152,3 +167,13 @@ the loader. Never share a live prefix between separate containers.
   supported by its current system.
 - [Apple XNU](https://github.com/apple-oss-distributions/xnu) publishes the Mach
   event-link protocol used by the kernel probe.
+
+## License
+
+The original code, adapters, patches, tools, and documentation in this
+repository are licensed under the **GNU General Public License v3.0** — see
+[LICENSE](LICENSE) for the full text.
+
+This repository contains **no Apple binaries, Simulator runtime images,
+frameworks, or copyrighted Apple files**. All Apple Simulator runtimes are
+supplied locally by the user and mounted read-only.

@@ -27,7 +27,7 @@ class RunnerTests(unittest.TestCase):
     def test_other_live(self):
         tops = {'xsim-other': 'PID COMMAND\n1 darlingserver\n', 'xsim-idle': 'PID COMMAND\n1 sleep\n'}
         with patch.object(run.subprocess, 'check_output', side_effect=lambda argv, text: tops[argv[2]]):
-            self.assertEqual(run.other_live(['xsim-other', 'xsim-idle', run.CONTAINER, 'medmate-db']), ['xsim-other'])
+            self.assertEqual(run.other_live(['xsim-other', 'xsim-idle', run.CONTAINER, 'unrelated-db']), ['xsim-other'])
 
     def test_environment_points_at_overlay(self):
         env = run.environment(lambda root: {'PYTHONPATH': '/stock', 'XSIM_RENDER_OUTPUT': str(root)})('/tree')
