@@ -326,6 +326,59 @@ never pull or modify them, and neither is a v1 build input:
   (`ELFCodeLoader.h:457-466`), and `4 KiB` guest vs `16 KiB` host page kernels
   (e.g. Apple Silicon Asahi / RPi 5) require a `4 KiB` kernel or microVM.
 
+### Ecosystem & parity references (added 2026-12-11)
+
+Both local checkouts below are read-only clones under `/home/sal/repo/`; never
+pull or modify them, and neither is a build input:
+
+- **omarchy-apple-dev:** `/home/sal/repo/joshuaswarren/omarchy-apple-dev`, clean
+  `main` at `acc1ece48ca05a67d2e185b0114cce2d060056f4` (`v0.4.10`, 2026-12-08),
+  `MIT` license. Linux iOS build/deploy workflow targeting Apple Silicon
+  (Omarchy/Arch) and `x86_64` (Ubuntu/Fedora/NixOS) via Swift 6.4, `xtool`,
+  `pymobiledevice3`, LLDB over USB/Tailnet (`docs/OVER-TAILNET.md`), TestFlight
+  upload, multi-ecosystem adapters (`cocoapods/`, `carthage/`, `bazel/`,
+  `flutter/`, `kmp/`, `dotnet/`, `rust/`, `swiftbuild/`, `fastlane/`),
+  experimental `no-xcode` link-stub mode (`sdk-free/`, `docs/TEST-MATRIX.md`),
+  distro notes (`docs/DISTROS.md`), crash symbolication
+  (`docs/CRASH-SYMBOLICATION.md`), and early simulation/UI research
+  (`docs/IOS-SIMULATION-LINUX.md`, `simview/`). Useful reference for
+  `xtoolbox` and `xdev` toolchain/SDK onboarding and ecosystem coverage.
+- **x86sim (reference-only — `GPL-3.0-or-later`, do NOT copy code):**
+  `/home/sal/repo/x86sim/x86sim`, clean `main` at
+  `ba474554a7bdbe87d788752833b9d2800c439fdd` (`Merge pull request #266 from
+  x86sim/pause-resume`, 2026-12-10), `GPL-3.0-or-later` (submodules
+  `external/darling`, `external/metal2vulkan`, `external/dynarmic` left
+  uninitialized; note that `x86sim/dynarmic` is a separate `0BSD` repo tracked
+  in [arm64-to-x64-translators-research-20261210.md](arm64-to-x64-translators-research-20261210.md)).
+  - **License & clean-room rule:** Never copy code from `x86sim/x86sim` into
+    StackFlip's `MIT OR Apache-2.0` crates (`xtoolbox`, `xdev`, `xsim-core`,
+    `xsim-simctl`, `xsim-runtime`, `xsim-serve`, `xsim-viewer`, `xsim-cli`) or
+    adopt its in-memory Apple `dyld_sim` text patching (which conflicts with
+    `xsim` Hard Rule 1).
+  - **Allowed reference scope (test corpus & feature parity checklist):** Use
+    only as a clean-room test and capability benchmark so StackFlip's own
+    implementations and test suites match or exceed parity:
+    - *Parity & test suites:* `docs/PARITY.md` (iOS/iPadOS/tvOS/watchOS/visionOS
+      27.x vs Apple's Simulator on a Mac mini), `tests/apps/` (`sdkcov`,
+      `XCTestDemo`, `MetalDemo`, `SpriteDemo`, `AudioDemo`, `SwiftUIDemo`,
+      `HelloUIKit`, `flutter_demo`, `x86a11ybad`, `x86webinspect`, `x86wcpair`,
+      `x86dyldfail`, `x86net`/`x86netcap`, `x86forms`/`x86input`/`x86perm`/
+      `x86signin`/`x86games`/`x86unity`), `tests/web/webcov` (`261` Safari
+      checks), `tests/dev/*_e2e.py` (toolchain matrix), `tests/xctest-parity/`,
+      `tests/lldb/`, `tests/profile/`, and `tests/cli/test_simctl_gaps.py`.
+    - *Developer testing & debugging feature checklist:* `docs/TESTING.md`
+      (`XCTest`/`XCUITest`, `.xctestrun`, `libXCTestBundleInject`,
+      `testmanagerd`, JUnit XML, `--coverage`, `.xcresult`, Swift Testing),
+      `docs/DEBUGGING.md` (LLDB over GDB remote stub / `lldb-dap`, Swift
+      `frame variable`/`po`/`expression`, CPU Time Profiler via
+      `perf_event_open`, WebKit `webinspectord`/Web Inspector, Accessibility
+      Inspector & audit), `docs/AGENT-TOOLS.md`, and `docs/CI.md`.
+  - **Cross-platform scope difference:** `x86sim/x86sim` targets Linux `x86-64`
+    only (`AppImage`); StackFlip retains `xtoolbox`'s cross-platform goal
+    (`/home/sal/dev/stackflip/xtoolbox/docs/adr/0001-product-scope-hard-boundary-and-simctl-parity.md`:
+    Linux `x86_64` and `aarch64` via `xsim` + native macOS `aarch64`/`x86_64`
+    transparent passthrough to Apple `xcrun simctl` / Xcode).
+
 ## REA (MCP front end for the decompilers)
 
 `rea` 6.8.0 (`~/.bun/bin/rea`, `https://github.com/morluto/rea`) is

@@ -123,3 +123,10 @@ Full primary-source evaluation across Dynarmic forks and alternative ARM64→x86
 1. **Native `aarch64` host build of Rust crates + Cell (2) `FEX-Emu/FEX`:** Unlocks ARM64 Linux hosts fastest by reusing the verified `x86_64` iOS 26.5 OCI container while keeping Vulkan/`xsim-gpud` native.
 2. **Cell (3) Native `ARM64`-on-`ARM64`:** Merge Darling `arm64-support` + Post-v1 `P.1` M2 adapter folding + `dyld_sim` `TPIDRRO_EL0` handling + `linux/arm64` OCI image.
 3. **Cell (4) `ARM64`-on-`x86_64` (`x86sim/dynarmic` + QEMU v11.1.0 oracle):** Acquire and scan a local iOS 27 Simulator DMG (`24B8117`/latest) to pin `arm64` vs `arm64e` requirements, qualify `x86sim/dynarmic@e3ab5d90` differentially against QEMU v11.1.0 on LSE/FP16/`FJCVTZS`, close `FJCVTZS`/vector-FP16 gaps, and bring up `qemu-aarch64` alongside `mldr-arm64-jit` (since Apple's public iOS 27 Simulator packages are `arm64`-only).
+
+---
+
+## Cross-Platform Goal & Ecosystem References
+
+- **Cross-platform `xtoolbox` scope:** Unlike Linux-`x86_64`-only simulators (`x86sim/x86sim`), StackFlip preserves `xtoolbox`'s cross-platform contract (`/home/sal/dev/stackflip/xtoolbox/docs/adr/0001-product-scope-hard-boundary-and-simctl-parity.md`): Linux `x86_64` and `aarch64` (across the 2×2 matrix via `xsim`) plus native macOS (`aarch64` and `x86_64`) transparent passthrough to Apple's `xcrun simctl` and Xcode.
+- **Read-only ecosystem & parity clones:** See [host-tooling.md](host-tooling.md#ecosystem--parity-references-added-2026-12-11) for `/home/sal/repo/joshuaswarren/omarchy-apple-dev` (`MIT`, Linux iOS toolchain/SDK onboarding & multi-ecosystem builders) and `/home/sal/repo/x86sim/x86sim` (`GPL-3.0-or-later`, strictly clean-room test corpus and developer testing/debugging feature parity checklist — **never** copy code from `x86sim/x86sim` into StackFlip's `MIT OR Apache-2.0` crates, and keep `0BSD` `x86sim/dynarmic` strictly separate).
